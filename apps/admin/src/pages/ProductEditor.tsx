@@ -357,8 +357,8 @@ function Editor(props: { id: string }) {
         await unwrap(api.PUT("/admin/v1/price-lists/{id}/prices", { params, body: { items } }));
         return [];
       } catch (err) {
-        // The answer does not say which item it is about.
-        if (err instanceof ApiError && err.status === 422 && items.length > 1) {
+        const someItemIsWrong = err instanceof ApiError && err.status === 422;
+        if (someItemIsWrong && items.length > 1) {
           const answers = [];
           for (const item of items) answers.push(...(await put(list, [item])));
           return answers;
