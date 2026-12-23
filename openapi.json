@@ -579,6 +579,268 @@
         ]
       }
     },
+    "/admin/v1/ai/conversations": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The caller's own conversations with the assistant, last used first (at most 50).",
+        "operationId": "list_conversations",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatConversationList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Starts a conversation with its first message; a job writes the reply. A used-up allowance, a\nrefusal or an outage ends as a `failed` reply with a code. Honors `Idempotency-Key`.",
+        "operationId": "start_conversation",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiChatNewMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatConversation"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ai/conversations/{id}": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "One of the caller's own conversations; anyone else's is a 404. Poll it while the last reply\nis `pending`.",
+        "operationId": "get_conversation",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatConversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ai/conversations/{id}/messages": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Sends the next message of one of the caller's own conversations, like starting one.\n`409 reply_pending` while the previous reply is being written. Honors `Idempotency-Key`.",
+        "operationId": "send_message",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiChatNewMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiChatConversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/ai/glossary": {
       "get": {
         "tags": [
@@ -25732,6 +25994,417 @@
             "format": "double"
           }
         }
+      },
+      "AiAdminPage": {
+        "type": "string",
+        "enum": [
+          "Dashboard",
+          "Insights",
+          "Orders",
+          "Withdrawals",
+          "PaymentExceptions",
+          "BankTransactions",
+          "ArchivedOrders",
+          "Products",
+          "Categories",
+          "Collections",
+          "Inventory",
+          "Parameters",
+          "Customers",
+          "Segments",
+          "Subscribers",
+          "Campaigns",
+          "Flows",
+          "Reviews",
+          "Sales",
+          "Coupons",
+          "PriceLists",
+          "Theme",
+          "ContentPages",
+          "Blog",
+          "Menus",
+          "Redirects",
+          "SearchSynonyms",
+          "Recommendations",
+          "Experiments",
+          "Markets",
+          "CheckoutOrigins",
+          "Legal",
+          "PaymentMethods",
+          "Tax",
+          "ShippingMethods",
+          "Carriers",
+          "Emails",
+          "EmailBranding",
+          "Staff",
+          "AuditLog",
+          "Privacy",
+          "Feeds",
+          "AdTracking",
+          "Webhooks",
+          "ShopImport",
+          "DataImport",
+          "AiSettings"
+        ]
+      },
+      "AiChatContext": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "page": {
+            "$ref": "#/components/schemas/AiAdminPage"
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiChatRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AiChatConversation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AiChatConversationSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "messages"
+            ],
+            "properties": {
+              "messages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AiChatMessage"
+                },
+                "description": "The newest 100, oldest first."
+              }
+            }
+          }
+        ]
+      },
+      "AiChatConversationList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiChatConversationSummary"
+            }
+          }
+        }
+      },
+      "AiChatConversationSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "The start of the first message."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last message was sent."
+          }
+        }
+      },
+      "AiChatError": {
+        "type": "string",
+        "enum": [
+          "ai_quota_exceeded",
+          "ai_unavailable",
+          "ai_refused",
+          "ai_truncated",
+          "ai_invalid_output",
+          "ai_limit_reached",
+          "not_a_member",
+          "internal_error"
+        ]
+      },
+      "AiChatLink": {
+        "type": "object",
+        "required": [
+          "page",
+          "path"
+        ],
+        "properties": {
+          "page": {
+            "$ref": "#/components/schemas/AiAdminPage"
+          },
+          "path": {
+            "type": "string",
+            "description": "The page's path in the admin."
+          }
+        }
+      },
+      "AiChatMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "text",
+              "created_at",
+              "role"
+            ],
+            "properties": {
+              "context": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AiChatContext"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "user"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "reply",
+              "prepared",
+              "links",
+              "created_at",
+              "role"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AiChatLink"
+                }
+              },
+              "prepared": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AiChatPrepared"
+                },
+                "description": "Also set on a failed reply that had prepared something."
+              },
+              "reply": {
+                "$ref": "#/components/schemas/AiChatReply"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "assistant"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AiChatNewContext": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The open record, only on `products`, `categories`, `content_pages`, `blog`, `orders`\n(its id) and `menus` (its handle)."
+          },
+          "page": {
+            "$ref": "#/components/schemas/AiAdminPage"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatNewMessage": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "context": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiChatNewContext",
+                "description": "The admin page the message was written on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "1-4000 characters of plain text."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiChatPrepared": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "`/admin/v1/ai/proposals/{id}`",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "proposal"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`/admin/v1/ai/bulk-plans/{id}`",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bulk_plan"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A change waiting for the staff member's decision on its own endpoint."
+      },
+      "AiChatRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name when the message was sent; an order's number."
+          }
+        }
+      },
+      "AiChatReply": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Being written (a job): poll the conversation.",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Plain text; line breaks separate paragraphs and list items.",
+            "required": [
+              "text",
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error",
+              "status"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/AiChatError"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              }
+            }
+          }
+        ]
       },
       "AiMark": {
         "type": "object",

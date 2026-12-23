@@ -1,0 +1,96 @@
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::tenancy::Role;
+
+macro_rules! admin_pages {
+    ($($page:ident $key:literal $path:literal $role:ident $about:literal,)+) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+        #[schema(as = AiAdminPage)]
+        pub enum AdminPage { $(#[serde(rename = $key)] $page),+ }
+
+        impl AdminPage {
+            pub const ALL: &'static [Self] = &[$(Self::$page),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self { $(Self::$page => $key),+ }
+            }
+
+            pub fn path(self) -> &'static str {
+                match self { $(Self::$page => $path),+ }
+            }
+
+            pub fn min_role(self) -> Role {
+                match self { $(Self::$page => Role::$role),+ }
+            }
+
+            pub(super) fn about(self) -> &'static str {
+                match self { $(Self::$page => $about),+ }
+            }
+        }
+    };
+}
+
+admin_pages! {
+    Dashboard "dashboard" "/" Staff "sales, traffic and top products report",
+    Insights "insights" "/insights" Staff "problems found in the shop's statistics",
+    Orders "orders" "/orders" Staff "all orders; open one to ship, cancel or refund it or to get its documents",
+    Withdrawals "withdrawals" "/withdrawals" Staff "customers' withdrawals and returns",
+    PaymentExceptions "payment_exceptions" "/payments/exceptions" Staff "late and duplicate payments to settle",
+    BankTransactions "bank_transactions" "/payments/bank" Staff "bank transfers and matching them to orders",
+    ArchivedOrders "archived_orders" "/data/archived-orders" Staff "orders imported from an older shop",
+    Products "products" "/products" Staff "all products; open one to edit it",
+    Categories "categories" "/categories" Staff "category tree and texts",
+    Collections "collections" "/collections" Staff "hand-picked and automatic product collections",
+    Inventory "inventory" "/inventory" Staff "stock levels and movements",
+    Parameters "parameters" "/parameters" Staff "product parameters used in filters",
+    Customers "customers" "/customers" Staff "customers and their orders",
+    Segments "segments" "/marketing/segments" Staff "customer segments for campaigns",
+    Subscribers "subscribers" "/marketing/subscribers" Staff "newsletter subscribers",
+    Campaigns "campaigns" "/marketing/campaigns" Staff "email campaigns: write, schedule, send",
+    Flows "flows" "/marketing/flows" Staff "automated emails such as abandoned cart",
+    Reviews "reviews" "/marketing/reviews" Staff "product reviews to approve or answer",
+    Sales "sales" "/sales" Staff "sale prices and scheduled sales",
+    Coupons "coupons" "/coupons" Staff "discount codes",
+    PriceLists "price_lists" "/price-lists" Staff "price lists per market and currency",
+    Theme "theme" "/themes" Staff "the shop's design, colours, fonts, layout and the AI theme editor",
+    ContentPages "content_pages" "/content/pages" Staff "text pages of the shop",
+    Blog "blog" "/content/blog" Staff "blog articles",
+    Menus "menus" "/content/menus" Staff "header and footer menus",
+    Redirects "redirects" "/content/redirects" Staff "redirects from old addresses",
+    SearchSynonyms "search_synonyms" "/settings/search" Staff "search synonyms",
+    Recommendations "recommendations" "/settings/recommendations" Staff "product recommendations",
+    Experiments "experiments" "/experiments" Admin "A/B tests",
+    Markets "markets" "/markets" Staff "countries, currencies and languages",
+    CheckoutOrigins "checkout_origins" "/settings/checkout-origins" Admin "checkout domains",
+    Legal "legal" "/content/legal" Staff "legal pages, seller details and the go-live check",
+    PaymentMethods "payment_methods" "/settings/payments" Staff "payment methods",
+    Tax "tax" "/settings/tax" Staff "VAT settings",
+    ShippingMethods "shipping_methods" "/settings/shipping" Staff "shipping methods and their prices",
+    Carriers "carriers" "/settings/carriers" Admin "carrier accounts",
+    Emails "emails" "/settings/emails" Admin "log of emails the shop sent, and addresses it never mails",
+    EmailBranding "email_branding" "/settings/email-branding" Staff "logo and texts of the emails customers get",
+    Staff "staff" "/staff" Admin "staff members and their roles",
+    AuditLog "audit_log" "/audit-log" Admin "who changed what",
+    Privacy "privacy" "/data/privacy" Admin "data export and customer data erasure",
+    Feeds "feeds" "/feeds" Staff "product feeds for Heureka, Google and others",
+    AdTracking "ad_tracking" "/settings/ad-tracking" Admin "conversion tracking for ads",
+    Webhooks "webhooks" "/settings/webhooks" Admin "webhooks for other systems",
+    ShopImport "shop_import" "/imports" Admin "import from another shop",
+    DataImport "data_import" "/data/imports" Admin "CSV import of products, customers and orders",
+    AiSettings "ai_settings" "/settings/ai" Staff "AI usage, automatic AI texts and the glossary",
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_a_route_of_the_admin() {
+        let routes = include_str!("../../../../../apps/admin/src/app.tsx");
+        for page in AdminPage::ALL {
+            let route = format!("<Route path=\"{}\"", page.path());
+            assert!(routes.contains(&route), "{page:?}: no route {route}");
+        }
+    }
+}

@@ -157,6 +157,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/ai/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own conversations with the assistant, last used first (at most 50). */
+        get: operations["list_conversations"];
+        put?: never;
+        /**
+         * Starts a conversation with its first message; a job writes the reply. A used-up allowance, a
+         *     refusal or an outage ends as a `failed` reply with a code. Honors `Idempotency-Key`.
+         */
+        post: operations["start_conversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/ai/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of the caller's own conversations; anyone else's is a 404. Poll it while the last reply
+         *     is `pending`.
+         */
+        get: operations["get_conversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/ai/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends the next message of one of the caller's own conversations, like starting one.
+         *     `409 reply_pending` while the previous reply is being written. Honors `Idempotency-Key`.
+         */
+        post: operations["send_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/ai/glossary": {
         parameters: {
             query?: never;
@@ -5592,6 +5653,102 @@ export interface components {
             key: string;
             /** Format: double */
             score: number;
+        };
+        /** @enum {string} */
+        AiAdminPage: "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiChatContext: {
+            page: components["schemas"]["AiAdminPage"];
+            record?: components["schemas"]["AiChatRecord"] | null;
+        };
+        AiChatConversation: components["schemas"]["AiChatConversationSummary"] & {
+            /** @description The newest 100, oldest first. */
+            messages: components["schemas"]["AiChatMessage"][];
+        };
+        AiChatConversationList: {
+            items: components["schemas"]["AiChatConversationSummary"][];
+        };
+        AiChatConversationSummary: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The start of the first message. */
+            title: string;
+            /**
+             * Format: date-time
+             * @description When the last message was sent.
+             */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        AiChatError: "ai_quota_exceeded" | "ai_unavailable" | "ai_refused" | "ai_truncated" | "ai_invalid_output" | "ai_limit_reached" | "not_a_member" | "internal_error";
+        AiChatLink: {
+            page: components["schemas"]["AiAdminPage"];
+            /** @description The page's path in the admin. */
+            path: string;
+        };
+        AiChatMessage: {
+            context?: components["schemas"]["AiChatContext"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "user";
+            text: string;
+        } | {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            links: components["schemas"]["AiChatLink"][];
+            /** @description Also set on a failed reply that had prepared something. */
+            prepared: components["schemas"]["AiChatPrepared"][];
+            reply: components["schemas"]["AiChatReply"];
+            /** @enum {string} */
+            role: "assistant";
+        };
+        AiChatNewContext: {
+            /**
+             * @description The open record, only on `products`, `categories`, `content_pages`, `blog`, `orders`
+             *     (its id) and `menus` (its handle).
+             */
+            id?: string | null;
+            page: components["schemas"]["AiAdminPage"];
+        };
+        AiChatNewMessage: {
+            context?: components["schemas"]["AiChatNewContext"] | null;
+            /** @description 1-4000 characters of plain text. */
+            message: string;
+        };
+        /** @description A change waiting for the staff member's decision on its own endpoint. */
+        AiChatPrepared: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "proposal";
+        } | {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "bulk_plan";
+        };
+        AiChatRecord: {
+            id: string;
+            /** @description Its name when the message was sent; an order's number. */
+            label: string;
+        };
+        AiChatReply: {
+            /** @enum {string} */
+            status: "pending";
+        } | {
+            /** @enum {string} */
+            status: "done";
+            text: string;
+        } | {
+            error: components["schemas"]["AiChatError"];
+            /** @enum {string} */
+            status: "failed";
         };
         AiMark: {
             /** Format: date-time */
@@ -11365,6 +11522,158 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_conversations: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatConversationList"];
+                };
+            };
+        };
+    };
+    start_conversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiChatNewMessage"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatConversation"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_conversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatConversation"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiChatNewMessage"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiChatConversation"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

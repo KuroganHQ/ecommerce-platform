@@ -32,15 +32,17 @@ fn done(text: &str) -> Value {
     json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": text }] })
 }
 
+pub(crate) fn data_block(text: &str) -> Option<Value> {
+    let (_, rest) = text.split_once("<data>\n")?;
+    let (json, _) = rest.rsplit_once("\n</data>")?;
+    serde_json::from_str(json).ok()
+}
+
 /// The merchant's request from the first user message's `<data>` block.
 fn request(messages: &[Value]) -> String {
-    let text = messages
+    messages
         .first()
-        .and_then(|m| m["content"].as_str())
-        .unwrap_or_default();
-    text.split_once("<data>\n")
-        .and_then(|(_, rest)| rest.rsplit_once("\n</data>"))
-        .and_then(|(json, _)| serde_json::from_str::<Value>(json).ok())
+        .and_then(|m| data_block(m["content"].as_str()?))
         .and_then(|d| d["request"].as_str().map(str::to_owned))
         .unwrap_or_default()
 }

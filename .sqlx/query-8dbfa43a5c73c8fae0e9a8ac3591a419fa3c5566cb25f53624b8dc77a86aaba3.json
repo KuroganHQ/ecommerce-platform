@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_messages SET transcript = transcript || $2, prepared = $3, links = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8dbfa43a5c73c8fae0e9a8ac3591a419fa3c5566cb25f53624b8dc77a86aaba3"
+}

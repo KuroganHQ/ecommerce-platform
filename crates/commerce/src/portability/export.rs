@@ -36,6 +36,8 @@ const FETCH: i64 = 1000;
 /// Tables holding live credentials or rate-limit bookkeeping only: never exported.
 pub const SKIPPED_TABLES: &[&str] = &[
     "account_codes",
+    "ai_conversations",
+    "ai_messages",
     "checkout_handoffs",
     "checkout_identities",
     "checkout_placements",

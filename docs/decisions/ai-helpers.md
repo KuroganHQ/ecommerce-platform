@@ -209,6 +209,48 @@ model only explains the top findings and drafts a theme-editor request. Nothing 
 | Cross-tenant access | `insight_signals` has RLS + FORCE; list and dismiss run in the caller's tenant transaction (another shop's id is a 404). |
 | Budget abuse or a retry loop spending tokens | Off by default, 3 calls per tenant and day, a further call per signal only after its score moved 1.5x, metered against the monthly quota. |
 
+## Assistant (SHOP-155)
+
+A staff member chats about their shop; the assistant answers from its data and prepares changes
+they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, job `ai.chat`.
+
+- **Data.** `ai_conversations` belongs to one staff subject, `ai_messages` holds the messages. An
+  assistant message has one status (`pending`, `done`, `failed` with a code) and a partial unique
+  index allows one pending reply per conversation. The tenant export leaves both tables out: a
+  conversation is private to its author. A bulk plan is a shop record, not chat: its prompt and
+  author stay in the export, so the assistant is told to put only the change into it.
+- **Job.** Sending a message stores it, its pending reply and the job in one transaction (queue
+  `ai`, 3 attempts, the reply's id is the job key). The reply keeps its own transcript, and the last
+  stored entry decides the next step: call the model, run the turn's tools, or finish. A model
+  turn commits with its `ai_usage` row, tool results commit with the proposals and plans they
+  created, so a job that runs again continues after the last stored step. A call that was cut off
+  before its answer was stored is made again.
+- **Tools** (`chat/tools.rs`, one enum with name, schema and handler). Read: `search_products`,
+  `get_product`, `list_orders`, `get_order`, `sales_report`, `insights`, `admin_pages`. Prepare:
+  `create_proposal`, `create_bulk_plan` (at most 5 per reply), through the services above.
+- **Limits per reply.** 8 model turns, 200k tokens (the next call's worst case included), 3 minutes
+  since the job first ran, 8k output tokens per turn; at most 20 earlier messages or 24k characters are
+  sent, without their tool results. The monthly quota is checked before every turn. A reply still
+  pending after 15 minutes lost its job and fails when the conversation is next read or written.
+- **Failures** are replies, not HTTP errors: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
+  `ai_truncated`, `ai_invalid_output`, `ai_limit_reached`, `not_a_member`, `internal_error`.
+- **Model.** `AI_HELPER_MODEL` at effort `low`, metered as `assistant_chat`. The fake provider has a
+  scripted agent (`chat/fake.rs`) for orders to ship, the open product's description, SEO texts and
+  translation, a bulk price change in percent, a theme link and a plain answer.
+
+| Threat | Mitigation |
+|---|---|
+| Instructions hidden in catalog text, feeds or search terms | Tool results travel in the escaped `<data>` block as untrusted data. No tool writes shop data: the worst outcome is a proposal or plan that staff see and reject. |
+| Reading another shop's or a colleague's conversation | RLS + FORCE per tenant and a subject filter on every read and write (404). The subject is part of the `Idempotency-Key` request hash, so a colleague's key never replays a conversation. |
+| Acting beyond the staff member's role | The job reads membership and role again in the transaction of every step; tools run in that tenant transaction. A removed member's reply fails before any call. |
+| Customer data reaching the model | Order tools return a dedicated struct: number, status, payment status, date, totals and items. The open order is named by its number. The dashboard's search texts are left out. A test runs every order tool on an order with full contact data and checks everything that was sent. |
+| Links or markup in a reply | Replies are plain text through `ai::safe_text` (no links, contacts, HTML). Page links are keys of a typed list, filtered by role; the API adds the path. |
+| Forged page context | A typed page and a record id that must exist in the shop (`422 invalid_context`); its name goes into the `<data>` block. |
+| Budget abuse, or paying twice | Limits per reply, the monthly quota, one pending reply per conversation, stored turns never repeated. |
+
+Residual risk: a staff member can type a customer's details into a message themselves; they are
+sent as written.
+
 ## Fake provider
 
 With no key (dev, tests, e2e) the fake renders minijinja fixtures per feature

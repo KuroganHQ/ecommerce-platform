@@ -129,7 +129,7 @@ fn role_name(role: Role) -> &'static str {
 fn parse_role(role: &str) -> Result<Role, Error> {
     Role::parse(role).ok_or_else(|| Error::Internal("invalid stored staff role".into()))
 }
-async fn actor_role(tx: &mut TenantTx, actor: &str) -> Result<Role, Error> {
+pub(crate) async fn actor_role(tx: &mut TenantTx, actor: &str) -> Result<Role, Error> {
     let role = sqlx::query_scalar!("SELECT role FROM staff_members WHERE user_id = $1", actor)
         .fetch_optional(&mut **tx)
         .await?

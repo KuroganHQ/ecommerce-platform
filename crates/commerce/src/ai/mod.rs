@@ -5,6 +5,7 @@
 //! goes through the existing catalog/content/pricing services (audit log, outbox events).
 
 pub mod alt_text;
+pub mod chat;
 pub mod fields;
 pub mod glossary;
 pub mod marks;
@@ -61,14 +62,13 @@ const FIXTURES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The fake provider: helper fixtures and the scripted theme-editing agent.
 fn fake_provider() -> Result<platform::ai::Fake, AiError> {
-    Ok(
-        platform::ai::Fake::new(FIXTURES.iter().copied())?.with_agent(
+    Ok(platform::ai::Fake::new(FIXTURES.iter().copied())?
+        .with_agent(
             crate::themes::ai_edit::FEATURE,
             Arc::new(crate::themes::ai_edit::fake_agent),
-        ),
-    )
+        )
+        .with_agent(chat::FEATURE, Arc::new(chat::fake::agent)))
 }
 
 /// The AI services of a process (API or worker).
@@ -383,17 +383,30 @@ pub(crate) async fn record_usage(
     model: &str,
     usage: &platform::ai::Usage,
 ) -> Result<i64, Error> {
+    let mut tx = tenant_tx(db, tenant).await?;
+    let cost = record_usage_in(&mut tx, ai, actor, feature, model, usage).await?;
+    tx.commit().await?;
+    Ok(cost)
+}
+
+pub(crate) async fn record_usage_in(
+    tx: &mut TenantTx,
+    ai: &Ai,
+    actor: &str,
+    feature: &str,
+    model: &str,
+    usage: &platform::ai::Usage,
+) -> Result<i64, Error> {
     if usage.total() == 0 {
         return Ok(0);
     }
     let n = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
     let cost = n(ai.prices.cost_micros(model, usage));
-    let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
         "INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens,
                                cache_read_tokens, cache_write_tokens, cost_micros, actor)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-        tenant,
+        tx.tenant_id(),
         feature,
         model,
         n(usage.input_tokens),
@@ -403,9 +416,8 @@ pub(crate) async fn record_usage(
         cost,
         actor
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(cost)
 }
 
