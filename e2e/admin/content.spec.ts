@@ -360,6 +360,7 @@ test("creates and deletes a redirect", async () => {
   await openPage(page, "Online store", "Redirects");
   await expect(page.getByRole("heading", { name: "Redirects", exact: true })).toBeVisible();
   const form = page.getByRole("form", { name: "New redirect" });
+  await page.getByRole("button", { name: "New redirect" }).click();
   await form.getByLabel("Old address").fill("/stara-akce");
   await form.getByLabel("New address").fill("/pages/doprava");
   await form.getByRole("button", { name: "Add", exact: true }).click();

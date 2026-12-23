@@ -167,7 +167,7 @@ test("an article has its date before it is published", async () => {
 
 test("on a phone the visibility of a page is one tap away", async () => {
   await page.goto("/content/blog/new");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 500 });
   const status = page.getByLabel("Status", { exact: true });
   await expect(status).not.toBeInViewport();
   await page.getByRole("button", { name: "Visibility and cover" }).click();
