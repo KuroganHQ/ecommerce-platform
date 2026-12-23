@@ -9462,7 +9462,7 @@ export interface components {
         Preview: {
             /**
              * Format: int64
-             * @description Subscribed members right now.
+             * @description Members a campaign would reach right now: subscribed, with consent and not suppressed.
              */
             count: number;
             /** @description Up to 10 of them. */

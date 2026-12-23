@@ -12,7 +12,7 @@ use commerce::marketing::campaigns::{self, CampaignInput, EmailBlock, LocaleCont
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::segments::{self, Condition, Match, Rules, SegmentInput};
 use commerce::marketing::subscribers::{self, Status};
-use commerce::notifications::{self, Step};
+use commerce::notifications::{self, Step, SuppressionReason};
 use commerce::storefront::{self, Context, PublicUrls};
 use platform::db::tenant_tx;
 use serde_json::json;
@@ -815,6 +815,54 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
         .unwrap();
     assert_eq!((batch.sent, batch.done), (0, true));
     let _ = b;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
+    let (runtime, s) = setup(&db, "reach").await;
+    for name in ["gets", "gets-too", "blocked", "complained", "refused"] {
+        subscribed(&runtime, &s, &format!("{name}@example.com")).await;
+    }
+    let refused = subscribed(&runtime, &s, "account-refused@example.com").await;
+    let mut tx = tenant_tx(&runtime, s.tenant).await.unwrap();
+    for (name, reason) in [
+        ("blocked", SuppressionReason::Manual),
+        ("complained", SuppressionReason::Complaint),
+    ] {
+        notifications::suppress(&mut tx, &format!("{name}@example.com"), reason, None)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "WITH c AS (
+             INSERT INTO customers (tenant_id, email, locale)
+             VALUES ($1, 'account-refused@example.com', 'cs') RETURNING id),
+         s AS (UPDATE subscribers SET customer_id = (SELECT id FROM c) WHERE id = $2)
+         INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         SELECT $1, 'customer', c.id::text, 'email_marketing', false, 'v1', 'preferences',
+                now() + interval '1 minute' FROM c
+         UNION ALL
+         SELECT $1, 'email', 'refused@example.com', 'email_marketing', false, 'v1',
+                'preferences', now() + interval '1 minute'",
+    )
+    .bind(s.tenant)
+    .bind(refused)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let preview = segments::preview(&mut tx, &Rules::default(), Utc::now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let (_, messages) =
+        sent_campaign(&runtime, &s, vec![EmailBlock::Heading { text: "T".into() }]).await;
+    assert_eq!(messages.len(), 2);
+    assert_eq!(preview.count, 2);
+    let mut shown: Vec<_> = preview.sample.iter().map(|m| m.email.as_str()).collect();
+    shown.sort_unstable();
+    assert_eq!(shown, ["gets-too@example.com", "gets@example.com"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

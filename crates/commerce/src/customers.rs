@@ -975,18 +975,23 @@ async fn summaries(
 
 async fn spent(tx: &mut TenantTx, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Money>>, Error> {
     let rows = sqlx::query!(
-        r#"SELECT o.customer_id AS "customer_id!", a.currency,
-                  sum(coalesce(
-                      (SELECT sum(t.amount_minor) FROM bank_transactions t
-                       WHERE t.attempt_id = a.id AND t.status = 'matched'), a.amount_minor)
+        r#"WITH paid AS (
+               SELECT o.customer_id, a.order_id, a.id, a.currency, a.amount_minor
+               FROM orders o JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
+               WHERE o.customer_id = ANY($1)),
+           transferred AS (
+               SELECT t.attempt_id, sum(t.amount_minor) AS minor FROM bank_transactions t
+               WHERE t.status = 'matched' AND t.attempt_id IN (SELECT id FROM paid)
+               GROUP BY t.attempt_id)
+           SELECT p.customer_id AS "customer_id!", p.currency,
+                  sum(coalesce(t.minor, p.amount_minor)
                       - coalesce(
                       (SELECT sum(r.amount_minor) FROM refunds r
-                       WHERE r.order_id = o.id AND r.attempt_id = a.id
+                       WHERE r.order_id = p.order_id AND r.attempt_id = p.id
                          AND r.status = 'succeeded'), 0))::bigint AS "minor!"
-           FROM orders o JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
-           WHERE o.customer_id = ANY($1)
-           GROUP BY o.customer_id, a.currency
-           ORDER BY o.customer_id, 3 DESC, a.currency"#,
+           FROM paid p LEFT JOIN transferred t ON t.attempt_id = p.id
+           GROUP BY p.customer_id, p.currency
+           ORDER BY p.customer_id, 3 DESC, p.currency"#,
         ids
     )
     .fetch_all(&mut **tx)

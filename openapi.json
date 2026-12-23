@@ -38234,7 +38234,7 @@
           "count": {
             "type": "integer",
             "format": "int64",
-            "description": "Subscribed members right now."
+            "description": "Members a campaign would reach right now: subscribed, with consent and not suppressed."
           },
           "sample": {
             "type": "array",
