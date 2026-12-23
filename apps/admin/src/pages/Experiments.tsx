@@ -513,7 +513,11 @@ function ExperimentDetail(props: { id: string }) {
                     </Button>
                     <Show when={e().status === "running"}>
                       <span class="text-sm text-muted-foreground">
-                        {t("experiments.actions.endsTest")}
+                        {t(
+                          detail.data?.readout?.state.state === "collecting"
+                            ? "experiments.actions.endsUndecided"
+                            : "experiments.actions.endsTest",
+                        )}
                       </span>
                     </Show>
                   </span>
@@ -658,7 +662,7 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
                                 </th>
                                 <Show when={props.now}>
                                   {(now) => (
-                                    <td class={`${tdClass} break-words`}>{now()[f]?.[l]}</td>
+                                    <td class={`${tdClass} break-words`}>{now()[f]?.[l] ?? "—"}</td>
                                   )}
                                 </Show>
                                 <td class={`${tdClass} font-semibold text-heading break-words`}>

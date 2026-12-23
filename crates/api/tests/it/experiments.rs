@@ -649,6 +649,53 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_language_without_a_home_page_text_of_its_own_has_none_now(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "exp-now").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("boss"));
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET default_locale = 'sk', locales = '{sk,cs,en}' WHERE id = $1")
+        .bind(shop.cz)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
+        .bind(shop.tenant)
+        .bind(json!({"title": {"cs": "Česky", "sk": "Slovensky"}}))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let texts = json!({"cs": "Nově", "sk": "Nové", "en": "New"});
+    let input = json!({
+        "name": "now",
+        "change": {"kind": "hero", "hero": {"title": texts, "cta": texts}},
+    });
+    let (status, created, _) = as_owner(
+        Call::post(EXPERIMENTS, input).key("exp-now"),
+        &owner,
+        shop.tenant,
+    )
+    .send(&s)
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let one = format!("{EXPERIMENTS}/{}", created["id"].as_str().unwrap());
+    let (_, detail, _) = as_owner(Call::get(&one), &owner, shop.tenant)
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Česky", "sk": "Slovensky"}),
+        "English visitors do not see the Czech text"
+    );
+    assert_eq!(detail["hero_now"]["cta"]["en"], "Shop now");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;

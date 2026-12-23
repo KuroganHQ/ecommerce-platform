@@ -11,7 +11,7 @@ import {
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
@@ -52,28 +52,23 @@ export default function Recommendations() {
     queryFn: () =>
       unwrap(api.GET("/admin/v1/recommendations/settings", { params: { header: tenantHeader() } })),
   }));
-  const [form, setForm] = createSignal<Settings>();
-  createEffect(() => {
-    if (settings.data && !form()) setForm({ ...settings.data });
-  });
-  const set = (patch: Partial<Settings>) => {
-    const f = form();
-    if (f) setForm({ ...f, ...patch });
-  };
+  const [edits, setEdits] = createSignal<Partial<Settings>>({});
+  const form = () => settings.data && { ...settings.data, ...edits() };
+  const set = (patch: Partial<Settings>) => setEdits((e) => ({ ...e, ...patch }));
   const save = createMutation(() => ({
-    mutationFn: async (sent: Settings) => {
+    mutationFn: async ({ body }: { body: Settings; sent: Partial<Settings> }) => {
       const key = tenantKey("recommendation-settings");
       const saved = await unwrap(
         api.PUT("/admin/v1/recommendations/settings", {
           params: { header: tenantHeader() },
-          body: sent,
+          body,
         }),
       );
       return { key, saved };
     },
-    onSuccess: async ({ key, saved }, sent) => {
+    onSuccess: async ({ key, saved }, { sent }) => {
       qc.setQueryData<Settings>(key, saved);
-      if (form() === sent) setForm({ ...saved });
+      if (edits() === sent) setEdits({});
       await qc.invalidateQueries({ queryKey: tenantKey("recommendation-explain") });
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
@@ -84,6 +79,12 @@ export default function Recommendations() {
   const unsaved = () =>
     TOGGLES.some((k) => form()?.[k] !== settings.data?.[k]) ||
     String(form()?.excluded_product_ids) !== String(settings.data?.excluded_product_ids);
+
+  const fillText = (f: Settings) => {
+    const by = f.bestsellers ? "Bestsellers" : "Newest";
+    const lastYear = !f.bestsellers && f.seasonal ? ` ${t("recommendations.fillLastYear")}` : "";
+    return t(`recommendations.${unsaved() ? "later" : "now"}${by}`) + lastYear;
+  };
 
   // --- why recommended -----------------------------------------------------------------------
   const [market, setMarket] = createSignal<string>();
@@ -183,20 +184,13 @@ export default function Recommendations() {
               class="flex max-w-2xl flex-col gap-6"
               onSubmit={(e) => {
                 e.preventDefault();
-                save.mutate(f());
+                save.mutate({ body: f(), sent: edits() });
               }}
             >
               <Show when={!can("admin")}>
                 <Alert tone="info">{t("recommendations.adminOnly")}</Alert>
               </Show>
-              <FieldGroup
-                legend={t("recommendations.strategies")}
-                description={t(
-                  f().bestsellers
-                    ? "recommendations.fillBestsellers"
-                    : "recommendations.fillNewest",
-                )}
-              >
+              <FieldGroup legend={t("recommendations.strategies")} description={fillText(f())}>
                 <For each={TOGGLES}>
                   {(k) => (
                     <Checkbox
@@ -252,7 +246,7 @@ export default function Recommendations() {
             class="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (contextValue() && marketId() && !unsaved()) ask.mutate();
+              if (contextValue() && marketId()) ask.mutate();
             }}
           >
             <div class="grid gap-4 sm:grid-cols-2">
@@ -306,17 +300,18 @@ export default function Recommendations() {
               }}
               error={customerProblem()}
             />
-            <Show when={can("admin") && settings.data && unsaved()}>
-              <Alert tone="info">{t("recommendations.saveFirst")}</Alert>
-            </Show>
-            <div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Button
                 type="submit"
-                disabled={contextValue() === null || unsaved()}
+                disabled={contextValue() === null}
                 loading={ask.isPending || explain.isFetching}
               >
                 {t("recommendations.explain")}
               </Button>
+              <p role="status" class="text-sm text-muted-foreground">
+                {t("recommendations.usesSaved")}
+                <Show when={unsaved()}> {t("recommendations.saveFirst")}</Show>
+              </p>
             </div>
           </form>
           <Show when={asked()}>

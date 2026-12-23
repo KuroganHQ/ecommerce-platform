@@ -22,7 +22,7 @@ import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { contentLocales, productName, t } from "../i18n/index.ts";
-import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { firstContent, menuName, refusal, useContentPages } from "../lib/content-api.ts";
@@ -63,28 +63,6 @@ const clean = (e: MenuEntry): MenuEntry => ({
   children: (e.children ?? []).map(clean),
 });
 
-const everyEntry = (list: readonly MenuEntry[]) => list.flatMap((e) => [e, ...(e.children ?? [])]);
-const productsIn = (list: readonly MenuEntry[]) =>
-  everyEntry(list).flatMap(({ link }) => (link.type === "product" && link.id ? [link.id] : []));
-
-async function productNames(ids: string[]): Promise<Map<string, string>> {
-  const header = tenantHeader();
-  const found = await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const p = await unwrap(
-          api.GET("/admin/v1/products/{id}", { params: { header, path: { id } } }),
-        );
-        return [id, productName(Object.fromEntries(p.translations.map((x) => [x.locale, x.name])))];
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) return undefined;
-        throw e;
-      }
-    }),
-  );
-  return new Map(found.filter((x): x is [string, string] => x !== undefined));
-}
-
 export default function ContentMenus() {
   const qc = useQueryClient();
   const menus = createQuery(() => ({
@@ -98,6 +76,7 @@ export default function ContentMenus() {
   const [error, setError] = createSignal<string>();
   const [editing, setEditing] = createSignal<{ path: Path; entry: MenuEntry; isNew: boolean }>();
   const [ordering, setOrdering] = createSignal(false);
+  const [picked, setPicked] = createSignal<Record<string, string>>({});
   let rows: HTMLOListElement | undefined;
 
   const key = () => JSON.stringify(tenantKey(handle()));
@@ -128,15 +107,6 @@ export default function ContentMenus() {
         .flatMap((m) => m.targets)
         .map((target) => [target.id, productName(target.name)]),
     );
-  const justAdded = () => {
-    const saved = productsIn(stored()?.items ?? []);
-    return [...new Set(productsIn(items()))].filter((id) => !saved.includes(id));
-  };
-  const products = createQuery(() => ({
-    queryKey: tenantKey("menu-products", justAdded()),
-    enabled: justAdded().length > 0,
-    queryFn: () => productNames(justAdded()),
-  }));
   const targetName = ({ link }: MenuEntry): string | null | undefined => {
     if (link.type === "url") return link.url;
     const saved = savedNames().get(link.id);
@@ -151,8 +121,7 @@ export default function ContentMenus() {
         return page ? firstContent(page.title) : pages.data && null;
       }
       case "product":
-        if (!justAdded().includes(link.id)) return null;
-        return products.data?.get(link.id) ?? (products.data && null);
+        return picked()[link.id] ?? null;
     }
   };
   const name = (e: MenuEntry) => ownName(e) ?? targetName(e) ?? t("content.entry");
@@ -404,7 +373,10 @@ export default function ContentMenus() {
             <Show
               when={!ordering()}
               fallback={
-                <Button onClick={() => setOrdering(false)}>{t("content.orderDone")}</Button>
+                <>
+                  <Button onClick={() => setOrdering(false)}>{t("content.orderDone")}</Button>
+                  <p class="text-sm text-muted-foreground">{t("content.orderHint")}</p>
+                </>
               }
             >
               {addButton()}
@@ -493,6 +465,7 @@ export default function ContentMenus() {
             entry={e.entry}
             isNew={e.isNew}
             onClose={() => setEditing(undefined)}
+            onPick={(id, name) => setPicked((p) => ({ ...p, [id]: name }))}
             onDone={(entry) => {
               place(e.path, entry);
               setEditing(undefined);
@@ -508,6 +481,7 @@ function EntryDialog(props: {
   entry: MenuEntry;
   isNew: boolean;
   onClose: () => void;
+  onPick: (id: string, name: string) => void;
   onDone: (entry: MenuEntry) => void;
 }) {
   const formId = createUniqueId();
@@ -617,6 +591,7 @@ function EntryDialog(props: {
             <ProductPicker
               value={target() ? [target()] : []}
               onChange={(ids) => setTarget(ids.at(-1) ?? "")}
+              onPick={props.onPick}
             />
             <Show when={checked() && missingTarget()}>
               {(message) => (

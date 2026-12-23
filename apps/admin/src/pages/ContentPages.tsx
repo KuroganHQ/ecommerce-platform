@@ -117,7 +117,7 @@ export default function ContentPages() {
                           <tr class="relative hover:bg-subtle">
                             <td class={tdClass}>
                               <A
-                                class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                                class="font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline"
                                 href={`${base()}/${p.id}`}
                               >
                                 {title}

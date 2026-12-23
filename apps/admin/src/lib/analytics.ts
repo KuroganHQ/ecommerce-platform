@@ -45,14 +45,20 @@ export function resolveRange(
   return { preset, ...presetRange(preset, now) };
 }
 
+export const daysUntil = (to: string, days: number): DayRange => ({
+  from: isoDay((dayMs(to) ?? 0) - (days - 1) * DAY_MS),
+  to,
+});
+
 export function longerRange(
-  range: DayRange,
-  now = new Date(),
+  range: DayRange & { preset: number | null },
 ): { range: string } | DayRange | undefined {
   const days = ((dayMs(range.to) ?? 0) - (dayMs(range.from) ?? 0)) / DAY_MS + 1;
-  const preset = PRESETS.find((p) => p > days);
-  if (preset) return { range: String(preset) };
-  return days < YEAR_DAYS ? presetRange(YEAR_DAYS, now) : undefined;
+  const longer = [...PRESETS, YEAR_DAYS].find((d) => d > days);
+  if (!longer) return undefined;
+  return range.preset === null || longer === YEAR_DAYS
+    ? daysUntil(range.to, longer)
+    : { range: String(longer) };
 }
 
 export interface DayValue {
@@ -112,8 +118,8 @@ export function templateLabel(
 
 export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
 
-export const formatPercent = (n: number, locale: string) =>
-  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(n);
+export const formatPercent = (n: number, locale: string, digits = 1) =>
+  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits }).format(n);
 
 export interface Measure {
   now: number | null;
@@ -169,10 +175,17 @@ export function visitMeasures(now: Visits, before: Visits) {
   };
 }
 
-export const formatChange = (change: number, locale: string) =>
+export function rateDigits({ now, before }: Measure, locale: string): number {
+  if (now === null || before == null || now === before) return 1;
+  const differ = (digits: number) =>
+    formatPercent(now, locale, digits) !== formatPercent(before, locale, digits);
+  return [1, 2].find(differ) ?? 3;
+}
+
+export const formatChange = (change: number, locale: string, digits = 0) =>
   new Intl.NumberFormat(locale, {
     style: "percent",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: digits,
     signDisplay: "exceptZero",
   }).format(change);
 

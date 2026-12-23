@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent, formatVital, THRESHOLDS } from "./analytics.ts";
+import { daysUntil, formatNumber, formatPercent, formatVital, THRESHOLDS } from "./analytics.ts";
 import type { Schemas } from "./api.ts";
 
 type Detection = Schemas["Detection"];
@@ -9,13 +9,18 @@ export const sentenceKey = (d: Detection) =>
     : (`insights.${d.kind}` as const);
 
 const REPORT_PARTS = {
-  funnel_drop: "range=7#funnel",
-  low_add_to_cart: "range=30#funnel",
-  slow_page: "range=30#web-vitals",
-  zero_result_search: "range=30#zero-searches",
+  funnel_drop: { part: "funnelTitle", id: "funnel", days: 7 },
+  slow_page: { part: "webVitals", id: "web-vitals", days: 14 },
+  zero_result_search: { part: "zeroSearches", id: "zero-searches", days: 14 },
 } as const;
 
-export const reportHref = (d: Detection) => `/analytics?${REPORT_PARTS[d.kind]}`;
+export function reportLink(insight: Pick<Schemas["Insight"], "detection" | "last_detected_on">) {
+  const { kind } = insight.detection;
+  if (kind === "low_add_to_cart") return undefined;
+  const { part, id, days } = REPORT_PARTS[kind];
+  const { from, to } = daysUntil(insight.last_detected_on, days);
+  return { part, href: `/analytics?from=${from}&to=${to}#${id}` };
+}
 
 export function detectionParams(d: Detection, locale: string): Record<string, string> {
   const num = (n: number) => formatNumber(n, locale);

@@ -293,8 +293,9 @@ export const en = {
     deleteDesc: "Whoever opens the old address will see “page not found”.",
     pathHint: "The part after your domain, starting with /.",
     permanentHint:
-      "The old address is gone for good and search engines switch to the new one (301).",
-    temporaryHint: "The old address will return, so search engines keep it (302).",
+      "Old links take visitors to the new address. Search engines treat the move as permanent (301).",
+    temporaryHint:
+      "Old links take visitors to the new address. Search engines treat the move as temporary (302).",
   },
   content: {
     pages: "Pages",
@@ -568,7 +569,7 @@ export const en = {
     notFound: "Searches with no results",
     notFoundDesc:
       "What customers searched for in the last 30 days without a result. Add a word your products use.",
-    notFoundNone: "No search ended without a result in the last 30 days.",
+    notFoundNone: "No search without a result was recorded in the last 30 days.",
     notFoundAdd: "Add synonym",
     timesSearched: {
       one: "searched once",
@@ -587,7 +588,6 @@ export const en = {
     fromNothing: "Start with an empty menu",
     order: "Change order",
     orderDone: "Done",
-    noSearches: "No searches yet. What customers look for will appear here.",
     inUnsavedGroup: "In your groups, save to use it",
     inSavedGroup: "Already in your groups",
     placeWord: "Add “{{word}}”",
@@ -604,8 +604,8 @@ export const en = {
     },
     parts: "Parts of the page",
     visibilityAndCover: "Visibility and cover",
-    postDateHint:
-      "Shown with the article. Empty means the day it is published; a later date publishes it then.",
+    postDateHint: "Shown with the article. Empty means the day you publish it.",
+    orderHint: "Arrows move links within their level.",
   },
   checkout: {
     market: "Market",
@@ -1379,6 +1379,8 @@ export const en = {
     lastChange: "Last change",
     notPublished: "Not published",
     parts: "Parts of the page",
+    pendingShortText:
+      "We build it and test its speed and accessibility. It usually takes about a minute. You can leave this page.",
   },
   nav: {
     themes: "Theme",
@@ -1946,10 +1948,9 @@ export const en = {
       poor: "Poor",
     },
     before: "before: {{value}}",
-    noTraffic:
-      "Nobody opened the shop in this period. Visits appear here as soon as customers can reach it.",
+    noTraffic: "No opened page was counted in this period.",
     noConsent:
-      "Nobody allowed statistics in the cookie bar, so visits and purchases per visit cannot be counted. Opened pages are counted without cookies.",
+      "No visit was counted, because visits are counted only for people who allow statistics in the cookie bar. Opened pages are counted without cookies.",
     consentHint:
       "Visits and the conversion rate cover only people who allowed statistics in the cookie bar. Opened pages are counted for everybody, without cookies.",
     addSynonyms: "Add synonyms",
@@ -1959,18 +1960,16 @@ export const en = {
       INP: "Reacts to a tap",
       CLS: "Jumps while loading",
     },
-    noTrafficButOrders:
-      "No visits were counted in this period. The orders came from an import, or from the time before visits were counted.",
+    noTrafficButOrders: "No opened page was counted in this period, although there were orders.",
     noVisitsBefore: "no visits before",
     periods: "{{now}}, compared with {{before}}. Days are counted in UTC.",
     parts: "Parts of the report",
     longerPeriod: "Try a longer period",
     noOrdersBefore: "no orders before",
-    nothingSoldBefore: "Nothing was sold in the time before, so there is nothing to compare with.",
+    nothingSoldBefore:
+      "There were no orders in the time before, so there is nothing to compare with.",
     nobodyCameBefore:
-      "No visits were counted in the time before, so there is nothing to compare with.",
-    trafficStopped:
-      "Nobody opened the shop in this period. Open it yourself to check that it works.",
+      "No opened page was counted in the time before, so there is nothing to compare with.",
   },
   roles: {
     owner: "Owner",
@@ -2658,16 +2657,17 @@ export const en = {
       "What others bought in the same order. It needs at least 3 such orders in 90 days.",
     hint_bestsellers: "What sells best in the country. Recent sales count more.",
     hint_seasonal:
-      "Seasonal collections that are open now, otherwise what sold best in this month last year.",
+      "On the home page: seasonal collections that are open now and, in free places, what sold best in this month last year.",
     hint_personalized:
-      "Products from the categories and brands they opened most. Only with their consent.",
-    hint_recently_viewed: "The same products again, on the same device. Only with their consent.",
+      "Products from the categories and brands they looked at. Only with their consent.",
+    hint_recently_viewed:
+      "The same products again, on the same device; no others are added. Only with their consent.",
     excluded: "Never recommend",
     excludedHint:
       "Products the shop should not offer by itself, for example gift cards or samples.",
     adminOnly: "Only owners and admins can change these settings.",
     whyTitle: "Try it out",
-    whyDesc: "See what the shop recommends right now and why. The test uses the saved settings.",
+    whyDesc: "See what the shop recommends right now and why.",
     market: "Market",
     context: "Where",
     context_home: "Home page",
@@ -2696,14 +2696,16 @@ export const en = {
     reason_not_sold: "Not sold in this market",
     reason_out_of_stock: "Out of stock",
     customerUnknown: "No customer has this email.",
-    fillBestsellers:
-      "When these find nothing, the shop shows best sellers, and the newest products if nothing has been sold yet.",
-    fillNewest:
-      "Best sellers are switched off, so they appear nowhere. When the others find nothing, the shop shows the newest products.",
-    saveFirst:
-      "You have changed the settings above. Save them first, the test does not know about the changes yet.",
+    saveFirst: "Save first to test your changes.",
     noProducts: "The shop has no products yet, so there is nothing to recommend.",
     toProducts: "Go to Products",
+    nowBestsellers: "Free places are filled with best sellers, then with the newest products.",
+    nowNewest: "Free places are filled with the newest products.",
+    laterBestsellers:
+      "After you save, free places will be filled with best sellers, then with the newest products.",
+    laterNewest: "After you save, free places will be filled with the newest products.",
+    fillLastYear: "“Seasonal” can still bring what sold best in this month last year.",
+    usesSaved: "Uses the saved settings.",
   },
   marketing: {
     subscribers: "Subscribers",
@@ -3055,9 +3057,8 @@ export const en = {
     title: "Insights",
     description: "Possible problems, by the number of visits they touch.",
     list: "Insights",
-    empty: "Nothing needs your attention",
-    emptyHint:
-      "We check every night: the steps of a purchase, products people open but do not buy, the speed of the shop and searches with no results.",
+    empty: "No problem was found",
+    emptyHint: "Each check needs enough visits before it can say anything.",
     affected: "Affects about {{n}} visits a week",
     since: "Since {{date}}",
     resolved: "No longer happens",
@@ -3071,7 +3072,7 @@ export const en = {
     written: "Written on {{date}} by the AI model {{model}}",
     dismiss: "Hide",
     dismissed: "Insight hidden",
-    openInEditor: "Use it to change the theme",
+    openInEditor: "Open the suggestion in Theme",
     experiment: {
       title: "Latest experiment",
       open: "Open experiment",
@@ -3111,15 +3112,13 @@ export const en = {
       CLS: "{{template}}: jumps while loading",
     },
     rarelyAdded: "rarely added to the cart",
-    inReports: "Show in Reports",
-    tooFew: "Not enough visits yet",
-    tooFewHint:
-      "We check every night and need about 100 visits a week from people who allowed statistics. In the last 7 days there were {{n}}.",
+    inReports: "Show “{{part}}” in Reports",
+    openProduct: "Open the product",
   },
   experiments: {
     title: "Experiments",
     intro:
-      "Show a change to half of the visitors and see which version sells better. Only people who allowed statistics take part.",
+      "Show a change to half of the visitors who agreed to experiments and see which version sells better. They agree to it together with statistics in the cookie bar.",
     new: "New experiment",
     emptyTitle: "No experiments yet",
     emptyBody:
@@ -3176,7 +3175,7 @@ export const en = {
         "A visitor counts 7 days after their first visit, together with what they bought in that time.",
       caption: "Visitors and buyers of each version",
       lossHint:
-        "If the new version is really worse, publishing it could cost you purchases: about {{variant}} per 1,000 visitors.",
+        "No result is fully certain. Averaged over everything that is still possible, publishing the new version would cost you purchases: about {{variant}} per 1,000 visitors.",
       measure: "Number",
       control: "Current version",
       variant: "New version",
@@ -3186,12 +3185,12 @@ export const en = {
         buyers: "Bought something",
         rate: "Conversion rate",
         best: "Chance to be the better one",
-        loss: "Purchases you could lose per 1,000 visitors",
+        loss: "Average possible loss of purchases per 1,000 visitors",
       },
       lossNone:
-        "Even if the new version were really worse, publishing it would cost you almost nothing.",
+        "No result is fully certain, but averaged over everything that is still possible, publishing the new version would cost you almost nothing.",
       draftHint:
-        "After you start it, half of the visitors will see the new version. The first result is possible after about three weeks.",
+        "After you start it, half of the visitors who agreed to experiments will see the new version. The first result is possible after about three weeks.",
     },
     state: {
       draft: "Not started yet.",
@@ -3233,6 +3232,7 @@ export const en = {
       stopped: "Experiment stopped",
       promoted: "New version published",
       endsTest: "Ends the test",
+      endsUndecided: "Publishing now ends the test before there is a result.",
     },
     cookieLink: "Open legal pages",
     textNow: "Now",

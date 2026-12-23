@@ -41,6 +41,7 @@ import {
   type Measure,
   niceMax,
   PRESETS,
+  rateDigits,
   resolveRange,
   salesMeasures,
   templateLabel,
@@ -67,7 +68,7 @@ const RATING_TONE: Record<VitalRating, Tone> = {
 };
 
 const num = (n: number) => formatNumber(n, locale());
-const pct = (n: number) => formatPercent(n, locale());
+const pct = (n: number, digits?: number) => formatPercent(n, locale(), digits);
 const money = (minor: number, currency: string) => formatMoney(minor, currency, locale());
 const day = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", timeZone: "UTC" }).format(
@@ -328,6 +329,7 @@ function Stat(props: {
   measure: Measure;
   format: (n: number) => string;
   missingBefore?: string;
+  changeDigits?: number;
 }) {
   const change = () => changeOf(props.measure);
   const before = () => {
@@ -352,7 +354,7 @@ function Stat(props: {
                 "text-error-700": (change() ?? 0) < 0,
               }}
             >
-              {formatChange(change() ?? 0, locale())}
+              {formatChange(change() ?? 0, locale(), props.changeDigits)}
             </span>{" "}
           </Show>
           {before()}
@@ -383,7 +385,7 @@ function Overview(props: { data: Dashboard }) {
   const counted = () => d().traffic.consented_sessions > 0;
   const visitsHint = () => {
     if (!visited() && d().sales.length) return t("dashboard.noTrafficButOrders");
-    if (!visited()) return t(visits() ? "dashboard.trafficStopped" : "dashboard.noTraffic");
+    if (!visited()) return t("dashboard.noTraffic");
     return t(counted() ? "dashboard.consentHint" : "dashboard.noConsent");
   };
   const absent = () =>
@@ -463,7 +465,8 @@ function Overview(props: { data: Dashboard }) {
                     <Stat
                       label={t("dashboard.conversionRate")}
                       measure={v().conversion}
-                      format={pct}
+                      format={(n) => pct(n, rateDigits(v().conversion, locale()))}
+                      changeDigits={1}
                       missingBefore={t("dashboard.noVisitsBefore")}
                     />
                   </dl>

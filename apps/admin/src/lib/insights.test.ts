@@ -4,7 +4,7 @@ import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
-import { detectionParams, measureText, reportHref, sentenceKey } from "./insights.ts";
+import { detectionParams, measureText, reportLink, sentenceKey } from "./insights.ts";
 
 const dictionaries = { cs, sk, en };
 type Locale = keyof typeof dictionaries;
@@ -138,10 +138,24 @@ describe("before/after measures", () => {
 });
 
 describe("the part of Reports an insight comes from", () => {
-  it("opens the period that contains it", () => {
-    expect(reportHref(funnel)).toBe("/analytics?range=7#funnel");
-    expect(reportHref(product)).toBe("/analytics?range=30#funnel");
-    expect(reportHref(lcp)).toBe("/analytics?range=30#web-vitals");
-    expect(reportHref(search)).toBe("/analytics?range=30#zero-searches");
+  it("opens exactly the days the insight counted", () => {
+    const seen = (detection: Schemas["Detection"]) =>
+      reportLink({ detection, last_detected_on: "2026-03-03" });
+    expect(seen(funnel)).toEqual({
+      part: "funnelTitle",
+      href: "/analytics?from=2026-02-25&to=2026-03-03#funnel",
+    });
+    expect(seen(lcp)).toEqual({
+      part: "webVitals",
+      href: "/analytics?from=2026-02-18&to=2026-03-03#web-vitals",
+    });
+    expect(seen(search)).toEqual({
+      part: "zeroSearches",
+      href: "/analytics?from=2026-02-18&to=2026-03-03#zero-searches",
+    });
+  });
+
+  it("is none for a product, which Reports cannot show alone", () => {
+    expect(reportLink({ detection: product, last_detected_on: "2026-03-03" })).toBeUndefined();
   });
 });

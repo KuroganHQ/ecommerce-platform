@@ -6,7 +6,11 @@ import { api, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 
 /** Search-and-tick product selection (ids), for sale targets. */
-export function ProductPicker(props: { value: string[]; onChange: (ids: string[]) => void }) {
+export function ProductPicker(props: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  onPick?: (id: string, name: string) => void;
+}) {
   const [q, setQ] = createSignal("");
   // Names of ticked products, so they stay listed when the search changes.
   const [names, setNames] = createSignal<Record<string, string>>({});
@@ -21,6 +25,7 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
   }));
   const toggle = (id: string, name: string, on: boolean) => {
     setNames({ ...names(), [id]: name });
+    if (on) props.onPick?.(id, name);
     props.onChange(on ? [...props.value, id] : props.value.filter((x) => x !== id));
   };
   const selectedOnly = () =>

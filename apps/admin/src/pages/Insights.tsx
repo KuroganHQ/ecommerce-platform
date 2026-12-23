@@ -4,16 +4,14 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
-import { formatNumber, presetRange, templateLabel } from "../lib/analytics.ts";
+import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
-import { detectionParams, measureText, reportHref, sentenceKey } from "../lib/insights.ts";
+import { detectionParams, measureText, reportLink, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Insight = Schemas["Insight"];
-
-const VISITS_TO_COMPARE = 100;
 
 const day = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -37,13 +35,13 @@ function headingText(insight: Insight): string {
   }
 }
 
+function productOf({ detection: d, product_name }: Insight): string | undefined {
+  return d.kind === "low_add_to_cart" && product_name ? d.product_id : undefined;
+}
+
 function Heading(props: { insight: Insight }) {
-  const product = () => {
-    const d = props.insight.detection;
-    return d.kind === "low_add_to_cart" && props.insight.product_name ? d.product_id : undefined;
-  };
   return (
-    <Show when={product()} fallback={headingText(props.insight)}>
+    <Show when={productOf(props.insight)} fallback={headingText(props.insight)}>
       {(id) => (
         <>
           <A href={`/products/${id()}`} class={linkClass}>
@@ -190,9 +188,20 @@ function InsightCard(props: {
               </>
             )}
           </Show>
-          <A href={reportHref(d())} class={linkClass} aria-describedby={headingId()}>
-            {t("insights.inReports")}
-          </A>
+          <Show when={reportLink(props.insight)}>
+            {(link) => (
+              <A href={link().href} class={linkClass} aria-describedby={headingId()}>
+                {t("insights.inReports", { part: t(`dashboard.${link().part}`) })}
+              </A>
+            )}
+          </Show>
+          <Show when={productOf(props.insight)}>
+            {(id) => (
+              <A href={`/products/${id()}`} class={linkClass} aria-describedby={headingId()}>
+                {t("insights.openProduct")}
+              </A>
+            )}
+          </Show>
         </p>
         <Show when={props.insight.hypothesis}>
           {(h) => (
@@ -270,43 +279,6 @@ function InsightCard(props: {
   );
 }
 
-function NoInsights() {
-  const range = presetRange(7);
-  const week = createQuery(() => ({
-    queryKey: tenantKey("analytics", range.from, range.to, ""),
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/analytics/dashboard", {
-          params: { header: tenantHeader(), query: range },
-        }),
-      ),
-  }));
-  return (
-    <QueryState query={week}>
-      {({ traffic: { consented_sessions: count } }) => (
-        <Card aria-label={t("insights.list")}>
-          <Show
-            when={count < VISITS_TO_COMPARE}
-            fallback={
-              <EmptyState
-                icon="check-circle"
-                title={t("insights.empty")}
-                description={t("insights.emptyHint")}
-              />
-            }
-          >
-            <EmptyState
-              icon="chart"
-              title={t("insights.tooFew")}
-              description={t("insights.tooFewHint", { n: formatNumber(count, locale()) })}
-            />
-          </Show>
-        </Card>
-      )}
-    </QueryState>
-  );
-}
-
 export default function Insights() {
   const { can } = useMembership();
   const qc = useQueryClient();
@@ -340,7 +312,18 @@ export default function Insights() {
       <PageHeader title={t("insights.title")} description={t("insights.description")} />
       <QueryState query={query}>
         {(list) => (
-          <Show when={list.items.length > 0} fallback={<NoInsights />}>
+          <Show
+            when={list.items.length > 0}
+            fallback={
+              <Card aria-label={t("insights.list")}>
+                <EmptyState
+                  icon="chart"
+                  title={t("insights.empty")}
+                  description={t("insights.emptyHint")}
+                />
+              </Card>
+            }
+          >
             <ul class="flex flex-col gap-4" aria-label={t("insights.list")}>
               <For each={list.items}>
                 {(insight) => (

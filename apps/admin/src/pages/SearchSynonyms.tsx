@@ -67,7 +67,6 @@ export default function SearchSynonyms() {
     focusGroup(group);
   };
   const searches = () => report.data?.zero_result_searches ?? [];
-  const nobodySearched = () => !searches().length && !report.data?.top_searches.length;
 
   const save = createMutation(() => ({
     mutationFn: async (sent: string[][]) => {
@@ -208,14 +207,7 @@ export default function SearchSynonyms() {
             >
               <Show
                 when={searches().length}
-                fallback={
-                  <p class="flex items-start gap-2 p-4 text-sm">
-                    <Show when={!nobodySearched()} fallback={t("content.noSearches")}>
-                      <Icon name="check-circle" class="mt-0.5 shrink-0 text-success-600" />
-                      {t("content.notFoundNone")}
-                    </Show>
-                  </p>
-                }
+                fallback={<p class="p-4 text-sm">{t("content.notFoundNone")}</p>}
               >
                 <ul class="divide-y divide-border">
                   <For each={searches()}>

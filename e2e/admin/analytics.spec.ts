@@ -135,8 +135,10 @@ test("the numbers say how they changed against the period before", async ({ page
   const opened = stat(page, "Visits and pages", "Opened pages");
   await expect(opened).toContainText("40");
   await expect(opened).not.toContainText(/before|%/);
-  await expect(page.getByText(/^No visits were counted in the time before/)).toBeVisible();
-  await expect(page.getByText(/^Nobody allowed statistics in the cookie bar/)).toBeVisible();
+  await expect(page.getByText(/^No opened page was counted in the time before/)).toBeVisible();
+  await expect(
+    page.getByText(/^No visit was counted, because visits are counted only for people who allow/),
+  ).toBeVisible();
   await expect(page.getByRole("region", { name: "From a visit to a purchase" })).toHaveCount(0);
   await expectAccessible(page, "report with a comparison");
 
@@ -147,7 +149,7 @@ test("the numbers say how they changed against the period before", async ({ page
     }),
   );
   await page.reload();
-  await expect(page.getByText(/^Nothing was sold in the time before/)).toBeVisible();
+  await expect(page.getByText(/^There were no orders in the time before/)).toBeVisible();
   await expect(stat(page, "Sales", "Revenue").first()).not.toContainText("%");
 });
 
@@ -181,7 +183,7 @@ test("sales and visits that fell to zero are compared, not hidden", async ({ pag
   );
   await expect(stat(page, "Visits and pages", "Opened pages")).toContainText("-100% before: 900");
   await expect(stat(page, "Visits and pages", "Conversion rate")).toContainText(/—\s*before: 4%$/);
-  await expect(page.getByText(/^Nobody opened the shop in this period/)).toBeVisible();
+  await expect(page.getByText(/^No opened page was counted in this period\.$/)).toBeVisible();
   await expect(page.getByText("No data in this range")).toHaveCount(0);
 });
 
@@ -221,6 +223,10 @@ test("a new shop shows the empty state; the range controls drive the URL", async
   await page.reload();
   await expect(page.getByLabel("Period")).toHaveValue("custom");
   await expect(page.getByLabel("From")).toHaveValue("2026-01-01");
+
+  await longer.click();
+  await expect(page.getByLabel("From")).toHaveValue("2025-11-03");
+  await expect(page.getByLabel("To")).toHaveValue("2026-01-31");
 });
 
 test("the demo shop dashboard shows sales, the consented-sessions funnel and passes axe", async ({

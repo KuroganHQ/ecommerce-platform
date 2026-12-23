@@ -10,6 +10,7 @@ import {
   pageInput,
   pageShopUrl,
   pageState,
+  publishable,
   removeItem,
   saveEffect,
   searchState,
@@ -219,5 +220,24 @@ describe("a search without results", () => {
     expect(searchState("Kafáč", [["hrnek", "kafáč"]], [["hrnek", "šálek"]])).toBe("unsaved");
     expect(searchState("kafáč", [["hrnek", "kafáč"]], [["hrnek", "kafáč"]])).toBe("saved");
     expect(searchState("kafáč", [], [["hrnek", "kafáč"]])).toBe("new");
+  });
+});
+
+describe("publishing a page now", () => {
+  const now = new Date("2026-03-03T10:00:00Z");
+  const page = (published_at: string | null) => ({ status: "published" as const, published_at });
+
+  it("sends the present time when there is no date", () => {
+    expect(publishable(page(null), "draft", now).published_at).toBe("2026-03-03T10:00:00.000Z");
+    expect(publishable(page(null), "scheduled", now).published_at).toBe("2026-03-03T10:00:00.000Z");
+    expect(publishable(page(null), undefined, now).published_at).toBe("2026-03-03T10:00:00.000Z");
+  });
+
+  it("leaves a chosen date and a page that is already public alone", () => {
+    const dated = page("2026-01-01T00:00:00Z");
+    expect(publishable(dated, "draft", now)).toBe(dated);
+    expect(publishable(page(null), "published", now).published_at).toBeNull();
+    const draft = { status: "draft" as const, published_at: null };
+    expect(publishable(draft, "draft", now)).toBe(draft);
   });
 });

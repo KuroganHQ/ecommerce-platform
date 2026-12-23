@@ -165,6 +165,26 @@ test("an article has its date before it is published", async () => {
   await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
 });
 
+test("an article whose later date was cleared is public after Publish now", async () => {
+  await page.goto("/content/blog/new");
+  await page.getByLabel("Title", { exact: true }).fill("Zimní novinky");
+  const status = page.getByLabel("Status", { exact: true });
+  await status.selectOption("scheduled");
+  await save(/^Publish on /);
+  await status.selectOption("draft");
+  await page.getByLabel("Date of the article").fill("");
+  await status.selectOption("published");
+  await save("Publish now");
+  await expect(
+    page.getByRole("main").locator("header").getByText("Published", { exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await page.request.get(`${shop}/blog/zimni-novinky`)).status(), {
+      timeout: 15_000,
+    })
+    .toBe(200);
+});
+
 test("on a phone the visibility of a page is one tap away", async () => {
   await page.goto("/content/blog/new");
   await page.setViewportSize({ width: 390, height: 500 });
@@ -315,10 +335,48 @@ test("a menu knows the names of its products without asking for each", async () 
   await page.unroute("**/admin/v1/products/*");
 });
 
-test("nobody has searched yet is not the same as every search found something", async () => {
+test("products added to a menu are not asked for one by one", async () => {
+  const asked: string[] = [];
+  await page.route("**/admin/v1/products/*", (route) => {
+    asked.push(route.request().url());
+    return route.fallback();
+  });
+  await page.route("**/admin/v1/products?*", (route) =>
+    route.fulfill({
+      json: {
+        items: ["Hrnek s uchem", "Miska"].map((cs, i) => ({
+          id: `0190a0b0-0000-7000-8000-00000000000${i + 1}`,
+          name: { cs },
+          status: "active",
+          variant_count: 1,
+        })),
+        next_cursor: null,
+      },
+    }),
+  );
+  await page.goto("/content/menus");
+  await page.getByRole("tab", { name: "Footer" }).click();
+  const footer = page.getByRole("list", { name: "Footer" });
+  for (const name of ["Hrnek s uchem", "Miska"]) {
+    await page.getByRole("button", { name: "Add entry", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add entry" });
+    await dialog.getByLabel("Leads to", { exact: true }).selectOption("product");
+    await dialog.getByText(name, { exact: true }).click();
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(footer.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  expect(asked).toEqual([]);
+  await page.unroute("**/admin/v1/products?*");
+  await page.unroute("**/admin/v1/products/*");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+});
+
+test("without a recorded search nothing is said about what customers found", async () => {
   await page.goto("/settings/search");
   const searches = page.getByRole("region", { name: "Searches with no results" });
-  await expect(searches).toContainText("No searches yet.");
+  await expect(searches).toContainText(
+    "No search without a result was recorded in the last 30 days.",
+  );
 });
 
 test("a search without results becomes a synonym", async () => {
@@ -330,7 +388,7 @@ test("a search without results becomes a synonym", async () => {
   await expect(missing).toContainText("searched 7 times");
   await missing.getByRole("button", { name: "Add synonym: kafáč" }).click();
   await expect(missing).toContainText("In your groups, save to use it");
-  await expect(missing).not.toContainText("No search ended without a result");
+  await expect(missing).not.toContainText("No search without a result");
   const word = page.getByRole("textbox", { name: "Add a word to group 1" });
   await expect(word).toBeFocused();
   await word.fill("hrnek, Kafáč, hrníček");
@@ -407,29 +465,64 @@ test("recommendations say what fills the gaps and try only what is saved", async
     "href",
     "/products",
   );
-  await expect(
-    page.getByText(/^When these find nothing, the shop shows best sellers/),
-  ).toBeVisible();
+  await expect(page.getByText(/^Free places are filled with best sellers, then/)).toBeVisible();
+  const status = page.getByRole("status").filter({ hasText: "Uses the saved settings." });
+  const saveFirst = "Uses the saved settings. Save first to test your changes.";
   const show = page.getByRole("button", { name: "Show products" });
-  await expect(show).toBeEnabled();
+  await expect(status).toHaveText("Uses the saved settings.");
   await page.getByText("Best sellers", { exact: true }).click();
   await expect(
-    page.getByText(/^Best sellers are switched off, so they appear nowhere/),
+    page.getByText(
+      "After you save, free places will be filled with the newest products. “Seasonal” can still bring what sold best in this month last year.",
+    ),
   ).toBeVisible();
-  await expect(
-    page.getByText(/^You have changed the settings above\. Save them first/),
-  ).toBeVisible();
-  await expect(show).toBeDisabled();
+  await expect(status).toHaveText(saveFirst);
   await expectAccessible(page, "changed recommendations");
-  await save();
+  const order = page.getByText(/^Tried in this order: /);
   await show.click();
-  await expect(page.getByText(/^Tried in this order: /)).not.toContainText("Best sellers");
+  await expect(order).toContainText("Best sellers");
+  await save();
+  await expect(status).toHaveText("Uses the saved settings.");
+  await expect(order).not.toContainText("Best sellers");
 });
 
-test("a shop with few visits is told so instead of praised", async () => {
+test("recommendation settings follow the server until they are edited", async () => {
+  const other = await page.context().newPage();
+  await other.clock.install();
+  await other.goto("/settings/recommendations");
+  const together = other.getByRole("checkbox", { name: "Bought together" });
+  await expect(together).toBeChecked();
+  const stored = await api<Record<string, unknown>>("GET", "/admin/v1/recommendations/settings");
+  await api("PUT", "/admin/v1/recommendations/settings", { ...stored, bought_together: false });
+  await openPage(other, "Online store", "Redirects");
+  await other.clock.fastForward(31_000);
+  await openPage(other, "Online store", "Recommendations");
+  await expect(together).not.toBeChecked();
+  await expect(other.getByText("Save first to test your changes.")).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Show products" })).toBeEnabled();
+  await other.close();
+});
+
+test("a recommendation switched while the settings are being saved stays switched", async () => {
+  await page.goto("/settings/recommendations");
+  await page.getByText("Seasonal", { exact: true }).click();
+  const { sent, release } = await holdNext("PUT", "**/admin/v1/recommendations/settings");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await sent;
+  await page.getByText("Recently viewed", { exact: true }).click();
+  release();
+  await saved();
+  await expect(page.getByRole("checkbox", { name: "Seasonal" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Recently viewed" })).not.toBeChecked();
+  await expect(page.getByText("Save first to test your changes.")).toBeVisible();
+});
+
+test("an empty list of insights says what it does not know", async () => {
   await page.goto("/insights");
-  await expect(page.getByText("Not enough visits yet")).toBeVisible();
-  await expect(page.getByText(/In the last 7 days there were 0\.$/)).toBeVisible();
+  await expect(page.getByText("No problem was found")).toBeVisible();
+  await expect(
+    page.getByText("Each check needs enough visits before it can say anything."),
+  ).toBeVisible();
 });
 
 test("a draft experiment shows today's text beside the new one", async () => {

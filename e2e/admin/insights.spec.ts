@@ -185,9 +185,13 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
     ),
   ).toBeVisible();
   await expect(drop.getByText("Affects about 400 visits a week", { exact: true })).toBeVisible();
-  await expect(drop.getByRole("link", { name: "Show in Reports" })).toHaveAttribute(
+  const weekBefore = new Date(Date.parse(yesterday) - 6 * 86_400_000).toISOString().slice(0, 10);
+  await expect(
+    drop.getByRole("link", { name: "Show “From a visit to a purchase” in Reports" }),
+  ).toHaveAttribute("href", `/analytics?from=${weekBefore}&to=${yesterday}#funnel`);
+  await expect(product.getByRole("link", { name: "Open the product" })).toHaveAttribute(
     "href",
-    "/analytics?range=7#funnel",
+    `/products/${weak}`,
   );
   await expect(
     product.getByText(
@@ -264,7 +268,7 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   const slowId = sql(`SELECT id FROM insight_signals WHERE tenant_id = ${DEMO}
                       AND kind = 'slow_page' AND subject = 'blog:INP'`);
 
-  await slow.getByRole("button", { name: "Use it to change the theme" }).click();
+  await slow.getByRole("button", { name: "Open the suggestion in Theme" }).click();
   await expect(admin).toHaveURL(/\/themes$/);
   const editor = admin.getByRole("region", { name: /Change with AI/ });
   const prompt = editor.getByRole("textbox", { name: "What should change?" });

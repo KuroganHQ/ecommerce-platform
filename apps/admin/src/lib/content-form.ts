@@ -98,6 +98,15 @@ export function saveEffect(saved: PageState | undefined, next: PageState): SaveE
   return saved === "published" ? "takeDown" : "saveDraft";
 }
 
+export const publishable = <P extends Schedule>(
+  page: P,
+  saved: PageState | undefined,
+  now = new Date(),
+): P =>
+  !page.published_at && saveEffect(saved, pageState(page, now)) === "publishNow"
+    ? { ...page, published_at: now.toISOString() }
+    : page;
+
 interface ShopAddress {
   shop_url?: string | null;
   items: readonly { is_default: boolean; default_locale: string }[];

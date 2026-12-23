@@ -7,6 +7,7 @@ import {
   longerRange,
   niceMax,
   presetRange,
+  rateDigits,
   resolveRange,
   salesMeasures,
   validRange,
@@ -185,11 +186,34 @@ describe("comparison with the period before", () => {
 });
 
 describe("a longer period", () => {
-  it("is the next preset, then a year, then nothing", () => {
-    expect(longerRange(presetRange(7, now), now)).toEqual({ range: "30" });
-    expect(longerRange(presetRange(30, now), now)).toEqual({ range: "90" });
-    expect(longerRange({ from: "2026-01-01", to: "2026-01-10" }, now)).toEqual({ range: "30" });
-    expect(longerRange(presetRange(90, now), now)).toEqual(presetRange(365, now));
-    expect(longerRange(presetRange(365, now), now)).toBeUndefined();
+  it("is the next preset, then a year up to the same day, then nothing", () => {
+    expect(longerRange({ preset: 7, ...presetRange(7, now) })).toEqual({ range: "30" });
+    expect(longerRange({ preset: 30, ...presetRange(30, now) })).toEqual({ range: "90" });
+    expect(longerRange({ preset: 90, ...presetRange(90, now) })).toEqual(presetRange(365, now));
+    expect(longerRange({ preset: null, ...presetRange(365, now) })).toBeUndefined();
+  });
+
+  it("keeps the end of the dates somebody chose", () => {
+    expect(longerRange({ preset: null, from: "2024-02-01", to: "2024-02-10" })).toEqual({
+      from: "2024-01-12",
+      to: "2024-02-10",
+    });
+    expect(longerRange({ preset: null, from: "2024-01-01", to: "2024-03-30" })).toEqual({
+      from: "2023-04-01",
+      to: "2024-03-30",
+    });
+  });
+});
+
+describe("two rates beside each other", () => {
+  it("have enough digits to differ when they do", () => {
+    expect(rateDigits({ now: 0.0269, before: 0.0272 }, "en")).toBe(2);
+    expect(rateDigits({ now: 0.05, before: 0.04 }, "en")).toBe(1);
+    expect(rateDigits({ now: 0.05, before: 0.05 }, "en")).toBe(1);
+    expect(rateDigits({ now: 0.05, before: null }, "en")).toBe(1);
+  });
+
+  it("name their change with a digit more", () => {
+    expect(formatChange(0.0269 / 0.0272 - 1, "en", 1)).toBe("-1.1%");
   });
 });

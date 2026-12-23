@@ -292,8 +292,10 @@ export const sk: Dictionary = {
     deleteTitle: "Zmazať presmerovanie z {{path}}?",
     deleteDesc: "Kto otvorí starú adresu, uvidí „stránka sa nenašla“.",
     pathHint: "Časť za vašou doménou, začína znakom /.",
-    permanentHint: "Stará adresa už nebude platiť, vyhľadávače prejdú na novú (301).",
-    temporaryHint: "Stará adresa sa zase vráti, vyhľadávače si ju nechajú (302).",
+    permanentHint:
+      "Staré odkazy zavedú návštevníkov na novú adresu. Vyhľadávače berú presun ako trvalý (301).",
+    temporaryHint:
+      "Staré odkazy zavedú návštevníkov na novú adresu. Vyhľadávače berú presun ako dočasný (302).",
   },
   content: {
     pages: "Stránky",
@@ -568,7 +570,7 @@ export const sk: Dictionary = {
     notFound: "Hľadania bez výsledkov",
     notFoundDesc:
       "Čo zákazníci hľadali za posledných 30 dní bez výsledku. Pridajte k tomu slovo, ktoré používate pri produktoch.",
-    notFoundNone: "Za posledných 30 dní sa žiadne hľadanie neskončilo bez výsledku.",
+    notFoundNone: "Za posledných 30 dní sa nezaznamenalo žiadne hľadanie bez výsledku.",
     notFoundAdd: "Pridať synonymum",
     timesSearched: {
       one: "hľadané raz",
@@ -585,7 +587,6 @@ export const sk: Dictionary = {
     fromNothing: "Začať s prázdnym menu",
     order: "Zmeniť poradie",
     orderDone: "Hotovo",
-    noSearches: "Zatiaľ nikto nič nehľadal. Objaví sa tu, čo zákazníci hľadajú.",
     inUnsavedGroup: "Vo vašich skupinách, začne platiť po uložení",
     inSavedGroup: "Už vo vašich skupinách",
     placeWord: "Pridať „{{word}}“",
@@ -602,8 +603,8 @@ export const sk: Dictionary = {
     },
     parts: "Časti stránky",
     visibilityAndCover: "Viditeľnosť a obrázok",
-    postDateHint:
-      "Zobrazí sa pri článku. Prázdne pole znamená deň zverejnenia, neskorší dátum článok zverejní až vtedy.",
+    postDateHint: "Zobrazí sa pri článku. Prázdne pole znamená deň, keď ho zverejníte.",
+    orderHint: "Šípky posúvajú odkazy v rámci ich úrovne.",
   },
   checkout: {
     market: "Trh",
@@ -1376,6 +1377,8 @@ export const sk: Dictionary = {
     lastChange: "Posledná zmena",
     notPublished: "Nezverejnená",
     parts: "Časti stránky",
+    pendingShortText:
+      "Zostavíme ju a vyskúšame rýchlosť a prístupnosť. Zvyčajne to trvá asi minútu. Stránku môžete opustiť.",
   },
   nav: {
     themes: "Vzhľad obchodu",
@@ -1942,10 +1945,9 @@ export const sk: Dictionary = {
       poor: "Zlé",
     },
     before: "predtým {{value}}",
-    noTraffic:
-      "V tomto období obchod nikto neotvoril. Návštevy sa tu objavia, hneď ako sa doň zákazníci dostanú.",
+    noTraffic: "V tomto období sa nezapočítala žiadna otvorená stránka.",
     noConsent:
-      "Nikto v lište cookies nepovolil štatistiky, preto sa nedajú spočítať návštevy ani podiel nákupov. Otvorené stránky sa počítajú bez cookies.",
+      "Žiadna návšteva sa nezapočítala, pretože sa počítajú len u ľudí, ktorí v lište cookies povolia štatistiky. Otvorené stránky sa počítajú bez cookies.",
     consentHint:
       "Návštevy a konverzný pomer zahŕňajú len ľudí, ktorí v lište cookies povolili štatistiky. Otvorené stránky sa počítajú u všetkých, bez cookies.",
     addSynonyms: "Pridať synonymá",
@@ -1956,17 +1958,16 @@ export const sk: Dictionary = {
       CLS: "Poskočenie pri načítavaní",
     },
     noTrafficButOrders:
-      "V tomto období sa nezapočítali žiadne návštevy. Objednávky pochádzajú z importu alebo z času, keď sa návštevy ešte nepočítali.",
+      "V tomto období sa nezapočítala žiadna otvorená stránka, aj keď prišli objednávky.",
     noVisitsBefore: "predtým žiadne návštevy",
     periods: "{{now}}, porovnané s obdobím {{before}}. Dni sa počítajú v UTC.",
     parts: "Časti prehľadu",
     longerPeriod: "Skúsiť dlhšie obdobie",
     noOrdersBefore: "predtým žiadne objednávky",
-    nothingSoldBefore: "V predchádzajúcom období sa nič nepredalo, takže nie je s čím porovnať.",
+    nothingSoldBefore:
+      "V predchádzajúcom období neboli žiadne objednávky, takže nie je s čím porovnať.",
     nobodyCameBefore:
-      "V predchádzajúcom období sa nezapočítala žiadna návšteva, takže nie je s čím porovnať.",
-    trafficStopped:
-      "V tomto období obchod nikto neotvoril. Otvorte ho sami a skontrolujte, že funguje.",
+      "V predchádzajúcom období sa nezapočítala žiadna otvorená stránka, takže nie je s čím porovnať.",
   },
   roles: {
     owner: "Majiteľ",
@@ -2655,16 +2656,16 @@ export const sk: Dictionary = {
       "Čo iní kúpili v rovnakej objednávke. Potrebuje aspoň 3 také objednávky za 90 dní.",
     hint_bestsellers: "Čo sa v danej krajine predáva najlepšie. Novšie predaje majú väčšiu váhu.",
     hint_seasonal:
-      "Sezónne kolekcie, ktoré práve bežia, inak čo sa najlepšie predávalo vlani v tomto mesiaci.",
-    hint_personalized:
-      "Produkty z kategórií a značiek, ktoré otváral najčastejšie. Len s jeho súhlasom.",
-    hint_recently_viewed: "Znova tie isté produkty, na rovnakom zariadení. Len s jeho súhlasom.",
+      "Na úvodnej stránke: sezónne kolekcie, ktoré práve bežia, a na voľných miestach čo sa najlepšie predávalo vlani v tomto mesiaci.",
+    hint_personalized: "Produkty z kategórií a značiek, ktoré si prezeral. Len s jeho súhlasom.",
+    hint_recently_viewed:
+      "Znova tie isté produkty na rovnakom zariadení, žiadne iné sa nepridávajú. Len s jeho súhlasom.",
     excluded: "Nikdy neodporúčať",
     excludedHint:
       "Produkty, ktoré obchod sám ponúkať nemá, napríklad darčekové poukážky alebo vzorky.",
     adminOnly: "Tieto nastavenia môžu meniť len vlastníci a správcovia.",
     whyTitle: "Vyskúšajte si to",
-    whyDesc: "Pozrite sa, čo obchod práve odporúča a prečo. Skúška používa uložené nastavenia.",
+    whyDesc: "Pozrite sa, čo obchod práve odporúča a prečo.",
     market: "Trh",
     context: "Kde",
     context_home: "Úvodná stránka",
@@ -2693,13 +2694,16 @@ export const sk: Dictionary = {
     reason_not_sold: "Na tomto trhu sa nepredáva",
     reason_out_of_stock: "Vypredané",
     customerUnknown: "Tento e-mail žiadny zákazník nemá.",
-    fillBestsellers:
-      "Keď sa nič z toho nenájde, obchod ukáže najpredávanejšie produkty, a ak sa ešte nič nepredalo, tie najnovšie.",
-    fillNewest:
-      "Najpredávanejšie sú vypnuté, preto sa neukážu nikde. Keď sa nič iné nenájde, obchod ukáže najnovšie produkty.",
-    saveFirst: "Nastavenia hore ste zmenili. Najprv ich uložte, skúška o zmenách ešte nevie.",
+    saveFirst: "Ak chcete vyskúšať svoje zmeny, najprv ich uložte.",
     noProducts: "V obchode zatiaľ nie sú žiadne produkty, preto nie je čo odporúčať.",
     toProducts: "Prejsť na Produkty",
+    nowBestsellers: "Voľné miesta sa doplnia najpredávanejšími produktmi a potom najnovšími.",
+    nowNewest: "Voľné miesta sa doplnia najnovšími produktmi.",
+    laterBestsellers:
+      "Po uložení sa voľné miesta budú dopĺňať najpredávanejšími produktmi a potom najnovšími.",
+    laterNewest: "Po uložení sa voľné miesta budú dopĺňať najnovšími produktmi.",
+    fillLastYear: "„Sezónne“ môže ďalej priniesť, čo sa najlepšie predávalo vlani v tomto mesiaci.",
+    usesSaved: "Používa uložené nastavenia.",
   },
   marketing: {
     subscribers: "Odberatelia",
@@ -3054,9 +3058,8 @@ export const sk: Dictionary = {
     title: "Postrehy",
     description: "Možné problémy, zoradené podľa počtu návštev, ktorých sa týkajú.",
     list: "Postrehy",
-    empty: "Nič nepotrebuje vašu pozornosť",
-    emptyHint:
-      "Kontrolujeme to každú noc: kroky nákupu, produkty, ktoré ľudia otvoria, ale nekúpia, rýchlosť obchodu a hľadania bez výsledkov.",
+    empty: "Nenašiel sa žiadny problém",
+    emptyHint: "Každá kontrola potrebuje dosť návštev, kým môže niečo povedať.",
     affected: "Týka sa asi {{n}} návštev týždenne",
     since: "Od {{date}}",
     resolved: "Už sa nedeje",
@@ -3070,7 +3073,7 @@ export const sk: Dictionary = {
     written: "Napísal {{date}} model AI {{model}}",
     dismiss: "Skryť",
     dismissed: "Postreh skrytý",
-    openInEditor: "Použiť na zmenu vzhľadu",
+    openInEditor: "Otvoriť návrh vo Vzhľade obchodu",
     experiment: {
       title: "Najnovší experiment",
       open: "Otvoriť experiment",
@@ -3110,15 +3113,13 @@ export const sk: Dictionary = {
       CLS: "{{template}}: pri načítavaní poskakuje",
     },
     rarelyAdded: "málokto ho dá do košíka",
-    inReports: "Zobraziť v Prehľadoch",
-    tooFew: "Zatiaľ málo návštev",
-    tooFewHint:
-      "Kontrolujeme to každú noc a potrebujeme asi 100 návštev týždenne od ľudí, ktorí povolili štatistiky. Za posledných 7 dní ich bolo {{n}}.",
+    inReports: "Zobraziť „{{part}}“ v Prehľadoch",
+    openProduct: "Otvoriť produkt",
   },
   experiments: {
     title: "Experimenty",
     intro:
-      "Ukážte zmenu polovici návštevníkov a zistite, ktorá verzia predáva lepšie. Zúčastňujú sa len ľudia, ktorí povolili štatistiky.",
+      "Ukážte zmenu polovici návštevníkov, ktorí súhlasili s experimentmi, a zistite, ktorá verzia predáva lepšie. Súhlas dávajú spolu so štatistikami v lište cookies.",
     new: "Nový experiment",
     emptyTitle: "Zatiaľ žiadne experimenty",
     emptyBody:
@@ -3175,7 +3176,7 @@ export const sk: Dictionary = {
         "Návštevník sa započíta 7 dní po prvej návšteve, spolu s tým, čo za ten čas kúpil.",
       caption: "Návštevníci a kupujúci oboch verzií",
       lossHint:
-        "Ak je nová verzia v skutočnosti horšia, jej zverejnenie by vás mohlo stáť nákupy: asi {{variant}} na 1 000 návštevníkov.",
+        "Žiadny výsledok nie je úplne istý. V priemere všetkých možností by vás zverejnenie novej verzie stálo nákupy: asi {{variant}} na 1 000 návštevníkov.",
       measure: "Údaj",
       control: "Súčasná verzia",
       variant: "Nová verzia",
@@ -3185,12 +3186,12 @@ export const sk: Dictionary = {
         buyers: "Niečo kúpili",
         rate: "Konverzný pomer",
         best: "Šanca, že je lepšia",
-        loss: "Nákupy, o ktoré môžete prísť, na 1 000 návštevníkov",
+        loss: "Priemerná možná strata nákupov na 1 000 návštevníkov",
       },
       lossNone:
-        "Aj keby bola nová verzia v skutočnosti horšia, jej zverejnenie by vás nestálo skoro nič.",
+        "Žiadny výsledok nie je úplne istý, ale v priemere všetkých možností by vás zverejnenie novej verzie nestálo skoro nič.",
       draftHint:
-        "Po spustení uvidí novú verziu polovica návštevníkov. Prvý výsledok je možný asi po troch týždňoch.",
+        "Po spustení uvidí novú verziu polovica návštevníkov, ktorí súhlasili s experimentmi. Prvý výsledok je možný asi po troch týždňoch.",
     },
     state: {
       draft: "Experiment ešte nebeží.",
@@ -3233,6 +3234,7 @@ export const sk: Dictionary = {
       stopped: "Experiment zastavený",
       promoted: "Nová verzia zverejnená",
       endsTest: "Ukončí experiment",
+      endsUndecided: "Zverejnenie teraz ukončí experiment skôr, než bude výsledok.",
     },
     cookieLink: "Otvoriť právne údaje",
     textNow: "Teraz",

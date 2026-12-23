@@ -429,14 +429,16 @@ pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<Hero
     .fetch_one(&mut **tx)
     .await?;
     let now = |asked: &Option<I18n>, own: Option<&I18n>, standard: &dyn Fn(&str) -> String| {
-        let text = |locale: &String| {
-            own.and_then(|texts| texts.get(locale).or_else(|| texts.values().next()))
-                .cloned()
-                .unwrap_or_else(|| standard(locale))
+        let text = |locale: &String| match own {
+            Some(texts) => texts.get(locale).cloned(),
+            None => Some(standard(locale)),
         };
-        asked
-            .as_ref()
-            .map(|texts| texts.keys().map(|l| (l.clone(), text(l))).collect())
+        asked.as_ref().map(|texts| {
+            texts
+                .keys()
+                .filter_map(|l| Some((l.clone(), text(l)?)))
+                .collect()
+        })
     };
     let message = |key: &'static str| move |l: &str| messages::text(l, key).to_owned();
     let own = own.as_ref();

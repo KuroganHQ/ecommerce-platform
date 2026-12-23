@@ -32,6 +32,7 @@ import {
   pageInput,
   pageShopUrl,
   pageState,
+  publishable,
   saveEffect,
   slugify,
 } from "../lib/content-form.ts";
@@ -163,10 +164,17 @@ export default function ContentEditor() {
       if (e instanceof ApiError && FOLDED_ERRORS.includes(e.code)) setSeoOpen(true);
     },
   }));
+  const savedState = () => {
+    const now = saved();
+    return now && pageState(now);
+  };
   const submit = () => {
     const written = pageInput(draft()).translations;
     const untitled = written.length ? written.find((tr) => !tr.title.trim()) : { locale: "cs" };
-    if (!untitled) return save.mutate(draft());
+    if (!untitled) {
+      setDraft((d) => publishable(d, savedState()));
+      return save.mutate(draft());
+    }
     setLocale(untitled.locale);
     setError(
       t("content.titleMissing", {
@@ -177,8 +185,7 @@ export default function ContentEditor() {
   const scheduled = () => pageState(draft()) === "scheduled";
   const saved = () => (page.data?.id === params.id ? page.data : undefined);
   const saveLabel = () => {
-    const now = saved();
-    const effect = saveEffect(now && pageState(now), pageState(draft()));
+    const effect = saveEffect(savedState(), pageState(draft()));
     if (effect === "updateLive" && blog()) return t("content.save.updateLiveArticle");
     const at = draft().published_at;
     return t(`content.save.${effect}`, { date: at ? formatDateTime(at) : "" });

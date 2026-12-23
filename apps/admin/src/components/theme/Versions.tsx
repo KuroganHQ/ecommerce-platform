@@ -28,6 +28,8 @@ export interface VersionActions {
   onChecks: (version: Version) => void;
 }
 
+const pendingText = (r: Version) =>
+  t(r.change === "tokens" ? "themes.pendingShortText" : "themes.pendingText");
 const versionName = (r: Version) => t("themes.version", { number: r.number });
 const changeName = (r: Version) => t(`themes.changes.${r.change as "fork"}`);
 export const publishable = (r: Version) =>
@@ -65,7 +67,7 @@ export function NewVersion(
               <span class="mt-1">
                 <Spinner size="sm" />
               </span>
-              {t("themes.pendingText")}
+              {pendingText(r())}
             </p>
           </Show>
         </div>
@@ -262,7 +264,7 @@ function Report(props: { detail: Schemas["RevisionDetail"] }) {
       <p class="flex flex-wrap items-center gap-2 text-sm">
         <Badge tone={statusTone(r().status)}>{t(`themes.statuses.${r().status as "ready"}`)}</Badge>
         <Show when={report().pipeline === "tokens"}>{t("themes.fastPath")}</Show>
-        <Show when={PENDING.has(r().status)}>{t("themes.pendingText")}</Show>
+        <Show when={PENDING.has(r().status)}>{pendingText(r())}</Show>
         <Show
           when={!PENDING.has(r().status) && !report().steps.length && !report().failures.length}
         >
