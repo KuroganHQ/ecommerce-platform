@@ -425,6 +425,10 @@ async fn trouble_ends_as_a_failed_reply_and_the_conversation_stays_usable(db: Pg
         let (ai, _) = model(vec![turn]);
         assert_eq!(error(&c.ask(&ai, json!({ "message": "Hi" })).await), code);
     }
+    let comparison = "Low stock (< 5): Henley <3, Basic <=4";
+    let (ai, _) = model(vec![say(comparison)]);
+    let answered = c.ask(&ai, json!({ "message": "What runs out?" })).await;
+    assert_eq!(answered["reply"]["text"], comparison, "{answered}");
     let disabled = Ai::fake_with_client(None);
     assert_eq!(
         error(&c.ask(&disabled, json!({ "message": "Hi" })).await),

@@ -1,10 +1,12 @@
 use std::ops::ControlFlow;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::ai::{AiError, Conversation, Failure, Turn, Usage, user_content};
 use platform::db::{TenantTx, tenant_tx};
+use regex::Regex;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -22,6 +24,8 @@ const REPLY_MAX: usize = 8_000;
 const CHARS_PER_TOKEN: usize = 3;
 const HISTORY_MESSAGES: i64 = 20;
 const HISTORY_CHARS: usize = 24_000;
+static LESS_THAN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<([\s\d=]|$)").unwrap_or_else(|_| unreachable!()));
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -203,7 +207,10 @@ fn answer_text(raw: &str) -> Option<String> {
         return None;
     }
     text.lines()
-        .all(|line| line.is_empty() || safe_text(line, 1..=REPLY_MAX, "the reply").is_ok())
+        .all(|line| {
+            let without_comparisons = LESS_THAN.replace_all(line, "-$1");
+            line.is_empty() || safe_text(&without_comparisons, 1..=REPLY_MAX, "the reply").is_ok()
+        })
         .then_some(text)
 }
 
