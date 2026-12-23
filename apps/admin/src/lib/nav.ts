@@ -99,7 +99,7 @@ export const sections: readonly NavSection[] = [
     icon: "tag",
     label: "nav.discounts",
     pages: [
-      { id: "sales", href: "/sales", label: "nav.sales", min: "staff" },
+      { id: "sales", href: "/sales", label: "sales.title", min: "staff" },
       { id: "coupons", href: "/coupons", label: "nav.coupons", min: "staff" },
       { id: "price-lists", href: "/price-lists", label: "nav.priceLists", min: "staff" },
     ],
@@ -189,7 +189,7 @@ export const sections: readonly NavSection[] = [
     label: "nav.emails",
     description: "nav.topics.emailsDesc",
     pages: [
-      { id: "emails", href: "/settings/emails", label: "nav.emailTemplates", min: "admin" },
+      { id: "emails", href: "/settings/emails", label: "emails.log", min: "admin" },
       {
         id: "email-branding",
         href: "/settings/email-branding",

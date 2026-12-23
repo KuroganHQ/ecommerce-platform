@@ -299,7 +299,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   const menu = mainMenu(p);
   await expect(menu.getByRole("link", { name: "Shop", exact: true })).toBeVisible();
   await expect(p.getByRole("link", { name: "Email branding", exact: true })).toBeVisible();
-  for (const hidden of ["Team and security", "Import", "Staff", "Audit log", "Email templates"])
+  for (const hidden of ["Team and security", "Import", "Staff", "Audit log", "Sent emails"])
     await expect(p.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   await expect(p.getByRole("heading", { name: "Team and security" })).toHaveCount(0);
   await expectAccessible(p, "settings as staff");

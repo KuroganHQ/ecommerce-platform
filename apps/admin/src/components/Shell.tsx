@@ -77,15 +77,14 @@ function SidebarNav() {
   const menu = createMemo(() => visibleSections(area(), access()));
   let nav: HTMLElement | undefined;
 
-  // Swapping the menus removes the link that was activated; keep keyboard focus in the menu.
-  let swapping = false;
-  const swap = () => {
-    swapping = true;
+  let refocus = false;
+  const keepFocus = () => {
+    refocus = true;
   };
   createEffect(
     on(area, () => {
-      if (swapping) nav?.querySelector<HTMLElement>("[aria-current]")?.focus();
-      swapping = false;
+      if (refocus) nav?.querySelector<HTMLElement>("[aria-current]")?.focus();
+      refocus = false;
     }),
   );
 
@@ -94,7 +93,7 @@ function SidebarNav() {
       <ul class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-1 pb-4">
         <Show when={area() === "settings"}>
           <li>
-            <NavLink href="/" label="nav.backToShop" icon="arrow-left" onClick={swap} />
+            <NavLink href="/" label="nav.backToShop" icon="arrow-left" onClick={keepFocus} />
           </li>
           <li>
             <NavLink
@@ -144,7 +143,7 @@ function SidebarNav() {
             href={settingsOverview.href}
             label="nav.settings"
             icon="settings"
-            onClick={swap}
+            onClick={keepFocus}
           />
         </div>
       </Show>

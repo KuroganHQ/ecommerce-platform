@@ -106,7 +106,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
     .toContainEqual(`[TEST] Podzimní novinky ${run}`);
 
   // The email log shows the test message.
-  await openPage(page, "Settings", "Emails", "Email templates");
+  await openPage(page, "Settings", "Emails", "Sent emails");
   await expect(page.getByRole("heading", { name: "Emails", level: 1 })).toBeVisible();
   await page.getByLabel("Recipient").fill(tester);
   const log = page.getByRole("table", { name: "Sent emails" });
@@ -140,7 +140,7 @@ test("owners block an address and edit an email text", async ({ page }) => {
   const blocked = `blocked-${run}@example.com`;
   await signIn(page, "owner@lnen.example");
 
-  await openPage(page, "Settings", "Emails", "Email templates");
+  await openPage(page, "Settings", "Emails", "Sent emails");
   await page.getByRole("tab", { name: "Suppressions" }).click();
   await page.getByRole("button", { name: "Block address", exact: true }).click();
   const add = page.getByRole("dialog", { name: "Block address" });
