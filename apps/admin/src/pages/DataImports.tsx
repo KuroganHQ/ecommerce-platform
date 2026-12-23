@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   ConfirmDialog,
   EmptyState,
   FormGroup,
@@ -65,6 +66,7 @@ function kindLabel(kind: ImportKind): string {
 }
 
 const FIELDS = [
+  "address",
   "city",
   "company",
   "consent_at",
@@ -75,6 +77,7 @@ const FIELDS = [
   "currency",
   "email",
   "item_name",
+  "lines",
   "locale",
   "name",
   "order_number",
@@ -179,7 +182,9 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
                       {([field, value]) => (
                         <>
                           <dt>{fieldLabel(field)}</dt>
-                          <dd class="wrap-anywhere">{value}</dd>
+                          <dd class="wrap-anywhere">
+                            {field.endsWith("_at") ? formatDateTime(value) : value}
+                          </dd>
                         </>
                       )}
                     </For>
@@ -301,7 +306,15 @@ function RunDetail() {
                 </Show>
               </div>
             </Show>
-            <Show when={run.report}>{(report) => <Report report={report()} />}</Show>
+            <Show when={run.report}>
+              {(report) => (
+                <Show when={run.status === "applied"} fallback={<Report report={report()} />}>
+                  <Collapse summary={t("content.showReport")}>
+                    <Report report={report()} />
+                  </Collapse>
+                </Show>
+              )}
+            </Show>
             <ConfirmDialog
               open={confirm()}
               onOpenChange={setConfirm}

@@ -99,11 +99,11 @@ test("applies the name and the logo only when asked", async () => {
 
 test("applies the import as drafts with prices and safe descriptions", async () => {
   test.setTimeout(240_000);
-  await page.getByRole("button", { name: "Apply import", exact: true }).click();
+  await page.getByRole("button", { name: "Import these products", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Products are created as drafts");
-  await dialog.getByRole("button", { name: "Apply import", exact: true }).click();
-  await expect(page.getByText("Applied", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(dialog).toContainText("New products arrive as drafts");
+  await dialog.getByRole("button", { name: "Import these products", exact: true }).click();
+  await expect(page.getByText("Imported", { exact: true })).toBeVisible({ timeout: 120_000 });
   expect(
     sql(
       `SELECT string_agg(status, ',' ORDER BY status) FROM products WHERE tenant_id = '${tenant}'`,

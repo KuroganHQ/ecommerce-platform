@@ -1557,6 +1557,8 @@ export const cs: Dictionary = {
     sample: "Stáhnout vzorový soubor",
     showItems: "Zobrazit položky ({{count}})",
     statusDone: "Vyřízeno",
+    field_address: "Adresa",
+    field_lines: "Položky objednávky",
   },
   errors: {
     export_busy: "Export se už připravuje.",

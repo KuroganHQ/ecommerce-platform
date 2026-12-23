@@ -1565,6 +1565,8 @@ export const en = {
     sample: "Download a sample file",
     showItems: "Show items ({{count}})",
     statusDone: "Completed",
+    field_address: "Address",
+    field_lines: "Order lines",
   },
   errors: {
     export_busy: "An export is already being prepared.",

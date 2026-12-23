@@ -114,7 +114,14 @@ test("the phone drawer has the same menus", async () => {
 });
 
 /** Pages of parts that are not merged yet, with the reason. The last merge empties this list. */
-const NOT_YET: Record<string, string> = {};
+const NOT_YET: Record<string, string> = {
+  "/products": "part 2, catalogue (SHOP-164)",
+  "/inventory": "part 2, catalogue (SHOP-164)",
+  "/parameters": "part 2, catalogue (SHOP-164)",
+  "/themes": "part 4, online store (SHOP-166)",
+  "/content/pages": "part 4, online store (SHOP-166)",
+  "/content/blog": "part 4, online store (SHOP-166)",
+};
 
 test("on a phone no page and no table of the navigation is wider than its frame", async () => {
   test.setTimeout(120_000);

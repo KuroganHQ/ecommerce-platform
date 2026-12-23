@@ -104,7 +104,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   // Historical orders land in the archive, nowhere else.
   await importCsv(
     page,
-    "Historical orders",
+    "Old orders",
     `order_number,placed_at,email,currency,total,status,item_name,quantity,unit_price\nOLD-${run},2023-02-01,${anna},CZK,249.00,Vyřízeno,Tričko,1,249.00\n`,
   );
   await apply(page);
