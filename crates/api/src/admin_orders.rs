@@ -268,6 +268,9 @@ pub struct OrderQuery {
     pub customer_id: Option<Uuid>,
     /// Only orders with an exception (money to refund, A10).
     pub exception: Option<bool>,
+    /// The start of an order number or part of the customer's email (case-insensitive), at
+    /// most 100 characters.
+    pub q: Option<String>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -295,6 +298,7 @@ async fn list_orders(
                 customer_id: q.customer_id,
                 status: q.status,
                 exception: q.exception.unwrap_or(false),
+                q: q.q,
             };
             orders::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
         })

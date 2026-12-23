@@ -138,6 +138,15 @@ function PartyFields(props: {
 
 export default function ProductEditor() {
   const params = useParams();
+  return (
+    <Show keyed when={params.id ?? "new"}>
+      {(_id) => <Editor />}
+    </Show>
+  );
+}
+
+function Editor() {
+  const params = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const isNew = () => !params.id;

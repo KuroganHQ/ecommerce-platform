@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Access, locate, sections, visibleSections } from "./nav.ts";
+import { type Access, findPages, locate, sections, visibleSections } from "./nav.ts";
 
 const owner: Access = { role: "owner", superadmin: false };
 const staff: Access = { role: "staff", superadmin: false };
@@ -131,4 +131,57 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
         .map((p) => p.href)
         .sort(),
     ).toEqual(hrefs.split(/\s+/).sort());
+});
+
+describe("finding a page by typing", () => {
+  const found = (q: string, access = owner) => findPages(q, access).map(({ page }) => page.href);
+
+  it("knows the name in Czech, Slovak and English whatever language is on", () => {
+    for (const name of ["Odběratelé", "Odberatelia", "Subscribers"])
+      expect(found(name), name).toEqual(["/marketing/subscribers"]);
+    for (const name of ["Přesměrování", "Presmerovania", "Redirects"])
+      expect(found(name), name).toContain("/content/redirects");
+  });
+
+  it("finds the pages outside the menu and the AI page by the names the admin shows", () => {
+    for (const name of ["Zabezpečení", "Zabezpečenie", "Security"])
+      expect(found(name), name).toContain("/account/security");
+    expect(found("AI")).toContain("/settings/ai");
+  });
+
+  it("ignores case, diacritics and spaces around the text", () => {
+    expect(found("dane")).toContain("/settings/tax");
+    expect(found("  DANĚ ")).toContain("/settings/tax");
+  });
+
+  it("puts a name that starts with the text before one that only contains it", () => {
+    const pay = found("pay");
+    expect(pay.slice(0, 2)).toEqual(["/payments/exceptions", "/settings/payments"]);
+    expect(found("segments")[0]).toBe("/marketing/segments");
+    expect(found("mail")).toContain("/settings/emails");
+  });
+
+  it("finds the pages of a menu section by its name, after the pages named like it", () => {
+    expect(found("Marketing")).toEqual([
+      "/marketing/campaigns",
+      "/marketing/flows",
+      "/marketing/reviews",
+    ]);
+    expect(found("Import")[0]).toBe("/imports");
+  });
+
+  it("offers only pages the person may open", () => {
+    expect(found("Webhooks")).toEqual(["/settings/webhooks"]);
+    expect(found("Webhooks", staff)).toEqual([]);
+    expect(found("Background jobs")).toEqual([]);
+    expect(found("Background jobs", { role: "staff", superadmin: true })).toEqual([
+      "/platform/jobs",
+    ]);
+  });
+
+  it("finds the settings overview, and nothing for a blank or unknown text", () => {
+    expect(found("All settings")).toEqual(["/settings"]);
+    expect(found(" ")).toEqual([]);
+    expect(found("qwertz")).toEqual([]);
+  });
 });
