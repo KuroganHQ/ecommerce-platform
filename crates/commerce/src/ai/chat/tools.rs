@@ -289,7 +289,11 @@ async fn get_product(c: &mut Ctx<'_>, input: GetProduct) -> Result<Value, Error>
             ));
         }
     }
-    let stock = inventory::list(c.tx, Some(p.id), None, 100).await?.items;
+    let of_product = inventory::LevelFilter {
+        product_id: Some(p.id),
+        ..Default::default()
+    };
+    let stock = inventory::list(c.tx, &of_product, None, 100).await?.items;
     let variants: Vec<Value> = shown
         .iter()
         .map(|v| {

@@ -86,6 +86,10 @@ impl Error {
         }
     }
 
+    pub fn problem(&self) -> Problem {
+        Problem::new(self.status(), self.code(), self.public_detail())
+    }
+
     /// Detail safe to show to clients. Server-side failures expose nothing.
     fn public_detail(&self) -> Option<String> {
         match self {
@@ -148,7 +152,7 @@ impl IntoResponse for Error {
         if status.is_server_error() {
             tracing::error!(error = %self, code = self.code(), "request failed");
         }
-        let mut res = Problem::new(status, self.code(), self.public_detail()).into_response();
+        let mut res = self.problem().into_response();
         if status == StatusCode::UNAUTHORIZED {
             // RFC 6750 §3: name the expected scheme.
             res.headers_mut()

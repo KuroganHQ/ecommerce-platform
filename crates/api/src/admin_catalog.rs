@@ -2,6 +2,8 @@
 //! Any member may edit the catalog (role `staff` and up). Creates honor `Idempotency-Key`;
 //! every mutation is audited and publishes an outbox event (in `commerce::catalog`).
 
+use std::collections::HashSet;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -34,6 +36,7 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_products, create_product))
+        .routes(routes!(set_product_status))
         .routes(routes!(get_product, replace_product, delete_product))
         .routes(routes!(category_tree, create_category))
         .routes(routes!(get_category, update_category, delete_category))
@@ -208,6 +211,77 @@ async fn delete_product(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub const MAX_STATUS_PRODUCTS: usize = 100;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProductStatusChange {
+    /// 1-100 different products.
+    pub ids: Vec<Uuid>,
+    pub status: ProductStatus,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProductStatusResult {
+    /// One entry per product, in the order of the request.
+    pub items: Vec<ProductStatusItem>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProductStatusItem {
+    pub id: Uuid,
+    /// Why this product stayed as it was; absent when it has the status now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<platform::Problem>,
+}
+
+/// Sets the status of up to 100 products, each like a save of its whole document: the same
+/// checks, history and event. A refused product does not stop the others.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/products/status",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ProductStatusChange,
+    responses(
+        (status = 200, body = ProductStatusResult),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json",
+         description = "`invalid_products`"),
+    )
+)]
+async fn set_product_status(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<ProductStatusResult>, Error> {
+    let input: ProductStatusChange = parse_json(&body)?;
+    let distinct: HashSet<Uuid> = input.ids.iter().copied().collect();
+    if !(1..=MAX_STATUS_PRODUCTS).contains(&input.ids.len()) || distinct.len() != input.ids.len() {
+        return Err(Error::Validation {
+            code: "invalid_products",
+            detail: format!("ids must be 1-{MAX_STATUS_PRODUCTS} different products"),
+        });
+    }
+    let actor = &staff.user.user_id;
+    let mut items = Vec::with_capacity(input.ids.len());
+    for id in input.ids {
+        let saved = in_tx(&s, staff.tenant_id, async |tx| {
+            products::set_status(tx, actor, id, input.status).await
+        })
+        .await;
+        let error = match saved {
+            Ok(()) => None,
+            Err(e) if e.status().is_client_error() => Some(e.problem()),
+            Err(e) => return Err(e),
+        };
+        items.push(ProductStatusItem { id, error });
+    }
+    Ok(Json(ProductStatusResult { items }))
 }
 
 // ---------------------------------------------------------------------------------------

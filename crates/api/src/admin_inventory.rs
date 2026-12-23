@@ -7,7 +7,9 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use commerce::inventory::{self, Adjustment, Level, LevelPage, LevelSettings, MovementPage};
+use commerce::inventory::{
+    self, Adjustment, Level, LevelFilter, LevelPage, LevelSettings, MovementPage, StockFilter,
+};
 use platform::Error;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -35,6 +37,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
 pub struct LevelQuery {
     /// Only this product's variants.
     pub product_id: Option<Uuid>,
+    /// Case-insensitive substring of the product's name (any locale) or the variant's SKU.
+    pub q: Option<String>,
+    #[param(inline)]
+    pub state: Option<StockFilter>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -48,7 +54,11 @@ pub struct LevelQuery {
     tag = "inventory",
     security(("staff_jwt" = [])),
     params(TenantHeader, LevelQuery),
-    responses((status = 200, body = LevelPage))
+    responses(
+        (status = 200, body = LevelPage),
+        (status = 400, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_levels(
     staff: TenantStaff,
@@ -56,9 +66,14 @@ async fn list_levels(
     query: Result<Query<LevelQuery>, QueryRejection>,
 ) -> Result<Json<LevelPage>, Error> {
     let q = query_params(query)?;
+    let filter = LevelFilter {
+        product_id: q.product_id,
+        q: q.q,
+        state: q.state,
+    };
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            inventory::list(tx, q.product_id, q.cursor, q.limit.unwrap_or(50)).await
+            inventory::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
         })
         .await?,
     ))

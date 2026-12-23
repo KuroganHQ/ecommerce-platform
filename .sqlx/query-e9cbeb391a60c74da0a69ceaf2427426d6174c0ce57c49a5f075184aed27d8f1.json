@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, key, name_i18n, kind, unit, filterable, created_at, updated_at\n         FROM parameters WHERE $1::text IS NULL OR key > $1 ORDER BY key LIMIT $2",
+  "query": "SELECT id, key, name_i18n, kind, unit, filterable, created_at, updated_at,\n                  (SELECT count(DISTINCT v.product_id) FROM product_parameter_values v\n                   WHERE v.parameter_id = p.id) AS \"product_count!\"\n           FROM parameters p WHERE $1::text IS NULL OR key > $1 ORDER BY key LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,12 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "product_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -106,8 +112,9 @@
       true,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "45e858fbf5202d6e23d6095f05f39578912c63a96a19c67a0e402a471d595901"
+  "hash": "e9cbeb391a60c74da0a69ceaf2427426d6174c0ce57c49a5f075184aed27d8f1"
 }

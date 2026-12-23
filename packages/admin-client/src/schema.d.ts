@@ -2576,6 +2576,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/products/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets the status of up to 100 products, each like a save of its whole document: the same
+         *     checks, history and event. A refused product does not stop the others.
+         */
+        post: operations["set_product_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/products/{id}": {
         parameters: {
             query?: never;
@@ -6562,6 +6582,11 @@ export interface components {
         /** @description A category with its subtree. */
         CategoryNode: components["schemas"]["Category"] & {
             children: components["schemas"]["CategoryNode"][];
+            /**
+             * Format: int64
+             * @description Products in the category itself, without its subcategories.
+             */
+            product_count: number;
         };
         CategorySuggestion: {
             /** Format: uuid */
@@ -8283,9 +8308,15 @@ export interface components {
             next_cursor?: string | null;
         };
         LevelRow: components["schemas"]["Level"] & {
+            /** @description Public-bucket key of a small rendition of the variant's (else the product's) picture. */
+            image?: string | null;
+            /** @description The product's name: locale -> text. */
+            name: components["schemas"]["BTreeMap"];
             /** Format: uuid */
             product_id: string;
             sku: string;
+            /** @description The names of the variant's option values, in option order; empty without options. */
+            variant: components["schemas"]["BTreeMap"][];
         };
         LevelSettings: {
             allow_backorder: boolean;
@@ -8411,6 +8442,8 @@ export interface components {
         };
         MarketList: {
             items: components["schemas"]["Market"][];
+            /** @description Address of the default market's shop; absent without a verified domain. */
+            shop_url?: string | null;
         };
         /** @enum {string} */
         Match: "all" | "any";
@@ -9132,9 +9165,17 @@ export interface components {
         /** @enum {string} */
         ParameterKind: "text" | "number" | "bool";
         ParameterPage: {
-            items: components["schemas"]["Parameter"][];
+            items: components["schemas"]["ParameterRow"][];
             /** @description Pass as `cursor` for the next page (the last key); absent on the last page. */
             next_cursor?: string | null;
+        };
+        /** @description A parameter in the list. */
+        ParameterRow: components["schemas"]["Parameter"] & {
+            /**
+             * Format: int64
+             * @description Products with a value for it, on the product or on a variant.
+             */
+            product_count: number;
         };
         ParameterValue: {
             /** Format: uuid */
@@ -9572,17 +9613,48 @@ export interface components {
         };
         /** @enum {string} */
         ProductStatus: "draft" | "active" | "archived";
+        ProductStatusChange: {
+            /** @description 1-100 different products. */
+            ids: string[];
+            status: components["schemas"]["ProductStatus"];
+        };
+        ProductStatusItem: {
+            error?: components["schemas"]["Problem"] | null;
+            /** Format: uuid */
+            id: string;
+        };
+        ProductStatusResult: {
+            /** @description One entry per product, in the order of the request. */
+            items: components["schemas"]["ProductStatusItem"][];
+        };
         /** @description A row of the product list. */
         ProductSummary: {
             brand?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Currency of the default market. */
+            currency?: string | null;
             default_sku?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description Public-bucket key of a small rendition of the first picture. */
+            image?: string | null;
             /** @description Locale -> name. */
             name: components["schemas"]["BTreeMap"];
+            /**
+             * Format: int64
+             * @description The lowest price the default market sells a variant for now, in `currency` minor units;
+             *     absent when it sells none.
+             */
+            price_from?: number | null;
+            /** @description The variants differ in price. */
+            price_varies: boolean;
             status: components["schemas"]["ProductStatus"];
+            /**
+             * Format: int64
+             * @description Available units of all variants whose stock is tracked; absent when none is.
+             */
+            stock?: number | null;
             /** Format: date-time */
             updated_at: string;
             /** Format: int64 */
@@ -15470,6 +15542,9 @@ export interface operations {
             query?: {
                 /** @description Only this product's variants. */
                 product_id?: string;
+                /** @description Case-insensitive substring of the product's name (any locale) or the variant's SKU. */
+                q?: string;
+                state?: "out" | "low";
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -15490,6 +15565,22 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LevelPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -18059,6 +18150,57 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_product_status: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductStatusChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductStatusResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_products` */
             422: {
                 headers: {
                     [name: string]: unknown;
