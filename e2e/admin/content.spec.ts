@@ -3,16 +3,20 @@
 import { join } from "node:path";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, root, run, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  root,
+  run,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = `content-owner-${run}@example.test`;
 let context: BrowserContext;
 let page: Page;
-const nav = (name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 async function saved() {
   await expect(page.getByText("Changes saved", { exact: true }).last()).toBeVisible();
 }
@@ -46,7 +50,7 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await expect(page.getByRole("status")).toContainText(owner);
   await page.goto(await magicLink(owner, since));
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-  await nav("Legal & go-live").click();
+  await openPage(page, "Settings", "Shop", "Legal & go-live");
   await expect(page.getByText("Not ready to launch", { exact: true })).toBeVisible();
   await expectAccessible(page, "content-legal");
   const form = page.getByRole("region", { name: "Legal entity", exact: true });
@@ -74,7 +78,7 @@ test("owner saves legal entity and installs Czech templates", async () => {
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {
-  await nav("Pages").click();
+  await openPage(page, "Online store", "Pages");
   const table = page.getByRole("table", { name: "Pages", exact: true });
   const terms = table.getByRole("row").filter({ has: page.getByText("Terms", { exact: true }) });
   await expect(terms).toBeVisible();
@@ -114,7 +118,7 @@ test("an edited cookie page keeps its template version only when the owner confi
   const wording = "This page still says analytics covers testing page variants";
   const confirm = page.getByRole("checkbox", { name: wording, exact: true });
   const openCookies = async () => {
-    await nav("Pages").click();
+    await openPage(page, "Online store", "Pages");
     await page
       .getByRole("table", { name: "Pages", exact: true })
       .getByRole("row")
@@ -149,7 +153,7 @@ test("an edited cookie page keeps its template version only when the owner confi
 });
 
 test("publishes a blog post", async () => {
-  await nav("Blog").click();
+  await openPage(page, "Online store", "Blog");
   await expect(page.getByRole("heading", { name: "Blog", exact: true })).toBeVisible();
   await expectAccessible(page, "content-blog");
   await page.getByRole("link", { name: "New blog post", exact: true }).first().click();
@@ -170,7 +174,7 @@ test("publishes a blog post", async () => {
 });
 
 test("adds a URL to the main menu", async () => {
-  await nav("Menus").click();
+  await openPage(page, "Online store", "Menus");
   await page.getByLabel("Menu handle", { exact: true }).selectOption("main");
   await page.getByRole("button", { name: "Add entry", exact: true }).click();
   await page.getByLabel("Link type", { exact: true }).selectOption("url");
@@ -271,7 +275,7 @@ test("URL import goes live: storefront, search and old URLs", async ({ request }
 
 test("uploads 107 feed items, reviews the collision and applies the import", async () => {
   test.setTimeout(240_000);
-  await nav("Imports").click();
+  await openPage(page, "Settings", "Import", "Import from another shop");
   await page.getByLabel("Source", { exact: true }).selectOption("heureka");
   await page.getByLabel("Market", { exact: true }).selectOption({ label: "CZ" });
   await page.getByRole("radio", { name: "File upload", exact: true }).check();
@@ -306,12 +310,12 @@ test("uploads 107 feed items, reviews the collision and applies the import", asy
 });
 
 test("lists export channels and saves synonyms", async () => {
-  await nav("Export feeds").click();
+  await openPage(page, "Settings", "Integrations", "Export feeds");
   const table = page.getByRole("table", { name: "Export feeds", exact: true });
   for (const channel of ["Google Merchant", "Heureka", "Zboží"])
     await expect(table.getByRole("cell", { name: channel, exact: true })).toBeVisible();
   await expectAccessible(page, "content-feeds");
-  await nav("Search synonyms").click();
+  await openPage(page, "Online store", "Search synonyms");
   await page.getByLabel("Synonym groups", { exact: true }).fill("boty, obuv");
   await expectAccessible(page, "content-synonyms");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -321,7 +325,7 @@ test("lists export channels and saves synonyms", async () => {
 });
 
 test("creates and deletes a redirect", async () => {
-  await nav("Redirects").click();
+  await openPage(page, "Online store", "Redirects");
   await expect(page.getByRole("heading", { name: "Redirects", exact: true })).toBeVisible();
   const form = page.getByRole("form", { name: "New redirect" });
   await form.getByLabel("From path").fill("/stara-akce");

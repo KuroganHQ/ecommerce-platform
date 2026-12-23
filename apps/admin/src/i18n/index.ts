@@ -11,6 +11,9 @@ import { sk } from "./sk.ts";
 export const LOCALES = ["cs", "sk", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 
+type Flat = i18n.Flatten<Dictionary>;
+export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
+
 const dictionaries: Record<Locale, Dictionary> = { cs, sk, en };
 const KEY = "admin.locale";
 

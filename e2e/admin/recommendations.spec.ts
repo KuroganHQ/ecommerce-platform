@@ -5,7 +5,7 @@
  * in parallel never sees it on the home page.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
 
 async function signIn(page: Page, email: string): Promise<void> {
   await useEnglish(page);
@@ -26,7 +26,7 @@ test("staff curate a seasonal collection, preview it and see why products are re
   page,
 }) => {
   await signIn(page, "owner@lnen.example");
-  await page.getByRole("link", { name: "Collections" }).click();
+  await openPage(page, "Products", "Collections");
   await expect(page.getByRole("heading", { name: "Collections" })).toBeVisible();
 
   const name = `Zima ${run}`;
@@ -57,7 +57,7 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await expectAccessible(page, "collection preview");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Recommendations" }).click();
+  await openPage(page, "Online store", "Recommendations");
   await expect(page.getByRole("heading", { name: "Recommendations", level: 1 })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Bought together/ })).toBeChecked();
   const why = page.getByRole("region", { name: "Why recommended" });
@@ -72,7 +72,7 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await expectAccessible(page, "recommendations settings");
 
   // Clean up: the collection is deleted again.
-  await page.getByRole("link", { name: "Collections" }).click();
+  await openPage(page, "Products", "Collections");
   await page
     .getByRole("row", { name: new RegExp(name) })
     .getByRole("button", { name: new RegExp(`^Delete.*${name}`) })

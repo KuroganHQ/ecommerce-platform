@@ -13,157 +13,26 @@ import {
   TooltipButton,
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, For, type JSX, Match, on, Show, Switch } from "solid-js";
-import { LOCALES, type Locale, locale, setLocale, t } from "../i18n/index.ts";
-import { queryClient, type Role, setTenantId } from "../lib/api.ts";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  on,
+  Show,
+  Switch,
+} from "solid-js";
+import { LOCALES, type Locale, locale, setLocale, type TextKey, t } from "../i18n/index.ts";
+import { queryClient, setTenantId } from "../lib/api.ts";
 import { useMembership } from "../lib/me.ts";
+import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { claims, signOut } from "../lib/session.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { QueryState } from "./Page.tsx";
 
-interface NavItem {
-  href: string;
-  label: () => string;
-  min: Role;
-  end?: boolean;
-  /** Platform operators only (`me.is_superadmin`), whatever their shop role. */
-  superadmin?: boolean;
-}
-
-const groups: { icon: IconName; label: () => string; items: NavItem[] }[] = [
-  {
-    icon: "list-task",
-    label: () => t("orders.title"),
-    items: [
-      { href: "/orders", label: () => t("orders.title"), min: "staff" },
-      { href: "/customers", label: () => t("customers.title"), min: "staff" },
-      { href: "/withdrawals", label: () => t("fulfillment.withdrawals"), min: "staff" },
-      { href: "/payments/exceptions", label: () => t("nav.exceptions"), min: "staff" },
-      { href: "/payments/bank", label: () => t("nav.bank"), min: "staff" },
-    ],
-  },
-  {
-    icon: "package",
-    label: () => t("nav.catalog"),
-    items: [
-      { href: "/products", label: () => t("nav.products"), min: "staff" },
-      { href: "/categories", label: () => t("nav.categories"), min: "staff" },
-      { href: "/parameters", label: () => t("nav.parameters"), min: "staff" },
-      { href: "/inventory", label: () => t("nav.inventory"), min: "staff" },
-      { href: "/collections", label: () => t("nav.collections"), min: "staff" },
-      { href: "/ai/bulk-edit", label: () => t("nav.aiBulk"), min: "staff" },
-    ],
-  },
-  {
-    icon: "tag",
-    label: () => t("nav.pricing"),
-    items: [
-      { href: "/price-lists", label: () => t("nav.priceLists"), min: "staff" },
-      { href: "/sales", label: () => t("nav.sales"), min: "staff" },
-      { href: "/coupons", label: () => t("nav.coupons"), min: "staff" },
-    ],
-  },
-  {
-    icon: "bullhorn",
-    label: () => t("nav.marketing"),
-    items: [
-      { href: "/marketing/campaigns", label: () => t("nav.campaigns"), min: "staff" },
-      { href: "/marketing/segments", label: () => t("nav.segments"), min: "staff" },
-      { href: "/marketing/subscribers", label: () => t("nav.subscribers"), min: "staff" },
-      { href: "/marketing/reviews", label: () => t("nav.reviews"), min: "staff" },
-      { href: "/marketing/flows", label: () => t("nav.flows"), min: "staff" },
-    ],
-  },
-  {
-    icon: "document",
-    label: () => t("content.content"),
-    items: [
-      { href: "/content/pages", label: () => t("content.pages"), min: "staff" },
-      { href: "/content/blog", label: () => t("content.blog"), min: "staff" },
-      { href: "/content/menus", label: () => t("content.menus"), min: "staff" },
-      { href: "/content/legal", label: () => t("content.legal"), min: "staff" },
-      { href: "/content/redirects", label: () => t("redirects.title"), min: "staff" },
-      { href: "/themes", label: () => t("nav.themes"), min: "staff" },
-      { href: "/experiments", label: () => t("nav.experiments"), min: "admin" },
-    ],
-  },
-  {
-    icon: "export",
-    label: () => t("content.channels"),
-    items: [
-      { href: "/imports", label: () => t("content.imports"), min: "admin" },
-      { href: "/feeds", label: () => t("content.feeds"), min: "staff" },
-    ],
-  },
-  {
-    icon: "archive",
-    label: () => t("data.nav"),
-    items: [
-      { href: "/data/imports", label: () => t("data.imports"), min: "admin" },
-      { href: "/data/archived-orders", label: () => t("data.archive"), min: "staff" },
-      { href: "/data/privacy", label: () => t("data.privacy"), min: "admin" },
-    ],
-  },
-  {
-    icon: "settings",
-    label: () => t("nav.settings"),
-    items: [
-      { href: "/settings/search", label: () => t("content.search"), min: "staff" },
-      {
-        href: "/settings/recommendations",
-        label: () => t("nav.recommendations"),
-        min: "staff",
-      },
-      { href: "/settings/ai", label: () => t("nav.aiSettings"), min: "staff" },
-      { href: "/markets", label: () => t("nav.markets"), min: "staff" },
-      { href: "/settings/carriers", label: () => t("fulfillment.carriers"), min: "admin" },
-      { href: "/settings/shipping", label: () => t("shipping.title"), min: "staff" },
-      { href: "/settings/payments", label: () => t("payments.title"), min: "staff" },
-      { href: "/settings/tax", label: () => t("nav.taxProfile"), min: "staff" },
-      { href: "/settings/email-branding", label: () => t("nav.emailBranding"), min: "staff" },
-      { href: "/settings/emails", label: () => t("nav.emails"), min: "admin" },
-      { href: "/staff", label: () => t("nav.staff"), min: "admin" },
-      { href: "/audit-log", label: () => t("nav.auditLog"), min: "admin" },
-      { href: "/settings/webhooks", label: () => t("nav.webhooks"), min: "admin" },
-      { href: "/settings/ad-tracking", label: () => t("nav.adTracking"), min: "admin" },
-      {
-        href: "/settings/checkout-origins",
-        label: () => t("nav.checkoutOrigins"),
-        min: "admin",
-      },
-    ],
-  },
-  {
-    icon: "admin",
-    label: () => t("nav.platform"),
-    items: [{ href: "/platform/jobs", label: () => t("nav.jobs"), min: "staff", superadmin: true }],
-  },
-];
-
 const SIDEBAR_KEY = "admin.sidebar";
-const COLLAPSED_KEY = "admin.nav.collapsed";
-
-function readCollapsed(): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
-    return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-/** The nav item whose href is the longest prefix of the path (detail pages keep their parent). */
-function matchItem(path: string): { group: (typeof groups)[number]; item: NavItem } | undefined {
-  let best: { group: (typeof groups)[number]; item: NavItem } | undefined;
-  for (const group of groups)
-    for (const item of group.items)
-      if (
-        (path === item.href || path.startsWith(`${item.href}/`)) &&
-        item.href.length > (best?.item.href.length ?? 0)
-      )
-        best = { group, item };
-  return best;
-}
 
 const itemClass =
   "relative flex min-h-8 items-center gap-3 rounded-md px-2 py-1 text-sm text-foreground hover:bg-muted hover:text-heading";
@@ -172,25 +41,129 @@ const activeClass =
   "bg-selected font-semibold text-heading hover:bg-selected before:absolute before:top-1.5 before:bottom-1.5 " +
   "before:left-0.5 before:w-[3px] before:rounded-full before:bg-accent-600";
 
+function NavLink(props: {
+  href: string;
+  label: TextKey;
+  icon?: IconName;
+  current?: boolean;
+  expanded?: boolean;
+  onClick?: () => void;
+}) {
+  const location = useLocation();
+  const current = () =>
+    props.current ? (location.pathname === props.href ? "page" : "true") : undefined;
+  return (
+    <a
+      href={props.href}
+      class={itemClass}
+      classList={{ [activeClass]: props.current, "pl-9": !props.icon }}
+      aria-current={current()}
+      aria-expanded={props.expanded}
+      onClick={() => props.onClick?.()}
+    >
+      <Show when={props.icon}>
+        {(icon) => <Icon name={icon()} class="text-muted-foreground" />}
+      </Show>
+      <span class="truncate">{t(props.label)}</span>
+    </a>
+  );
+}
+
+function SidebarNav() {
+  const { access } = useMembership();
+  const location = useLocation();
+  const here = createMemo(() => locate(location.pathname));
+  const area = createMemo(() => here().area);
+  const menu = createMemo(() => visibleSections(area(), access()));
+  let nav: HTMLElement | undefined;
+
+  // Swapping the menus removes the link that was activated; keep keyboard focus in the menu.
+  let swapping = false;
+  const swap = () => {
+    swapping = true;
+  };
+  createEffect(
+    on(area, () => {
+      if (swapping) nav?.querySelector<HTMLElement>("[aria-current]")?.focus();
+      swapping = false;
+    }),
+  );
+
+  return (
+    <nav ref={nav} aria-label={t("nav.main")} class="flex min-h-0 flex-1 flex-col">
+      <ul class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-1 pb-4">
+        <Show when={area() === "settings"}>
+          <li>
+            <NavLink href="/" label="nav.backToShop" icon="arrow-left" onClick={swap} />
+          </li>
+          <li>
+            <NavLink
+              href={settingsOverview.href}
+              label={settingsOverview.label}
+              icon="settings"
+              current={here().page === settingsOverview}
+            />
+          </li>
+        </Show>
+        <For each={menu()}>
+          {(section) => {
+            const open = () => here().section?.id === section.id;
+            const single = section.pages[0].label === section.label;
+            return (
+              <li class="flex flex-col gap-0.5">
+                <NavLink
+                  href={section.pages[0].href}
+                  label={section.label}
+                  icon={section.icon}
+                  current={single && open()}
+                  expanded={single ? undefined : open()}
+                />
+                <Show when={!single && open()}>
+                  <ul class="flex flex-col gap-0.5">
+                    <For each={section.pages}>
+                      {(page) => (
+                        <li>
+                          <NavLink
+                            href={page.href}
+                            label={page.label}
+                            current={here().page === page}
+                          />
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </li>
+            );
+          }}
+        </For>
+      </ul>
+      <Show when={area() === "shop"}>
+        <div class="border-t border-border p-2">
+          <NavLink
+            href={settingsOverview.href}
+            label="nav.settings"
+            icon="settings"
+            onClick={swap}
+          />
+        </div>
+      </Show>
+    </nav>
+  );
+}
+
 export function Shell(props: { children: JSX.Element }) {
-  const { me, current, can } = useMembership();
+  const { me, current } = useMembership();
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [sidebarOpen, setSidebarOpen] = createSignal(
     localStorage.getItem(SIDEBAR_KEY) !== "hidden",
   );
-  const [collapsed, setCollapsed] = createSignal(readCollapsed());
 
   const toggleSidebar = (open: boolean) => {
     localStorage.setItem(SIDEBAR_KEY, open ? "shown" : "hidden");
     setSidebarOpen(open);
-  };
-  const toggleGroup = (key: string) => {
-    const next = new Set(collapsed());
-    if (!next.delete(key)) next.add(key);
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
-    setCollapsed(next);
   };
 
   // Close the small-screen drawer after navigating.
@@ -212,68 +185,6 @@ export function Shell(props: { children: JSX.Element }) {
     queryClient.clear();
     navigate("/login");
   };
-
-  const visible = (i: NavItem) => (i.superadmin ? me.data?.is_superadmin === true : can(i.min));
-  const active = () => matchItem(location.pathname);
-
-  // Navigating into a collapsed section expands it, so the current page is always in view.
-  createEffect(
-    on(active, (hit) => {
-      if (hit && collapsed().has(hit.group.icon)) toggleGroup(hit.group.icon);
-    }),
-  );
-
-  const nav = () => (
-    <nav aria-label={t("nav.main")} class="flex flex-col gap-1 px-2 pb-4">
-      <A href="/" end class={itemClass} activeClass={activeClass}>
-        <Icon name="home" class="text-muted-foreground" />
-        {t("nav.dashboard")}
-      </A>
-      <A href="/insights" class={itemClass} activeClass={activeClass}>
-        <Icon name="information-o" class="text-muted-foreground" />
-        {t("nav.insights")}
-      </A>
-      <For each={groups}>
-        {(g) => {
-          const key = g.icon;
-          const open = () => !collapsed().has(key);
-          return (
-            <Show when={g.items.some(visible)}>
-              <div class="flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  class={`${itemClass} w-full text-left`}
-                  aria-expanded={open()}
-                  onClick={() => toggleGroup(key)}
-                >
-                  <Icon name={g.icon} class="text-muted-foreground" />
-                  <span class="flex-1 truncate">{g.label()}</span>
-                  <Icon
-                    name="chevron-down"
-                    size={14}
-                    class={`text-muted-foreground transition-transform ${open() ? "" : "-rotate-90"}`}
-                  />
-                </button>
-                <Show when={open()}>
-                  <ul class="flex flex-col gap-0.5">
-                    <For each={g.items.filter(visible)}>
-                      {(item) => (
-                        <li>
-                          <A href={item.href} class={`${itemClass} pl-9`} activeClass={activeClass}>
-                            <span class="truncate">{item.label()}</span>
-                          </A>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
-              </div>
-            </Show>
-          );
-        }}
-      </For>
-    </nav>
-  );
 
   return (
     <QueryState query={me}>
@@ -345,21 +256,23 @@ export function Shell(props: { children: JSX.Element }) {
                       />
                     </Show>
                   </div>
-                  <div class="min-h-0 flex-1 overflow-y-auto pt-1">{nav()}</div>
+                  <SidebarNav />
                 </div>
               );
               const crumbs = (): BreadcrumbItem[] => {
-                const hit = active();
-                const root = { label: m().name, href: "/" };
-                if (location.pathname === "/") return [root, { label: t("nav.dashboard") }];
-                if (location.pathname === "/insights") return [root, { label: t("nav.insights") }];
-                if (!hit) return [root];
-                const exact = location.pathname === hit.item.href;
-                const item = { label: hit.item.label(), href: exact ? undefined : hit.item.href };
-                // "Orders / Orders" reads badly: skip the section when it names the page.
-                return hit.group.label() === item.label
-                  ? [root, item]
-                  : [root, { label: hit.group.label() }, item];
+                const { area, section, page } = locate(location.pathname);
+                const items: BreadcrumbItem[] = [{ label: m().name, href: "/" }];
+                const link = (label: TextKey, href: string) =>
+                  items.push({
+                    label: t(label),
+                    href: location.pathname === href ? undefined : href,
+                  });
+                if (area === "settings") link("nav.settings", settingsOverview.href);
+                if (section && page) {
+                  if (section.label !== page.label) items.push({ label: t(section.label) });
+                  link(page.label, page.href);
+                }
+                return items;
               };
               return (
                 <div class="flex min-h-dvh bg-subtle">

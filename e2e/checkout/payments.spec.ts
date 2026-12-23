@@ -9,7 +9,7 @@
 
 import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, run, useEnglish } from "../admin/support";
+import { expectAccessible, magicLink, openPage, run, useEnglish } from "../admin/support";
 import { testContext } from "../rate-client";
 import {
   acceptAndPlace,
@@ -81,11 +81,8 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
-const nav = (p: Page, name: string) =>
-  p.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
-
 async function uploadStatement(admin: Page, file: Buffer, name: string): Promise<string> {
-  await nav(admin, "Bank transactions").click();
+  await openPage(admin, "Orders", "Bank transactions");
   await admin.getByLabel("Statement file").setInputFiles({
     name,
     mimeType: "application/xml",
@@ -206,7 +203,7 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
     "short.xml",
   );
   expect(partial).toContain("0 matched, 1 to resolve");
-  await nav(admin, "Payment exceptions").click();
+  await openPage(admin, "Orders", "Payment exceptions");
   const row = admin.getByTestId("bank-tx").filter({ hasText: s.number });
   await expect(row).toContainText("Partial payment");
   await expectAccessible(admin, "payment exceptions");
@@ -240,7 +237,7 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
   expect(o.status).toBe("confirmed");
   expect(o.total.amount_minor % 100).not.toBe(0);
 
-  await nav(admin, "Orders").click();
+  await admin.goto("/orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   const cod = admin.locator("section", {
     has: admin.getByRole("heading", { name: "Cash on delivery", exact: true }),

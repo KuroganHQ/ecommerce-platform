@@ -63,6 +63,7 @@ const EmailBranding = lazy(() => import("./pages/EmailBranding.tsx"));
 const Themes = lazy(() => import("./pages/Themes.tsx"));
 const Experiments = lazy(() => import("./pages/Experiments.tsx"));
 const Insights = lazy(() => import("./pages/Insights.tsx"));
+const Settings = lazy(() => import("./pages/Settings.tsx"));
 const Customers = lazy(() => import("./pages/Customers.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
@@ -135,6 +136,7 @@ export function App() {
           <Route path="/data/archived-orders" component={ArchivedOrders} />
           <Route path="/data/privacy" component={DataPrivacy} />
           <Route path="/feeds" component={ExportFeeds} />
+          <Route path="/settings" component={Settings} />
           <Route path="/settings/search" component={SearchSynonyms} />
           <Route path="/collections" component={Collections} />
           <Route path="/settings/recommendations" component={Recommendations} />

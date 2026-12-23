@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { type Access, locate, sections, visibleSections } from "./nav.ts";
+
+const owner: Access = { role: "owner", superadmin: false };
+const staff: Access = { role: "staff", superadmin: false };
+
+const outline = (area: "shop" | "settings", access: Access) =>
+  Object.fromEntries(visibleSections(area, access).map((s) => [s.id, s.pages.map((p) => p.href)]));
+
+const at = (path: string) => {
+  const { area, section, page } = locate(path);
+  return [area, section?.id, page?.href];
+};
+
+describe("the page a path belongs to", () => {
+  it("keeps a detail page under the longest matching entry", () => {
+    expect(at("/products/42")).toEqual(["shop", "products", "/products"]);
+    expect(at("/marketing/flows/runs/7")).toEqual(["shop", "marketing", "/marketing/flows"]);
+    expect(at("/data/imports/3")).toEqual(["settings", "import", "/data/imports"]);
+    expect(at("/settings/email-branding")).toEqual([
+      "settings",
+      "emails",
+      "/settings/email-branding",
+    ]);
+  });
+
+  it("does not match a path that only shares its first letters", () => {
+    expect(at("/orders-archive")).toEqual(["shop", undefined, undefined]);
+  });
+
+  it("takes the area from the entry, not from the URL prefix", () => {
+    for (const path of ["/markets", "/staff", "/feeds", "/imports", "/content/legal"])
+      expect(locate(path).area, path).toBe("settings");
+    expect(at("/settings/search")).toEqual(["shop", "store", "/settings/search"]);
+    expect(at("/settings/recommendations")).toEqual(["shop", "store", "/settings/recommendations"]);
+    expect(at("/data/archived-orders")).toEqual(["shop", "orders", "/data/archived-orders"]);
+  });
+
+  it("knows the home page and the settings overview", () => {
+    expect(at("/")).toEqual(["shop", "home", "/"]);
+    expect(at("/settings")).toEqual(["settings", undefined, "/settings"]);
+  });
+
+  it("falls back to the shop menu for a page outside the menu", () => {
+    expect(at("/account/security")).toEqual(["shop", undefined, undefined]);
+  });
+});
+
+describe("the menu a role sees", () => {
+  it("gives an owner the sections and topics of the spec, in order", () => {
+    expect(outline("shop", owner)).toEqual({
+      home: ["/"],
+      orders: [
+        "/orders",
+        "/withdrawals",
+        "/payments/exceptions",
+        "/payments/bank",
+        "/data/archived-orders",
+      ],
+      products: [
+        "/products",
+        "/categories",
+        "/collections",
+        "/inventory",
+        "/parameters",
+        "/ai/bulk-edit",
+      ],
+      customers: ["/customers", "/marketing/segments", "/marketing/subscribers"],
+      marketing: ["/marketing/campaigns", "/marketing/flows", "/marketing/reviews"],
+      discounts: ["/sales", "/coupons", "/price-lists"],
+      store: [
+        "/themes",
+        "/content/pages",
+        "/content/blog",
+        "/content/menus",
+        "/content/redirects",
+        "/settings/search",
+        "/settings/recommendations",
+      ],
+      analytics: ["/insights", "/experiments"],
+    });
+    expect(Object.entries(outline("settings", owner))).toEqual([
+      ["shop", ["/markets", "/settings/checkout-origins", "/content/legal"]],
+      ["payments", ["/settings/payments", "/settings/tax"]],
+      ["shipping", ["/settings/shipping", "/settings/carriers"]],
+      ["emails", ["/settings/emails", "/settings/email-branding"]],
+      ["team", ["/staff", "/audit-log", "/data/privacy"]],
+      ["integrations", ["/feeds", "/settings/ad-tracking", "/settings/webhooks"]],
+      ["import", ["/imports", "/data/imports"]],
+      ["assistant", ["/settings/ai"]],
+    ]);
+  });
+
+  it("hides the topics a staff member can open nothing in", () => {
+    expect(outline("settings", staff)).toEqual({
+      shop: ["/markets", "/content/legal"],
+      payments: ["/settings/payments", "/settings/tax"],
+      shipping: ["/settings/shipping"],
+      emails: ["/settings/email-branding"],
+      integrations: ["/feeds"],
+      assistant: ["/settings/ai"],
+    });
+    expect(outline("shop", staff).analytics).toEqual(["/insights"]);
+  });
+
+  it("opens a section on the first page the role may see", () => {
+    const first = (access: Access) =>
+      visibleSections("settings", access).find((s) => s.id === "emails")?.pages[0].href;
+    expect(first(owner)).toBe("/settings/emails");
+    expect(first(staff)).toBe("/settings/email-branding");
+  });
+
+  it("shows platform jobs to superadmins only, whatever their shop role", () => {
+    expect(outline("shop", { role: "staff", superadmin: true }).platform).toEqual([
+      "/platform/jobs",
+    ]);
+    expect(outline("shop", owner).platform).toBeUndefined();
+  });
+});
+
+it("keeps every page of the old menu, with its role", () => {
+  const old = {
+    staff: `/ /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
+      /categories /parameters /inventory /collections /ai/bulk-edit /price-lists /sales /coupons
+      /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
+      /marketing/flows /content/pages /content/blog /content/menus /content/legal
+      /content/redirects /themes /feeds /data/archived-orders /settings/search
+      /settings/recommendations /settings/ai /markets /settings/shipping /settings/payments
+      /settings/tax /settings/email-branding /platform/jobs`,
+    admin: `/experiments /imports /data/imports /data/privacy /settings/carriers /settings/emails
+      /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
+  };
+  const pages = sections.flatMap((s) => s.pages);
+  for (const [min, hrefs] of Object.entries(old))
+    expect(
+      pages
+        .filter((p) => p.min === min)
+        .map((p) => p.href)
+        .sort(),
+    ).toEqual(hrefs.split(/\s+/).sort());
+  expect(new Set(pages.map((p) => p.id)).size).toBe(pages.length);
+});
