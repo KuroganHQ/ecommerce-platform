@@ -21,7 +21,7 @@ import { AssistantLink } from "../components/AssistantLink.tsx";
 import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues } from "../components/ParameterValues.tsx";
-import { ProductPrices } from "../components/ProductPrices.tsx";
+import { ProductPrices, type TypedPrices } from "../components/ProductPrices.tsx";
 import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
@@ -162,6 +162,7 @@ function Editor() {
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
+  const [typedPrices, setTypedPrices] = createStore<TypedPrices>({});
 
   const product = createQuery(() => ({
     queryKey: tenantKey("product", params.id),
@@ -199,6 +200,7 @@ function Editor() {
     const r = await product.refetch();
     if (!r.isSuccess || !alive) return;
     load(r.data);
+    setTypedPrices(reconcile({}));
     setOutdated(false);
   };
   useOpenRecord(() => {
@@ -540,6 +542,8 @@ function Editor() {
             <>
               <ProductPrices
                 productId={p().id}
+                typed={typedPrices}
+                setTyped={(key, fields) => setTypedPrices(key, fields)}
                 variants={p().variants.map((v) => ({
                   id: v.id,
                   sku: v.sku,

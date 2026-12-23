@@ -39,47 +39,54 @@ interface Row {
   compareAt: string;
 }
 
+/** Fields typed but not saved, by price list and variant. */
+export type TypedPrices = Record<string, Partial<Row> | undefined>;
+
 function ListPrices(props: {
   productId: string;
   list: PriceList;
   variants: PricedVariant[];
   history: History[];
   at: string | null;
+  typed: TypedPrices;
+  setTyped: (key: string, fields: Partial<Row> | undefined) => void;
 }) {
   const qc = useQueryClient();
   const entry = (variantId: string) =>
     props.history.find((h) => h.variant_id === variantId && h.price_list_id === props.list.id);
-  const initial = (): Record<string, Row> =>
-    Object.fromEntries(
-      props.variants.map((v) => {
-        const p = entry(v.id)?.price;
-        return [
-          v.id,
-          { price: minorToInput(p?.amount_minor), compareAt: minorToInput(p?.compare_at_minor) },
-        ];
-      }),
-    );
-  const [rows, setRows] = createSignal<Record<string, Row>>(initial());
+  const key = (variantId: string) => `${props.list.id}/${variantId}`;
+  const row = (variantId: string): Row => {
+    const p = entry(variantId)?.price;
+    return {
+      price: minorToInput(p?.amount_minor),
+      compareAt: minorToInput(p?.compare_at_minor),
+      ...props.typed[key(variantId)],
+    };
+  };
   const [error, setError] = createSignal<string>();
   const money = (minor: number) => formatMoney(minor, props.list.currency, locale());
   const refresh = () =>
     qc.invalidateQueries({ queryKey: tenantKey("price-history", props.productId) });
 
+  /** Only changed rows are sent (the API needs 1-1000 items). `NaN` marks an invalid price. */
+  const changes = () =>
+    props.variants.flatMap((v) => {
+      const r = row(v.id);
+      if (r.price.trim() === "") return [];
+      const amount = parseMoney(r.price) ?? Number.NaN;
+      const compare = r.compareAt.trim() === "" ? null : (parseMoney(r.compareAt) ?? Number.NaN);
+      const current = entry(v.id)?.price;
+      const same =
+        current?.amount_minor === amount && (current?.compare_at_minor ?? null) === compare;
+      return same ? [] : [{ variant_id: v.id, amount_minor: amount, compare_at_minor: compare }];
+    });
+
   const save = createMutation(() => ({
     mutationFn: () => {
-      const items = props.variants.flatMap((v) => {
-        const r = rows()[v.id];
-        if (!r || r.price.trim() === "") return [];
-        const amount = parseMoney(r.price);
-        const compare = r.compareAt.trim() === "" ? null : parseMoney(r.compareAt);
-        if (amount === null || (r.compareAt.trim() !== "" && compare === null)) {
-          throw new Error("invalid_price");
-        }
-        const current = entry(v.id)?.price;
-        const same =
-          current?.amount_minor === amount && (current?.compare_at_minor ?? null) === compare;
-        return same ? [] : [{ variant_id: v.id, amount_minor: amount, compare_at_minor: compare }];
-      });
+      const items = changes();
+      if (items.some((i) => Number.isNaN(i.amount_minor) || Number.isNaN(i.compare_at_minor))) {
+        throw new Error("invalid_price");
+      }
       return unwrap(
         api.PUT("/admin/v1/price-lists/{id}/prices", {
           params: { header: tenantHeader(), path: { id: props.list.id } },
@@ -90,6 +97,7 @@ function ListPrices(props: {
     onSuccess: async () => {
       setError(undefined);
       await refresh();
+      for (const v of props.variants) props.setTyped(key(v.id), undefined);
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
     },
     onError: (err) =>
@@ -108,17 +116,12 @@ function ListPrices(props: {
         }),
       ),
     onSuccess: async (_, variantId) => {
-      setRows({ ...rows(), [variantId]: { price: "", compareAt: "" } });
+      props.setTyped(key(variantId), undefined);
       await refresh();
     },
     onError: (err) =>
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
   }));
-
-  /** Only changed rows are sent (the API needs 1-1000 items). */
-  const dirty = () => JSON.stringify(rows()) !== JSON.stringify(initial());
-  const set = (id: string, patch: Partial<Row>) =>
-    setRows({ ...rows(), [id]: { ...(rows()[id] ?? { price: "", compareAt: "" }), ...patch } });
 
   return (
     <section aria-labelledby={`pl-${props.list.id}`} class="flex flex-col gap-3">
@@ -129,7 +132,11 @@ function ListPrices(props: {
             {props.list.currency}
           </span>
         </h3>
-        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty()}>
+        <Button
+          onClick={() => save.mutate()}
+          loading={save.isPending}
+          disabled={changes().length === 0}
+        >
           {t("prices.save")}
           <span class="sr-only">: {props.list.name}</span>
         </Button>
@@ -162,8 +169,8 @@ function ListPrices(props: {
                       <TextField
                         hideLabel
                         label={`${t("prices.price", { currency: props.list.currency })}: ${v.label}`}
-                        value={rows()[v.id]?.price ?? ""}
-                        onChange={(price) => set(v.id, { price })}
+                        value={row(v.id).price}
+                        onChange={(price) => props.setTyped(key(v.id), { price })}
                         inputMode="decimal"
                         inputClass="figures text-right"
                       />
@@ -172,8 +179,8 @@ function ListPrices(props: {
                       <TextField
                         hideLabel
                         label={`${t("prices.compareAt", { currency: props.list.currency })}: ${v.label}`}
-                        value={rows()[v.id]?.compareAt ?? ""}
-                        onChange={(compareAt) => set(v.id, { compareAt })}
+                        value={row(v.id).compareAt}
+                        onChange={(compareAt) => props.setTyped(key(v.id), { compareAt })}
                         inputMode="decimal"
                         inputClass="figures text-right"
                       />
@@ -290,7 +297,12 @@ function ListPrices(props: {
 }
 
 /** Per-variant gross prices per price list, current Omnibus figures and the price timeline. */
-export function ProductPrices(props: { productId: string; variants: PricedVariant[] }) {
+export function ProductPrices(props: {
+  productId: string;
+  variants: PricedVariant[];
+  typed: TypedPrices;
+  setTyped: (key: string, fields: Partial<Row> | undefined) => void;
+}) {
   const lists = usePriceLists();
   const [asOf, setAsOf] = createSignal("");
   const asOfId = createUniqueId();
@@ -343,6 +355,8 @@ export function ProductPrices(props: { productId: string; variants: PricedVarian
                       variants={props.variants}
                       history={h.items}
                       at={fromLocalInput(asOf())}
+                      typed={props.typed}
+                      setTyped={props.setTyped}
                     />
                   )}
                 </For>

@@ -267,6 +267,33 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await expect(dialog).toBeHidden();
 });
 
+test("saving the product keeps typed prices, and a new variant can be priced", async () => {
+  await page.goto(productUrl);
+  const prices = page.getByRole("region", { name: "Prices" });
+  const small = prices.getByLabel("Price (CZK): S", { exact: true });
+  await small.fill("510");
+  const values = page.getByRole("group", { name: "Size" });
+  await values.getByRole("button", { name: "Add" }).click();
+  await values.getByLabel("Size: Values 3 (en)").fill("L");
+  await page.getByRole("button", { name: "Update variants from options" }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  const large = prices.getByLabel("Price (CZK): L", { exact: true });
+  await expect(large).toBeVisible();
+  await expect(small).toHaveValue("510");
+
+  const save = prices.getByRole("button", { name: /Save prices/ });
+  await large.fill("610");
+  await save.click();
+  await expect(page.getByText("Prices saved").last()).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await expect(small).toHaveValue(/^510/);
+  await expect(large).toHaveValue(/^610/);
+  await small.fill("510");
+  await expect(save, "the same amount is not a change").toBeDisabled();
+});
+
 test("invites a staff member by email", async () => {
   await openPage(page, "Settings", "Team and security", "Staff");
   await expect(page.getByRole("cell", { name: `${owner} (you)`, exact: true })).toBeVisible();
