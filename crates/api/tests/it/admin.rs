@@ -466,3 +466,40 @@ async fn internal_resolve_needs_the_service_token(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_market_list_names_the_address_of_the_shop(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let (tenant, market) = testkit::tenant(&runtime, "alpha").await;
+    testkit::staff(&runtime, tenant, "owner-a", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("owner-a"));
+    let shop_url = async || {
+        let (status, body, _) = Call::get("/admin/v1/markets")
+            .token(&owner)
+            .tenant(tenant)
+            .send(&s)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        body["shop_url"].clone()
+    };
+
+    assert_eq!(shop_url().await, Value::Null);
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
+         VALUES ('new.example', $1, $2, true, NULL), ('shop.example', $1, $2, false, now())",
+    )
+    .bind(tenant)
+    .bind(market)
+    .execute(&runtime)
+    .await
+    .unwrap();
+    assert!(
+        shop_url()
+            .await
+            .as_str()
+            .is_some_and(|url| url.contains("://shop.example")),
+        "the verified address of the default market"
+    );
+}

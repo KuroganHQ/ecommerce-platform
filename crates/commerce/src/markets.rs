@@ -172,6 +172,17 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
         .collect())
 }
 
+pub async fn shop_host(tx: &mut TenantTx) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT d.hostname FROM platform.domains d JOIN markets m ON m.id = d.market_id
+         WHERE d.tenant_id = $1 AND m.is_default AND d.verified_at IS NOT NULL
+         ORDER BY d.is_primary DESC, d.created_at, d.hostname LIMIT 1",
+        tx.tenant_id()
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 /// Creates a market, records it in the audit log and publishes `market.created`.
 pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Market, Error> {
     m.validate()?;

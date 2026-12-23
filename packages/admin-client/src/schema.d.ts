@@ -7119,6 +7119,8 @@ export interface components {
             from: string;
             /** Format: uuid */
             market_id?: string | null;
+            /** @description The period of the same length that ended the day before `from`. */
+            previous: components["schemas"]["PeriodTotals"];
             sales: components["schemas"]["SalesTotals"][];
             /** Format: date */
             to: string;
@@ -8411,6 +8413,8 @@ export interface components {
         };
         MarketList: {
             items: components["schemas"]["Market"][];
+            /** @description Address of the default market's shop; absent without a verified domain. */
+            shop_url?: string | null;
         };
         /** @enum {string} */
         Match: "all" | "any";
@@ -9263,6 +9267,20 @@ export interface components {
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
             status: components["schemas"]["PaymentStatus"];
+        };
+        /** @description The main numbers of a period, to compare another period with. */
+        PeriodTotals: {
+            /** Format: int64 */
+            consented_sessions: number;
+            /** Format: double */
+            conversion_rate?: number | null;
+            /** Format: date */
+            from: string;
+            /** Format: int64 */
+            page_requests: number;
+            sales: components["schemas"]["SalesTotals"][];
+            /** Format: date */
+            to: string;
         };
         /** @description A pickup point as chosen in the carrier's widget (snapshot). */
         PickupPoint: {

@@ -431,3 +431,101 @@ async fn partitions_are_created_ahead_and_dropped_after_retention(db: PgPool) {
     .await;
     assert!(direct.is_err());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_dashboard_carries_the_period_before_by_the_same_rules(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = shop(&runtime, "an").await;
+    let today = Utc::now().date_naive();
+    let ago = |days: u64| today - chrono::Days::new(days);
+
+    for (market, currency, total, status, days) in [
+        (shop.cz, "CZK", 30_000, "confirmed", 0),
+        (shop.cz, "CZK", 20_000, "confirmed", 6),
+        (shop.cz, "CZK", 10_000, "confirmed", 7),
+        (shop.cz, "CZK", 30_000, "delivered", 13),
+        (shop.cz, "CZK", 99_000, "cancelled", 8),
+        (shop.sk, "EUR", 1_000, "confirmed", 8),
+        (shop.cz, "CZK", 77_000, "confirmed", 14),
+    ] {
+        let order = raw_order(&runtime, &shop, market, currency, total, 1, status).await;
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        sqlx::query("UPDATE orders SET placed_at = $2 WHERE id = $1")
+            .bind(order)
+            .bind(ago(days).and_hms_opt(0, 0, 0).unwrap().and_utc())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        for (metric, value) in [("sessions", 10.0), ("funnel.purchase", 1.0)] {
+            sqlx::query(
+                "INSERT INTO daily_metrics (tenant_id, date, market_id, metric, dims, value)
+                 VALUES ($1, $2, $3, $4, '{}', $5) ON CONFLICT DO NOTHING",
+            )
+            .bind(shop.tenant)
+            .bind(ago(days))
+            .bind(market)
+            .bind(metric)
+            .bind(value)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO analytics_counters (tenant_id, market_id, day, template, requests)
+             VALUES ($1, $2, $3, 'home', 100) ON CONFLICT DO NOTHING",
+        )
+        .bind(shop.tenant)
+        .bind(market)
+        .bind(ago(days))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let mut ask = async |from, to, market_id| {
+        analytics::dashboard(
+            &mut tx,
+            &DashboardQuery {
+                from,
+                to,
+                market_id,
+            },
+        )
+        .await
+        .unwrap()
+    };
+    for market in [None, Some(shop.cz)] {
+        let week = ask(ago(6), today, market).await;
+        let before = ask(ago(13), ago(7), market).await;
+        assert_eq!((week.previous.from, week.previous.to), (ago(13), ago(7)));
+        assert_eq!(week.sales[0].revenue_minor, 50_000);
+        let czk = &week.previous.sales[0];
+        assert_eq!(
+            (czk.revenue_minor, czk.orders, czk.aov_minor),
+            (40_000, 2, 20_000)
+        );
+        assert_eq!(
+            json!(week.previous.sales),
+            json!(before.sales),
+            "the period before shows what a report of that period shows"
+        );
+        assert_eq!(week.previous.page_requests, before.traffic.page_requests);
+        assert_eq!(
+            week.previous.consented_sessions,
+            before.traffic.consented_sessions
+        );
+        assert!(week.previous.consented_sessions > 0);
+        assert_eq!(
+            week.previous.conversion_rate,
+            before.traffic.conversion_rate
+        );
+    }
+
+    let empty = ask(ago(30), ago(20), None).await.previous;
+    assert_eq!((empty.from, empty.to), (ago(41), ago(31)));
+    assert!(empty.sales.is_empty());
+    assert_eq!((empty.page_requests, empty.consented_sessions), (0, 0));
+    assert_eq!(empty.conversion_rate, None);
+}
