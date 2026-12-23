@@ -1761,7 +1761,11 @@ export const sk: Dictionary = {
       few: "Zmazať varianty",
       other: "Zmazať varianty",
     },
-    dropDesc: "Ich cena, sklad a história skladu sa zmažú, keď produkt uložíte.",
+    dropDesc: {
+      one: "Jeho cena, sklad a história skladu sa zmažú, keď produkt uložíte.",
+      few: "Ich ceny, sklad a história skladu sa zmažú, keď produkt uložíte.",
+      other: "Ich ceny, sklad a história skladu sa zmažú, keď produkt uložíte.",
+    },
   },
   rte: {
     toolbar: "Formátovanie textu",
@@ -1959,6 +1963,7 @@ export const sk: Dictionary = {
     },
     refused: "Produkt je uložený, ale tieto ceny nie. {{names}}. {{reason}}",
     draftFirst: "Koncept môžete uložiť hneď a ceny doplniť neskôr.",
+    noPrice: "Bez ceny",
   },
   sales: {
     title: "Akciové ceny",

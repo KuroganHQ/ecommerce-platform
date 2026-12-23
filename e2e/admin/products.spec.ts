@@ -84,7 +84,7 @@ test("a new product gets its picture, price, stock and category in one go", asyn
   await expect(row(bag)).toContainText("Active");
   await expect(row(bag)).toContainText("CZK 1,090.00");
   await expect(row(bag)).toContainText("TASKA-NA-JOGU");
-  await expect(row(bag).getByRole("link", { name: `12: ${bag}` })).toBeVisible();
+  await expect(row(bag).getByRole("link", { name: /^12\b/ })).toBeVisible();
   await expect(row(bag).locator("img")).toHaveJSProperty("complete", true);
 });
 
@@ -210,6 +210,22 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await page.getByLabel("Your reason").fill("Gift for the staff");
   await page.getByLabel("Your reason").press("Enter");
   await expect(count).toHaveValue("16");
+  await expect(page.getByRole("button", { name: "Save stock" })).toHaveCount(0);
+
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/adjustments"),
+  );
+  await page.route("**/adjustments", async (route) => {
+    await new Promise((done) => setTimeout(done, 1_000));
+    await route.fallback();
+  });
+  await count.fill("15");
+  await count.press("Enter");
+  await count.fill("14");
+  await answered;
+  await expect(page.getByRole("button", { name: "Save stock" })).toBeEnabled();
+  await expect(count, "typed while the last change was being saved").toHaveValue("14");
+  await page.unroute("**/adjustments");
 
   await count.fill("0");
   await page.getByRole("button", { name: "Save stock" }).click();

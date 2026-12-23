@@ -110,8 +110,15 @@ test("a second option keeps every size, and a deleted one names its price and st
   await size.getByRole("button", { name: "Remove option" }).click();
   await update().click();
   await expect(dialog()).toContainText("Delete 2 variants?");
+  await expect(dialog()).toContainText("S / Red: CZK 450.00");
+  await expect(dialog(), "the default variant stays").not.toContainText("M / Red");
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  await page.reload();
+
+  await page.getByRole("button", { name: "Remove: M / Red" }).click();
+  await expect(dialog()).toContainText("Delete 1 variant?");
   await expect(dialog()).toContainText("M / Red: CZK 499.00, 12 pieces");
-  await expectAccessible(page, "deleting variants");
+  await expectAccessible(page, "deleting a variant");
   await dialog().getByRole("button", { name: "Cancel" }).click();
   await page.reload();
   await expect(price("M / Red")).toHaveValue("499.00");

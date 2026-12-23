@@ -143,7 +143,8 @@ test("creates a product with variants and an uploaded image", async () => {
   const variants = page.getByRole("table", { name: "Options and variants" });
   await expect(variants.getByRole("row")).toHaveCount(3);
   const skuS = variants.getByLabel("SKU: S");
-  await expect(skuS).toHaveValue(/-S$/);
+  await expect(skuS, "the first size keeps the product's SKU").toHaveValue(/^TRICKO-E2E-/);
+  await expect(variants.getByLabel("SKU: M")).toHaveValue(/-M$/);
   await variants.getByLabel("EAN: S").fill("4006381333931");
   await variants.getByLabel("Weight (g): M").fill("180");
 
@@ -381,7 +382,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
 
   // Catalog work is allowed: the product created by the owner is visible.
   await p.goto("/products");
-  await expect(p.getByRole("link", { name: productName })).toBeVisible();
+  await expect(p.getByRole("link", { name: productName, exact: true })).toBeVisible();
   await ctx.close();
 });
 

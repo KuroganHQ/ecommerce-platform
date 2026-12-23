@@ -271,7 +271,7 @@ export function VariantsEditor(props: {
 
   const [heir, setHeir] = createSignal(0);
   const [matrixError, setMatrixError] = createSignal<string>();
-  const [dropping, setDropping] = createSignal<{ lost: VariantDraft[]; commit: () => void }>();
+  const [dropping, setDropping] = createSignal<{ lost: string[]; commit: () => void }>();
   const outOfStep = () =>
     props.variants.length > 0 && !variantsMatchOptions(props.options, props.variants);
 
@@ -331,6 +331,11 @@ export function VariantsEditor(props: {
   };
 
   const replace = (next: VariantDraft[], options?: ProductOption[]) => {
+    const describe = (v: VariantDraft) => {
+      const h = props.holdings(v.id ?? "");
+      const name = options ? (h?.label ?? v.sku) : optionLabel(v);
+      return h ? `${name}: ${holdingsText(h)}` : name;
+    };
     const lost = props.variants.filter((v) => v.id && !next.some((n) => n.id === v.id));
     const commit = () => {
       if (options) props.onOptions(options);
@@ -339,7 +344,7 @@ export function VariantsEditor(props: {
       setHeir(0);
       setDropping(undefined);
     };
-    if (lost.length > 0) setDropping({ lost, commit });
+    if (lost.length > 0) setDropping({ lost: lost.map(describe), commit });
     else commit();
   };
   const regenerate = () => {
@@ -547,7 +552,7 @@ export function VariantsEditor(props: {
         open={dropping() !== undefined}
         onOpenChange={(open) => !open && setDropping(undefined)}
         title={plural("editor.dropTitle", dropping()?.lost.length ?? 0)}
-        description={t("editor.dropDesc")}
+        description={plural("editor.dropDesc", dropping()?.lost.length ?? 0)}
         size="sm"
         footer={
           <>
@@ -560,15 +565,7 @@ export function VariantsEditor(props: {
       >
         <ul class="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
           <For each={dropping()?.lost}>
-            {(v) => {
-              const h = props.holdings(v.id ?? "");
-              return (
-                <li>
-                  <strong class="font-semibold text-heading">{h?.label ?? v.sku}</strong>
-                  {h ? `: ${holdingsText(h)}` : ""}
-                </li>
-              );
-            }}
+            {(line) => <li class="font-semibold text-heading">{line}</li>}
           </For>
         </ul>
       </Dialog>

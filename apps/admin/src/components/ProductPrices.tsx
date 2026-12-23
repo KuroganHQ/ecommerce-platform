@@ -172,10 +172,10 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
     };
     return (
       <TextField
-        class={name === "price" && !wrong() ? "w-21 @lg:w-28" : "w-28"}
+        class={name === "compareAt" ? undefined : wrong() ? "w-28" : "w-21 @lg:w-28"}
         hideLabel
         label={`${t(`prices.${name}`, { currency: label(list) })}: ${variant.label}`}
-        placeholder={name === "price" ? t("prices.notSold") : undefined}
+        placeholder={name === "price" ? t("prices.noPrice") : undefined}
         value={row(list, variant.id)[name]}
         onChange={(text) => props.setTyped(priceKey(list.id, variant.id), { [name]: text })}
         inputMode="decimal"

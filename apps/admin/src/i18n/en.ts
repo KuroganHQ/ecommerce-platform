@@ -1761,7 +1761,11 @@ export const en = {
       few: "Delete variants",
       other: "Delete variants",
     },
-    dropDesc: "Their price, stock and stock history are deleted when you save the product.",
+    dropDesc: {
+      one: "Its price, stock and stock history are deleted when you save the product.",
+      few: "Their prices, stock and stock history are deleted when you save the product.",
+      other: "Their prices, stock and stock history are deleted when you save the product.",
+    },
   },
   rte: {
     toolbar: "Text formatting",
@@ -1959,6 +1963,7 @@ export const en = {
     },
     refused: "The product is saved, but these prices are not. {{names}}. {{reason}}",
     draftFirst: "You can save a draft now and add prices later.",
+    noPrice: "No price",
   },
   sales: {
     title: "Sale prices",

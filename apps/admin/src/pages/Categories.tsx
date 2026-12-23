@@ -242,16 +242,21 @@ export default function Categories() {
         title={t("categories.title")}
         description={t("categories.lead")}
         actions={
-          <>
-            <Show when={(tree.data?.items.length ?? 0) > 0}>
-              <Button selected={ordering()} onClick={() => setOrdering(!ordering())}>
-                {ordering() ? t("categories.orderDone") : t("categories.order")}
+          <Show
+            when={!ordering()}
+            fallback={
+              <Button variant="confirm" onClick={() => setOrdering(false)}>
+                {t("categories.orderDone")}
               </Button>
+            }
+          >
+            <Show when={(tree.data?.items.length ?? 0) > 0}>
+              <Button onClick={() => setOrdering(true)}>{t("categories.order")}</Button>
             </Show>
             <Button variant="confirm" onClick={() => openCreate()}>
               {t("categories.new")}
             </Button>
-          </>
+          </Show>
         }
       />
       <QueryState query={tree}>

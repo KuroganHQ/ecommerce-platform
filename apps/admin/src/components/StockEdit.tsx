@@ -35,15 +35,16 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
   const [error, setError] = createSignal<{ variant: string; message: string }>();
   const adjustment = submission();
   const save = createMutation(() => ({
-    mutationFn: (level: StockLevel) => {
+    mutationFn: async (level: StockLevel) => {
       const entry = typed[level.variant_id];
+      const sent = JSON.stringify(entry);
       const change = stockChange(entry?.count ?? "", level.on_hand);
       if (!entry || !change) throw new Error("invalid_quantity");
       const reason = reasonOf(entry);
       const note = reason === "other" ? entry.other?.trim() : t(`inventory.reason_${reason}`);
       if (!note) throw new Error("reason_missing");
       const body = { ...change.body, note };
-      return unwrap(
+      await unwrap(
         api.POST("/admin/v1/inventory/{variant_id}/adjustments", {
           params: {
             header: adjustment.header({ variant: level.variant_id, ...body }),
@@ -52,16 +53,19 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
           body,
         }),
       );
+      return sent;
     },
-    onSuccess: async (_, level) => {
+    onSuccess: async (sent, level) => {
       adjustment.done();
-      setTyped(level.variant_id, undefined);
+      const typedOn = JSON.stringify(typed[level.variant_id]) !== sent;
+      if (!typedOn) setTyped(level.variant_id, undefined);
       setError(undefined);
       onSaved?.();
       void qc.invalidateQueries({ queryKey: tenantKey("movements", level.variant_id) });
       void qc.invalidateQueries({ queryKey: tenantKey("products") });
       await qc.invalidateQueries({ queryKey: tenantKey("inventory") });
-      document.querySelector<HTMLElement>(`[data-stock="${level.variant_id}"]`)?.focus();
+      if (!typedOn)
+        document.querySelector<HTMLElement>(`[data-stock="${level.variant_id}"]`)?.focus();
       showToast({ title: t("inventory.adjusted"), closeLabel: t("common.close") });
     },
     onError: async (err, level) => {
@@ -154,7 +158,7 @@ export function StockChangeRow(props: {
                 </Show>
               </p>
               <SelectField
-                class="min-w-40 flex-1"
+                class="min-w-32 flex-1"
                 label={t("inventory.note")}
                 value={reasonOf(typed())}
                 options={STOCK_REASONS.map((r) => ({
@@ -167,7 +171,7 @@ export function StockChangeRow(props: {
               />
               <Show when={reasonOf(typed()) === "other"}>
                 <TextField
-                  class="min-w-40 flex-1"
+                  class="min-w-32 flex-1"
                   label={t("inventory.reasonText")}
                   value={typed().other ?? ""}
                   onChange={(other) => props.stock.set(props.level, { other })}
