@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_messages m SET started_at = coalesce(m.started_at, now())\n           FROM ai_conversations c\n           WHERE m.id = $1 AND m.status = 'pending' AND c.id = m.conversation_id\n           RETURNING m.conversation_id, c.subject, m.position, m.transcript, m.turns, m.tokens,\n                     m.started_at AS \"started_at!\", m.prepared, m.links",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "conversation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "conversation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_conversations",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "transcript",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "transcript"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "turns",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "turns"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tokens",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "tokens"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "started_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "prepared",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "prepared"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "links",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_messages",
+            "name": "links"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b4284af36b38c1d4baa88f3191a2f30aff5a681d042bf59cab6db4cd93c97c69"
+}

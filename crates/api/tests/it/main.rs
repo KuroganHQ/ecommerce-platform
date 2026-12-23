@@ -6,6 +6,7 @@ mod common;
 mod ad_tracking;
 mod admin;
 mod ai;
+mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
 mod catalog;

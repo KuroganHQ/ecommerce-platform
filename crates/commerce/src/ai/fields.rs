@@ -189,6 +189,15 @@ impl Doc {
         }
     }
 
+    pub fn title(&self) -> Option<&str> {
+        match self {
+            Self::Product(p) => p.translations.first().map(|t| t.name.as_str()),
+            Self::Category(c) => c.translations.first().map(|t| t.name.as_str()),
+            Self::Page(p) => p.translations.first().map(|t| t.title.as_str()),
+            Self::Menu { handle, .. } => Some(handle),
+        }
+    }
+
     /// Whether the entity has content in `locale` (menus: any label in it).
     pub fn has_locale(&self, locale: &str) -> bool {
         match self {

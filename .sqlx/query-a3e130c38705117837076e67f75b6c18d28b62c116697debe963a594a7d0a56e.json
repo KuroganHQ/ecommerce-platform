@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_messages SET status = 'failed', error = 'ai_limit_reached'\n         WHERE conversation_id = $1 AND status = 'pending'\n           AND created_at < now() - make_interval(mins => $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3e130c38705117837076e67f75b6c18d28b62c116697debe963a594a7d0a56e"
+}

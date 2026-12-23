@@ -9,6 +9,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use commerce::ai::alt_text::{self, Backfill};
+use commerce::ai::chat::{self, Conversation, ConversationSummary, NewMessage};
 use commerce::ai::fields::EntityType;
 use commerce::ai::glossary::{self, Glossary};
 use commerce::ai::marks::{self, AiMarkList};
@@ -18,8 +19,8 @@ use commerce::ai::settings::{self, AiSettings, AiSettingsChange};
 use commerce::ai::{self, UsageSummary};
 use commerce::tenancy::Role;
 use platform::Error;
-use serde::Deserialize;
-use utoipa::IntoParams;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -43,6 +44,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(create_plan))
         .routes(routes!(get_plan))
         .routes(routes!(apply_plan))
+        .routes(routes!(list_conversations, start_conversation))
+        .routes(routes!(get_conversation))
+        .routes(routes!(send_message))
 }
 
 /// This month's AI usage of the shop, its token allowance and the provider in use.
@@ -418,6 +422,137 @@ async fn apply_plan(
         &id,
         StatusCode::ACCEPTED,
         async |tx| plan::confirm(tx, &actor, id, fresh).await,
+    )
+    .await
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = AiChatConversationList)]
+pub struct ConversationList {
+    pub items: Vec<ConversationSummary>,
+}
+
+/// The caller's own conversations with the assistant, last used first (at most 50).
+#[utoipa::path(
+    get,
+    path = "/admin/v1/ai/conversations",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = ConversationList))
+)]
+async fn list_conversations(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<ConversationList>, Error> {
+    let subject = &staff.user.user_id;
+    let items = in_tx(&s, staff.tenant_id, async |tx| {
+        chat::list(tx, subject).await
+    })
+    .await?;
+    Ok(Json(ConversationList { items }))
+}
+
+/// One of the caller's own conversations; anyone else's is a 404. Poll it while the last reply
+/// is `pending`.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/ai/conversations/{id}",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, body = Conversation),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_conversation(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<uuid::Uuid>, PathRejection>,
+) -> Result<Json<Conversation>, Error> {
+    let id = path_id(id)?;
+    let subject = &staff.user.user_id;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            chat::get(tx, subject, id).await
+        })
+        .await?,
+    ))
+}
+
+const START_CONVERSATION: &str = "POST /admin/v1/ai/conversations";
+const SEND_MESSAGE: &str = "POST /admin/v1/ai/conversations/{id}/messages";
+
+/// Starts a conversation with its first message; a job writes the reply. A used-up allowance, a
+/// refusal or an outage ends as a `failed` reply with a code. Honors `Idempotency-Key`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/ai/conversations",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdempotencyHeader),
+    request_body = NewMessage,
+    responses(
+        (status = 202, body = Conversation),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn start_conversation(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let input: NewMessage = parse_json(&body)?;
+    let subject = staff.user.user_id.clone();
+    idempotent(
+        &s,
+        &staff,
+        &headers,
+        START_CONVERSATION,
+        &(&subject, &input),
+        StatusCode::ACCEPTED,
+        async |tx| chat::start(tx, &subject, &input).await,
+    )
+    .await
+}
+
+/// Sends the next message of one of the caller's own conversations, like starting one.
+/// `409 reply_pending` while the previous reply is being written. Honors `Idempotency-Key`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/ai/conversations/{id}/messages",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam, IdempotencyHeader),
+    request_body = NewMessage,
+    responses(
+        (status = 202, body = Conversation),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn send_message(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<uuid::Uuid>, PathRejection>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let id = path_id(id)?;
+    let input: NewMessage = parse_json(&body)?;
+    let subject = staff.user.user_id.clone();
+    idempotent(
+        &s,
+        &staff,
+        &headers,
+        SEND_MESSAGE,
+        &(&subject, id, &input),
+        StatusCode::ACCEPTED,
+        async |tx| chat::send(tx, &subject, id, &input).await,
     )
     .await
 }

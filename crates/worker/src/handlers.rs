@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use commerce::ai::{Ai, Outcome, alt_text, plan, proposals, review_summary};
+use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary};
 use commerce::experiments;
 use commerce::feeds::{export, import};
 use commerce::insights;
@@ -144,7 +144,8 @@ pub fn all(
     let webhooks = extra.webhooks.clone();
     let wp12 = extra.fulfillment.clone();
     let ads = extra.ads.clone();
-    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7) = (
+    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8) = (
+        extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
@@ -281,6 +282,7 @@ pub fn all(
         .register(alt_text::JOB, move |ctx, job| {
             ai_alt_text(ctx, job, ai5.clone(), alt_storage.clone())
         })
+        .register(chat::JOB, move |ctx, job| ai_chat(ctx, job, ai8.clone()))
         .register(insights::JOB, move |ctx, job| {
             insights_run(ctx, job, ai6.clone())
         })
@@ -437,6 +439,12 @@ async fn ai_alt_text(ctx: Ctx, job: Job, ai: Ai, storage: Storage) -> Result<(),
         .map_err(|e| JobError::Permanent(format!("bad payload: {e}")))?;
     let last = job.attempts >= job.max_attempts;
     ai_outcome(alt_text::run(&ctx.db, &ai, &storage, tenant, payload, last).await)
+}
+
+async fn ai_chat(ctx: Ctx, job: Job, ai: Ai) -> Result<(), JobError> {
+    let (tenant, id) = tenant_and(&job, "message_id")?;
+    let last = job.attempts >= job.max_attempts;
+    ai_outcome(chat::run::run(&ctx.db, &ai, tenant, id, Default::default(), last).await)
 }
 
 async fn insights_run(ctx: Ctx, job: Job, ai: Ai) -> Result<(), JobError> {

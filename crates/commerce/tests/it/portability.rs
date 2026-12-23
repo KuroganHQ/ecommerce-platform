@@ -547,6 +547,8 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
         );
     }
     for never in [
+        "ai_conversations.jsonl",
+        "ai_messages.jsonl",
         "customer_sessions.jsonl",
         "order_tokens.jsonl",
         "review_tokens.jsonl",

@@ -673,7 +673,7 @@ fn failure_code(e: &AiError) -> &'static str {
     }
 }
 
-fn cap(s: &str, chars: usize) -> String {
+pub(crate) fn cap(s: &str, chars: usize) -> String {
     if s.chars().count() <= chars {
         s.to_owned()
     } else {
