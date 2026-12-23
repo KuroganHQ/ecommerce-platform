@@ -172,7 +172,6 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
         .collect())
 }
 
-/// The hostname the default market's shop is served on, once it has a verified domain.
 pub async fn shop_host(tx: &mut TenantTx) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar!(
         "SELECT d.hostname FROM platform.domains d JOIN markets m ON m.id = d.market_id

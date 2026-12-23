@@ -114,7 +114,6 @@ export default function Inventory() {
   const [viewing, setViewing] = createSignal<Row | null>(null);
   const stock = createStockEdit();
 
-  // Debounce the search box into the URL (the URL drives the query).
   createEffect(
     on(
       search,

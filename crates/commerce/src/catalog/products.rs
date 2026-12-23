@@ -634,7 +634,6 @@ pub fn product_input(p: &Product) -> ProductInput {
     }
 }
 
-/// Changes only the status, as a save of the whole document would (same checks and history).
 pub async fn set_status(
     tx: &mut TenantTx,
     actor: &str,
@@ -1193,7 +1192,6 @@ pub async fn list(
     Ok(ProductPage { items, next_cursor })
 }
 
-/// The `ILIKE` pattern of a list's `q`: a literal substring; `None` when it is blank.
 pub(crate) fn search_pattern(q: Option<&str>) -> Result<Option<String>, Error> {
     match q.map(str::trim) {
         Some(q) if q.chars().count() > 100 => {

@@ -1,7 +1,3 @@
-/**
- * Category tree helpers. The moves yield the body of `POST /categories/{id}/move`, or `null`
- * when the category is already first or last among its siblings.
- */
 import type { components } from "@platform/admin-client";
 
 export type CategoryNode = components["schemas"]["CategoryNode"];

@@ -8,12 +8,13 @@ import { ProductThumb } from "./ProductThumb.tsx";
 
 type Product = Schemas["ProductSummary"];
 
-/** The API has no lookup by several ids: pages through the newest 2 000 products. */
+const MAX_PAGES = 20;
+
 async function findProducts(ids: string[]): Promise<Product[]> {
   const header = tenantHeader();
   const found: Product[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < 20 && found.length < ids.length; page++) {
+  for (let page = 0; page < MAX_PAGES && found.length < ids.length; page++) {
     const answer = await unwrap(
       api.GET("/admin/v1/products", { params: { header, query: { limit: 100, cursor } } }),
     );
@@ -27,7 +28,6 @@ async function findProducts(ids: string[]): Promise<Product[]> {
 /** Search-and-tick product selection (ids), for sale targets. */
 export function ProductPicker(props: { value: string[]; onChange: (ids: string[]) => void }) {
   const [q, setQ] = createSignal("");
-  // Ticked products, so they stay listed when the search changes.
   const [ticked, setTicked] = createSignal<Record<string, Product>>({});
   const initial = [...props.value];
   const stored = createQuery(() => ({

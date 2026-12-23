@@ -103,10 +103,9 @@ export default function Products() {
 
   const hasFilters = () => Boolean(params.q || params.status || params.category);
   const rows = () => products.data?.pages.flatMap((p) => p.items) ?? [];
-  /** Only what the list shows can be changed: another filter drops the rest. */
-  const chosen = () => rows().filter((p) => selected().has(p.id));
+  const selectedRows = () => rows().filter((p) => selected().has(p.id));
   const select = (ids: string[], on: boolean) => {
-    const next = new Set(chosen().map((p) => p.id));
+    const next = new Set(selectedRows().map((p) => p.id));
     for (const id of ids) on ? next.add(id) : next.delete(id);
     setSelected(next);
   };
@@ -154,7 +153,7 @@ export default function Products() {
   }));
   const change = (status: Status) => {
     setRefused([]);
-    setStatus.mutate({ status, items: chosen() });
+    setStatus.mutate({ status, items: selectedRows() });
   };
   const statusButton = (status: Status, label: string) => (
     <Button
@@ -264,13 +263,13 @@ export default function Products() {
               </Show>
             }
           >
-            <Show when={chosen().length > 0}>
+            <Show when={selectedRows().length > 0}>
               <section
                 aria-label={t("products.selection")}
                 class="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-2"
               >
                 <p class="mr-2 text-sm font-semibold text-heading" aria-live="polite">
-                  {t("products.selected", { n: String(chosen().length) })}
+                  {t("products.selected", { n: String(selectedRows().length) })}
                 </p>
                 {statusButton("active", t("products.activate"))}
                 {statusButton("draft", t("products.toDraft"))}
@@ -307,7 +306,7 @@ export default function Products() {
                       <Th class="w-10 pr-0">
                         <Checkbox
                           label={<span class="sr-only">{t("products.selectAll")}</span>}
-                          checked={chosen().length === rows().length}
+                          checked={selectedRows().length === rows().length}
                           onChange={(on) =>
                             select(
                               rows().map((p) => p.id),

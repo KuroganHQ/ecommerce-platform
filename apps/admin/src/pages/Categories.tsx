@@ -174,7 +174,6 @@ export default function Categories() {
     onSuccess: async (_, v) => {
       close();
       await refresh();
-      // Rows are re-rendered: return focus to the moved row's menu.
       document.getElementById(`category-${v.id}`)?.querySelector("button")?.focus();
       showToast({ title: t("categories.moved"), closeLabel: t("common.close") });
     },

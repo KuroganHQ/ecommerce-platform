@@ -10,12 +10,10 @@ import { stockChange } from "../lib/stock.ts";
 export type StockLevel = Schemas["Level"];
 export type TypedStock = Record<string, { count: string; note: string } | undefined>;
 
-/** Create it outside `QueryState`, which builds the rows again after every fetch. */
 export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) {
   const qc = useQueryClient();
   const [typed, setTyped] = createStore<TypedStock>({ ...initial });
   const [error, setError] = createSignal<{ variant: string; message: string }>();
-  // Pressing Save again after a lost response reuses the Idempotency-Key (no double +10).
   const adjustment = submission();
   const save = createMutation(() => ({
     mutationFn: (level: StockLevel) => {
@@ -74,7 +72,6 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
 
 export type StockEdit = ReturnType<typeof createStockEdit>;
 
-/** Not a form of its own: in the product editor the row sits inside the product's form. */
 function shortcuts(input: HTMLInputElement, stock: StockEdit, level: () => StockLevel) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {

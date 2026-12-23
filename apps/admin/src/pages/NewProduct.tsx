@@ -61,8 +61,7 @@ export default function NewProduct() {
   const valid = () =>
     name().trim() !== "" && count() >= 0 && !lists().some((list) => priceError(list));
 
-  // One key per numbered address: a retry after a lost answer never makes a second product.
-  const creations = Array.from({ length: MAX_NAME_ATTEMPTS }, submission);
+  const submissionPerAttempt = Array.from({ length: MAX_NAME_ATTEMPTS }, submission);
   const adjustment = submission();
   const create = createMutation(() => ({
     mutationFn: async () => {
@@ -84,7 +83,7 @@ export default function NewProduct() {
         try {
           product = await unwrap(
             api.POST("/admin/v1/products", {
-              params: { header: { ...creations[attempt - 1]?.header(body), ...header } },
+              params: { header: { ...submissionPerAttempt[attempt - 1]?.header(body), ...header } },
               body,
             }),
           );

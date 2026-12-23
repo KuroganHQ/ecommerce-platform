@@ -79,7 +79,6 @@ test("creates a category", async () => {
   await dialog.getByRole("button", { name: "Create" }).click();
   const tree = page.getByRole("list", { name: "Category tree" });
   await expect(tree.getByText("Basic")).toBeVisible();
-  // Keyboard reorder through the row's menu: to the top level, then up; focus stays on the row.
   const menu = page.getByRole("button", { name: "Actions: Basic" });
   const choose = async (name: string) => {
     await menu.focus();

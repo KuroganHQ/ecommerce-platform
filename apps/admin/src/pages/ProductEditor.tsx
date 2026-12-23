@@ -238,7 +238,6 @@ function Editor(props: { id: string }) {
     setLoaded(true);
   };
 
-  // Load the product into the working copy once (later refetches keep local edits).
   createEffect(() => {
     if (product.data && !loaded()) load(product.data);
   });
