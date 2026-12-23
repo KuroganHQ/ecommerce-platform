@@ -296,7 +296,7 @@ function Stat(props: {
   return (
     <div class="flex min-w-0 flex-col gap-1">
       <dt class="text-sm text-muted-foreground">{props.label}</dt>
-      <dd class="figures text-xl font-semibold tracking-tight break-words text-heading">
+      <dd class="figures text-xl font-semibold tracking-tight whitespace-nowrap text-heading">
         {props.value}
       </dd>
       <Show when={props.before}>
@@ -325,7 +325,7 @@ function Stat(props: {
 }
 
 const statGrid =
-  "grid grid-cols-2 gap-x-6 gap-y-4 max-sm:[&>:first-child]:col-span-2 sm:grid-cols-3";
+  "grid grid-cols-2 gap-x-6 gap-y-4 max-sm:[&>:first-child]:col-span-2 sm:grid-cols-[repeat(3,auto)]";
 
 const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
 

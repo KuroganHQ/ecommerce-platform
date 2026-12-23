@@ -97,6 +97,7 @@ export function NewVersion(
 export function VersionHistory(
   props: VersionActions & {
     versions: readonly Version[];
+    waiting: Version | undefined;
     runs: readonly Schemas["AiThemeRunSummary"][];
     canManage: boolean;
     onDownload: (version: Version) => void;
@@ -159,9 +160,16 @@ export function VersionHistory(
                       <Show
                         when={aiReview(r(), props.runs)}
                         fallback={
-                          <Badge tone={statusTone(r().status)}>
-                            {t(`themes.statuses.${r().status as "ready"}`)}
-                          </Badge>
+                          <Show
+                            when={r().status === "ready" && r().id !== props.waiting?.id}
+                            fallback={
+                              <Badge tone={statusTone(r().status)}>
+                                {t(`themes.statuses.${r().status as "ready"}`)}
+                              </Badge>
+                            }
+                          >
+                            <Badge>{t("themes.notPublished")}</Badge>
+                          </Show>
                         }
                       >
                         {(state) => (

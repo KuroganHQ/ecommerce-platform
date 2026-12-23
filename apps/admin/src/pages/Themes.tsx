@@ -305,6 +305,7 @@ export default function Themes() {
             </Show>
             <VersionHistory
               versions={items()}
+              waiting={waiting()}
               runs={aiRuns()}
               canManage={can("admin")}
               onPreview={openPreview.mutate}

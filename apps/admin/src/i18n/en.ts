@@ -1302,6 +1302,7 @@ export const en = {
       },
     },
     lastChange: "Last change",
+    notPublished: "Not published",
   },
   nav: {
     themes: "Theme",

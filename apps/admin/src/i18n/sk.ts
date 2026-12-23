@@ -1302,6 +1302,7 @@ export const sk: Dictionary = {
       },
     },
     lastChange: "Posledná zmena",
+    notPublished: "Nezverejnená",
   },
   nav: {
     themes: "Vzhľad obchodu",

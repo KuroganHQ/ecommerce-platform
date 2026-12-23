@@ -1297,6 +1297,7 @@ export const cs: Dictionary = {
       },
     },
     lastChange: "Poslední změna",
+    notPublished: "Nezveřejněná",
   },
   nav: {
     themes: "Vzhled obchodu",
