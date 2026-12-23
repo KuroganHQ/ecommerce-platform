@@ -67,7 +67,7 @@ export function Dialog(props: DialogProps) {
                 </KDialog.CloseButton>
               </Show>
             </div>
-            <div classList={{ "min-h-0 overflow-y-auto": !!props.footer }}>
+            <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
               <div class="flex flex-col gap-4 px-4 py-2 empty:hidden">{props.children}</div>
             </div>
             <Show when={props.footer}>

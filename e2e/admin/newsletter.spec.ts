@@ -131,29 +131,11 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
     page.frameLocator('iframe[title="Email preview"]').getByText("Podzim je tu").first(),
   ).toBeVisible();
 
-  let counted = () => {};
-  const counting = new Promise<void>((resolve) => {
-    counted = resolve;
-  });
-  await page.route("**/admin/v1/segments/preview", async (route) => {
-    await counting;
-    await route.continue();
-  });
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const sending = page.getByRole("dialog", { name: "Send the campaign" });
-  await expect(sending.getByRole("button", { name: "Send now" })).toBeDisabled();
-  counted();
   await expect(sending.getByText(/^\d+ (person|people) will get it\.$/)).toBeVisible();
-  await expect(sending.getByRole("button", { name: "Send now" })).toBeEnabled();
   await expectAccessible(page, "send dialog");
   await sending.getByRole("button", { name: "Cancel" }).click();
-  await page.unroute("**/admin/v1/segments/preview");
-  await page.route("**/admin/v1/segments/preview", (route) => route.fulfill({ status: 400 }));
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(sending).toContainText("The number could not be loaded.");
-  await expect(sending.getByRole("button", { name: "Send now" })).toBeEnabled();
-  await sending.getByRole("button", { name: "Cancel" }).click();
-  await page.unroute("**/admin/v1/segments/preview");
 
   await page.getByRole("button", { name: "Send test", exact: true }).click();
   const test_ = page.getByRole("dialog", { name: "Send test" });
@@ -234,6 +216,41 @@ test("a cancelled campaign says so and keeps its times and numbers", async ({ pa
   );
   await expect(page.getByRole("main").getByText("Sent", { exact: true })).toHaveCount(0);
   await expectAccessible(page, "cancelled campaign", { withoutFrame: "Email preview" });
+  sql(`DELETE FROM campaigns WHERE id = '${id}'`);
+});
+
+test("a campaign goes out only after the number of people is known, or cannot be", async ({
+  page,
+}) => {
+  const campaign = `Počítaná ${run}`;
+  const id = sql(`INSERT INTO campaigns (tenant_id, name, content, link_key, created_by)
+    SELECT id, '${campaign}', '{"cs":{"subject":"Ahoj","blocks":[{"type":"heading","text":"Ahoj"}]}}',
+      decode(repeat('ab', 32), 'hex'), 'e2e'
+    FROM platform.tenants WHERE slug = 'demo' RETURNING id`).split("\n")[0];
+  await signIn(page, "owner@lnen.example");
+  let counted = () => {};
+  const counting = new Promise<void>((resolve) => {
+    counted = resolve;
+  });
+  await page.route("**/admin/v1/segments/preview", async (route) => {
+    await counting;
+    await route.continue();
+  });
+  await page.goto(`/marketing/campaigns/${id}`);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const sending = page.getByRole("dialog", { name: "Send the campaign" });
+  const send = sending.getByRole("button", { name: "Send now" });
+  await expect(send).toBeDisabled();
+  counted();
+  await expect(sending.getByText(/^\d+ (person|people) will get it\.$/)).toBeVisible();
+  await expect(send).toBeEnabled();
+  await sending.getByRole("button", { name: "Cancel" }).click();
+
+  await page.unroute("**/admin/v1/segments/preview");
+  await page.route("**/admin/v1/segments/preview", (route) => route.fulfill({ status: 400 }));
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(sending).toContainText("The number could not be loaded.");
+  await expect(send).toBeEnabled();
   sql(`DELETE FROM campaigns WHERE id = '${id}'`);
 });
 

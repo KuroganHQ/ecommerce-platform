@@ -189,10 +189,11 @@ test("a press that waits for its turn stays in the shop it was made in", async (
   await toggle.press("Space");
   await expect.poll(() => asked.length).toBe(1);
   await switchShop(own, "Fifth", "Sixth");
+  await openPage(own, "Marketing", "Automated emails");
   await expect(toggle).toBeVisible();
   answer();
   await toggle.press("Space");
-  await expect(own.getByText(/^Abandoned cart is o(n|ff)$/)).toBeVisible();
+  await expect(own.getByRole("button", { name: /^Change.*Abandoned cart/ })).toBeEnabled();
   const [pressedIn] = asked;
   expect(asked).toEqual([pressedIn, shops.find((shop) => shop !== pressedIn)]);
   await own.context().close();

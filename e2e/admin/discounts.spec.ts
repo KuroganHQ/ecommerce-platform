@@ -120,7 +120,7 @@ test("typed prices wait while the person looks at the product", async () => {
   await page.reload();
   const first = await wrongVariants();
   await row("Ledvinka").first().getByRole("link", { name: "Ledvinka" }).click();
-  await expect(page.getByRole("heading", { name: "Ledvinka", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
   await page.goBack();
   await expect(main()).toContainText("2 prices cannot be saved");
   await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
