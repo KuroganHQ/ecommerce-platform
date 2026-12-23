@@ -217,7 +217,8 @@ they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, 
 - **Data.** `ai_conversations` belongs to one staff subject, `ai_messages` holds the messages. An
   assistant message has one status (`pending`, `done`, `failed` with a code) and a partial unique
   index allows one pending reply per conversation. The tenant export leaves both tables out: a
-  conversation is private to its author.
+  conversation is private to its author. A bulk plan is a shop record, not chat: its prompt and
+  author stay in the export, so the assistant is told to put only the change into it.
 - **Job.** Sending a message stores it, its pending reply and the job in one transaction (queue
   `ai`, 3 attempts, the reply's id is the job key). The reply keeps its own transcript, and the last
   stored entry decides the next step: call the model, run the turn's tools, or finish. A model
@@ -234,8 +235,8 @@ they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, 
 - **Failures** are replies, not HTTP errors: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
   `ai_truncated`, `ai_invalid_output`, `ai_limit_reached`, `not_a_member`, `internal_error`.
 - **Model.** `AI_HELPER_MODEL` at effort `low`, metered as `assistant_chat`. The fake provider has a
-  scripted agent (`chat/fake.rs`) for orders to ship, the open product's description, a bulk price
-  change in percent, a theme link and a plain answer.
+  scripted agent (`chat/fake.rs`) for orders to ship, the open product's description, SEO texts and
+  translation, a bulk price change in percent, a theme link and a plain answer.
 
 | Threat | Mitigation |
 |---|---|

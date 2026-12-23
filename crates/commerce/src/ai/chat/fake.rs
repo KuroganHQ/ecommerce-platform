@@ -28,6 +28,15 @@ fn results(message: &Value) -> Vec<Value> {
         .collect()
 }
 
+fn targets(product: &Value) -> Vec<&'static str> {
+    let source = &product["texts"][0]["locale"];
+    ["cs", "sk", "en"]
+        .into_iter()
+        .filter(|l| source != l)
+        .take(1)
+        .collect()
+}
+
 pub fn agent(messages: &[Value]) -> Value {
     let asked = messages
         .iter()
@@ -62,29 +71,46 @@ pub fn agent(messages: &[Value]) -> Value {
             ),
         };
     }
-    if has(&["description", "popis"]) && open["page"] == "products" && open["id"].is_string() {
+    let text = if has(&["seo"]) {
+        Some("seo")
+    } else if has(&["translat", "přelož", "překlad"]) {
+        Some("translate")
+    } else if has(&["description", "popis"]) {
+        Some("product_description")
+    } else {
+        None
+    };
+    if let Some(kind) = text
+        && open["page"] == "products"
+        && open["id"].is_string()
+    {
         return match done.len() {
             0 => tools(&[("get_product", json!({ "id": open["id"] }))]),
             1 => match done[0].first() {
                 Some(p) => tools(&[(
                     "create_proposal",
-                    json!({ "kind": "product_description", "entity_type": "product",
+                    json!({ "kind": kind, "entity_type": "product",
                             "entity_id": open["id"], "locale": p["texts"][0]["locale"],
-                            "target_locales": [], "tone": "neutral", "length": "medium" }),
+                            "target_locales": if kind == "translate" { targets(p) } else { vec![] },
+                            "tone": "neutral", "length": "medium" }),
                 )]),
                 None => answer("Produkt jsem nenašel.", "I could not find the product."),
             },
             _ if done[1].is_empty() => answer(
-                "Návrh popisu se nepodařilo připravit.",
-                "I could not prepare the description.",
+                "Návrh textu se nepodařilo připravit.",
+                "I could not prepare the text.",
             ),
             _ => answer(
-                "Připravil jsem návrh popisu. Nic se nezmění, dokud ho neschválíte.",
-                "I prepared a description. Nothing changes until you approve it.",
+                "Připravil jsem návrh textu. Nic se nezmění, dokud ho neschválíte.",
+                "I prepared the text. Nothing changes until you approve it.",
             ),
         };
     }
-    if has(&["%"]) {
+    if has(&["%"])
+        && has(&[
+            "raise", "lower", "increase", "decrease", "zvyš", "zvýš", "sniž", "zdraž", "zlevn",
+        ])
+    {
         return match done.len() {
             0 => tools(&[("create_bulk_plan", json!({ "prompt": message }))]),
             _ if done[0].is_empty() => answer(
@@ -126,7 +152,7 @@ pub fn agent(messages: &[Value]) -> Value {
         };
     }
     answer(
-        "Jsem ukázkový asistent. Zeptejte se na objednávky k odeslání, popis otevřeného produktu, změnu cen v procentech nebo vzhled obchodu.",
-        "I am the demo assistant. Ask about orders to ship, the description of the open product, a price change in percent or the shop's design.",
+        "Jsem ukázkový asistent. Zeptejte se na objednávky k odeslání, popis, SEO nebo překlad otevřeného produktu, změnu cen v procentech nebo vzhled obchodu.",
+        "I am the demo assistant. Ask about orders to ship, the description, SEO texts or translation of the open product, a price change in percent or the shop's design.",
     )
 }

@@ -567,13 +567,18 @@ async fn unknown_tools_and_bad_input_are_errors_the_model_sees(db: PgPool) {
         ("list_orders", json!({ "status": "lost" }), "invalid_input"),
         (
             "sales_report",
-            json!({ "from": "2026-02-01", "to": "2026-01-01" }),
+            json!({ "from": "2026-02-01", "to": "2026-01-01", "market": null }),
             "invalid_range",
         ),
         (
             "sales_report",
-            json!({ "from": "-262143-01-01", "to": "+262142-01-01" }),
+            json!({ "from": "-262143-01-01", "to": "+262142-01-01", "market": null }),
             "invalid_range",
+        ),
+        (
+            "sales_report",
+            json!({ "from": "2026-01-01", "to": "2026-01-31", "market": "de" }),
+            "unknown_market",
         ),
         (
             "admin_pages",
@@ -770,7 +775,7 @@ async fn nothing_about_the_customer_reaches_the_model(db: PgPool) {
             ("get_order", json!({ "number": "zelenkova@mail.example" })),
             (
                 "sales_report",
-                json!({ "from": "2026-01-01", "to": "2026-12-31" }),
+                json!({ "from": "2026-01-01", "to": "2026-12-31", "market": null }),
             ),
             ("insights", json!({})),
         ]),
@@ -823,6 +828,48 @@ async fn nothing_about_the_customer_reaches_the_model(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_sales_report_covers_the_shop_or_one_market(db: PgPool) {
+    let c = setup(&db).await;
+    raw_order(
+        &c.runtime,
+        &c.shop,
+        c.shop.cz,
+        "CZK",
+        10_000,
+        1,
+        "confirmed",
+    )
+    .await;
+    raw_order(&c.runtime, &c.shop, c.shop.sk, "EUR", 700, 1, "confirmed").await;
+    let day = chrono::Utc::now().date_naive();
+    let report = |market: Value| {
+        (
+            "sales_report",
+            json!({ "from": day, "to": day, "market": market }),
+        )
+    };
+    let (ai, sent) = model(vec![
+        use_tools(&[report(Value::Null), report(json!("sk"))]),
+        say("Done."),
+    ]);
+    c.ask(&ai, json!({ "message": "How did Slovakia do?" }))
+        .await;
+    let sent = sent.lock().unwrap();
+    let results = sent[1].last().unwrap()["content"].as_array().unwrap();
+    let text = |i: usize| results[i]["content"].as_str().unwrap();
+    assert!(
+        text(0).contains("CZK") && text(0).contains('€'),
+        "{}",
+        text(0)
+    );
+    assert!(
+        !text(1).contains("CZK") && text(1).contains('€'),
+        "{}",
+        text(1)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_demo_assistant_covers_the_panels_requests(db: PgPool) {
     let c = setup(&db).await;
     let ai = c.s.ai.clone();
@@ -853,6 +900,33 @@ async fn the_demo_assistant_covers_the_panels_requests(db: PgPool) {
     let (_, proposal) = c.staff(Call::get(&proposal)).await;
     assert_eq!(proposal["kind"], "product_description");
     assert_eq!(proposal["entity_id"], json!(c.shop.product));
+
+    for (message, kind) in [
+        ("Write the SEO title and description", "seo"),
+        ("Přelož tento produkt do slovenštiny", "translate"),
+    ] {
+        let text = c
+            .ask(
+                &ai,
+                json!({ "message": message, "context": c.product_page() }),
+            )
+            .await;
+        assert_eq!(text["prepared"][0]["kind"], "proposal", "{text}");
+        let path = format!(
+            "/admin/v1/ai/proposals/{}",
+            text["prepared"][0]["id"].as_str().unwrap()
+        );
+        let (_, proposal) = c.staff(Call::get(&path)).await;
+        assert_eq!(proposal["kind"], kind);
+    }
+
+    let question = c
+        .ask(
+            &ai,
+            json!({ "message": "Was the conversion rate over 5 %?" }),
+        )
+        .await;
+    assert_eq!(question["prepared"], json!([]), "{question}");
 
     let prices = c
         .ask(

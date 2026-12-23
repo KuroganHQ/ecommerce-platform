@@ -15,6 +15,7 @@ use crate::analytics::{self, DashboardQuery};
 use crate::catalog::products::{self, ProductFilter, ProductStatus};
 use crate::insights;
 use crate::inventory;
+use crate::markets;
 use crate::money::{Currency, Locale, Money};
 use crate::orders::status::{OrderStatus, PaymentStatus};
 use crate::orders::{self, OrderFilter};
@@ -48,7 +49,6 @@ pub enum Tool {
 struct Spec {
     name: &'static str,
     description: &'static str,
-    min_role: Role,
     fields: Value,
 }
 
@@ -107,10 +107,11 @@ impl Tool {
             ),
             Self::SalesReport => (
                 "sales_report",
-                "Revenue, orders and average order value per currency, top products and visits for a date range (UTC days, both included, at most 366 days). Ranges up to 31 days also list every day.",
+                "Revenue, orders and average order value per currency, top products and visits for a date range (UTC days, both included, at most 366 days), for the whole shop or one market. Ranges up to 31 days also list every day. Every result names the shop's markets.",
                 json!({
                     "from": text("First day, YYYY-MM-DD"),
                     "to": text("Last day, YYYY-MM-DD"),
+                    "market": { "type": ["string", "null"], "description": "A market's code, e.g. sk; null for all markets" },
                 }),
             ),
             Self::Insights => (
@@ -145,14 +146,13 @@ impl Tool {
                 "create_bulk_plan",
                 "Prepares one change of many products: prices by percent or amount, categories, parameters, brand, short description, SEO texts or status. Staff see a preview under your reply and decide whether to apply it. Nothing changes before that.",
                 json!({
-                    "prompt": text("The whole change in plain words: which products, what to change, by how much, in which market"),
+                    "prompt": text("The whole change in plain words: which products, what to change, by how much, in which market. Only the change, nothing else from the conversation: other staff can read it"),
                 }),
             ),
         };
         Spec {
             name,
             description,
-            min_role: Role::Staff,
             fields,
         }
     }
@@ -207,9 +207,6 @@ pub(super) async fn call(c: &mut Ctx<'_>, block: &Value) -> Result<Value, Error>
     let name = block["name"].as_str().unwrap_or_default();
     let result = match Tool::ALL.into_iter().find(|t| t.spec().name == name) {
         None => Err(refused("unknown_tool", "there is no such tool")),
-        Some(t) if c.role < t.spec().min_role => Err(Error::Forbidden {
-            code: "insufficient_role",
-        }),
         Some(t) => t.run(c, block["input"].clone()).await,
     };
     let (data, is_error) = match result {
@@ -409,6 +406,7 @@ async fn get_order(c: &mut Ctx<'_>, input: GetOrder) -> Result<Value, Error> {
 struct SalesReport {
     from: NaiveDate,
     to: NaiveDate,
+    market: Option<String>,
 }
 
 async fn sales_report(c: &mut Ctx<'_>, input: SalesReport) -> Result<Value, Error> {
@@ -416,12 +414,29 @@ async fn sales_report(c: &mut Ctx<'_>, input: SalesReport) -> Result<Value, Erro
     if !(2000..=2100).contains(&input.from.year()) || !(2000..=2100).contains(&input.to.year()) {
         return Err(refused("invalid_range", "use dates between 2000 and 2100"));
     }
+    let markets = markets::list(c.tx).await?;
+    let codes = markets.iter().map(|m| m.code.as_str()).collect::<Vec<_>>();
+    let market_id = match &input.market {
+        None => None,
+        Some(code) => Some(
+            markets
+                .iter()
+                .find(|m| m.code == *code)
+                .ok_or_else(|| {
+                    refused(
+                        "unknown_market",
+                        format!("the markets are {}", codes.join(", ")),
+                    )
+                })?
+                .id,
+        ),
+    };
     let d = analytics::dashboard(
         c.tx,
         &DashboardQuery {
             from: input.from,
             to: input.to,
-            market_id: None,
+            market_id,
         },
     )
     .await?;
@@ -434,6 +449,8 @@ async fn sales_report(c: &mut Ctx<'_>, input: SalesReport) -> Result<Value, Erro
     Ok(json!({
         "from": d.from,
         "to": d.to,
+        "market": input.market,
+        "markets": codes,
         "sales": d.sales.iter().map(|s| json!({
             "revenue": amount(s.revenue_minor, &s.currency), "orders": s.orders,
             "average_order": amount(s.aov_minor, &s.currency),
