@@ -131,6 +131,7 @@ test("typed prices wait while the person looks at the product", async () => {
 test("saving an amount leaves the price before the discount alone", async () => {
   const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   await page.reload();
+  await search().fill("Henley");
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await expect(henley).toHaveValue("499.90");
   sql(
@@ -164,7 +165,7 @@ test("a retyped equal amount is forgotten and never overwrites a colleague's cha
   sql(`UPDATE variant_prices SET amount_minor = 45000 WHERE ${ofList} AND amount_minor = 49990`);
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
-  await search().fill("Henley");
+  await search().fill("Tričko Henley");
   await expect(henley).toHaveValue("450.00");
   await expect(bar()).toHaveCount(0);
   sql(`UPDATE variant_prices SET amount_minor = 49990 WHERE ${ofList} AND amount_minor = 45000`);
