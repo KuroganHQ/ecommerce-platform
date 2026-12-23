@@ -237,7 +237,7 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
   expect(o.status).toBe("confirmed");
   expect(o.total.amount_minor % 100).not.toBe(0);
 
-  await admin.goto("/orders");
+  await openPage(admin, "Orders", "All orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   const cod = admin.locator("section", {
     has: admin.getByRole("heading", { name: "Cash on delivery", exact: true }),

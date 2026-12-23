@@ -138,5 +138,4 @@ it("keeps every page of the old menu, with its role", () => {
         .map((p) => p.href)
         .sort(),
     ).toEqual(hrefs.split(/\s+/).sort());
-  expect(new Set(pages.map((p) => p.id)).size).toBe(pages.length);
 });

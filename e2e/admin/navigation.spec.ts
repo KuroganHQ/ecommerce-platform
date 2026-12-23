@@ -80,17 +80,27 @@ test("the overview lists every settings page by topic", async () => {
 
 test("the phone drawer has the same menus", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/products");
+  await page.goto("/");
   const menuButton = page.getByRole("button", { name: "Menu", exact: true });
+  const drawer = page.getByRole("dialog");
   await menuButton.click();
+  await link("Products").click();
+  await expect(page).toHaveURL("/products");
   await expect(openSections()).toHaveText(["Products"]);
   await expectAccessible(page, "phone menu");
-  await link("Settings").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-  await expectAccessible(page, "phone settings");
+  await link("Categories").click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL("/categories");
   await menuButton.click();
-  await expect(link("All settings")).toHaveAttribute("aria-current", "page");
+  await link("Settings").click();
+  await expect(link("All settings")).toBeFocused();
+  await link("Emails").click();
+  await link("Email branding").click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/email-branding");
+  await menuButton.click();
   await link("Back to shop").click();
-  await expect(page).toHaveURL("/");
+  await expect(link("Home")).toHaveAttribute("aria-current", "page");
+  await link("Home").click();
+  await expect(drawer).toHaveCount(0);
 });

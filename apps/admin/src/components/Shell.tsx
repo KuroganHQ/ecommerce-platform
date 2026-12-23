@@ -69,7 +69,7 @@ function NavLink(props: {
   );
 }
 
-function SidebarNav() {
+function SidebarNav(props: { onPick: () => void }) {
   const { access } = useMembership();
   const location = useLocation();
   const here = createMemo(() => locate(location.pathname));
@@ -101,6 +101,7 @@ function SidebarNav() {
               label={settingsOverview.label}
               icon="settings"
               current={here().page === settingsOverview}
+              onClick={props.onPick}
             />
           </li>
         </Show>
@@ -116,6 +117,7 @@ function SidebarNav() {
                   icon={section.icon}
                   current={single && open()}
                   expanded={single ? undefined : open()}
+                  onClick={single ? props.onPick : undefined}
                 />
                 <Show when={!single && open()}>
                   <ul class="flex flex-col gap-0.5">
@@ -126,6 +128,7 @@ function SidebarNav() {
                             href={page.href}
                             label={page.label}
                             current={here().page === page}
+                            onClick={props.onPick}
                           />
                         </li>
                       )}
@@ -165,15 +168,8 @@ export function Shell(props: { children: JSX.Element }) {
     setSidebarOpen(open);
   };
 
-  // Close the small-screen drawer after navigating.
-  createEffect(
-    on(
-      () => location.pathname,
-      () => setDrawerOpen(false),
-    ),
-  );
-
   const switchTenant = (id: string) => {
+    setDrawerOpen(false);
     setTenantId(id);
     queryClient.removeQueries({ queryKey: ["t"] });
     navigate("/");
@@ -215,6 +211,7 @@ export function Shell(props: { children: JSX.Element }) {
                     <A
                       href="/"
                       class="flex min-w-0 items-center gap-2 rounded-md font-semibold text-heading"
+                      onClick={() => setDrawerOpen(false)}
                     >
                       <span class="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
                         <Icon name="package" size={14} />
@@ -255,7 +252,7 @@ export function Shell(props: { children: JSX.Element }) {
                       />
                     </Show>
                   </div>
-                  <SidebarNav />
+                  <SidebarNav onPick={() => setDrawerOpen(false)} />
                 </div>
               );
               const crumbs = (): BreadcrumbItem[] => {

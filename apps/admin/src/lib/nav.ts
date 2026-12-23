@@ -5,7 +5,6 @@ import { hasRole, type Role } from "./api.ts";
 export type NavArea = "shop" | "settings";
 
 export interface NavPage {
-  id: string;
   href: string;
   label: TextKey;
   min: Role;
@@ -30,7 +29,6 @@ export interface Access {
 }
 
 export const settingsOverview: NavPage = {
-  id: "settings",
   href: "/settings",
   label: "nav.allSettings",
   min: "staff",
@@ -42,7 +40,7 @@ export const sections: readonly NavSection[] = [
     area: "shop",
     icon: "home",
     label: "nav.home",
-    pages: [{ id: "home", href: "/", label: "nav.home", min: "staff" }],
+    pages: [{ href: "/", label: "nav.home", min: "staff" }],
   },
   {
     id: "orders",
@@ -50,11 +48,11 @@ export const sections: readonly NavSection[] = [
     icon: "list-task",
     label: "orders.title",
     pages: [
-      { id: "orders", href: "/orders", label: "nav.allOrders", min: "staff" },
-      { id: "withdrawals", href: "/withdrawals", label: "fulfillment.withdrawals", min: "staff" },
-      { id: "exceptions", href: "/payments/exceptions", label: "nav.exceptions", min: "staff" },
-      { id: "bank", href: "/payments/bank", label: "nav.bank", min: "staff" },
-      { id: "archive", href: "/data/archived-orders", label: "nav.archive", min: "staff" },
+      { href: "/orders", label: "nav.allOrders", min: "staff" },
+      { href: "/withdrawals", label: "fulfillment.withdrawals", min: "staff" },
+      { href: "/payments/exceptions", label: "nav.exceptions", min: "staff" },
+      { href: "/payments/bank", label: "nav.bank", min: "staff" },
+      { href: "/data/archived-orders", label: "nav.archive", min: "staff" },
     ],
   },
   {
@@ -63,12 +61,12 @@ export const sections: readonly NavSection[] = [
     icon: "package",
     label: "nav.products",
     pages: [
-      { id: "products", href: "/products", label: "nav.allProducts", min: "staff" },
-      { id: "categories", href: "/categories", label: "nav.categories", min: "staff" },
-      { id: "collections", href: "/collections", label: "nav.collections", min: "staff" },
-      { id: "inventory", href: "/inventory", label: "nav.inventory", min: "staff" },
-      { id: "parameters", href: "/parameters", label: "nav.parameters", min: "staff" },
-      { id: "ai-bulk-edit", href: "/ai/bulk-edit", label: "nav.aiBulk", min: "staff" },
+      { href: "/products", label: "nav.allProducts", min: "staff" },
+      { href: "/categories", label: "nav.categories", min: "staff" },
+      { href: "/collections", label: "nav.collections", min: "staff" },
+      { href: "/inventory", label: "nav.inventory", min: "staff" },
+      { href: "/parameters", label: "nav.parameters", min: "staff" },
+      { href: "/ai/bulk-edit", label: "nav.aiBulk", min: "staff" },
     ],
   },
   {
@@ -77,9 +75,9 @@ export const sections: readonly NavSection[] = [
     icon: "user",
     label: "customers.title",
     pages: [
-      { id: "customers", href: "/customers", label: "nav.allCustomers", min: "staff" },
-      { id: "segments", href: "/marketing/segments", label: "nav.segments", min: "staff" },
-      { id: "subscribers", href: "/marketing/subscribers", label: "nav.subscribers", min: "staff" },
+      { href: "/customers", label: "nav.allCustomers", min: "staff" },
+      { href: "/marketing/segments", label: "nav.segments", min: "staff" },
+      { href: "/marketing/subscribers", label: "nav.subscribers", min: "staff" },
     ],
   },
   {
@@ -88,9 +86,9 @@ export const sections: readonly NavSection[] = [
     icon: "bullhorn",
     label: "nav.marketing",
     pages: [
-      { id: "campaigns", href: "/marketing/campaigns", label: "nav.campaigns", min: "staff" },
-      { id: "flows", href: "/marketing/flows", label: "nav.flows", min: "staff" },
-      { id: "reviews", href: "/marketing/reviews", label: "nav.reviews", min: "staff" },
+      { href: "/marketing/campaigns", label: "nav.campaigns", min: "staff" },
+      { href: "/marketing/flows", label: "nav.flows", min: "staff" },
+      { href: "/marketing/reviews", label: "nav.reviews", min: "staff" },
     ],
   },
   {
@@ -99,9 +97,9 @@ export const sections: readonly NavSection[] = [
     icon: "tag",
     label: "nav.discounts",
     pages: [
-      { id: "sales", href: "/sales", label: "sales.title", min: "staff" },
-      { id: "coupons", href: "/coupons", label: "nav.coupons", min: "staff" },
-      { id: "price-lists", href: "/price-lists", label: "nav.priceLists", min: "staff" },
+      { href: "/sales", label: "sales.title", min: "staff" },
+      { href: "/coupons", label: "nav.coupons", min: "staff" },
+      { href: "/price-lists", label: "nav.priceLists", min: "staff" },
     ],
   },
   {
@@ -110,14 +108,13 @@ export const sections: readonly NavSection[] = [
     icon: "template",
     label: "nav.onlineStore",
     pages: [
-      { id: "themes", href: "/themes", label: "nav.themes", min: "staff" },
-      { id: "pages", href: "/content/pages", label: "content.pages", min: "staff" },
-      { id: "blog", href: "/content/blog", label: "content.blog", min: "staff" },
-      { id: "menus", href: "/content/menus", label: "content.menus", min: "staff" },
-      { id: "redirects", href: "/content/redirects", label: "redirects.title", min: "staff" },
-      { id: "synonyms", href: "/settings/search", label: "content.search", min: "staff" },
+      { href: "/themes", label: "nav.themes", min: "staff" },
+      { href: "/content/pages", label: "content.pages", min: "staff" },
+      { href: "/content/blog", label: "content.blog", min: "staff" },
+      { href: "/content/menus", label: "content.menus", min: "staff" },
+      { href: "/content/redirects", label: "redirects.title", min: "staff" },
+      { href: "/settings/search", label: "content.search", min: "staff" },
       {
-        id: "recommendations",
         href: "/settings/recommendations",
         label: "nav.recommendations",
         min: "staff",
@@ -130,8 +127,8 @@ export const sections: readonly NavSection[] = [
     icon: "chart",
     label: "nav.analytics",
     pages: [
-      { id: "insights", href: "/insights", label: "nav.insights", min: "staff" },
-      { id: "experiments", href: "/experiments", label: "nav.experiments", min: "admin" },
+      { href: "/insights", label: "nav.insights", min: "staff" },
+      { href: "/experiments", label: "nav.experiments", min: "admin" },
     ],
   },
   {
@@ -139,9 +136,7 @@ export const sections: readonly NavSection[] = [
     area: "shop",
     icon: "admin",
     label: "nav.platform",
-    pages: [
-      { id: "jobs", href: "/platform/jobs", label: "nav.jobs", min: "staff", superadmin: true },
-    ],
+    pages: [{ href: "/platform/jobs", label: "nav.jobs", min: "staff", superadmin: true }],
   },
   {
     id: "shop",
@@ -150,14 +145,13 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.shop",
     description: "nav.topics.shopDesc",
     pages: [
-      { id: "markets", href: "/markets", label: "nav.markets", min: "staff" },
+      { href: "/markets", label: "nav.markets", min: "staff" },
       {
-        id: "checkout-origins",
         href: "/settings/checkout-origins",
         label: "nav.checkoutOrigins",
         min: "admin",
       },
-      { id: "legal", href: "/content/legal", label: "content.legal", min: "staff" },
+      { href: "/content/legal", label: "content.legal", min: "staff" },
     ],
   },
   {
@@ -167,8 +161,8 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.payments",
     description: "nav.topics.paymentsDesc",
     pages: [
-      { id: "payments", href: "/settings/payments", label: "payments.title", min: "staff" },
-      { id: "tax", href: "/settings/tax", label: "nav.taxProfile", min: "staff" },
+      { href: "/settings/payments", label: "payments.title", min: "staff" },
+      { href: "/settings/tax", label: "nav.taxProfile", min: "staff" },
     ],
   },
   {
@@ -178,8 +172,8 @@ export const sections: readonly NavSection[] = [
     label: "shipping.title",
     description: "nav.topics.shippingDesc",
     pages: [
-      { id: "shipping", href: "/settings/shipping", label: "nav.shippingMethods", min: "staff" },
-      { id: "carriers", href: "/settings/carriers", label: "fulfillment.carriers", min: "admin" },
+      { href: "/settings/shipping", label: "nav.shippingMethods", min: "staff" },
+      { href: "/settings/carriers", label: "fulfillment.carriers", min: "admin" },
     ],
   },
   {
@@ -189,9 +183,8 @@ export const sections: readonly NavSection[] = [
     label: "nav.emails",
     description: "nav.topics.emailsDesc",
     pages: [
-      { id: "emails", href: "/settings/emails", label: "emails.log", min: "admin" },
+      { href: "/settings/emails", label: "emails.log", min: "admin" },
       {
-        id: "email-branding",
         href: "/settings/email-branding",
         label: "nav.emailBranding",
         min: "staff",
@@ -205,9 +198,9 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.team",
     description: "nav.topics.teamDesc",
     pages: [
-      { id: "staff", href: "/staff", label: "nav.staff", min: "admin" },
-      { id: "audit-log", href: "/audit-log", label: "nav.auditLog", min: "admin" },
-      { id: "privacy", href: "/data/privacy", label: "data.privacy", min: "admin" },
+      { href: "/staff", label: "nav.staff", min: "admin" },
+      { href: "/audit-log", label: "nav.auditLog", min: "admin" },
+      { href: "/data/privacy", label: "data.privacy", min: "admin" },
     ],
   },
   {
@@ -217,9 +210,9 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.integrations",
     description: "nav.topics.integrationsDesc",
     pages: [
-      { id: "feeds", href: "/feeds", label: "content.feeds", min: "staff" },
-      { id: "ad-tracking", href: "/settings/ad-tracking", label: "nav.adTracking", min: "admin" },
-      { id: "webhooks", href: "/settings/webhooks", label: "nav.webhooks", min: "admin" },
+      { href: "/feeds", label: "content.feeds", min: "staff" },
+      { href: "/settings/ad-tracking", label: "nav.adTracking", min: "admin" },
+      { href: "/settings/webhooks", label: "nav.webhooks", min: "admin" },
     ],
   },
   {
@@ -229,8 +222,8 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.import",
     description: "nav.topics.importDesc",
     pages: [
-      { id: "shop-import", href: "/imports", label: "nav.shopImport", min: "admin" },
-      { id: "csv-import", href: "/data/imports", label: "data.imports", min: "admin" },
+      { href: "/imports", label: "nav.shopImport", min: "admin" },
+      { href: "/data/imports", label: "data.imports", min: "admin" },
     ],
   },
   {
@@ -239,7 +232,7 @@ export const sections: readonly NavSection[] = [
     icon: "flow-ai",
     label: "nav.topics.assistant",
     description: "nav.topics.assistantDesc",
-    pages: [{ id: "ai", href: "/settings/ai", label: "nav.aiUsage", min: "staff" }],
+    pages: [{ href: "/settings/ai", label: "nav.aiUsage", min: "staff" }],
   },
 ];
 
