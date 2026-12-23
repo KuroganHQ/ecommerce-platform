@@ -409,6 +409,57 @@ pub(crate) async fn merge_hero(tx: &mut TenantTx, hero: &HeroCopy) -> Result<(),
     Ok(())
 }
 
+async fn own_hero(tx: &mut TenantTx) -> Result<Option<HeroCopy>, Error> {
+    sqlx::query_scalar!("SELECT hero FROM home_settings")
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|hero| {
+            serde_json::from_value(hero)
+                .map_err(|e| Error::Internal(format!("home_settings.hero: {e}")))
+        })
+        .transpose()
+}
+
+/// What the home hero says now, in the fields and languages `asked` has.
+pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
+    let own = own_hero(tx).await?;
+    let shop_name = sqlx::query_scalar!(
+        "SELECT name FROM platform.tenants WHERE id = $1",
+        tx.tenant_id()
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let now = |asked: &Option<I18n>, own: Option<&I18n>, standard: &dyn Fn(&str) -> String| {
+        let text = |locale: &String| {
+            own.and_then(|texts| texts.get(locale).or_else(|| texts.values().next()))
+                .cloned()
+                .unwrap_or_else(|| standard(locale))
+        };
+        asked
+            .as_ref()
+            .map(|texts| texts.keys().map(|l| (l.clone(), text(l))).collect())
+    };
+    let message = |key: &'static str| move |l: &str| messages::text(l, key).to_owned();
+    let own = own.as_ref();
+    Ok(HeroCopy {
+        title: now(
+            &asked.title,
+            own.and_then(|h| h.title.as_ref()),
+            &message("home.hero_title"),
+        ),
+        subtitle: now(
+            &asked.subtitle,
+            own.and_then(|h| h.subtitle.as_ref()),
+            &|_| shop_name.clone(),
+        ),
+        cta: now(
+            &asked.cta,
+            own.and_then(|h| h.cta.as_ref()),
+            &message("home.hero_cta"),
+        ),
+    })
+}
+
 fn image_from(variants: &Value, alt: &str) -> Option<Image> {
     let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
     super::images::from_variants(&v, alt.to_owned())
@@ -497,13 +548,8 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
         },
         cache: CacheHints::public(60, tags),
     };
-    if let Some(hero) = sqlx::query_scalar!("SELECT hero FROM home_settings")
-        .fetch_optional(&mut **tx)
-        .await?
-    {
-        serde_json::from_value::<HeroCopy>(hero)
-            .map_err(|e| Error::Internal(format!("home_settings.hero: {e}")))?
-            .apply(ctx, &mut page);
+    if let Some(hero) = own_hero(tx).await? {
+        hero.apply(ctx, &mut page);
     }
     Ok(page)
 }

@@ -32285,6 +32285,17 @@
           "experiment": {
             "$ref": "#/components/schemas/Experiment"
           },
+          "hero_now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeroCopy",
+                "description": "What the home page says now where a `hero` change has a text of its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "readout": {
             "oneOf": [
               {
@@ -35299,6 +35310,7 @@
           "id",
           "handle",
           "items",
+          "targets",
           "updated_at"
         ],
         "properties": {
@@ -35315,6 +35327,13 @@
             "items": {
               "$ref": "#/components/schemas/MenuEntry"
             }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MenuTarget"
+            },
+            "description": "What the entries link to; a target that no longer exists is missing here."
           },
           "updated_at": {
             "type": "string",
@@ -35474,6 +35493,23 @@
             "items": {
               "$ref": "#/components/schemas/Menu"
             }
+          }
+        }
+      },
+      "MenuTarget": {
+        "type": "object",
+        "description": "A category, product or page an entry links to, by the names the shop gave it.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap"
           }
         }
       },

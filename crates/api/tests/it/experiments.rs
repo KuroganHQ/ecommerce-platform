@@ -485,7 +485,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
     let admin = |call| as_owner(call, &owner, shop.tenant);
     let input = json!({
         "name": "homepage",
-        "change": {"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}},
+        "change": {"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}},
     });
 
     let (status, created, res) = admin(Call::post(EXPERIMENTS, input.clone()).key("exp-1"))
@@ -519,7 +519,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
             &json!("homepage"),
             &json!(1),
             &json!("draft"),
-            &json!({"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}})
+            &json!({"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}})
         )
     );
     let (status, replayed, res) = admin(Call::post(EXPERIMENTS, input).key("exp-1"))
@@ -540,7 +540,11 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, detail),
         (
             StatusCode::OK,
-            json!({"experiment": created, "readout": null})
+            json!({
+                "experiment": created,
+                "readout": null,
+                "hero_now": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}},
+            })
         )
     );
 
@@ -615,6 +619,33 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (&json!("stopped"), &json!("manual"))
     );
     assert!(promoted["promoted_at"].is_string(), "{promoted}");
+
+    let next = json!({
+        "name": "next",
+        "change": {"kind": "hero", "hero": {
+            "title": {"cs": "Jaro", "sk": "Jar"},
+            "subtitle": {"cs": "Lehké bundy", "sk": "Ľahké bundy"},
+        }},
+    });
+    let (_, next, _) = admin(Call::post(EXPERIMENTS, next).key("exp-2"))
+        .send(&s)
+        .await;
+    let one = format!("{EXPERIMENTS}/{}", next["id"].as_str().unwrap());
+    let (_, detail, _) = admin(Call::get(&one)).send(&s).await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Zimní výprodej", "sk": "Zimný výpredaj"})
+    );
+    let (_, home, _) = Call::get("/storefront/v1/pages/home")
+        .header("x-storefront-token", shop.token.clone())
+        .header("x-market", shop.cz.to_string())
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["subtitle"]["cs"], home["hero"]["subtitle"],
+        "{home}"
+    );
+    assert_eq!(detail["hero_now"]["cta"], Value::Null);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
