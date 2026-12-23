@@ -943,7 +943,7 @@ export const en = {
     discounts: "Discounts",
     onlineStore: "Online store",
     analytics: "Analytics",
-    aiUsage: "Usage and glossary",
+    aiUsage: "AI usage and glossary",
     shippingMethods: "Shipping methods",
     shopImport: "Import from another shop",
     backToShop: "Back to shop",

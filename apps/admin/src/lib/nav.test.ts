@@ -150,6 +150,12 @@ describe("finding a page by typing", () => {
       expect(found(name), name).toContain("/content/redirects");
   });
 
+  it("finds the pages outside the menu and the AI page by the names the admin shows", () => {
+    for (const name of ["Zabezpečení", "Zabezpečenie", "Security"])
+      expect(found(name), name).toContain("/account/security");
+    expect(found("AI")).toContain("/settings/ai");
+  });
+
   it("ignores case, diacritics and spaces around the text", () => {
     expect(found("dane")).toContain("/settings/tax");
     expect(found("  DANĚ ")).toContain("/settings/tax");

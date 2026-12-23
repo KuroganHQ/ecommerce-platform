@@ -38,6 +38,12 @@ export const settingsOverview: NavPage = {
   min: "staff",
 };
 
+const accountSecurity: NavPage = {
+  href: "/account/security",
+  label: "nav.security",
+  min: "staff",
+};
+
 export const sections: readonly NavSection[] = [
   {
     id: "home",
@@ -283,7 +289,8 @@ export function findPages(
     ...visibleSections("shop", access),
     ...visibleSections("settings", access),
   ].flatMap((section) => section.pages.map((page) => ({ page, section })));
-  if (hasRole(access.role, settingsOverview.min)) all.push({ page: settingsOverview });
+  for (const page of [settingsOverview, accountSecurity])
+    if (hasRole(access.role, page.min)) all.push({ page });
   const rank = ({ page, section }: (typeof all)[number]) => {
     const names = foldedNames(page.label);
     if (names.some((name) => name.startsWith(q))) return 0;

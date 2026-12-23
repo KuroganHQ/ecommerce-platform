@@ -74,6 +74,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
         queryFn: ({ signal }: { signal: AbortSignal }) => load(q, signal),
         enabled: q.length >= MIN_RECORD_QUERY,
         retry: false,
+        staleTime: 0,
       };
     });
     return {
@@ -101,7 +102,10 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
       "customers.title",
       (q, signal) => unwrap(api.GET("/admin/v1/customers", { params: params(q), signal })),
       (c) => ({
-        href: `/orders?customer_id=${c.id}`,
+        href:
+          c.orders > 0
+            ? `/orders?customer_id=${c.id}`
+            : `/customers?q=${encodeURIComponent(c.email)}`,
         label: c.name ?? c.email,
         detail: c.name ? c.email : undefined,
       }),
@@ -287,7 +291,7 @@ export function AdminSearch(props: {
   return (
     <Dialog
       open={props.open}
-      onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}
+      onOpenChange={close}
       title={t("search.title")}
       hideTitle
       placement="top"

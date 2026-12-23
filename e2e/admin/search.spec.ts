@@ -2,18 +2,23 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible, run, signInOwner, sql } from "./support.ts";
 
 const customer = { name: `Žofie Hledaná ${run}`, email: `zofie-${run}@example.test` };
+const newcomer = `bez-objednavky-${run}@example.test`;
 
 let page: Page;
 let order: { number: string; email: string };
 
 test.beforeAll(async ({ browser }) => {
   sql(`INSERT INTO customers (tenant_id, email, name, locale)
-       SELECT id, '${customer.email}', '${customer.name}', 'cs'
-       FROM platform.tenants WHERE slug = 'demo'`);
+       SELECT id, email, name, 'cs' FROM platform.tenants,
+         (VALUES ('${customer.email}', '${customer.name}'), ('${newcomer}', NULL)) AS c (email, name)
+       WHERE slug = 'demo'`);
   const [number = "", email = ""] = sql(`SELECT o.number, o.email FROM orders o
     JOIN platform.tenants t ON t.id = o.tenant_id AND t.slug = 'demo'
     WHERE o.email LIKE '%@history.example.com' ORDER BY o.id LIMIT 1`).split("|");
   order = { number, email };
+  sql(`UPDATE orders o SET customer_id = c.id FROM customers c
+       WHERE c.email = '${customer.email}' AND o.tenant_id = c.tenant_id
+         AND o.number = ${order.number}`);
   page = await signInOwner(browser);
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
@@ -58,6 +63,31 @@ test("an order opens by its number and a customer opens their orders", async () 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/orders\?customer_id=/);
   await expect(page.getByText("Showing the orders of one customer.")).toBeVisible();
+  await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
+});
+
+test("a customer without orders opens in the customer list", async () => {
+  await page.goto("/customers");
+  await search(newcomer);
+  await expect(group("Customers").getByRole("option")).toHaveText([newcomer]);
+  await page.keyboard.press("Enter");
+  await expect(dialog()).toHaveCount(0);
+  const rows = page.getByRole("main").locator("tbody tr");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(newcomer);
+});
+
+test("the same search asks again, so a deleted product is gone", async () => {
+  await search("mikina");
+  await expect(group("Products").getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.route("**/admin/v1/products?*", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await search("mikina");
+  await expect(group("Products")).toHaveCount(0);
+  await page.unroute("**/admin/v1/products?*");
+  await page.keyboard.press("Escape");
 });
 
 test("arrow keys walk through all groups, five results at most in each", async () => {

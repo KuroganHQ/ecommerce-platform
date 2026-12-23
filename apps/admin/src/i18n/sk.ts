@@ -947,7 +947,7 @@ export const sk: Dictionary = {
     discounts: "Zľavy",
     onlineStore: "Internetový obchod",
     analytics: "Analytika",
-    aiUsage: "Využitie a glosár",
+    aiUsage: "Využitie AI a glosár",
     shippingMethods: "Spôsoby dopravy",
     shopImport: "Import z iného obchodu",
     backToShop: "Späť do obchodu",

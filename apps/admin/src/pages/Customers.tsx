@@ -1,7 +1,7 @@
 import { Avatar, Badge, Button, Card, EmptyState, linkClass, SearchBox } from "@platform/ui";
-import { A } from "@solidjs/router";
+import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
@@ -13,7 +13,9 @@ import { tenantKey } from "../lib/me.ts";
  * Privacy (owner/admin).
  */
 export default function Customers() {
+  const [params] = useSearchParams();
   const [q, setQ] = createSignal("");
+  createEffect(() => setQ(typeof params.q === "string" ? params.q : ""));
   const query = () => q().trim() || undefined;
   const list = createInfiniteQuery(() => ({
     queryKey: tenantKey("customers", query() ?? ""),
