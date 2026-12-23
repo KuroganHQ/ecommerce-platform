@@ -793,7 +793,7 @@ export const cs: Dictionary = {
     seeTransfer: "Zobrazit převod",
     toBeReturned: "K vrácení",
     cancelled: {
-      to_return: "Objednávka je zrušená. Platba se zařadí k vrácení.",
+      to_return: "Objednávka je zrušená. Pokud půjde převod přiřadit, platba se zařadí k vrácení.",
       decide:
         "Objednávka je zrušená a částka nesouhlasí. Platba zůstane v tomto seznamu: pak ji zařaďte k vrácení.",
       paid: "Objednávka je zrušená a její platba už dorazila.",

@@ -797,7 +797,7 @@ export const sk: Dictionary = {
     seeTransfer: "Zobraziť prevod",
     toBeReturned: "Na vrátenie",
     cancelled: {
-      to_return: "Objednávka je zrušená. Platba sa zaradí na vrátenie.",
+      to_return: "Objednávka je zrušená. Ak sa prevod dá priradiť, platba sa zaradí na vrátenie.",
       decide:
         "Objednávka je zrušená a suma nesúhlasí. Platba zostane v tomto zozname: potom ju zaraďte na vrátenie.",
       paid: "Objednávka je zrušená a jej platba už prišla.",

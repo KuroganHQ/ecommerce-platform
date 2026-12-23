@@ -43857,7 +43857,7 @@
           "refund_failed": {
             "type": "integer",
             "format": "int32",
-            "description": "The part of `refunded_elsewhere` whose payout failed and was not tried again."
+            "description": "The part of `refunded_elsewhere` whose latest payout failed."
           },
           "refund_on_its_way": {
             "type": "integer",
