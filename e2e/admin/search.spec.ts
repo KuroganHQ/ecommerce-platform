@@ -9,9 +9,9 @@ let order: { number: string; email: string };
 
 test.beforeAll(async ({ browser }) => {
   sql(`INSERT INTO customers (tenant_id, email, name, locale)
-       SELECT id, email, name, 'cs' FROM platform.tenants,
+       SELECT t.id, c.email, c.name, 'cs' FROM platform.tenants t,
          (VALUES ('${customer.email}', '${customer.name}'), ('${newcomer}', NULL)) AS c (email, name)
-       WHERE slug = 'demo'`);
+       WHERE t.slug = 'demo'`);
   const [number = "", email = ""] = sql(`SELECT o.number, o.email FROM orders o
     JOIN platform.tenants t ON t.id = o.tenant_id AND t.slug = 'demo'
     WHERE o.email LIKE '%@history.example.com' ORDER BY o.id LIMIT 1`).split("|");
@@ -75,16 +75,33 @@ test("a customer without orders opens in the customer list", async () => {
   const rows = page.getByRole("main").locator("tbody tr");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(newcomer);
+
+  await page.getByRole("searchbox", { name: "Search by email or name" }).fill("nobody-has-this");
+  await expect(rows).toHaveCount(0);
+  await search(newcomer);
+  await expect(group("Customers").getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(1);
 });
 
 test("the same search asks again, so a deleted product is gone", async () => {
   await search("mikina");
   await expect(group("Products").getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.route("**/admin/v1/products?*", (route) =>
-    route.fulfill({ json: { items: [], next_cursor: null } }),
-  );
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/products?*", async (route) => {
+    await held;
+    await route.fulfill({ json: { items: [], next_cursor: null } });
+  });
+  const asked = page.waitForRequest(/products\?.*q=mikina/);
   await search("mikina");
+  await asked;
+  await expect(group("Products")).toHaveCount(0);
+  answer();
+  await expect(dialog().getByText("Searching")).toHaveCount(0);
   await expect(group("Products")).toHaveCount(0);
   await page.unroute("**/admin/v1/products?*");
   await page.keyboard.press("Escape");

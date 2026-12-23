@@ -13,9 +13,15 @@ import { tenantKey } from "../lib/me.ts";
  * Privacy (owner/admin).
  */
 export default function Customers() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [q, setQ] = createSignal("");
-  createEffect(() => setQ(typeof params.q === "string" ? params.q : ""));
+  createEffect(() => {
+    if (typeof params.q === "string") setQ(params.q);
+  });
+  const type = (text: string) => {
+    setQ(text);
+    if (params.q) setParams({ q: undefined }, { replace: true });
+  };
   const query = () => q().trim() || undefined;
   const list = createInfiniteQuery(() => ({
     queryKey: tenantKey("customers", query() ?? ""),
@@ -40,7 +46,7 @@ export default function Customers() {
           placeholder={t("customers.search")}
           clearLabel={t("common.clearSearch")}
           value={q()}
-          onChange={setQ}
+          onChange={type}
         />
       </div>
       <QueryState query={list}>

@@ -74,7 +74,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
         queryFn: ({ signal }: { signal: AbortSignal }) => load(q, signal),
         enabled: q.length >= MIN_RECORD_QUERY,
         retry: false,
-        staleTime: 0,
+        gcTime: 0,
       };
     });
     return {
