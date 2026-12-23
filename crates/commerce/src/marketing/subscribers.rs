@@ -53,7 +53,7 @@ impl Status {
         }
     }
 
-    fn parse(s: &str) -> Self {
+    pub(crate) fn parse(s: &str) -> Self {
         match s {
             "subscribed" => Self::Subscribed,
             "unsubscribed" => Self::Unsubscribed,

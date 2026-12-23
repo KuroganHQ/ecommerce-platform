@@ -20,6 +20,8 @@ pub use intervals::{Cause, EffectivePrice, Interval, effective_prices};
 pub use omnibus::Omnibus;
 
 use crate::audit;
+use crate::catalog::I18n;
+use crate::catalog::products::ProductStatus;
 use crate::markets::{all_bytes, invalid};
 use crate::money::Currency;
 use intervals::Scope;
@@ -344,6 +346,32 @@ pub struct VariantPricePage {
     pub items: Vec<VariantPrice>,
     /// Pass as `cursor` for the next page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// The page's products with all their variants, priced in this list or not; only when asked
+    /// for by `products`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub products: Option<Vec<PriceListProduct>>,
+    /// All matching products; only on the first page of `products`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PriceListProduct {
+    pub id: Uuid,
+    /// Locale -> name.
+    pub name: I18n,
+    /// Public-bucket key of a small rendition of the picture.
+    pub image: Option<String>,
+    pub status: ProductStatus,
+    pub variants: Vec<PriceListVariant>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PriceListVariant {
+    pub id: Uuid,
+    pub sku: String,
+    /// The names of its option values, in option order; empty without options.
+    pub name: Vec<I18n>,
 }
 
 pub async fn list_prices(
@@ -374,6 +402,108 @@ pub async fn list_prices(
         currency: list.currency,
         items,
         next_cursor,
+        products: None,
+        total: None,
+    })
+}
+
+/// The products a price list can sell (archived ones left out), newest first and paged by
+/// product, with the prices it has for them.
+pub async fn list_products(
+    tx: &mut TenantTx,
+    price_list_id: Uuid,
+    q: Option<&str>,
+    unpriced: bool,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<VariantPricePage, Error> {
+    if !(1..=100).contains(&limit) {
+        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
+    }
+    if q.is_some_and(|q| q.trim().chars().count() > 100) {
+        return Err(invalid("invalid_query", "q is at most 100 characters"));
+    }
+    let internal = |e: serde_json::Error| Error::Internal(e.to_string());
+    let list = load_list(tx, price_list_id).await?;
+    let rows = sqlx::query!(
+        r#"SELECT p.id, p.status, count(*) OVER () AS "total!",
+                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
+                            WHERE t.product_id = p.id), '{}') AS "name!",
+                  (SELECT a.variants FROM product_media pm
+                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+                   WHERE pm.product_id = p.id
+                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS picture
+           FROM products p
+           WHERE p.status <> 'archived'
+             AND ($2::uuid IS NULL OR p.id < $2)
+             AND ($3::text IS NULL OR p.id IN (SELECT platform.search_product_ids($3)))
+             AND (NOT $4 OR EXISTS (
+                 SELECT FROM variants v WHERE v.product_id = p.id AND NOT EXISTS (
+                     SELECT FROM variant_prices vp
+                     WHERE vp.variant_id = v.id AND vp.price_list_id = $1)))
+           ORDER BY p.id DESC LIMIT $5"#,
+        price_list_id,
+        cursor,
+        crate::marketing::subscribers::like_pattern(q),
+        unpriced,
+        limit + 1
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let total = rows.first().map_or(0, |r| r.total);
+    let limit = usize::try_from(limit).unwrap_or(100);
+    let next_cursor = (rows.len() > limit).then(|| rows[limit - 1].id);
+    let mut products = rows
+        .into_iter()
+        .take(limit)
+        .map(|r| {
+            Ok(PriceListProduct {
+                id: r.id,
+                name: serde_json::from_value(r.name).map_err(internal)?,
+                image: r.picture.and_then(crate::media::thumbnail),
+                status: ProductStatus::parse(&r.status),
+                variants: Vec::new(),
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let ids: Vec<Uuid> = products.iter().map(|p| p.id).collect();
+    for v in sqlx::query!(
+        r#"SELECT v.id, v.product_id, v.sku,
+                  coalesce((SELECT jsonb_agg(x -> 'name_i18n' ORDER BY o.position)
+                            FROM product_options o
+                                CROSS JOIN LATERAL jsonb_array_elements(o."values") x
+                            WHERE o.product_id = v.product_id
+                              AND x ->> 'code' = v.option_values ->> o.code), '[]') AS "name!"
+           FROM variants v WHERE v.product_id = ANY($1) ORDER BY v.position"#,
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        if let Some(p) = products.iter_mut().find(|p| p.id == v.product_id) {
+            p.variants.push(PriceListVariant {
+                id: v.id,
+                sku: v.sku,
+                name: serde_json::from_value(v.name).map_err(internal)?,
+            });
+        }
+    }
+    let items = sqlx::query_as!(
+        VariantPrice,
+        "SELECT vp.variant_id, vp.amount_minor, vp.compare_at_minor, vp.updated_at
+         FROM variant_prices vp JOIN variants v ON v.id = vp.variant_id
+         WHERE vp.price_list_id = $1 AND v.product_id = ANY($2)",
+        price_list_id,
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(VariantPricePage {
+        currency: list.currency,
+        items,
+        next_cursor,
+        products: Some(products),
+        total: cursor.is_none().then_some(total),
     })
 }
 

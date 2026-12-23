@@ -970,6 +970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One customer account: who they are, how to reach them, what they ordered and spent. */
+        get: operations["get_customer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/data-exports": {
         parameters: {
             query?: never;
@@ -2481,7 +2498,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gross base prices of a list, by variant id. */
+        /** Gross base prices of a list, by variant id; or its products with their prices (`products`). */
         get: operations["list_prices"];
         /**
          * Bulk upsert of up to 1000 gross base prices. The effective-price timeline (incl. running
@@ -7046,6 +7063,14 @@ export interface components {
          * @enum {string}
          */
         Currency: "BGN" | "CZK" | "DKK" | "EUR" | "HUF" | "PLN" | "RON" | "SEK";
+        CustomerDetail: components["schemas"]["CustomerSummary"] & {
+            /** @description The addresses saved in the account, the default one first. */
+            addresses: components["schemas"]["Address"][];
+            last_order_address?: components["schemas"]["OrderAddress"] | null;
+            newsletter?: components["schemas"]["Status"] | null;
+            /** @description Whether they may be asked for reviews; absent when they were never asked. */
+            review_invites?: boolean | null;
+        };
         CustomerPage: {
             items: components["schemas"]["CustomerSummary"][];
             /** Format: uuid */
@@ -7065,14 +7090,23 @@ export interface components {
             has_password: boolean;
             /** Format: uuid */
             id: string;
+            /** Format: date-time */
+            last_order_at?: string | null;
             locale: string;
+            /** @description The name on the account, else the one on their last order. */
             name?: string | null;
             /**
              * Format: int64
              * @description Orders placed by this customer account (guest orders of the same address excluded).
              */
             orders: number;
+            /** @description The phone on the account, else the one on their last order. */
             phone?: string | null;
+            /**
+             * @description What they really paid for these orders minus what was returned to them, one amount per
+             *     currency, the largest first; empty before the first payment.
+             */
+            spent: components["schemas"]["MoneyView"][];
         };
         CustomerView: {
             email: string;
@@ -7663,6 +7697,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: string;
+            /**
+             * Format: int64
+             * @description How many times it wrote to somebody in the last 30 days.
+             */
+            sent_30_days: number;
         };
         FlowDefinitionChange: {
             config: components["schemas"]["FlowConfig"];
@@ -7682,6 +7721,8 @@ export interface components {
             attempts: number;
             /** Format: date-time */
             due_at: string;
+            /** @description Whom it writes to; absent once the cart, order or alert is gone. */
+            email?: string | null;
             exit_reason?: string | null;
             /** Format: uuid */
             id: string;
@@ -9424,10 +9465,27 @@ export interface components {
         PriceListList: {
             items: components["schemas"]["PriceList"][];
         };
+        PriceListProduct: {
+            /** Format: uuid */
+            id: string;
+            /** @description Public-bucket key of a small rendition of the picture. */
+            image?: string | null;
+            /** @description Locale -> name. */
+            name: components["schemas"]["BTreeMap"];
+            status: components["schemas"]["ProductStatus"];
+            variants: components["schemas"]["PriceListVariant"][];
+        };
         PriceListUpdate: {
             /** @description The complete set of markets using this list; markets removed from it lose their list. */
             market_ids: string[];
             name: string;
+        };
+        PriceListVariant: {
+            /** Format: uuid */
+            id: string;
+            /** @description The names of its option values, in option order; empty without options. */
+            name: components["schemas"]["BTreeMap"][];
+            sku: string;
         };
         PriceRange: {
             /** Format: int64 */
@@ -10005,6 +10063,8 @@ export interface components {
             order_number?: number | null;
             /** Format: uuid */
             product_id: string;
+            /** @description Public-bucket key of a small rendition of the product's picture. */
+            product_image?: string | null;
             product_name: string;
             /** Format: date-time */
             published_at?: string | null;
@@ -10219,6 +10279,10 @@ export interface components {
              * @description Pass as `cursor` for the next (older) page; absent on the last page.
              */
             next_cursor?: string | null;
+            /** @description The names (locale -> text) of the products these sales target, by product id. */
+            product_names: {
+                [key: string]: components["schemas"]["BTreeMap"];
+            };
         };
         SaleTargets: {
             /** @description Every product. */
@@ -11131,6 +11195,16 @@ export interface components {
              * @description Pass as `cursor` for the next page; absent on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * @description The page's products with all their variants, priced in this list or not; only when asked
+             *     for by `products`.
+             */
+            products?: components["schemas"]["PriceListProduct"][] | null;
+            /**
+             * Format: int64
+             * @description All matching products; only on the first page of `products`.
+             */
+            total?: number | null;
         };
         VariantView: components["schemas"]["PriceView"] & {
             /** Format: uuid */
@@ -13958,6 +14032,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerPage"];
+                };
+            };
+        };
+    };
+    get_customer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -17770,8 +17876,17 @@ export interface operations {
             query?: {
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
-                /** @description Page size, 1-1000 (default 100). */
+                /** @description Page size, 1-1000 (default 100); with `products` 1-100 products (default 50). */
                 limit?: number;
+                /**
+                 * @description Page through the products that are not archived, newest first, instead of through the
+                 *     prices: `products` lists them, `items` has the prices this list gives them.
+                 */
+                products?: boolean;
+                /** @description With `products`: case-insensitive substring of a product name (any locale) or a SKU. */
+                q?: string;
+                /** @description With `products`: only products with a variant this list has no price for. */
+                unpriced?: boolean;
             };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */

@@ -74,6 +74,8 @@ pub struct Definition {
     pub kind: String,
     pub enabled: bool,
     pub config: FlowConfig,
+    /// How many times it wrote to somebody in the last 30 days.
+    pub sent_30_days: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -91,6 +93,8 @@ pub struct Run {
     pub kind: String,
     pub source_kind: String,
     pub source_id: Uuid,
+    /// Whom it writes to; absent once the cart, order or alert is gone.
+    pub email: Option<String>,
     pub status: String,
     pub next_step: i32,
     pub due_at: DateTime<Utc>,
@@ -128,7 +132,10 @@ pub async fn ensure_defaults(tx: &mut TenantTx) -> Result<(), Error> {
 
 pub async fn definitions(tx: &mut TenantTx) -> Result<Vec<Definition>, Error> {
     ensure_defaults(tx).await?;
-    let rows = sqlx::query("SELECT id,kind,enabled,config FROM flow_definitions ORDER BY kind")
+    let rows = sqlx::query("SELECT d.id,d.kind,d.enabled,d.config,
+            (SELECT count(*) FROM flow_steps s JOIN flow_runs r ON r.id=s.run_id
+             WHERE r.definition_id=d.id AND s.status='sent' AND s.executed_at > now() - interval '30 days') AS sent
+        FROM flow_definitions d ORDER BY d.kind")
         .fetch_all(&mut **tx)
         .await?;
     rows.into_iter()
@@ -141,6 +148,7 @@ pub async fn definitions(tx: &mut TenantTx) -> Result<Vec<Definition>, Error> {
                 kind,
                 enabled: r.try_get("enabled")?,
                 config,
+                sent_30_days: r.try_get("sent")?,
             })
         })
         .collect()
@@ -180,9 +188,21 @@ pub async fn configure(
         .ok_or(Error::NotFound)
 }
 
-pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
-    let rows = sqlx::query("SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,r.attempts,r.last_error FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id ORDER BY r.created_at DESC LIMIT $1")
-        .bind(limit.clamp(1,100)).fetch_all(&mut **tx).await?;
+async fn load_runs(tx: &mut TenantTx, id: Option<Uuid>, limit: i64) -> Result<Vec<Run>, Error> {
+    let rows = sqlx::query(
+        "SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,
+            r.attempts,r.last_error,coalesce(c.email,o.email,w.email) AS email
+        FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id
+        LEFT JOIN carts c ON r.source_kind='cart' AND c.id=r.source_id
+        LEFT JOIN orders o ON r.source_kind='order' AND o.id=r.source_id
+        LEFT JOIN flow_watches w ON r.source_kind='watch' AND w.id=r.source_id
+        WHERE $1::uuid IS NULL OR r.id=$1
+        ORDER BY r.created_at DESC LIMIT $2",
+    )
+    .bind(id)
+    .bind(limit)
+    .fetch_all(&mut **tx)
+    .await?;
     rows.into_iter()
         .map(|r| {
             Ok(Run {
@@ -190,6 +210,7 @@ pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
                 kind: r.try_get("kind")?,
                 source_kind: r.try_get("source_kind")?,
                 source_id: r.try_get("source_id")?,
+                email: r.try_get("email")?,
                 status: r.try_get("status")?,
                 next_step: r.try_get("next_step")?,
                 due_at: r.try_get("due_at")?,
@@ -201,27 +222,15 @@ pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
         .collect()
 }
 
+pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
+    load_runs(tx, None, limit.clamp(1, 100)).await
+}
+
 pub async fn run_detail(tx: &mut TenantTx, id: Uuid) -> Result<RunDetail, Error> {
-    let r = sqlx::query(
-        "SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,r.attempts,r.last_error
-        FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id WHERE r.id=$1",
-    )
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
-    let run = Run {
-        id: r.try_get("id")?,
-        kind: r.try_get("kind")?,
-        source_kind: r.try_get("source_kind")?,
-        source_id: r.try_get("source_id")?,
-        status: r.try_get("status")?,
-        next_step: r.try_get("next_step")?,
-        due_at: r.try_get("due_at")?,
-        exit_reason: r.try_get("exit_reason")?,
-        attempts: r.try_get("attempts")?,
-        last_error: r.try_get("last_error")?,
-    };
+    let run = load_runs(tx, Some(id), 1)
+        .await?
+        .pop()
+        .ok_or(Error::NotFound)?;
     let rows = sqlx::query("SELECT step_number,status,message_id,reason,executed_at FROM flow_steps WHERE run_id=$1 ORDER BY step_number")
         .bind(id).fetch_all(&mut **tx).await?;
     let steps = rows

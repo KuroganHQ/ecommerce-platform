@@ -101,6 +101,23 @@ async fn active_run_keeps_its_schedule_after_definition_shrinks(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(sent, 2);
+
+    // The admin sees who the run writes to, and how many emails went out lately.
+    let runs = flows::runs(&mut tx, 10).await.unwrap();
+    assert_eq!(runs[0].email.as_deref(), Some("schedule@example.com"));
+    let lately = async |tx: &mut TenantTx| {
+        let all = flows::definitions(tx).await.unwrap();
+        let sent = |kind: &str| all.iter().find(|d| d.kind == kind).unwrap().sent_30_days;
+        (sent("abandoned_cart"), sent("review_invite"))
+    };
+    assert_eq!(lately(&mut tx).await, (2, 0));
+    sqlx::query(
+        "UPDATE flow_steps SET executed_at = now() - interval '31 days' WHERE step_number = 0",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(lately(&mut tx).await, (1, 0));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

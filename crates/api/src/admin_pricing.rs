@@ -227,11 +227,18 @@ async fn update_price_list(
 pub struct PriceQuery {
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
-    /// Page size, 1-1000 (default 100).
+    /// Page size, 1-1000 (default 100); with `products` 1-100 products (default 50).
     pub limit: Option<i64>,
+    /// Page through the products that are not archived, newest first, instead of through the
+    /// prices: `products` lists them, `items` has the prices this list gives them.
+    pub products: Option<bool>,
+    /// With `products`: case-insensitive substring of a product name (any locale) or a SKU.
+    pub q: Option<String>,
+    /// With `products`: only products with a variant this list has no price for.
+    pub unpriced: Option<bool>,
 }
 
-/// Gross base prices of a list, by variant id.
+/// Gross base prices of a list, by variant id; or its products with their prices (`products`).
 #[utoipa::path(
     get,
     path = "/admin/v1/price-lists/{id}/prices",
@@ -253,6 +260,11 @@ async fn list_prices(
     let q = query_params(query)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
+            if q.products.unwrap_or(false) {
+                let (unpriced, limit) = (q.unpriced.unwrap_or(false), q.limit.unwrap_or(50));
+                return pricing::list_products(tx, id, q.q.as_deref(), unpriced, q.cursor, limit)
+                    .await;
+            }
             pricing::list_prices(tx, id, q.cursor, q.limit.unwrap_or(100)).await
         })
         .await?,
