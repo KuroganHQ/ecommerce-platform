@@ -3179,6 +3179,8 @@ export const sk: Dictionary = {
       },
       lossNone:
         "Aj keby bola nová verzia v skutočnosti horšia, jej zverejnenie by vás nestálo skoro nič.",
+      draftHint:
+        "Po spustení uvidí novú verziu polovica návštevníkov. Prvý výsledok je možný asi po troch týždňoch.",
     },
     state: {
       draft: "Experiment ešte nebeží.",

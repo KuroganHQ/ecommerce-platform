@@ -702,6 +702,9 @@ function ReadoutCard(props: { detail: Detail }) {
         <p aria-live="polite" class="text-base font-semibold text-heading">
           {say(readoutMessage(props.detail, locale()))}
         </p>
+        <Show when={props.detail.experiment.status === "draft"}>
+          <p class="text-sm text-muted-foreground">{t("experiments.readout.draftHint")}</p>
+        </Show>
         <Show when={props.detail.readout}>
           {(r) => (
             <>

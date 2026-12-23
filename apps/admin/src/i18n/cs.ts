@@ -3174,6 +3174,8 @@ export const cs: Dictionary = {
       },
       lossNone:
         "I kdyby byla nová verze ve skutečnosti horší, její zveřejnění by vás nestálo skoro nic.",
+      draftHint:
+        "Po spuštění uvidí novou verzi polovina návštěvníků. První výsledek je možný asi po třech týdnech.",
     },
     state: {
       draft: "Experiment ještě neběží.",

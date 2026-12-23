@@ -3180,6 +3180,8 @@ export const en = {
       },
       lossNone:
         "Even if the new version were really worse, publishing it would cost you almost nothing.",
+      draftHint:
+        "After you start it, half of the visitors will see the new version. The first result is possible after about three weeks.",
     },
     state: {
       draft: "Not started yet.",
