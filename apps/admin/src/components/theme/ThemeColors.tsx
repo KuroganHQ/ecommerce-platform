@@ -51,8 +51,7 @@ export function ThemeColors(props: {
   const [unfolded, setUnfolded] = createSignal<Partial<Record<ColorSection, boolean>>>({});
   let draftBase = props.base;
   let draftTenant = props.tenant;
-  // A refetch preserves edits, while a tenant change must discard the previous tenant's draft.
-  createEffect(() => {
+  const followLiveTokensUnlessEdited = () => {
     const tokens = props.tokens;
     const tenant = props.tenant;
     const base = props.base;
@@ -64,12 +63,13 @@ export function ThemeColors(props: {
       draftBase = base;
       setDraft(tokenGroups(tokens));
     }
-  });
+  };
+  createEffect(followLiveTokensUnlessEdited);
   const conflict = () => dirty() && props.base !== draftBase;
   const errors = createMemo(() => tokenErrors(draft()));
-  // Same keys, same sections: typing must not rebuild the fields.
+  const sameSections = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const sections = createMemo(() => colorSections(draft().colors), undefined, {
-    equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    equals: sameSections,
   });
   const set = (group: keyof TokenGroups, key: string, value: string) => {
     setDirty(true);

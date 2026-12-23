@@ -138,15 +138,10 @@ export function ThemeAiEditor(props: {
       RUN_ACTIVE.has(q.state.data?.run.status ?? "") ? 2000 : false,
   }));
   const busy = () => items().some((r) => RUN_ACTIVE.has(r.status));
-  // Each check run creates a revision and a run's end changes the list: keep the versions
-  // (which poll only while one of their own is pending) in step.
-  createEffect(
-    on(
-      () => [detail.data?.run.checks_run, detail.data?.run.status],
-      () => void qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") }),
-      { defer: true },
-    ),
-  );
+  const runProgress = () => [detail.data?.run.checks_run, detail.data?.run.status];
+  const reloadVersions = () =>
+    void qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
+  createEffect(on(runProgress, reloadVersions, { defer: true }));
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: tenantKey("theme-ai-runs") });
     await qc.invalidateQueries({ queryKey: tenantKey("theme-ai-run") });

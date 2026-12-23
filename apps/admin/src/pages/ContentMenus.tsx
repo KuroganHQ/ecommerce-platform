@@ -150,11 +150,11 @@ export default function ContentMenus() {
       setError(undefined);
       const now = { key: key(), list: tenantKey("menus"), handle: handle() };
       const params = { header: tenantHeader(), path: { handle: now.handle } };
-      // Without a menu of its own the shop falls back to what the empty state promises.
-      if (items().length === 0) {
+      const giveBackToTheShop = async () => {
         if (stored()) await unwrap(api.DELETE("/admin/v1/menus/{handle}", { params }));
         return { ...now, menu: undefined };
-      }
+      };
+      if (items().length === 0) return giveBackToTheShop();
       const body = { items: items().map(clean) };
       return { ...now, menu: await unwrap(api.PUT("/admin/v1/menus/{handle}", { params, body })) };
     },
