@@ -450,9 +450,9 @@ test("the form is locked while a save runs and keeps what was typed, refused or 
   await price("S").fill("510");
   await saveButton.click();
   await putPrices.asked();
-  await expect(saving).toBeDisabled();
   await typeAt(brand, "XYZ");
   await expect(brand).toHaveValue("Lnen");
+  await expect(saving).toBeDisabled();
   putPrices.answer({ refuse: true });
   await expect(prices().getByRole("alert")).toContainText("these prices are not");
   await expect(brand).toHaveValue("Lnen");
