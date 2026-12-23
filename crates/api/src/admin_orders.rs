@@ -308,7 +308,16 @@ async fn list_orders(
                 unpaid: q.unpaid.unwrap_or(false),
                 q: q.q,
             };
-            orders::admin_list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+            let (items, next_cursor) =
+                orders::admin_list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await?;
+            Ok(AdminOrderPage {
+                items,
+                next_cursor,
+                total: match q.cursor {
+                    None => Some(orders::count(tx, &filter).await?.0),
+                    Some(_) => None,
+                },
+            })
         })
         .await?,
     ))

@@ -1,16 +1,20 @@
 import { Badge, Button, type ButtonSize, Icon, type Tone } from "@platform/ui";
 import { useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { t } from "../../i18n/index.ts";
-import { ApiError } from "../../lib/api.ts";
+import { locale, t } from "../../i18n/index.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { mediaUrl } from "../../lib/config.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { formatMoney } from "../../lib/money.ts";
 import { isErased } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 
 export const customerName = (name: string | null | undefined, email: string) =>
   isErased(email) ? t("orders.removedCustomer") : (name ?? email);
+
+export const adminMoney = (minor: number, currency: string) =>
+  formatMoney(minor, currency, locale());
 
 export function useHashTarget(ready: () => unknown) {
   let done = false;
@@ -87,6 +91,26 @@ export function showDownload(tab: Window, url: string) {
   const safe = safeDownloadUrl(url);
   if (!safe) throw new ApiError(0, "invalid_download_url");
   tab.location.replace(safe);
+}
+
+export const labelReady = (shipment: Schemas["ShipmentView"]) =>
+  shipment.has_label && shipment.status !== "cancelled";
+
+export function LabelDownload(props: { orderId: string; size?: ButtonSize }) {
+  return (
+    <DownloadButton
+      size={props.size}
+      label={t("fulfillment.downloadLabel")}
+      read={(signal) =>
+        unwrap(
+          api.GET("/admin/v1/orders/{id}/shipment/label", {
+            params: { header: tenantHeader(), path: { id: props.orderId } },
+            signal,
+          }),
+        )
+      }
+    />
+  );
 }
 
 /** Fetch a new presigned URL on every click. It never enters the query cache or component state. */

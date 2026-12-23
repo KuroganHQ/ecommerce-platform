@@ -5677,7 +5677,7 @@ export interface components {
              *     what an admin can do now.
              */
             shipments: components["schemas"]["ShipmentView"][];
-            transfers: components["schemas"]["OrderTransfer"][];
+            transfers: components["schemas"]["AttemptTransfers"][];
             withdrawals: components["schemas"]["Withdrawal"][];
         };
         AdminOrderPage: {
@@ -6095,6 +6095,18 @@ export interface components {
         };
         /** @enum {string} */
         AttemptStatus: "pending" | "succeeded" | "failed" | "expired";
+        /** @description The bank transfers that count as one payment attempt. */
+        AttemptTransfers: {
+            /**
+             * Format: int64
+             * @description What really came in: it differs from the attempt's amount when staff accepted the
+             *     difference.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            attempt_id: string;
+            transfers: components["schemas"]["BookedTransfer"][];
+        };
         AttemptView: {
             /** Format: date-time */
             created_at: string;
@@ -6200,7 +6212,13 @@ export interface components {
              */
             order_id?: string | null;
             order_number?: string | null;
+            order_status?: components["schemas"]["OrderStatus"] | null;
             reason?: components["schemas"]["TxReason"] | null;
+            /**
+             * Format: int64
+             * @description What other transfers already paid of `expected_minor`.
+             */
+            received_minor: number;
             /** Format: date-time */
             resolved_at?: string | null;
             resolved_by?: string | null;
@@ -6321,6 +6339,13 @@ export interface components {
             /** Format: date-time */
             published_at: string;
             title: string;
+        };
+        /** @description One matched bank transfer. */
+        BookedTransfer: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
         };
         BuildSpec: {
             /** @description The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds. */
@@ -7485,8 +7510,15 @@ export interface components {
         };
         /** @description Money of an open exception (A10) in the order's currency. */
         ExceptionMoney: {
-            /** @description What came late or once too often. */
+            /** @description What really came in late or once too often. */
             amount: components["schemas"]["MoneyView"];
+            /**
+             * @description A bank transfer brought another amount than `exception/refund` would return: send it
+             *     back at the bank.
+             */
+            by_hand: boolean;
+            /** @description The part in refunds the card processor has not confirmed yet. */
+            on_its_way: components["schemas"]["MoneyView"];
             /** @description The part no refund covers yet. */
             to_return: components["schemas"]["MoneyView"];
         };
@@ -8978,16 +9010,6 @@ export interface components {
             placed_at: string;
             status: components["schemas"]["OrderStatus"];
             total: components["schemas"]["MoneyView"];
-        };
-        /** @description A bank transfer that counts as the order's payment. */
-        OrderTransfer: {
-            /**
-             * Format: int64
-             * @description What really came: it differs from the order's total when staff accepted the difference.
-             */
-            amount_minor: number;
-            /** Format: uuid */
-            attempt_id: string;
         };
         /** @description An order as its customer sees it (`/o/<token>`, the account). */
         OrderView: {
@@ -11289,6 +11311,11 @@ export interface components {
             refund_due_at: string;
             /** Format: date-time */
             refunded_at?: string | null;
+            /**
+             * Format: int32
+             * @description Pieces of it that were refunded in another way.
+             */
+            refunded_elsewhere: number;
             /** Format: date-time */
             return_proof_at?: string | null;
             /** @description `open` or `refunded`. */
@@ -12302,7 +12329,7 @@ export interface operations {
     list_archived_orders: {
         parameters: {
             query?: {
-                /** @description Exact order number or part of the email address (case-insensitive). */
+                /** @description Exact order number, or part of the email address or the name (case-insensitive). */
                 q?: string;
                 /** @description `next_cursor` of the previous page. */
                 cursor?: string;
@@ -17442,7 +17469,10 @@ export interface operations {
     };
     list_exceptions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A bank transaction that must be in the answer while it waits, however old it is. */
+                transaction?: string;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;

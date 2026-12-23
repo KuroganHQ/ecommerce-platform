@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                a.order_id AS \"order_id?\", o.number AS \"number?\",\n                a.amount_minor AS \"expected_minor?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE t.id = $1",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE t.id = $1",
   "describe": {
     "columns": [
       {
@@ -192,6 +192,17 @@
       },
       {
         "ordinal": 17,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "attempt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "order_id?",
         "type_info": "Uuid",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "number?",
         "type_info": "Int8",
         "origin": {
@@ -213,7 +224,18 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
+        "name": "order_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "expected_minor?",
         "type_info": "Int8",
         "origin": {
@@ -247,10 +269,12 @@
       true,
       true,
       false,
+      true,
+      false,
       false,
       false,
       false
     ]
   },
-  "hash": "ea3955aa084744a5f35cf830d42cbaa70aca00516a204421d88b624534e1b7e5"
+  "hash": "ff69c40037df70d35e1f9d88ff14eef7ee67f26a67940febc49c08c43fc5e1d2"
 }

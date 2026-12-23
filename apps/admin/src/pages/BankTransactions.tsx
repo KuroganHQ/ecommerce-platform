@@ -21,11 +21,12 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
+import { adminMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDate, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { shopMoney } from "../lib/orders.ts";
+import { acceptEffect, transferGap } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["TxStatus"][] = [
@@ -223,12 +224,19 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
                 </td>
                 <td class={`${tdClass} figures whitespace-nowrap text-right`}>
                   <span class="font-semibold text-heading">
-                    {shopMoney(tx.amount_minor, tx.currency)}
+                    {adminMoney(tx.amount_minor, tx.currency)}
                   </span>
                   <Show when={tx.expected_minor != null && tx.expected_minor !== tx.amount_minor}>
                     <p class="whitespace-normal text-xs text-muted-foreground">
                       {t("pay.expected", {
-                        amount: shopMoney(tx.expected_minor ?? 0, tx.currency),
+                        amount: adminMoney(tx.expected_minor ?? 0, tx.currency),
+                      })}
+                    </p>
+                  </Show>
+                  <Show when={tx.received_minor > 0}>
+                    <p class="whitespace-normal text-xs text-muted-foreground">
+                      {t("pay.otherTransfers", {
+                        amount: adminMoney(tx.received_minor, tx.currency),
                       })}
                     </p>
                   </Show>
@@ -256,15 +264,27 @@ export function TxOrigin(props: { tx: Schemas["BankTransaction"] }) {
 }
 
 function State(props: { tx: Schemas["BankTransaction"] }) {
-  const accepted = () =>
-    props.tx.status === "matched" && props.tx.expected_minor !== props.tx.amount_minor;
+  const difference = () => {
+    const { tx } = props;
+    if (tx.status === "matched") {
+      const gap =
+        tx.order_status !== "cancelled" &&
+        transferGap(tx.received_minor + tx.amount_minor, tx.expected_minor ?? 0);
+      return gap ? t(gap.key, { amount: adminMoney(gap.minor, tx.currency) }) : undefined;
+    }
+    if (tx.status !== "partial" && tx.status !== "overpaid") return undefined;
+    const { key, minor } = acceptEffect(tx);
+    return key === "short" || key === "over"
+      ? t(`pay.${key}`, { amount: adminMoney(minor, tx.currency) })
+      : undefined;
+  };
   return (
     <div>
       <Badge tone={txTone[props.tx.status]}>{t(`txStatuses.${props.tx.status}`)}</Badge>
       <Show when={props.tx.reason}>
         {(reason) => (
           <p class="mt-1 text-xs text-muted-foreground">
-            {accepted() ? t("pay.differenceAccepted") : t(`txReasons.${reason()}`)}
+            {difference() ?? t(`txReasons.${reason()}`)}
           </p>
         )}
       </Show>
@@ -331,7 +351,13 @@ function StatementUpload(props: {
             {t("common.cancel")}
           </Button>
           <Show when={available().length}>
-            <Button type="submit" form={formId} variant="confirm" loading={upload.isPending}>
+            <Button
+              type="submit"
+              form={formId}
+              variant="confirm"
+              loading={upload.isPending}
+              disabled={!file()}
+            >
               {t("pay.importButton")}
             </Button>
           </Show>

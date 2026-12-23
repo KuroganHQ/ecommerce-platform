@@ -688,10 +688,15 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
     })
 }
 
-pub(crate) async fn withdrawal_amounts(
+pub(crate) struct WithdrawalDue {
+    pub amount: i64,
+    pub refunded_elsewhere: i32,
+}
+
+pub(crate) async fn withdrawals_due(
     tx: &mut TenantTx,
     withdrawals: &[(Uuid, Vec<RefundLine>)],
-) -> Result<Vec<Option<i64>>, Error> {
+) -> Result<Vec<WithdrawalDue>, Error> {
     let orders: Vec<Uuid> = withdrawals.iter().map(|w| w.0).collect();
     let lines = sqlx::query!(
         "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
@@ -723,6 +728,7 @@ pub(crate) async fn withdrawal_amounts(
                 .collect();
             let (done, charges_done) = tally(&of_order);
             let mut amount = 0;
+            let mut refunded_elsewhere = 0;
             let mut nothing_left = true;
             for l in lines.iter().filter(|l| l.order_id == *order) {
                 let done = done.get(&l.id).copied().unwrap_or_default();
@@ -730,9 +736,9 @@ pub(crate) async fn withdrawal_amounts(
                     .iter()
                     .find(|w| w.order_line_id == l.id)
                     .map_or(0, |w| w.quantity);
-                if now > l.quantity - done.quantity {
-                    return None;
-                }
+                let left = l.quantity - done.quantity;
+                refunded_elsewhere += (now - left).max(0);
+                let now = now.min(left);
                 amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
                 nothing_left &= done.quantity + now >= l.quantity;
             }
@@ -743,7 +749,10 @@ pub(crate) async fn withdrawal_amounts(
                     .map(|c| c.total_minor)
                     .sum::<i64>();
             }
-            Some(amount)
+            WithdrawalDue {
+                amount,
+                refunded_elsewhere,
+            }
         })
         .collect())
 }
@@ -886,34 +895,48 @@ pub(crate) async fn exception_money(
     tx: &mut TenantTx,
     orders: &[Uuid],
 ) -> Result<HashMap<Uuid, orders::ExceptionMoney>, Error> {
-    sqlx::query!(
-        r#"SELECT o.id, o.currency, o.locale, coalesce(sum(a.amount_minor), 0)::bigint AS "amount!",
-                  coalesce(sum(greatest(a.amount_minor - coalesce((SELECT sum(r.amount_minor)
-                      FROM refunds r WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0), 0)),
-                      0)::bigint AS "to_return!"
-           FROM orders o LEFT JOIN payment_attempts a ON a.order_id = o.id
-                AND a.status = 'succeeded'
+    let payments = sqlx::query!(
+        r#"SELECT o.id, o.currency, o.locale, a.id AS "attempt_id?",
+                  coalesce(a.amount_minor, 0) AS "amount!",
+                  coalesce(sum(r.amount_minor), 0)::bigint AS "refunded!",
+                  coalesce(sum(r.amount_minor) FILTER (WHERE r.status = 'pending'), 0)::bigint
+                      AS "pending!"
+           FROM orders o
+           LEFT JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+           LEFT JOIN refunds r ON r.attempt_id = a.id AND r.status <> 'failed'
            WHERE o.id = ANY($1) AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-           GROUP BY o.id"#,
+           GROUP BY o.id, a.id"#,
         orders
     )
     .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|r| {
-        let currency = Currency::parse(&r.currency)
-            .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-        let money = |minor| Money::new(minor, currency).view(Locale::from_tag(&r.locale));
-        Ok((
-            r.id,
-            orders::ExceptionMoney {
-                amount: money(r.amount),
-                to_return: money(r.to_return),
-            },
-        ))
-    })
-    .collect()
+    .await?;
+    let attempts: Vec<Uuid> = payments.iter().filter_map(|p| p.attempt_id).collect();
+    let received = payments::bank::received(tx, &attempts).await?;
+    let mut money: HashMap<Uuid, orders::ExceptionMoney> = HashMap::new();
+    for p in payments {
+        let currency = Currency::parse(&p.currency)
+            .ok_or_else(|| Error::Internal(format!("stored currency {}", p.currency)))?;
+        let add = |to: &mut MoneyView, minor| {
+            *to = Money::new(to.amount_minor + minor, currency).view(Locale::from_tag(&p.locale));
+        };
+        let zero = Money::new(0, currency).view(Locale::from_tag(&p.locale));
+        let came = received
+            .iter()
+            .find(|r| Some(r.attempt_id) == p.attempt_id)
+            .map_or(p.amount, |r| r.amount_minor);
+        let of_order = money.entry(p.id).or_insert_with(|| orders::ExceptionMoney {
+            amount: zero.clone(),
+            to_return: zero.clone(),
+            on_its_way: zero,
+            by_hand: false,
+        });
+        add(&mut of_order.amount, came);
+        add(&mut of_order.to_return, (came - p.refunded).max(0));
+        add(&mut of_order.on_its_way, p.pending);
+        of_order.by_hand |= came != p.amount;
+    }
+    Ok(money)
 }
 
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of

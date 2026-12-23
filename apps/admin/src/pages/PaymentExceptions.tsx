@@ -11,43 +11,70 @@ import {
   showToast,
   TextField,
 } from "@platform/ui";
-import { A } from "@solidjs/router";
+import { A, useLocation } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
-import { customerName, useHashTarget } from "../components/order/shared.tsx";
+import { adminMoney, customerName, useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { shopMoney } from "../lib/orders.ts";
+import { acceptEffect, type ProblemState, paymentState, problemState } from "../lib/orders.ts";
 import { TxOrigin } from "./BankTransactions.tsx";
+
+type Money = Schemas["MoneyView"];
 
 export function problemText(
   exception: string | null | undefined,
   money: Schemas["ExceptionMoney"],
+  show: (money: Money) => string,
 ): string {
   const kind = exception === "duplicate_payment" ? "duplicate_payment" : "late_payment";
-  return money.to_return.amount_minor > 0
-    ? t(`pay.problem.${kind}`, { amount: money.to_return.formatted })
-    : t(`pay.returned.${kind}`, { amount: money.amount.formatted });
+  const onItsWay =
+    money.on_its_way.amount_minor > 0
+      ? t("pay.onItsWay", { amount: show(money.on_its_way) })
+      : undefined;
+  switch (problemState(money)) {
+    case "to_return":
+      return [t(`pay.problem.${kind}`, { amount: show(money.to_return) }), onItsWay]
+        .filter(Boolean)
+        .join(" ");
+    case "by_hand":
+      return t(`pay.byHand.${kind}`, { amount: show(money.to_return) });
+    default:
+      return onItsWay ?? t(`pay.returned.${kind}`, { amount: show(money.amount) });
+  }
 }
 
-const difference = (tx: Schemas["BankTransaction"]) =>
-  shopMoney(Math.abs(tx.amount_minor - (tx.expected_minor ?? 0)), tx.currency);
+const viewMoney = (money: Money) => adminMoney(money.amount_minor, money.currency);
 
 function txProblem(tx: Schemas["BankTransaction"]): string {
   const order = tx.order_number ?? tx.variable_symbol ?? "";
   if (!tx.reason || tx.reason === "manual") return t(`txStatuses.${tx.status}`);
-  return t(`pay.problem.${tx.reason}`, {
-    order,
-    difference: difference(tx),
-  });
+  const effect = acceptEffect(tx);
+  if (tx.reason === "amount_short" || tx.reason === "amount_over") {
+    if (effect.key === "to_return")
+      return tx.order_status === "cancelled"
+        ? t("pay.problem.order_cancelled", { order, amount: viewTx(tx) })
+        : t("pay.problem.already_paid", { order });
+    if (effect.key === "full") return t("pay.problem.completes", { order, received: received(tx) });
+    return t(`pay.problem.amount_${effect.key}`, {
+      order,
+      difference: adminMoney(effect.minor, tx.currency),
+    });
+  }
+  return t(`pay.problem.${tx.reason}`, { order });
 }
 
+const viewTx = (tx: Schemas["BankTransaction"]) => adminMoney(tx.amount_minor, tx.currency);
+const received = (tx: Schemas["BankTransaction"]) => adminMoney(tx.received_minor, tx.currency);
+
+const known = (rows: readonly unknown[]) => (rows.length < 100 ? rows.length : undefined);
+
 const rowClass =
-  "grid gap-3 px-4 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_18rem] @4xl:items-start @4xl:gap-6";
+  "grid gap-3 px-4 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_21rem] @4xl:items-start @4xl:gap-6";
 const amountClass = "figures text-base font-semibold text-heading @4xl:text-right";
 
 /**
@@ -55,11 +82,16 @@ const amountClass = "figures text-base font-semibold text-heading @4xl:text-righ
  * orders holding money they cannot keep (late or duplicate payments, A10).
  */
 export default function PaymentExceptions() {
+  const transaction = /^#tx-([\da-f-]{36})$/.exec(useLocation().hash)?.[1];
   const query = createQuery(() => ({
-    queryKey: tenantKey("payment-exceptions"),
+    queryKey: tenantKey("payment-exceptions", transaction ?? ""),
     refetchOnMount: "always",
     queryFn: () =>
-      unwrap(api.GET("/admin/v1/payment-exceptions", { params: { header: tenantHeader() } })),
+      unwrap(
+        api.GET("/admin/v1/payment-exceptions", {
+          params: { header: tenantHeader(), query: { transaction } },
+        }),
+      ),
   }));
   useHashTarget(() => query.data);
   return (
@@ -82,7 +114,7 @@ export default function PaymentExceptions() {
                 <Card
                   labelledBy="orders-money"
                   title={t("pay.ordersWithMoney")}
-                  count={data.orders.length}
+                  count={known(data.orders)}
                   padding="none"
                 >
                   <ul class="divide-y divide-border">
@@ -104,22 +136,32 @@ export default function PaymentExceptions() {
                                 </span>
                               </p>
                               <Show when={o.exception_money}>
-                                {(money) => <p>{problemText(o.exception, money())}</p>}
+                                {(money) => <p>{problemText(o.exception, money(), viewMoney)}</p>}
                               </Show>
                               <p class="text-muted-foreground">
                                 {t("orders.placedOn", { date: formatDateTime(o.placed_at) })}
                               </p>
                             </div>
-                            <p class={amountClass}>{o.exception_money?.amount.formatted}</p>
-                            <div class="flex flex-wrap gap-2 @4xl:justify-end">
-                              <Show when={o.exception_money?.to_return.amount_minor}>
-                                <RefundException
-                                  orderId={o.id}
-                                  amount={o.exception_money?.to_return.formatted ?? ""}
-                                />
-                              </Show>
-                              <ResolveOrderException orderId={o.id} />
-                            </div>
+                            <Show when={o.exception_money}>
+                              {(money) => (
+                                <>
+                                  <p class={amountClass}>{viewMoney(money().amount)}</p>
+                                  <div class="flex flex-wrap gap-2 @4xl:justify-end">
+                                    <Show when={problemState(money()) === "to_return"}>
+                                      <RefundException
+                                        orderId={o.id}
+                                        amount={viewMoney(money().to_return)}
+                                      />
+                                    </Show>
+                                    <ResolveOrderException
+                                      orderId={o.id}
+                                      state={problemState(money())}
+                                      text={problemText(o.exception, money(), viewMoney)}
+                                    />
+                                  </div>
+                                </>
+                              )}
+                            </Show>
                           </article>
                         </li>
                       )}
@@ -131,7 +173,7 @@ export default function PaymentExceptions() {
                 <Card
                   labelledBy="transfers"
                   title={t("pay.transfers")}
-                  count={data.bank_transactions.length}
+                  count={known(data.bank_transactions)}
                   padding="none"
                 >
                   <ul class="divide-y divide-border">
@@ -173,12 +215,17 @@ export default function PaymentExceptions() {
                               </Show>
                             </div>
                             <div class="@4xl:text-right">
-                              <p class={amountClass}>{shopMoney(tx.amount_minor, tx.currency)}</p>
+                              <p class={amountClass}>{viewTx(tx)}</p>
                               <Show when={tx.expected_minor != null}>
                                 <p class="figures text-xs text-muted-foreground">
                                   {t("pay.expected", {
-                                    amount: shopMoney(tx.expected_minor ?? 0, tx.currency),
+                                    amount: adminMoney(tx.expected_minor ?? 0, tx.currency),
                                   })}
+                                </p>
+                              </Show>
+                              <Show when={tx.received_minor > 0}>
+                                <p class="figures text-xs text-muted-foreground">
+                                  {t("pay.otherTransfers", { amount: received(tx) })}
                                 </p>
                               </Show>
                             </div>
@@ -242,26 +289,51 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
     setAsked(action);
   };
   const [first = "dismiss", ...others] = actions();
-  const effect = (action: Schemas["ResolveAction"]) =>
-    action === "accept"
-      ? t(props.tx.status === "partial" ? "pay.confirm.acceptShort" : "pay.confirm.acceptOver", {
-          difference: difference(props.tx),
-          total: shopMoney(props.tx.expected_minor ?? 0, props.tx.currency),
-        })
-      : t(`pay.confirm.${action}`);
+  const label = (action: Schemas["ResolveAction"]) => {
+    if (action !== "accept") return t(`pay.${action}`);
+    const { key, minor } = acceptEffect(props.tx);
+    return t(`pay.acceptAs.${key}`, { amount: adminMoney(minor, props.tx.currency) });
+  };
+  const effect = (action: Schemas["ResolveAction"]) => {
+    if (action !== "accept") return t(`pay.confirm.${action}`);
+    const { key, minor } = acceptEffect(props.tx);
+    return t(`pay.confirm.${key}`, {
+      amount: viewTx(props.tx),
+      difference: adminMoney(minor, props.tx.currency),
+      received: received(props.tx),
+      total: adminMoney(props.tx.expected_minor ?? 0, props.tx.currency),
+    });
+  };
+  const [wanted, setWanted] = createSignal("");
+  createEffect(() => {
+    const typed = asked() === "assign" ? number().trim() : "";
+    const timer = setTimeout(() => setWanted(typed), 300);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const search = createQuery(() => ({
+    queryKey: tenantKey("orders", "number", wanted()),
+    enabled: /^\d+$/.test(wanted()),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/orders", {
+          params: { header: tenantHeader(), query: { q: wanted(), limit: 100 } },
+        }),
+      ),
+  }));
+  const target = () => search.data?.items.find((order) => order.number === number().trim());
   const formId = createUniqueId();
   return (
     <Show when={can("admin")}>
       <div class="flex items-center gap-2 @4xl:justify-end">
         <Button variant="confirm" category="secondary" onClick={() => open(first)}>
-          {t(`pay.${first}`)}
+          {label(first)}
         </Button>
         <Menu
           triggerLabel={t("common.actions")}
           triggerClass={buttonClass({ category: "tertiary", iconOnly: true })}
           trigger={<Icon name="ellipsis_v" />}
           items={others.map((action) => ({
-            label: t(`pay.${action}`),
+            label: label(action),
             onSelect: () => open(action),
           }))}
         />
@@ -269,7 +341,7 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
       <Dialog
         open={asked() !== undefined}
         onOpenChange={(isOpen) => !isOpen && !resolve.isPending && setAsked(undefined)}
-        title={t(`pay.${asked() ?? first}`)}
+        title={label(asked() ?? first)}
         description={effect(asked() ?? first)}
         size="sm"
         footer={
@@ -277,8 +349,14 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
             <Button disabled={resolve.isPending} onClick={() => setAsked(undefined)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" form={formId} variant="confirm" loading={resolve.isPending}>
-              {t(`pay.${asked() ?? first}`)}
+            <Button
+              type="submit"
+              form={formId}
+              variant="confirm"
+              loading={resolve.isPending}
+              disabled={asked() === "assign" && !target()}
+            >
+              {label(asked() ?? first)}
             </Button>
           </>
         }
@@ -300,6 +378,19 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
               value={number()}
               onChange={setNumber}
             />
+            <div aria-live="polite" class="text-sm empty:hidden">
+              <Show
+                when={target()}
+                fallback={
+                  <Show when={search.isSuccess && wanted() === number().trim()}>
+                    <p>{t("pay.problem.unknown_variable_symbol", { order: wanted() })}</p>
+                  </Show>
+                }
+              >
+                {(order) => <AssignTarget order={order()} tx={props.tx} />}
+              </Show>
+              <ApiProblem error={search.error} />
+            </div>
           </Show>
           <TextField
             label={t("pay.note")}
@@ -317,7 +408,50 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
   );
 }
 
-export function ResolveOrderException(props: { orderId: string }) {
+function AssignTarget(props: {
+  order: Schemas["AdminOrderSummary"];
+  tx: Schemas["BankTransaction"];
+}) {
+  const effect = () =>
+    acceptEffect({
+      amount_minor: props.tx.amount_minor,
+      expected_minor: props.order.total.amount_minor,
+      received_minor: 0,
+      order_status: props.order.status,
+    });
+  const amount = () => adminMoney(effect().minor, props.tx.currency);
+  const said = () => {
+    const { key } = effect();
+    const order = props.order.number;
+    if (key === "to_return")
+      return props.order.status === "cancelled"
+        ? t("pay.problem.order_cancelled", { order, amount: amount() })
+        : t("pay.problem.already_paid", { order });
+    return key === "full" ? undefined : t(`pay.${key}`, { amount: amount() });
+  };
+  return (
+    <>
+      <p class="wrap-anywhere">
+        <span class="font-semibold text-heading">
+          {customerName(props.order.customer_name, props.order.email)}
+        </span>
+        {" · "}
+        <span class="figures">{viewMoney(props.order.total)}</span>
+        {" · "}
+        {t(`paymentStatuses.${paymentState(props.order).key}`)}
+      </p>
+      <Show when={props.order.total.currency === props.tx.currency}>
+        <p class="text-muted-foreground empty:hidden">{said()}</p>
+      </Show>
+    </>
+  );
+}
+
+export function ResolveOrderException(props: {
+  orderId: string;
+  state: ProblemState;
+  text: string;
+}) {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
   const { can } = useMembership();
@@ -339,20 +473,33 @@ export function ResolveOrderException(props: { orderId: string }) {
     },
   }));
   const formId = createUniqueId();
+  const returned = () => props.state === "returned";
+  const label = () => {
+    if (returned()) return t("pay.close");
+    return props.state === "by_hand" ? t("pay.resolve") : t("pay.settledElsewhere");
+  };
   return (
-    <Show when={can("admin")}>
-      <Button onClick={() => setOpen(true)}>{t("pay.resolve")}</Button>
+    <Show when={can("admin") && props.state !== "on_its_way"}>
+      <Button
+        onClick={() => {
+          resolve.reset();
+          setNote(returned() ? props.text : "");
+          setOpen(true);
+        }}
+      >
+        {label()}
+      </Button>
       <Dialog
         open={open()}
         onOpenChange={setOpen}
-        title={t("pay.resolve")}
-        description={t("pay.resolveHint")}
+        title={label()}
+        description={returned() ? t("pay.closeHint") : t("pay.resolveHint")}
         size="sm"
         footer={
           <>
             <Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
             <Button type="submit" form={formId} variant="confirm" loading={resolve.isPending}>
-              {t("pay.resolve")}
+              {label()}
             </Button>
           </>
         }
