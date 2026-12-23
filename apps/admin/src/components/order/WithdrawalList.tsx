@@ -17,6 +17,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
 import { daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
+import { RefundDialog } from "./RefundDialog.tsx";
 import { customerName, FulfillmentState, Picture, useFulfillmentRefresh } from "./shared.tsx";
 
 type Withdrawal = Schemas["Withdrawal"];
@@ -57,7 +58,7 @@ const backText = (w: Withdrawal) => {
   return t("withdrawals.goodsAwaited");
 };
 
-export function WithdrawalList(props: { items: Withdrawal[]; inOrder?: boolean }) {
+export function WithdrawalList(props: { items: Withdrawal[]; order?: Schemas["OrderView"] }) {
   return (
     <ul class="divide-y divide-border">
       <For each={props.items.map((w) => w.id)}>
@@ -65,7 +66,7 @@ export function WithdrawalList(props: { items: Withdrawal[]; inOrder?: boolean }
           <Show when={props.items.find((w) => w.id === id)}>
             {(withdrawal) => (
               <li>
-                <Row withdrawal={withdrawal()} inOrder={props.inOrder} />
+                <Row withdrawal={withdrawal()} order={props.order} />
               </li>
             )}
           </Show>
@@ -75,12 +76,20 @@ export function WithdrawalList(props: { items: Withdrawal[]; inOrder?: boolean }
   );
 }
 
-function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
+function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
+  const { can } = useMembership();
+  const [refunding, setRefunding] = createSignal<Schemas["RefundInput"]>();
+  const rest = () =>
+    props.order &&
+    can("admin") &&
+    (props.withdrawal.goods_received_at || props.withdrawal.return_proof_at)
+      ? props.withdrawal.rest
+      : undefined;
   return (
     <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
       <div class="min-w-0">
         <p>
-          <Show when={!props.inOrder}>
+          <Show when={!props.order}>
             <A
               class="font-semibold text-heading hover:text-accent-700 hover:underline"
               href={`/orders/${props.withdrawal.order_id}`}
@@ -104,10 +113,20 @@ function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         </Show>
       </div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 @3xl:row-span-2 @3xl:flex-col @3xl:items-end @3xl:justify-self-end @3xl:text-right">
-        <Money withdrawal={props.withdrawal} inOrder={props.inOrder} />
+        <Money withdrawal={props.withdrawal} inOrder={Boolean(props.order)} />
       </div>
-      <div class="@3xl:row-span-2">
-        <WithdrawalActions withdrawal={props.withdrawal} inOrder={props.inOrder} />
+      <div class="@3xl:row-span-2 @3xl:text-right">
+        <Show when={rest()}>
+          {(chosen) => (
+            <Button variant="confirm" category="secondary" onClick={() => setRefunding(chosen())}>
+              {plural(
+                "withdrawals.refundRemaining",
+                chosen().lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
+              )}
+            </Button>
+          )}
+        </Show>
+        <WithdrawalActions withdrawal={props.withdrawal} inOrder={Boolean(props.order)} />
       </div>
       <div class="grid min-w-0 content-start gap-2 @3xl:col-start-1 @3xl:row-start-2">
         <ul class="grid gap-2">
@@ -129,6 +148,19 @@ function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
           <Details withdrawal={props.withdrawal} />
         </Collapse>
       </div>
+      <Show when={refunding()}>
+        {(chosen) => (
+          <Show when={props.order}>
+            {(order) => (
+              <RefundDialog
+                order={order()}
+                chosen={chosen()}
+                onClose={() => setRefunding(undefined)}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
     </article>
   );
 }
@@ -136,43 +168,48 @@ function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
 function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   const pieces = () => props.withdrawal.lines.reduce((sum, line) => sum + line.quantity, 0);
   const left = () => pieces() - props.withdrawal.refunded_elsewhere;
+  const onItsWay = () => props.withdrawal.refund_on_its_way;
+  const failed = () => props.withdrawal.refund_failed;
+  const refunded = () => props.withdrawal.refunded_elsewhere - onItsWay() - failed();
+  const order = () => (props.inOrder ? "" : `/orders/${props.withdrawal.order_id}`);
+  const amount = () => (
+    <Show when={props.withdrawal.amount}>
+      {(amount) => (
+        <>
+          <span class="figures text-base font-semibold text-heading">{amount().formatted}</span>
+          <Deadline withdrawal={props.withdrawal} />
+        </>
+      )}
+    </Show>
+  );
+  const count = (done: number) => ({ done, total: pieces() });
   return (
     <Switch>
-      <Match when={props.withdrawal.amount}>
-        {(amount) => (
-          <>
-            <span class="figures text-base font-semibold text-heading">{amount().formatted}</span>
-            <Deadline withdrawal={props.withdrawal} />
-          </>
-        )}
-      </Match>
-      <Match when={props.withdrawal.refunded_elsewhere && left() > 0}>
+      <Match
+        when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() + failed() > 0)}
+      >
+        {amount()}
         <span class="text-balance">
-          {t("withdrawals.partlyRefunded", {
-            done: props.withdrawal.refunded_elsewhere,
-            total: pieces(),
-          })}{" "}
-          <Show
-            when={!props.inOrder}
-            fallback={t("withdrawals.refundRestHere", {
-              menu: t("orders.moreActions"),
-              action: t("orders.steps.refund"),
-            })}
-          >
-            <A class={linkClass} href={`/orders/${props.withdrawal.order_id}`}>
-              {t("withdrawals.refundRest")}
+          <Show when={refunded() > 0}>{t("withdrawals.partlyRefunded", count(refunded()))} </Show>
+          <Show when={onItsWay() > 0}>{t("withdrawals.partlyOnItsWay", count(onItsWay()))} </Show>
+          <Show when={failed() > 0}>
+            {t("withdrawals.partlyFailed", count(failed()))}{" "}
+            <A class={linkClass} href={`${order()}#refunds`}>
+              {t("withdrawals.tryAgain")}
+            </A>{" "}
+          </Show>
+          <Show when={!props.inOrder && (left() > 0 || failed() === 0)}>
+            <A class={linkClass} href={order()}>
+              {left() > 0 ? t("withdrawals.refundRest") : t("withdrawals.seeRefunds")}
             </A>
           </Show>
         </span>
-        <Deadline withdrawal={props.withdrawal} />
       </Match>
+      <Match when={props.withdrawal.amount}>{amount()}</Match>
       <Match when={props.withdrawal.refund === "already_refunded"}>
         <span>
           {t("withdrawals.alreadyRefunded")}{" "}
-          <A
-            class={linkClass}
-            href={props.inOrder ? "#refunds" : `/orders/${props.withdrawal.order_id}#refunds`}
-          >
+          <A class={linkClass} href={`${order()}#refunds`}>
             {t("withdrawals.seeRefunds")}
           </A>
         </span>

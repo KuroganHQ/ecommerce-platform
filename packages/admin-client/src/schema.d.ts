@@ -6223,6 +6223,8 @@ export interface components {
             id: string;
             message?: string | null;
             note?: string | null;
+            /** @description The currency of `expected_minor` and `received_minor`. */
+            order_currency?: string | null;
             /**
              * Format: uuid
              * @description The order the money went to (matched, or the candidate of a partial/over payment).
@@ -6241,6 +6243,8 @@ export interface components {
             resolved_by?: string | null;
             source: string;
             status: components["schemas"]["TxStatus"];
+            /** @description The order cannot keep the money and no refund covers it yet. */
+            to_return: boolean;
             variable_symbol?: string | null;
         };
         BankTransactionPage: {
@@ -11380,6 +11384,16 @@ export interface components {
             refund: components["schemas"]["WithdrawalRefund"];
             /** Format: date-time */
             refund_due_at: string;
+            /**
+             * Format: int32
+             * @description The part of `refunded_elsewhere` whose payout failed and was not tried again.
+             */
+            refund_failed: number;
+            /**
+             * Format: int32
+             * @description The part of `refunded_elsewhere` the provider has not confirmed yet.
+             */
+            refund_on_its_way: number;
             /** Format: date-time */
             refunded_at?: string | null;
             /**
@@ -11387,6 +11401,7 @@ export interface components {
              * @description Pieces of it that were refunded in another way.
              */
             refunded_elsewhere: number;
+            rest?: components["schemas"]["RefundInput"] | null;
             /** Format: date-time */
             return_proof_at?: string | null;
             /** @description `open` or `refunded`. */
@@ -18763,7 +18778,10 @@ export interface operations {
     };
     retry_refund: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only ask the provider what became of the refund: never sends money. */
+                check?: boolean;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;

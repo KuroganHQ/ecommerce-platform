@@ -633,7 +633,8 @@ export const cs: Dictionary = {
       completes: "S dříve přijatými {{received}} je objednávka {{order}} zaplacená celá.",
     },
     confirm: {
-      assign: "Když částka souhlasí, objednávka bude zaplacená. Když ne, rozhodnete pak o rozdílu.",
+      assign:
+        "Když částka souhlasí, objednávka čekající na platbu bude zaplacená. Když ne, rozhodnete pak o rozdílu.",
       dismiss:
         "Platba zmizí z tohoto seznamu a nezaplatí žádnou objednávku. Obchod žádné peníze nevrací.",
       short:
@@ -656,7 +657,7 @@ export const cs: Dictionary = {
       short: "Uznat a odepsat {{amount}}",
       over: "Uznat s přeplatkem {{amount}}",
       full: "Uznat jako zaplaceno",
-      to_return: "Přijmout k vrácení",
+      to_return: "Zařadit {{amount}} k vrácení",
     },
     short: "Chybí {{amount}}",
     over: "O {{amount}} víc",
@@ -671,6 +672,14 @@ export const cs: Dictionary = {
         "{{amount}} přišlo až po zrušení objednávky. Pošlete peníze zpět ze své banky a pak to označte jako vyřízené.",
       duplicate_payment:
         "Zákazník zaplatil dvakrát, {{amount}} přišlo navíc. Pošlete peníze zpět ze své banky a pak to označte jako vyřízené.",
+    },
+    seeTransfer: "Zobrazit převod",
+    toBeReturned: "K vrácení",
+    cancelled: {
+      to_return: "Objednávka je zrušená. Platba se zařadí k vrácení.",
+      decide:
+        "Objednávka je zrušená a částka nesouhlasí. Platba zůstane v tomto seznamu: pak ji zařaďte k vrácení.",
+      paid: "Objednávka je zrušená a její platba už dorazila.",
     },
   },
   codStates: {
@@ -899,6 +908,8 @@ export const cs: Dictionary = {
     shortAccepted: "Nedoplatek {{amount}} uznán",
     overAccepted: "Přeplatek {{amount}}",
     booked: "Banka zaúčtovala {{date}}",
+    checkRefund: "Zjistit stav",
+    refundFailed: "Vrácení peněz selhalo",
   },
   orderEvents: {
     placed: "Objednávka vytvořena",
@@ -989,7 +1000,14 @@ export const cs: Dictionary = {
     seeRefunds: "Zobrazit vrácené platby",
     partlyRefunded: "Za {{done}} z {{total}} kusů už byly peníze vráceny.",
     refundRest: "Zbytek vraťte v objednávce",
-    refundRestHere: "Zbytek vraťte tady: {{menu}}, {{action}}.",
+    partlyOnItsWay: "Peníze za {{done}} z {{total}} kusů jsou na cestě zpět.",
+    refundRemaining: {
+      one: "Vrátit peníze za zbývající kus",
+      few: "Vrátit peníze za zbývající {{count}} kusy",
+      other: "Vrátit peníze za zbývajících {{count}} kusů",
+    },
+    partlyFailed: "Vrácení peněz za {{done}} z {{total}} kusů selhalo.",
+    tryAgain: "Zkuste to znovu v objednávce",
   },
   orderStatuses: {
     pending: "Čeká na potvrzení",

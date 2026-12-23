@@ -634,7 +634,7 @@ export const en = {
     },
     confirm: {
       assign:
-        "If the amount matches, the order becomes paid. If not, you decide about the difference next.",
+        "If the amount matches, an order waiting for payment becomes paid. If not, you decide about the difference next.",
       dismiss: "The payment leaves this list and pays no order. The shop returns no money.",
       short:
         "The order will count as fully paid ({{total}}). The missing {{difference}} is not recorded anywhere: collect it yourself or let it go.",
@@ -656,7 +656,7 @@ export const en = {
       short: "Accept, write off {{amount}}",
       over: "Accept with {{amount}} overpaid",
       full: "Accept as paid",
-      to_return: "Accept as money to return",
+      to_return: "Record {{amount}} to be returned",
     },
     short: "{{amount}} short",
     over: "{{amount}} too much",
@@ -671,6 +671,14 @@ export const en = {
         "{{amount}} came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
       duplicate_payment:
         "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then mark this as settled.",
+    },
+    seeTransfer: "See the transfer",
+    toBeReturned: "To be returned",
+    cancelled: {
+      to_return: "The order is cancelled. The payment is recorded to be returned.",
+      decide:
+        "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
+      paid: "The order is cancelled and its payment has already come in.",
     },
   },
   codStates: {
@@ -899,6 +907,8 @@ export const en = {
     shortAccepted: "{{amount}} shortfall accepted",
     overAccepted: "{{amount}} overpaid",
     booked: "Booked by the bank on {{date}}",
+    checkRefund: "Check the state",
+    refundFailed: "The refund failed",
   },
   orderEvents: {
     placed: "Order placed",
@@ -991,7 +1001,14 @@ export const en = {
     seeRefunds: "See the refunds",
     partlyRefunded: "The money for {{done}} of {{total}} pieces was already refunded.",
     refundRest: "Refund the rest from the order",
-    refundRestHere: "Refund the rest here: {{menu}}, {{action}}.",
+    partlyOnItsWay: "The money for {{done}} of {{total}} pieces is on its way back.",
+    refundRemaining: {
+      one: "Refund the remaining piece",
+      few: "Refund the remaining {{count}} pieces",
+      other: "Refund the remaining {{count}} pieces",
+    },
+    partlyFailed: "The refund of {{done}} of {{total}} pieces failed.",
+    tryAgain: "Try it again in the order",
   },
   orderStatuses: {
     pending: "Pending",

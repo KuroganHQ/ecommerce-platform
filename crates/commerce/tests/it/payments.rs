@@ -745,6 +745,13 @@ async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPoo
         "the shop's refund would return the amount of the order"
     );
 
+    let accepted = async || {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let id = first["id"].as_str().unwrap().parse().unwrap();
+        serde_json::to_value(bank::transaction(&mut tx, id).await.unwrap()).unwrap()
+    };
+    assert_eq!(accepted().await["to_return"], true);
+
     let second = row(&open().await, amount - 8_000);
     assert_eq!(second["received_minor"], 8_000, "came in before this one");
     assert_eq!(second["order_status"], "cancelled");
@@ -763,6 +770,39 @@ async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPoo
         money["by_hand"], false,
         "together they are the whole amount"
     );
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    orders::resolve_exception(&mut tx, ACTOR, a.order_id, "sent back at the bank")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(accepted().await["to_return"], false, "settled");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_transfer_in_another_currency_names_other_money_in_the_currency_of_the_order(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "other-currency").await;
+    let t = s.shop.tenant;
+    let a = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    for transfer in [
+        line("E1", 6_300, "EUR", Some(&a.number)),
+        line("E2", amount, "CZK", Some(&a.number)),
+    ] {
+        import(&runtime, t, cz, vec![transfer]).await.unwrap();
+    }
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let open = bank::TxFilter {
+        open: true,
+        ..Default::default()
+    };
+    let page = bank::transactions(&mut tx, &open, None, 10).await.unwrap();
+    let euro = serde_json::to_value(&page.items[0]).unwrap();
+    assert_eq!(euro["reason"], "currency_mismatch");
+    assert_eq!(euro["currency"], "EUR");
+    assert_eq!(euro["received_minor"], amount);
+    assert_eq!(euro["order_currency"], "CZK", "expected and received");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
