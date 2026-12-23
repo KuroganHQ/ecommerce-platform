@@ -1,11 +1,13 @@
 import * as i18n from "@solid-primitives/i18n";
 import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { formatNumber } from "../lib/analytics.ts";
 import { ApiError } from "../lib/authed-fetch.ts";
 import type { Message } from "../lib/experiments.ts";
 import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
 import { cs } from "./cs.ts";
 import { type Dictionary, en } from "./en.ts";
+import { pluralForm } from "./plural.ts";
 import { sk } from "./sk.ts";
 
 export const LOCALES = ["cs", "sk", "en"] as const;
@@ -13,6 +15,8 @@ export type Locale = (typeof LOCALES)[number];
 
 type Flat = i18n.Flatten<Dictionary>;
 export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
+
+export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
 const dictionaries: Record<Locale, Dictionary> = { cs, sk, en };
 const KEY = "admin.locale";
@@ -48,6 +52,12 @@ const { flat, dateFmt } = createRoot(() => {
 /** `t("products.title")`, `t("staff.invited", { email })`. Keys are type-checked. */
 export const t = i18n.translator(flat, i18n.resolveTemplate);
 
+export function plural(key: PluralKey, count: number): string {
+  return t(`${key}.${pluralForm(count, locale())}`, {
+    count: formatNumber(count, locale()),
+  });
+}
+
 /** Content locales in the order to prefer for display names. */
 export function contentLocales(): string[] {
   return [locale(), ...LOCALES.filter((l) => l !== locale())];
@@ -75,4 +85,10 @@ export function errorMessage(err: unknown): string {
 
 export function formatDateTime(iso: string): string {
   return dateFmt().format(new Date(iso));
+}
+
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(
+    new Date(iso),
+  );
 }

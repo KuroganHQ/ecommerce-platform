@@ -18,6 +18,7 @@ import { OrderException } from "./Orders.tsx";
 export default function PaymentExceptions() {
   const query = createQuery(() => ({
     queryKey: tenantKey("payment-exceptions"),
+    refetchOnMount: "always",
     queryFn: () =>
       unwrap(api.GET("/admin/v1/payment-exceptions", { params: { header: tenantHeader() } })),
   }));

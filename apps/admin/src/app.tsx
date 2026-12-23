@@ -11,6 +11,7 @@ import { bootstrapSession, status } from "./lib/session.ts";
 import { Login } from "./pages/Login.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
 
+const Home = lazy(() => import("./pages/Home.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Products = lazy(() => import("./pages/Products.tsx"));
 const ProductEditor = lazy(() => import("./pages/ProductEditor.tsx"));
@@ -109,7 +110,8 @@ export function App() {
         <Route path="/login" component={Login} />
         <Route path="/reset-password" component={ResetPassword} />
         <Route path="/" component={Protected}>
-          <Route path="/" component={Dashboard} />
+          <Route path="/" component={Home} />
+          <Route path="/analytics" component={Dashboard} />
           <Route path="/insights" component={Insights} />
           <Route path="/products" component={Products} />
           <Route path="/products/new" component={ProductEditor} />

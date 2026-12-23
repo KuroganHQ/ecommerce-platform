@@ -49,7 +49,7 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("status")).toContainText(owner);
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await openPage(page, "Settings", "Shop", "Legal & go-live");
   await expect(page.getByText("Not ready to launch", { exact: true })).toBeVisible();
   await expectAccessible(page, "content-legal");

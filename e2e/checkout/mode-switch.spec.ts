@@ -59,7 +59,7 @@ test.beforeAll(async ({ browser }) => {
   await ownerPage.getByLabel("Email").fill(owner);
   await ownerPage.getByRole("button", { name: "Email me a sign-in link" }).click();
   await ownerPage.goto(await magicLink(owner, since));
-  await expect(ownerPage.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   const auth = await ownerPage.request.get(new URL("/api/auth/token", ownerPage.url()).toString(), {
     headers: rateHeaders(ownerPage),
   });

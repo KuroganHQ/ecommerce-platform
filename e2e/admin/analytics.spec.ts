@@ -1,5 +1,5 @@
 /**
- * WP14 acceptance: the analytics dashboard. A new shop shows the empty state and working range
+ * WP14 acceptance: the analytics dashboard (Reports). A new shop shows the empty state and working range
  * controls; the seeded demo shop (`make seed`) shows sales after an order is placed, the
  * "consented sessions" funnel label (A20), charts with text alternatives, and passes axe.
  */
@@ -7,7 +7,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { checkoutReady } from "../checkout/support";
 import { rateHeaders, testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import { createTenant, expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
 
 const port = process.env.HTTP_PORT ?? "8080";
 const SK = `http://demo-sk.localhost:${port}`;
@@ -20,7 +20,10 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(email, since));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await openPage(page, "Analytics");
+  await expect(page).toHaveURL("/analytics");
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
 }
 
 /** A paid SK order through the storefront (minimal copy of e2e/checkout/orders.spec.ts). */

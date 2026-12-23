@@ -3397,6 +3397,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many orders, payments, withdrawals and reviews wait for staff. Each count uses the
+         *     condition of the list its field names; the payment exceptions show at most 100 bank
+         *     transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
+         */
+        get: operations["get_todo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/webhooks": {
         parameters: {
             query?: never;
@@ -5655,7 +5676,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -10820,6 +10841,47 @@ export interface components {
             arm: string;
             /** @description The revision's artifact, which the edge renders for this arm's visitors. */
             artifact: string;
+        };
+        Todo: {
+            /** @description The shop has no product or no order yet. */
+            new_shop: boolean;
+            /**
+             * Format: date-time
+             * @description The soonest refund deadline of those withdrawals.
+             */
+            next_refund_due_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the oldest order to ship was placed.
+             */
+            oldest_order_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the oldest waiting review was written.
+             */
+            oldest_review_at?: string | null;
+            /**
+             * Format: int64
+             * @description Orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
+             *     `processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`.
+             */
+            orders_to_ship: number;
+            /**
+             * Format: int64
+             * @description Bank transactions waiting for a person plus orders with an unresolved exception. The
+             *     list: `GET /admin/v1/payment-exceptions`.
+             */
+            payment_exceptions: number;
+            /**
+             * Format: int64
+             * @description Reviews waiting for moderation. The list: `GET /admin/v1/reviews?status=pending`.
+             */
+            reviews: number;
+            /**
+             * Format: int64
+             * @description Withdrawals still to refund. The list: `GET /admin/v1/withdrawals?open=true`.
+             */
+            withdrawals: number;
         };
         TokenInput: {
             token: string;
@@ -16060,6 +16122,11 @@ export interface operations {
                 /** @description Only orders with an exception (money to refund, A10). */
                 exception?: boolean;
                 /**
+                 * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
+                 *     `processing`, and not fully refunded.
+                 */
+                to_ship?: boolean;
+                /**
                  * @description The start of an order number or part of the customer's email (case-insensitive), at
                  *     most 100 characters.
                  */
@@ -20480,6 +20547,28 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_todo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Todo"];
                 };
             };
         };

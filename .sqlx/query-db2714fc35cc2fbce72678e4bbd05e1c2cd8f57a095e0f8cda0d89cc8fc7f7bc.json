@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\", min(placed_at) AS oldest FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND ($2::text IS NULL OR status = $2)\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "db2714fc35cc2fbce72678e4bbd05e1c2cd8f57a095e0f8cda0d89cc8fc7f7bc"
+}

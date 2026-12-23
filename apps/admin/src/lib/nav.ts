@@ -54,7 +54,7 @@ export const sections: readonly NavSection[] = [
     area: "shop",
     icon: "home",
     label: "nav.home",
-    pages: [{ href: "/", chatPage: "dashboard", label: "nav.home", min: "staff" }],
+    pages: [{ href: "/", chatPage: "home", label: "nav.home", min: "staff" }],
   },
   {
     id: "orders",
@@ -166,6 +166,7 @@ export const sections: readonly NavSection[] = [
     icon: "chart",
     label: "nav.analytics",
     pages: [
+      { href: "/analytics", chatPage: "dashboard", label: "dashboard.title", min: "staff" },
       { href: "/insights", chatPage: "insights", label: "nav.insights", min: "staff" },
       { href: "/experiments", chatPage: "experiments", label: "nav.experiments", min: "admin" },
     ],
@@ -314,6 +315,14 @@ export function locate(path: string): { area: NavArea; section?: NavSection; pag
   );
 }
 
+const opens = (page: NavPage, access: Access) =>
+  page.superadmin ? access.superadmin : hasRole(access.role, page.min);
+
+export function canOpen(path: string, access: Access): boolean {
+  const { page } = locate(path);
+  return page !== undefined && opens(page, access);
+}
+
 export function visibleSections<A extends NavArea>(
   area: A,
   access: Access,
@@ -321,9 +330,7 @@ export function visibleSections<A extends NavArea>(
   return sections
     .filter((s): s is Extract<NavSection, { area: A }> => s.area === area)
     .flatMap((s) => {
-      const [first, ...rest] = s.pages.filter((p) =>
-        p.superadmin ? access.superadmin : hasRole(access.role, p.min),
-      );
+      const [first, ...rest] = s.pages.filter((p) => opens(p, access));
       return first ? [{ ...s, pages: [first, ...rest] as const }] : [];
     });
 }

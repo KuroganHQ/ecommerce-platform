@@ -670,12 +670,26 @@ async fn lines_of(tx: &mut TenantTx, id: Uuid) -> Result<Vec<ReturnLineView>, Er
     .collect()
 }
 
+const OPEN: &str = "open";
+
+pub async fn count_open(tx: &mut TenantTx) -> Result<(i64, Option<DateTime<Utc>>), Error> {
+    let r = sqlx::query!(
+        r#"SELECT count(*) AS "count!", min(refund_due_at) AS next_due
+           FROM withdrawals WHERE status = $1"#,
+        OPEN
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((r.count, r.next_due))
+}
+
 /// Withdrawals, soonest refund deadline first; `open_only` = still to refund.
 pub async fn list(tx: &mut TenantTx, open_only: bool) -> Result<Vec<Withdrawal>, Error> {
     let ids = sqlx::query_scalar!(
-        "SELECT id FROM withdrawals WHERE (NOT $1 OR status = 'open')
-         ORDER BY status = 'open' DESC, refund_due_at, id LIMIT 200",
-        open_only
+        "SELECT id FROM withdrawals WHERE (NOT $1 OR status = $2)
+         ORDER BY status = $2 DESC, refund_due_at, id LIMIT 200",
+        open_only,
+        OPEN
     )
     .fetch_all(&mut **tx)
     .await?;

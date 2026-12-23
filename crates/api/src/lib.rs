@@ -29,6 +29,7 @@ pub mod admin_search;
 pub mod admin_staff;
 pub mod admin_storefront;
 pub mod admin_themes;
+pub mod admin_todo;
 pub mod admin_webhooks;
 pub mod auth;
 pub mod auth_service;
@@ -148,6 +149,7 @@ pub struct MailEvents {
         (name = "payments", description = "Admin API: bank accounts and statements, payment exceptions, Stripe Connect, cash on delivery"),
         (name = "fulfillment", description = "Admin API: order management, labels and shipments, invoices and credit notes, refunds, withdrawals, carrier accounts"),
         (name = "analytics", description = "Admin API: the analytics dashboard"),
+        (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
@@ -221,6 +223,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_payments::routes())
         .merge(admin_fulfillment::routes())
         .merge(admin_analytics::routes())
+        .merge(admin_todo::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_platform::routes())
