@@ -94,7 +94,10 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await apply(page);
   await openPage(page, "Orders", "Archive");
   await page.getByLabel("Order number or email").fill(`OLD-${run}`);
-  await expect(page.getByRole("row", { name: new RegExp(`OLD-${run}.*Vyřízeno`) })).toBeVisible();
+  const archived = page.getByRole("row", { name: new RegExp(`OLD-${run}.*Completed`) });
+  await expect(archived).toBeVisible();
+  await archived.getByText("Show items (1)").click();
+  await expect(archived.getByText("Original status: Vyřízeno")).toBeVisible();
   await expectAccessible(page, "order archive");
 
   // Subscribers: only the row with consent evidence becomes marketable.
@@ -174,7 +177,12 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   // Nothing of Anna is left in the archive; the subscribers of this run are erased too.
   await openPage(page, "Orders", "Archive");
   await page.getByLabel("Order number or email").fill(`OLD-${run}`);
-  await expect(page.getByRole("row", { name: /erased@erased\.invalid/ })).toBeVisible();
+  const erasedRow = page.getByRole("row", { name: new RegExp(`OLD-${run}`) });
+  await expect(erasedRow).toContainText("Customer details removed");
+  await expect(erasedRow).not.toContainText(anna);
+  expect(sql(`SELECT email FROM archived_orders WHERE number = 'OLD-${run}'`)).toBe(
+    "erased@erased.invalid",
+  );
   for (const email of [news, cold]) {
     await openPage(page, "Settings", "Team and security", "Export and privacy");
     await page.getByLabel("Person's email").fill(email);

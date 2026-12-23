@@ -624,6 +624,20 @@ pub struct ReturnLineView {
     pub image: Option<String>,
 }
 
+/// What a withdrawal's refund looks like now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WithdrawalRefund {
+    /// `amount` goes back once the goods (or a proof of dispatch) are here.
+    Due,
+    /// The order is not paid: there is nothing to return.
+    NotPaid,
+    /// Units of it were refunded in another way: refunding it would be refused.
+    AlreadyRefunded,
+    /// `amount` was refunded.
+    Refunded,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Withdrawal {
     pub id: Uuid,
@@ -633,7 +647,8 @@ pub struct Withdrawal {
     pub customer_name: Option<String>,
     pub email: String,
     pub channel: String,
-    /// What the refund returned, or would return now; `null` while the order is not paid.
+    pub refund: WithdrawalRefund,
+    /// Only when `refund` is `due` or `refunded`.
     pub amount: Option<MoneyView>,
     /// `open` or `refunded`.
     pub status: String,
@@ -699,11 +714,12 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
         r#"SELECT w.id, w.order_id, o.number, o.currency, o.locale, w.email, w.channel, w.status,
                   w.declaration, w.iban, w.note, w.delivered_at, w.declared_at,
                   w.goods_received_at, w.return_proof_at, w.refund_due_at, w.refunded_at,
-                  o.payment_status IN ('paid', 'partially_refunded') AS "paid!",
+                  o.payment_status,
                   (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
                    ORDER BY a.kind LIMIT 1) AS customer_name,
                   (SELECT r.amount_minor FROM refunds r
-                   WHERE r.withdrawal_id = w.id AND r.lines IS NOT NULL AND r.status <> 'failed'
+                   WHERE r.withdrawal_id = w.id AND r.lines IS NOT NULL
+                     AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)
                    LIMIT 1) AS refunded_minor
            FROM withdrawals w JOIN orders o ON o.id = w.order_id
            WHERE w.id = ANY($1) ORDER BY array_position($1, w.id)"#,
@@ -721,7 +737,11 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
     .fetch_all(&mut **tx)
     .await?;
     let line_ids: Vec<Uuid> = returned.iter().map(|r| r.order_line_id).collect();
-    let pictures = orders::line_pictures(tx, &line_ids).await?;
+    let pictures: HashMap<Uuid, Option<String>> = orders::line_products(tx, &line_ids)
+        .await?
+        .into_iter()
+        .map(|p| (p.order_line_id, p.image))
+        .collect();
     let mut lines: HashMap<Uuid, Vec<ReturnLineView>> = HashMap::new();
     for r in returned {
         lines
@@ -738,7 +758,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                     .status
                     .parse()
                     .map_err(|()| Error::Internal(format!("return line status {}", r.status)))?,
-                image: pictures.get(&r.order_line_id).cloned(),
+                image: pictures.get(&r.order_line_id).cloned().flatten(),
             });
     }
     let due: Vec<(Uuid, Vec<RefundLine>)> = rows
@@ -754,9 +774,12 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
         .map(|(w, due)| {
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
-            let amount = w
-                .refunded_minor
-                .or((w.paid && w.status == OPEN).then_some(due));
+            let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str(), due) {
+                (s, ..) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
+                (_, "refunded", _) | (_, _, None) => (WithdrawalRefund::AlreadyRefunded, None),
+                (_, "paid" | "partially_refunded", due) => (WithdrawalRefund::Due, due),
+                _ => (WithdrawalRefund::NotPaid, None),
+            };
             Ok(Withdrawal {
                 lines: lines.remove(&w.id).unwrap_or_default(),
                 id: w.id,
@@ -765,6 +788,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 customer_name: w.customer_name,
                 email: w.email,
                 channel: w.channel,
+                refund,
                 amount: amount
                     .map(|minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale))),
                 overdue: w.status == OPEN && Utc::now() > w.refund_due_at,

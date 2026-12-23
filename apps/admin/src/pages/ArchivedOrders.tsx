@@ -2,12 +2,12 @@ import { Button, Card, Collapse, EmptyState, linkClass, SearchBox } from "@platf
 import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, locale, plural, t } from "../i18n/index.ts";
+import { formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { formatMoney } from "../lib/money.ts";
-import { archivedLines } from "../lib/orders.ts";
+import { archivedLines, archivedStatus, isErased, shopMoney } from "../lib/orders.ts";
 
 /** Imported historical orders (WP13b, A28): a read-only archive. */
 export default function ArchivedOrders() {
@@ -78,7 +78,7 @@ export default function ArchivedOrders() {
                   <tr>
                     <Th>{t("orders.order")}</Th>
                     <Th class="hidden @2xl:table-cell">{t("data.customer")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("data.oldStatus")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("orders.status")}</Th>
                     <Th class="text-right">{t("data.total")}</Th>
                   </tr>
                 </thead>
@@ -87,13 +87,15 @@ export default function ArchivedOrders() {
                     {(o) => (
                       <tr>
                         <td class={`${tdClass} align-top`}>
-                          <span class="font-semibold text-heading">{o.number}</span>
+                          <span class="wrap-anywhere font-semibold text-heading">{o.number}</span>
                           <p class="figures text-xs text-muted-foreground">
                             {formatDateTime(o.placed_at)}
                           </p>
                           <div class="@2xl:hidden">
                             <Customer order={o} />
-                            <p class="text-xs text-muted-foreground">{o.status_label}</p>
+                            <p class="text-xs text-muted-foreground">
+                              {statusText(o.status_label)}
+                            </p>
                           </div>
                           <Goods order={o} />
                         </td>
@@ -101,12 +103,12 @@ export default function ArchivedOrders() {
                           <Customer order={o} />
                         </td>
                         <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
-                          {o.status_label ?? "—"}
+                          {statusText(o.status_label) ?? "—"}
                         </td>
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-right align-top font-semibold text-heading`}
                         >
-                          {formatMoney(o.total_minor, o.currency, locale())}
+                          {shopMoney(o.total_minor, o.currency)}
                         </td>
                       </tr>
                     )}
@@ -121,11 +123,16 @@ export default function ArchivedOrders() {
   );
 }
 
+const statusText = (label: string | null | undefined) => {
+  const known = label ? archivedStatus(label) : undefined;
+  return known ? t(known) : label;
+};
+
 function Customer(props: { order: Schemas["ArchivedOrder"] }) {
   return (
     <>
-      <p class="wrap-anywhere">{props.order.name ?? props.order.email}</p>
-      <Show when={props.order.name}>
+      <p class="wrap-anywhere">{customerName(props.order.name, props.order.email)}</p>
+      <Show when={props.order.name && !isErased(props.order.email)}>
         <p class="wrap-anywhere text-xs text-muted-foreground">{props.order.email}</p>
       </Show>
     </>
@@ -134,19 +141,29 @@ function Customer(props: { order: Schemas["ArchivedOrder"] }) {
 
 function Goods(props: { order: Schemas["ArchivedOrder"] }) {
   const lines = () => archivedLines(props.order.lines);
-  const pieces = () => lines().reduce((sum, line) => sum + line.quantity, 0);
   return (
     <Show when={lines().length}>
-      <Collapse summary={plural("orders.pieces", pieces())}>
+      <Collapse
+        summary={t("data.showItems", {
+          count: lines().reduce((sum, line) => sum + line.quantity, 0),
+        })}
+      >
         <ul class="pb-1">
           <For each={lines()}>
             {(line) => (
-              <li class="break-words">
+              <li class="wrap-anywhere">
                 <span class="figures">{line.quantity} ×</span> {line.name}
               </li>
             )}
           </For>
         </ul>
+        <Show when={props.order.status_label}>
+          {(status) => (
+            <p class="wrap-anywhere pb-1 text-xs text-muted-foreground">
+              {t("data.oldStatus")}: {status()}
+            </p>
+          )}
+        </Show>
       </Collapse>
     </Show>
   );

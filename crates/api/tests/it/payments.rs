@@ -427,6 +427,24 @@ async fn bank_accounts_statements_and_the_exceptions_queue(db: PgPool) {
         )
         .await;
     assert_eq!(list["items"].as_array().unwrap().len(), 4);
+    for (q, found) in [
+        ("nov%C3%A1k", 1),
+        ("0001265098001", 1),
+        ("10000", 4),
+        ("%20100002%20", 1),
+        ("00002", 0),
+        ("%25", 0),
+        ("", 4),
+    ] {
+        let uri = format!("/admin/v1/bank-transactions?q={q}");
+        let (status, list) = c.admin(Call::get(&uri), &c.employee).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(
+            list["items"].as_array().unwrap().len(),
+            found,
+            "q={q}: {list}"
+        );
+    }
     let (_, queue) = c
         .admin(Call::get("/admin/v1/payment-exceptions"), &c.employee)
         .await;

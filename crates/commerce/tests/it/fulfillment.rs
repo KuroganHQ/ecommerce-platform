@@ -1079,10 +1079,70 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     .unwrap();
     assert_eq!(returned, total.amount_minor);
 
+    let refund_state = async || {
+        let w = list().await.remove(0);
+        let state = serde_json::to_value(&w).unwrap()["refund"].clone();
+        (state, w.amount.is_some())
+    };
     let (unpaid, _) = place(&runtime, &s, MethodKind::Cod).await;
     ship_and_deliver(&runtime, &s, unpaid).await;
-    declare(unpaid, 0, 1).await;
-    assert_eq!(list().await[0].amount, None, "nothing was paid yet");
+    let id = declare(unpaid, 0, 1).await;
+    assert_eq!(refund_state().await, ("not_paid".into(), false));
+    run(&runtime, t, async |tx| {
+        sqlx::query("UPDATE withdrawals SET status = 'refunded' WHERE id = $1")
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+    let id = declare(order, 0, 2).await;
+    assert_eq!(refund_state().await, ("due".into(), true));
+    let line = list().await[0].lines[0].order_line_id;
+    let by_hand = RefundInput {
+        lines: vec![RefundLine {
+            order_line_id: line,
+            quantity: 1,
+        }],
+        iban: Some("CZ6508000000192000145399".into()),
+        ..RefundInput::default()
+    };
+    refunds::refund_order(
+        &runtime,
+        &settings().payments,
+        &urls,
+        t,
+        ACTOR,
+        order,
+        &by_hand,
+    )
+    .await
+    .unwrap();
+    run(&runtime, t, async |tx| {
+        withdrawals::receive(tx, ACTOR, id).await
+    })
+    .await
+    .unwrap();
+    let refused = withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, id).await;
+    assert!(
+        matches!(
+            &refused,
+            Err(Error::Validation {
+                code: "invalid_refund",
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(refund_state().await, ("already_refunded".into(), false));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1179,6 +1239,11 @@ async fn a_returned_parcel_receives_open_withdrawals_and_payout_retries_are_sing
         .await
         .unwrap();
     assert_eq!(notes, 1, "no second accounting correction");
+    drop(tx);
+    let settled = run(&runtime, t, async |tx| withdrawals::get(tx, w.id).await)
+        .await
+        .unwrap();
+    assert_eq!(settled.amount, Some(out.plan.amount), "the retried payout");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

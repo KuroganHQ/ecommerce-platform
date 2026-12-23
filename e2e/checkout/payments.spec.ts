@@ -216,6 +216,20 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   const row = admin.getByTestId("bank-tx").filter({ hasText: s.number });
   await expect(row).toContainText("Partial payment");
   await expectAccessible(admin, "payment exceptions");
+  await row.getByRole("button", { name: "Accept as paid" }).click();
+  const accept = admin.getByRole("dialog");
+  await expect(accept).toContainText(/fully paid \(.+Kč\)\. The missing 100,00\sKč/);
+  await expectAccessible(admin, "accept a short payment");
+  await accept.getByRole("button", { name: "Accept as paid" }).click();
+  await expect(row).toHaveCount(0);
+  await openPage(admin, "Orders", "All orders");
+  await admin.getByRole("link", { name: s.number, exact: true }).click();
+  const came = new Intl.NumberFormat("cs", { style: "currency", currency: "CZK" }).format(
+    (s.total.amount_minor - 10_000) / 100,
+  );
+  const story = admin.getByRole("listitem").filter({ hasText: "Paid" });
+  await expect(story).toContainText(`Paid ${came}: Bank transfer`);
+  await expect(story).toContainText("the difference was accepted");
   await short.context().close();
   await page.context().close();
 });
@@ -249,9 +263,9 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
   await openPage(admin, "Orders", "All orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   await expect(admin.getByText("Pays on delivery").first()).toBeVisible();
-  await moreAction(admin, "Mark delivered");
+  await moreAction(admin, "Mark as delivered");
   await expect(admin.getByTestId("cod-state")).toHaveText("Payment not recorded");
-  await moreAction(admin, "Mark as paid");
+  await admin.getByRole("button", { name: "Mark as paid", exact: true }).click();
   const dialog = admin.getByRole("dialog");
   await dialog.getByLabel("How the customer paid").selectOption("cash");
   await dialog.getByLabel("Who has the money").selectOption("carrier");
@@ -262,7 +276,7 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
   expect(after.total.amount_minor).toBe(rounded);
   expect(after.payment.status).toBe("paid");
   await expect(admin.getByRole("term").filter({ hasText: /^Rounding$/ })).toBeVisible();
-  await moreAction(admin, "Confirm payout");
+  await admin.getByRole("button", { name: "Confirm payout", exact: true }).click();
   await dialog.getByLabel("Payout reference (optional)").fill(`PAYOUT-${run}`);
   await dialog.getByRole("button", { name: "Confirm payout", exact: true }).click();
   await expect(admin.getByTestId("cod-state")).toHaveText("Paid out to you");

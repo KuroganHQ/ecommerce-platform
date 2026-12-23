@@ -14,13 +14,15 @@ import {
   Timeline,
 } from "../components/order/OrderSections.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
+import { useHashTarget } from "../components/order/shared.tsx";
 import { WithdrawalList } from "../components/order/WithdrawalList.tsx";
 import { QueryState } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
-import { tenantKey } from "../lib/me.ts";
-import { orderProblem, ResolveOrderException } from "./PaymentExceptions.tsx";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { orderSteps } from "../lib/orders.ts";
+import { problemText, ResolveOrderException } from "./PaymentExceptions.tsx";
 
 export default function OrderDetail() {
   const params = useParams();
@@ -32,9 +34,13 @@ export default function OrderDetail() {
           params: { header: tenantHeader(), path: { id: params.id ?? "" } },
         }),
       ),
+    refetchOnWindowFocus: "always",
     refetchInterval: (q) =>
       q.state.data?.invoices.some((invoice) => !invoice.pdf_ready) ? 5_000 : false,
   }));
+  const { can } = useMembership();
+  const steps = (data: Schemas["AdminOrder"]) => orderSteps(data, can("admin"));
+  useHashTarget(() => query.data);
   useOpenRecord(() => {
     const order = query.data?.order;
     return (
@@ -54,19 +60,25 @@ export default function OrderDetail() {
         <Show keyed when={JSON.stringify(tenantKey("order-view", data().order.id))}>
           {(_identity) => (
             <>
-              <OrderHeader data={data()} />
+              <OrderHeader data={data()} onRefresh={() => void query.refetch()} />
               <div class="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start">
                 <div class="flex min-w-0 flex-col gap-4">
-                  <Show when={!data().exception_resolved_at && data().order.exception}>
-                    {(exception) => (
+                  <Show when={data().exception_money}>
+                    {(money) => (
                       <Alert
-                        tone="warning"
-                        title={orderProblem(exception())}
+                        tone={money().to_return.amount_minor > 0 ? "warning" : "success"}
+                        title={problemText(data().order.exception, money())}
                         actions={
-                          <>
-                            <RefundException orderId={data().order.id} />
-                            <ResolveOrderException orderId={data().order.id} />
-                          </>
+                          money().to_return.amount_minor > 0 && can("admin") ? (
+                            <>
+                              <RefundException
+                                main={!steps(data()).next && !steps(data()).returning}
+                                orderId={data().order.id}
+                                amount={money().to_return.formatted}
+                              />
+                              <ResolveOrderException orderId={data().order.id} />
+                            </>
+                          ) : undefined
                         }
                       />
                     )}
@@ -94,7 +106,7 @@ export default function OrderDetail() {
                 <aside class="grid min-w-0 gap-4 @xl:grid-cols-2 @xl:items-start @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:grid-cols-1">
                   <Customer data={data()} />
                   <Delivery data={data()} />
-                  <Payment data={data()} />
+                  <Payment data={data()} cash={steps(data()).cash} />
                   <Show when={data().invoices.length}>
                     <Documents data={data()} />
                   </Show>

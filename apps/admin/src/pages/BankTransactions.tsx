@@ -8,6 +8,7 @@ import {
   FormGroup,
   fileInputClass,
   linkClass,
+  SearchBox,
   SelectField,
   type Tone,
 } from "@platform/ui";
@@ -21,10 +22,11 @@ import {
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDate, locale, t } from "../i18n/index.ts";
+import { formatDate, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { formatMoney } from "../lib/money.ts";
+import { shopMoney } from "../lib/orders.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["TxStatus"][] = [
   "matched",
@@ -33,6 +35,7 @@ const statuses: Schemas["TxStatus"][] = [
   "overpaid",
   "dismissed",
 ];
+const openStatuses: Schemas["TxStatus"][] = ["unmatched", "partial", "overpaid"];
 const formats = ["camt053", "fio_csv", "gpc"] as const;
 type Format = (typeof formats)[number];
 
@@ -47,14 +50,16 @@ const txTone: Record<Schemas["TxStatus"], Tone> = {
 /** Imported bank transactions and statement upload (WP11, A25). */
 export default function BankTransactions() {
   const [status, setStatus] = createSignal<Schemas["TxStatus"]>();
+  const { q, text, setText } = useSearchText();
+  const filtered = () => Boolean(status() || q());
   const list = createInfiniteQuery(() => ({
-    queryKey: tenantKey("bank-transactions", status() ?? ""),
+    queryKey: tenantKey("bank-transactions", status() ?? "", q()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/bank-transactions", {
           params: {
             header: tenantHeader(),
-            query: { status: status(), cursor: pageParam, limit: 50 },
+            query: { status: status(), q: q() || undefined, cursor: pageParam, limit: 50 },
           },
         }),
       ),
@@ -77,7 +82,7 @@ export default function BankTransactions() {
       <PageHeader
         title={t("pay.bankTitle")}
         description={t("pay.bankDesc")}
-        actions={rows().length || status() ? importButton() : undefined}
+        actions={rows().length || filtered() ? importButton() : undefined}
       />
       <Show when={report()}>
         {(r) => (
@@ -113,8 +118,16 @@ export default function BankTransactions() {
           }}
         />
       </Show>
-      <Show when={rows().length || status()}>
-        <div class="mb-4">
+      <Show when={rows().length || filtered() || text()}>
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <SearchBox
+            class="min-w-60 flex-1"
+            label={t("pay.search")}
+            placeholder={t("pay.searchHint")}
+            clearLabel={t("common.clearSearch")}
+            value={text()}
+            onChange={setText}
+          />
           <SelectField
             class="w-56"
             hideLabel
@@ -134,10 +147,10 @@ export default function BankTransactions() {
             when={rows().length}
             fallback={
               <EmptyState
-                icon="document"
-                title={status() ? t("pay.noMatches") : t("pay.noTransactions")}
-                description={status() ? undefined : t("pay.noTransactionsDesc")}
-                action={status() ? undefined : importButton()}
+                icon={filtered() ? "search" : "document"}
+                title={filtered() ? t("pay.noMatches") : t("pay.noTransactions")}
+                description={filtered() ? undefined : t("pay.noTransactionsDesc")}
+                action={filtered() ? undefined : importButton()}
               />
             }
           >
@@ -178,16 +191,7 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
         <For each={props.rows}>
           {(tx) => {
             const order = () => (
-              <Show
-                when={tx.order_id}
-                fallback={
-                  tx.variable_symbol && (
-                    <span class="text-muted-foreground">
-                      {t("pay.vs")} {tx.variable_symbol}
-                    </span>
-                  )
-                }
-              >
+              <Show when={tx.order_id}>
                 <A class={linkClass} href={`/orders/${tx.order_id}`}>
                   {tx.order_number}
                 </A>
@@ -197,7 +201,7 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
               <tr data-testid="bank-tx">
                 <td class={tdClass}>
                   <p class="wrap-anywhere font-semibold text-heading">
-                    {tx.counterparty_name ?? tx.counterparty ?? t("pay.unknownSender")}
+                    {tx.counterparty_name ?? t("pay.unknownSender")}
                   </p>
                   <p class="text-xs text-muted-foreground">
                     {t("pay.bookedOn", {
@@ -205,6 +209,9 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
                       source: tx.source === "fio_api" ? t("pay.fromFio") : t("pay.fromStatement"),
                     })}
                   </p>
+                  <div class="text-xs">
+                    <TxOrigin tx={tx} />
+                  </div>
                   <div class="mt-1 grid gap-1 @2xl:hidden">
                     <div class="figures">{order()}</div>
                     <State tx={tx} />
@@ -216,12 +223,12 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
                 </td>
                 <td class={`${tdClass} figures whitespace-nowrap text-right`}>
                   <span class="font-semibold text-heading">
-                    {formatMoney(tx.amount_minor, tx.currency, locale())}
+                    {shopMoney(tx.amount_minor, tx.currency)}
                   </span>
-                  <Show when={tx.expected_minor != null && tx.status !== "matched"}>
+                  <Show when={tx.expected_minor != null && tx.expected_minor !== tx.amount_minor}>
                     <p class="whitespace-normal text-xs text-muted-foreground">
                       {t("pay.expected", {
-                        amount: formatMoney(tx.expected_minor ?? 0, tx.currency, locale()),
+                        amount: shopMoney(tx.expected_minor ?? 0, tx.currency),
                       })}
                     </p>
                   </Show>
@@ -235,15 +242,39 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
   );
 }
 
+export function TxOrigin(props: { tx: Schemas["BankTransaction"] }) {
+  return (
+    <p class="wrap-anywhere text-muted-foreground empty:hidden">
+      {[
+        props.tx.counterparty && t("pay.from", { account: props.tx.counterparty }),
+        props.tx.variable_symbol && `${t("pay.vs")} ${props.tx.variable_symbol}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
+  );
+}
+
 function State(props: { tx: Schemas["BankTransaction"] }) {
+  const accepted = () =>
+    props.tx.status === "matched" && props.tx.expected_minor !== props.tx.amount_minor;
   return (
     <div>
       <Badge tone={txTone[props.tx.status]}>{t(`txStatuses.${props.tx.status}`)}</Badge>
       <Show when={props.tx.reason}>
-        {(reason) => <p class="mt-1 text-xs text-muted-foreground">{t(`txReasons.${reason()}`)}</p>}
+        {(reason) => (
+          <p class="mt-1 text-xs text-muted-foreground">
+            {accepted() ? t("pay.differenceAccepted") : t(`txReasons.${reason()}`)}
+          </p>
+        )}
       </Show>
       <Show when={props.tx.note}>
         <p class="mt-1 wrap-anywhere text-xs">{props.tx.note}</p>
+      </Show>
+      <Show when={openStatuses.includes(props.tx.status)}>
+        <A class={`text-sm ${linkClass}`} href={`/payments/exceptions#tx-${props.tx.id}`}>
+          {t("pay.review")}
+        </A>
       </Show>
     </div>
   );
@@ -340,6 +371,7 @@ function StatementUpload(props: {
               </FormGroup>
               <SelectField
                 label={t("pay.format")}
+                description={t(`statementHelp.${format()}`)}
                 value={format()}
                 options={formats.map((f) => ({ value: f, label: t(`statementFormats.${f}`) }))}
                 onChange={(v) => setFormat(formats.find((f) => f === v) ?? "camt053")}
