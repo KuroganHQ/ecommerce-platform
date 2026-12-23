@@ -12,7 +12,7 @@ import {
   Toggle,
   type Tone,
 } from "@platform/ui";
-import { useSearchParams } from "@solidjs/router";
+import { A, useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
@@ -20,12 +20,19 @@ import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { fromMinutes, spacedIban, type TimeToPay, toMinutes } from "../lib/payment-form.ts";
+import {
+  fromMinutes,
+  spacedIban,
+  type TimeToPay,
+  toMinutes,
+  toPosition,
+} from "../lib/payment-form.ts";
+import { useShippingMethods } from "../lib/queries.ts";
 import { cleanTranslations } from "../lib/shipping-form.ts";
 
 type Market = Schemas["Market"];
 type Method = Schemas["PaymentMethod"];
-type Details = Omit<Schemas["PaymentMethodInput"], "enabled">;
+type MethodPatch = Schemas["PaymentMethodInput"];
 
 const saved = () => showToast({ title: t("common.saved"), closeLabel: t("common.close") });
 
@@ -96,18 +103,31 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
   </Collapse>
 );
 
-const methodsQuery = (marketId: string) => ({
-  queryKey: tenantKey("payment-methods", marketId),
-  queryFn: () =>
-    unwrap(
-      api.GET("/admin/v1/markets/{id}/payment-methods", {
-        params: { header: tenantHeader(), path: { id: marketId } },
-      }),
-    ),
-});
+const useStripe = () =>
+  createQuery(() => ({
+    queryKey: tenantKey("stripe"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/payments/stripe", { params: { header: tenantHeader() } })),
+  }));
 
 function Methods(props: { market: Market; editable: boolean }) {
-  const query = createQuery(() => methodsQuery(props.market.id));
+  const query = createQuery(() => ({
+    queryKey: tenantKey("payment-methods", props.market.id),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/markets/{id}/payment-methods", {
+          params: { header: tenantHeader(), path: { id: props.market.id } },
+        }),
+      ),
+  }));
+  const stripe = useStripe();
+  const shipping = useShippingMethods(props.market.id);
+  /** Checkout offers cash on delivery only with a shipping method that allows it. */
+  const problem = (m: Method) => {
+    if (!m.available) return m.unavailable_reason ?? "not_configured";
+    const noCod = shipping.data?.items.every((s) => !s.active || !s.cod_allowed);
+    return m.kind === "cod" && noCod ? "no_cod_shipping" : undefined;
+  };
   const kinds = () => query.data?.items.map((m) => m.kind) ?? [];
   const method = (kind: Method["kind"]) => query.data?.items.find((m) => m.kind === kind);
   return (
@@ -125,7 +145,14 @@ function Methods(props: { market: Market; editable: boolean }) {
           <For each={kinds()}>
             {(kind) => (
               <Show when={method(kind)}>
-                {(m) => <MethodRow method={m()} editable={props.editable} />}
+                {(m) => (
+                  <MethodRow
+                    method={m()}
+                    editable={props.editable}
+                    problem={problem(m())}
+                    testMode={kind === "stripe" && stripe.data?.mode === "simulator"}
+                  />
+                )}
               </Show>
             )}
           </For>
@@ -139,51 +166,51 @@ const FIX = {
   not_configured: undefined,
   no_bank_account: "receiving-account",
   stripe_onboarding: "card-processor",
+  no_cod_shipping: undefined,
 } as const;
 
-function Unavailable(props: { reason: string | null | undefined }) {
-  const reason = () => (Object.keys(FIX) as (keyof typeof FIX)[]).find((r) => r === props.reason);
-  const account = () => {
-    const known = reason();
-    return known && FIX[known];
-  };
+function Unavailable(props: { reason: string }) {
+  const reason = () =>
+    (Object.keys(FIX) as (keyof typeof FIX)[]).find((r) => r === props.reason) ?? "not_configured";
   return (
     <p class="text-sm text-warning-700">
-      {t(`pay.unavailable_${reason() ?? "not_configured"}`)}{" "}
-      <Show when={account()}>
+      {t(`pay.unavailable_${reason()}`)}{" "}
+      <Show when={FIX[reason()]}>
         {(id) => (
           <button type="button" class={linkClass} onClick={() => showSection(id())}>
             {t("payments.toAccount")}
           </button>
         )}
       </Show>
+      <Show when={reason() === "no_cod_shipping"}>
+        <A class={linkClass} href="/settings/shipping">
+          {t("payments.toShipping")}
+        </A>
+      </Show>
     </p>
   );
 }
 
-function MethodRow(props: { method: Method; editable: boolean }) {
+function MethodRow(props: {
+  method: Method;
+  editable: boolean;
+  problem: string | undefined;
+  testMode: boolean;
+}) {
   const qc = useQueryClient();
   const kind = props.method.kind;
   const name = t(`paymentKinds.${kind}`);
   const marketId = props.method.market_id;
-  /** The API replaces a method as a whole, so each save starts from what is stored now. */
-  const change = async (patch: Partial<Schemas["PaymentMethodInput"]>) => {
-    const stored = await qc.fetchQuery({ ...methodsQuery(marketId), staleTime: 0 });
-    const { enabled, name_i18n, timeout_minutes, position } =
-      stored.items.find((m) => m.kind === kind) ?? props.method;
-    return unwrap(
+  const change = (patch: MethodPatch) =>
+    unwrap(
       api.PUT("/admin/v1/markets/{id}/payment-methods/{kind}", {
         params: { header: tenantHeader(), path: { id: marketId, kind } },
-        body: { enabled, name_i18n, timeout_minutes, position, ...patch },
+        body: patch,
       }),
     );
-  };
-  const oneByOne = {
-    scope: { id: `payment-method-${marketId}-${kind}` },
-    onSettled: () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) }),
-  };
+  const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) });
   const flip = createMutation(() => ({
-    ...oneByOne,
+    scope: { id: `payment-method-${marketId}-${kind}` },
     mutationFn: (enabled: boolean) => change({ enabled }),
     onSuccess: (_, on) =>
       showToast({
@@ -192,18 +219,20 @@ function MethodRow(props: { method: Method; editable: boolean }) {
       }),
     onError: (err) =>
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
+    onSettled: refresh,
   }));
   const edit = createMutation(() => ({
-    ...oneByOne,
-    mutationFn: (details: Details) => change(details),
+    mutationFn: change,
     onSuccess: saved,
+    onSettled: refresh,
   }));
   const enabled = () => (flip.isPending ? flip.variables : props.method.enabled);
   const badge = (): { tone: Tone; label: string } => {
     if (!enabled()) return { tone: "neutral", label: t("payments.off") };
-    return props.method.available
-      ? { tone: "success", label: t("payments.on") }
-      : { tone: "warning", label: t("payments.notOffered") };
+    if (props.problem) return { tone: "warning", label: t("payments.notOffered") };
+    return props.testMode
+      ? { tone: "warning", label: t("payments.testMode") }
+      : { tone: "success", label: t("payments.on") };
   };
   const shownAs = () => props.method.name_i18n[locale()];
   return (
@@ -224,40 +253,45 @@ function MethodRow(props: { method: Method; editable: boolean }) {
         {t(`payments.about_${kind}`)}
         <Show when={shownAs()}>{(label) => ` ${t("payments.shownAs", { name: label() })}`}</Show>
       </p>
-      <Show when={!props.method.available}>
-        <Unavailable reason={props.method.unavailable_reason} />
-      </Show>
-      <Show when={props.editable}>
-        <Fold label={t("payments.change")} of={name}>
-          <MethodForm
-            method={props.method}
-            pending={edit.isPending}
-            error={edit.error}
-            onSave={edit.mutate}
-          />
-        </Fold>
-      </Show>
+      <Show when={props.problem}>{(reason) => <Unavailable reason={reason()} />}</Show>
+      <Fold label={t(props.editable ? "payments.change" : "payments.show")} of={name}>
+        <MethodForm
+          method={props.method}
+          editable={props.editable}
+          pending={edit.isPending}
+          error={edit.error}
+          onSave={(patch, done) => edit.mutate(patch, { onSuccess: done })}
+        />
+      </Fold>
     </Row>
   );
 }
 
+/** Holds only what the person changed: the rest shows, and stays, as it is stored. */
 function MethodForm(props: {
   method: Method;
+  editable: boolean;
   pending: boolean;
   error: unknown;
-  onSave: (details: Details) => void;
+  onSave: (patch: MethodPatch, done: () => void) => void;
 }) {
-  const [names, setNames] = createSignal({ ...props.method.name_i18n });
   const usual: TimeToPay =
     props.method.kind === "bank_transfer"
       ? { count: "7", unit: "days" }
       : { count: "1", unit: "hours" };
-  const [time, setTime] = createSignal<TimeToPay>(
-    props.method.timeout_minutes == null
+  const [edits, setEdits] = createSignal<{
+    names?: Record<string, string>;
+    time?: TimeToPay;
+    position?: string;
+  }>({});
+  const names = () => ({ ...props.method.name_i18n, ...edits().names });
+  const time = () =>
+    edits().time ??
+    (props.method.timeout_minutes == null
       ? { count: "", unit: usual.unit }
-      : fromMinutes(props.method.timeout_minutes),
-  );
-  const [position, setPosition] = createSignal(String(props.method.position));
+      : fromMinutes(props.method.timeout_minutes));
+  const position = () => edits().position ?? String(props.method.position);
+  const setTime = (time: TimeToPay) => setEdits({ ...edits(), time });
   const [invalid, setInvalid] = createSignal<"time" | "position">();
   const timed = props.method.kind !== "cod";
   return (
@@ -265,26 +299,37 @@ function MethodForm(props: {
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        const minutes = timed ? toMinutes(time()) : null;
-        const place = position().trim();
-        if (minutes === undefined) setInvalid("time");
-        else if (!/^\d{1,4}$/.test(place)) setInvalid("position");
+        const changed = edits();
+        const minutes = changed.time && toMinutes(changed.time);
+        const place = changed.position === undefined ? undefined : toPosition(changed.position);
+        if (changed.time && minutes === undefined) setInvalid("time");
+        else if (changed.position !== undefined && place === undefined) setInvalid("position");
         else {
           setInvalid(undefined);
-          props.onSave({
-            name_i18n: cleanTranslations(names()),
-            timeout_minutes: minutes,
-            position: Number(place),
-          });
+          props.onSave(
+            {
+              name_i18n: changed.names && cleanTranslations(names()),
+              timeout_minutes: minutes,
+              position: place,
+            },
+            () => setEdits({}),
+          );
         }
       }}
     >
-      <fieldset disabled={props.pending} class="flex flex-col gap-4">
+      <fieldset disabled={props.pending || !props.editable} class="flex flex-col gap-4">
         <legend class="sr-only">{t(`paymentKinds.${props.method.kind}`)}</legend>
         <TranslationFields
           label={t("payments.nameOverride")}
           values={names()}
-          onChange={setNames}
+          onChange={(all) => {
+            const stored = names();
+            const changed = Object.entries(all).filter(([l, name]) => name !== (stored[l] ?? ""));
+            setEdits({
+              ...edits(),
+              names: { ...edits().names, ...Object.fromEntries(changed) },
+            });
+          }}
         />
         <Show when={timed}>
           <div class="flex flex-col gap-2">
@@ -329,16 +374,24 @@ function MethodForm(props: {
           description={t("payments.positionHint")}
           value={position()}
           inputMode="numeric"
-          maxLength={4}
-          onChange={setPosition}
+          maxLength={5}
+          onChange={(position) => setEdits({ ...edits(), position })}
         />
         <Show when={invalid()}>
           {(what) => <Alert tone="error">{t(`payments.invalid_${what()}`)}</Alert>}
         </Show>
         <ApiProblem error={props.error} />
-        <Button class="self-start" type="submit" variant="confirm" loading={props.pending}>
-          {t("common.save")}
-        </Button>
+        <Show when={props.editable}>
+          <Button
+            class="self-start"
+            type="submit"
+            variant="confirm"
+            loading={props.pending}
+            disabled={!Object.keys(edits()).length}
+          >
+            {t("common.save")}
+          </Button>
+        </Show>
       </fieldset>
     </form>
   );
@@ -383,7 +436,7 @@ function BankAccountRow(props: { market: Market; editable: boolean }) {
           {(a) => (
             <>
               <p class="figures text-sm wrap-anywhere">
-                {spacedIban(a().iban)} · {a().account_name}
+                {[spacedIban(a().iban), a().bic, a().account_name].filter(Boolean).join(" · ")}
               </p>
               <p class="text-sm text-muted-foreground">
                 {a().fio_connected ? t("payments.fioOn") : t("payments.fioOff")}
@@ -420,11 +473,8 @@ function BankAccountForm(props: {
   current: Schemas["BankAccount"] | undefined;
   onSaved: (a: Schemas["BankAccount"]) => void;
 }) {
-  const [iban, setIban] = createSignal(props.current?.iban ?? "");
-  const [bic, setBic] = createSignal(props.current?.bic ?? "");
-  const [name, setName] = createSignal(props.current?.account_name ?? "");
-  const [token, setToken] = createSignal("");
-  const [clear, setClear] = createSignal(false);
+  const [edits, setEdits] = createSignal<Schemas["BankAccountInput"]>({});
+  const set = (edit: Schemas["BankAccountInput"]) => setEdits({ ...edits(), ...edit });
   const save = createMutation(() => ({
     mutationFn: (body: Schemas["BankAccountInput"]) =>
       unwrap(
@@ -434,21 +484,19 @@ function BankAccountForm(props: {
         }),
       ),
     onSuccess: (account) => {
-      setToken("");
-      setClear(false);
       props.onSaved(account);
+      setEdits({});
     },
   }));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        const { bic, fio_token, ...rest } = edits();
         save.mutate({
-          iban: iban(),
-          bic: bic().trim() || null,
-          account_name: name(),
-          fio_token: token().trim() || null,
-          clear_fio_token: clear(),
+          ...rest,
+          bic: bic == null ? bic : bic.trim() || null,
+          fio_token: fio_token?.trim() || undefined,
         });
       }}
     >
@@ -459,24 +507,48 @@ function BankAccountForm(props: {
         <Show when={props.current}>
           <Alert tone="info">{t("pay.ibanChange")}</Alert>
         </Show>
-        <TextField label={t("pay.iban")} required value={iban()} onChange={setIban} />
+        <TextField
+          label={t("pay.iban")}
+          required
+          value={edits().iban ?? props.current?.iban ?? ""}
+          onChange={(iban) => set({ iban })}
+        />
         <div class="grid gap-4 @2xl:grid-cols-2">
-          <TextField label={t("pay.accountName")} required value={name()} onChange={setName} />
-          <TextField label={t("pay.bic")} value={bic()} onChange={setBic} />
+          <TextField
+            label={t("pay.accountName")}
+            required
+            value={edits().account_name ?? props.current?.account_name ?? ""}
+            onChange={(account_name) => set({ account_name })}
+          />
+          <TextField
+            label={t("pay.bic")}
+            value={edits().bic ?? props.current?.bic ?? ""}
+            onChange={(bic) => set({ bic })}
+          />
         </div>
         <TextField
           label={t(props.current?.fio_connected ? "payments.fioReplace" : "pay.fioToken")}
           description={t("pay.fioTokenHint")}
           type="password"
           autocomplete="off"
-          value={token()}
-          onChange={setToken}
+          value={edits().fio_token ?? ""}
+          onChange={(fio_token) => set({ fio_token })}
         />
         <Show when={props.current?.fio_connected}>
-          <Checkbox label={t("pay.clearFio")} checked={clear()} onChange={setClear} />
+          <Checkbox
+            label={t("pay.clearFio")}
+            checked={edits().clear_fio_token ?? false}
+            onChange={(clear_fio_token) => set({ clear_fio_token })}
+          />
         </Show>
         <ApiProblem error={save.error} />
-        <Button class="self-start" type="submit" variant="confirm" loading={save.isPending}>
+        <Button
+          class="self-start"
+          type="submit"
+          variant="confirm"
+          loading={save.isPending}
+          disabled={!Object.keys(edits()).length}
+        >
           {t("pay.saveAccount")}
         </Button>
       </fieldset>
@@ -490,11 +562,7 @@ function StripeRow(props: { editable: boolean }) {
   // A function: the tenant may be chosen after the first render (keys must follow it).
   const key = () => tenantKey("stripe");
   const [params, setParams] = useSearchParams();
-  const status = createQuery(() => ({
-    queryKey: key(),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/payments/stripe", { params: { header: tenantHeader() } })),
-  }));
+  const status = useStripe();
   const onboard = createMutation(() => ({
     mutationFn: () =>
       unwrap(
@@ -538,9 +606,10 @@ function StripeRow(props: { editable: boolean }) {
     const a = account();
     if (!status.data?.mode) return { tone: "neutral", label: t("payments.accountMissing") };
     if (!a) return { tone: "neutral", label: t("pay.stripeNotConnected") };
-    return a.ready
-      ? { tone: "success", label: t("pay.stripeReady") }
-      : { tone: "warning", label: t("pay.stripeNotReady") };
+    if (!a.ready) return { tone: "warning", label: t("pay.stripeNotReady") };
+    return status.data.mode === "simulator"
+      ? { tone: "warning", label: t("payments.testMode") }
+      : { tone: "success", label: t("pay.stripeReady") };
   };
   const explanation = () => {
     if (!status.data?.mode) return t("pay.stripeNotConfigured");

@@ -6,8 +6,8 @@ import {
   Collapse,
   ConfirmDialog,
   EmptyState,
+  FileInput,
   FormGroup,
-  fileInputClass,
   labelClass,
   PermissionDenied,
   ProgressBar,
@@ -443,13 +443,13 @@ function NewImport() {
             {t("data.sample")}
           </Button>
           <FormGroup label={t("data.file")} for={fileId}>
-            <input
+            <FileInput
               id={fileId}
-              type="file"
+              chooseLabel={t("common.chooseFile")}
+              emptyLabel={t("common.noFile")}
               accept=".csv,text/csv"
               required
-              onChange={(e) => void pick(e.currentTarget.files?.[0])}
-              class={fileInputClass}
+              onChange={(chosen) => void pick(chosen)}
             />
           </FormGroup>
           <Show when={headers().length}>

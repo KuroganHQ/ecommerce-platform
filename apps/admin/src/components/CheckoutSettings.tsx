@@ -1,4 +1,5 @@
 import { Alert, EmptyState, SelectField, TextField } from "@platform/ui";
+import { useSearchParams } from "@solidjs/router";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
@@ -8,7 +9,8 @@ import { QueryState } from "./Page.tsx";
 
 export function MarketSettings(props: { children: (market: Schemas["Market"]) => JSX.Element }) {
   const markets = useMarkets();
-  const [selected, setSelected] = createSignal("");
+  const [params] = useSearchParams();
+  const [selected, setSelected] = createSignal(params.market);
   const market = () =>
     markets.data?.items.find((m) => m.id === selected()) ?? markets.data?.items[0];
   return (

@@ -19,4 +19,10 @@ export function toMinutes({ count, unit }: TimeToPay): number | null | undefined
   return minutes >= 5 && minutes <= 43_200 ? minutes : undefined;
 }
 
+/** `undefined` = not a whole number from 0 to 10000. */
+export function toPosition(value: string): number | undefined {
+  const n = value.trim();
+  return /^\d{1,5}$/.test(n) && Number(n) <= 10_000 ? Number(n) : undefined;
+}
+
 export const spacedIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");

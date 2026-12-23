@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorState,
   FieldGroup,
+  linkClass,
   PermissionDenied,
   SelectField,
   showToast,
@@ -22,9 +23,10 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { DeliveryResult } from "../components/DeliveryResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowMenu } from "../components/Row.tsx";
-import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -137,27 +139,6 @@ function StateBadge(props: { config: Config }) {
         <Badge tone="warning">{t("adTracking.state.test")}</Badge>
       </Show>
     </span>
-  );
-}
-
-function Result(props: { of: Schemas["AdDelivery"] }) {
-  const facts = () =>
-    [
-      props.of.response_code && t("webhooks.answered", { code: String(props.of.response_code) }),
-      props.of.attempts > 1 && plural("webhooks.attempts", props.of.attempts),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <>
-      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <StatusBadge status={props.of.status} />
-        <span class="figures text-xs text-muted-foreground">{facts()}</span>
-      </span>
-      <Show when={props.of.status !== "succeeded" && props.of.last_error}>
-        {(error) => <p class="mt-1 text-xs wrap-anywhere text-muted-foreground">{error()}</p>}
-      </Show>
-    </>
   );
 }
 
@@ -306,6 +287,24 @@ export default function AdTracking() {
   const marketNames = (ids: string[]) =>
     ids.map((id) => markets.data?.items.find((m) => m.id === id)?.name ?? id).join(", ") || "—";
 
+  const result = (d: Schemas["AdDelivery"], platforms: Config[]) => (
+    <DeliveryResult of={d} badge={<StatusBadge status={d.status} />}>
+      <Show
+        when={
+          (d.status === "dead" || d.status === "retrying") &&
+          platforms.find((c) => c.platform === d.platform)
+        }
+      >
+        {(c) => (
+          <button type="button" class={`text-xs ${linkClass}`} onClick={() => openForm(c())}>
+            {t("adTracking.openSettings")}
+            <span class="sr-only">: {platformName(d.platform)}</span>
+          </button>
+        )}
+      </Show>
+    </DeliveryResult>
+  );
+
   return (
     <Show
       when={can("admin")}
@@ -356,12 +355,21 @@ export default function AdTracking() {
                                 events: c.events.map(eventName).join(", "),
                               })}
                             </p>
-                            <Show when={c.credentials_hint}>
-                              {(hint) => (
+                            <Show
+                              when={c.credential_fields.length > 0}
+                              fallback={
                                 <p class="text-xs text-muted-foreground">
-                                  {t("adTracking.credentialsEnding", { hint: hint() })}
+                                  {t("adTracking.noKeyNeeded")}
                                 </p>
-                              )}
+                              }
+                            >
+                              <Show when={c.credentials_hint}>
+                                {(hint) => (
+                                  <p class="text-xs text-muted-foreground">
+                                    {t("adTracking.credentialsEnding", { hint: hint() })}
+                                  </p>
+                                )}
+                              </Show>
                             </Show>
                             <div class="mt-1 text-xs text-muted-foreground @2xl:hidden">
                               <StateBadge config={c} />
@@ -496,13 +504,9 @@ export default function AdTracking() {
                                     <p class="figures text-xs text-muted-foreground">
                                       {formatDateTime(d.occurred_at)}
                                     </p>
-                                    <div class="mt-1 @2xl:hidden">
-                                      <Result of={d} />
-                                    </div>
+                                    <div class="mt-1 @2xl:hidden">{result(d, data.items)}</div>
                                   </td>
-                                  <td class={`${tdClass} ${wide}`}>
-                                    <Result of={d} />
-                                  </td>
+                                  <td class={`${tdClass} ${wide}`}>{result(d, data.items)}</td>
                                 </tr>
                               )}
                             </For>

@@ -136,7 +136,7 @@ export default function CheckoutOrigins() {
                   <For each={data.items}>
                     {(o) => (
                       <li class="flex flex-col gap-1 px-4 py-3">
-                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <div class="flex flex-col items-start justify-between gap-x-4 gap-y-2 @2xl:flex-row @2xl:items-center">
                           <div class="min-w-0">
                             <h2 class="text-sm font-semibold wrap-anywhere text-heading">
                               {o.origin}
@@ -146,20 +146,32 @@ export default function CheckoutOrigins() {
                                 host: checkoutHost(o.origin),
                               })}
                             </p>
+                            <Show when={needsHistory(o)}>
+                              <p class="text-sm text-muted-foreground">
+                                {t("checkoutOrigins.historyNeeded")}
+                              </p>
+                            </Show>
                           </div>
                           <Show when={can("owner")}>
                             <Show
                               when={needsHistory(o)}
                               fallback={
-                                <Button
-                                  size="small"
-                                  onClick={() =>
-                                    open({ kind: "mode", origin: o, to: otherMode(o.mode) })
-                                  }
-                                >
-                                  {t(`checkoutOrigins.switchTo.${otherMode(o.mode)}`)}
-                                  <span class="sr-only">: {o.origin}</span>
-                                </Button>
+                                <div class="flex flex-col items-start gap-1 @2xl:items-end">
+                                  <Button
+                                    size="small"
+                                    onClick={() =>
+                                      open({ kind: "mode", origin: o, to: otherMode(o.mode) })
+                                    }
+                                  >
+                                    {t(`checkoutOrigins.switchTo.${otherMode(o.mode)}`)}
+                                    <span class="sr-only">: {o.origin}</span>
+                                  </Button>
+                                  <Show when={o.mode === "same_origin"}>
+                                    <span class="text-xs wrap-anywhere text-muted-foreground">
+                                      {checkoutHost(o.origin)}
+                                    </span>
+                                  </Show>
+                                </div>
                               }
                             >
                               <Button
@@ -172,11 +184,6 @@ export default function CheckoutOrigins() {
                             </Show>
                           </Show>
                         </div>
-                        <Show when={needsHistory(o)}>
-                          <p class="text-sm text-muted-foreground">
-                            {t("checkoutOrigins.historyNeeded")}
-                          </p>
-                        </Show>
                         <Collapse
                           summary={
                             <span class="font-normal text-muted-foreground">
@@ -240,6 +247,7 @@ export default function CheckoutOrigins() {
                     <Alert tone="warning">
                       {t("checkoutOrigins.rollbackDns", {
                         host: checkoutHost(a().origin.origin),
+                        origin: a().origin.origin,
                       })}
                     </Alert>
                   </Show>

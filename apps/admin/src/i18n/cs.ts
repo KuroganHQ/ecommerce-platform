@@ -43,15 +43,16 @@ export const cs: Dictionary = {
     late: "Odstoupení po 14denní lhůtě",
     overdue: "Po lhůtě",
     carriers: "Dopravci",
-    configured: "Připojeno",
-    notConfigured: "Nepřipojeno",
+    configured: "Klíče uložené",
+    notConfigured: "Zatím bez klíčů",
     publicKey: "Veřejný klíč",
     senderLabel: "Odesílatel",
     apiPassword: "Heslo k API",
     clientId: "ID klienta",
     clientSecret: "Tajný klíč klienta",
     secretHint: "Uložená hesla se z bezpečnostních důvodů nezobrazují. Prázdná pole je ponechají.",
-    packetaHint: "32 znaků z vašeho účtu u Zásilkovny.",
+    packetaHint:
+      "32 znaků. Najdete ho v klientské sekci Zásilkovny (client.packeta.com); není to vaše přihlašovací heslo.",
     removeCarrier: "Odpojit {{carrier}}?",
     removeCarrierHint: "Dokud dopravce znovu nepřipojíte, nevytvoříte nové štítky.",
     name: "Jméno",
@@ -80,10 +81,14 @@ export const cs: Dictionary = {
       "Připojte účty u dopravců, abyste zde mohli vytvářet štítky a zákazníci mohli sledovat zásilky.",
     about_packeta: "Výdejní místa a doručení na adresu.",
     about_ppl: "Doručení kurýrem na adresu.",
-    savedOn: "Připojeno, naposledy uloženo {{date}}",
+    savedOn: "Naposledy uloženo {{date}}. Zda dopravce klíče přijme, ukáže první vytvořený štítek.",
     changeCarrier: "Změnit připojení",
     senderHint: "Název vašeho obchodu, jak ho zná dopravce.",
     disconnect: "Odpojit",
+    name_packeta: "Zásilkovna (Packeta)",
+    name_ppl: "PPL",
+    pplHint:
+      "PPL vydává client ID a secret ke svému CPL API na vyžádání: požádejte svůj kontakt v PPL.",
   },
   assistant: {
     title: "Asistent",
@@ -544,6 +549,10 @@ export const cs: Dictionary = {
     showProblems: "Zobrazit problémy ({{count}})",
     showCollisions: "Zobrazit střety ({{count}})",
     showReport: "Zobrazit, co zjistila kontrola před importem",
+    viewPages: "Zobrazit právní stránky",
+    allPublished:
+      "Všechny právní stránky jsou zveřejněné. Šablony přidají jen stránky, které ještě nemáte.",
+    returnsEmpty: "Když pole necháte prázdné, zákazníci vracejí zboží na adresu firmy: {{address}}",
   },
   checkout: {
     market: "Trh",
@@ -591,8 +600,8 @@ export const cs: Dictionary = {
     noFee: "Bez poplatku",
   },
   carriers: {
-    packeta_pickup: "Zásilkovna – výdejní místo",
-    packeta_home: "Zásilkovna – na adresu",
+    packeta_pickup: "Zásilkovna (Packeta) – výdejní místo",
+    packeta_home: "Zásilkovna (Packeta) – na adresu",
     ppl: "PPL",
     personal_pickup: "Osobní odběr",
   },
@@ -602,7 +611,8 @@ export const cs: Dictionary = {
     timeout: "Čas na zaplacení",
     timeoutHint:
       "Nezaplacená objednávka se po této době zruší. Prázdné pole znamená 1 hodinu; lze 5 minut až 30 dní.",
-    description: "Jak zákazníci platí, zvlášť pro každý trh. Přepínač platí hned.",
+    description:
+      "Jak zákazníci platí, zvlášť pro každý trh. Přepínač hned změní pokladnu vybraného trhu.",
     adminOnly: "Platby mohou měnit jen majitelé a správci.",
     methods: "Platební metody",
     methodsDesc: "Z čeho si zákazníci vybírají v pokladně.",
@@ -615,10 +625,12 @@ export const cs: Dictionary = {
     switchedOn: "{{method}}: zapnuto",
     switchedOff: "{{method}}: vypnuto",
     shownAs: "Zákazníkům se zobrazuje jako „{{name}}“.",
-    about_fake: "Pro vyzkoušení objednávek. Žádné peníze se nepřevádějí.",
+    about_fake:
+      "Na vyzkoušení objednávek, žádné peníze se nepřevádějí. Dokud je zapnutá, vidí ji v pokladně i zákazníci: než začnete prodávat, vypněte ji.",
     about_stripe: "Karta, Apple Pay a Google Pay, zaplaceno hned.",
     about_bank_transfer: "Zákazník pošle peníze na váš bankovní účet.",
-    about_cod: "Zákazník zaplatí při převzetí zásilky.",
+    about_cod:
+      "Zákazník zaplatí při převzetí zásilky. Nabízí se jen u způsobů dopravy, které to umožňují.",
     toAccount: "Nastavit níže",
     change: "Změnit název a podrobnosti",
     timeoutHint_bank:
@@ -630,7 +642,7 @@ export const cs: Dictionary = {
     position: "Pořadí v seznamu",
     positionHint: "Nejnižší číslo je první.",
     invalid_time: "Zadejte celé číslo od 5 minut do 30 dní, nebo nechte čas prázdný.",
-    invalid_position: "Zadejte pořadí jako celé číslo, například 1.",
+    invalid_position: "Zadejte pořadí v seznamu jako celé číslo od 0 do 10000, například 1.",
     accountSet: "Nastaveno",
     accountMissing: "Nenastaveno",
     addAccount: "Přidat účet",
@@ -639,6 +651,9 @@ export const cs: Dictionary = {
     fioOn: "Nové platby se stahují z Fio každých 10 minut.",
     fioOff: "Platby se spárují, když importujete bankovní výpis.",
     fioReplace: "Nový token Fio API (nepovinný)",
+    testMode: "Testovací režim",
+    show: "Zobrazit název a podrobnosti",
+    toShipping: "Otevřít způsoby dopravy",
   },
   pay: {
     exceptionsTitle: "Platební výjimky",
@@ -747,7 +762,8 @@ export const cs: Dictionary = {
         "Objednávka je zrušená nebo už zaplacená, takže ji tyto peníze nezaplatí. {{amount}} zůstane v tomto seznamu jako peníze k vrácení.",
     },
     stripeNotConnected: "Nepřipojeno",
-    stripeReadyDesc: "Obchod může přijímat platby kartou.",
+    stripeReadyDesc:
+      "Účet Stripe může přijímat platby kartou. Zákazníci zaplatí kartou na trzích, kde jsou karty zapnuté.",
     stripeNotReadyDesc:
       "Obchod zatím nemůže přijímat platby kartou. Dokončete registraci u Stripe.",
     cards_active: "Zapnuto",
@@ -782,6 +798,7 @@ export const cs: Dictionary = {
       duplicate_payment:
         "Zákazník zaplatil dvakrát, {{amount}} přišlo navíc. Pošlete peníze zpět ze své banky a pak to označte jako vyřízené.",
     },
+    unavailable_no_cod_shipping: "Zatím ji neumožňuje žádný aktivní způsob dopravy v tomto trhu.",
   },
   codStates: {
     pending: "Zatím nezaplaceno",
@@ -1396,6 +1413,8 @@ export const cs: Dictionary = {
     copied: "Zkopírováno",
     copyFailed: "Kopírování se nepovedlo. Označte text a zkopírujte ho sami.",
     showLess: "Zobrazit méně",
+    chooseFile: "Vybrat soubor",
+    noFile: "Žádný soubor nevybrán",
   },
   data: {
     imports: "Import CSV",
@@ -2143,6 +2162,8 @@ export const cs: Dictionary = {
     addCountry: "Přidat další zemi",
     isDefaultHint: "Nahradí dosavadní hlavní trh.",
     emptyDesc: "Přidejte první zemi, do které prodáváte.",
+    open: "Otevřít",
+    changeIn: "Nastavit pro tento trh",
   },
   staff: {
     title: "Tým",
@@ -2250,7 +2271,7 @@ export const cs: Dictionary = {
         created: "Zahájeno nahrávání obrázku",
         completed: "Nahrán obrázek",
         imported: "Importován obrázek",
-        retried: "Znovu zpracován obrázek",
+        retried: "Vyžádáno nové zpracování obrázku",
         deleted: "Smazán obrázek",
       },
       segment: {
@@ -2272,7 +2293,7 @@ export const cs: Dictionary = {
         delete: "Smazána kampaň",
         schedule: "Naplánována kampaň",
         cancel: "Zastavena kampaň",
-        test_send: "Odeslán zkušební e-mail kampaně",
+        test_send: "Vyžádán zkušební e-mail kampaně",
       },
       flows: {
         configured: "Upraven automatický e-mail",
@@ -2328,7 +2349,7 @@ export const cs: Dictionary = {
       },
       search: {
         synonyms_updated: "Upravena synonyma pro vyhledávání",
-        rebuild_requested: "Spuštěno nové sestavení vyhledávání",
+        rebuild_requested: "Vyžádáno nové sestavení vyhledávání",
       },
       recommendations: {
         settings_updated: "Upraveno doporučování produktů",
@@ -2402,7 +2423,7 @@ export const cs: Dictionary = {
         updated: "Upraven webhook",
         deleted: "Smazán webhook",
         secret_rotated: "Vyměněn tajný klíč webhooku",
-        redelivered: "Znovu odeslána zpráva webhooku",
+        redelivered: "Vyžádáno nové odeslání zprávy webhooku",
       },
       staff: {
         invited: "Pozván člen týmu",
@@ -2411,18 +2432,18 @@ export const cs: Dictionary = {
       },
       import: {
         created: "Zahájen import z",
-        analyze: "Zkontrolována data importu",
-        apply: "Spuštěn import",
+        analyze: "Vyžádána kontrola dat importu",
+        apply: "Vyžádáno provedení importu",
         brand_applied: "Převzat vzhled importovaného obchodu",
       },
       data_import: {
         created: "Zahájen import z CSV:",
-        analyze: "Zkontrolována data importu z CSV",
-        apply: "Spuštěn import z CSV",
+        analyze: "Vyžádána kontrola dat importu z CSV",
+        apply: "Vyžádáno provedení importu z CSV",
       },
       data_export: {
-        created: "Připraven export všech dat obchodu",
-        downloaded: "Stažen export všech dat obchodu",
+        created: "Vyžádán export všech dat obchodu",
+        downloaded: "Získán odkaz ke stažení exportu všech dat obchodu",
       },
       ai: {
         proposal: {
@@ -2441,10 +2462,12 @@ export const cs: Dictionary = {
         },
       },
     },
+    formerUntil: "Bývalý člen týmu (poslední záznam {{at}})",
+    scheduledFor: "naplánováno na {{at}}",
   },
   taxProfile: {
     title: "Daně",
-    lead: "Jak se účtuje DPH. Uložení vyžaduje nedávné přihlášení.",
+    lead: "Jak se účtuje DPH. Při uložení můžete být požádáni o nové přihlášení.",
     notSet: "Daně zatím nejsou nastavené; dokud nebudou, nelze počítat ceny.",
     adminOnly: "Daňové nastavení mohou měnit jen majitelé a správci.",
     vatPayer: "Plátce DPH",
@@ -2457,6 +2480,8 @@ export const cs: Dictionary = {
     confirmOrigin: "Potvrzuji, že prodeje na dálku v EU nepřesáhnou 10 000 € ročně",
     confirmedAt: "Potvrzeno {{at}}",
     cashRounding: "Zahrnout zaokrouhlení hotovosti do základu DPH",
+    originHint:
+      "Počítají se prodeje spotřebitelům do všech ostatních zemí EU dohromady, bez DPH, v tomto a předchozím kalendářním roce.",
   },
   priceLists: {
     title: "Ceníky",
@@ -2723,14 +2748,13 @@ export const cs: Dictionary = {
     refresh: "Obnovit",
     event: "Událost",
     status: "Stav",
-    attempts: { one: "{{count}} pokus", few: "{{count}} pokusy", other: "{{count}} pokusů" },
     statuses: {
       pending: "Čeká",
       retrying: "Opakuje se",
       succeeded: "Doručeno",
       dead: "Selhalo",
     },
-    payloadTitle: "Obsah události {{event}}",
+    payloadTitle: "Obsah události „{{event}}“",
     redeliver: "Poslat znovu",
     redelivered: "Za okamžik se pošle znovu",
     noDeliveries: "Zatím žádná doručení",
@@ -2742,14 +2766,58 @@ export const cs: Dictionary = {
       other: "{{count}} událostí",
     },
     result: "Výsledek",
+    names: {
+      order: {
+        created: "Nová objednávka",
+        paid: "Objednávka zaplacena",
+        cancelled: "Objednávka zrušena",
+        shipped: "Objednávka odeslána",
+        refunded: "Vrácené peníze za objednávku",
+      },
+      product: {
+        created: "Nový produkt",
+        updated: "Změna produktu",
+        deleted: "Produkt smazán",
+      },
+      inventory: {
+        changed: "Změna skladu",
+      },
+      customer: {
+        created: "Nový zákazník",
+      },
+    },
+    redeliverTitle: "Poslat „{{event}}“ znovu?",
+    redeliverDesc: "Jednou už dorazila. Příjemce ji může zpracovat dvakrát.",
+  },
+  deliveries: {
+    attempts: { one: "{{count}} pokus", few: "{{count}} pokusy", other: "{{count}} pokusů" },
     answered: "odpověď {{code}}",
     nextTry: "další pokus {{at}}",
+    triedAgain: "zkusí se to znovu",
+    noMoreTries: "další pokus už nebude",
+    keys: "Přístupové klíče nebyly přijaty.",
+    refused: "Příjemce odmítl přístup.",
+    unknown: "Příjemce tuto adresu nezná.",
+    busy: "Příjemce požádal o zpomalení.",
+    down: "Příjemce má problém na své straně.",
+    rejected: "Příjemce zprávu nepřijal.",
+    late: "Uplynulo 24 hodin na nové pokusy.",
+    https: "Adresa musí začínat https.",
+    inactive: "Webhook byl neaktivní.",
+    address: "Adresa není dostupná z internetu.",
+    unreachable: "S příjemcem se nepodařilo spojit.",
+    long: "Odpověď příjemce byla příliš dlouhá.",
+    incomplete: "Chybí povinné nastavení.",
+    invalid: "Google našel v události problém.",
+    consent: "Návštěvník odvolal souhlas s reklamou.",
+    unmatched: "Objednávka nemá nic, podle čeho by platforma poznala osobu.",
   },
   checkoutOrigins: {
     title: "Domény pokladny",
-    lead: "Kde zákazníci dokončují objednávku, pro každou webovou adresu obchodu. Tuto stránku potřebujete jen tehdy, když chcete pokladnu přesunout na jinou adresu.",
+    lead: "Adresa, kterou pro pokladnu používá každá webová adresa obchodu. Tuto stránku potřebujete jen tehdy, když chcete pokladnu přesunout na jinou adresu.",
     empty: "Zatím žádné webové adresy",
-    emptyDesc: "Adresy se zde objeví, jakmile má obchod ověřenou doménu.",
+    emptyDesc:
+      "Doménu obchodu přidává a ověřuje provozovatel platformy. Jakmile je hotovo, adresa se objeví zde.",
     mode: "Pokladna",
     generation: "Číslo nastavení",
     history: "Historie adresy",
@@ -2781,18 +2849,19 @@ export const cs: Dictionary = {
     restartImpact:
       "Všichni, kdo právě dokončují objednávku, musí pokladnu začít znovu, a to na všech adresách obchodu. Odkazy na objednávky v e-mailech fungují dál.",
     rollbackDns:
-      "Nejdříve ověřte, že {{host}} funguje: bez záznamu DNS a certifikátu nikdo objednávku nedokončí.",
+      "Nejdříve ověřte, že {{host}} funguje: bez záznamu DNS a certifikátu zákazníci z {{origin}} objednávku nedokončí.",
     historyRecorded: "Historie adresy {{origin}} je potvrzená.",
     switched: {
-      isolated: "{{origin}}: pokladna teď běží na samostatné adrese.",
-      same_origin: "Pokladna teď běží přímo na {{origin}}.",
+      isolated: "{{origin}}: pokladna je teď nastavená na samostatnou adresu.",
+      same_origin: "Pokladna je teď nastavená přímo na {{origin}}.",
     },
     sentence: {
-      isolated: "Zákazníci dokončují objednávku na adrese {{host}}.",
-      same_origin: "Zákazníci dokončují objednávku přímo na této adrese.",
+      isolated:
+        "Pokladna je nastavená na adresu {{host}}. Ta potřebuje vlastní záznam DNS a certifikát.",
+      same_origin: "Pokladna je nastavená na tuto adresu.",
     },
     historyNeeded:
-      "Pokladnu sem lze přesunout, až potvrdíte, že na této adrese nikdy neběžel jiný web.",
+      "Pokladnu sem lze přesunout, jen když na této adrese nikdy neběžel jiný web. Pokud si nejste jistí, nechte současnou adresu.",
     showDetails: "Zobrazit technické údaje",
   },
   adTracking: {
@@ -2807,7 +2876,12 @@ export const cs: Dictionary = {
       sklik: "Sklik (Seznam)",
     },
     status: "Stav",
-    state: { on: "Odesílá", off: "Vypnuto", paused: "Pozastaveno", test: "Testovací režim" },
+    state: {
+      on: "Zapnuto",
+      off: "Vypnuto",
+      paused: "Pozastaveno",
+      test: "Testovací režim",
+    },
     markets: "Trhy",
     marketsHint: "Odesílají se jen události z těchto trhů.",
     events: {
@@ -2864,7 +2938,8 @@ export const cs: Dictionary = {
     unavailableDesc:
       "Server nemá šifrovací klíč pro uložené údaje (SECRETS_KEY). Požádejte provozovatele platformy o nastavení.",
     deliveries: "Co se odeslalo",
-    deliveriesDesc: "Od nejnovějšího, bez osobních údajů. Neúspěšné odeslání se opakuje.",
+    deliveriesDesc:
+      "Nejnovější nahoře, bez osobních údajů. Když má platforma chvíli výpadek, událost se zkusí poslat znovu.",
     allPlatforms: "Všechny platformy",
     allStatuses: "Všechny stavy",
     refresh: "Obnovit",
@@ -2880,11 +2955,14 @@ export const cs: Dictionary = {
       skipped: "Přeskočeno",
     },
     noDeliveries: "Zatím nic neodesláno",
-    noDeliveriesDesc: "Návštěvy a nákupy se zde objeví, jakmile nějakou platformu zapnete.",
+    noDeliveriesDesc:
+      "Události se objeví, až návštěvník, který souhlasil s reklamou, udělá něco, co se počítá, například si prohlédne produkt nebo nakoupí.",
     sends: "Posílá: {{events}}",
     setUp: "Nastavit",
     change: "Změnit",
     result: "Výsledek",
+    openSettings: "Zkontrolovat nastavení",
+    noKeyNeeded: "Přístupový klíč není potřeba",
   },
   jobs: {
     title: "Úlohy na pozadí",
@@ -3230,8 +3308,9 @@ export const cs: Dictionary = {
   },
   emails: {
     title: "E-maily",
-    description: "Všechny e-maily, které obchod odeslal, a adresy, na které nikdy nepíše.",
-    log: "Odeslané e-maily",
+    description:
+      "Všechny e-maily obchodu, i ty, které čekají nebo se neodeslaly, a adresy, na které nikdy nepíše.",
+    log: "Historie e-mailů",
     searchTo: "Adresa příjemce",
     status: "Stav",
     stream: "Druh",
@@ -3240,12 +3319,12 @@ export const cs: Dictionary = {
     status_pending: "Čeká",
     status_sending: "Odesílá se",
     status_accepted: "Odesláno",
-    status_uncertain: "Nejisté",
+    status_uncertain: "Odeslání nepotvrzeno",
     status_failed: "Neodesláno",
     to: "Komu",
     subject: "Předmět",
     template: "Druh",
-    created: "Kdy",
+    created: "Vytvořeno",
     accepted: "Odesláno",
     lastError: "Co se nepovedlo",
     body: "Obsah e-mailu",
@@ -3254,7 +3333,7 @@ export const cs: Dictionary = {
     noBody: "Obsah tohoto e-mailu už není uložen.",
     empty: "Zatím žádné e-maily",
     emptyDesc:
-      "Potvrzení objednávek, přihlašovací odkazy a newslettery se zde objeví, jakmile je obchod odešle.",
+      "Potvrzení objednávek, přihlašovací odkazy a newslettery se zde objeví, jakmile je obchod vytvoří.",
     suppressions: "Blokované adresy",
     suppressionsDesc:
       "Na tyto adresy obchod nic neposílá, ani e-maily k objednávkám: e-mail nešlo doručit, byl nahlášen jako spam, nebo jste adresu zablokovali.",
@@ -3318,6 +3397,10 @@ export const cs: Dictionary = {
     template_withdrawal_link: "Odkaz pro vrácení zboží",
     template_withdrawal_receipt: "Potvrzení odstoupení",
     template_other: "Jiný e-mail",
+    uncertainWhy:
+      "Obchod nedostal potvrzení od poštovního serveru, takže zákazník ho mít může i nemusí.",
+    sendingStream: "Skupina odesílání",
+    unsubscribeHeader: "Hlavička pro odhlášení",
   },
   reviews: {
     title: "Recenze",

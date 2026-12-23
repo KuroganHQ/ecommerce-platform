@@ -58,6 +58,11 @@ function statusLabel(s: string): string {
   return k ? t(`emails.status_${k}`) : s;
 }
 
+function streamLabel(s: string): string {
+  const k = known(STREAMS, s);
+  return k ? t(`emails.stream_${k}`) : s;
+}
+
 const title = (m: Message | null) =>
   m === null ? "" : isErased(m.to_email) ? emailName(m.template) : m.subject;
 
@@ -68,6 +73,14 @@ const reason = (s: Suppression) => {
 
 const StatusBadge = (props: { status: string }) => (
   <Badge tone={statusTone[props.status] ?? "neutral"}>{statusLabel(props.status)}</Badge>
+);
+
+const Problem = (props: { of: Message }) => (
+  <Show when={props.of.status !== "accepted" && props.of.last_error}>
+    {(error) => (
+      <p class="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{error()}</p>
+    )}
+  </Show>
 );
 
 const wide = "hidden @2xl:table-cell";
@@ -98,7 +111,8 @@ function MessageDetail(props: { id: string }) {
             <dt class="text-muted-foreground">{t("emails.status")}</dt>
             <dd>
               {statusLabel(m.status)}
-              <Show when={m.attempts > 1}> ({plural("webhooks.attempts", m.attempts)})</Show>
+              <Show when={m.status === "uncertain"}>. {t("emails.uncertainWhy")}</Show>
+              <Show when={m.attempts > 1}> ({plural("deliveries.attempts", m.attempts)})</Show>
             </dd>
             <dt class="text-muted-foreground">{t("emails.created")}</dt>
             <dd class="figures">{formatDateTime(m.created_at)}</dd>
@@ -136,6 +150,20 @@ function MessageDetail(props: { id: string }) {
               />
             )}
           </Show>
+          <Collapse summary={t("audit.technical")}>
+            <dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr] [&_dt]:text-muted-foreground">
+              <dt>{t("emails.sendingStream")}</dt>
+              <dd>{streamLabel(m.stream)}</dd>
+              <Show when={m.list_unsubscribe}>
+                {(header) => (
+                  <>
+                    <dt>{t("emails.unsubscribeHeader")}</dt>
+                    <dd class="font-mono text-xs break-all">{header()}</dd>
+                  </>
+                )}
+              </Show>
+            </dl>
+          </Collapse>
           <Show when={m.text}>
             {(text) => (
               <Collapse summary={t("marketing.plainText")}>
@@ -252,7 +280,10 @@ function MessageLog() {
                           </p>
                           <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <StatusBadge status={m.status} />
-                            {formatDateTime(m.created_at)}
+                            {t("emails.created")} {formatDateTime(m.created_at)}
+                          </div>
+                          <div class="@2xl:hidden">
+                            <Problem of={m} />
                           </div>
                         </td>
                         <td class={`${tdClass} hidden text-muted-foreground @3xl:table-cell`}>
@@ -260,6 +291,7 @@ function MessageLog() {
                         </td>
                         <td class={`${tdClass} ${wide}`}>
                           <StatusBadge status={m.status} />
+                          <Problem of={m} />
                         </td>
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}

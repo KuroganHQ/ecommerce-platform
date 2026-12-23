@@ -23,11 +23,13 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { DeliveryResult } from "../components/DeliveryResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { groupEvents } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { endpointLabel } from "../lib/deliveries.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Subscription = Schemas["Subscription"];
@@ -42,6 +44,18 @@ const STATUS_TONE: Record<(typeof DELIVERY_STATUSES)[number], Tone> = {
   dead: "error",
 };
 const GROUPS = ["order", "product", "inventory", "customer"] as const;
+const EVENTS = [
+  "order.created",
+  "order.paid",
+  "order.cancelled",
+  "order.shipped",
+  "order.refunded",
+  "product.created",
+  "product.updated",
+  "product.deleted",
+  "inventory.changed",
+  "customer.created",
+] as const;
 
 const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const unavailable = (err: unknown) => err instanceof ApiError && err.status === 503;
@@ -49,6 +63,11 @@ const unavailable = (err: unknown) => err instanceof ApiError && err.status === 
 function groupLabel(group: string): string {
   const known = GROUPS.find((g) => g === group);
   return known ? t(`webhooks.groups.${known}`) : group;
+}
+
+function eventName(event: string): string {
+  const known = EVENTS.find((e) => e === event);
+  return known ? t(`webhooks.names.${known}`) : event;
 }
 
 function StatusBadge(props: { status: string }) {
@@ -65,31 +84,6 @@ const ActiveBadge = (props: { active: boolean }) => (
     {props.active ? t("webhooks.active") : t("webhooks.inactive")}
   </Badge>
 );
-
-function Result(props: { of: Delivery }) {
-  const waits = () => props.of.status === "retrying" || props.of.status === "pending";
-  const facts = () =>
-    [
-      props.of.response_code && t("webhooks.answered", { code: String(props.of.response_code) }),
-      props.of.attempts > 1 && plural("webhooks.attempts", props.of.attempts),
-      waits() &&
-        props.of.next_at &&
-        t("webhooks.nextTry", { at: formatDateTime(props.of.next_at) }),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <>
-      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <StatusBadge status={props.of.status} />
-        <span class="figures text-xs text-muted-foreground">{facts()}</span>
-      </span>
-      <Show when={props.of.status !== "succeeded" && props.of.last_error}>
-        {(error) => <p class="mt-1 text-xs wrap-anywhere text-muted-foreground">{error()}</p>}
-      </Show>
-    </>
-  );
-}
 
 const wide = "hidden @2xl:table-cell";
 
@@ -111,6 +105,7 @@ export default function Webhooks() {
   const [rotating, setRotating] = createSignal<Subscription | null>(null);
   const [secret, setSecret] = createSignal<string | null>(null);
   const [payload, setPayload] = createSignal<Delivery | null>(null);
+  const [resending, setResending] = createSignal<Delivery | null>(null);
 
   const list = createQuery(() => ({
     queryKey: tenantKey("webhooks"),
@@ -134,9 +129,16 @@ export default function Webhooks() {
     enabled: can("admin") && list.isSuccess,
   }));
   const rows = () => deliveries.data?.pages.flatMap((p) => p.items) ?? [];
-  const hostOf = (id: string) => {
-    const url = list.data?.items.find((s) => s.id === id)?.url;
-    return url ? new URL(url).host : "";
+  const endpoint = (id: string) => {
+    const all = list.data?.items ?? [];
+    const url = all.find((s) => s.id === id)?.url;
+    return (
+      url &&
+      endpointLabel(
+        url,
+        all.map((s) => s.url),
+      )
+    );
   };
 
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("webhooks") });
@@ -242,10 +244,14 @@ export default function Webhooks() {
         }),
       ),
     onSuccess: async () => {
+      setResending(null);
       await refreshDeliveries();
       showToast({ title: t("webhooks.redelivered"), closeLabel: t("common.close") });
     },
-    onError: toastError,
+    onError: (err) => {
+      setResending(null);
+      toastError(err);
+    },
   }));
 
   const copySecret = async () => {
@@ -341,8 +347,8 @@ export default function Webhooks() {
                               <ul class="flex flex-wrap gap-1">
                                 <For each={s.events}>
                                   {(e) => (
-                                    <li class="rounded-sm bg-subtle px-1.5 font-mono text-xs">
-                                      {e}
+                                    <li class="rounded-sm bg-subtle px-1.5 text-xs" title={e}>
+                                      {eventName(e)}
                                     </li>
                                   )}
                                 </For>
@@ -452,27 +458,45 @@ export default function Webhooks() {
                               {(d) => (
                                 <tr class="relative hover:bg-subtle">
                                   <td class={tdClass}>
-                                    <span class="font-mono text-xs">
-                                      <RowButton onClick={() => setPayload(d)}>
-                                        {d.event_type}
-                                      </RowButton>
-                                    </span>
+                                    <RowButton onClick={() => setPayload(d)}>
+                                      {eventName(d.event_type)}
+                                    </RowButton>
                                     <p class="figures text-xs text-muted-foreground">
-                                      {formatDateTime(d.created_at)}
-                                      <Show when={!filter() && data.items.length > 1}>
-                                        {" "}
-                                        · {hostOf(d.subscription_id)}
-                                      </Show>
+                                      {formatDateTime(d.created_at)} ·{" "}
+                                      <span class="font-mono">{d.event_type}</span>
                                     </p>
+                                    <Show when={!filter() && data.items.length > 1}>
+                                      <p class="text-xs wrap-anywhere text-muted-foreground">
+                                        {endpoint(d.subscription_id)}
+                                      </p>
+                                    </Show>
                                     <div class="mt-1 @2xl:hidden">
-                                      <Result of={d} />
+                                      <DeliveryResult
+                                        of={d}
+                                        badge={<StatusBadge status={d.status} />}
+                                      />
                                     </div>
                                   </td>
                                   <td class={`${tdClass} ${wide}`}>
-                                    <Result of={d} />
+                                    <DeliveryResult
+                                      of={d}
+                                      badge={<StatusBadge status={d.status} />}
+                                    />
                                   </td>
                                   <td class={`${tdClass} text-right`}>
-                                    <Show when={d.status === "succeeded" || d.status === "dead"}>
+                                    <Show when={d.status === "succeeded"}>
+                                      <RowMenu
+                                        name={`${eventName(d.event_type)}, ${formatDateTime(d.created_at)}`}
+                                        items={[
+                                          {
+                                            label: t("webhooks.redeliver"),
+                                            icon: "retry",
+                                            onSelect: () => setResending(d),
+                                          },
+                                        ]}
+                                      />
+                                    </Show>
+                                    <Show when={d.status === "dead"}>
                                       <Button
                                         category="tertiary"
                                         size="small"
@@ -484,7 +508,8 @@ export default function Webhooks() {
                                       >
                                         {t("webhooks.redeliver")}
                                         <span class="sr-only">
-                                          : {d.event_type}, {formatDateTime(d.created_at)}
+                                          : {eventName(d.event_type)},{" "}
+                                          {formatDateTime(d.created_at)}
                                         </span>
                                       </Button>
                                     </Show>
@@ -539,7 +564,8 @@ export default function Webhooks() {
                             <For each={g.events}>
                               {(e) => (
                                 <Checkbox
-                                  label={<span class="font-mono text-xs">{e}</span>}
+                                  label={eventName(e)}
+                                  description={e}
                                   checked={form().events.includes(e)}
                                   onChange={(on) => toggleEvent(e, on)}
                                 />
@@ -609,13 +635,27 @@ export default function Webhooks() {
       <Dialog
         open={payload() !== null}
         onOpenChange={(o) => !o && setPayload(null)}
-        title={t("webhooks.payloadTitle", { event: payload()?.event_type ?? "" })}
+        title={t("webhooks.payloadTitle", { event: eventName(payload()?.event_type ?? "") })}
         footer={<Button onClick={() => setPayload(null)}>{t("common.close")}</Button>}
       >
         <pre class="max-h-96 overflow-auto rounded-md border border-border bg-subtle p-3 font-mono text-xs">
           {JSON.stringify(payload()?.payload, null, 2)}
         </pre>
       </Dialog>
+
+      <ConfirmDialog
+        open={resending() !== null}
+        onOpenChange={(o) => !o && setResending(null)}
+        title={t("webhooks.redeliverTitle", { event: eventName(resending()?.event_type ?? "") })}
+        description={t("webhooks.redeliverDesc")}
+        confirmLabel={t("webhooks.redeliver")}
+        cancelLabel={t("common.cancel")}
+        pending={redeliver.isPending}
+        onConfirm={() => {
+          const d = resending();
+          if (d) redeliver.mutate(d.id);
+        }}
+      />
 
       <ConfirmDialog
         open={rotating() !== null}

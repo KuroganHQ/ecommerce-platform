@@ -29,9 +29,9 @@ const ATTESTATION =
   "I know the full history of this exact web address. It never served a website outside this platform, under me or an earlier owner.";
 const RESTART =
   "Everyone who is just finishing an order has to start the checkout again, on all addresses of the shop. Links to orders in emails keep working.";
-const ROLLBACK = `First make sure checkout.${slug}.localhost works: without its DNS record and certificate nobody can finish an order.`;
-const SEPARATE = `Customers finish their order at checkout.${slug}.localhost.`;
-const HERE = "Customers finish their order right on this address.";
+const ROLLBACK = `First make sure checkout.${slug}.localhost works: without its DNS record and certificate, customers of ${origin} cannot finish an order.`;
+const SEPARATE = `The checkout is set to checkout.${slug}.localhost.`;
+const HERE = "The checkout is set to this address.";
 
 let browser: Browser;
 let context: BrowserContext;

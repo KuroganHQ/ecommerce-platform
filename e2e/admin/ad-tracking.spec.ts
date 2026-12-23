@@ -168,7 +168,7 @@ async function configure(name: string, fields: Record<string, string>) {
   // A rerun may find it paused by the pause test of an earlier run.
   if (await row.getByText("Paused", { exact: true }).first().isVisible())
     await rowAction(page, name, "Resume");
-  await expect(row).toContainText("Sending");
+  await expect(row).toContainText("On");
 }
 
 /** Refreshes the delivery log until a row matches. */
@@ -210,7 +210,7 @@ test.afterAll(async ({ request }) => {
 
 test("the owner configures the four platforms and tests a connection", async () => {
   await openAdTracking();
-  await expect(platformRow(/Sklik \(Seznam\)/)).toBeVisible();
+  await expect(platformRow(/Sklik \(Seznam\)/)).toContainText("No access key needed");
   await expectAccessible(page, "ad tracking");
 
   await configure("Meta (Facebook, Instagram)", {
@@ -334,7 +334,7 @@ test("withdrawing consent cancels what a paused platform still holds", async ({
   await expect.poll(() => purchaseDelivery(email, "meta")).toBe("cancelled:");
   await expectDelivery(/purchases.*Cancelled/);
   await rowAction(page, "Meta (Facebook, Instagram)", "Resume");
-  await expect(meta).toContainText("Sending");
+  await expect(meta).toContainText("On");
   // Cancellation is terminal; resume only queues paused rows. No arbitrary worker sleep.
   expect(purchaseDelivery(email, "meta")).toBe("cancelled:");
   expect(await accepted(request, "meta")).not.toContain(sha(email));

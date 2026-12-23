@@ -12,7 +12,7 @@ import {
   showToast,
   TextField,
 } from "@platform/ui";
-import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -21,7 +21,7 @@ import { locale, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { useMarkets } from "../lib/queries.ts";
+import { useMarkets, useShippingMethods } from "../lib/queries.ts";
 import { kilograms, type ShippingForm, shippingForm, shippingInput } from "../lib/shipping-form.ts";
 
 const carriers: Schemas["Carrier"][] = ["packeta_pickup", "packeta_home", "ppl", "personal_pickup"];
@@ -84,15 +84,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
   const qc = useQueryClient();
   const { can } = useMembership();
   const key = tenantKey("shipping-methods", props.market.id);
-  const methods = createQuery(() => ({
-    queryKey: key,
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/shipping-methods", {
-          params: { header: tenantHeader(), query: { market_id: props.market.id } },
-        }),
-      ),
-  }));
+  const methods = useShippingMethods(props.market.id);
   const [deleting, setDeleting] = createSignal<Method>();
   const money = (n: number) => formatMoney(n, props.market.currency, locale());
   const fee = (n: number) => (n === 0 ? t("shipping.free") : money(n));

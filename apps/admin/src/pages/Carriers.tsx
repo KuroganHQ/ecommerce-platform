@@ -104,7 +104,7 @@ function CarrierForm(props: {
     onSuccess: saved,
   }));
   const pending = () => save.isPending || remove.isPending;
-  const name = () => (packeta() ? "Packeta" : "PPL");
+  const name = () => t(`fulfillment.name_${props.carrier}`);
   const form = () => (
     <form
       class="flex flex-col gap-4"
@@ -127,6 +127,7 @@ function CarrierForm(props: {
             <>
               <TextField
                 label={t("fulfillment.clientId")}
+                description={t("fulfillment.pplHint")}
                 autocomplete="off"
                 value={clientId()}
                 onChange={setClientId}
@@ -196,7 +197,7 @@ function CarrierForm(props: {
     <Card
       title={name()}
       actions={
-        <Badge tone={props.account?.configured ? "success" : "neutral"}>
+        <Badge tone={props.account?.configured ? "info" : "neutral"}>
           {props.account?.configured ? t("fulfillment.configured") : t("fulfillment.notConfigured")}
         </Badge>
       }

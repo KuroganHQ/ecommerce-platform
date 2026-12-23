@@ -1,10 +1,11 @@
 import { Alert, Button, Card, SelectField, showToast, TextField } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, Show } from "solid-js";
-import { ContentAsset } from "../components/ContentAsset.tsx";
+import { assetsQuery, ContentAsset } from "../components/ContentAsset.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { mediaUrl } from "../lib/config.ts";
 import { emailName } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
@@ -15,15 +16,21 @@ const ORDER_TEMPLATES = new Set(["order_confirmation", "payment_reminder"]);
 const toastError = (err: unknown) =>
   showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
 
-function Logo(props: { admin: boolean }) {
-  const qc = useQueryClient();
-  const branding = createQuery(() => ({
+const useBranding = () =>
+  createQuery(() => ({
     queryKey: tenantKey("email-branding"),
     queryFn: () =>
       unwrap(api.GET("/admin/v1/email-branding", { params: { header: tenantHeader() } })),
   }));
-  const [logo, setLogo] = createSignal<string>();
-  const current = () => logo() ?? branding.data?.logo_asset_id ?? "";
+
+function Logo(props: {
+  admin: boolean;
+  chosen: string | undefined;
+  onChoose: (asset: string | undefined) => void;
+}) {
+  const qc = useQueryClient();
+  const branding = useBranding();
+  const current = () => props.chosen ?? branding.data?.logo_asset_id ?? "";
   const save = createMutation(() => ({
     mutationFn: () =>
       unwrap(
@@ -34,7 +41,7 @@ function Logo(props: { admin: boolean }) {
       ),
     onSuccess: (saved) => {
       qc.setQueryData(tenantKey("email-branding"), saved);
-      setLogo(undefined);
+      props.onChoose(undefined);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: toastError,
@@ -50,7 +57,11 @@ function Logo(props: { admin: boolean }) {
               save.mutate();
             }}
           >
-            <ContentAsset label={t("emails.logoImage")} value={current()} onChange={setLogo} />
+            <ContentAsset
+              label={t("emails.logoImage")}
+              value={current()}
+              onChange={props.onChoose}
+            />
             <Show when={props.admin}>
               <div class="border-t border-border pt-4">
                 <Button type="submit" variant="confirm" loading={save.isPending}>
@@ -65,8 +76,14 @@ function Logo(props: { admin: boolean }) {
   );
 }
 
-function Texts(props: { admin: boolean }) {
+function Texts(props: { admin: boolean; logo: string | undefined }) {
   const qc = useQueryClient();
+  const branding = useBranding();
+  const assets = createQuery(assetsQuery);
+  const logo = () => {
+    const id = props.logo ?? branding.data?.logo_asset_id;
+    return assets.data?.items.find((a) => a.id === id)?.variants[0]?.key;
+  };
   const texts = createQuery(() => ({
     queryKey: tenantKey("email-templates"),
     queryFn: () =>
@@ -160,7 +177,8 @@ function Texts(props: { admin: boolean }) {
             <TextField
               label={t("emails.intro")}
               multiline
-              rows={4}
+              rows={6}
+              inputClass="min-h-24 field-sizing-content"
               value={intro()}
               onChange={setIntro}
               placeholder={item()?.default_intro}
@@ -174,6 +192,20 @@ function Texts(props: { admin: boolean }) {
               <h3 id="email-example" class="text-xs text-muted-foreground">
                 {t("emails.example")}
               </h3>
+              <Show
+                when={logo()}
+                fallback={
+                  <p class="py-1 text-base font-semibold text-heading">{current()?.name}</p>
+                }
+              >
+                {(key) => (
+                  <img
+                    src={mediaUrl(key())}
+                    alt={t("emails.logo")}
+                    class="my-1 max-h-16 max-w-48 self-start object-contain"
+                  />
+                )}
+              </Show>
               <p class="font-semibold wrap-anywhere text-heading">
                 {filled(subject(), item()?.default_subject)}
               </p>
@@ -198,6 +230,7 @@ function Texts(props: { admin: boolean }) {
 /** Email branding (WP18): the logo on top of every email and the editable email texts. */
 export default function EmailBranding() {
   const { can } = useMembership();
+  const [logo, setLogo] = createSignal<string>();
   return (
     <>
       <PageHeader title={t("emails.branding")} description={t("emails.brandingDesc")} />
@@ -207,8 +240,8 @@ export default function EmailBranding() {
         </Alert>
       </Show>
       <div class="grid items-start gap-4 @5xl:grid-cols-[3fr_2fr]">
-        <Texts admin={can("admin")} />
-        <Logo admin={can("admin")} />
+        <Texts admin={can("admin")} logo={logo()} />
+        <Logo admin={can("admin")} chosen={logo()} onChoose={setLogo} />
       </div>
     </>
   );

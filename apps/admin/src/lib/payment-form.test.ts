@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromMinutes, spacedIban, toMinutes } from "./payment-form.ts";
+import { fromMinutes, spacedIban, toMinutes, toPosition } from "./payment-form.ts";
 
 describe("time a customer has to pay", () => {
   it("is shown in the largest whole unit", () => {
@@ -23,6 +23,12 @@ describe("time a customer has to pay", () => {
     expect(toMinutes({ count: "1.5", unit: "days" })).toBeUndefined();
     expect(toMinutes({ count: "x", unit: "days" })).toBeUndefined();
   });
+});
+
+it("a place in the list is a whole number from 0 to 10000, as in the API", () => {
+  expect(toPosition(" 0 ")).toBe(0);
+  expect(toPosition("10000")).toBe(10000);
+  for (const bad of ["10001", "-1", "1.5", "", "x"]) expect(toPosition(bad)).toBeUndefined();
 });
 
 it("an IBAN is read in groups of four", () => {

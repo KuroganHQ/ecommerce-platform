@@ -54,6 +54,18 @@ export function usePriceLists() {
   }));
 }
 
+export function useShippingMethods(marketId: string) {
+  return createQuery(() => ({
+    queryKey: tenantKey("shipping-methods", marketId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/shipping-methods", {
+          params: { header: tenantHeader(), query: { market_id: marketId } },
+        }),
+      ),
+  }));
+}
+
 export function useMarkets() {
   return createQuery(() => ({
     queryKey: tenantKey("markets"),

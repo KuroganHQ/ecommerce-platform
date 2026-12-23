@@ -5,8 +5,8 @@ import {
   Card,
   Dialog,
   EmptyState,
+  FileInput,
   FormGroup,
-  fileInputClass,
   linkClass,
   SearchBox,
   SelectField,
@@ -386,13 +386,13 @@ function StatementUpload(props: {
               }}
             >
               <FormGroup label={t("pay.file")} for={fileId}>
-                <input
+                <FileInput
                   id={fileId}
-                  type="file"
+                  chooseLabel={t("common.chooseFile")}
+                  emptyLabel={t("common.noFile")}
                   required
                   accept=".xml,.csv,.gpc,.abo,.txt,text/xml,application/xml,text/csv,text/plain"
-                  onChange={(e) => setFile(e.currentTarget.files?.[0])}
-                  class={fileInputClass}
+                  onChange={setFile}
                 />
               </FormGroup>
               <SelectField

@@ -36,7 +36,7 @@ const FIELDS = [
 const TYPES = ["terms", "privacy", "cookies", "withdrawal", "complaints", "reviews"] as const;
 const FIX = {
   legal_entity: "#legal-entity",
-  legal_pages: "/content/pages",
+  legal_pages: "#legal-pages",
   tax_profile: "/settings/tax",
   gpsr: "/products",
 };
@@ -111,6 +111,11 @@ export default function ContentLegal() {
     },
     onError: (e: unknown) => setError(contentError(e)),
   }));
+  const published = () => report.data?.checks.find((c) => c.code === "legal_pages")?.ok;
+  const companyAddress = () => {
+    const place = `${draft().postal_code} ${draft().city}`.trim();
+    return [draft().street, place].filter(Boolean).join(", ") || "—";
+  };
   const countries = () => [...new Set([draft().country, ...EU_COUNTRIES])];
   const labels = () =>
     Object.fromEntries([...FIELDS, ...TYPES].map((key) => [key, t(`content.${key}`)]));
@@ -215,6 +220,11 @@ export default function ContentLegal() {
                           label={t(`content.${field}`)}
                           value={draft()[field]}
                           readOnly={!can("admin")}
+                          description={
+                            field === "returns_address"
+                              ? t("content.returnsEmpty", { address: companyAddress() })
+                              : undefined
+                          }
                           type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
                           onChange={(value) => setDraft((d) => ({ ...d, [field]: value }))}
                         />
@@ -234,12 +244,13 @@ export default function ContentLegal() {
           </QueryState>
         </Card>
         <Card
+          id="legal-pages"
           aria-label={t("content.install")}
           title={t("content.install")}
-          description={t("content.installDesc")}
+          description={t(published() ? "content.allPublished" : "content.installDesc")}
           footer={
             <A href="/content/pages" class={`text-sm ${linkClass}`}>
-              {t("content.openPages")}
+              {t(published() ? "content.viewPages" : "content.openPages")}
             </A>
           }
         >

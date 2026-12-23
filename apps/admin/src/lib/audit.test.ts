@@ -5,7 +5,7 @@ import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
-import { actorName, sentence } from "./audit.ts";
+import { actorName, peopleOptions, sentence } from "./audit.ts";
 
 vi.hoisted(() =>
   Object.assign(globalThis, {
@@ -147,5 +147,51 @@ describe("activity log", () => {
     expect(actorName(entry({ actor: "xYz", actor_email: null }), "u2")).toBe(
       "A former team member",
     );
+  });
+
+  it("offers everyone who has entries, also people who left, and no automatic work", () => {
+    const at = "2026-12-03T10:00:00Z";
+    const person = (actor: string, actor_email: string | null) => ({
+      actor,
+      actor_email,
+      last_at: at,
+    });
+    const people = [
+      person("u1", "me@example.test"),
+      person("u2", "anna@example.test"),
+      person("gone", null),
+      person("platform", null),
+      person("system:sweeper", null),
+      person("seed", null),
+    ];
+    expect(peopleOptions(people, "u1")).toEqual([
+      { value: "u1", label: "me@example.test (you)" },
+      { value: "u2", label: "anna@example.test" },
+      { value: "gone", label: expect.stringMatching(/^A former team member \(last entry .*2026/) },
+      { value: "platform", label: "Platform operator" },
+    ]);
+  });
+
+  it("names blog posts and pages, links to them, and says what a campaign's date means", () => {
+    expect(
+      sentence(
+        entry({
+          action: "page.updated",
+          entity: "page",
+          entity_id: "g1",
+          record: { label: "Care" },
+        }),
+      ),
+    ).toMatchObject({ did: "Changed page", record: "Care", href: "/content/pages/g1" });
+    expect(
+      sentence(
+        entry({
+          action: "campaign.schedule",
+          entity: "campaign",
+          record: { label: "Winter" },
+          diff: { scheduled_at: "2026-12-24T10:00:00Z" },
+        }),
+      ).detail,
+    ).toMatch(/^scheduled for .*2026/);
   });
 });

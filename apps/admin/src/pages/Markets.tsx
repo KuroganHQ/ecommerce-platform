@@ -7,10 +7,12 @@ import {
   Dialog,
   EmptyState,
   labelClass,
+  linkClass,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Index, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -40,6 +42,13 @@ const blank = () => ({
 const countries = (m: Market) => m.country_codes.map(countryName).join(", ");
 const languages = (m: Market) =>
   new Intl.ListFormat(locale(), { type: "conjunction" }).format(m.locales.map(languageInText));
+const MainLanguage = (props: { market: Market }) => (
+  <Show when={props.market.locales.length > 1}>
+    <p class="text-xs text-muted-foreground">
+      {t("markets.mainLanguage", { language: languageInText(props.market.default_locale) })}
+    </p>
+  </Show>
+);
 
 export default function Markets() {
   const qc = useQueryClient();
@@ -48,6 +57,7 @@ export default function Markets() {
   const [open, setOpen] = createSignal(false);
   const [form, setForm] = createSignal(blank());
   const [error, setError] = createSignal<string>();
+  const [shown, setShown] = createSignal<Market>();
   const set = (patch: Partial<ReturnType<typeof blank>>) => setForm({ ...form(), ...patch });
 
   const code = () => form().code.trim().toLowerCase() || (form().countries[0] ?? "").toLowerCase();
@@ -127,6 +137,7 @@ export default function Markets() {
                     <Th class={wide}>{t("markets.locales")}</Th>
                     <Th>{t("markets.currency")}</Th>
                     <Th class={wide}>{t("markets.taxMode")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -143,20 +154,17 @@ export default function Markets() {
                           <p class="text-xs text-muted-foreground @2xl:hidden">
                             {t("markets.sellsTo")}: {countries(m)}
                           </p>
-                          <p class="text-xs text-muted-foreground @2xl:hidden">
-                            {t("markets.locales")}: {languages(m)}
-                          </p>
+                          <div class="text-xs text-muted-foreground @2xl:hidden">
+                            <p>
+                              {t("markets.locales")}: {languages(m)}
+                            </p>
+                            <MainLanguage market={m} />
+                          </div>
                         </td>
                         <td class={`${tdClass} ${wide}`}>{countries(m)}</td>
                         <td class={`${tdClass} ${wide}`}>
                           {languages(m)}
-                          <Show when={m.locales.length > 1}>
-                            <p class="text-xs text-muted-foreground">
-                              {t("markets.mainLanguage", {
-                                language: languageInText(m.default_locale),
-                              })}
-                            </p>
-                          </Show>
+                          <MainLanguage market={m} />
                         </td>
                         <td class={tdClass}>
                           {m.currency}
@@ -165,6 +173,12 @@ export default function Markets() {
                           </p>
                         </td>
                         <td class={`${tdClass} ${wide}`}>{t(`markets.${m.tax_mode}`)}</td>
+                        <td class={`${tdClass} text-right`}>
+                          <Button category="tertiary" size="small" onClick={() => setShown(m)}>
+                            {t("markets.open")}
+                            <span class="sr-only">: {m.name}</span>
+                          </Button>
+                        </td>
                       </tr>
                     )}
                   </For>
@@ -174,6 +188,43 @@ export default function Markets() {
           </Show>
         )}
       </QueryState>
+
+      <Dialog
+        open={shown() !== undefined}
+        onOpenChange={(o) => !o && setShown(undefined)}
+        title={shown()?.name ?? ""}
+        closeLabel={t("common.close")}
+      >
+        <Show when={shown()}>
+          {(m) => (
+            <div class="flex flex-col gap-4 text-sm">
+              <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 [&_dt]:text-muted-foreground">
+                <dt>{t("markets.sellsTo")}</dt>
+                <dd>{countries(m())}</dd>
+                <dt>{t("markets.locales")}</dt>
+                <dd>{languages(m())}</dd>
+                <dt>{t("markets.defaultLocale")}</dt>
+                <dd>{languageInText(m().default_locale)}</dd>
+                <dt>{t("markets.currency")}</dt>
+                <dd>{m().currency}</dd>
+                <dt>{t("markets.taxMode")}</dt>
+                <dd>{t(`markets.${m().tax_mode}`)}</dd>
+                <dt>{t("markets.code")}</dt>
+                <dd class="font-mono text-xs leading-5">{m().code}</dd>
+              </dl>
+              <p class="flex flex-wrap gap-x-4 gap-y-1">
+                {t("markets.changeIn")}:
+                <A class={linkClass} href={`/settings/payments?market=${m().id}`}>
+                  {t("payments.title")}
+                </A>
+                <A class={linkClass} href={`/settings/shipping?market=${m().id}`}>
+                  {t("nav.shippingMethods")}
+                </A>
+              </p>
+            </div>
+          )}
+        </Show>
+      </Dialog>
 
       <Dialog open={open()} onOpenChange={setOpen} title={t("markets.new")}>
         <form

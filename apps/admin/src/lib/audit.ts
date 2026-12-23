@@ -12,7 +12,6 @@ const pick = <K extends string>(keys: readonly K[], v: unknown): K | undefined =
   keys.find((k) => k === v);
 
 const SOURCES: Record<string, string> = { heureka: "Heureka", google: "Google Merchant" };
-const CARRIERS: Record<string, string> = { packeta: "Packeta", ppl: "PPL" };
 
 const RECORD_PAGES: Record<string, string> = {
   order: "/orders",
@@ -120,8 +119,10 @@ function nameInChange(e: Entry): string | undefined {
     }
     case "import_run":
       return SOURCES[String(diff.source)] ?? text(diff.url);
-    case "carrier_account":
-      return CARRIERS[id];
+    case "carrier_account": {
+      const carrier = pick(["packeta", "ppl"], id);
+      return carrier && t(`fulfillment.name_${carrier}`);
+    }
     case "theme_revision":
       return typeof diff.number === "number"
         ? t("audit.version", { number: diff.number })
@@ -187,7 +188,10 @@ function detail(e: Entry): string | undefined {
       return to && t(`checkoutOrigins.${to}`);
     }
     case "campaign.schedule":
-      return text(diff.scheduled_at) && formatDateTime(String(diff.scheduled_at));
+      return (
+        text(diff.scheduled_at) &&
+        t("audit.scheduledFor", { at: formatDateTime(String(diff.scheduled_at)) })
+      );
     case "variant_prices.upserted":
       return Array.isArray(diff.changes) ? plural("audit.prices", diff.changes.length) : undefined;
     case "subscriber.export":
@@ -211,12 +215,25 @@ export function sentence(e: Entry): Sentence {
     : { did: t("audit.other"), record: undefined, href: undefined, detail: undefined };
 }
 
+const isAutomatic = (actor: string) => actor === "seed" || actor.startsWith("system");
+
 export function actorName(e: Pick<Entry, "actor" | "actor_email">, me: string | undefined): string {
   if (e.actor === me) return t("audit.you");
   if (e.actor_email) return e.actor_email;
   if (e.actor === "platform") return t("audit.platform");
   if (e.actor === "stripe") return "Stripe";
-  return e.actor === "seed" || e.actor.startsWith("system")
-    ? t("audit.automatic")
-    : t("audit.former");
+  return isAutomatic(e.actor) ? t("audit.automatic") : t("audit.former");
 }
+
+export const peopleOptions = (people: Schemas["AuditPerson"][], me: string | undefined) =>
+  people
+    .filter((p) => !isAutomatic(p.actor))
+    .map((p) => {
+      const name = actorName(p, p.actor_email ? undefined : me);
+      const label =
+        name === t("audit.former")
+          ? t("audit.formerUntil", { at: formatDateTime(p.last_at) })
+          : name;
+      const mine = p.actor === me && p.actor_email;
+      return { value: p.actor, label: mine ? `${label} (${t("staff.you")})` : label };
+    });

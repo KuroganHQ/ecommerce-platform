@@ -210,6 +210,9 @@ export default function TaxProfile() {
                       label={t(
                         mode === "destination" ? "taxProfile.destination" : "taxProfile.origin",
                       )}
+                      description={
+                        mode === "origin_threshold" ? t("taxProfile.originHint") : undefined
+                      }
                       checked={form().distance_sales_mode === mode}
                       disabled={readOnly()}
                       onChange={() => set({ distance_sales_mode: mode })}

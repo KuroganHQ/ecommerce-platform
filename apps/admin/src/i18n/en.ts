@@ -43,15 +43,16 @@ export const en = {
     late: "Requested after the 14-day period",
     overdue: "Overdue",
     carriers: "Carriers",
-    configured: "Connected",
-    notConfigured: "Not connected",
+    configured: "Keys saved",
+    notConfigured: "No keys yet",
     publicKey: "Public key",
     senderLabel: "Sender",
     apiPassword: "API password",
     clientId: "Client ID",
     clientSecret: "Client secret",
     secretHint: "For safety, saved passwords are not shown. Leave the fields empty to keep them.",
-    packetaHint: "32 characters, from your Packeta account.",
+    packetaHint:
+      "32 characters. You find it in the client section of Packeta (client.packeta.com); it is not your sign-in password.",
     removeCarrier: "Disconnect {{carrier}}?",
     removeCarrierHint: "You cannot create new labels until you connect the carrier again.",
     name: "Name",
@@ -80,10 +81,15 @@ export const en = {
       "Connect your carrier accounts to create shipping labels here and let customers track parcels.",
     about_packeta: "Pickup points and home delivery.",
     about_ppl: "Courier delivery to an address.",
-    savedOn: "Connected, last saved {{date}}",
+    savedOn:
+      "Last saved {{date}}. The first label you create shows whether the carrier accepts the keys.",
     changeCarrier: "Change the connection",
     senderHint: "The name of your shop as the carrier knows it.",
     disconnect: "Disconnect",
+    name_packeta: "Packeta",
+    name_ppl: "PPL",
+    pplHint:
+      "PPL issues the client ID and the secret for its CPL API on request: ask your contact at PPL.",
   },
   assistant: {
     title: "Assistant",
@@ -546,6 +552,11 @@ export const en = {
     showProblems: "Show problems ({{count}})",
     showCollisions: "Show conflicts ({{count}})",
     showReport: "Show what the check found before the import",
+    viewPages: "View legal pages",
+    allPublished:
+      "All legal pages are published. Templates add only the pages you do not have yet.",
+    returnsEmpty:
+      "If you leave it empty, customers send goods back to the company address: {{address}}",
   },
   checkout: {
     market: "Market",
@@ -604,7 +615,8 @@ export const en = {
     timeout: "Time to pay",
     timeoutHint:
       "An unpaid order is cancelled after this time. Leave empty for 1 hour; 5 minutes to 30 days.",
-    description: "How customers pay, for each market. A switch applies at once.",
+    description:
+      "How customers pay, for each market. A switch changes the checkout of the chosen market straight away.",
     adminOnly: "Only owners and admins can change payments.",
     methods: "Payment methods",
     methodsDesc: "What customers can choose at checkout.",
@@ -617,10 +629,12 @@ export const en = {
     switchedOn: "{{method}} is on",
     switchedOff: "{{method}} is off",
     shownAs: "Customers see it as “{{name}}”.",
-    about_fake: "For trying out orders. No money moves.",
+    about_fake:
+      "For trying out orders, no money moves. While it is on, customers see it at checkout too: turn it off before you start selling.",
     about_stripe: "Card, Apple Pay and Google Pay, paid right away.",
     about_bank_transfer: "The customer sends the money to your bank account.",
-    about_cod: "The customer pays when the parcel arrives.",
+    about_cod:
+      "The customer pays when the parcel arrives. Offered only with shipping methods that allow it.",
     toAccount: "Set it up below",
     change: "Change name and details",
     timeoutHint_bank:
@@ -632,7 +646,8 @@ export const en = {
     position: "Place in the list",
     positionHint: "The lowest number comes first.",
     invalid_time: "Enter a whole number from 5 minutes to 30 days, or leave the time empty.",
-    invalid_position: "Enter the place in the list as a whole number, for example 1.",
+    invalid_position:
+      "Enter the place in the list as a whole number from 0 to 10000, for example 1.",
     accountSet: "Set",
     accountMissing: "Not set",
     addAccount: "Add an account",
@@ -641,6 +656,9 @@ export const en = {
     fioOn: "New payments are downloaded from Fio every 10 minutes.",
     fioOff: "Payments are matched when you import a bank statement.",
     fioReplace: "New Fio API token (optional)",
+    testMode: "Test mode",
+    show: "Show name and details",
+    toShipping: "Open shipping methods",
   },
   pay: {
     exceptionsTitle: "Payment exceptions",
@@ -751,7 +769,8 @@ export const en = {
         "The order is cancelled or already paid, so this money does not pay it. The {{amount}} will stay in this list as money to return.",
     },
     stripeNotConnected: "Not connected",
-    stripeReadyDesc: "The shop can take card payments.",
+    stripeReadyDesc:
+      "The Stripe account can take card payments. Customers can pay by card in the markets where cards are switched on.",
     stripeNotReadyDesc:
       "The shop cannot take card payments yet. Finish the registration at Stripe.",
     cards_active: "On",
@@ -786,6 +805,7 @@ export const en = {
       duplicate_payment:
         "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then mark this as settled.",
     },
+    unavailable_no_cod_shipping: "No active shipping method of this market allows it yet.",
   },
   codStates: {
     pending: "Not paid yet",
@@ -1403,6 +1423,8 @@ export const en = {
     copied: "Copied",
     copyFailed: "Copying failed. Select the text and copy it yourself.",
     showLess: "Show less",
+    chooseFile: "Choose a file",
+    noFile: "No file chosen",
   },
   data: {
     imports: "CSV import",
@@ -2149,6 +2171,8 @@ export const en = {
     addCountry: "Add another country",
     isDefaultHint: "It takes the place of the current main market.",
     emptyDesc: "Add the first country you sell to.",
+    open: "Open",
+    changeIn: "Set up for this market",
   },
   staff: {
     title: "Staff",
@@ -2256,7 +2280,7 @@ export const en = {
         created: "Started uploading image",
         completed: "Uploaded image",
         imported: "Imported image",
-        retried: "Processed image again",
+        retried: "Asked to process image again",
         deleted: "Deleted image",
       },
       segment: {
@@ -2278,7 +2302,7 @@ export const en = {
         delete: "Deleted a campaign",
         schedule: "Scheduled campaign",
         cancel: "Stopped campaign",
-        test_send: "Sent a test email of campaign",
+        test_send: "Asked for a test email of campaign",
       },
       flows: {
         configured: "Changed automated email",
@@ -2334,7 +2358,7 @@ export const en = {
       },
       search: {
         synonyms_updated: "Changed the search synonyms",
-        rebuild_requested: "Started building the product search again",
+        rebuild_requested: "Asked to build the product search again",
       },
       recommendations: {
         settings_updated: "Changed the product recommendations",
@@ -2408,7 +2432,7 @@ export const en = {
         updated: "Changed webhook",
         deleted: "Deleted webhook",
         secret_rotated: "Replaced the secret of webhook",
-        redelivered: "Sent a webhook message again",
+        redelivered: "Asked to send a webhook message again",
       },
       staff: {
         invited: "Invited team member",
@@ -2417,18 +2441,18 @@ export const en = {
       },
       import: {
         created: "Started an import from",
-        analyze: "Checked the data of an import",
-        apply: "Ran an import",
+        analyze: "Asked to check the data of an import",
+        apply: "Asked to run an import",
         brand_applied: "Took over the look of the imported shop",
       },
       data_import: {
         created: "Started CSV import:",
-        analyze: "Checked the data of a CSV import",
-        apply: "Ran a CSV import",
+        analyze: "Asked to check the data of a CSV import",
+        apply: "Asked to run a CSV import",
       },
       data_export: {
-        created: "Prepared an export of all shop data",
-        downloaded: "Downloaded the export of all shop data",
+        created: "Asked for an export of all shop data",
+        downloaded: "Got a download link for the export of all shop data",
       },
       ai: {
         proposal: {
@@ -2447,10 +2471,12 @@ export const en = {
         },
       },
     },
+    formerUntil: "A former team member (last entry {{at}})",
+    scheduledFor: "scheduled for {{at}}",
   },
   taxProfile: {
     title: "Tax settings",
-    lead: "How VAT is charged. Saving needs a recent sign-in.",
+    lead: "How VAT is charged. You may be asked to sign in again to save.",
     notSet: "Tax settings are not configured yet; prices cannot be calculated until they are.",
     adminOnly: "Only owners and admins can change tax settings.",
     vatPayer: "VAT payer",
@@ -2463,6 +2489,8 @@ export const en = {
     confirmOrigin: "I confirm EU-wide distance sales stay below €10,000 a year",
     confirmedAt: "Confirmed {{at}}",
     cashRounding: "Include cash rounding in the VAT base",
+    originHint:
+      "Counts sales to consumers in all other EU countries together, without VAT, in this and the previous calendar year.",
   },
   priceLists: {
     title: "Price lists",
@@ -2731,14 +2759,13 @@ export const en = {
     refresh: "Refresh",
     event: "Event",
     status: "Status",
-    attempts: { one: "{{count}} attempt", few: "{{count}} attempts", other: "{{count}} attempts" },
     statuses: {
       pending: "Pending",
       retrying: "Retrying",
       succeeded: "Succeeded",
       dead: "Failed",
     },
-    payloadTitle: "Payload of {{event}}",
+    payloadTitle: "Payload of “{{event}}”",
     redeliver: "Send again",
     redelivered: "It will be sent again in a moment",
     noDeliveries: "No deliveries yet",
@@ -2746,14 +2773,58 @@ export const en = {
     showDeliveries: "Show what was sent",
     eventCount: { one: "{{count}} event", few: "{{count}} events", other: "{{count}} events" },
     result: "Result",
+    names: {
+      order: {
+        created: "New order",
+        paid: "Order paid",
+        cancelled: "Order cancelled",
+        shipped: "Order shipped",
+        refunded: "Order refunded",
+      },
+      product: {
+        created: "New product",
+        updated: "Product changed",
+        deleted: "Product deleted",
+      },
+      inventory: {
+        changed: "Stock changed",
+      },
+      customer: {
+        created: "New customer",
+      },
+    },
+    redeliverTitle: "Send “{{event}}” again?",
+    redeliverDesc: "It has already arrived once. The receiver may process it twice.",
+  },
+  deliveries: {
+    attempts: { one: "{{count}} attempt", few: "{{count}} attempts", other: "{{count}} attempts" },
     answered: "answer {{code}}",
     nextTry: "next try {{at}}",
+    triedAgain: "it will be tried again",
+    noMoreTries: "no more tries",
+    keys: "The access keys were not accepted.",
+    refused: "The receiver refused access.",
+    unknown: "The receiver does not know this address.",
+    busy: "The receiver asked to slow down.",
+    down: "The receiver has a problem on its side.",
+    rejected: "The receiver did not accept the message.",
+    late: "The 24 hours for new tries were over.",
+    https: "The address has to start with https.",
+    inactive: "The webhook was inactive.",
+    address: "The address cannot be reached from the internet.",
+    unreachable: "The receiver could not be reached.",
+    long: "The answer of the receiver was too long.",
+    incomplete: "A required setting is missing.",
+    invalid: "Google found a problem in the event.",
+    consent: "The visitor withdrew the consent to ads.",
+    unmatched: "The order has nothing the platform could match with a person.",
   },
   checkoutOrigins: {
     title: "Checkout domains",
-    lead: "Where customers finish their order, for each web address of the shop. You need this page only to move the checkout to another address.",
+    lead: "The address each web address of the shop uses for its checkout. You need this page only to move the checkout to another address.",
     empty: "No web addresses yet",
-    emptyDesc: "Addresses appear here once the shop has a verified domain.",
+    emptyDesc:
+      "The platform operator adds and verifies the domain of a shop. Once that is done, its address appears here.",
     mode: "Checkout",
     generation: "Number of the setting",
     history: "History of the address",
@@ -2785,18 +2856,19 @@ export const en = {
     restartImpact:
       "Everyone who is just finishing an order has to start the checkout again, on all addresses of the shop. Links to orders in emails keep working.",
     rollbackDns:
-      "First make sure {{host}} works: without its DNS record and certificate nobody can finish an order.",
+      "First make sure {{host}} works: without its DNS record and certificate, customers of {{origin}} cannot finish an order.",
     historyRecorded: "The history of {{origin}} is confirmed.",
     switched: {
-      isolated: "{{origin}}: the checkout now runs on a separate address.",
-      same_origin: "The checkout now runs right on {{origin}}.",
+      isolated: "{{origin}}: the checkout is now set to a separate address.",
+      same_origin: "The checkout is now set to {{origin}} itself.",
     },
     sentence: {
-      isolated: "Customers finish their order at {{host}}.",
-      same_origin: "Customers finish their order right on this address.",
+      isolated:
+        "The checkout is set to {{host}}. That address needs its own DNS record and certificate.",
+      same_origin: "The checkout is set to this address.",
     },
     historyNeeded:
-      "The checkout can move to this address after you confirm that no other website ever ran on it.",
+      "The checkout can move here only if no other website ever ran on this address. If you are not sure, keep the current address.",
     showDetails: "Show technical details",
   },
   adTracking: {
@@ -2811,7 +2883,12 @@ export const en = {
       sklik: "Sklik (Seznam)",
     },
     status: "Status",
-    state: { on: "Sending", off: "Off", paused: "Paused", test: "Test mode" },
+    state: {
+      on: "On",
+      off: "Off",
+      paused: "Paused",
+      test: "Test mode",
+    },
     markets: "Markets",
     marketsHint: "Only events from these markets are sent.",
     events: {
@@ -2868,7 +2945,8 @@ export const en = {
     unavailableDesc:
       "This server has no encryption key for stored credentials (SECRETS_KEY). Ask the platform operator to configure it.",
     deliveries: "What was sent",
-    deliveriesDesc: "Newest first, without personal data. What failed is tried again.",
+    deliveriesDesc:
+      "Newest first, without personal data. If the platform is down for a while, the event is tried again.",
     allPlatforms: "All platforms",
     allStatuses: "All statuses",
     refresh: "Refresh",
@@ -2884,11 +2962,14 @@ export const en = {
       skipped: "Skipped",
     },
     noDeliveries: "Nothing sent yet",
-    noDeliveriesDesc: "Visits and purchases appear here once a platform is on.",
+    noDeliveriesDesc:
+      "Events appear after a visitor who agreed to ads does something that counts, for example views a product or buys.",
     sends: "Sends {{events}}",
     setUp: "Set up",
     change: "Change",
     result: "Result",
+    openSettings: "Check the settings",
+    noKeyNeeded: "No access key needed",
   },
   jobs: {
     title: "Background jobs",
@@ -3235,8 +3316,9 @@ export const en = {
   },
   emails: {
     title: "Emails",
-    description: "Every email the shop sent, and addresses it never mails.",
-    log: "Sent emails",
+    description:
+      "Every email of the shop, also those that wait or could not be sent, and addresses it never mails.",
+    log: "Email history",
     searchTo: "Recipient's address",
     status: "Status",
     stream: "Kind",
@@ -3245,12 +3327,12 @@ export const en = {
     status_pending: "Waiting",
     status_sending: "Sending",
     status_accepted: "Sent",
-    status_uncertain: "Not certain",
+    status_uncertain: "Sending not confirmed",
     status_failed: "Not sent",
     to: "To",
     subject: "Subject",
     template: "Kind",
-    created: "When",
+    created: "Created",
     accepted: "Sent",
     lastError: "What went wrong",
     body: "Email content",
@@ -3259,7 +3341,7 @@ export const en = {
     noBody: "The content of this email is no longer stored.",
     empty: "No emails yet",
     emptyDesc:
-      "Order confirmations, sign-in links and newsletters appear here once the shop sends them.",
+      "Order confirmations, sign-in links and newsletters appear here as soon as the shop creates them.",
     suppressions: "Blocked addresses",
     suppressionsDesc:
       "The shop sends nothing to these addresses, not even order emails: the email could not be delivered, was reported as spam, or you blocked it.",
@@ -3324,6 +3406,10 @@ export const en = {
     template_withdrawal_link: "Link to return goods",
     template_withdrawal_receipt: "Confirmation of a return",
     template_other: "Other email",
+    uncertainWhy:
+      "The shop got no confirmation from the mail server, so the customer may or may not have it.",
+    sendingStream: "Sending stream",
+    unsubscribeHeader: "Unsubscribe header",
   },
   reviews: {
     title: "Reviews",

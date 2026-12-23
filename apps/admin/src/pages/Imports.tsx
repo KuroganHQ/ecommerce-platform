@@ -7,8 +7,8 @@ import {
   Collapse,
   ConfirmDialog,
   EmptyState,
+  FileInput,
   FormGroup,
-  fileInputClass,
   labelClass,
   linkClass,
   PermissionDenied,
@@ -401,13 +401,13 @@ function ImportList() {
                 }
               >
                 <FormGroup label={t("content.file")} for={fileId}>
-                  <input
+                  <FileInput
                     id={fileId}
-                    type="file"
+                    chooseLabel={t("common.chooseFile")}
+                    emptyLabel={t("common.noFile")}
                     accept=".xml,application/xml,text/xml"
                     required
-                    onChange={(e) => setFile(e.currentTarget.files?.[0])}
-                    class={fileInputClass}
+                    onChange={setFile}
                   />
                 </FormGroup>
               </Show>

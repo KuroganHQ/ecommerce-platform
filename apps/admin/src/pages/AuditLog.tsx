@@ -15,7 +15,7 @@ import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, type TextKey, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { actorName, sentence } from "../lib/audit.ts";
+import { actorName, peopleOptions, sentence } from "../lib/audit.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { claims } from "../lib/session.ts";
 
@@ -74,9 +74,14 @@ export default function AuditLog() {
   const area = () => [params.area].find(isArea);
   const filtered = () => who() !== "" || area() !== undefined;
 
-  const staff = createQuery(() => ({
-    queryKey: tenantKey("staff"),
-    queryFn: () => unwrap(api.GET("/admin/v1/staff", { params: { header: tenantHeader() } })),
+  const everyone = createQuery(() => ({
+    queryKey: tenantKey("audit-log-people"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/audit-log", {
+          params: { header: tenantHeader(), query: { limit: 1, with_people: true } },
+        }),
+      ),
     enabled: can("admin"),
   }));
   const log = createInfiniteQuery(() => ({
@@ -98,11 +103,7 @@ export default function AuditLog() {
   const actor = (e: Entry) => actorName(e, claims()?.sub);
   const people = () => [
     { value: "", label: t("audit.everyone") },
-    ...(staff.data?.items ?? []).map((m) => ({
-      value: m.user_id,
-      label: m.user_id === claims()?.sub ? `${m.email} (${t("staff.you")})` : m.email,
-    })),
-    { value: "platform", label: t("audit.platform") },
+    ...peopleOptions(everyone.data?.people ?? [], claims()?.sub),
   ];
   const wide = "hidden @2xl:table-cell";
 
