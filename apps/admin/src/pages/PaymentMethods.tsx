@@ -12,11 +12,11 @@ import {
   Toggle,
   type Tone,
 } from "@platform/ui";
-import { A, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
-import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -96,16 +96,18 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
   </Collapse>
 );
 
+const methodsQuery = (marketId: string) => ({
+  queryKey: tenantKey("payment-methods", marketId),
+  queryFn: () =>
+    unwrap(
+      api.GET("/admin/v1/markets/{id}/payment-methods", {
+        params: { header: tenantHeader(), path: { id: marketId } },
+      }),
+    ),
+});
+
 function Methods(props: { market: Market; editable: boolean }) {
-  const query = createQuery(() => ({
-    queryKey: tenantKey("payment-methods", props.market.id),
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/markets/{id}/payment-methods", {
-          params: { header: tenantHeader(), path: { id: props.market.id } },
-        }),
-      ),
-  }));
+  const query = createQuery(() => methodsQuery(props.market.id));
   const kinds = () => query.data?.items.map((m) => m.kind) ?? [];
   const method = (kind: Method["kind"]) => query.data?.items.find((m) => m.kind === kind);
   return (
@@ -135,24 +137,24 @@ function Methods(props: { market: Market; editable: boolean }) {
 
 const FIX = {
   not_configured: undefined,
-  no_bank_account: "#receiving-account",
-  stripe_onboarding: "#card-processor",
+  no_bank_account: "receiving-account",
+  stripe_onboarding: "card-processor",
 } as const;
 
 function Unavailable(props: { reason: string | null | undefined }) {
   const reason = () => (Object.keys(FIX) as (keyof typeof FIX)[]).find((r) => r === props.reason);
-  const href = () => {
+  const account = () => {
     const known = reason();
     return known && FIX[known];
   };
   return (
     <p class="text-sm text-warning-700">
       {t(`pay.unavailable_${reason() ?? "not_configured"}`)}{" "}
-      <Show when={href()}>
-        {(to) => (
-          <A href={to()} class={linkClass}>
+      <Show when={account()}>
+        {(id) => (
+          <button type="button" class={linkClass} onClick={() => showSection(id())}>
             {t("payments.toAccount")}
-          </A>
+          </button>
         )}
       </Show>
     </p>
@@ -163,20 +165,26 @@ function MethodRow(props: { method: Method; editable: boolean }) {
   const qc = useQueryClient();
   const kind = props.method.kind;
   const name = t(`paymentKinds.${kind}`);
-  const put = (body: Schemas["PaymentMethodInput"]) =>
-    unwrap(
+  const marketId = props.method.market_id;
+  /** The API replaces a method as a whole, so each save starts from what is stored now. */
+  const change = async (patch: Partial<Schemas["PaymentMethodInput"]>) => {
+    const stored = await qc.fetchQuery({ ...methodsQuery(marketId), staleTime: 0 });
+    const { enabled, name_i18n, timeout_minutes, position } =
+      stored.items.find((m) => m.kind === kind) ?? props.method;
+    return unwrap(
       api.PUT("/admin/v1/markets/{id}/payment-methods/{kind}", {
-        params: { header: tenantHeader(), path: { id: props.method.market_id, kind } },
-        body,
+        params: { header: tenantHeader(), path: { id: marketId, kind } },
+        body: { enabled, name_i18n, timeout_minutes, position, ...patch },
       }),
     );
-  const refresh = () =>
-    qc.invalidateQueries({ queryKey: tenantKey("payment-methods", props.method.market_id) });
+  };
+  const oneByOne = {
+    scope: { id: `payment-method-${marketId}-${kind}` },
+    onSettled: () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) }),
+  };
   const flip = createMutation(() => ({
-    mutationFn: (enabled: boolean) => {
-      const { name_i18n, timeout_minutes, position } = props.method;
-      return put({ enabled, name_i18n, timeout_minutes, position });
-    },
+    ...oneByOne,
+    mutationFn: (enabled: boolean) => change({ enabled }),
     onSuccess: (_, on) =>
       showToast({
         title: t(on ? "payments.switchedOn" : "payments.switchedOff", { method: name }),
@@ -184,12 +192,11 @@ function MethodRow(props: { method: Method; editable: boolean }) {
       }),
     onError: (err) =>
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
-    onSettled: refresh,
   }));
   const edit = createMutation(() => ({
-    mutationFn: (input: Details) => put({ ...input, enabled: props.method.enabled }),
+    ...oneByOne,
+    mutationFn: (details: Details) => change(details),
     onSuccess: saved,
-    onSettled: refresh,
   }));
   const enabled = () => (flip.isPending ? flip.variables : props.method.enabled);
   const badge = (): { tone: Tone; label: string } => {
@@ -209,7 +216,7 @@ function MethodRow(props: { method: Method; editable: boolean }) {
           label={t("payments.offer", { method: name })}
           checked={enabled()}
           disabled={!props.editable}
-          onChange={(on) => !flip.isPending && flip.mutate(on)}
+          onChange={(on) => flip.mutate(on)}
         />
       }
     >
@@ -238,7 +245,7 @@ function MethodForm(props: {
   method: Method;
   pending: boolean;
   error: unknown;
-  onSave: (input: Details) => void;
+  onSave: (details: Details) => void;
 }) {
   const [names, setNames] = createSignal({ ...props.method.name_i18n });
   const usual: TimeToPay =
