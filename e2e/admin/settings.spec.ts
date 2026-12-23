@@ -80,12 +80,15 @@ test("bank transfer says what it needs, and the account is set on the same page"
 
   await row("Bank transfer").getByText("Change name and details").click();
   await row("Bank transfer").getByLabel("Time to pay", { exact: true }).fill("3");
+  sql(`UPDATE payment_methods SET name_i18n = '{"en": "Wire"}', position = 7
+    WHERE tenant_id = '${tenant}' AND kind = 'bank_transfer'`);
   await row("Bank transfer").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   expect(
-    sql(`SELECT enabled, timeout_minutes FROM payment_methods
+    sql(`SELECT enabled, timeout_minutes, name_i18n->>'en', position FROM payment_methods
       WHERE tenant_id = '${tenant}' AND kind = 'bank_transfer'`),
-  ).toBe("t|4320");
+    "the form sends only the time, so a colleague's changes stay",
+  ).toBe("t|4320|Wire|7");
   await fitsPhone();
 });
 

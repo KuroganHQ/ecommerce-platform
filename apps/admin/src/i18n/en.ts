@@ -242,8 +242,7 @@ export const en = {
     sel_parameter: "{{parameter}} = {{value}}",
     sel_price: "Price in {{market}}: {{min}} to {{max}}",
     settingsTitle: "AI",
-    settingsDesc:
-      "How much AI you can still use this month, what it does in the shop and which words it keeps.",
+    settingsDesc: "How much AI this shop uses, what AI does in the shop and which words it keeps.",
     usage: "Usage this month",
     tokens: "{{used}} of {{quota}} tokens",
     tokensCol: "Tokens",

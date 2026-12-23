@@ -10,7 +10,6 @@ interface Outcome {
   next_at?: string | null;
 }
 
-/** How one webhook or ad event ended: the state and the reason first, codes after them. */
 export function DeliveryResult(props: { of: Outcome; badge: JSX.Element; children?: JSX.Element }) {
   const next = () => {
     const { status, next_at } = props.of;

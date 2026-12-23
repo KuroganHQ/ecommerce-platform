@@ -241,8 +241,7 @@ export const sk: Dictionary = {
     sel_parameter: "{{parameter}} = {{value}}",
     sel_price: "Cena v {{market}}: {{min}} až {{max}}",
     settingsTitle: "AI",
-    settingsDesc:
-      "Koľko AI môžete tento mesiac ešte využiť, čo v obchode robí a ktoré slová necháva tak.",
+    settingsDesc: "Koľko AI obchod využíva, čo AI v obchode robí a ktoré slová necháva tak.",
     usage: "Využitie v tomto mesiaci",
     tokens: "{{used}} z {{quota}} tokenov",
     tokensCol: "Tokeny",

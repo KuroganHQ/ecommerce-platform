@@ -280,7 +280,7 @@ function GlossaryEditor() {
   );
 }
 
-function ShopFeatures() {
+function ShopFeatures(props: { available: boolean }) {
   const { can } = useMembership();
   const qc = useQueryClient();
   const key = () => tenantKey("ai-settings");
@@ -314,7 +314,7 @@ function ShopFeatures() {
       labelledBy="ai-shop-h"
       class="max-w-3xl"
       title={t("ai.shopFeatures")}
-      description={t("ai.shopFeaturesDesc")}
+      description={props.available ? t("ai.shopFeaturesDesc") : undefined}
     >
       <QueryState query={query}>
         {(s) => (
@@ -336,7 +336,7 @@ function ShopFeatures() {
               disabled={!can("admin") || save.isPending}
               onChange={(alt_texts) => save.mutate({ alt_texts })}
             />
-            <Show when={can("admin") && shown(s, "alt_texts")}>
+            <Show when={props.available && can("admin") && shown(s, "alt_texts")}>
               <div class="-mt-2 flex flex-col items-start gap-1 pl-13">
                 <Button
                   disabled={save.isPending}
@@ -372,7 +372,7 @@ export default function AiSettings() {
       <PageHeader title={t("ai.settingsTitle")} description={t("ai.settingsDesc")} />
       <div class="flex flex-col gap-6">
         <QueryState query={usage}>{(u) => <Usage u={u} />}</QueryState>
-        <ShopFeatures />
+        <ShopFeatures available={usage.data?.provider !== "disabled"} />
         <GlossaryEditor />
       </div>
     </>

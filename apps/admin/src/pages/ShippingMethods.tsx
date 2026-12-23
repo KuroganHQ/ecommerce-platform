@@ -181,7 +181,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                               <For each={m.weight_tiers}>
                                 {(tier, i) => (
                                   <li>
-                                    <span class="text-muted-foreground">
+                                    <span class="block whitespace-nowrap text-muted-foreground @2xl:inline">
                                       {band(m.weight_tiers[i() - 1]?.up_to_g, tier.up_to_g)}
                                     </span>{" "}
                                     <span class="font-semibold whitespace-nowrap text-heading">

@@ -16,7 +16,6 @@ export interface NavPage {
   chatPage: ChatPage | null;
   /** Platform operators only (`me.is_superadmin`), whatever their shop role. */
   superadmin?: boolean;
-  /** What the page is for, where its name alone does not say it (settings overview). */
   hint?: TextKey;
 }
 
