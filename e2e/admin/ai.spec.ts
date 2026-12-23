@@ -275,6 +275,33 @@ test("a text approved while a refused save runs is shown, and the typed price st
   await page.unrouteAll();
 });
 
+test("a text approved while the product itself is refused is announced before the next save", async () => {
+  const id = await openProduct();
+  await unfold("Search engines");
+  await field("SEO title").fill(`Before refusal ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
+  const approve = card().getByRole("button", { name: /^Approve selected/ });
+  await expect(approve).toBeVisible({ timeout: 30_000 });
+
+  const notice = changedNotice().filter({ hasText: "may have changed this product" });
+  const puts = await hold(page, `**/admin/v1/products/${id}`, "PUT");
+  await field("Short description").fill(`Kept text ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await puts.asked();
+  await approve.click();
+  await expect(card()).toContainText("The approved texts are saved.");
+  await expect(notice).toHaveCount(0);
+  puts.answer({ refuse: true });
+  await expect(notice).toContainText("can overwrite an approved text");
+  await expect(field("Short description")).toHaveValue(`Kept text ${run}`);
+  await page.unrouteAll();
+  await notice.getByRole("button", { name: "Load the saved version" }).click();
+  await expect(field("SEO title")).not.toHaveValue(`Before refusal ${run}`);
+  await expect(notice).toHaveCount(0);
+});
+
 test("translates the product into two languages and keeps glossary terms", async () => {
   await page.goto("/settings/ai");
   await expect(page.getByRole("heading", { name: "AI", exact: true })).toBeVisible();

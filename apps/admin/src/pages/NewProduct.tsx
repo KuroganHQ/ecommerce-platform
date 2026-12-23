@@ -43,6 +43,7 @@ export default function NewProduct() {
   const [category, setCategory] = createSignal("");
   const [status, setStatus] = createSignal<ProductStatus>("draft");
   const [checked, setChecked] = createSignal(false);
+  const [uploading, setUploading] = createSignal(false);
   const [error, setError] = createSignal<string>();
 
   const market = () => markets.data?.items.find((m) => m.is_default);
@@ -182,7 +183,12 @@ export default function NewProduct() {
             />
             <div class="flex flex-col gap-2">
               <p class="text-sm font-semibold text-heading">{t("editor.media")}</p>
-              <MediaManager media={media()} variants={[]} onChange={setMedia} />
+              <MediaManager
+                media={media()}
+                variants={[]}
+                onChange={setMedia}
+                onUploading={setUploading}
+              />
             </div>
             <QueryState query={priceLists}>
               {() => (
@@ -248,12 +254,17 @@ export default function NewProduct() {
           </div>
         </Card>
         <div class="flex flex-wrap items-center gap-2">
-          <Button type="submit" variant="confirm" loading={create.isPending}>
+          <Button type="submit" variant="confirm" loading={create.isPending} disabled={uploading()}>
             {t(status() === "draft" ? "editor.createDraft" : "editor.create")}
           </Button>
           <A href="/products" class={buttonClass()}>
             {t("common.cancel")}
           </A>
+          <Show when={uploading()}>
+            <p class="text-sm text-muted-foreground" aria-live="polite">
+              {t("editor.waitForUpload")}
+            </p>
+          </Show>
         </div>
       </form>
     </>

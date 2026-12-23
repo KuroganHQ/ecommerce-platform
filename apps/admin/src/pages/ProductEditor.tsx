@@ -482,6 +482,7 @@ function Editor(props: { id: string }) {
         const elsewhere = document.activeElement;
         if (!elsewhere || elsewhere === document.body || elsewhere === focusBack) next?.focus();
         if (reloadWaits && save.isSuccess) void reloadProduct(true);
+        else if (reloadWaits) setSeenPlans(-1);
         reloadWaits = false;
       },
       { defer: true },

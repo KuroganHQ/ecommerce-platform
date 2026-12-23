@@ -3,6 +3,7 @@ import {
   adminApi,
   assistant,
   expectAccessible,
+  hold,
   newShop,
   pngFixture,
   run,
@@ -13,6 +14,7 @@ test.describe.configure({ mode: "serial" });
 
 const bag = `Taška na jógu ${run}`;
 const mat = `Podložka ${run}`;
+const cap = `Čepice ${run}`;
 let page: Page;
 
 const row = (name: string | RegExp) => page.getByRole("row", { name });
@@ -340,4 +342,27 @@ test("no catalogue table is wider than its frame, on a phone and beside the assi
   await demo.setViewportSize({ width: 1440, height: 900 });
   expect(await wide("assistant")).toEqual([]);
   await demo.context().close();
+});
+
+test("a product is created only after its picture is uploaded", async () => {
+  await page.goto("/products/new");
+  const upload = await hold(page, "**/admin/v1/assets/uploads", "POST");
+  const create = page.getByRole("button", { name: "Create draft" });
+  await page.getByLabel("Name *").fill(cap);
+  await page.locator("#media-upload").setInputFiles({
+    name: "cap.png",
+    mimeType: "image/png",
+    buffer: pngFixture(),
+  });
+  await upload.asked();
+  await expect(create).toBeDisabled();
+  await expect(page.getByText("You can save when the pictures are uploaded.")).toBeVisible();
+  await page.getByLabel("Name *").press("Enter");
+  await expect(page).toHaveURL(/\/new$/);
+  upload.answer();
+  await expect(create).toBeEnabled();
+  await page.unrouteAll();
+  await create.click();
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("listitem", { name: "Image 1" })).toBeVisible();
 });

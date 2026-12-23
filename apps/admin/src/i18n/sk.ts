@@ -1609,7 +1609,7 @@ export const sk: Dictionary = {
   },
   editor: {
     outdated:
-      "Hromadná zmena sa skončila a mohla upraviť aj tento produkt. Uložením o ňu neprídete, len polia, ktoré ste sami upravili, sa uložia podľa vás. Načítaním uloženej verzie prídete o svoje úpravy.",
+      "Tento produkt mohla upraviť hromadná zmena alebo schválený text. Uložením o hromadnú zmenu neprídete, len polia, ktoré ste sami upravili, sa uložia podľa vás. Schválený text sa tým však môže prepísať. Načítaním uloženej verzie prídete o svoje úpravy.",
     loadSaved: "Načítať uloženú verziu",
     titleNew: "Nový produkt",
     save: "Uložiť",
