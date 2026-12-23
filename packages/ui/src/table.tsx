@@ -5,7 +5,7 @@ import { type JSX, Show } from "solid-js";
  * Wrap in `<div class="overflow-x-auto">`; inside a `Card padding="none"` it goes edge to edge.
  */
 export const tableClass =
-  "w-full border-collapse text-sm [&_tbody_tr]:border-b [&_tbody_tr]:border-border [&_tbody_tr:last-child]:border-b-0 " +
+  "relative w-full border-collapse text-sm [&_tbody_tr]:border-b [&_tbody_tr]:border-border [&_tbody_tr:last-child]:border-b-0 " +
   "[&_thead_tr]:border-b [&_thead_tr]:border-border [&_thead]:bg-subtle";
 export const tdClass = "h-row px-3 py-2 align-middle";
 

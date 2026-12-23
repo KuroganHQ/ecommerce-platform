@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible, mainMenu, signInOwner } from "./support.ts";
 
@@ -110,4 +111,26 @@ test("the phone drawer has the same menus", async () => {
   await page.goBack();
   await expect(page).toHaveURL("/products");
   await expect(drawer).toHaveCount(0);
+});
+
+test("on a phone only the tables scroll sideways, never a page", async () => {
+  test.setTimeout(120_000);
+  const nav = readFileSync(new URL("../../apps/admin/src/lib/nav.ts", import.meta.url), "utf8");
+  const paths = [...nav.matchAll(/href: "(\/[^"]*)"/g)].map(([, path]) => path ?? "");
+  expect(paths).toContain("/settings/emails");
+  const wide: Record<string, number> = {};
+  const visit = async () => {
+    const phone = await page.context().newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    for (let path = paths.pop(); path; path = paths.pop()) {
+      await phone.goto(path);
+      await expect(phone.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await phone.waitForLoadState("networkidle");
+      const width = await phone.evaluate(() => document.documentElement.scrollWidth);
+      if (width > 390) wide[path] = width;
+    }
+    await phone.close();
+  };
+  await Promise.all([visit(), visit(), visit(), visit()]);
+  expect(wide).toEqual({});
 });
