@@ -901,9 +901,18 @@ async fn the_demo_assistant_covers_the_panels_requests(db: PgPool) {
     assert_eq!(proposal["kind"], "product_description");
     assert_eq!(proposal["entity_id"], json!(c.shop.product));
 
-    for (message, kind) in [
-        ("Write the SEO title and description", "seo"),
-        ("Přelož tento produkt do slovenštiny", "translate"),
+    for (message, kind, targets) in [
+        ("Write the SEO title and description", "seo", json!([])),
+        (
+            "Přelož tento produkt do slovenštiny",
+            "translate",
+            json!(["sk"]),
+        ),
+        (
+            "Translate this product into English",
+            "translate",
+            json!(["en"]),
+        ),
     ] {
         let text = c
             .ask(
@@ -918,23 +927,33 @@ async fn the_demo_assistant_covers_the_panels_requests(db: PgPool) {
         );
         let (_, proposal) = c.staff(Call::get(&path)).await;
         assert_eq!(proposal["kind"], kind);
+        assert_eq!(proposal["target_locales"], targets, "{message}");
     }
 
-    let question = c
-        .ask(
-            &ai,
-            json!({ "message": "Was the conversion rate over 5 %?" }),
-        )
-        .await;
-    assert_eq!(question["prepared"], json!([]), "{question}");
+    for question in [
+        "Was the conversion rate over 5 %?",
+        "Did revenue increase by 5 % last month?",
+    ] {
+        let answer = c.ask(&ai, json!({ "message": question })).await;
+        assert_eq!(answer["prepared"], json!([]), "{answer}");
+    }
 
     let prices = c
         .ask(
             &ai,
-            json!({ "message": "Raise prices of T-shirts by 5 % in SK" }),
+            json!({ "message": "Jana is on leave. Please reduce prices of T-shirts by 5 % in SK." }),
         )
         .await;
     assert_eq!(prices["prepared"][0]["kind"], "bulk_plan", "{prices}");
+    let plan = format!(
+        "/admin/v1/ai/bulk-plans/{}",
+        prices["prepared"][0]["id"].as_str().unwrap()
+    );
+    let (_, plan) = c.staff(Call::get(&plan)).await;
+    assert_eq!(
+        plan["prompt"],
+        "Please reduce prices of T-shirts by 5 % in SK"
+    );
 
     let theme = c
         .ask(&ai, json!({ "message": "Make the shop's design darker" }))

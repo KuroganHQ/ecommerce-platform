@@ -28,13 +28,39 @@ fn results(message: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn targets(product: &Value) -> Vec<&'static str> {
-    let source = &product["texts"][0]["locale"];
-    ["cs", "sk", "en"]
-        .into_iter()
-        .filter(|l| source != l)
-        .take(1)
-        .collect()
+fn target(words: &str, source: &Value) -> &'static str {
+    let named = [
+        ("angli", "en"),
+        ("english", "en"),
+        ("sloven", "sk"),
+        ("slovak", "sk"),
+    ]
+    .into_iter()
+    .chain([("češtin", "cs"), ("czech", "cs")])
+    .find(|(name, _)| words.contains(name));
+    match named {
+        Some((_, locale)) => locale,
+        None if source == "sk" => "cs",
+        None => "sk",
+    }
+}
+
+fn price_change(message: &str) -> Option<&str> {
+    const VERBS: [&str; 11] = [
+        "raise", "lower", "increase", "decrease", "reduce", "zvyš", "zvýš", "sniž", "zdraž",
+        "zlevn", "zlevň",
+    ];
+    message
+        .split(". ")
+        .map(|sentence| sentence.trim().trim_end_matches('.'))
+        .find(|sentence| {
+            let asks = sentence
+                .to_lowercase()
+                .split_whitespace()
+                .take(2)
+                .any(|word| VERBS.iter().any(|v| word.starts_with(v)));
+            asks && sentence.contains('%')
+        })
 }
 
 pub fn agent(messages: &[Value]) -> Value {
@@ -91,7 +117,11 @@ pub fn agent(messages: &[Value]) -> Value {
                     "create_proposal",
                     json!({ "kind": kind, "entity_type": "product",
                             "entity_id": open["id"], "locale": p["texts"][0]["locale"],
-                            "target_locales": if kind == "translate" { targets(p) } else { vec![] },
+                            "target_locales": if kind == "translate" {
+ vec![target(&words, &p["texts"][0]["locale"])]
+ } else {
+ vec![]
+ },
                             "tone": "neutral", "length": "medium" }),
                 )]),
                 None => answer("Produkt jsem nenašel.", "I could not find the product."),
@@ -106,13 +136,9 @@ pub fn agent(messages: &[Value]) -> Value {
             ),
         };
     }
-    if has(&["%"])
-        && has(&[
-            "raise", "lower", "increase", "decrease", "zvyš", "zvýš", "sniž", "zdraž", "zlevn",
-        ])
-    {
+    if let Some(change) = price_change(message) {
         return match done.len() {
-            0 => tools(&[("create_bulk_plan", json!({ "prompt": message }))]),
+            0 => tools(&[("create_bulk_plan", json!({ "prompt": change }))]),
             _ if done[0].is_empty() => answer(
                 "Hromadnou změnu se nepodařilo připravit.",
                 "I could not prepare the bulk change.",
