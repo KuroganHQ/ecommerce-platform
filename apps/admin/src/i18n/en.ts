@@ -634,7 +634,7 @@ export const en = {
     },
     confirm: {
       assign:
-        "If the amount matches, the order becomes paid. If not, you decide about the difference next.",
+        "If the amount matches, an order waiting for payment becomes paid. If not, you decide about the difference next.",
       dismiss: "The payment leaves this list and pays no order. The shop returns no money.",
       short:
         "The order will count as fully paid ({{total}}). The missing {{difference}} is not recorded anywhere: collect it yourself or let it go.",
@@ -674,6 +674,12 @@ export const en = {
     },
     seeTransfer: "See the transfer",
     toBeReturned: "To be returned",
+    cancelled: {
+      to_return: "The order is cancelled. The payment is recorded to be returned.",
+      decide:
+        "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
+      paid: "The order is cancelled and its payment has already come in.",
+    },
   },
   codStates: {
     pending: "Not paid yet",
@@ -873,6 +879,7 @@ export const en = {
     overAccepted: "{{amount}} overpaid",
     booked: "Booked by the bank on {{date}}",
     checkRefund: "Check the state",
+    refundFailed: "The refund failed",
   },
   orderEvents: {
     placed: "Order placed",
@@ -971,6 +978,8 @@ export const en = {
       few: "Refund the remaining {{count}} pieces",
       other: "Refund the remaining {{count}} pieces",
     },
+    partlyFailed: "The refund of {{done}} of {{total}} pieces failed.",
+    tryAgain: "Try it again in the order",
   },
   orderStatuses: {
     pending: "Pending",

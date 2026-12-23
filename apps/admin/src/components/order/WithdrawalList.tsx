@@ -169,7 +169,9 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   const pieces = () => props.withdrawal.lines.reduce((sum, line) => sum + line.quantity, 0);
   const left = () => pieces() - props.withdrawal.refunded_elsewhere;
   const onItsWay = () => props.withdrawal.refund_on_its_way;
-  const refunded = () => props.withdrawal.refunded_elsewhere - onItsWay();
+  const failed = () => props.withdrawal.refund_failed;
+  const refunded = () => props.withdrawal.refunded_elsewhere - onItsWay() - failed();
+  const order = () => (props.inOrder ? "" : `/orders/${props.withdrawal.order_id}`);
   const amount = () => (
     <Show when={props.withdrawal.amount}>
       {(amount) => (
@@ -183,13 +185,21 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   const count = (done: number) => ({ done, total: pieces() });
   return (
     <Switch>
-      <Match when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() > 0)}>
+      <Match
+        when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() + failed() > 0)}
+      >
         {amount()}
         <span class="text-balance">
           <Show when={refunded() > 0}>{t("withdrawals.partlyRefunded", count(refunded()))} </Show>
           <Show when={onItsWay() > 0}>{t("withdrawals.partlyOnItsWay", count(onItsWay()))} </Show>
-          <Show when={!props.inOrder}>
-            <A class={linkClass} href={`/orders/${props.withdrawal.order_id}`}>
+          <Show when={failed() > 0}>
+            {t("withdrawals.partlyFailed", count(failed()))}{" "}
+            <A class={linkClass} href={`${order()}#refunds`}>
+              {t("withdrawals.tryAgain")}
+            </A>{" "}
+          </Show>
+          <Show when={!props.inOrder && (left() > 0 || failed() === 0)}>
+            <A class={linkClass} href={order()}>
               {left() > 0 ? t("withdrawals.refundRest") : t("withdrawals.seeRefunds")}
             </A>
           </Show>
@@ -199,10 +209,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
       <Match when={props.withdrawal.refund === "already_refunded"}>
         <span>
           {t("withdrawals.alreadyRefunded")}{" "}
-          <A
-            class={linkClass}
-            href={props.inOrder ? "#refunds" : `/orders/${props.withdrawal.order_id}#refunds`}
-          >
+          <A class={linkClass} href={`${order()}#refunds`}>
             {t("withdrawals.seeRefunds")}
           </A>
         </span>

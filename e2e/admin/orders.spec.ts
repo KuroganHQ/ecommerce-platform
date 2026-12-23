@@ -308,6 +308,35 @@ test("a transfer of another amount is told as it came and sent back by hand", as
   );
   await expect(main().getByRole("button", { name: /^Return / })).toHaveCount(0);
   await expect(main().getByRole("button", { name: "Mark as settled" })).toBeVisible();
+  await expect(main().getByRole("link", { name: "See the transfer" })).toHaveAttribute(
+    "href",
+    `/payments/bank?q=${placed.number}`,
+  );
+  await page.unrouteAll();
+});
+
+test("checking a refund never asks for a payout, trying again does", async () => {
+  let status = "pending";
+  const asked: (string | null)[] = [];
+  await changedOrder((data) => {
+    data.refunds = [
+      {
+        ...{ id: "r1", amount: data.order.total, status, credit_note_id: "n1" },
+        ...{ created_by: "test", created_at: new Date().toISOString() },
+      },
+    ];
+  });
+  await page.route("**/admin/v1/refunds/r1/retry*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("check"));
+    status = asked.length === 1 ? "failed" : "succeeded";
+    return route.fulfill({ json: { status } });
+  });
+  await page.goto(`/orders/${id}`);
+  await main().getByRole("button", { name: "Check the state" }).click();
+  await expect(page.getByText("The refund failed")).toBeVisible();
+  await main().getByRole("button", { name: "Try again" }).click();
+  await expect(main().getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(asked).toEqual(["true", "false"]);
   await page.unrouteAll();
 });
 
@@ -320,7 +349,7 @@ test("the rest of a partly refunded return is one click away", async () => {
       {
         ...{ id: "w1", order_id: id, order_number: placed.number, email, channel: "web" },
         ...{ status: "open", refund: "already_refunded", declaration: "x", late: false },
-        ...{ refunded_elsewhere: 1, refund_on_its_way: 0, overdue: false },
+        ...{ refunded_elsewhere: 1, refund_on_its_way: 0, refund_failed: 0, overdue: false },
         ...{
           declared_at: now,
           refund_due_at: now,
@@ -341,6 +370,9 @@ test("the rest of a partly refunded return is one click away", async () => {
   await main().getByRole("button", { name: "Refund the remaining piece" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("spinbutton")).toHaveValue("1");
+  await expect(dialog.getByRole("spinbutton")).toHaveAttribute("max", "1");
+  await expect(dialog.getByRole("button", { name: "Refund everything" })).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: /payment fee/i })).toHaveCount(0);
   await expect(dialog.getByRole("checkbox", { name: /shipping/i })).toBeChecked();
   await expect(dialog.getByRole("status")).toContainText("Tričko Henley × 1");
   await expectAccessible(page, "refund the rest of a return");
@@ -589,6 +621,7 @@ test("bank transfers show where they came from, can be found and lead to their d
   await expect(confirm).toBeDisabled();
   await assign.getByLabel("Order number").fill(`00${placed.number}`);
   await expect(assign).toContainText("Jana Nováková");
+  await expect(assign).toContainText("The order is cancelled and the amount differs.");
   await expect(assign).toContainText(
     new Intl.NumberFormat("en", { style: "currency", currency: "CZK" }).format(
       placed.total.amount_minor / 100,
@@ -700,6 +733,28 @@ test("on a phone what matters stands above the details", async () => {
             ...{
               refunded_elsewhere: 1,
               refund_on_its_way: 1,
+              refund_failed: 0,
+              amount: placed.total,
+              overdue: false,
+              goods_received_at: new Date().toISOString(),
+            },
+            declared_at: new Date().toISOString(),
+            refund_due_at: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+            lines: [{ ...line, quantity: 2, status: "received" }],
+          },
+          {
+            ...{
+              id: "w4",
+              order_id: id,
+              order_number: "7",
+              email: "b@example.test",
+              channel: "web",
+            },
+            ...{ status: "open", refund: "already_refunded", declaration: "x", late: false },
+            ...{
+              refunded_elsewhere: 1,
+              refund_on_its_way: 0,
+              refund_failed: 1,
               amount: placed.total,
               overdue: false,
               goods_received_at: new Date().toISOString(),
@@ -720,6 +775,7 @@ test("on a phone what matters stands above the details", async () => {
             ...{
               refunded_elsewhere: 1,
               refund_on_its_way: 0,
+              refund_failed: 0,
               amount: placed.total,
               overdue: false,
               goods_received_at: new Date().toISOString(),
@@ -748,6 +804,13 @@ test("on a phone what matters stands above the details", async () => {
     "The money for 1 of 2 pieces is on its way back.",
   );
   await expect(main().getByRole("article").nth(1)).not.toContainText("already");
+  const failed = main().getByRole("article").nth(2);
+  await expect(failed).toContainText("The refund of 1 of 2 pieces failed.");
+  await expect(failed).not.toContainText(/already|on its way/);
+  await expect(failed.getByRole("link", { name: "Try it again in the order" })).toHaveAttribute(
+    "href",
+    `/orders/${id}#refunds`,
+  );
   await expect(
     partly.getByRole("link", { name: "Refund the rest from the order" }),
   ).toHaveAttribute("href", `/orders/${id}`);

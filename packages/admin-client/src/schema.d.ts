@@ -11297,7 +11297,12 @@ export interface components {
             refund_due_at: string;
             /**
              * Format: int32
-             * @description The part of `refunded_elsewhere` whose refund has not succeeded yet.
+             * @description The part of `refunded_elsewhere` whose payout failed and was not tried again.
+             */
+            refund_failed: number;
+            /**
+             * Format: int32
+             * @description The part of `refunded_elsewhere` the provider has not confirmed yet.
              */
             refund_on_its_way: number;
             /** Format: date-time */
@@ -18643,7 +18648,10 @@ export interface operations {
     };
     retry_refund: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only ask the provider what became of the refund: never sends money. */
+                check?: boolean;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;

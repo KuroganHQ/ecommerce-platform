@@ -1161,6 +1161,39 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     let pending = set_refund("pending").await;
     assert_eq!(pending["refunded_elsewhere"], 1, "the limit counts it");
     assert_eq!(pending["refund_on_its_way"], 1, "nobody confirmed it");
+    let failed = set_refund("failed").await;
+    assert_eq!(failed["refunded_elsewhere"], 1, "the limit counts it");
+    assert_eq!(failed["refund_failed"], 1);
+    assert_eq!(failed["refund_on_its_way"], 0);
+    let root: Uuid = run(&runtime, t, async |tx| {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM refunds WHERE order_id = $1")
+                .bind(order)
+                .fetch_one(&mut **tx)
+                .await?,
+        )
+    })
+    .await
+    .unwrap();
+    refunds::retry(&runtime, &settings().payments, &urls, t, ACTOR, root)
+        .await
+        .unwrap();
+    let counts = async |retry: &'static str| {
+        run(&runtime, t, async |tx| {
+            sqlx::query("UPDATE refunds SET status = $2 WHERE retry_of = $1")
+                .bind(root)
+                .bind(retry)
+                .execute(&mut **tx)
+                .await?;
+            let w = serde_json::to_value(withdrawals::list(tx, true).await?.remove(0)).unwrap();
+            Ok(["refunded_elsewhere", "refund_on_its_way", "refund_failed"].map(|k| w[k].clone()))
+        })
+        .await
+        .unwrap()
+    };
+    assert_eq!(counts("pending").await, [1, 1, 0], "tried again");
+    assert_eq!(counts("failed").await, [1, 0, 1], "failed again");
+    assert_eq!(counts("succeeded").await, [1, 0, 0], "returned");
     let partly = set_refund("succeeded").await;
     assert_eq!(refund_state().await, ("already_refunded".into(), true));
     assert_eq!(taken().await, 1, "one of the two pieces");

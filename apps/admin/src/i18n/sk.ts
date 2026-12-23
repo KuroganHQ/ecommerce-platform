@@ -636,7 +636,8 @@ export const sk: Dictionary = {
       completes: "So skôr prijatými {{received}} je objednávka {{order}} zaplatená celá.",
     },
     confirm: {
-      assign: "Ak suma súhlasí, objednávka bude zaplatená. Ak nie, rozhodnete potom o rozdiele.",
+      assign:
+        "Ak suma súhlasí, objednávka čakajúca na platbu bude zaplatená. Ak nie, rozhodnete potom o rozdiele.",
       dismiss:
         "Platba zmizne z tohto zoznamu a nezaplatí žiadnu objednávku. Obchod žiadne peniaze nevracia.",
       short:
@@ -677,6 +678,12 @@ export const sk: Dictionary = {
     },
     seeTransfer: "Zobraziť prevod",
     toBeReturned: "Na vrátenie",
+    cancelled: {
+      to_return: "Objednávka je zrušená. Platba sa zaradí na vrátenie.",
+      decide:
+        "Objednávka je zrušená a suma nesúhlasí. Platba zostane v tomto zozname: potom ju zaraďte na vrátenie.",
+      paid: "Objednávka je zrušená a jej platba už prišla.",
+    },
   },
   codStates: {
     pending: "Zatiaľ nezaplatené",
@@ -876,6 +883,7 @@ export const sk: Dictionary = {
     overAccepted: "Preplatok {{amount}}",
     booked: "Banka zaúčtovala {{date}}",
     checkRefund: "Zistiť stav",
+    refundFailed: "Vrátenie peňazí zlyhalo",
   },
   orderEvents: {
     placed: "Objednávka vytvorená",
@@ -973,6 +981,8 @@ export const sk: Dictionary = {
       few: "Vrátiť peniaze za zvyšné {{count}} kusy",
       other: "Vrátiť peniaze za zvyšných {{count}} kusov",
     },
+    partlyFailed: "Vrátenie peňazí za {{done}} z {{total}} kusov zlyhalo.",
+    tryAgain: "Skúste to znova v objednávke",
   },
   orderStatuses: {
     pending: "Čaká na potvrdenie",

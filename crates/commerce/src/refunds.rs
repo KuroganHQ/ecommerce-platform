@@ -527,6 +527,19 @@ pub async fn refund_order(
     complete(db, payments_cfg, urls, tenant_id, actor, prepared).await
 }
 
+pub async fn check(
+    db: &sqlx::PgPool,
+    payments_cfg: &Payments,
+    urls: &PublicUrls,
+    tenant_id: Uuid,
+    actor: &str,
+    refund_id: Uuid,
+) -> Result<Refund, Error> {
+    let out = payments::check_refund(db, payments_cfg, tenant_id, refund_id).await?;
+    finalize(db, urls, tenant_id, refund_id, actor).await?;
+    Ok(out)
+}
+
 /// Retries a refund: a `pending` Stripe refund is resubmitted with the same idempotency key and
 /// then finalized; a refund whose payout `failed` after its credit note was issued is paid out
 /// again against that credit note (no second accounting correction). Every payout of such a
@@ -692,6 +705,7 @@ pub(crate) struct WithdrawalDue {
     pub amount: i64,
     pub refunded_elsewhere: i32,
     pub on_its_way: i32,
+    pub failed: i32,
     pub rest: RefundInput,
 }
 
@@ -715,7 +729,9 @@ pub(crate) async fn withdrawals_due(
     let ledgers = sqlx::query!(
         r#"SELECT order_id, lines AS "lines!",
                   (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
-                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!"
+                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
+                  (status <> 'failed' OR EXISTS (SELECT FROM refunds p
+                      WHERE p.retry_of = r.id AND p.status <> 'failed')) AS "live!"
            FROM refunds r
            WHERE order_id = ANY($1) AND lines IS NOT NULL
              AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
@@ -726,19 +742,21 @@ pub(crate) async fn withdrawals_due(
     Ok(withdrawals
         .iter()
         .map(|(order, wanted)| {
-            let of_order = |all: bool| {
+            let of_order = |only: fn(bool, bool) -> bool| {
                 let lines: Vec<Value> = ledgers
                     .iter()
-                    .filter(|r| r.order_id == *order && (all || r.succeeded))
+                    .filter(|r| r.order_id == *order && only(r.live, r.succeeded))
                     .map(|r| r.lines.clone())
                     .collect();
                 tally(&lines)
             };
-            let (done, charges_done) = of_order(true);
-            let (succeeded, _) = of_order(false);
+            let (done, charges_done) = of_order(|_, _| true);
+            let (live, _) = of_order(|live, _| live);
+            let (succeeded, _) = of_order(|_, succeeded| succeeded);
             let mut amount = 0;
             let mut refunded_elsewhere = 0;
             let mut on_its_way = 0;
+            let mut failed = 0;
             let mut rest = RefundInput::default();
             let mut nothing_left = true;
             for l in lines.iter().filter(|l| l.order_id == *order) {
@@ -748,10 +766,16 @@ pub(crate) async fn withdrawals_due(
                     .find(|w| w.order_line_id == l.id)
                     .map_or(0, |w| w.quantity);
                 let left = l.quantity - done.quantity;
-                let elsewhere = (now - left).max(0);
-                let confirmed = succeeded.get(&l.id).map_or(0, |d| d.quantity);
-                refunded_elsewhere += elsewhere;
-                on_its_way += elsewhere - (now - (l.quantity - confirmed)).max(0);
+                let taken = |by: i32| (now - (l.quantity - by)).max(0);
+                let of_line = |t: &HashMap<Uuid, Reversed>| t.get(&l.id).map_or(0, |d| d.quantity);
+                let (all, live, returned) = (
+                    taken(done.quantity),
+                    taken(of_line(&live)),
+                    taken(of_line(&succeeded)),
+                );
+                refunded_elsewhere += all;
+                on_its_way += live - returned;
+                failed += all - live;
                 let now = now.min(left);
                 if now > 0 {
                     rest.lines.push(RefundLine {
@@ -776,6 +800,7 @@ pub(crate) async fn withdrawals_due(
                 amount,
                 refunded_elsewhere,
                 on_its_way,
+                failed,
                 rest,
             }
         })

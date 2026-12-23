@@ -22,7 +22,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { orderSteps, type ProblemState, problemState } from "../lib/orders.ts";
-import { problemText, ResolveOrderException } from "./PaymentExceptions.tsx";
+import { problemText, ResolveOrderException, TransferLink } from "./PaymentExceptions.tsx";
 
 const problemTones: Record<ProblemState, Tone> = {
   to_return: "warning",
@@ -96,7 +96,11 @@ export default function OrderDetail() {
                             </>
                           ) : undefined
                         }
-                      />
+                      >
+                        {problemState(money()) === "by_hand" && (
+                          <TransferLink number={data().order.number} />
+                        )}
+                      </Alert>
                     )}
                   </Show>
                   <Show when={data().order.notes}>
