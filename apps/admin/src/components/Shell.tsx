@@ -31,6 +31,7 @@ import { useMembership } from "../lib/me.ts";
 import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { claims, signOut } from "../lib/session.ts";
 import { setTheme, theme } from "../lib/theme.ts";
+import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { QueryState } from "./Page.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
@@ -160,13 +161,24 @@ export function Shell(props: { children: JSX.Element }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const [searchOpen, setSearchOpen] = createSignal(false);
+  let menuButton: HTMLButtonElement | undefined;
   const [sidebarOpen, setSidebarOpen] = createSignal(
     localStorage.getItem(SIDEBAR_KEY) !== "hidden",
   );
 
   const closeDrawer = () => setDrawerOpen(false);
-  window.addEventListener("popstate", closeDrawer);
-  onCleanup(() => window.removeEventListener("popstate", closeDrawer));
+  const onBack = () => {
+    closeDrawer();
+    setSearchOpen(false);
+  };
+  window.addEventListener("popstate", onBack);
+  onCleanup(() => window.removeEventListener("popstate", onBack));
+
+  const showSearch = (open: boolean) => {
+    if (open) closeDrawer();
+    setSearchOpen(open);
+  };
 
   const toggleSidebar = (open: boolean) => {
     localStorage.setItem(SIDEBAR_KEY, open ? "shown" : "hidden");
@@ -257,6 +269,9 @@ export function Shell(props: { children: JSX.Element }) {
                       />
                     </Show>
                   </div>
+                  <div class="px-2">
+                    <SearchButton onClick={() => showSearch(true)} />
+                  </div>
                   <SidebarNav onPick={closeDrawer} />
                 </div>
               );
@@ -297,9 +312,15 @@ export function Shell(props: { children: JSX.Element }) {
                   >
                     {sidebar(false)}
                   </Drawer>
+                  <AdminSearch
+                    open={searchOpen()}
+                    onOpenChange={showSearch}
+                    fallbackFocus={() => menuButton}
+                  />
                   <div class="flex min-w-0 flex-1 flex-col">
                     <header class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
                       <Button
+                        ref={menuButton}
                         category="tertiary"
                         iconOnly
                         icon="hamburger"

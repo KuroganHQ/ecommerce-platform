@@ -5,17 +5,19 @@ import {
   Checkbox,
   EmptyState,
   linkClass,
+  SearchBox,
   SelectField,
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["OrderStatus"][] = [
   "pending",
@@ -59,8 +61,19 @@ export default function Orders() {
     const id = params.customer_id;
     return typeof id === "string" && UUID.test(id) ? id : undefined;
   };
+  const { q, text, setText } = useSearchText();
+  createEffect(
+    on(
+      customer,
+      () => {
+        setStatus(undefined);
+        setException(false);
+      },
+      { defer: true },
+    ),
+  );
   const orders = createInfiniteQuery(() => ({
-    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? ""),
+    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? "", q()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/orders", {
@@ -69,6 +82,7 @@ export default function Orders() {
             query: {
               status: status(),
               customer_id: customer(),
+              q: q() || undefined,
               exception: exception() || undefined,
               cursor: pageParam,
               limit: 50,
@@ -86,6 +100,7 @@ export default function Orders() {
     status();
     exception();
     customer();
+    q();
     setSelected(new Set<string>());
   });
   const select = (id: string, checked: boolean) =>
@@ -108,6 +123,14 @@ export default function Orders() {
       </Show>
       {/* Filter bar (Pajamas list page). */}
       <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SearchBox
+          class="min-w-60 flex-1"
+          label={t("orders.search")}
+          placeholder={t("orders.search")}
+          clearLabel={t("common.clearSearch")}
+          value={text()}
+          onChange={setText}
+        />
         <SelectField
           class="w-56"
           hideLabel

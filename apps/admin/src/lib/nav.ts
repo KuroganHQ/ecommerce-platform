@@ -1,5 +1,9 @@
 import type { IconName } from "@platform/ui";
+import { flatten } from "@solid-primitives/i18n";
+import { cs } from "../i18n/cs.ts";
+import { en } from "../i18n/en.ts";
 import type { TextKey } from "../i18n/index.ts";
+import { sk } from "../i18n/sk.ts";
 import { hasRole, type Role } from "./api.ts";
 
 export type NavArea = "shop" | "settings";
@@ -31,6 +35,12 @@ export interface Access {
 export const settingsOverview: NavPage = {
   href: "/settings",
   label: "nav.allSettings",
+  min: "staff",
+};
+
+const accountSecurity: NavPage = {
+  href: "/account/security",
+  label: "nav.security",
   min: "staff",
 };
 
@@ -263,4 +273,33 @@ export function visibleSections<A extends NavArea>(
       );
       return first ? [{ ...s, pages: [first, ...rest] as const }] : [];
     });
+}
+
+const dictionaries = [cs, sk, en].map((d) => flatten(d));
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const foldedNames = (key: TextKey) => dictionaries.map((d) => fold(d[key]));
+
+export function findPages(
+  query: string,
+  access: Access,
+): { page: NavPage; section?: NavSection }[] {
+  const q = fold(query.trim());
+  if (!q) return [];
+  const all: { page: NavPage; section?: NavSection }[] = [
+    ...visibleSections("shop", access),
+    ...visibleSections("settings", access),
+  ].flatMap((section) => section.pages.map((page) => ({ page, section })));
+  for (const page of [settingsOverview, accountSecurity])
+    if (hasRole(access.role, page.min)) all.push({ page });
+  const rank = ({ page, section }: (typeof all)[number]) => {
+    const names = foldedNames(page.label);
+    if (names.some((name) => name.startsWith(q))) return 0;
+    if (names.some((name) => name.includes(q))) return 1;
+    return section && foldedNames(section.label).some((name) => name.includes(q)) ? 2 : 3;
+  };
+  return all
+    .map((hit) => ({ hit, rank: rank(hit) }))
+    .filter((r) => r.rank < 3)
+    .sort((a, b) => a.rank - b.rank)
+    .map((r) => r.hit);
 }

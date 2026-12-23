@@ -12,7 +12,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
+import { contentLocales, formatDateTime, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { categoryOptions, useCategoryTree } from "../lib/queries.ts";
@@ -25,11 +25,6 @@ export const statusTone: Record<Status, Tone> = {
   active: "success",
   archived: "warning",
 };
-
-function pickName(name: Record<string, string>): string {
-  for (const l of contentLocales()) if (name[l]) return name[l];
-  return Object.values(name)[0] ?? t("products.untitled");
-}
 
 const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
@@ -187,7 +182,7 @@ export default function Products() {
                               href={`/products/${p.id}`}
                               class="block truncate font-semibold text-heading hover:text-accent-700 hover:underline"
                             >
-                              {pickName(p.name)}
+                              {productName(p.name)}
                             </A>
                             <Show when={p.brand}>
                               <span class="text-sm text-muted-foreground">{p.brand}</span>

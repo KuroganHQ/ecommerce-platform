@@ -50,7 +50,7 @@ hex or `oklch` in pages.
 | `FieldGroup` | Titled section inside a long form (fieldset + legend). |
 | `SegmentedControl` | Switch between 2-5 views/filters of the same data. |
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
-| `Dialog` (`closeLabel` adds the X), `ConfirmDialog`, `Drawer` | Modal for focused tasks; footer = cancel then confirm/danger. Drawer = side panel / mobile nav. |
+| `Dialog` (`closeLabel` adds the X, `hideTitle`, `placement="top"`), `ConfirmDialog`, `Drawer` | Modal for focused tasks; footer = cancel then confirm/danger. Drawer = side panel / mobile nav. |
 | `Tabs` (`count`) | Sibling views of one object. |
 | `showToast` / `ToastRegion` | Short confirmation after an action (dark, bottom-left). Errors persist. |
 | `EmptyState` (`icon`), `ErrorState`, `PermissionDenied`, `LoadingState`, `Skeleton`, `Spinner`, `ProgressBar` | Empty = title + one sentence + one action. Prefer `Skeleton` for layout-shaped loads. |
@@ -124,7 +124,8 @@ forward; e2e relies on it), destructive action on the right of that footer.
 `Drawer`. The menu, the breadcrumbs and the `/settings` overview read one registry,
 `lib/nav.ts`; adding a nav destination = one page there. Only the section of the current page is
 expanded. Settings pages have their own menu in place of the shop's: the page's registry entry
-decides which one shows, not its URL. The top bar has breadcrumbs, language and account menus.
+decides which one shows, not its URL. The search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K)
+finds pages from the same registry and orders, products and customers through their `q`. The top bar has breadcrumbs, language and account menus.
 Content renders in `main#main`, a white rounded panel. e2e specs reach a page with `openPage` in
 `e2e/admin/support.ts`, which opens its section first.
 

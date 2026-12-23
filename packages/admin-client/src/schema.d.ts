@@ -16059,6 +16059,11 @@ export interface operations {
                 customer_id?: string;
                 /** @description Only orders with an exception (money to refund, A10). */
                 exception?: boolean;
+                /**
+                 * @description The start of an order number or part of the customer's email (case-insensitive), at
+                 *     most 100 characters.
+                 */
+                q?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */

@@ -883,6 +883,71 @@ async fn staff_list_and_search_their_own_customers(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn staff_find_their_own_orders_by_number_or_email(db: PgPool) {
+    let c = setup(db).await;
+    let employee = sign(&claims("employee"));
+    let insert = async |shop: &Shop, number: i64, email: &str, status: &str| {
+        let id =
+            testkit::storefront::raw_order(&c.runtime, shop, shop.cz, "CZK", 100, 1, status).await;
+        let mut tx = platform::db::tenant_tx(&c.runtime, shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE orders SET number = $1, email = $2 WHERE id = $3")
+            .bind(number)
+            .bind(email)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    insert(&c.shop, 1204, "anna_nova@example.test", "confirmed").await;
+    insert(&c.shop, 1205, "annaxnova@example.test", "shipped").await;
+    insert(&c.shop, 3120, "bob@shop.test", "confirmed").await;
+    insert(&c.other, 1206, "anna_nova@example.test", "confirmed").await;
+    let get = async |query: &str| {
+        Call::get(&format!("/admin/v1/orders?{query}"))
+            .tenant(c.shop.tenant)
+            .token(&employee)
+            .send(&c.s)
+            .await
+    };
+    let numbers = async |query: &str| -> Vec<String> {
+        let (status, body, _) = get(query).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["number"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    assert_eq!(numbers("q=1204").await, ["1204"], "the whole number");
+    assert_eq!(numbers("q=12").await, ["1205", "1204"], "its start only");
+    assert_eq!(numbers("q=%20BOB@Shop%20").await, ["3120"], "part of email");
+    assert_eq!(numbers("q=anna_").await, ["1204"], "a literal underscore");
+    assert_eq!(numbers("q=1%255").await, [""; 0], "a literal percent sign");
+    assert_eq!(numbers("q=%25").await, [""; 0]);
+    assert_eq!(numbers("q=nobody").await, [""; 0]);
+    assert_eq!(numbers("q=1206").await, [""; 0], "another shop's order");
+    assert_eq!(numbers("q=%20").await.len(), 3, "a blank q filters nothing");
+    assert_eq!(numbers("q=example&status=shipped").await, ["1205"]);
+
+    let (_, first, _) = get("q=example&limit=1").await;
+    assert_eq!(first["items"][0]["number"], "1205");
+    let next = first["next_cursor"].as_str().unwrap();
+    assert_eq!(
+        numbers(&format!("q=example&limit=1&cursor={next}")).await,
+        ["1204"]
+    );
+
+    let (status, body, _) = get(&format!("q={}", "a".repeat(101))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "invalid_query");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_shop_model_names_only_the_methods_checkout_offers(db: PgPool) {
     let c = setup(db).await;
     let trust = async |shop: &Shop| {
