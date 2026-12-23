@@ -80,7 +80,7 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
 
   // Not publishable before the run is accepted.
   const newVersion = page.getByRole("region", { name: "New version" });
-  await expect(newVersion).toHaveCount(0);
+  await expect(page.getByText(`Version ${number} is ready to publish`)).toHaveCount(0);
   const versionAction = async (n: string | undefined, action: string) => {
     await page.getByRole("button", { name: `Actions: Version ${n}`, exact: true }).click();
     await page.getByRole("menuitem", { name: action, exact: true }).click();
