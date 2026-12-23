@@ -307,12 +307,15 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   const large = prices.getByLabel("Price (CZK): L", { exact: true });
   await expect(large).toBeVisible();
   await expect(small).toHaveValue("510");
+  const unsaved = page.getByText("The prices you typed are not saved yet.");
+  await expect(unsaved).toBeVisible();
 
   const save = prices.getByRole("button", { name: /Save prices/ });
   await large.fill("610");
   await save.click();
   await expect(page.getByText("Prices saved").last()).toBeVisible();
   await expect(save).toBeDisabled();
+  await expect(unsaved).toHaveCount(0);
   await page.reload();
   await expect(small).toHaveValue(/^510/);
   await expect(large).toHaveValue(/^610/);

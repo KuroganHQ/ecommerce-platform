@@ -8308,7 +8308,10 @@ export interface components {
             next_cursor?: string | null;
         };
         LevelRow: components["schemas"]["Level"] & {
-            /** @description Public-bucket key of a small rendition of the variant's (else the product's) picture. */
+            /**
+             * @description Public-bucket key of a small rendition of the picture of the variant with the most option
+             *     values in common (its own first), else of a picture of the whole product.
+             */
             image?: string | null;
             /** @description The product's name: locale -> text. */
             name: components["schemas"]["BTreeMap"];

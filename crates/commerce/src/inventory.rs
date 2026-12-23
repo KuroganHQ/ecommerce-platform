@@ -507,7 +507,8 @@ pub struct LevelRow {
     pub name: I18n,
     /// The names of the variant's option values, in option order; empty without options.
     pub variant: Vec<I18n>,
-    /// Public-bucket key of a small rendition of the variant's (else the product's) picture.
+    /// Public-bucket key of a small rendition of the picture of the variant with the most option
+    /// values in common (its own first), else of a picture of the whole product.
     pub image: Option<String>,
     #[serde(flatten)]
     pub level: Level,
@@ -562,9 +563,12 @@ pub async fn list(
                             WHERE o.product_id = v.product_id
                               AND x ->> 'code' = v.option_values ->> o.code), '[]') AS "variant!",
                   (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       LEFT JOIN variants pv ON pv.id = pm.variant_id
                        CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
                    WHERE pm.product_id = v.product_id
-                   ORDER BY pm.variant_id IS NOT DISTINCT FROM v.id DESC, pm.position,
+                   ORDER BY (SELECT count(*) FROM jsonb_each_text(pv.option_values) o
+                             WHERE v.option_values ->> o.key = o.value) DESC,
+                            pm.variant_id IS NOT NULL, pm.position,
                             r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
                    LIMIT 1) AS image
            FROM (SELECT v.id, v.product_id, v.sku, v.option_values, l.on_hand, l.reserved, l.track,

@@ -34597,7 +34597,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Public-bucket key of a small rendition of the variant's (else the product's) picture."
+                "description": "Public-bucket key of a small rendition of the picture of the variant with the most option\nvalues in common (its own first), else of a picture of the whole product."
               },
               "name": {
                 "$ref": "#/components/schemas/BTreeMap",

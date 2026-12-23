@@ -755,3 +755,39 @@ async fn status_of_several_products_follows_the_rules_of_a_save(db: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_size_without_a_picture_shows_the_one_of_its_colour(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let c = setup(db).await;
+    let category = testkit::catalog::category(&runtime, c.tenant, "tees", None).await;
+    let mut input = product(&category.id.to_string());
+    input["media"] = json!([
+        { "asset_id": picture(&runtime, c.tenant, "red").await, "variant_sku": "TS-RED-S" },
+        { "asset_id": picture(&runtime, c.tenant, "both").await },
+        { "asset_id": picture(&runtime, c.tenant, "blue").await, "variant_sku": "TS-BLUE-S" },
+    ]);
+    input["variants"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "sku": "TS-GREEN-M", "option_values": { "color": "green", "size": "m" } }));
+    input["options"][0] = option("color", &["red", "blue", "green"]);
+    let (status, body) = c.call(Call::post("/admin/v1/products", input)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let levels = c.get("/admin/v1/inventory").await;
+    let shown: Vec<_> = found(&levels, "sku")
+        .into_iter()
+        .zip(found(&levels, "image"))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("TS-RED-S", "red-160.webp"),
+            ("TS-RED-M", "red-160.webp"),
+            ("TS-BLUE-S", "blue-160.webp"),
+            ("TS-BLUE-M", "blue-160.webp"),
+            ("TS-GREEN-M", "both-160.webp"),
+        ]
+    );
+}

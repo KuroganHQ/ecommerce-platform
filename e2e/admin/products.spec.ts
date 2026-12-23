@@ -1,11 +1,11 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
 import {
+  assistant,
   createTenant,
   env,
   expectAccessible,
   magicLink,
-  newChat,
   pngFixture,
   run,
   signInOwner,
@@ -264,12 +264,16 @@ test("no catalogue table is wider than its frame, on a phone and beside the assi
     "/parameters",
     "/collections",
   ];
-  const wide = async (at: string) => {
+  const wide = async (at: "390 px" | "assistant") => {
     const found: string[] = [];
     for (const path of paths) {
       await demo.goto(path);
       await expect(demo.getByRole("heading", { level: 1 })).toBeVisible();
       await demo.waitForLoadState("networkidle");
+      if (at === "assistant") {
+        await demo.getByRole("button", { name: "Assistant", exact: true }).click();
+        await expect(assistant(demo)).toBeVisible();
+      }
       await demo.evaluate(() => {
         for (const fold of Array.from(document.querySelectorAll("main details")))
           fold.toggleAttribute("open", true);
@@ -286,7 +290,6 @@ test("no catalogue table is wider than its frame, on a phone and beside the assi
   await demo.setViewportSize({ width: 390, height: 844 });
   expect(await wide("390 px")).toEqual([]);
   await demo.setViewportSize({ width: 1440, height: 900 });
-  await newChat(demo);
   expect(await wide("assistant")).toEqual([]);
   await demo.context().close();
 });

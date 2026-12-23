@@ -378,7 +378,7 @@ export function VariantsEditor(props: {
                           error={eanError() && t("editor.invalidEan")}
                         />
                       </Cell>
-                      <Cell name={t("editor.weight")} class="@xl:w-28">
+                      <Cell name={t("editor.weight")} class="@xl:w-32">
                         <TextField
                           hideLabel
                           label={`${t("editor.weight")}: ${name()}`}
