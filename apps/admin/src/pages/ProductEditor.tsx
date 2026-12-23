@@ -49,6 +49,7 @@ import {
   priceChanges,
   priceKey,
   type TypedPrices,
+  typedFields,
 } from "../lib/prices.ts";
 import {
   CONTENT_LOCALES,
@@ -479,23 +480,32 @@ function Editor(props: { id: string }) {
       stock: levels.data.find((l) => l.variant_id === key)?.on_hand ?? 0,
     };
   };
+  /** What is typed for a variant and not saved, e.g. "320 CZK, compare-at 700 CZK". */
+  const typedAmounts = (key: string) =>
+    lists().flatMap(({ id }) =>
+      typedFields(
+        typedPrices[priceKey(id, key)],
+        priceIn(priceHistory.data, id, key)?.price ?? undefined,
+      ).map(([field, text]) => {
+        const price = text
+          ? `${text} ${currency(id)}`
+          : t("prices.cleared", { currency: currency(id) });
+        return field === "price" ? price : t("prices.typedCompareAt", { price });
+      }),
+    );
+  const afterSaving = (key: string) =>
+    pendingPrices().problems.some((p) => p.variant === key) ? "" : typedAmounts(key).join(", ");
   const removing = () => {
     const next = nextVariants();
     if (!next) return [];
     return removedVariants(draft, next).map(({ key, pictures, parameters: own }) => ({
       name: variantName(draft.variants.find((v) => v.key === key) as VariantDraft),
       holdings: isNew(key) ? undefined : holdings(key),
-      typed: pendingPrices()
-        .changes.filter((c) => c.items.some((i) => i.variant_id === key))
-        .flatMap((c) =>
-          Object.values(typedPrices[priceKey(c.list, key)] ?? {})
-            .filter(Boolean)
-            .map((text) => `${text} ${currency(c.list)}`),
-        ),
+      typed: typedAmounts(key),
       pictures,
-      parameters: own.flatMap((id) => {
+      parameters: own.map((id) => {
         const p = parameters.data?.items.find((x) => x.id === id);
-        return p ? [parameterName(p)] : [];
+        return p ? parameterName(p) : t("editor.parameter");
       }),
     }));
   };
@@ -790,6 +800,7 @@ function Editor(props: { id: string }) {
                 skus={skus()}
                 name={variantName}
                 holdings={holdings}
+                afterSaving={afterSaving}
                 onOptions={(o) => setDraft("options", reconcile(o))}
                 onVariants={(next) =>
                   removedVariants(draft, next).length > 0
@@ -1128,7 +1139,7 @@ function Editor(props: { id: string }) {
       <Show when={loaded()}>
         <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2">
           {jump("prices", t("prices.title"))}
-          <span class="hidden @4xl:contents">{jump("variants", t("editor.variants"))}</span>
+          {jump("variants", t("editor.variants"))}
           <span class="contents @4xl:hidden">{jump("general", t("editor.visibility"))}</span>
         </nav>
       </Show>
@@ -1147,7 +1158,7 @@ function Editor(props: { id: string }) {
       </Show>
       <RemoveVariants
         variants={removing()}
-        waitFor={[priceLists, priceHistory, levels]}
+        waitFor={[priceLists, priceHistory, levels, parameters]}
         onCancel={() => setNextVariants(undefined)}
         onConfirm={() => setVariants(nextVariants() ?? draft.variants)}
       />

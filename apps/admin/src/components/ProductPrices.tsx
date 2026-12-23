@@ -309,9 +309,12 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
             </tbody>
           </table>
         </div>
-        <A href={`/inventory?product=${props.productId}`} class={`${linkClass} w-fit text-sm`}>
-          {t("inventory.openInventory")}
-        </A>
+        <p class="text-sm text-muted-foreground">
+          {t("inventory.typeHint")}{" "}
+          <A href={`/inventory?product=${props.productId}`} class={linkClass}>
+            {t("inventory.openInventory")}
+          </A>
+        </p>
         <Show when={props.lists.length > 0}>
           <Collapse
             class="border-t border-border pt-2"

@@ -237,6 +237,8 @@ export function VariantsEditor(props: {
   name: (v: VariantDraft) => string;
   /** Undefined while prices or stock are loading. */
   holdings: (key: string) => Holdings | undefined;
+  /** The typed prices of a variant that the next save stores, in words. */
+  afterSaving: (key: string) => string;
   onOptions: (o: OptionDraft[]) => void;
   onVariants: (v: VariantDraft[]) => void;
 }) {
@@ -410,6 +412,13 @@ export function VariantsEditor(props: {
                               const h = props.holdings(v().key);
                               return h && holdingsText(h);
                             })()}
+                            <Show when={props.afterSaving(v().key)}>
+                              {(prices) => (
+                                <span class="block">
+                                  {t("editor.afterSaving", { prices: prices() })}
+                                </span>
+                              )}
+                            </Show>
                           </span>
                         </Show>
                       </th>

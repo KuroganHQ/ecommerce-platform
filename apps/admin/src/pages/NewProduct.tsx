@@ -194,10 +194,16 @@ export default function NewProduct() {
                     </div>
                   </Show>
                   <For each={lists()}>
-                    {(list) => (
+                    {(list, i) => (
                       <TextField
                         label={t("prices.price", { currency: priceListLabel(list, lists()) })}
-                        description={t("prices.withTax")}
+                        description={
+                          i() === 0
+                            ? t("prices.withTax")
+                            : t("prices.withTaxOptional", {
+                                currency: priceListLabel(list, lists()),
+                              })
+                        }
                         value={prices[list.id] ?? ""}
                         onChange={(v) => setPrices(list.id, v)}
                         inputMode="decimal"

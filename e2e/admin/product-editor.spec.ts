@@ -228,7 +228,8 @@ test("on a phone the page jumps to price and visibility", async () => {
   await expect(price("M / Red")).toHaveValue("520.00");
   await expect(prices()).not.toBeInViewport();
   const jumps = page.getByRole("navigation", { name: "Parts of the product" });
-  await expect(jumps.getByRole("button")).toHaveCount(2);
+  for (const part of ["Price and stock", "Options and variants", "Visibility"])
+    await expect(jumps.getByRole("button", { name: part })).toBeVisible();
   await jumps.getByRole("button", { name: "Price and stock" }).click();
   await expect(prices().getByRole("columnheader", { name: "In stock" })).toBeInViewport();
   await jumps.getByRole("button", { name: "Visibility" }).click();
@@ -351,6 +352,64 @@ test("deleting a variant with an empty SKU leaves the parameters of the product 
   expect(after.parameters).toHaveLength(2);
   expect(after.parameters).toEqual(before.parameters);
   expect(await movements(after.variants[0]?.id ?? "")).toHaveLength(1);
+});
+
+test("the deletion dialog names every typed amount and waits for the parameter names", async () => {
+  const { variants } = await twoSizes("Sukne");
+  await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
+    items: [{ variant_id: variants[1]?.id, amount_minor: 60_000, compare_at_minor: 90_000 }],
+  });
+  await page.reload();
+  await page.getByText("Compare-at prices and price history").click();
+  const compareAt = prices().getByLabel("Compare-at (CZK): M", { exact: true });
+  const table = page.getByRole("table", { name: "Options and variants" });
+  const removeM = table.getByRole("button", { name: "Remove: M" });
+  await price("M").fill("777");
+  await compareAt.fill("12x");
+  await removeM.click();
+  await expect(dialog()).toContainText("Typed and not saved: 777 CZK, compare-at 12x CZK");
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  await compareAt.fill("");
+  await removeM.click();
+  await expect(dialog()).toContainText("Typed and not saved: 777 CZK, compare-at cleared (CZK)");
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+
+  const parameters = await hold("**/admin/v1/parameters*", "GET");
+  await page.reload();
+  await removeM.click();
+  const confirm = dialog().getByRole("button", { name: "Delete variant" });
+  await parameters.asked();
+  await expect(confirm).toBeDisabled();
+  parameters.answer({ refuse: true });
+  await dialog().getByRole("button", { name: "Try again" }).click();
+  await expect(confirm).toBeDisabled();
+  await parameters.asked();
+  parameters.answer();
+  await expect(dialog()).toContainText("Its own parameters: Sukne fit");
+  await expect(confirm).toBeEnabled();
+  await page.unrouteAll();
+});
+
+test("a price typed before the first size is named on the row that gets it", async () => {
+  const product = await adminApi<Stored>(page, "POST", "/products", {
+    status: "draft",
+    translations: [{ locale: "cs", name: "Hrnek", slug: `hrnek-${run}` }],
+    variants: [{ sku: `HRNEK-${run}` }],
+  });
+  await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
+    items: [{ variant_id: product.variants[0]?.id, amount_minor: 29_900 }],
+  });
+  await page.goto(`/products/${product.id}`);
+  await price("Whole product").fill("320");
+  await addOption(0, "Size", ["S", "M"]);
+  await update().click();
+  const row = (size: string) =>
+    page
+      .getByRole("table", { name: "Options and variants" })
+      .getByRole("row", { name: new RegExp(`^${size}\\b`) });
+  await expect(row("S")).toContainText("CZK 299.00");
+  await expect(row("S")).toContainText("After saving 320 CZK");
+  await expect(row("M")).not.toContainText("After saving");
 });
 
 test("removing the last option asks which variant stays", async () => {

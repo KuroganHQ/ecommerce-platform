@@ -176,8 +176,37 @@ test("several products change status, and a refused one is named", async () => {
   await adminApi(page, "POST", "/products/status", { ids: await ids(), status: "draft" });
 });
 
+test("collections promise no place on the home page, and a schedule names its last year", async () => {
+  const at = (iso: string) => page.evaluate((local) => new Date(local).toISOString(), iso);
+  const [product] = await ids();
+  const seasonal = async (name: string, from: string, to: string) =>
+    adminApi(page, "POST", "/collections", {
+      name,
+      title_i18n: {},
+      kind: "seasonal",
+      starts_at: await at(from),
+      ends_at: await at(to),
+      product_ids: [product],
+    });
+  await seasonal("Older", "2026-01-01T00:00", "2099-02-28T00:00");
+  await seasonal("Newer", "2026-02-01T00:00", "2099-03-31T10:00");
+  await page.goto("/collections");
+  await expect(row("Older")).toContainText("Open now");
+  await expect(row("Older")).toContainText("Ends at the start of Feb 28, 2099");
+  await expect(page.getByRole("table")).not.toContainText("home page");
+  await expect(
+    page.getByText(
+      "The home page shows up to eight products that can be bought, from the newest open seasonal collection first.",
+    ),
+  ).toBeVisible();
+  await expectAccessible(page, "collections");
+});
+
 test("stock is found by name and changed in the row with a reason", async () => {
+  await page.goto("/products");
+  await expect(page.getByRole("columnheader", { name: "Total stock" })).toBeVisible();
   await page.goto("/inventory");
+  await expect(page.getByText("In stock: enter the new total, or +5 or −3.")).toBeVisible();
   await expect(row(mat)).toBeVisible();
   await page.getByLabel("Search by name or SKU").fill("jógu");
   await expect(row(mat)).toHaveCount(0);

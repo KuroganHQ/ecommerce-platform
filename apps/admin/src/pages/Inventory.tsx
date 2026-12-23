@@ -198,7 +198,9 @@ export default function Inventory() {
           onChange={(v) => setParams({ state: v === "all" ? undefined : v })}
         />
       </div>
-      <p class="mb-4 text-sm text-muted-foreground">{t("inventory.filterHint")}</p>
+      <p class="mb-4 text-sm text-muted-foreground">
+        {t("inventory.typeHint")} {t("inventory.filterHint")}
+      </p>
       <Show when={productId()}>
         <p class="mb-4 text-sm text-muted-foreground">
           {t("inventory.filtered", { name: rows()[0] ? productName(rows()[0]?.name ?? {}) : "…" })}{" "}

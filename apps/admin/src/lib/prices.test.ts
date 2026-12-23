@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { priceChanges, priceKey, type StoredPrice, type TypedPrices } from "./prices.ts";
+import {
+  priceChanges,
+  priceKey,
+  type StoredPrice,
+  type TypedPrices,
+  typedFields,
+} from "./prices.ts";
 
 const lists = ["czk", "eur"];
 const variants = ["s", "m"];
@@ -82,5 +88,28 @@ describe("priceChanges", () => {
       ],
       problems: [],
     });
+  });
+});
+
+describe("typedFields", () => {
+  const now = { amount_minor: 60_000, compare_at_minor: 90_000 };
+
+  it("names a good price beside a half-typed compare-at price", () => {
+    expect(typedFields({ price: "777", compareAt: "12x" }, now)).toEqual([
+      ["price", "777"],
+      ["compareAt", "12x"],
+    ]);
+    expect(typedFields({ price: "9,-" }, undefined)).toEqual([["price", "9,-"]]);
+  });
+
+  it("names an amount that was cleared", () => {
+    expect(typedFields({ compareAt: " " }, now)).toEqual([["compareAt", ""]]);
+    expect(typedFields({ price: "" }, now)).toEqual([["price", ""]]);
+  });
+
+  it("leaves out what is the same as the stored amount", () => {
+    expect(typedFields({ price: "600", compareAt: "900,00" }, now)).toEqual([]);
+    expect(typedFields({ price: "", compareAt: "" }, undefined)).toEqual([]);
+    expect(typedFields(undefined, now)).toEqual([]);
   });
 });

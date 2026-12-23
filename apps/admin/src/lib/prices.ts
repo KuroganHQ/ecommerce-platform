@@ -26,6 +26,19 @@ export interface PriceChanges {
   problems: PriceProblem[];
 }
 
+/** The typed fields that differ from the stored amounts, as typed: good, half typed or cleared. */
+export function typedFields(
+  typed: Partial<PriceFields> | undefined,
+  now: StoredPrice | undefined,
+): [keyof PriceFields, string][] {
+  const stored = { price: now?.amount_minor, compareAt: now?.compare_at_minor ?? undefined };
+  return (["price", "compareAt"] as const).flatMap((field) => {
+    const text = typed?.[field]?.trim() ?? minorToInput(stored[field]);
+    const amount = text === "" ? undefined : parseMoney(text);
+    return amount === stored[field] ? [] : [[field, text]];
+  });
+}
+
 export function priceChanges(
   typed: TypedPrices,
   lists: readonly string[],

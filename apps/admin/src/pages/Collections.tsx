@@ -23,9 +23,9 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { errorMessage, formatDateTime, formatDay, LOCALES, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, formatDateTime, LOCALES, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { type Collection, collectionState, onHomePage } from "../lib/collections.ts";
+import { type Collection, collectionState } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
 import { instant, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -194,16 +194,10 @@ export default function Collections() {
       unwrap(api.GET("/admin/v1/recommendations/settings", { params: { header: tenantHeader() } })),
   }));
   const switchedOff = () => recommendations.data?.seasonal === false;
-  const home = () => (switchedOff() ? [] : onHomePage(rows()));
   const state = (c: Collection) => (
-    <>
-      <Badge tone={stateTone[collectionState(c)]}>
-        {t(`collections.state_${collectionState(c)}`)}
-      </Badge>
-      <Show when={home().some((x) => x.id === c.id)}>
-        <span class="mt-1 block text-xs text-foreground">{t("collections.home")}</span>
-      </Show>
-    </>
+    <Badge tone={stateTone[collectionState(c)]}>
+      {t(`collections.state_${collectionState(c)}`)}
+    </Badge>
   );
   const schedule = (c: Collection) => (
     <Show when={c.starts_at || c.ends_at} fallback={t("collections.always")}>
@@ -216,7 +210,7 @@ export default function Collections() {
         {(to) => (
           <span class="block">
             {toLocalInput(to()).endsWith("T00:00")
-              ? t("collections.untilStartOf", { date: formatDay(to()) })
+              ? t("collections.untilStartOf", { date: formatDate(to()) })
               : t("collections.until", { date: formatDateTime(to()) })}
           </span>
         )}
@@ -255,18 +249,7 @@ export default function Collections() {
                 </Alert>
               }
             >
-              <p class="mb-4 max-w-3xl text-sm text-muted-foreground">
-                <strong class="font-semibold text-heading">
-                  {home().length > 0
-                    ? t("collections.homeNow", {
-                        names: home()
-                          .map((c) => c.name)
-                          .join(", "),
-                      })
-                    : t("collections.homeNone")}
-                </strong>{" "}
-                {t("collections.overlap")}
-              </p>
+              <p class="mb-4 max-w-3xl text-sm text-muted-foreground">{t("collections.home")}</p>
             </Show>
             <Card padding="none">
               <div class="overflow-x-auto">
