@@ -350,7 +350,7 @@ export default function Subscribers() {
                   </>
                 )}
               </Show>
-              <dt>{t("marketing.consentWhere")}</dt>
+              <dt>{t("marketing.consentHow")}</dt>
               <dd>{sourceName(s.source)}</dd>
               <dt>{t("marketing.consentVersion")}</dt>
               <dd>{s.text_version}</dd>

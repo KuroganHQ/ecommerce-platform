@@ -489,6 +489,74 @@ async fn bank_accounts_statements_and_the_exceptions_queue(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_exceptions_queue_always_holds_the_transfer_a_link_names(db: PgPool) {
+    let c = setup(db).await;
+    let (_, saved) = c
+        .admin(
+            Call::put(
+                &format!("/admin/v1/markets/{}/bank-account", c.shop.cz),
+                json!({"iban": CZ_IBAN, "account_name": "Demo"}),
+            ),
+            &c.owner,
+        )
+        .await;
+    let account = saved["id"].as_str().unwrap();
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let ids: Vec<Uuid> = (0..102).map(|_| Uuid::now_v7()).collect();
+    for (id, status) in ids.iter().zip(
+        ["dismissed"]
+            .into_iter()
+            .chain(std::iter::repeat("unmatched")),
+    ) {
+        sqlx::query(
+            "INSERT INTO bank_transactions (id, tenant_id, bank_account_id, bank_tx_id, booked_on,
+                 amount_minor, currency, source, raw, status)
+             VALUES ($1, $2, $3::uuid, $1::text, '2026-09-01', 100, 'CZK', 'camt053', '{}', $4)",
+        )
+        .bind(id)
+        .bind(c.shop.tenant)
+        .bind(account)
+        .bind(status)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let queue = async |query: String| {
+        let uri = format!("/admin/v1/payment-exceptions{query}");
+        let (status, body) = c.admin(Call::get(&uri), &c.employee).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let ids: Vec<Uuid> = body["bank_transactions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+        ids
+    };
+    let oldest = ids[1];
+    assert!(!queue(String::new()).await.contains(&oldest));
+    let named = queue(format!("?transaction={oldest}")).await;
+    assert_eq!((named.len(), named.last()), (101, Some(&oldest)));
+    let newest = ids[101];
+    assert_eq!(queue(format!("?transaction={newest}")).await.len(), 100);
+    let settled = ids[0];
+    assert!(
+        !queue(format!("?transaction={settled}"))
+            .await
+            .contains(&settled)
+    );
+    assert_eq!(
+        queue(format!("?transaction={}", Uuid::now_v7()))
+            .await
+            .len(),
+        100
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn cod_actions_need_an_admin(db: PgPool) {
     let c = setup(db).await;
     let (placed, _) = c.place("cod").await;

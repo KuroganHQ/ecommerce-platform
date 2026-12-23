@@ -144,7 +144,7 @@ pub(crate) async fn lock(tx: &mut TenantTx, id: Uuid) -> Result<OrderRow, Error>
     .ok_or(Error::NotFound)
 }
 
-fn stored<T: FromStr>(v: &str) -> Result<T, Error> {
+pub(crate) fn stored<T: FromStr>(v: &str) -> Result<T, Error> {
     v.parse()
         .map_err(|_| Error::Internal(format!("unknown stored state {v}")))
 }
@@ -835,10 +835,15 @@ pub async fn list(
 /// Money of an open exception (A10) in the order's currency.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ExceptionMoney {
-    /// What came late or once too often.
+    /// What really came in late or once too often.
     pub amount: MoneyView,
     /// The part no refund covers yet.
     pub to_return: MoneyView,
+    /// The part in refunds the card processor has not confirmed yet.
+    pub on_its_way: MoneyView,
+    /// A bank transfer brought another amount than `exception/refund` would return: send it
+    /// back at the bank.
+    pub by_hand: bool,
 }
 
 /// One row of the admin's order lists.
@@ -868,7 +873,7 @@ pub async fn admin_list(
     filter: &OrderFilter,
     cursor: Option<Uuid>,
     limit: i64,
-) -> Result<AdminOrderPage, Error> {
+) -> Result<(Vec<AdminOrderSummary>, Option<Uuid>), Error> {
     let page = list(tx, filter, cursor, limit).await?;
     let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
     let mut money = crate::refunds::exception_money(tx, &ids).await?;
@@ -886,26 +891,20 @@ pub async fn admin_list(
     .into_iter()
     .map(|r| (r.id, (r.customer_name, r.item_count)))
     .collect();
-    Ok(AdminOrderPage {
-        next_cursor: page.next_cursor,
-        total: match cursor {
-            None => Some(count(tx, filter).await?.0),
-            Some(_) => None,
-        },
-        items: page
-            .items
-            .into_iter()
-            .map(|order| {
-                let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
-                AdminOrderSummary {
-                    customer_name,
-                    item_count,
-                    exception_money: money.remove(&order.id),
-                    order,
-                }
-            })
-            .collect(),
-    })
+    let items = page
+        .items
+        .into_iter()
+        .map(|order| {
+            let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
+            AdminOrderSummary {
+                customer_name,
+                item_count,
+                exception_money: money.remove(&order.id),
+                order,
+            }
+        })
+        .collect();
+    Ok((items, page.next_cursor))
 }
 
 /// The product behind an order line, for the admin.
@@ -942,14 +941,6 @@ pub(crate) async fn line_products(
     .collect())
 }
 
-/// A bank transfer that counts as the order's payment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct OrderTransfer {
-    pub attempt_id: Uuid,
-    /// What really came: it differs from the order's total when staff accepted the difference.
-    pub amount_minor: i64,
-}
-
 /// One `order_events` row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OrderEventView {
@@ -973,7 +964,7 @@ pub struct AdminOrder {
     pub market_id: Uuid,
     pub ship_to_country: String,
     pub attempts: Vec<Attempt>,
-    pub transfers: Vec<OrderTransfer>,
+    pub transfers: Vec<payments::bank::AttemptTransfers>,
     pub events: Vec<OrderEventView>,
     /// WP12: shipments (labels, tracking), invoices and credit notes, refunds, withdrawals and
     /// what an admin can do now.
@@ -1001,15 +992,8 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
     .fetch_all(&mut **tx)
     .await?;
     let line_ids: Vec<Uuid> = order.lines.iter().map(|l| l.id).collect();
-    let transfers = sqlx::query_as!(
-        OrderTransfer,
-        "SELECT a.id AS attempt_id, t.amount_minor
-         FROM payment_attempts a JOIN bank_transactions t ON t.attempt_id = a.id
-         WHERE a.order_id = $1 AND t.status = 'matched'",
-        id
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let attempts = payments::attempts(tx, id).await?;
+    let attempt_ids: Vec<Uuid> = attempts.iter().map(|a| a.id).collect();
     Ok(AdminOrder {
         line_products: line_products(tx, &line_ids).await?,
         exception_money: crate::refunds::exception_money(tx, &[id])
@@ -1021,8 +1005,8 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
         customer_id: o.customer_id,
         market_id: o.market_id,
         ship_to_country: o.ship_to_country,
-        attempts: payments::attempts(tx, id).await?,
-        transfers,
+        attempts,
+        transfers: payments::bank::received(tx, &attempt_ids).await?,
         events,
         shipments: crate::fulfillment::shipments(tx, id).await?,
         invoices: crate::invoicing::list_for_order(tx, id).await?,

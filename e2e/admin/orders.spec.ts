@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../../packages/admin-client/src/schema";
 import {
   acceptAndPlace,
   CZ,
@@ -21,6 +22,8 @@ import {
   sql,
   tooWide,
 } from "./support";
+
+type AdminOrder = components["schemas"]["AdminOrder"];
 
 const ofDemo = "tenant_id = (SELECT id FROM platform.tenants WHERE slug = 'demo')";
 const email = `orders-${run}@example.test`;
@@ -143,7 +146,11 @@ test("the order shows what was bought, by whom, its state and one next step", as
   await expect(header).toContainText("Label ready");
   await expect(main().getByRole("heading", { name: "Shipments", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
-  await expect(header.getByRole("button")).toHaveText([/Mark as shipped/, /More actions/]);
+  await expect(header.getByRole("button")).toHaveText([
+    /Download label/,
+    /Mark as shipped/,
+    /More actions/,
+  ]);
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Cancel label",
@@ -175,7 +182,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   ).split("\n")[0];
   sql(`UPDATE orders SET exception = 'duplicate_payment' WHERE id = '${id}'`);
   await page.goto(`/orders?exception=true&q=${placed.number}`);
-  await expect(rows().first()).toContainText("Paid twice");
+  await expect(rows().first()).toContainText("500,00 Kč to return");
   await page.goto(`/orders/${id}`);
   const alert = "The customer paid twice. 500,00 Kč is still to be returned.";
   await expect(main().getByText(alert)).toBeVisible();
@@ -183,29 +190,125 @@ test("a payment problem is said in a sentence and settled from the row", async (
   await openPage(page, "Orders", "Payment exceptions");
   const row = main().getByRole("article").filter({ hasText: placed.number });
   await expect(row).toContainText("Jana Nováková");
-  await expect(row.getByText(alert)).toBeVisible();
-  await expect(row.getByRole("button", { name: "Return 500,00 Kč" })).toBeVisible();
+  await expect(row).toContainText("The customer paid twice. CZK 500.00 is still to be returned.");
+  await expect(row).not.toContainText("Kč");
+  await expect(row.getByRole("button", { name: "Return CZK 500.00" })).toBeVisible();
+  await row.getByRole("button", { name: "Settled another way" }).click();
+  await expect(page.getByRole("dialog")).toContainText("No money is returned.");
+  await page.keyboard.press("Escape");
   await expectAccessible(page, "payment problems");
-  sql(`INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status, created_by)
-       SELECT tenant_id, order_id, id, amount_minor, currency, 'succeeded', 'test'
+
+  sql(`INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status, reason, created_by)
+       SELECT tenant_id, order_id, id, amount_minor, currency, 'pending', 'duplicate_payment refund', 'test'
        FROM payment_attempts WHERE id = '${second}'`);
+  await page.goto(`/orders?exception=true&q=${placed.number}`);
+  await expect(rows().first()).toContainText("Money on its way back");
+  await page.goto(`/orders/${id}`);
+  await expect(
+    main().getByText("500,00 Kč is on its way back, waiting for the card processor."),
+  ).toBeVisible();
+  await expect(main()).toContainText("For the second payment");
+  await expect(main()).not.toContainText(/was sent back|returned/);
+  await expect(main().getByRole("button", { name: /^Return|settled|^Close/i })).toHaveCount(0);
+  await page.goto("/payments/exceptions");
+  await expect(row).toContainText("CZK 500.00 is on its way back");
+  await expect(row.getByRole("button")).toHaveCount(0);
+
+  sql(`UPDATE refunds SET status = 'succeeded' WHERE attempt_id = '${second}'`);
   await page.goto(`/orders/${id}`);
   await expect(main().getByText("The extra 500,00 Kč was sent back.")).toBeVisible();
-  await expect(main().getByRole("button", { name: /^Return|settled/ })).toHaveCount(0);
+  await expect(main().getByRole("button", { name: "Close" })).toBeVisible();
   await page.goto("/payments/exceptions");
-  await expect(row).toContainText("The extra 500,00 Kč was sent back.");
-  await expect(row.getByRole("button", { name: /^Return/ })).toHaveCount(0);
-  await row.getByRole("button", { name: "Mark as settled" }).click();
-  await expect(page.getByRole("dialog")).toContainText("No money is returned.");
-  await page.getByRole("dialog").getByLabel("What was done").fill("Agreed with the customer");
-  await page.getByRole("dialog").getByRole("button", { name: "Mark as settled" }).click();
+  await expect(row).toContainText("The extra CZK 500.00 was sent back.");
+  await expect(row.getByRole("button")).toHaveText(["Close"]);
+  await row.getByRole("button", { name: "Close" }).click();
+  const close = page.getByRole("dialog");
+  await expect(close.getByLabel("What was done")).toHaveValue(/CZK\s500\.00 was sent back/);
+  await close.getByLabel("What was done").fill("Agreed with the customer");
+  await close.getByRole("button", { name: "Close" }).click();
   await expect(row).toHaveCount(0);
   await page.goto(`/orders?q=${placed.number}`);
-  await expect(rows().first()).not.toContainText("Paid twice");
+  await expect(rows().first()).not.toContainText("Money returned");
   await page.goto(`/orders/${id}`);
   await expect(main().getByRole("listitem").filter({ hasText: "settled" })).toContainText(
     "Agreed with the customer",
   );
+});
+
+const changedOrder = (change: (data: AdminOrder) => void) =>
+  page.route(`**/admin/v1/orders/${id}`, async (route) => {
+    const response = await route.fetch();
+    const data: AdminOrder = await response.json();
+    change(data);
+    await route.fulfill({ response, json: data });
+  });
+
+test("a transfer of another amount is told as it came and sent back by hand", async () => {
+  const total = placed.total.amount_minor;
+  const kc = (minor: number) =>
+    new Intl.NumberFormat("cs", { style: "currency", currency: "CZK" }).format(minor / 100);
+  const attempt_id = sql(
+    `SELECT id FROM payment_attempts WHERE order_id = '${id}' ORDER BY id LIMIT 1`,
+  );
+  const transfers = [
+    { booked_on: "2026-12-18", amount_minor: 80_000 },
+    { booked_on: "2026-12-20", amount_minor: total - 90_000 },
+  ];
+  const czk = (minor: number) => ({
+    amount_minor: minor,
+    currency: "CZK" as const,
+    formatted: kc(minor),
+  });
+  await changedOrder((data) => {
+    data.attempts = data.attempts.filter((a) => a.id === attempt_id);
+    data.transfers = [{ attempt_id, amount_minor: total - 10_000, transfers }];
+    data.events = data.events.map((e) =>
+      e.kind === "payment_succeeded"
+        ? { ...e, data: { attempt_id, method: "bank_transfer", amount_minor: total } }
+        : e,
+    );
+  });
+  await page.goto(`/orders/${id}`);
+  const paid = story().filter({ hasText: "Paid: Bank transfer" });
+  await expect(paid).toContainText("800,00 Kč · Booked by the bank on Dec 18, 2026");
+  await expect(paid).toContainText(`${kc(total - 90_000)} · Booked by the bank on Dec 20, 2026`);
+  await expect(paid).toContainText("100,00 Kč shortfall accepted");
+  const payment = main()
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Payment", exact: true }) });
+  await expect(payment).toContainText(kc(total - 10_000));
+  await expect(payment).toContainText("100,00 Kč shortfall accepted");
+  await page.unrouteAll();
+
+  await changedOrder((data) => {
+    data.order.exception = "late_payment";
+    data.exception_money = {
+      amount: czk(80_000),
+      to_return: czk(80_000),
+      on_its_way: czk(0),
+      by_hand: true,
+    };
+  });
+  await page.goto(`/orders/${id}`);
+  await expect(main()).toContainText(
+    "800,00 Kč came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
+  );
+  await expect(main().getByRole("button", { name: /^Return / })).toHaveCount(0);
+  await expect(main().getByRole("button", { name: "Mark as settled" })).toBeVisible();
+  await page.unrouteAll();
+});
+
+test("an unpaid order names the day it will be cancelled", async () => {
+  await changedOrder((data) => {
+    data.order.status = "pending";
+    data.order.payment.status = "unpaid";
+    data.order.payment.expires_at = "2026-12-24T09:30:00Z";
+  });
+  await page.goto(`/orders/${id}`);
+  await expect(main().locator("header")).toContainText(
+    /Waiting for payment.*Will be cancelled if not paid by Dec 24, 2026/,
+  );
+  await page.unrouteAll();
 });
 
 test("the reason of a cancellation stays with the order", async () => {
@@ -285,7 +388,7 @@ test("an active return leads the order, and its confirmation never changes to an
     await page.goto(`/orders/${returned}`);
     const header = main().locator("header");
     await expect(header).toContainText("Return: waiting for the goods");
-    await expect(header.getByRole("button")).toHaveText([/Receive goods/, /More actions/]);
+    await expect(header.getByRole("button")).toHaveText([/Confirm goods received/, /More actions/]);
     await expect(main()).toContainText("11 days left to refund");
     await expectAccessible(page, "an order with a return");
     back(first);
@@ -325,7 +428,9 @@ const transfer = {
   reason: "amount_over",
   order_id: "01a2a000-0000-7000-8000-000000000003",
   order_number: "100205",
+  order_status: "pending",
   expected_minor: 151_200,
+  received_minor: 0,
   note: "Eva: he will call back",
   created_at: "2026-12-20T10:00:00Z",
 };
@@ -334,37 +439,90 @@ test("bank transfers show where they came from, can be found and lead to their d
   const asked: string[] = [];
   await page.route("**/admin/v1/bank-transactions?*", (route) => {
     asked.push(new URL(route.request().url()).searchParams.get("q") ?? "");
-    const matched = { ...transfer, id: transfer.bank_account_id, status: "matched", reason: null };
+    const matched = {
+      ...transfer,
+      id: transfer.bank_account_id,
+      status: "matched",
+      reason: "manual",
+      order_status: "confirmed",
+    };
     return route.fulfill({ json: { items: [transfer, matched], next_cursor: null } });
   });
-  await page.route("**/admin/v1/payment-exceptions", (route) =>
-    route.fulfill({ json: { bank_transactions: [transfer], orders: [] } }),
-  );
+  const named: (string | null)[] = [];
+  const second = { ...transfer, status: "partial", reason: "amount_short", note: null };
+  await page.route("**/admin/v1/payment-exceptions*", (route) => {
+    named.push(new URL(route.request().url()).searchParams.get("transaction"));
+    const others = [
+      { amount_minor: 71_200, received_minor: 80_000, order_status: "confirmed" },
+      { amount_minor: 80_000, order_status: "cancelled" },
+      { amount_minor: 141_200 },
+    ].map((change, i) => ({ ...second, ...change, id: `t${i}`, counterparty_name: `Payer ${i}` }));
+    return route.fulfill({ json: { bank_transactions: [transfer, ...others], orders: [] } });
+  });
   await page.goto("/payments/bank");
   await expect(rows()).toHaveCount(2);
   for (const row of [rows().first(), rows().last()]) {
     await expect(row).toContainText("2000145399/0800");
     await expect(row).toContainText("Variable symbol 100205");
   }
+  await expect(rows().first()).toContainText("CZK 488.00 too much");
+  await expect(rows().last()).toContainText("CZK 488.00 overpaid");
   await expect(rows().last().getByRole("link", { name: "Review" })).toHaveCount(0);
   await page.getByRole("searchbox").fill("kučera");
   await expect.poll(() => asked).toContain("kučera");
   await expectAccessible(page, "bank transactions");
   await page.getByRole("button", { name: "Import a statement" }).click();
   await expect(page.getByRole("dialog")).toContainText("The file ends in .xml.");
+  const importFile = page.getByRole("dialog").getByRole("button", { name: "Import", exact: true });
+  await expect(importFile).toBeDisabled();
+  await page
+    .getByLabel("Statement file")
+    .setInputFiles({ name: "x.xml", mimeType: "text/xml", buffer: Buffer.from("<x/>") });
+  await expect(importFile).toBeEnabled();
   await page.getByLabel("Format").selectOption("gpc");
   await expect(page.getByRole("dialog")).toContainText(".gpc or .abo");
   await expectAccessible(page, "import a statement");
   await page.keyboard.press("Escape");
   await rows().first().getByRole("link", { name: "Review" }).click();
-  const row = main().getByRole("article");
+  const from = (payer: string) => main().getByRole("article").filter({ hasText: payer });
+  const row = from("Tomáš Kučera");
   await expect(row).toBeInViewport();
+  expect(named).toContain(transfer.id);
   await expect(row).toContainText("2000145399/0800");
   await expect(row).toContainText("Eva: he will call back");
-  await row.getByRole("button", { name: "Accept as paid" }).click();
+  await row.getByRole("button", { name: "Accept with CZK 488.00 overpaid" }).click();
   await expect(page.getByRole("dialog")).toContainText(
-    "count as paid (1 512,00 Kč). The extra 488,00 Kč stays in your account",
+    "count as paid (CZK 1,512.00). The extra CZK 488.00 stays in your account",
   );
+  await page.keyboard.press("Escape");
+  await expect(from("Payer 0")).toContainText("CZK 800.00 in other transfers");
+  await expect(from("Payer 0").getByRole("button", { name: "Accept as paid" })).toBeVisible();
+  await expect(from("Payer 1")).toContainText(
+    "CZK 800.00 came for order 100205, which is cancelled",
+  );
+  await expect(
+    from("Payer 1").getByRole("button", { name: "Accept as money to return" }),
+  ).toBeVisible();
+  await expect(
+    from("Payer 2").getByRole("button", { name: "Accept, write off CZK 100.00" }),
+  ).toBeVisible();
+
+  await row.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("menuitem", { name: "Assign to order" }).click();
+  const assign = page.getByRole("dialog");
+  const confirm = assign.getByRole("button", { name: "Assign to order" });
+  await assign.getByLabel("Order number").fill("9999999999");
+  await expect(assign).toContainText("No order has the number 9999999999.");
+  await expect(confirm).toBeDisabled();
+  await assign.getByLabel("Order number").fill(placed.number);
+  await expect(assign).toContainText("Jana Nováková");
+  await expect(assign).toContainText(
+    new Intl.NumberFormat("en", { style: "currency", currency: "CZK" }).format(
+      placed.total.amount_minor / 100,
+    ),
+  );
+  await expect(confirm).toBeEnabled();
+  await expectAccessible(page, "assign a transfer");
   await page.keyboard.press("Escape");
   await page.unrouteAll();
 });
@@ -386,6 +544,18 @@ test("the archive translates known statuses, hides placeholders and wraps long n
             created_at: "2026-12-20T10:00:00Z",
             updated_at: "2026-12-20T10:00:00Z",
           },
+          {
+            id: transfer.order_id,
+            number: "OLD-2",
+            placed_at: "2023-02-01T10:00:00Z",
+            email: "jana@example.test",
+            currency: "CZK",
+            total_minor: 100,
+            status_label: "Stornováno",
+            lines: [],
+            created_at: "2026-12-20T10:00:00Z",
+            updated_at: "2026-12-20T10:00:00Z",
+          },
         ],
         next_cursor: null,
       },
@@ -397,10 +567,14 @@ test("the archive translates known statuses, hides placeholders and wraps long n
   await expect(row).toContainText("Customer details removed");
   await expect(row).not.toContainText("erased.invalid");
   await expect(row).toContainText("Completed");
+  await expect(row).toContainText("CZK 123,456.00");
   expect(await tooWide(page)).toEqual([]);
-  await expect(row.getByText("Original status: Vyřízeno")).toBeHidden();
+  const original = (label: string) =>
+    main().getByText(`Original status: ${label}`).filter({ visible: true });
+  await expect(original("Vyřízeno")).toHaveCount(1);
+  await expect(original("Stornováno")).toHaveCount(1);
   await row.getByText("Show items (4)").click();
-  await expect(row.getByText("Original status: Vyřízeno")).toBeVisible();
+  await expect(row.getByText("Tričko")).toBeVisible();
   await expectAccessible(page, "archive on a phone");
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.unrouteAll();
@@ -408,10 +582,19 @@ test("the archive translates known statuses, hides placeholders and wraps long n
 
 test("on a phone what matters stands above the details", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const long = `a-very-long-mailbox-name-of-one-customer-${run}@example.test`;
+  await page.route("**/admin/v1/orders?*", async (route) => {
+    const response = await route.fetch();
+    const list: { items: { email: string }[] } = await response.json();
+    for (const order of list.items) order.email = long;
+    await route.fulfill({ response, json: list });
+  });
   await page.goto(`/orders?q=${placed.number}`);
-  const mail = rows().first().getByText(email).first();
+  const mail = rows().first().getByText(long).first();
   await expect(mail).toBeVisible();
-  expect((await mail.boundingBox())?.height).toBeLessThan(24);
+  expect(await mail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await tooWide(page)).toEqual([]);
+  await page.unrouteAll();
   const line = {
     id: "l1",
     order_line_id: "l1",
@@ -425,24 +608,50 @@ test("on a phone what matters stands above the details", async () => {
         items: [
           {
             ...{ id: "w1", order_id: id, order_number: placed.number, email, channel: "web" },
-            ...{ status: "open", refund: "due", declaration: "x", late: false, overdue: false },
+            ...{ status: "open", refund: "due", declaration: "x", late: true, overdue: false },
             amount: placed.total,
+            refunded_elsewhere: 0,
             declared_at: new Date().toISOString(),
             refund_due_at: new Date(Date.now() + 5 * 86_400_000).toISOString(),
             lines: [{ ...line, quantity: 1, status: "requested" }],
+          },
+          {
+            ...{
+              id: "w2",
+              order_id: id,
+              order_number: "7",
+              email: "b@example.test",
+              channel: "web",
+            },
+            ...{ status: "open", refund: "already_refunded", declaration: "x", late: false },
+            ...{
+              refunded_elsewhere: 1,
+              overdue: false,
+              goods_received_at: new Date().toISOString(),
+            },
+            declared_at: new Date().toISOString(),
+            refund_due_at: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+            lines: [{ ...line, quantity: 2, status: "received" }],
           },
         ],
       },
     }),
   );
   await page.goto("/withdrawals");
-  const row = main().getByRole("article");
+  const row = main().getByRole("article").first();
   const top = async (text: string | RegExp) =>
     (await row.getByText(text).first().boundingBox())?.y ?? Number.NaN;
   const goods = await top("Tričko Henley");
   expect(await top(placed.total.formatted)).toBeLessThan(goods);
   expect(await top("5 days left to refund")).toBeLessThan(goods);
-  expect(await top("Receive goods")).toBeLessThan(goods);
+  expect(await top("Confirm goods received")).toBeLessThan(goods);
+  await expect(row).toContainText("Requested after the 14-day period");
+  const partly = main().getByRole("article").last();
+  await expect(partly).toContainText("The money for 1 of 2 pieces was already refunded.");
+  await expect(partly).toContainText("5 days left to refund");
+  await expect(
+    partly.getByRole("link", { name: "Refund the rest from the order" }),
+  ).toHaveAttribute("href", `/orders/${id}`);
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.unrouteAll();
 });
@@ -453,7 +662,7 @@ test("empty pages say what will appear and offer the first step", async () => {
     /\/admin\/v1\/(orders|withdrawals|bank-transactions|archived-orders)\?/,
     (route) => route.fulfill({ json: empty }),
   );
-  await page.route("**/admin/v1/payment-exceptions", (route) =>
+  await page.route("**/admin/v1/payment-exceptions*", (route) =>
     route.fulfill({ json: { bank_transactions: [], orders: [] } }),
   );
   for (const [url, title, step] of [

@@ -1,7 +1,7 @@
 import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
-import { type Currency, formatMoney } from "./money.ts";
+import type { Currency } from "./money.ts";
 
 type Facts = Pick<
   Schemas["OrderSummary"],
@@ -84,12 +84,12 @@ export function orderSteps(
     withdrawals: readonly (Returned & { id: string })[];
   },
   admin: boolean,
-): { returning?: string; next?: OrderStep; cash?: CashStep; more: OrderStep[] } {
+): { returning?: string; next?: OrderStep; cash?: CashStep; more: Exclude<OrderStep, CashStep>[] } {
   const { actions, order } = data;
   const returning = data.withdrawals.find(
     (w) => w.status === "open" && withdrawalSteps(w, admin).next,
   )?.id;
-  const parcel: OrderStep[] = parcelSteps.filter((step) => actions[step]);
+  const parcel = parcelSteps.filter((step) => actions[step]);
   const cod =
     admin && order.status !== "cancelled"
       ? data.attempts.findLast((a) => a.method === "cod")
@@ -102,7 +102,7 @@ export function orderSteps(
   const settled = returning !== undefined || order.payment.status === "refunded";
   const next = settled ? undefined : (parcel[0] ?? cashDue);
   const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
-  const more: OrderStep[] = parcel.filter((step) => step !== next);
+  const more: Exclude<OrderStep, CashStep>[] = parcel.filter((step) => step !== next);
   if (actions.cancel_label) more.push("cancel_label");
   if (cod?.cod_status === "pending" && onTheWay && !actions.deliver) more.push("cod_deliver");
   if (admin && actions.returned_to_sender) more.push("returned_to_sender");
@@ -173,7 +173,30 @@ export function refundReason(
   return refund.reason ? { text: refund.reason } : undefined;
 }
 
-export const shopMoney = (minor: number, currency: string) => formatMoney(minor, currency, "cs");
+export type ProblemState = "to_return" | "by_hand" | "on_its_way" | "returned";
+
+export function problemState(money: Schemas["ExceptionMoney"]): ProblemState {
+  if (money.to_return.amount_minor > 0) return money.by_hand ? "by_hand" : "to_return";
+  return money.on_its_way.amount_minor > 0 ? "on_its_way" : "returned";
+}
+
+export function acceptEffect(
+  tx: Pick<
+    Schemas["BankTransaction"],
+    "amount_minor" | "expected_minor" | "received_minor" | "order_status"
+  >,
+): { key: "short" | "over" | "full" | "to_return"; minor: number } {
+  const pays = tx.order_status === "pending" || tx.received_minor > 0;
+  if (tx.order_status === "cancelled" || !pays) return { key: "to_return", minor: tx.amount_minor };
+  const gap = tx.received_minor + tx.amount_minor - (tx.expected_minor ?? 0);
+  return { key: gap < 0 ? "short" : gap > 0 ? "over" : "full", minor: Math.abs(gap) };
+}
+
+export function transferGap(came: number, expected: number) {
+  if (came === expected) return undefined;
+  const key = came < expected ? "orders.shortAccepted" : "orders.overAccepted";
+  return { key, minor: Math.abs(came - expected) } as const;
+}
 
 export const isErased = (email: string) => email === "erased@erased.invalid";
 
@@ -237,7 +260,8 @@ export interface TimelineEntry {
   warning: boolean;
   method?: Schemas["MethodKind"];
   amount?: { minor: number; currency: Currency };
-  expected?: { minor: number; currency: Currency };
+  gap?: ReturnType<typeof transferGap>;
+  transfers?: readonly Schemas["BookedTransfer"][];
   number?: string;
   detail?: string;
 }
@@ -245,10 +269,10 @@ export interface TimelineEntry {
 const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
 
 export function timeline(data: {
-  order: Pick<Schemas["OrderView"], "currency">;
+  order: Pick<Schemas["OrderView"], "currency" | "exception">;
   events: readonly Schemas["OrderEventView"][];
   attempts: readonly Schemas["Attempt"][];
-  transfers: readonly Schemas["OrderTransfer"][];
+  transfers: readonly Schemas["AttemptTransfers"][];
 }): TimelineEntry[] {
   const has = (kind: string) => data.events.some((e) => e.kind === kind);
   const entry = (event: Schemas["OrderEventView"]): TimelineEntry | TimelineEntry[] | undefined => {
@@ -304,10 +328,18 @@ export function timeline(data: {
         if (method === "bank_transfer" && event.kind === "payment_succeeded") {
           const came = data.transfers.find((tx) => tx.attempt_id === field("attempt_id"));
           if (!came) return make("payment_received", { method });
-          return make("payment_succeeded", {
+          const [only, second] = came.transfers;
+          return make(second ? "payment_received" : "payment_succeeded", {
             method,
-            amount: { minor: came.amount_minor, currency: data.order.currency },
-            expected: came.amount_minor === amount?.minor ? undefined : amount,
+            amount:
+              only && !second
+                ? { minor: only.amount_minor, currency: data.order.currency }
+                : undefined,
+            transfers: came.transfers,
+            gap:
+              amount && data.order.exception !== "late_payment"
+                ? transferGap(came.amount_minor, amount.minor)
+                : undefined,
           });
         }
         const reference = data.attempts.find((a) => a.id === field("attempt_id"))?.provider_ref;

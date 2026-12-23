@@ -1106,6 +1106,10 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     ship_and_deliver(&runtime, &s, order).await;
     let id = declare(order, 0, 2).await;
     assert_eq!(refund_state().await, ("due".into(), true));
+    let taken = async || {
+        serde_json::to_value(list().await.remove(0)).unwrap()["refunded_elsewhere"].clone()
+    };
+    assert_eq!(taken().await, 0);
     let line = list().await[0].lines[0].order_line_id;
     let by_hand = RefundInput {
         lines: vec![RefundLine {
@@ -1143,6 +1147,17 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
         "{refused:?}"
     );
     assert_eq!(refund_state().await, ("already_refunded".into(), false));
+    assert_eq!(taken().await, 1, "one of the two pieces");
+    run(&runtime, t, async |tx| {
+        sqlx::query("UPDATE orders SET payment_status = 'refunded' WHERE id = $1")
+            .bind(order)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(taken().await, 2, "all money of the order went back");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

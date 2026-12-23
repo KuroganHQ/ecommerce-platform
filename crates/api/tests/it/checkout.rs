@@ -1546,17 +1546,26 @@ async fn an_open_payment_problem_names_the_money_still_to_return(db: PgPool) {
             "the queue and the order agree"
         );
         let minor = |key: &str| detail[key]["amount_minor"].as_i64();
-        (minor("amount"), minor("to_return"))
+        (minor("amount"), minor("to_return"), minor("on_its_way"))
     };
 
     let late = order("cancelled", "late_payment").await;
     let paid = attempt(late, 100).await;
-    assert_eq!(money(late).await, (Some(100), Some(100)));
+    assert_eq!(money(late).await, (Some(100), Some(100), Some(0)));
     refund(late, paid, 60, "failed").await;
     refund(late, paid, 40, "succeeded").await;
-    assert_eq!(money(late).await, (Some(100), Some(60)));
+    assert_eq!(money(late).await, (Some(100), Some(60), Some(0)));
     refund(late, paid, 60, "pending").await;
-    assert_eq!(money(late).await, (Some(100), Some(0)), "on its way back");
+    assert_eq!(
+        money(late).await,
+        (Some(100), Some(0), Some(60)),
+        "the card processor did not confirm it yet"
+    );
+    run(format!(
+        "UPDATE refunds SET status = 'succeeded' WHERE order_id = '{late}' AND status = 'pending'"
+    ))
+    .await;
+    assert_eq!(money(late).await, (Some(100), Some(0), Some(0)), "returned");
 
     let twice = order("confirmed", "duplicate_payment").await;
     let kept = attempt(twice, 100).await;
@@ -1565,12 +1574,16 @@ async fn an_open_payment_problem_names_the_money_still_to_return(db: PgPool) {
     ))
     .await;
     attempt(twice, 70).await;
-    assert_eq!(money(twice).await, (Some(70), Some(70)), "not the kept one");
+    assert_eq!(
+        money(twice).await,
+        (Some(70), Some(70), Some(0)),
+        "not the kept one"
+    );
     run(format!(
         "UPDATE orders SET exception_resolved_at = now() WHERE id = '{twice}'"
     ))
     .await;
-    assert_eq!(money(twice).await, (None, None), "settled");
+    assert_eq!(money(twice).await, (None, None, None), "settled");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -2,12 +2,12 @@ import { Button, Card, Collapse, EmptyState, linkClass, SearchBox } from "@platf
 import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { customerName } from "../components/order/shared.tsx";
+import { adminMoney, customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { archivedLines, archivedStatus, isErased, shopMoney } from "../lib/orders.ts";
+import { archivedLines, archivedStatus, isErased } from "../lib/orders.ts";
 
 /** Imported historical orders (WP13b, A28): a read-only archive. */
 export default function ArchivedOrders() {
@@ -93,9 +93,9 @@ export default function ArchivedOrders() {
                           </p>
                           <div class="@2xl:hidden">
                             <Customer order={o} />
-                            <p class="text-xs text-muted-foreground">
-                              {statusText(o.status_label)}
-                            </p>
+                            <Show when={o.status_label}>
+                              <Status label={o.status_label} />
+                            </Show>
                           </div>
                           <Goods order={o} />
                         </td>
@@ -103,12 +103,12 @@ export default function ArchivedOrders() {
                           <Customer order={o} />
                         </td>
                         <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
-                          {statusText(o.status_label) ?? "—"}
+                          <Status label={o.status_label} />
                         </td>
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-right align-top font-semibold text-heading`}
                         >
-                          {shopMoney(o.total_minor, o.currency)}
+                          {adminMoney(o.total_minor, o.currency)}
                         </td>
                       </tr>
                     )}
@@ -123,10 +123,22 @@ export default function ArchivedOrders() {
   );
 }
 
-const statusText = (label: string | null | undefined) => {
-  const known = label ? archivedStatus(label) : undefined;
-  return known ? t(known) : label;
-};
+function Status(props: { label: string | null | undefined }) {
+  const said = () => {
+    const known = props.label ? archivedStatus(props.label) : undefined;
+    return known && t(known);
+  };
+  return (
+    <>
+      <p class="wrap-anywhere">{said() ?? props.label ?? "—"}</p>
+      <Show when={said() && said() !== props.label?.trim()}>
+        <p class="wrap-anywhere text-xs text-muted-foreground">
+          {t("data.oldStatus")}: {props.label}
+        </p>
+      </Show>
+    </>
+  );
+}
 
 function Customer(props: { order: Schemas["ArchivedOrder"] }) {
   return (
@@ -157,13 +169,6 @@ function Goods(props: { order: Schemas["ArchivedOrder"] }) {
             )}
           </For>
         </ul>
-        <Show when={props.order.status_label}>
-          {(status) => (
-            <p class="wrap-anywhere pb-1 text-xs text-muted-foreground">
-              {t("data.oldStatus")}: {status()}
-            </p>
-          )}
-        </Show>
       </Collapse>
     </Show>
   );

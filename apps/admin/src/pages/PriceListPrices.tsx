@@ -294,40 +294,38 @@ function Prices(props: { list: Schemas["PriceList"] }) {
       <>
         <tr>
           <td class={`${tdClass} @max-2xl:pr-0`}>
-            <div class="flex items-center gap-3">
-              <Picture image={p.image} />
-              <div class="min-w-0">
-                <span class="flex flex-wrap items-center gap-x-2">
-                  <A
-                    class="wrap-anywhere py-0.5 font-semibold text-accent-700 hover:underline"
-                    href={`/products/${p.id}`}
-                  >
-                    {name}
-                  </A>
-                  <Show when={p.status === "draft"}>
-                    <Badge>{t("priceLists.draft")}</Badge>
-                  </Show>
-                </span>
-                <Show
-                  when={!single}
-                  fallback={
-                    <p class="wrap-anywhere text-xs text-muted-foreground">{single?.sku}</p>
-                  }
-                >
-                  <button
-                    type="button"
-                    class="flex min-h-control-sm items-center gap-1 rounded-sm text-left text-sm text-muted-foreground hover:text-heading"
-                    aria-expanded={open()}
-                    onClick={() => toggle(p.id)}
-                  >
-                    <Icon name={open() ? "chevron-down" : "chevron-right"} />
-                    {open()
-                      ? t("priceLists.hideVariants")
-                      : t("priceLists.showVariants", { n: String(p.variants.length) })}
-                    <span class="sr-only">: {name}</span>
-                  </button>
-                </Show>
+            <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
+              <div class={single ? "row-span-2" : "@2xl:row-span-2"}>
+                <Picture image={p.image} />
               </div>
+              <span class="flex flex-wrap items-center gap-x-2">
+                <A
+                  class="wrap-anywhere py-0.5 font-semibold text-accent-700 hover:underline"
+                  href={`/products/${p.id}`}
+                >
+                  {name}
+                </A>
+                <Show when={p.status === "draft"}>
+                  <Badge>{t("priceLists.draft")}</Badge>
+                </Show>
+              </span>
+              <Show
+                when={!single}
+                fallback={<p class="wrap-anywhere text-xs text-muted-foreground">{single?.sku}</p>}
+              >
+                <button
+                  type="button"
+                  class="flex min-h-control-sm items-center gap-1 rounded-sm text-left text-sm text-muted-foreground hover:text-heading @max-2xl:col-span-2"
+                  aria-expanded={open()}
+                  onClick={() => toggle(p.id)}
+                >
+                  <Icon name={open() ? "chevron-down" : "chevron-right"} />
+                  {open()
+                    ? t("priceLists.hideVariants")
+                    : t("priceLists.showVariants", { n: String(p.variants.length) })}
+                  <span class="sr-only">: {name}</span>
+                </button>
+              </Show>
             </div>
           </td>
           <td class={`${tdClass}`}>

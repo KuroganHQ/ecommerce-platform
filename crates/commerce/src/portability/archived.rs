@@ -39,7 +39,7 @@ pub struct ArchivedOrder {
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct ArchivedOrderFilter {
-    /// Exact order number or part of the email address (case-insensitive).
+    /// Exact order number, or part of the email address or the name (case-insensitive).
     pub q: Option<String>,
     /// `next_cursor` of the previous page.
     pub cursor: Option<Uuid>,
@@ -73,7 +73,8 @@ pub async fn list(tx: &mut TenantTx, f: &ArchivedOrderFilter) -> Result<Archived
         "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,
                 status_label, address, lines, import_id, created_at, updated_at
          FROM archived_orders a
-         WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2)
+         WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2
+                OR lower(a.name) LIKE $2)
            AND ($3::uuid IS NULL OR (a.placed_at, a.id) <
                 (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $3))
          ORDER BY a.placed_at DESC, a.id DESC LIMIT $4",

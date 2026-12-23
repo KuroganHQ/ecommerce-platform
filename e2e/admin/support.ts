@@ -111,9 +111,12 @@ async function mailedLink(to: string, since: Date, pattern: RegExp): Promise<str
   throw new Error(`no link matching ${pattern} for ${to}`);
 }
 
+const frameWithoutScripts = "iframe[sandbox='']";
+
 /** WCAG 2.0-2.2 A/AA automated checks: no violations of any impact. */
 export async function expectAccessible(page: Page, name: string): Promise<void> {
   const result = await new AxeBuilder({ page })
+    .exclude(frameWithoutScripts)
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const bad = result.violations.map(
