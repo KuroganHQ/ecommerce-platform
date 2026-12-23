@@ -479,14 +479,10 @@ test("a compare-at price is checked against the price stored now", async () => {
 });
 
 test("deleting a variant waits until its price and stock are known", async () => {
+  await twoSizes("Vesta");
   const history = await hold("**/price-history*", "GET");
   const levels = await hold("**/admin/v1/inventory*", "GET");
-  const { items } = await adminApi<{ items: { id: string; name: { cs?: string } }[] }>(
-    page,
-    "GET",
-    "/products?q=kabat",
-  );
-  await page.goto(`/products/${items[0]?.id}`);
+  await page.reload();
   const variants = page.getByRole("table", { name: "Options and variants" });
   await variants.getByRole("button", { name: "Remove: M" }).click();
   const confirm = dialog().getByRole("button", { name: "Delete variant" });

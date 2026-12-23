@@ -78,7 +78,7 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
 4. On a phone at most three columns: the others are `hidden @2xl:table-cell` (`main` is the
    container) and what matters repeats as a second line under the name with `@2xl:hidden`. Row
-   actions go into one `Menu`; bulk buttons appear in a bar only after something is selected.
+   actions go into one `Menu`; bulk buttons appear only after something is selected, in a bar that stays at the bottom of the view.
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
 1. `PageHeader title description back actions`, then a badge row and the action buttons.
