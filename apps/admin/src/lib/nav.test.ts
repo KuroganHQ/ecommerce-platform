@@ -77,7 +77,7 @@ describe("the menu a role sees", () => {
         "/settings/search",
         "/settings/recommendations",
       ],
-      analytics: ["/insights", "/experiments"],
+      analytics: ["/analytics", "/insights", "/experiments"],
     });
     expect(Object.entries(outline("settings", owner))).toEqual([
       ["shop", ["/markets", "/settings/checkout-origins", "/content/legal"]],
@@ -100,7 +100,7 @@ describe("the menu a role sees", () => {
       integrations: ["/feeds"],
       assistant: ["/settings/ai"],
     });
-    expect(outline("shop", staff).analytics).toEqual(["/insights"]);
+    expect(outline("shop", staff).analytics).toEqual(["/analytics", "/insights"]);
   });
 
   it("opens a section on the first page the role may see", () => {
@@ -120,7 +120,7 @@ describe("the menu a role sees", () => {
 
 it("keeps every page of the old menu, with its role", () => {
   const old = {
-    staff: `/ /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
+    staff: `/ /analytics /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
       /categories /parameters /inventory /collections /ai/bulk-edit /price-lists /sales /coupons
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal

@@ -39,7 +39,7 @@ async function signInWithLink(p: Page, email: string): Promise<void> {
   await p.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(p.getByRole("status")).toContainText(email);
   await p.goto(await magicLink(email, since));
-  await expect(p.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(p.getByRole("heading", { name: "Home" })).toBeVisible();
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -58,6 +58,7 @@ test("owner signs in with a magic link from Mailpit", async () => {
   await expectAccessible(page, "login");
   await screenshot(page, "01-login");
   await signInWithLink(page, owner);
+  await openPage(page, "Analytics");
   await expect(page.getByText(`You are working in ${shop} as Owner.`)).toBeVisible();
   await expectAccessible(page, "dashboard");
   await screenshot(page, "02-dashboard");
@@ -294,6 +295,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   const p = await ctx.newPage();
   await useEnglish(p);
   await signInWithLink(p, clerk);
+  await openPage(p, "Analytics");
   await expect(p.getByText(`You are working in ${shop} as Staff.`)).toBeVisible();
   await openPage(p, "Settings");
   const menu = mainMenu(p);
@@ -343,7 +345,7 @@ test("owner sets a password, turns on TOTP and signs in with password + code", a
   await page.getByLabel("Email").fill(owner);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 
   await page.goto("/account/security");
   await page.getByLabel("Current password").fill(password);
@@ -372,6 +374,6 @@ test("owner sets a password, turns on TOTP and signs in with password + code", a
   await expect(p.getByRole("alert")).toContainText("The code is not valid");
   await p.getByLabel("Authentication code").fill(await totp(secret));
   await p.getByRole("button", { name: "Verify" }).click();
-  await expect(p.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(p.getByRole("heading", { name: "Home" })).toBeVisible();
   await ctx.close();
 });

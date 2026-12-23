@@ -423,6 +423,8 @@ pub enum TxStatus {
 }
 
 impl TxStatus {
+    const OPEN: [Self; 3] = [Self::Unmatched, Self::Partial, Self::Overpaid];
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Matched => "matched",
@@ -444,9 +446,12 @@ impl TxStatus {
         })
     }
 
-    /// Waiting for a person.
     pub fn is_open(self) -> bool {
-        matches!(self, Self::Unmatched | Self::Partial | Self::Overpaid)
+        Self::OPEN.contains(&self)
+    }
+
+    fn open_names() -> Vec<String> {
+        Self::OPEN.map(|s| s.as_str().to_owned()).to_vec()
     }
 }
 
@@ -966,7 +971,7 @@ pub async fn transactions(
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
          WHERE ($1::text IS NULL OR t.status = $1)
-           AND (NOT $2 OR t.status IN ('unmatched', 'partial', 'overpaid'))
+           AND (NOT $2 OR t.status = ANY($6))
            AND ($3::uuid IS NULL OR t.bank_account_id = $3)
            AND ($4::uuid IS NULL OR t.id < $4)
          ORDER BY t.id DESC LIMIT $5",
@@ -974,7 +979,8 @@ pub async fn transactions(
         filter.open,
         filter.bank_account_id,
         cursor,
-        limit + 1
+        limit + 1,
+        &TxStatus::open_names()
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -993,6 +999,15 @@ pub async fn transactions(
         },
         items,
     })
+}
+
+pub async fn count_open(tx: &mut TenantTx) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM bank_transactions WHERE status = ANY($1)"#,
+        &TxStatus::open_names()
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 // ---------------------------------------------------------------------------------------

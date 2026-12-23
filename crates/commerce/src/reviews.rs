@@ -528,6 +528,17 @@ impl From<Row> for Review {
     }
 }
 
+pub async fn count_pending(tx: &mut TenantTx) -> Result<(i64, Option<DateTime<Utc>>), Error> {
+    let r = sqlx::query!(
+        r#"SELECT count(*) AS "count!", min(created_at) AS oldest
+           FROM reviews WHERE status = $1"#,
+        Status::Pending.as_str()
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((r.count, r.oldest))
+}
+
 /// The moderation queue, newest first; optionally one status and/or one product.
 pub async fn list(
     tx: &mut TenantTx,
