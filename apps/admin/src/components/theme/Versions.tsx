@@ -103,6 +103,10 @@ export function VersionHistory(
     onDownload: (version: Version) => void;
   },
 ) {
+  const inReview = (r: Version) => {
+    const state = aiReview(r, props.runs);
+    return state === "unknown" ? undefined : state;
+  };
   const actions = (r: Version): MenuItem[] => [
     ...(r.artifact_id ? [{ label: t("themes.preview"), onSelect: () => props.onPreview(r) }] : []),
     ...(props.canManage && publishable(r) && !aiReview(r, props.runs)
@@ -158,7 +162,7 @@ export function VersionHistory(
                     <td class={`${tdClass} ${wide}`}>{changeName(r())}</td>
                     <td class={tdClass}>
                       <Show
-                        when={aiReview(r(), props.runs)}
+                        when={inReview(r())}
                         fallback={
                           <Show
                             when={r().status === "ready" && r().id !== props.waiting?.id}
@@ -274,25 +278,6 @@ function Report(props: { detail: Schemas["RevisionDetail"] }) {
           </ul>
         </Alert>
       </Show>
-      <Show when={props.detail.screenshots.length}>
-        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label={t("themes.screenshots")}>
-          <For each={props.detail.screenshots}>
-            {(s) => (
-              <li>
-                <a href={s.url} target="_blank" rel="noopener noreferrer" class="block">
-                  <img
-                    src={s.url}
-                    alt=""
-                    loading="lazy"
-                    class="aspect-[3/4] w-full rounded-md border border-border object-cover object-top"
-                  />
-                  <span class="mt-1 block text-xs text-muted-foreground">{shotName(s.name)}</span>
-                </a>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
       <Show when={report().steps.length}>
         <table class={tableClass} aria-label={t("themes.steps")}>
           <thead>
@@ -328,6 +313,25 @@ function Report(props: { detail: Schemas["RevisionDetail"] }) {
             </For>
           </tbody>
         </table>
+      </Show>
+      <Show when={props.detail.screenshots.length}>
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label={t("themes.screenshots")}>
+          <For each={props.detail.screenshots}>
+            {(s) => (
+              <li>
+                <a href={s.url} target="_blank" rel="noopener noreferrer" class="block">
+                  <img
+                    src={s.url}
+                    alt=""
+                    loading="lazy"
+                    class="aspect-[3/4] w-full rounded-md border border-border object-cover object-top"
+                  />
+                  <span class="mt-1 block text-xs text-muted-foreground">{shotName(s.name)}</span>
+                </a>
+              </li>
+            )}
+          </For>
+        </ul>
       </Show>
       <Show when={report().pages.length}>
         <Collapse summary={t("themes.measured")}>

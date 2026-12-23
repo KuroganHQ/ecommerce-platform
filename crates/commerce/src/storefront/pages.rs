@@ -420,7 +420,6 @@ async fn own_hero(tx: &mut TenantTx) -> Result<Option<HeroCopy>, Error> {
         .transpose()
 }
 
-/// What the home hero says now, in the fields and languages `asked` has.
 pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
     let own = own_hero(tx).await?;
     let shop_name = sqlx::query_scalar!(

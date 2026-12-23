@@ -5,6 +5,7 @@ export const PRESETS = [7, 30, 90] as const;
 const DEFAULT_PRESET = 30;
 /** The API accepts `to` at most this many days after `from`. */
 const MAX_SPAN_DAYS = 366;
+const YEAR_DAYS = 365;
 
 export interface DayRange {
   from: string;
@@ -42,6 +43,16 @@ export function resolveRange(
   }
   const preset = PRESETS.find((p) => String(p) === params.range) ?? DEFAULT_PRESET;
   return { preset, ...presetRange(preset, now) };
+}
+
+export function longerRange(
+  range: DayRange,
+  now = new Date(),
+): { range: string } | DayRange | undefined {
+  const days = ((dayMs(range.to) ?? 0) - (dayMs(range.from) ?? 0)) / DAY_MS + 1;
+  const preset = PRESETS.find((p) => p > days);
+  if (preset) return { range: String(preset) };
+  return days < YEAR_DAYS ? presetRange(YEAR_DAYS, now) : undefined;
 }
 
 export interface DayValue {
@@ -104,8 +115,59 @@ export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat
 export const formatPercent = (n: number, locale: string) =>
   new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(n);
 
-export const changeFrom = (now: number, before: number | undefined): number | null =>
-  before !== undefined && before > 0 ? now / before - 1 : null;
+export interface Measure {
+  now: number | null;
+  before: number | null | undefined;
+}
+
+export const changeOf = ({ now, before }: Measure): number | null =>
+  now !== null && before ? now / before - 1 : null;
+
+type Sales = Schemas["SalesTotals"];
+const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
+
+export function salesMeasures(now: readonly Sales[], before: readonly Sales[]) {
+  const currencies = new Set(
+    [...now, ...before].filter((s) => s.orders > 0).map((s) => s.currency),
+  );
+  const compared = before.some((s) => s.orders > 0);
+  return [...currencies].map((currency) => {
+    const inPeriod = (period: readonly Sales[]) => {
+      const s = period.find((x) => x.currency === currency) ?? NO_SALES;
+      return { ...s, average: s.orders > 0 ? s.aov_minor : null };
+    };
+    const [n, b] = [inPeriod(now), inPeriod(before)];
+    const measure = (key: "revenue_minor" | "orders" | "average"): Measure => ({
+      now: n[key],
+      before: compared ? b[key] : undefined,
+    });
+    return {
+      currency,
+      revenue: measure("revenue_minor"),
+      orders: measure("orders"),
+      average: measure("average"),
+    };
+  });
+}
+
+type Visits = Pick<
+  Schemas["PeriodTotals"],
+  "page_requests" | "consented_sessions" | "conversion_rate"
+>;
+const visited = (v: Visits) => v.page_requests > 0 || v.consented_sessions > 0;
+
+export function visitMeasures(now: Visits, before: Visits) {
+  if (!visited(now) && !visited(before)) return undefined;
+  const measure = (key: keyof Visits): Measure => ({
+    now: now[key] ?? null,
+    before: visited(before) ? (before[key] ?? null) : undefined,
+  });
+  return {
+    pages: measure("page_requests"),
+    visits: measure("consented_sessions"),
+    conversion: measure("conversion_rate"),
+  };
+}
 
 export const formatChange = (change: number, locale: string) =>
   new Intl.NumberFormat(locale, {
@@ -113,12 +175,6 @@ export const formatChange = (change: number, locale: string) =>
     maximumFractionDigits: 0,
     signDisplay: "exceptZero",
   }).format(change);
-
-export const nothingBefore = (
-  p: Pick<Schemas["PeriodTotals"], "page_requests" | "consented_sessions"> & {
-    sales: readonly unknown[];
-  },
-) => p.sales.length === 0 && p.page_requests === 0 && p.consented_sessions === 0;
 
 export function formatVital(metric: string, value: number, locale: string): string {
   if (metric === "CLS")

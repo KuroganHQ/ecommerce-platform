@@ -4,14 +4,16 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
-import { templateLabel } from "../lib/analytics.ts";
+import { formatNumber, presetRange, templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
-import { detectionParams, measureText, sentenceKey } from "../lib/insights.ts";
+import { detectionParams, measureText, reportHref, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Insight = Schemas["Insight"];
+
+const VISITS_TO_COMPARE = 100;
 
 const day = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -188,6 +190,9 @@ function InsightCard(props: {
               </>
             )}
           </Show>
+          <A href={reportHref(d())} class={linkClass} aria-describedby={headingId()}>
+            {t("insights.inReports")}
+          </A>
         </p>
         <Show when={props.insight.hypothesis}>
           {(h) => (
@@ -265,6 +270,43 @@ function InsightCard(props: {
   );
 }
 
+function NoInsights() {
+  const range = presetRange(7);
+  const week = createQuery(() => ({
+    queryKey: tenantKey("analytics", range.from, range.to, ""),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/analytics/dashboard", {
+          params: { header: tenantHeader(), query: range },
+        }),
+      ),
+  }));
+  return (
+    <QueryState query={week}>
+      {({ traffic: { consented_sessions: count } }) => (
+        <Card aria-label={t("insights.list")}>
+          <Show
+            when={count < VISITS_TO_COMPARE}
+            fallback={
+              <EmptyState
+                icon="check-circle"
+                title={t("insights.empty")}
+                description={t("insights.emptyHint")}
+              />
+            }
+          >
+            <EmptyState
+              icon="chart"
+              title={t("insights.tooFew")}
+              description={t("insights.tooFewHint", { n: formatNumber(count, locale()) })}
+            />
+          </Show>
+        </Card>
+      )}
+    </QueryState>
+  );
+}
+
 export default function Insights() {
   const { can } = useMembership();
   const qc = useQueryClient();
@@ -298,18 +340,7 @@ export default function Insights() {
       <PageHeader title={t("insights.title")} description={t("insights.description")} />
       <QueryState query={query}>
         {(list) => (
-          <Show
-            when={list.items.length > 0}
-            fallback={
-              <Card aria-label={t("insights.list")}>
-                <EmptyState
-                  icon="check-circle"
-                  title={t("insights.empty")}
-                  description={t("insights.emptyHint")}
-                />
-              </Card>
-            }
-          >
+          <Show when={list.items.length > 0} fallback={<NoInsights />}>
             <ul class="flex flex-col gap-4" aria-label={t("insights.list")}>
               <For each={list.items}>
                 {(insight) => (

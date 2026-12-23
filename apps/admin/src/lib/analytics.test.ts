@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  changeFrom,
+  changeOf,
   dailySeries,
   formatChange,
   groupEvents,
+  longerRange,
   niceMax,
-  nothingBefore,
   presetRange,
   resolveRange,
+  salesMeasures,
   validRange,
+  visitMeasures,
   vitalRating,
 } from "./analytics.ts";
 
@@ -107,13 +109,24 @@ describe("groupEvents", () => {
 });
 
 describe("comparison with the period before", () => {
-  it("is a share of the earlier number, or nothing without one", () => {
-    expect(changeFrom(150, 100)).toBeCloseTo(0.5);
-    expect(changeFrom(75, 100)).toBeCloseTo(-0.25);
-    expect(changeFrom(0, 100)).toBe(-1);
-    expect(changeFrom(20, 0)).toBeNull();
-    expect(changeFrom(20, undefined)).toBeNull();
-    expect(changeFrom(20, -5)).toBeNull();
+  const sold = (currency: string, orders: number, revenue_minor: number) => ({
+    currency,
+    orders,
+    revenue_minor,
+    aov_minor: orders ? Math.floor(revenue_minor / orders) : 0,
+  });
+  const visits = (page_requests: number, consented_sessions: number, rate: number | null) => ({
+    page_requests,
+    consented_sessions,
+    conversion_rate: rate,
+  });
+
+  it("compares the raw numbers, also when they read the same", () => {
+    expect(changeOf({ now: 150, before: 100 })).toBeCloseTo(0.5);
+    expect(changeOf({ now: 0, before: 100 })).toBe(-1);
+    expect(changeOf({ now: 0.0304, before: 0.0296 })).toBeCloseTo(0.027);
+    expect(changeOf({ now: 20, before: 0 })).toBeNull();
+    expect(changeOf({ now: 20, before: undefined })).toBeNull();
   });
 
   it("carries a sign except for no change", () => {
@@ -123,9 +136,60 @@ describe("comparison with the period before", () => {
     expect(text(0.001, "en")).toBe("0%");
   });
 
-  it("knows a period in which nothing happened", () => {
-    const empty = { sales: [], page_requests: 0, consented_sessions: 0 };
-    expect(nothingBefore(empty)).toBe(true);
-    expect(nothingBefore({ ...empty, page_requests: 1 })).toBe(false);
+  it("shows sales that fell to zero, per currency", () => {
+    expect(salesMeasures([], [sold("CZK", 4, 100_000)])).toEqual([
+      {
+        currency: "CZK",
+        revenue: { now: 0, before: 100_000 },
+        orders: { now: 0, before: 4 },
+        average: { now: null, before: 25_000 },
+      },
+    ]);
+  });
+
+  it("knows no average for a period without orders", () => {
+    const [, euro] = salesMeasures(
+      [sold("CZK", 1, 500), sold("EUR", 2, 3_000)],
+      [sold("CZK", 1, 400)],
+    );
+    expect(euro).toEqual({
+      currency: "EUR",
+      revenue: { now: 3_000, before: 0 },
+      orders: { now: 2, before: 0 },
+      average: { now: 1_500, before: null },
+    });
+    expect(changeOf({ now: 1_500, before: null })).toBeNull();
+    expect(changeOf({ now: null, before: 25_000 })).toBeNull();
+  });
+
+  it("compares sales with nothing when nothing was sold before", () => {
+    expect(salesMeasures([sold("CZK", 1, 500)], [])[0]?.revenue).toEqual({
+      now: 500,
+      before: undefined,
+    });
+    expect(salesMeasures([], [])).toEqual([]);
+  });
+
+  it("shows visits that fell to zero", () => {
+    expect(visitMeasures(visits(0, 0, null), visits(900, 200, 0.05))).toEqual({
+      pages: { now: 0, before: 900 },
+      visits: { now: 0, before: 200 },
+      conversion: { now: null, before: 0.05 },
+    });
+    expect(visitMeasures(visits(0, 0, null), visits(0, 0, null))).toBeUndefined();
+    expect(visitMeasures(visits(40, 0, null), visits(0, 0, null))?.pages).toEqual({
+      now: 40,
+      before: undefined,
+    });
+  });
+});
+
+describe("a longer period", () => {
+  it("is the next preset, then a year, then nothing", () => {
+    expect(longerRange(presetRange(7, now), now)).toEqual({ range: "30" });
+    expect(longerRange(presetRange(30, now), now)).toEqual({ range: "90" });
+    expect(longerRange({ from: "2026-01-01", to: "2026-01-10" }, now)).toEqual({ range: "30" });
+    expect(longerRange(presetRange(90, now), now)).toEqual(presetRange(365, now));
+    expect(longerRange(presetRange(365, now), now)).toBeUndefined();
   });
 });

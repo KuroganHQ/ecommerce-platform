@@ -4,7 +4,7 @@ import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
-import { detectionParams, measureText, sentenceKey } from "./insights.ts";
+import { detectionParams, measureText, reportHref, sentenceKey } from "./insights.ts";
 
 const dictionaries = { cs, sk, en };
 type Locale = keyof typeof dictionaries;
@@ -134,5 +134,14 @@ describe("before/after measures", () => {
     expect(measure(funnel, m, "en")).toBe("No data");
     expect(measure(product, m, "cs")).toBe("Žádná data");
     expect(measure(lcp, m, "sk")).toBe("Žiadne údaje");
+  });
+});
+
+describe("the part of Reports an insight comes from", () => {
+  it("opens the period that contains it", () => {
+    expect(reportHref(funnel)).toBe("/analytics?range=7#funnel");
+    expect(reportHref(product)).toBe("/analytics?range=30#funnel");
+    expect(reportHref(lcp)).toBe("/analytics?range=30#web-vitals");
+    expect(reportHref(search)).toBe("/analytics?range=30#zero-searches");
   });
 });

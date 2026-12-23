@@ -8,7 +8,7 @@ import {
   changeMessage,
   heroCopy,
   type Message,
-  points,
+  perThousand,
   readoutMessage,
   stopMessage,
 } from "./experiments.ts";
@@ -290,9 +290,9 @@ describe("what the variant changes", () => {
 });
 
 describe("expected loss", () => {
-  it("reads an absolute conversion rate as percentage points", () => {
-    expect(points(0.0004, "en")).toBe("0.04");
-    expect(points(0.0123, "cs")).toBe("1,23");
+  it("reads a lost conversion rate as purchases per 1,000 visitors", () => {
+    expect(perThousand(0.0004, "en")).toBe("0.4");
+    expect(perThousand(0.0123, "cs")).toBe("12,3");
   });
 });
 

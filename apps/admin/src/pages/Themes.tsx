@@ -13,6 +13,7 @@ import {
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, Show } from "solid-js";
+import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop, previewLink } from "../components/theme/LiveShop.tsx";
@@ -243,6 +244,15 @@ export default function Themes() {
           </>
         }
       />
+      <Show when={live()}>
+        <Jumps
+          label={t("themes.parts")}
+          to={[
+            ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changes.tokens") }] : []),
+            { headingId: "ai-edit-h", label: t("themes.ai.title") },
+          ]}
+        />
+      </Show>
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
           <Show when={error()}>

@@ -7,6 +7,7 @@ import {
   hexOf,
   parseReport,
   runTone,
+  shopOfPreview,
   statusTone,
   tokenErrors,
   tokenGroups,
@@ -165,4 +166,17 @@ test("a checked AI version shows the state of its edit until that is accepted", 
   expect(aiReview(ai, run("accepted"))).toBeUndefined();
   expect(aiReview(version(3, "superseded", { change: "ai" }), run("succeeded"))).toBeUndefined();
   expect(aiReview(version(3, "ready"), [])).toBeUndefined();
+});
+
+test("an AI version whose request is not in the list does not count as accepted", () => {
+  expect(aiReview(version(3, "ready", { change: "ai" }), [])).toBe("unknown");
+});
+
+test("the address beside the picture is the shop the preview shows", () => {
+  expect(shopOfPreview("https://preview-12--shop.example/?preview_token=x")).toBe(
+    "https://shop.example",
+  );
+  expect(shopOfPreview("http://preview-3--lnen.localhost:64080/?preview_token=x")).toBe(
+    "http://lnen.localhost:64080",
+  );
 });

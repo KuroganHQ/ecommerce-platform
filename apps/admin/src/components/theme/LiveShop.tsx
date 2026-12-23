@@ -4,6 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { shopOfPreview } from "../../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -60,6 +61,7 @@ export function LiveShop(props: { version: Version; address: string | null | und
     staleTime: LINK_FRESH_MS,
     retry: false,
   }));
+  const address = () => (view.data ? shopOfPreview(view.data.url) : props.address);
   return (
     <Card labelledBy="live-shop" title={t("themes.now")}>
       <div
@@ -73,7 +75,7 @@ export function LiveShop(props: { version: Version; address: string | null | und
           <div>
             <dt>{t("themes.address")}</dt>
             <dd class="break-words">
-              <Show when={props.address} fallback={t("themes.noAddress")}>
+              <Show when={address()} fallback={t("themes.noAddress")}>
                 {(url) => (
                   <a href={url()} target="_blank" rel="noopener noreferrer" class={linkClass}>
                     {new URL(url()).host}

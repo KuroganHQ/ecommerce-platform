@@ -1,6 +1,7 @@
 import {
   Alert,
   Badge,
+  Button,
   Card,
   Collapse,
   controlClass,
@@ -22,24 +23,30 @@ import {
   on,
   Show,
 } from "solid-js";
+import { Jumps } from "../components/Jumps.tsx";
 import { NextSteps } from "../components/NextSteps.tsx";
+import { useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { locale, t } from "../i18n/index.ts";
 import {
-  changeFrom,
+  changeOf,
+  type DayRange,
   type DayValue,
   dailySeries,
   formatChange,
   formatNumber,
   formatPercent,
   formatVital,
+  longerRange,
+  type Measure,
   niceMax,
-  nothingBefore,
   PRESETS,
   resolveRange,
+  salesMeasures,
   templateLabel,
   type VitalRating,
   validRange,
+  visitMeasures,
   vitalRating,
 } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -67,9 +74,10 @@ const day = (iso: string) =>
     new Date(`${iso}T00:00:00Z`),
   );
 
-const fullDay = (iso: string) =>
-  new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`),
+const dates = ({ from, to }: DayRange) =>
+  new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+    new Date(`${from}T00:00:00Z`),
+    new Date(`${to}T00:00:00Z`),
   );
 
 function stepLabel(step: string): string {
@@ -79,9 +87,8 @@ function stepLabel(step: string): string {
 
 function isEmpty(d: Dashboard): boolean {
   return (
-    d.sales.every((s) => s.orders === 0) &&
-    d.traffic.page_requests === 0 &&
-    d.traffic.consented_sessions === 0 &&
+    salesMeasures(d.sales, d.previous.sales).length === 0 &&
+    !visitMeasures(d.traffic, d.previous) &&
     d.top_searches.length === 0 &&
     d.zero_result_searches.length === 0 &&
     d.web_vitals.length === 0
@@ -110,6 +117,8 @@ export default function DashboardPage() {
       ),
   }));
 
+  useHashTarget(() => dashboard.data);
+
   return (
     <Show when={current()}>
       <PageHeader title={t("dashboard.title")} description={t("dashboard.lead")} />
@@ -123,9 +132,24 @@ export default function DashboardPage() {
       />
       <QueryState query={dashboard}>
         {(d) => (
-          <Show when={!isEmpty(d)} fallback={<EmptyDashboard />}>
-            <Overview data={d} />
-          </Show>
+          <>
+            <p class="-mt-2 mb-4 text-sm text-muted-foreground">
+              {t("dashboard.periods", { now: dates(d), before: dates(d.previous) })}
+            </p>
+            <Show
+              when={!isEmpty(d)}
+              fallback={
+                <EmptyDashboard
+                  longer={longerRange(range())}
+                  onLonger={(next) =>
+                    setParams({ range: undefined, from: undefined, to: undefined, ...next })
+                  }
+                />
+              }
+            >
+              <Overview data={d} />
+            </Show>
+          </>
         )}
       </QueryState>
     </Show>
@@ -238,17 +262,39 @@ function DateInput(props: {
   );
 }
 
-function EmptyDashboard() {
+function EmptyDashboard(props: {
+  longer: ReturnType<typeof longerRange>;
+  onLonger: (range: NonNullable<ReturnType<typeof longerRange>>) => void;
+}) {
+  const todo = createQuery(() => ({
+    queryKey: tenantKey("todo"),
+    queryFn: () => unwrap(api.GET("/admin/v1/todo", { params: { header: tenantHeader() } })),
+  }));
+  const newShop = () => Boolean(todo.data?.new_shop);
   return (
-    <div class="grid items-start gap-4 @4xl:grid-cols-2">
+    <div class="grid items-start gap-4" classList={{ "@4xl:grid-cols-2": newShop() }}>
       <Card>
         <EmptyState
           icon="list-task"
           title={t("dashboard.emptyTitle")}
           description={t("dashboard.emptyDesc")}
+          action={
+            <Show when={props.longer}>
+              {(longer) => (
+                <Button
+                  variant={newShop() ? "default" : "confirm"}
+                  onClick={() => props.onLonger(longer())}
+                >
+                  {t("dashboard.longerPeriod")}
+                </Button>
+              )}
+            </Show>
+          }
         />
       </Card>
-      <NextSteps />
+      <Show when={newShop()}>
+        <NextSteps />
+      </Show>
     </div>
   );
 }
@@ -277,48 +323,40 @@ function Panel(props: {
   );
 }
 
-interface Before {
-  text: string;
-  value: number;
-}
-
 function Stat(props: {
   label: string;
-  value: string;
-  now?: number;
-  before?: Before;
-  hint?: string;
+  measure: Measure;
+  format: (n: number) => string;
+  missingBefore?: string;
 }) {
-  const change = () => {
-    if (props.now === undefined) return null;
-    return props.value === props.before?.text ? 0 : changeFrom(props.now, props.before?.value);
+  const change = () => changeOf(props.measure);
+  const before = () => {
+    const value = props.measure.before;
+    return value == null
+      ? props.missingBefore
+      : t("dashboard.before", { value: props.format(value) });
   };
   return (
     <div class="flex min-w-0 flex-col gap-1">
       <dt class="text-sm text-muted-foreground">{props.label}</dt>
       <dd class="figures text-xl font-semibold tracking-tight whitespace-nowrap text-heading">
-        {props.value}
+        {props.measure.now === null ? "—" : props.format(props.measure.now)}
       </dd>
-      <Show when={props.before}>
-        {(before) => (
-          <dd class="figures text-xs text-muted-foreground">
-            <Show when={change() !== null}>
-              <span
-                class="font-semibold"
-                classList={{
-                  "text-success-700": (change() ?? 0) > 0,
-                  "text-error-700": (change() ?? 0) < 0,
-                }}
-              >
-                {formatChange(change() ?? 0, locale())}
-              </span>{" "}
-            </Show>
-            {t("dashboard.before", { value: before().text })}
-          </dd>
-        )}
-      </Show>
-      <Show when={props.hint}>
-        <dd class="text-xs text-muted-foreground">{props.hint}</dd>
+      <Show when={props.measure.before !== undefined}>
+        <dd class="figures text-xs text-muted-foreground">
+          <Show when={change() !== null}>
+            <span
+              class="font-semibold"
+              classList={{
+                "text-success-700": (change() ?? 0) > 0,
+                "text-error-700": (change() ?? 0) < 0,
+              }}
+            >
+              {formatChange(change() ?? 0, locale())}
+            </span>{" "}
+          </Show>
+          {before()}
+        </dd>
       </Show>
     </div>
   );
@@ -326,8 +364,6 @@ function Stat(props: {
 
 const statGrid =
   "grid grid-cols-2 gap-x-6 gap-y-4 max-sm:[&>:first-child]:col-span-2 sm:grid-cols-[repeat(3,auto)]";
-
-const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
 
 function Overview(props: { data: Dashboard }) {
   const d = () => props.data;
@@ -341,32 +377,15 @@ function Overview(props: { data: Dashboard }) {
     })),
   );
   const funnelTop = () => d().traffic.funnel[0]?.sessions ?? 0;
-  const previous = () => (nothingBefore(d().previous) ? undefined : d().previous);
-  const salesNowOrBefore = () => [
-    ...d().sales,
-    ...(previous()?.sales ?? [])
-      .filter((s) => !d().sales.some((now) => now.currency === s.currency))
-      .map((s) => ({ ...NO_SALES, currency: s.currency })),
-  ];
-  const visitsBefore = () => {
-    const p = previous();
-    return p && (p.page_requests > 0 || p.consented_sessions > 0) ? p : undefined;
-  };
-  const salesBefore = (currency: string) =>
-    previous() && (previous()?.sales.find((s) => s.currency === currency) ?? NO_SALES);
-  const amountBefore = (minor: number | undefined, currency: string): Before | undefined =>
-    minor === undefined ? undefined : { value: minor, text: money(minor, currency) };
-  const countBefore = (n: number | undefined): Before | undefined =>
-    n === undefined ? undefined : { value: n, text: num(n) };
-  const conversionBefore = (): Before | undefined => {
-    const p = visitsBefore();
-    if (!p) return undefined;
-    return p.conversion_rate == null
-      ? { value: 0, text: "—" }
-      : { value: p.conversion_rate, text: pct(p.conversion_rate) };
-  };
+  const sales = () => salesMeasures(d().sales, d().previous.sales);
+  const visits = () => visitMeasures(d().traffic, d().previous);
   const visited = () => d().traffic.page_requests > 0 || d().traffic.consented_sessions > 0;
   const counted = () => d().traffic.consented_sessions > 0;
+  const visitsHint = () => {
+    if (!visited() && d().sales.length) return t("dashboard.noTrafficButOrders");
+    if (!visited()) return t(visits() ? "dashboard.trafficStopped" : "dashboard.noTraffic");
+    return t(counted() ? "dashboard.consentHint" : "dashboard.noConsent");
+  };
   const absent = () =>
     [
       !d().top_searches.length && t("dashboard.topSearches"),
@@ -374,269 +393,259 @@ function Overview(props: { data: Dashboard }) {
       visited() && !d().web_vitals.length && t("dashboard.webVitals"),
     ].filter((x): x is string => Boolean(x));
   const templates = () => [...d().traffic.by_template].sort((a, b) => b.requests - a.requests);
+  const parts = () => [
+    { headingId: "traffic", label: t("dashboard.traffic") },
+    { headingId: "top-products", label: t("dashboard.topProducts") },
+    ...(d().top_searches.length
+      ? [{ headingId: "top-searches", label: t("dashboard.topSearches") }]
+      : []),
+    ...(d().web_vitals.length
+      ? [{ headingId: "web-vitals", label: t("dashboard.webVitals") }]
+      : []),
+  ];
 
   return (
-    <div class="flex flex-col gap-4">
-      <p class="-mt-2 text-sm text-muted-foreground">
-        {t(previous() ? "dashboard.comparedWith" : "dashboard.nothingBefore", {
-          from: fullDay(d().previous.from),
-          to: fullDay(d().previous.to),
-        })}
-      </p>
-      <div class="grid items-start gap-4 @4xl:grid-cols-2">
-        <Panel
-          id="sales"
-          title={t("dashboard.sales")}
-          description={salesNowOrBefore().length > 1 ? t("dashboard.perCurrency") : undefined}
-        >
-          <Show
-            when={salesNowOrBefore().length > 0}
-            fallback={
-              <dl class={statGrid}>
-                <Stat label={t("dashboard.revenue")} value="—" />
-                <Stat label={t("dashboard.orders")} value={num(0)} />
-                <Stat label={t("dashboard.aov")} value="—" />
-              </dl>
-            }
+    <>
+      <Jumps label={t("dashboard.parts")} to={parts()} />
+      <div class="flex flex-col gap-4">
+        <div class="grid items-start gap-4 @4xl:grid-cols-2">
+          <Panel
+            id="sales"
+            title={t("dashboard.sales")}
+            description={sales().length > 1 ? t("dashboard.perCurrency") : undefined}
           >
-            <div class="flex flex-col divide-y divide-border">
-              <For each={salesNowOrBefore()}>
-                {(s) => (
-                  <div class="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
-                    <Show when={salesNowOrBefore().length > 1}>
-                      <p class="col-label">{s.currency}</p>
-                    </Show>
-                    <dl class={statGrid}>
-                      <Stat
-                        label={t("dashboard.revenue")}
-                        value={money(s.revenue_minor, s.currency)}
-                        now={s.revenue_minor}
-                        before={amountBefore(salesBefore(s.currency)?.revenue_minor, s.currency)}
-                      />
-                      <Stat
-                        label={t("dashboard.orders")}
-                        value={num(s.orders)}
-                        now={s.orders}
-                        before={countBefore(salesBefore(s.currency)?.orders)}
-                      />
-                      <Stat
-                        label={t("dashboard.aov")}
-                        value={money(s.aov_minor, s.currency)}
-                        now={s.aov_minor}
-                        before={amountBefore(salesBefore(s.currency)?.aov_minor, s.currency)}
-                      />
-                    </dl>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Panel>
-
-        <Panel id="traffic" title={t("dashboard.traffic")}>
-          <Show
-            when={visited()}
-            fallback={
-              <p class="text-sm text-muted-foreground">
-                {t(d().sales.length ? "dashboard.noTrafficButOrders" : "dashboard.noTraffic")}
-              </p>
-            }
-          >
-            <dl class={statGrid}>
-              <Stat
-                label={t("dashboard.pageRequests")}
-                value={num(d().traffic.page_requests)}
-                now={d().traffic.page_requests}
-                before={countBefore(visitsBefore()?.page_requests)}
-              />
-              <Stat
-                label={t("dashboard.consentedSessions")}
-                value={num(d().traffic.consented_sessions)}
-                now={d().traffic.consented_sessions}
-                before={countBefore(visitsBefore()?.consented_sessions)}
-              />
-              <Stat
-                label={t("dashboard.conversionRate")}
-                value={
-                  d().traffic.conversion_rate == null ? "—" : pct(d().traffic.conversion_rate ?? 0)
-                }
-                now={d().traffic.conversion_rate ?? undefined}
-                before={conversionBefore()}
-              />
-            </dl>
-            <p class="mt-4 text-xs text-muted-foreground">
-              <Show when={previous() && !visitsBefore()}>{t("dashboard.noVisitsBefore")} </Show>
-              {t(counted() ? "dashboard.consentHint" : "dashboard.noConsent")}
-            </p>
-          </Show>
-        </Panel>
-      </div>
-
-      <Show when={series().length > 0}>
-        <Panel
-          id="over-time"
-          title={t("dashboard.overTime")}
-          actions={
-            <SelectField
-              class="w-44"
-              hideLabel
-              label={t("dashboard.metric")}
-              value={metric()}
-              options={[
-                { value: "revenue", label: t("dashboard.revenue") },
-                { value: "orders", label: t("dashboard.orders") },
-              ]}
-              onChange={(v) => setMetric(v === "orders" ? "orders" : "revenue")}
-            />
-          }
-        >
-          <Show
-            when={metric() === "revenue"}
-            fallback={
-              <ColumnChart
-                title={t("dashboard.ordersDaily")}
-                days={ordersByDay()}
-                value={(x) => x.orders}
-                format={num}
-              />
-            }
-          >
-            <div class="grid gap-6 @4xl:grid-cols-2">
-              <For each={series()}>
-                {(s) => (
-                  <ColumnChart
-                    title={t("dashboard.revenueDaily", { currency: s.currency })}
-                    days={s.days}
-                    value={(x) => x.revenue_minor}
-                    format={(n) => money(n, s.currency)}
-                  />
-                )}
-              </For>
-            </div>
-          </Show>
-        </Panel>
-      </Show>
-
-      <Panel
-        id="top-products"
-        title={t("dashboard.topProducts")}
-        padding={d().top_products.length > 0 ? "none" : "normal"}
-      >
-        <Show
-          when={d().top_products.length > 0}
-          fallback={<p class="text-sm text-muted-foreground">{t("dashboard.nothing")}</p>}
-        >
-          <div class="overflow-x-auto">
-            <table class={tableClass} aria-labelledby="top-products">
-              <thead>
-                <tr>
-                  <Th>{t("dashboard.product")}</Th>
-                  <Th class="text-right">{t("dashboard.units")}</Th>
-                  <Th class="text-right">{t("dashboard.revenue")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={d().top_products}>
-                  {(p) => (
-                    <tr class="hover:bg-subtle">
-                      <td class={tdClass}>
-                        <Show when={p.product_id} fallback={p.name}>
-                          {(id) => (
-                            <A
-                              href={`/products/${id()}`}
-                              class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                            >
-                              {p.name}
-                            </A>
-                          )}
-                        </Show>
-                      </td>
-                      <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
-                      <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                        {money(p.revenue_minor, p.currency)}
-                      </td>
-                    </tr>
+            <Show
+              when={sales().length > 0}
+              fallback={<p class="text-sm text-muted-foreground">{t("dashboard.nothing")}</p>}
+            >
+              <div class="flex flex-col divide-y divide-border">
+                <For each={sales()}>
+                  {(s) => (
+                    <div class="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
+                      <Show when={sales().length > 1}>
+                        <p class="col-label">{s.currency}</p>
+                      </Show>
+                      <dl class={statGrid}>
+                        <Stat
+                          label={t("dashboard.revenue")}
+                          measure={s.revenue}
+                          format={(n) => money(n, s.currency)}
+                        />
+                        <Stat label={t("dashboard.orders")} measure={s.orders} format={num} />
+                        <Stat
+                          label={t("dashboard.aov")}
+                          measure={s.average}
+                          format={(n) => money(n, s.currency)}
+                          missingBefore={t("dashboard.noOrdersBefore")}
+                        />
+                      </dl>
+                    </div>
                   )}
                 </For>
-              </tbody>
-            </table>
+              </div>
+              <Show when={sales()[0]?.orders.before === undefined}>
+                <p class="mt-4 text-xs text-muted-foreground">{t("dashboard.nothingSoldBefore")}</p>
+              </Show>
+            </Show>
+          </Panel>
+
+          <Panel id="traffic" title={t("dashboard.traffic")}>
+            <Show when={visits()}>
+              {(v) => (
+                <>
+                  <dl class={statGrid}>
+                    <Stat label={t("dashboard.pageRequests")} measure={v().pages} format={num} />
+                    <Stat
+                      label={t("dashboard.consentedSessions")}
+                      measure={v().visits}
+                      format={num}
+                    />
+                    <Stat
+                      label={t("dashboard.conversionRate")}
+                      measure={v().conversion}
+                      format={pct}
+                      missingBefore={t("dashboard.noVisitsBefore")}
+                    />
+                  </dl>
+                  <Show when={v().pages.before === undefined}>
+                    <p class="mt-4 text-xs text-muted-foreground">
+                      {t("dashboard.nobodyCameBefore")}
+                    </p>
+                  </Show>
+                </>
+              )}
+            </Show>
+            <p class="text-xs text-muted-foreground not-first:mt-4">{visitsHint()}</p>
+          </Panel>
+        </div>
+
+        <Show when={series().length > 0}>
+          <Panel
+            id="over-time"
+            title={t("dashboard.overTime")}
+            actions={
+              <SelectField
+                class="w-44"
+                hideLabel
+                label={t("dashboard.metric")}
+                value={metric()}
+                options={[
+                  { value: "revenue", label: t("dashboard.revenue") },
+                  { value: "orders", label: t("dashboard.orders") },
+                ]}
+                onChange={(v) => setMetric(v === "orders" ? "orders" : "revenue")}
+              />
+            }
+          >
+            <Show
+              when={metric() === "revenue"}
+              fallback={
+                <ColumnChart
+                  title={t("dashboard.ordersDaily")}
+                  days={ordersByDay()}
+                  value={(x) => x.orders}
+                  format={num}
+                />
+              }
+            >
+              <div class="grid gap-6 @4xl:grid-cols-2">
+                <For each={series()}>
+                  {(s) => (
+                    <ColumnChart
+                      title={t("dashboard.revenueDaily", { currency: s.currency })}
+                      days={s.days}
+                      value={(x) => x.revenue_minor}
+                      format={(n) => money(n, s.currency)}
+                    />
+                  )}
+                </For>
+              </div>
+            </Show>
+          </Panel>
+        </Show>
+
+        <Panel
+          id="top-products"
+          title={t("dashboard.topProducts")}
+          padding={d().top_products.length > 0 ? "none" : "normal"}
+        >
+          <Show
+            when={d().top_products.length > 0}
+            fallback={<p class="text-sm text-muted-foreground">{t("dashboard.nothing")}</p>}
+          >
+            <div class="overflow-x-auto">
+              <table class={tableClass} aria-labelledby="top-products">
+                <thead>
+                  <tr>
+                    <Th>{t("dashboard.product")}</Th>
+                    <Th class="text-right">{t("dashboard.units")}</Th>
+                    <Th class="text-right">{t("dashboard.revenue")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={d().top_products}>
+                    {(p) => (
+                      <tr class="hover:bg-subtle">
+                        <td class={tdClass}>
+                          <Show when={p.product_id} fallback={p.name}>
+                            {(id) => (
+                              <A
+                                href={`/products/${id()}`}
+                                class="font-semibold text-heading hover:text-accent-700 hover:underline"
+                              >
+                                {p.name}
+                              </A>
+                            )}
+                          </Show>
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
+                        <td class={`${tdClass} figures text-right whitespace-nowrap`}>
+                          {money(p.revenue_minor, p.currency)}
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
+          </Show>
+        </Panel>
+
+        <Show when={visited()}>
+          <div class="grid items-start gap-4 @4xl:grid-cols-2">
+            <Show when={counted()}>
+              <Panel
+                id="funnel"
+                title={t("dashboard.funnelTitle")}
+                description={t("dashboard.funnelDesc")}
+              >
+                <BarList
+                  ordered
+                  label={t("dashboard.funnelTitle")}
+                  items={d().traffic.funnel.map((f) => ({
+                    label: stepLabel(f.step),
+                    value: f.sessions,
+                    note:
+                      funnelTop() > 0
+                        ? t("dashboard.funnelShare", { share: pct(f.sessions / funnelTop()) })
+                        : undefined,
+                  }))}
+                />
+              </Panel>
+            </Show>
+            <Show when={templates().length > 0}>
+              <Panel id="by-template" title={t("dashboard.byTemplate")}>
+                <BarList
+                  label={t("dashboard.byTemplate")}
+                  items={templates().map((r) => ({
+                    label: templateLabel(r.template, t),
+                    value: r.requests,
+                  }))}
+                />
+              </Panel>
+            </Show>
           </div>
         </Show>
-      </Panel>
 
-      <Show when={visited()}>
-        <div class="grid items-start gap-4 @4xl:grid-cols-2">
-          <Show when={counted()}>
-            <Panel
-              id="funnel"
-              title={t("dashboard.funnelTitle")}
-              description={t("dashboard.funnelDesc")}
-            >
-              <BarList
-                ordered
-                label={t("dashboard.funnelTitle")}
-                items={d().traffic.funnel.map((f) => ({
-                  label: stepLabel(f.step),
-                  value: f.sessions,
-                  note:
-                    funnelTop() > 0
-                      ? t("dashboard.funnelShare", { share: pct(f.sessions / funnelTop()) })
-                      : undefined,
-                }))}
-              />
+        <div class="grid items-start gap-4 @4xl:grid-cols-2 empty:hidden">
+          <Show when={d().top_searches.length}>
+            <Panel id="top-searches" title={t("dashboard.topSearches")} padding="none">
+              <SearchTable id="top-searches" rows={d().top_searches} />
             </Panel>
           </Show>
-          <Show when={templates().length > 0}>
-            <Panel id="by-template" title={t("dashboard.byTemplate")}>
-              <BarList
-                label={t("dashboard.byTemplate")}
-                items={templates().map((r) => ({
-                  label: templateLabel(r.template, t),
-                  value: r.requests,
-                }))}
-              />
+          <Show when={d().zero_result_searches.length}>
+            <Panel
+              id="zero-searches"
+              title={t("dashboard.zeroSearches")}
+              padding="none"
+              actions={
+                <A href="/settings/search" class={`text-sm ${linkClass}`}>
+                  {t("dashboard.addSynonyms")}
+                </A>
+              }
+            >
+              <SearchTable id="zero-searches" rows={d().zero_result_searches} />
             </Panel>
           </Show>
         </div>
-      </Show>
 
-      <div class="grid items-start gap-4 @4xl:grid-cols-2 empty:hidden">
-        <Show when={d().top_searches.length}>
-          <Panel id="top-searches" title={t("dashboard.topSearches")} padding="none">
-            <SearchTable id="top-searches" rows={d().top_searches} />
+        <Show when={d().web_vitals.length}>
+          <Panel
+            id="web-vitals"
+            title={t("dashboard.webVitals")}
+            description={t("dashboard.webVitalsDesc")}
+            padding="none"
+          >
+            <VitalsList rows={d().web_vitals} />
           </Panel>
         </Show>
-        <Show when={d().zero_result_searches.length}>
-          <Panel
-            id="zero-searches"
-            title={t("dashboard.zeroSearches")}
-            padding="none"
-            actions={
-              <A href="/settings/search" class={`text-sm ${linkClass}`}>
-                {t("dashboard.addSynonyms")}
-              </A>
-            }
-          >
-            <SearchTable id="zero-searches" rows={d().zero_result_searches} />
-          </Panel>
+        <Show when={absent().length}>
+          <p class="text-xs text-muted-foreground">
+            {t("dashboard.absent", { list: absent().join(", ") })}
+          </p>
         </Show>
       </div>
-
-      <Show when={d().web_vitals.length}>
-        <Panel
-          id="web-vitals"
-          title={t("dashboard.webVitals")}
-          description={t("dashboard.webVitalsDesc")}
-          padding="none"
-        >
-          <VitalsList rows={d().web_vitals} />
-        </Panel>
-      </Show>
-      <p class="text-xs text-muted-foreground">
-        <Show when={absent().length}>{t("dashboard.absent", { list: absent().join(", ") })} </Show>
-        {t("dashboard.utcNote")}
-      </p>
-    </div>
+    </>
   );
 }
 

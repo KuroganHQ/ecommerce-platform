@@ -22,7 +22,7 @@ async function saved() {
 }
 async function publish() {
   await page.getByLabel("Status", { exact: true }).selectOption("published");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Publish now|Update the live page)$/ }).click();
   await saved();
 }
 const unfold = (title: string) =>
@@ -185,8 +185,8 @@ test("publishes a blog post", async () => {
 test("adds an address to the main menu", async () => {
   await openPage(page, "Online store", "Menus");
   await expect(page.getByRole("tab", { name: "Header" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("There are no categories yet")).toBeVisible();
-  await page.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(page.getByText("The header shows no links")).toBeVisible();
+  await page.getByRole("button", { name: "Start with an empty menu" }).click();
   const dialog = page.getByRole("dialog", { name: "Add entry" });
   await dialog.getByLabel("Leads to", { exact: true }).selectOption("url");
   await dialog.getByLabel("Link URL", { exact: true }).fill("/doprava");
@@ -365,9 +365,10 @@ test("creates and deletes a redirect", async () => {
   await form.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "/stara-akce" });
   await expect(row).toContainText("/pages/doprava");
-  await expect(row).toContainText("301");
+  await expect(row).toContainText("Permanent");
   await expectAccessible(page, "redirects");
   // Invalid targets are refused with the API's explanation.
+  await page.getByRole("button", { name: "New redirect" }).click();
   await form.getByLabel("Old address").fill("/x");
   await form.getByLabel("New address").fill("https://evil.example");
   await form.getByRole("button", { name: "Add", exact: true }).click();

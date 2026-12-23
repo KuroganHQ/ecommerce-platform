@@ -6,13 +6,13 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
-  FieldGroup,
   hintClass,
   LoadingState,
   linkClass,
   Radio,
   SelectField,
   showToast,
+  Tabs,
   TextField,
 } from "@platform/ui";
 import { A, useNavigate, useParams } from "@solidjs/router";
@@ -28,7 +28,7 @@ import {
   HERO_FIELDS,
   type HeroFields,
   heroCopy,
-  points,
+  perThousand,
   readoutMessage,
   STATUS_TONE,
   stopMessage,
@@ -52,6 +52,7 @@ const DONE = {
 } as const;
 const USABLE_STATUSES = ["ready", "published", "superseded"] as const;
 type Usable = Schemas["RevisionSummary"] & { status: (typeof USABLE_STATUSES)[number] };
+const SMALLEST_SHOWN_LOSS = 0.0001;
 const ARMS = ["control", "variant"] as const;
 
 const wide = "hidden @2xl:table-cell";
@@ -199,6 +200,8 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
   const [hero, setHero] = createSignal<Record<string, HeroFields>>({});
   const [revision, setRevision] = createSignal("");
   const locales = () => [...new Set((markets.data?.items ?? []).flatMap((m) => m.locales))];
+  const [language, setLanguage] = createSignal("");
+  const shownLanguage = () => language() || locales()[0] || "";
   const ready = () => (revisions.data?.items ?? []).filter(usable);
   const revisionId = () => revision() || ready()[0]?.id || "";
   const [checked, setChecked] = createSignal(false);
@@ -211,6 +214,21 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
   const text = (l: string, f: keyof HeroFields) => hero()[l]?.[f] ?? "";
   const setText = (l: string, f: keyof HeroFields, v: string) =>
     setHero((h) => ({ ...h, [l]: { title: "", subtitle: "", cta: "", ...h[l], [f]: v } }));
+  const heroFields = (l: string) => (
+    <div class="flex flex-col gap-4 pt-4">
+      <For each={HERO_FIELDS}>
+        {(f) => (
+          <TextField
+            label={t(HERO_LABEL[f])}
+            value={text(l, f)}
+            onChange={(v) => setText(l, f, v)}
+            error={missing(l, f)}
+            maxLength={200}
+          />
+        )}
+      </For>
+    </div>
+  );
   const creation = submission();
 
   const create = createMutation(() => ({
@@ -271,8 +289,13 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
           e.preventDefault();
           const input = heroInput();
           if (kind() === "hero" && "missing" in input) {
+            const form = e.currentTarget;
             setChecked(true);
-            e.currentTarget.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+            if (!input.missing[shownLanguage()])
+              setLanguage(locales().find((l) => input.missing[l]) ?? "");
+            requestAnimationFrame(() =>
+              form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(),
+            );
             return;
           }
           create.mutate("copy" in input ? input.copy : undefined);
@@ -349,23 +372,27 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
           <Show when={markets.isError}>
             <Alert tone="error">{errorMessage(markets.error)}</Alert>
           </Show>
-          <For each={locales()}>
-            {(l) => (
-              <FieldGroup legend={localeName(l)}>
-                <For each={HERO_FIELDS}>
-                  {(f) => (
-                    <TextField
-                      label={t(HERO_LABEL[f])}
-                      value={text(l, f)}
-                      onChange={(v) => setText(l, f, v)}
-                      error={missing(l, f)}
-                      maxLength={200}
-                    />
-                  )}
-                </For>
-              </FieldGroup>
-            )}
-          </For>
+          <Show when={locales().length > 0}>
+            <Tabs
+              label={t("experiments.form.languages")}
+              value={shownLanguage()}
+              onChange={setLanguage}
+              items={locales().map((l) => ({
+                value: l,
+                label: (
+                  <>
+                    {localeName(l)}
+                    <Show when={HERO_FIELDS.some((f) => text(l, f).trim())}>
+                      <span class="ml-1 text-success-700" aria-hidden="true">
+                        •
+                      </span>
+                    </Show>
+                  </>
+                ),
+                content: () => heroFields(l),
+              }))}
+            />
+          </Show>
         </Show>
         <Show when={create.error && !nameError()}>
           <Alert tone="error">{errorMessage(create.error)}</Alert>
@@ -475,14 +502,21 @@ function ExperimentDetail(props: { id: string }) {
                   </Button>
                 </Show>
                 <Show when={canPromote(e())}>
-                  <Button
-                    variant={won() ? "confirm" : "default"}
-                    loading={pending("promote")}
-                    disabled={action.isPending}
-                    onClick={() => setConfirm("promote")}
-                  >
-                    {promote(e()).label}
-                  </Button>
+                  <span class="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant={won() ? "confirm" : "default"}
+                      loading={pending("promote")}
+                      disabled={action.isPending}
+                      onClick={() => setConfirm("promote")}
+                    >
+                      {promote(e()).label}
+                    </Button>
+                    <Show when={e().status === "running"}>
+                      <span class="text-sm text-muted-foreground">
+                        {t("experiments.actions.endsTest")}
+                      </span>
+                    </Show>
+                  </span>
                 </Show>
                 <Show when={e().status === "draft"}>
                   <Button
@@ -521,7 +555,10 @@ function ExperimentDetail(props: { id: string }) {
               <ReadoutCard detail={d()} />
               <Card labelledBy="experiment-change-h" title={t("experiments.changeTitle")}>
                 <div class="flex flex-col gap-4">
-                  <ChangeView experiment={e()} />
+                  <ChangeView
+                    experiment={e()}
+                    now={e().promoted_at ? undefined : (d().hero_now ?? undefined)}
+                  />
                   <Show when={stopMessage(e(), locale())}>
                     {(m) => <p class="text-sm text-foreground">{say(m())}</p>}
                   </Show>
@@ -572,7 +609,7 @@ function ExperimentDetail(props: { id: string }) {
   );
 }
 
-function ChangeView(props: { experiment: Experiment }) {
+function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | undefined }) {
   const change = () => props.experiment.change;
   return (
     <Show
@@ -596,22 +633,44 @@ function ChangeView(props: { experiment: Experiment }) {
             <p class="text-sm text-foreground">{say(changeMessage(props.experiment))}</p>
             <For each={locales()}>
               {(l) => (
-                <section class="flex flex-col gap-1">
-                  <h3 class="text-sm font-semibold text-heading">{localeName(l)}</h3>
-                  <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-                    <For each={HERO_FIELDS}>
-                      {(f) => (
-                        <Show when={hero()[f]?.[l]}>
-                          {(text) => (
-                            <>
-                              <dt class="text-muted-foreground">{t(HERO_LABEL[f])}</dt>
-                              <dd class="break-words">{text()}</dd>
-                            </>
-                          )}
+                <section class="overflow-x-auto rounded-md border border-border">
+                  <table class={tableClass} aria-label={localeName(l)}>
+                    <thead>
+                      <tr>
+                        <Th>{localeName(l)}</Th>
+                        <Show when={props.now}>
+                          <Th>{t("experiments.textNow")}</Th>
                         </Show>
-                      )}
-                    </For>
-                  </dl>
+                        <Th>{t("experiments.textNew")}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={HERO_FIELDS}>
+                        {(f) => (
+                          <Show when={hero()[f]?.[l]}>
+                            {(text) => (
+                              <tr>
+                                <th
+                                  scope="row"
+                                  class={`${tdClass} text-left font-normal text-muted-foreground`}
+                                >
+                                  {t(HERO_LABEL[f])}
+                                </th>
+                                <Show when={props.now}>
+                                  {(now) => (
+                                    <td class={`${tdClass} break-words`}>{now()[f]?.[l]}</td>
+                                  )}
+                                </Show>
+                                <td class={`${tdClass} font-semibold text-heading break-words`}>
+                                  {text()}
+                                </td>
+                              </tr>
+                            )}
+                          </Show>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
                 </section>
               )}
             </For>
@@ -634,13 +693,7 @@ function ReadoutCard(props: { detail: Detail }) {
         ["buyers", (a: Arm) => num(a.converters)],
         ["rate", (a: Arm) => rate(a.conversion_rate)],
         ["best", (a: Arm) => (a.subjects ? flooredChance(a.p_best, locale()) : "—")],
-        [
-          "loss",
-          (a: Arm) =>
-            a.subjects
-              ? t("experiments.readout.points", { n: points(a.expected_loss, locale()) })
-              : "—",
-        ],
+        ["loss", (a: Arm) => (a.subjects ? perThousand(a.expected_loss, locale()) : "—")],
       ] as const
     ).map(([key, value]) => ({ key, values: ARMS.map((side) => value(r[side])) }));
   return (
@@ -685,7 +738,16 @@ function ReadoutCard(props: { detail: Detail }) {
                   </tbody>
                 </table>
               </div>
-              <p class="text-sm text-muted-foreground">{t("experiments.readout.lossHint")}</p>
+              <Show when={r().variant.subjects}>
+                <p class="text-sm text-muted-foreground">
+                  {t(
+                    r().variant.expected_loss < SMALLEST_SHOWN_LOSS
+                      ? "experiments.readout.lossNone"
+                      : "experiments.readout.lossHint",
+                    { variant: perThousand(r().variant.expected_loss, locale()) },
+                  )}
+                </p>
+              </Show>
             </>
           )}
         </Show>

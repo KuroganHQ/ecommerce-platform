@@ -4,10 +4,12 @@ import {
   Card,
   Checkbox,
   FieldGroup,
+  linkClass,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { ExplainResult } from "../components/ExplainResult.tsx";
@@ -59,21 +61,29 @@ export default function Recommendations() {
     if (f) setForm({ ...f, ...patch });
   };
   const save = createMutation(() => ({
-    mutationFn: (body: Settings) =>
-      unwrap(
+    mutationFn: async (sent: Settings) => {
+      const key = tenantKey("recommendation-settings");
+      const saved = await unwrap(
         api.PUT("/admin/v1/recommendations/settings", {
           params: { header: tenantHeader() },
-          body,
+          body: sent,
         }),
-      ),
-    onSuccess: async (saved) => {
-      setForm({ ...saved });
-      await qc.invalidateQueries({ queryKey: tenantKey("recommendation-settings") });
+      );
+      return { key, saved };
+    },
+    onSuccess: async ({ key, saved }, sent) => {
+      qc.setQueryData<Settings>(key, saved);
+      if (form() === sent) setForm({ ...saved });
+      await qc.invalidateQueries({ queryKey: tenantKey("recommendation-explain") });
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: (err) =>
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
   }));
+
+  const unsaved = () =>
+    TOGGLES.some((k) => form()?.[k] !== settings.data?.[k]) ||
+    String(form()?.excluded_product_ids) !== String(settings.data?.excluded_product_ids);
 
   // --- why recommended -----------------------------------------------------------------------
   const [market, setMarket] = createSignal<string>();
@@ -86,6 +96,13 @@ export default function Recommendations() {
   const collections = createQuery(() => ({
     queryKey: tenantKey("collections"),
     queryFn: () => unwrap(api.GET("/admin/v1/collections", { params: { header: tenantHeader() } })),
+  }));
+  const anyProduct = createQuery(() => ({
+    queryKey: tenantKey("any-product"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/products", { params: { header: tenantHeader(), query: { limit: 1 } } }),
+      ),
   }));
   const marketId = () => market() ?? markets.data?.items[0]?.id ?? "";
   const contextValue = (): string | null => {
@@ -151,68 +168,78 @@ export default function Recommendations() {
         title={t("recommendations.title")}
         description={t("recommendations.description")}
       />
-      <QueryState query={settings}>
-        {() => (
-          <Show when={form()}>
-            {(f) => (
-              <form
-                class="flex max-w-2xl flex-col gap-6"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  save.mutate(f());
-                }}
+      <Show when={anyProduct.data?.items.length === 0}>
+        <Alert tone="info" class="mb-6 max-w-2xl">
+          {t("recommendations.noProducts")}{" "}
+          <A href="/products" class={linkClass}>
+            {t("recommendations.toProducts")}
+          </A>
+        </Alert>
+      </Show>
+      <Show when={settings.data} fallback={<QueryState query={settings}>{() => null}</QueryState>}>
+        <Show when={form()}>
+          {(f) => (
+            <form
+              class="flex max-w-2xl flex-col gap-6"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save.mutate(f());
+              }}
+            >
+              <Show when={!can("admin")}>
+                <Alert tone="info">{t("recommendations.adminOnly")}</Alert>
+              </Show>
+              <FieldGroup
+                legend={t("recommendations.strategies")}
+                description={t(
+                  f().bestsellers
+                    ? "recommendations.fillBestsellers"
+                    : "recommendations.fillNewest",
+                )}
               >
-                <Show when={!can("admin")}>
-                  <Alert tone="info">{t("recommendations.adminOnly")}</Alert>
-                </Show>
-                <FieldGroup
-                  legend={t("recommendations.strategies")}
-                  description={t("recommendations.strategiesHint")}
-                >
-                  <For each={TOGGLES}>
-                    {(k) => (
-                      <Checkbox
-                        label={t(`recommendations.strategy_${k}`)}
-                        description={t(`recommendations.hint_${k}`)}
-                        checked={f()[k]}
-                        disabled={!can("admin")}
-                        onChange={(on) => set({ [k]: on })}
-                      />
-                    )}
-                  </For>
-                </FieldGroup>
-                <FieldGroup
-                  legend={t("recommendations.excluded")}
-                  description={t("recommendations.excludedHint")}
-                >
-                  <Show
-                    when={can("admin")}
-                    fallback={
-                      <p class="text-sm text-muted-foreground">
-                        {t("collections.nSelected", {
-                          n: String(f().excluded_product_ids?.length ?? 0),
-                        })}
-                      </p>
-                    }
-                  >
-                    <ProductPicker
-                      value={f().excluded_product_ids ?? []}
-                      onChange={(excluded_product_ids) => set({ excluded_product_ids })}
+                <For each={TOGGLES}>
+                  {(k) => (
+                    <Checkbox
+                      label={t(`recommendations.strategy_${k}`)}
+                      description={t(`recommendations.hint_${k}`)}
+                      checked={f()[k]}
+                      disabled={!can("admin")}
+                      onChange={(on) => set({ [k]: on })}
                     />
-                  </Show>
-                </FieldGroup>
-                <Show when={can("admin")}>
-                  <div class="border-t border-border pt-5">
-                    <Button type="submit" variant="confirm" loading={save.isPending}>
-                      {t("common.save")}
-                    </Button>
-                  </div>
+                  )}
+                </For>
+              </FieldGroup>
+              <FieldGroup
+                legend={t("recommendations.excluded")}
+                description={t("recommendations.excludedHint")}
+              >
+                <Show
+                  when={can("admin")}
+                  fallback={
+                    <p class="text-sm text-muted-foreground">
+                      {t("collections.nSelected", {
+                        n: String(f().excluded_product_ids?.length ?? 0),
+                      })}
+                    </p>
+                  }
+                >
+                  <ProductPicker
+                    value={f().excluded_product_ids ?? []}
+                    onChange={(excluded_product_ids) => set({ excluded_product_ids })}
+                  />
                 </Show>
-              </form>
-            )}
-          </Show>
-        )}
-      </QueryState>
+              </FieldGroup>
+              <Show when={can("admin")}>
+                <div class="border-t border-border pt-5">
+                  <Button type="submit" variant="confirm" loading={save.isPending}>
+                    {t("common.save")}
+                  </Button>
+                </div>
+              </Show>
+            </form>
+          )}
+        </Show>
+      </Show>
 
       <Card
         labelledBy="why"
@@ -225,7 +252,7 @@ export default function Recommendations() {
             class="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (contextValue() && marketId()) ask.mutate();
+              if (contextValue() && marketId() && !unsaved()) ask.mutate();
             }}
           >
             <div class="grid gap-4 sm:grid-cols-2">
@@ -279,10 +306,13 @@ export default function Recommendations() {
               }}
               error={customerProblem()}
             />
+            <Show when={can("admin") && settings.data && unsaved()}>
+              <Alert tone="info">{t("recommendations.saveFirst")}</Alert>
+            </Show>
             <div>
               <Button
                 type="submit"
-                disabled={contextValue() === null}
+                disabled={contextValue() === null || unsaved()}
                 loading={ask.isPending || explain.isFetching}
               >
                 {t("recommendations.explain")}

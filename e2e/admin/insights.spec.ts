@@ -185,6 +185,10 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
     ),
   ).toBeVisible();
   await expect(drop.getByText("Affects about 400 visits a week", { exact: true })).toBeVisible();
+  await expect(drop.getByRole("link", { name: "Show in Reports" })).toHaveAttribute(
+    "href",
+    "/analytics?range=7#funnel",
+  );
   await expect(
     product.getByText(
       "Added to cart on 1% of views in the last 14 days, against 6.4% across the shop (40 of 4,000 views).",

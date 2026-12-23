@@ -1,4 +1,14 @@
-import { Alert, Button, Card, controlClass, EmptyState, Icon, showToast } from "@platform/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  controlClass,
+  Dialog,
+  EmptyState,
+  Icon,
+  SelectField,
+  showToast,
+} from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -6,7 +16,7 @@ import { plural, t } from "../i18n/index.ts";
 import { presetRange } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
-import { addWords, synonymProblem } from "../lib/content-form.ts";
+import { addWords, searchState, synonymProblem } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 const MAX_GROUPS = 500;
@@ -32,40 +42,50 @@ export default function SearchSynonyms() {
   const [drafts, setDrafts] = createSignal<Record<string, string[][]>>({});
   const [checked, setChecked] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  const [placing, setPlacing] = createSignal<string>();
   let list: HTMLOListElement | undefined;
 
   const key = () => JSON.stringify(tenantKey("synonyms"));
-  const groups = () => drafts()[key()] ?? query.data?.groups ?? [];
+  const saved = () => query.data?.groups ?? [];
+  const groups = () => drafts()[key()] ?? saved();
   const dirty = () => key() in drafts();
   const setGroups = (next: string[][]) => setDrafts({ [key()]: next });
   const setGroup = (i: number, words: string[]) =>
     setGroups(groups().map((g, n) => (n === i ? words : g)));
+  const focusGroup = (i: number) =>
+    queueMicrotask(() => list?.querySelector<HTMLElement>(`li[data-group="${i}"] input`)?.focus());
   const addGroup = (words: string[] = []) => {
     if (groups().length >= MAX_GROUPS) return setError(t("content.synonymTooMany"));
     setChecked(false);
     setGroups([...groups(), words]);
-    queueMicrotask(() => list?.querySelector<HTMLElement>("li:last-child input")?.focus());
+    focusGroup(groups().length - 1);
   };
-  const missing = () =>
-    (report.data?.zero_result_searches ?? []).filter(
-      (s) => !groups().some((g) => g.some((w) => w.toLowerCase() === s.query.toLowerCase())),
-    );
+  const place = (word: string, group: number | undefined) => {
+    setPlacing(undefined);
+    if (group === undefined) return addGroup([word]);
+    setGroup(group, addWords(groups()[group] ?? [], word));
+    focusGroup(group);
+  };
+  const searches = () => report.data?.zero_result_searches ?? [];
+  const nobodySearched = () => !searches().length && !report.data?.top_searches.length;
 
   const save = createMutation(() => ({
-    mutationFn: async () => {
+    mutationFn: async (sent: string[][]) => {
       const k = tenantKey("synonyms");
       const view = await unwrap(
         api.PUT("/admin/v1/search/synonyms", {
           params: { header: tenantHeader() },
-          body: { groups: groups() },
+          body: { groups: sent },
         }),
       );
-      return { k, view };
+      return { k, view, sent };
     },
-    onSuccess: ({ k, view }) => {
+    onSuccess: ({ k, view, sent }) => {
       qc.setQueryData<Schemas["SynonymsView"]>(k, view);
-      setDrafts({});
-      setChecked(false);
+      if (drafts()[JSON.stringify(k)] === sent) {
+        setDrafts({});
+        setChecked(false);
+      }
       setError(undefined);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
@@ -73,9 +93,34 @@ export default function SearchSynonyms() {
   }));
   const submit = () => {
     setChecked(true);
-    if (!groups().some(synonymProblem)) save.mutate();
+    if (!groups().some(synonymProblem)) save.mutate(groups());
   };
 
+  const searchAction = (word: string) => (
+    <Show
+      when={searchState(word, groups(), saved()) === "new"}
+      fallback={
+        <span class="flex max-w-36 items-start gap-1 text-xs text-muted-foreground">
+          <Icon name="check" size={12} class="mt-0.5 shrink-0" />
+          {t(
+            searchState(word, groups(), saved()) === "saved"
+              ? "content.inSavedGroup"
+              : "content.inUnsavedGroup",
+          )}
+        </span>
+      }
+    >
+      <Show when={can("admin")}>
+        <Button
+          size="small"
+          aria-label={`${t("content.notFoundAdd")}: ${word}`}
+          onClick={() => (groups().length ? setPlacing(word) : addGroup([word]))}
+        >
+          {t("content.notFoundAdd")}
+        </Button>
+      </Show>
+    </Show>
+  );
   const addButton = (variant: "default" | "confirm" = "default") => (
     <Button icon="plus" variant={variant} onClick={() => addGroup()}>
       {t("content.synonymAddGroup")}
@@ -92,7 +137,7 @@ export default function SearchSynonyms() {
       <ol ref={list} class="divide-y divide-border">
         <Index each={groups()}>
           {(words, i) => (
-            <li>
+            <li data-group={i}>
               <WordGroup
                 number={i + 1}
                 words={words()}
@@ -159,19 +204,21 @@ export default function SearchSynonyms() {
               padding="none"
               labelledBy="not-found"
               title={t("content.notFound")}
-              description={missing().length ? t("content.notFoundDesc") : undefined}
+              description={searches().length ? t("content.notFoundDesc") : undefined}
             >
               <Show
-                when={missing().length}
+                when={searches().length}
                 fallback={
                   <p class="flex items-start gap-2 p-4 text-sm">
-                    <Icon name="check-circle" class="mt-0.5 shrink-0 text-success-600" />
-                    {t("content.notFoundNone")}
+                    <Show when={!nobodySearched()} fallback={t("content.noSearches")}>
+                      <Icon name="check-circle" class="mt-0.5 shrink-0 text-success-600" />
+                      {t("content.notFoundNone")}
+                    </Show>
                   </p>
                 }
               >
                 <ul class="divide-y divide-border">
-                  <For each={missing()}>
+                  <For each={searches()}>
                     {(s) => (
                       <li class="flex items-center gap-3 px-4 py-2 text-sm">
                         <span class="min-w-0 flex-1">
@@ -180,15 +227,7 @@ export default function SearchSynonyms() {
                             {plural("content.timesSearched", s.count)}
                           </span>
                         </span>
-                        <Show when={can("admin")}>
-                          <Button
-                            size="small"
-                            aria-label={`${t("content.notFoundAdd")}: ${s.query}`}
-                            onClick={() => addGroup([s.query])}
-                          >
-                            {t("content.notFoundAdd")}
-                          </Button>
-                        </Show>
+                        {searchAction(s.query)}
                       </li>
                     )}
                   </For>
@@ -198,7 +237,66 @@ export default function SearchSynonyms() {
           </Show>
         </div>
       </Show>
+      <Show when={placing()}>
+        {(word) => (
+          <PlaceWord
+            word={word()}
+            groups={groups()}
+            onClose={() => setPlacing(undefined)}
+            onDone={(group) => place(word(), group)}
+          />
+        )}
+      </Show>
     </>
+  );
+}
+
+function PlaceWord(props: {
+  word: string;
+  groups: readonly (readonly string[])[];
+  onClose: () => void;
+  onDone: (group: number | undefined) => void;
+}) {
+  const formId = createUniqueId();
+  const [group, setGroup] = createSignal("");
+  return (
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(open) => !open && props.onClose()}
+      title={t("content.placeWord", { word: props.word })}
+      closeLabel={t("common.close")}
+      footer={
+        <>
+          <Button onClick={() => props.onClose()}>{t("common.cancel")}</Button>
+          <Button type="submit" form={formId} variant="confirm">
+            {t("common.add")}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          props.onDone(group() ? Number(group()) : undefined);
+        }}
+      >
+        <SelectField
+          label={t("content.placeWordWhere")}
+          description={t("content.placeWordHint")}
+          value={group()}
+          onChange={setGroup}
+          options={[
+            { value: "", label: t("content.newGroup") },
+            ...props.groups.map((words, i) => ({
+              value: String(i),
+              label: words.join(", ") || t("content.synonymGroup", { number: i + 1 }),
+            })),
+          ]}
+        />
+      </form>
+    </Dialog>
   );
 }
 
@@ -212,6 +310,7 @@ function WordGroup(props: {
 }) {
   const [typed, setTyped] = createSignal("");
   const errorId = createUniqueId();
+  let field: HTMLInputElement | undefined;
   const commit = () => {
     if (typed().trim()) props.onChange(addWords(props.words, typed()));
     setTyped("");
@@ -239,8 +338,9 @@ function WordGroup(props: {
             )}
           </For>
           <Show when={!props.readOnly}>
-            <li class="min-w-36 flex-1">
+            <li class="flex min-w-48 flex-1 gap-2">
               <input
+                ref={field}
                 type="text"
                 class={controlClass}
                 aria-label={t("content.synonymAddWordTo", { number: props.number })}
@@ -256,6 +356,15 @@ function WordGroup(props: {
                 }}
                 onBlur={commit}
               />
+              <Button
+                aria-label={t("content.synonymAddWordTo", { number: props.number })}
+                onClick={() => {
+                  commit();
+                  field?.focus();
+                }}
+              >
+                {t("common.add")}
+              </Button>
             </li>
           </Show>
         </ul>

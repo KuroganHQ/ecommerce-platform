@@ -56,6 +56,19 @@ export function synonymProblem(
   return group.some((w) => [...w].length > MAX_WORD_LENGTH) ? "tooLong" : undefined;
 }
 
+export type SearchState = "new" | "unsaved" | "saved";
+
+export function searchState(
+  search: string,
+  groups: readonly (readonly string[])[],
+  saved: readonly (readonly string[])[],
+): SearchState {
+  const used = (list: readonly (readonly string[])[]) =>
+    list.some((g) => g.some((w) => w.toLowerCase() === search.toLowerCase()));
+  if (!used(groups)) return "new";
+  return used(saved) ? "saved" : "unsaved";
+}
+
 type Schedule = Pick<Schemas["PageInput"], "status" | "published_at">;
 export type PageState = "draft" | "published" | "scheduled";
 
@@ -75,6 +88,30 @@ export function inState(page: Schedule, state: PageState, now = new Date()): Sch
   if (later) return { status: "published", published_at: page.published_at };
   const morning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
   return { status: "published", published_at: morning.toISOString() };
+}
+
+export type SaveEffect = "saveDraft" | "publishNow" | "publishLater" | "updateLive" | "takeDown";
+
+export function saveEffect(saved: PageState | undefined, next: PageState): SaveEffect {
+  if (next === "scheduled") return "publishLater";
+  if (next === "published") return saved === "published" ? "updateLive" : "publishNow";
+  return saved === "published" ? "takeDown" : "saveDraft";
+}
+
+interface ShopAddress {
+  shop_url?: string | null;
+  items: readonly { is_default: boolean; default_locale: string }[];
+}
+
+export function pageShopUrl(
+  page: Pick<Schemas["PageSummary"], "kind" | "status" | "published_at" | "slug">,
+  markets: ShopAddress | undefined,
+): string | undefined {
+  if (pageState(page) !== "published" || !markets?.shop_url) return undefined;
+  const shopLanguage = markets.items.find((m) => m.is_default)?.default_locale;
+  const slug = shopLanguage && page.slug[shopLanguage];
+  const folder = page.kind === "blog_post" ? "blog" : "pages";
+  return slug ? `${markets.shop_url}/${folder}/${slug}` : undefined;
 }
 
 interface TreeNode {

@@ -81,15 +81,15 @@ export function ThemeColors(props: {
     setDraft(tokenGroups(props.tokens));
   };
   const save = createMutation(() => ({
-    mutationFn: () => {
+    mutationFn: (tokens: TokenGroups) => {
       if (props.tenant !== draftTenant || conflict()) throw new Error(t("themes.draftConflict"));
-      const body = { base_revision_id: draftBase ?? null, tokens: draft() };
+      const body = { base_revision_id: draftBase ?? null, tokens };
       return unwrap(
         api.POST("/admin/v1/themes/revisions/tokens", { params: { header: tenantHeader() }, body }),
       );
     },
-    onSuccess: (r) => {
-      setDirty(false);
+    onSuccess: (r, sent) => {
+      if (draft() === sent) setDirty(false);
       return props.onCreated(r);
     },
     onError: props.onError,
@@ -143,7 +143,7 @@ export function ThemeColors(props: {
         class="flex flex-col gap-6"
         onSubmit={(e) => {
           e.preventDefault();
-          if (dirty() && !conflict() && Object.keys(errors()).length === 0) save.mutate();
+          if (dirty() && !conflict() && Object.keys(errors()).length === 0) save.mutate(draft());
         }}
       >
         <div class="flex flex-col gap-3">

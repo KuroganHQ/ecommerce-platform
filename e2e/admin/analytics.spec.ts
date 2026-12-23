@@ -78,7 +78,12 @@ async function placeSkOrder(page: Page): Promise<void> {
 const REPORT = "**/admin/v1/analytics/dashboard*";
 type Report = {
   sales: { currency: string; revenue_minor: number; orders: number; aov_minor: number }[];
-  previous: { sales: Report["sales"]; page_requests: number; consented_sessions: number };
+  previous: {
+    sales: Report["sales"];
+    page_requests: number;
+    consented_sessions: number;
+    conversion_rate: number | null;
+  };
   traffic: { page_requests: number; consented_sessions: number; conversion_rate: number | null };
   [key: string]: unknown;
 };
@@ -115,7 +120,9 @@ test("the numbers say how they changed against the period before", async ({ page
     }),
   );
   await signIn(page, "owner@lnen.example");
-  await expect(page.getByText(/^Compared with .+ – .+$/)).toBeVisible();
+  await expect(
+    page.getByText(/^.+ – .+, compared with .+ – .+\. Days are counted in UTC\.$/),
+  ).toBeVisible();
   const stat = (region: string, name: string) =>
     page
       .getByRole("region", { name: region, exact: true })
@@ -124,14 +131,11 @@ test("the numbers say how they changed against the period before", async ({ page
   await expect(stat("Sales", "Revenue").first()).toContainText("+50% before: CZK 1,000.00");
   await expect(stat("Sales", "Orders").first()).toContainText("-25% before: 8");
   await expect(stat("Sales", "Revenue").nth(1)).toContainText("-100% before: €50.00");
-  const opened = stat("Visitors", "Opened pages");
+  const opened = stat("Visits and pages", "Opened pages");
   await expect(opened).toContainText("40");
   await expect(opened).not.toContainText(/before|%/);
-  await expect(
-    page.getByText(
-      /^No visits were counted in the time before\. Nobody allowed statistics in the cookie bar/,
-    ),
-  ).toBeVisible();
+  await expect(page.getByText(/^No visits were counted in the time before/)).toBeVisible();
+  await expect(page.getByText(/^Nobody allowed statistics in the cookie bar/)).toBeVisible();
   await expect(page.getByRole("region", { name: "From a visit to a purchase" })).toHaveCount(0);
   await expectAccessible(page, "report with a comparison");
 
@@ -142,8 +146,38 @@ test("the numbers say how they changed against the period before", async ({ page
     }),
   );
   await page.reload();
-  await expect(page.getByText(/^There is no data from the time before/)).toBeVisible();
+  await expect(page.getByText(/^Nothing was sold in the time before/)).toBeVisible();
   await expect(stat("Sales", "Revenue").first()).not.toContainText("%");
+
+  await page.route(
+    REPORT,
+    changed((d) => {
+      Object.assign(d, {
+        sales: [],
+        daily_sales: [],
+        top_products: [],
+        top_searches: [],
+        zero_result_searches: [],
+        web_vitals: [],
+      });
+      Object.assign(d.traffic, { page_requests: 0, consented_sessions: 0, conversion_rate: null });
+      d.previous = {
+        ...d.previous,
+        sales: [{ currency: "CZK", revenue_minor: 100_000, orders: 8, aov_minor: 12_500 }],
+        page_requests: 900,
+        consented_sessions: 200,
+        conversion_rate: 0.04,
+      };
+    }),
+  );
+  await page.reload();
+  await expect(stat("Sales", "Revenue")).toContainText("CZK 0.00");
+  await expect(stat("Sales", "Revenue")).toContainText("-100% before: CZK 1,000.00");
+  await expect(stat("Sales", "Average order value")).toContainText(/—\s*before: CZK\s125\.00$/);
+  await expect(stat("Visits and pages", "Opened pages")).toContainText("-100% before: 900");
+  await expect(stat("Visits and pages", "Conversion rate")).toContainText(/—\s*before: 4%$/);
+  await expect(page.getByText(/^Nobody opened the shop in this period/)).toBeVisible();
+  await expect(page.getByText("No data in this range")).toHaveCount(0);
 });
 
 test("a new shop shows the empty state; the range controls drive the URL", async ({ page }) => {
@@ -156,6 +190,12 @@ test("a new shop shows the empty state; the range controls drive the URL", async
 
   const period = page.getByLabel("Period");
   await expect(period).toHaveValue("30");
+  const longer = page.getByRole("button", { name: "Try a longer period" });
+  await longer.click();
+  await expect(period).toHaveValue("90");
+  await longer.click();
+  await expect(period).toHaveValue("custom");
+  await expect(longer).toHaveCount(0);
   await period.selectOption("7");
   await expect(page).toHaveURL(/range=7/);
   await expect(page.getByText("No data in this range")).toBeVisible();
@@ -197,7 +237,7 @@ test("the demo shop dashboard shows sales, the consented-sessions funnel and pas
   await expect(sales.getByText(/€/).first()).toBeVisible();
   await expect(page.getByRole("img", { name: /Daily revenue \(EUR\)/ })).toBeVisible();
 
-  const traffic = page.getByRole("region", { name: "Visitors" });
+  const traffic = page.getByRole("region", { name: "Visits and pages" });
   await expect(traffic.getByText("Opened pages", { exact: true })).toBeVisible();
   await expect(traffic.getByText("Visits", { exact: true })).toBeVisible();
 
@@ -222,5 +262,7 @@ test("the demo shop dashboard shows sales, the consented-sessions funnel and pas
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByLabel("Period")).toBeVisible();
   await expect(sales).toBeVisible();
+  await page.getByRole("button", { name: "Speed of the shop" }).click();
+  await expect(page.getByRole("heading", { name: "Speed of the shop" })).toBeInViewport();
   await ctx.close();
 });

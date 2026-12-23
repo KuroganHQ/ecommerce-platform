@@ -49,6 +49,17 @@ export default function Redirects() {
   const [code, setCode] = createSignal("301");
   const [error, setError] = createSignal<string>();
   const [deleting, setDeleting] = createSignal<Redirect>();
+  const [adding, setAdding] = createSignal(false);
+  let form: HTMLFormElement | undefined;
+  const none = () => list.data?.items.length === 0;
+  const openForm = () => {
+    setAdding(true);
+    form?.querySelector("input")?.focus();
+  };
+  const closeForm = () => {
+    setAdding(false);
+    setError(undefined);
+  };
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("redirects") });
   const creation = submission();
 
@@ -63,7 +74,7 @@ export default function Redirects() {
       creation.done();
       setFrom("");
       setTo("");
-      setError(undefined);
+      closeForm();
       await refresh();
       showToast({ title: t("common.created"), closeLabel: t("common.close") });
     },
@@ -89,60 +100,81 @@ export default function Redirects() {
 
   return (
     <>
-      <PageHeader title={t("redirects.title")} description={t("redirects.description")} />
-      <Card class="mb-6" title={t("redirects.new")}>
-        <form
-          aria-label={t("redirects.new")}
-          class="grid gap-4 @3xl:grid-cols-[1fr_1fr_15rem_auto] @3xl:items-start"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <TextField
-            label={t("redirects.from")}
-            description={t("redirects.pathHint")}
-            placeholder="/stary-produkt"
-            required
-            value={from()}
-            onChange={setFrom}
-            inputClass="figures"
-          />
-          <TextField
-            label={t("redirects.to")}
-            placeholder="/p/novy-produkt"
-            required
-            value={to()}
-            onChange={setTo}
-            inputClass="figures"
-          />
-          <SelectField
-            label={t("redirects.code")}
-            description={t(
-              code() === "301" ? "redirects.permanentHint" : "redirects.temporaryHint",
-            )}
-            value={code()}
-            options={[
-              { value: "301", label: t("redirects.permanent") },
-              { value: "302", label: t("redirects.temporary") },
-            ]}
-            onChange={setCode}
-          />
-          <Button
-            type="submit"
-            variant="confirm"
-            class="@max-3xl:justify-self-start @3xl:mt-7"
-            loading={create.isPending}
+      <PageHeader
+        title={t("redirects.title")}
+        description={t("redirects.description")}
+        actions={
+          <Show when={list.data && !none() && !adding()}>
+            <Button variant="confirm" icon="plus" onClick={openForm}>
+              {t("redirects.new")}
+            </Button>
+          </Show>
+        }
+      />
+      <Show when={error() && !adding() && !none()}>
+        <Alert tone="error" class="mb-4">
+          {error()}
+        </Alert>
+      </Show>
+      <Show when={adding() || none()}>
+        <Card class="mb-6" title={t("redirects.new")}>
+          <form
+            ref={form}
+            aria-label={t("redirects.new")}
+            class="grid gap-4 @3xl:grid-cols-[1fr_1fr_15rem_auto] @3xl:items-start"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate();
+            }}
           >
-            {t("common.add")}
-          </Button>
-        </form>
-        <Show when={error()}>
-          <Alert tone="error" class="mt-4">
-            {error()}
-          </Alert>
-        </Show>
-      </Card>
+            <TextField
+              label={t("redirects.from")}
+              description={t("redirects.pathHint")}
+              placeholder="/stary-produkt"
+              required
+              value={from()}
+              onChange={setFrom}
+              inputClass="figures"
+            />
+            <TextField
+              label={t("redirects.to")}
+              description={t("redirects.pathHint")}
+              placeholder="/p/novy-produkt"
+              required
+              value={to()}
+              onChange={setTo}
+              inputClass="figures"
+            />
+            <SelectField
+              label={t("redirects.code")}
+              description={t(
+                code() === "301" ? "redirects.permanentHint" : "redirects.temporaryHint",
+              )}
+              value={code()}
+              options={[
+                { value: "301", label: t("redirects.permanent") },
+                { value: "302", label: t("redirects.temporary") },
+              ]}
+              onChange={setCode}
+            />
+            <div class="flex gap-2 @3xl:mt-7">
+              <Button type="submit" variant="confirm" loading={create.isPending}>
+                {t("common.add")}
+              </Button>
+              <Show when={!none()}>
+                <Button category="tertiary" onClick={closeForm}>
+                  {t("common.cancel")}
+                </Button>
+              </Show>
+            </div>
+          </form>
+          <Show when={error()}>
+            <Alert tone="error" class="mt-4">
+              {error()}
+            </Alert>
+          </Show>
+        </Card>
+      </Show>
       <QueryState query={list}>
         {(data) => (
           <Show

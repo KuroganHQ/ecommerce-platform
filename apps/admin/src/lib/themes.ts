@@ -92,8 +92,8 @@ const DAY_MS = 86_400_000;
 
 export function aiReview(version: Revision, runs: readonly AiRun[]): string | undefined {
   if (version.change !== "ai" || version.status !== "ready") return undefined;
-  const run = runs.find((r) => r.revision_id === version.id);
-  return run && run.status !== "accepted" ? run.status : undefined;
+  const status = runs.find((r) => r.revision_id === version.id)?.status ?? "unknown";
+  return status === "accepted" ? undefined : status;
 }
 
 export function waitingVersion(
@@ -113,6 +113,11 @@ export function waitingVersion(
         accepted(r) &&
         (PENDING.has(r.status) || r.status === "ready" || (r.status === "failed" && recent(r))),
     );
+}
+
+export function shopOfPreview(url: string): string {
+  const { protocol, host } = new URL(url);
+  return `${protocol}//${host.replace(/^preview-\d+--/, "")}`;
 }
 
 export const COLOR_SECTIONS = {

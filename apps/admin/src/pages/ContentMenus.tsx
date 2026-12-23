@@ -63,6 +63,10 @@ const clean = (e: MenuEntry): MenuEntry => ({
   children: (e.children ?? []).map(clean),
 });
 
+const everyEntry = (list: readonly MenuEntry[]) => list.flatMap((e) => [e, ...(e.children ?? [])]);
+const productsIn = (list: readonly MenuEntry[]) =>
+  everyEntry(list).flatMap(({ link }) => (link.type === "product" && link.id ? [link.id] : []));
+
 async function productNames(ids: string[]): Promise<Map<string, string>> {
   const header = tenantHeader();
   const found = await Promise.all(
@@ -93,6 +97,8 @@ export default function ContentMenus() {
   const [drafts, setDrafts] = createSignal<Record<string, MenuEntry[]>>({});
   const [error, setError] = createSignal<string>();
   const [editing, setEditing] = createSignal<{ path: Path; entry: MenuEntry; isNew: boolean }>();
+  const [ordering, setOrdering] = createSignal(false);
+  let rows: HTMLOListElement | undefined;
 
   const key = () => JSON.stringify(tenantKey(handle()));
   const stored = () => menus.data?.items.find((m) => m.handle === handle());
@@ -116,22 +122,26 @@ export default function ContentMenus() {
       : undefined,
   );
 
-  const productIds = () => [
-    ...new Set(
-      items()
-        .flatMap((e) => [e, ...(e.children ?? [])])
-        .flatMap(({ link }) => (link.type === "product" && link.id ? [link.id] : [])),
-    ),
-  ];
+  const savedNames = () =>
+    new Map(
+      (menus.data?.items ?? [])
+        .flatMap((m) => m.targets)
+        .map((target) => [target.id, productName(target.name)]),
+    );
+  const justAdded = () => {
+    const saved = productsIn(stored()?.items ?? []);
+    return [...new Set(productsIn(items()))].filter((id) => !saved.includes(id));
+  };
   const products = createQuery(() => ({
-    queryKey: tenantKey("menu-products", productIds()),
-    enabled: productIds().length > 0,
-    queryFn: () => productNames(productIds()),
+    queryKey: tenantKey("menu-products", justAdded()),
+    enabled: justAdded().length > 0,
+    queryFn: () => productNames(justAdded()),
   }));
   const targetName = ({ link }: MenuEntry): string | null | undefined => {
+    if (link.type === "url") return link.url;
+    const saved = savedNames().get(link.id);
+    if (saved) return saved;
     switch (link.type) {
-      case "url":
-        return link.url;
       case "category": {
         const node = flatten(categories.data?.items ?? []).find((r) => r.node.id === link.id)?.node;
         return node ? categoryName(node, contentLocales()) : categories.data && null;
@@ -141,22 +151,23 @@ export default function ContentMenus() {
         return page ? firstContent(page.title) : pages.data && null;
       }
       case "product":
+        if (!justAdded().includes(link.id)) return null;
         return products.data?.get(link.id) ?? (products.data && null);
     }
   };
   const name = (e: MenuEntry) => ownName(e) ?? targetName(e) ?? t("content.entry");
 
   const save = createMutation(() => ({
-    mutationFn: async () => {
+    mutationFn: async (sent: MenuEntry[]) => {
       setError(undefined);
-      const now = { key: key(), list: tenantKey("menus"), handle: handle() };
+      const now = { key: key(), list: tenantKey("menus"), handle: handle(), sent };
       const params = { header: tenantHeader(), path: { handle: now.handle } };
       const giveBackToTheShop = async () => {
         if (stored()) await unwrap(api.DELETE("/admin/v1/menus/{handle}", { params }));
         return { ...now, menu: undefined };
       };
-      if (items().length === 0) return giveBackToTheShop();
-      const body = { items: items().map(clean) };
+      if (sent.length === 0) return giveBackToTheShop();
+      const body = { items: sent.map(clean) };
       return { ...now, menu: await unwrap(api.PUT("/admin/v1/menus/{handle}", { params, body })) };
     },
     onSuccess: (r) => {
@@ -166,7 +177,7 @@ export default function ContentMenus() {
           ...(r.menu ? [r.menu] : []),
         ],
       }));
-      forget(r.key);
+      if (drafts()[r.key] === r.sent) forget(r.key);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: (e: unknown) => setError(refusal(e)),
@@ -203,6 +214,15 @@ export default function ContentMenus() {
           })),
     );
   };
+  const move = (path: Path, delta: -1 | 1) => {
+    reorder(path, (list, n) => moveItem(list, n, delta));
+    const to = [...path.slice(0, -1), (path.at(-1) ?? 0) + delta].join("-");
+    queueMicrotask(() => {
+      const buttons = rows?.querySelectorAll<HTMLButtonElement>(`[data-row="${to}"] [data-move]`);
+      const usable = [...(buttons ?? [])].filter((b) => !b.disabled);
+      (usable.find((b) => b.dataset.move === String(delta)) ?? usable[0])?.focus();
+    });
+  };
   const add = (path: Path) => setEditing({ path, entry: blank(), isNew: true });
 
   const row = (entry: () => MenuEntry, path: Path) => {
@@ -229,6 +249,23 @@ export default function ContentMenus() {
         </div>
         <Show when={targetName(entry()) === null}>
           <Badge tone="warning">{t("content.targetGone")}</Badge>
+        </Show>
+        <Show when={ordering()}>
+          <span class="flex shrink-0 gap-1" data-row={path.join("-")}>
+            <For each={[-1, 1] as const}>
+              {(delta) => (
+                <Button
+                  size="small"
+                  iconOnly
+                  icon={delta < 0 ? "chevron-up" : "chevron-down"}
+                  data-move={delta}
+                  aria-label={`${t(delta < 0 ? "common.moveUp" : "common.moveDown")}: ${name(entry())}`}
+                  disabled={at() === (delta < 0 ? 0 : siblings(path).length - 1)}
+                  onClick={() => move(path, delta)}
+                />
+              )}
+            </For>
+          </span>
         </Show>
         <Menu
           triggerLabel={`${t("common.actions")}: ${name(entry())}`}
@@ -276,52 +313,70 @@ export default function ContentMenus() {
   };
 
   const tree = () => categories.data?.items ?? [];
-  const empty = () => (
-    <Card>
-      <Show
-        when={handle() === "main"}
-        fallback={
-          <EmptyState
-            icon="list-task"
-            title={t(handle() === "footer" ? "content.footerEmpty" : "content.noEntries")}
-            description={handle() === "footer" ? t("content.footerEmptyDesc") : undefined}
-            action={addButton("confirm")}
-          />
-        }
-      >
+  const empty = () => {
+    if (handle() === "footer")
+      return (
         <EmptyState
           icon="list-task"
-          title={t("content.headerEmpty")}
-          description={
-            tree().length
-              ? t("content.headerEmptyDesc", {
-                  list: tree()
-                    .map((c) => categoryName(c, contentLocales()))
-                    .join(", "),
-                })
-              : t("content.headerNothing")
-          }
+          title={t("content.footerEmpty")}
+          description={t("content.footerEmptyDesc")}
+          action={addButton("confirm")}
+        />
+      );
+    if (handle() !== "main" || dirty())
+      return (
+        <EmptyState
+          icon="list-task"
+          title={t("content.noEntries")}
+          description={handle() === "main" ? t("content.headerCleared") : undefined}
+          action={addButton("confirm")}
+        />
+      );
+    if (stored())
+      return (
+        <EmptyState
+          icon="list-task"
+          title={t("content.headerSavedEmpty")}
+          description={t("content.headerSavedEmptyDesc")}
           action={
             <>
-              <Show
-                when={tree().length}
-                fallback={
-                  <A class={buttonClass({ variant: "confirm" })} href="/categories">
-                    {t("content.toCategories")}
-                  </A>
-                }
-              >
-                <Button variant="confirm" onClick={() => setItems(menuFromCategories(tree()))}>
-                  {t("content.fromCategories")}
-                </Button>
-              </Show>
+              <Button variant="confirm" loading={save.isPending} onClick={() => save.mutate([])}>
+                {t("content.showCategories")}
+              </Button>
               {addButton()}
             </>
           }
         />
-      </Show>
-    </Card>
-  );
+      );
+    return (
+      <EmptyState
+        icon="list-task"
+        title={t(tree().length ? "content.headerEmpty" : "content.headerNothing")}
+        description={t(tree().length ? "content.headerEmptyDesc" : "content.headerNothingDesc", {
+          list: tree()
+            .map((c) => categoryName(c, contentLocales()))
+            .join(", "),
+        })}
+        action={
+          <>
+            <Show
+              when={tree().length}
+              fallback={
+                <A class={buttonClass({ variant: "confirm" })} href="/categories">
+                  {t("content.toCategories")}
+                </A>
+              }
+            >
+              <Button variant="confirm" onClick={() => setItems(menuFromCategories(tree()))}>
+                {t("content.fromCategories")}
+              </Button>
+            </Show>
+            <Button onClick={() => add([0])}>{t("content.fromNothing")}</Button>
+          </>
+        }
+      />
+    );
+  };
   const addButton = (variant: "default" | "confirm" = "default") => (
     <Button icon="plus" variant={variant} onClick={() => add([items().length])}>
       {t("content.addEntry")}
@@ -342,9 +397,26 @@ export default function ContentMenus() {
       <Show when={error()}>
         <Alert tone="error">{error()}</Alert>
       </Show>
-      <Show when={items().length} fallback={empty()}>
-        <Card padding="none" footer={addButton()}>
-          <ol aria-label={menuName(handle())} class="divide-y divide-border">
+      <Show when={items().length} fallback={<Card>{empty()}</Card>}>
+        <Card
+          padding="none"
+          footer={
+            <Show
+              when={!ordering()}
+              fallback={
+                <Button variant="confirm" onClick={() => setOrdering(false)}>
+                  {t("content.orderDone")}
+                </Button>
+              }
+            >
+              {addButton()}
+              <Show when={items().length > 1 || (items()[0]?.children?.length ?? 0) > 1}>
+                <Button onClick={() => setOrdering(true)}>{t("content.order")}</Button>
+              </Show>
+            </Show>
+          }
+        >
+          <ol ref={rows} aria-label={menuName(handle())} class="divide-y divide-border">
             <Index each={items()}>
               {(entry, i) => (
                 <li>
@@ -362,7 +434,7 @@ export default function ContentMenus() {
           </ol>
         </Card>
       </Show>
-      <Show when={stored()}>
+      <Show when={stored()?.items.length}>
         <div class="flex flex-wrap items-center gap-2 text-sm">
           <span class="text-muted-foreground">{t("assistant.translate")}:</span>
           <For each={CONTENT_LOCALES}>
@@ -380,7 +452,7 @@ export default function ContentMenus() {
       </Show>
       <Show when={dirty()}>
         <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3">
-          <Button variant="confirm" loading={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="confirm" loading={save.isPending} onClick={() => save.mutate(items())}>
             {t("common.save")}
           </Button>
           <Button

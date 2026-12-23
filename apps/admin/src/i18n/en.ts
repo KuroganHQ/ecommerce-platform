@@ -283,17 +283,18 @@ export const en = {
     new: "New redirect",
     from: "Old address",
     to: "New address",
-    code: "How long",
-    permanent: "For good (301)",
-    temporary: "For now (302)",
+    code: "Redirect type",
+    permanent: "Permanent",
+    temporary: "Temporary",
     empty: "No redirects yet",
     emptyDesc: "Add one when you rename a product or a page, so that old links keep working.",
     more: "Load more",
     deleteTitle: "Delete the redirect from {{path}}?",
     deleteDesc: "Whoever opens the old address will see “page not found”.",
-    pathHint: "Without the name of the shop, for example /old-product.",
-    permanentHint: "Search engines switch to the new address.",
-    temporaryHint: "Search engines keep the old address.",
+    pathHint: "The part after your domain, starting with /.",
+    permanentHint:
+      "The old address is gone for good and search engines switch to the new one (301).",
+    temporaryHint: "The old address will return, so search engines keep it (302).",
   },
   content: {
     pages: "Pages",
@@ -525,10 +526,9 @@ export const en = {
     footerLead: "Links in the “Customer service” part at the bottom.",
     otherMenuLead: "Your theme decides where this menu is shown.",
     headerEmpty: "Your shop shows its categories here",
-    headerEmptyDesc:
-      "Customers see: {{list}}. Make your own menu if you want a different order or other links.",
-    headerNothing: "There are no categories yet, so the header has no links.",
-    fromCategories: "Start with the categories",
+    headerEmptyDesc: "Customers see: {{list}}. A menu of your own replaces the categories here.",
+    headerNothing: "The header shows no links",
+    fromCategories: "Start with a copy of the categories",
     footerEmpty: "Nothing of your own in the footer yet",
     footerEmptyDesc:
       "The shop already shows the customer account, withdrawal from the contract and your legal pages there. Add for example delivery or contacts.",
@@ -557,7 +557,7 @@ export const en = {
     synonymGroup: "Group {{number}}",
     synonymAddWord: "Add a word",
     synonymAddWordTo: "Add a word to group {{number}}",
-    synonymTyping: "Press Enter after each word.",
+    synonymTyping: "Press Enter or “Add” after each word.",
     synonymRemoveGroup: "Remove group {{number}}",
     synonymProblems: {
       tooFew: "Add at least one more word.",
@@ -565,7 +565,7 @@ export const en = {
       tooLong: "A word can have at most 50 characters.",
     },
     synonymTooMany: "There can be at most 500 groups.",
-    notFound: "Searched but not found",
+    notFound: "Searches with no results",
     notFoundDesc:
       "What customers searched for in the last 30 days without a result. Add a word your products use.",
     notFoundNone: "No search ended without a result in the last 30 days.",
@@ -577,6 +577,35 @@ export const en = {
     },
     pageBody: "Content",
     toCategories: "Create categories",
+    headerNothingDesc:
+      "Your categories will appear here as soon as you create some. A menu of your own replaces them.",
+    headerSavedEmpty: "The menu is empty; the header shows no links",
+    headerSavedEmptyDesc: "Without a menu of your own, the header shows your categories.",
+    headerCleared:
+      "If you save the menu without entries, the header will show your categories again.",
+    showCategories: "Show the categories again",
+    fromNothing: "Start with an empty menu",
+    order: "Change order",
+    orderDone: "Done",
+    noSearches: "No searches yet. What customers look for will appear here.",
+    inUnsavedGroup: "In your groups, save to use it",
+    inSavedGroup: "Already in your groups",
+    placeWord: "Add “{{word}}”",
+    placeWordWhere: "Which words mean the same?",
+    placeWordHint: "Whoever searches for it also finds products with the other words of the group.",
+    newGroup: "New group",
+    save: {
+      saveDraft: "Save draft",
+      publishNow: "Publish now",
+      publishLater: "Publish on {{date}}",
+      updateLive: "Update the live page",
+      updateLiveArticle: "Update the live article",
+      takeDown: "Take it out of the shop",
+    },
+    parts: "Parts of the page",
+    visibilityAndCover: "Visibility and cover",
+    postDateHint:
+      "Shown with the article. Empty means the day it is published; a later date publishes it then.",
   },
   checkout: {
     market: "Market",
@@ -1210,7 +1239,7 @@ export const en = {
     colorNames: {
       identity: "Brand colour",
       buy: "Buy button",
-      "buy-hover": "Buy button under the mouse",
+      "buy-hover": "Buy button when pointed at",
       background: "Page background",
       foreground: "Text",
       "identity-ink": "Links and icons",
@@ -1331,6 +1360,7 @@ export const en = {
     },
     lastChange: "Last change",
     notPublished: "Not published",
+    parts: "Parts of the page",
   },
   nav: {
     themes: "Theme",
@@ -1841,7 +1871,6 @@ export const en = {
     to: "To",
     market: "Market",
     allMarkets: "All markets",
-    utcNote: "A day here starts at midnight UTC.",
     emptyTitle: "No data in this range",
     emptyDesc: "Orders, storefront visits and searches in the selected period will appear here.",
     sales: "Sales",
@@ -1857,7 +1886,7 @@ export const en = {
     chartSummary: "{{title}}, {{from}} to {{to}}: total {{total}}, highest {{max}} on {{maxDate}}.",
     showTable: "Show as table",
     date: "Date",
-    traffic: "Visitors",
+    traffic: "Visits and pages",
     pageRequests: "Opened pages",
     consentedSessions: "Visits",
     conversionRate: "Conversion rate",
@@ -1886,7 +1915,7 @@ export const en = {
     product: "Product",
     units: "Units sold",
     topSearches: "What visitors search for",
-    zeroSearches: "Searched but not found",
+    zeroSearches: "Searches with no results",
     query: "Search term",
     count: "Searches",
     nothing: "Nothing was sold in this period.",
@@ -1898,9 +1927,6 @@ export const en = {
       needsImprovement: "Needs improvement",
       poor: "Poor",
     },
-    comparedWith: "Compared with {{from}} – {{to}}",
-    nothingBefore:
-      "There is no data from the time before ({{from}} – {{to}}), so there is nothing to compare with.",
     before: "before: {{value}}",
     noTraffic:
       "Nobody opened the shop in this period. Visits appear here as soon as customers can reach it.",
@@ -1917,7 +1943,16 @@ export const en = {
     },
     noTrafficButOrders:
       "No visits were counted in this period. The orders came from an import, or from the time before visits were counted.",
-    noVisitsBefore: "No visits were counted in the time before.",
+    noVisitsBefore: "no visits before",
+    periods: "{{now}}, compared with {{before}}. Days are counted in UTC.",
+    parts: "Parts of the report",
+    longerPeriod: "Try a longer period",
+    noOrdersBefore: "no orders before",
+    nothingSoldBefore: "Nothing was sold in the time before, so there is nothing to compare with.",
+    nobodyCameBefore:
+      "No visits were counted in the time before, so there is nothing to compare with.",
+    trafficStopped:
+      "Nobody opened the shop in this period. Open it yourself to check that it works.",
   },
   roles: {
     owner: "Owner",
@@ -2594,14 +2629,12 @@ export const en = {
     description:
       "Products the shop offers by itself: on the home page, on product pages and in the cart.",
     strategies: "What to recommend",
-    strategiesHint:
-      "When nothing below fits, the shop shows best sellers, and the newest products if nothing has been sold yet.",
     strategy_bought_together: "Bought together",
     strategy_bestsellers: "Best sellers",
     strategy_seasonal: "Seasonal",
     strategy_collection: "Collection",
     strategy_recently_viewed: "Recently viewed",
-    strategy_personalized: "Personalized",
+    strategy_personalized: "By what the visitor looked at",
     strategy_newest: "Newest",
     hint_bought_together:
       "What others bought in the same order. It needs at least 3 such orders in 90 days.",
@@ -2609,14 +2642,14 @@ export const en = {
     hint_seasonal:
       "Seasonal collections that are open now, otherwise what sold best in this month last year.",
     hint_personalized:
-      "By the categories and brands the visitor looked at. Only with their consent.",
-    hint_recently_viewed: "What the visitor looked at on this device. Only with their consent.",
+      "Products from the categories and brands they opened most. Only with their consent.",
+    hint_recently_viewed: "The same products again, on the same device. Only with their consent.",
     excluded: "Never recommend",
     excludedHint:
       "Products the shop should not offer by itself, for example gift cards or samples.",
     adminOnly: "Only owners and admins can change these settings.",
     whyTitle: "Try it out",
-    whyDesc: "See what the shop recommends right now and why.",
+    whyDesc: "See what the shop recommends right now and why. The test uses the saved settings.",
     market: "Market",
     context: "Where",
     context_home: "Home page",
@@ -2645,6 +2678,14 @@ export const en = {
     reason_not_sold: "Not sold in this market",
     reason_out_of_stock: "Out of stock",
     customerUnknown: "No customer has this email.",
+    fillBestsellers:
+      "When these find nothing, the shop shows best sellers, and the newest products if nothing has been sold yet.",
+    fillNewest:
+      "Best sellers are switched off, so they appear nowhere. When the others find nothing, the shop shows the newest products.",
+    saveFirst:
+      "You have changed the settings above. Save them first, the test does not know about the changes yet.",
+    noProducts: "The shop has no products yet, so there is nothing to recommend.",
+    toProducts: "Go to Products",
   },
   marketing: {
     subscribers: "Subscribers",
@@ -2994,12 +3035,11 @@ export const en = {
   },
   insights: {
     title: "Insights",
-    description:
-      "Where the shop loses customers, by its own statistics. The biggest loss comes first.",
+    description: "Possible problems, by the number of visits they touch.",
     list: "Insights",
     empty: "Nothing needs your attention",
     emptyHint:
-      "We check every night. There must be enough visits to say something: about 100 a week for a step of the purchase, 200 views of a product in 14 days, or 10 searches for the same word without a result.",
+      "We check every night: the steps of a purchase, products people open but do not buy, the speed of the shop and searches with no results.",
     affected: "Affects about {{n}} visits a week",
     since: "Since {{date}}",
     resolved: "No longer happens",
@@ -3053,6 +3093,10 @@ export const en = {
       CLS: "{{template}}: jumps while loading",
     },
     rarelyAdded: "rarely added to the cart",
+    inReports: "Show in Reports",
+    tooFew: "Not enough visits yet",
+    tooFewHint:
+      "We check every night and need about 100 visits a week from people who allowed statistics. In the last 7 days there were {{n}}.",
   },
   experiments: {
     title: "Experiments",
@@ -3097,13 +3141,15 @@ export const en = {
       heroTitle: "Headline",
       heroSubtitle: "Text under the headline",
       heroCta: "Button",
-      heroHint: "Fill in a text in every language. What you leave empty everywhere stays as it is.",
+      heroHint:
+        "Fill in every language of the shop for each field you change. What you leave empty everywhere stays as it is.",
       heroMissing: "Fill in this text too, or leave it empty in every language.",
       revision: "Version",
       noRevisions: "No version of the theme has passed its checks yet.",
       themesLink: "Open the theme",
       submit: "Prepare the experiment",
       created: "Experiment prepared",
+      languages: "Languages of the shop",
     },
     readout: {
       title: "Result",
@@ -3112,19 +3158,20 @@ export const en = {
         "A visitor counts 7 days after their first visit, together with what they bought in that time.",
       caption: "Visitors and buyers of each version",
       lossHint:
-        "Risk is how much of the conversion rate you would lose if you keep a version and it is the worse one (pp = percentage points).",
+        "If the new version is really worse, publishing it could cost you purchases: about {{variant}} per 1,000 visitors.",
       measure: "Number",
       control: "Current version",
       variant: "New version",
-      points: "{{n}} pp",
       columns: {
         assigned: "Visitors so far",
         counted: "Counted visitors",
         buyers: "Bought something",
         rate: "Conversion rate",
         best: "Chance to be the better one",
-        loss: "Risk",
+        loss: "Purchases you could lose per 1,000 visitors",
       },
+      lossNone:
+        "Even if the new version were really worse, publishing it would cost you almost nothing.",
     },
     state: {
       draft: "Not started yet.",
@@ -3150,13 +3197,13 @@ export const en = {
     actions: {
       start: "Start",
       stop: "Stop",
-      promoteTheme: "Publish version {{number}}",
-      promoteHero: "Use the new text",
+      promoteTheme: "Publish version {{number}} for everyone",
+      promoteHero: "Publish the new text for everyone",
       stopTitle: "Stop the experiment?",
       stopBody:
         "Every visitor sees the current version again. A stopped experiment cannot start again.",
       promoteThemeTitle: "Publish theme version {{number}}?",
-      promoteHeroTitle: "Use the new text on the home page?",
+      promoteHeroTitle: "Publish the new text for everyone?",
       promoteThemeBody: "Every visitor will see theme version {{number}} from now on.",
       promoteHeroBody: "Every visitor will see the new text from now on.",
       promoteStops: "The experiment stops.",
@@ -3165,8 +3212,11 @@ export const en = {
       started: "Experiment started",
       stopped: "Experiment stopped",
       promoted: "New version published",
+      endsTest: "Ends the test",
     },
     cookieLink: "Open legal pages",
+    textNow: "Now",
+    textNew: "New text",
   },
 };
 

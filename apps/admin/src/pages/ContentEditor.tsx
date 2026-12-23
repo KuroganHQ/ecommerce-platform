@@ -20,12 +20,21 @@ import { AssistantLink } from "../components/AssistantLink.tsx";
 import { BlockEditor } from "../components/BlockEditor.tsx";
 import { ContentAsset } from "../components/ContentAsset.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
+import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
-import { firstContent, pageShopUrl, refusal } from "../lib/content-api.ts";
-import { inState, type PageState, pageInput, pageState, slugify } from "../lib/content-form.ts";
+import { firstContent, refusal } from "../lib/content-api.ts";
+import {
+  inState,
+  type PageState,
+  pageInput,
+  pageShopUrl,
+  pageState,
+  saveEffect,
+  slugify,
+} from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput, toLocalInput } from "../lib/money.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
@@ -166,6 +175,14 @@ export default function ContentEditor() {
     );
   };
   const scheduled = () => pageState(draft()) === "scheduled";
+  const saved = () => (page.data?.id === params.id ? page.data : undefined);
+  const saveLabel = () => {
+    const now = saved();
+    const effect = saveEffect(now && pageState(now), pageState(draft()));
+    if (effect === "updateLive" && blog()) return t("content.save.updateLiveArticle");
+    const at = draft().published_at;
+    return t(`content.save.${effect}`, { date: at ? formatDateTime(at) : "" });
+  };
   const seoSummary = (tr: Translation) =>
     t(tr.seo_title?.trim() || tr.seo_description?.trim() ? "content.seoOwn" : "content.seoAuto");
   const excerpt = (l: string) => (
@@ -315,7 +332,7 @@ export default function ContentEditor() {
         <Show when={params.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
       </div>
       <aside class="flex min-w-0 flex-col gap-4">
-        <Card title={t("content.visibility")}>
+        <Card labelledBy="visibility" title={t("content.visibility")}>
           <div class="flex flex-col gap-5">
             <SelectField
               label={t("content.status")}
@@ -327,11 +344,15 @@ export default function ContentEditor() {
                 setDraft((d) => ({ ...d, ...inState(d, state) }));
               }}
             />
-            <Show when={scheduled() || (blog() && draft().published_at)}>
+            <Show when={scheduled() || blog()}>
               <DateTimeField
                 label={t(scheduled() ? "content.publishOn" : "content.postDate")}
+                hint={scheduled() ? undefined : t("content.postDateHint")}
                 value={toLocalInput(draft().published_at)}
-                onChange={(v) => setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }))}
+                onChange={(v) => {
+                  if (scheduled() && !v) return;
+                  setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }));
+                }}
               />
             </Show>
           </div>
@@ -350,12 +371,11 @@ export default function ContentEditor() {
       </aside>
       <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:col-span-2">
         <Button type="submit" variant="confirm" loading={save.isPending}>
-          {t("common.save")}
+          {saveLabel()}
         </Button>
       </div>
     </form>
   );
-  const saved = () => (page.data?.id === params.id ? page.data : undefined);
   const texts = (field: "title" | "slug") =>
     Object.fromEntries((saved()?.translations ?? []).map((tr) => [tr.locale, tr[field]]));
   const shopUrl = () => {
@@ -391,6 +411,15 @@ export default function ContentEditor() {
             )}
           </Show>
         }
+      />
+      <Jumps
+        label={t("content.parts")}
+        to={[
+          {
+            headingId: "visibility",
+            label: t(blog() ? "content.visibilityAndCover" : "content.visibility"),
+          },
+        ]}
       />
       <Show when={params.id} fallback={editor()}>
         <QueryState query={page}>{() => editor()}</QueryState>

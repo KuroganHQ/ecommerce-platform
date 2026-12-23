@@ -8,8 +8,11 @@ import {
   missingLabel,
   moveItem,
   pageInput,
+  pageShopUrl,
   pageState,
   removeItem,
+  saveEffect,
+  searchState,
   slugify,
   synonymProblem,
   updateMenu,
@@ -171,5 +174,50 @@ describe("content forms", () => {
     expect(missingLabel("terms:cs", labels)).toBe("Terms (cs)");
     expect(missingLabel("company_name", labels)).toBe("Company name");
     expect(missingLabel("Blue shirt", labels)).toBe("Blue shirt");
+  });
+});
+
+describe("the address of a page in the shop", () => {
+  const markets = {
+    shop_url: "https://shop.example",
+    items: [
+      { is_default: false, default_locale: "sk" },
+      { is_default: true, default_locale: "cs" },
+    ],
+  };
+  const page = (slug: Record<string, string>) => ({
+    kind: "page" as const,
+    status: "published" as const,
+    published_at: "2026-01-01T00:00:00Z",
+    slug,
+  });
+
+  it("uses the text in the language of the shop", () => {
+    expect(pageShopUrl(page({ sk: "o-nas-sk", cs: "o-nas" }), markets)).toBe(
+      "https://shop.example/pages/o-nas",
+    );
+  });
+
+  it("is missing when the page is not written in that language", () => {
+    expect(pageShopUrl(page({ sk: "o-nas-sk" }), markets)).toBeUndefined();
+  });
+});
+
+describe("what saving a page does", () => {
+  it("names the effect on the shop", () => {
+    expect(saveEffect(undefined, "draft")).toBe("saveDraft");
+    expect(saveEffect("draft", "published")).toBe("publishNow");
+    expect(saveEffect("published", "published")).toBe("updateLive");
+    expect(saveEffect("published", "draft")).toBe("takeDown");
+    expect(saveEffect("scheduled", "scheduled")).toBe("publishLater");
+  });
+});
+
+describe("a search without results", () => {
+  it("is new until a group has it, and used only once that group is saved", () => {
+    expect(searchState("Kafáč", [["hrnek"]], [])).toBe("new");
+    expect(searchState("Kafáč", [["hrnek", "kafáč"]], [["hrnek", "šálek"]])).toBe("unsaved");
+    expect(searchState("kafáč", [["hrnek", "kafáč"]], [["hrnek", "kafáč"]])).toBe("saved");
+    expect(searchState("kafáč", [], [["hrnek", "kafáč"]])).toBe("new");
   });
 });

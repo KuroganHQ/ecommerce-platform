@@ -8,6 +8,15 @@ export const sentenceKey = (d: Detection) =>
     ? (`insights.slow_page.${d.metric}` as const)
     : (`insights.${d.kind}` as const);
 
+const REPORT_PARTS = {
+  funnel_drop: "range=7#funnel",
+  low_add_to_cart: "range=30#funnel",
+  slow_page: "range=30#web-vitals",
+  zero_result_search: "range=30#zero-searches",
+} as const;
+
+export const reportHref = (d: Detection) => `/analytics?${REPORT_PARTS[d.kind]}`;
+
 export function detectionParams(d: Detection, locale: string): Record<string, string> {
   const num = (n: number) => formatNumber(n, locale);
   const rate = (part: number, whole: number) => formatPercent(whole > 0 ? part / whole : 0, locale);
