@@ -278,14 +278,16 @@ describe("keepBulkChanges", () => {
   };
 
   it("takes over what a bulk change wrote into fields the person left alone", () => {
-    const stored = loaded();
+    const before = loaded();
+    before.translations.sk.name = "Tričko SK";
+    const stored: typeof before = JSON.parse(JSON.stringify(before));
     stored.brand = "Nová značka";
     stored.status = "archived";
     stored.translations.cs.seo_title = "Nové SEO";
     stored.translations.sk.seo_description = "Popis SK";
-    const mine = loaded();
+    const mine: typeof before = JSON.parse(JSON.stringify(before));
     mine.translations.cs.name = "Tričko Basic";
-    const saved = keepBulkChanges(loaded(), mine, stored);
+    const saved = keepBulkChanges(before, mine, stored);
     expect(saved.brand).toBe("Nová značka");
     expect(saved.status).toBe("archived");
     expect(saved.translations.sk.seo_description).toBe("Popis SK");
@@ -331,6 +333,22 @@ describe("keepBulkChanges", () => {
       text({ cs: "Prát", sk: "Prať na 40" }),
     );
     expect(saved.parameters[0]?.value).toEqual({ cs: "Prát na 30", sk: "Prať na 40" });
+    const added = keepBulkChanges(loaded(), text({ cs: "Prát" }), text({ sk: "Prať" }));
+    expect(added.parameters).toEqual([{ parameter_id: "care", value: { cs: "Prát", sk: "Prať" } }]);
+  });
+
+  it("changes nothing when nothing was changed elsewhere, not even the order", () => {
+    const mine = loaded();
+    mine.parameters.unshift({ parameter_id: "fit", value: "wide", variant_sku: "S" });
+    expect(keepBulkChanges(loaded(), mine, loaded())).toEqual(mine);
+  });
+
+  it("keeps the texts of a language that was removed elsewhere", () => {
+    const before = loaded();
+    before.translations.sk = { ...before.translations.sk, name: "Tričko", short_description: "SK" };
+    const mine: typeof before = JSON.parse(JSON.stringify(before));
+    mine.translations.sk.seo_title = "Moje SEO";
+    expect(keepBulkChanges(before, mine, loaded()).translations.sk).toEqual(mine.translations.sk);
   });
 
   it("leaves what a bulk change never writes as the person has it", () => {

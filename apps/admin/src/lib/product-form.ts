@@ -364,13 +364,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-function keep<T>(loaded: T, mine: T, stored: T): T {
+function keep<T>(loaded: T | undefined, mine: T, stored: T): T {
   if (same(mine, loaded)) return stored;
-  if (!isRecord(loaded) || !isRecord(mine) || !isRecord(stored)) return mine;
+  if (!isRecord(mine) || !isRecord(stored)) return mine;
+  const before: Record<string, unknown> = isRecord(loaded) ? loaded : {};
   const keys = new Set([...Object.keys(mine), ...Object.keys(stored)]);
   return Object.fromEntries(
     [...keys]
-      .map((key) => [key, keep(loaded[key], mine[key], stored[key])])
+      .map((key) => [key, keep(before[key], mine[key], stored[key])])
       .filter(([, value]) => value !== undefined),
   ) as T;
 }
@@ -379,7 +380,6 @@ function keepItems<T>(loaded: T[], mine: T[], stored: T[], id: (item: T) => stri
   const find = (items: T[], item: T) => items.find((other) => id(other) === id(item));
   const kept = mine.flatMap((item) => {
     const before = find(loaded, item);
-    if (before === undefined) return [item];
     const now = find(stored, item);
     if (now === undefined) return same(item, before) ? [] : [item];
     return [keep(before, item, now)];
@@ -398,20 +398,28 @@ export function keepBulkChanges(
     const { short_description, seo_title, seo_description } = d.translations[l];
     return { short_description, seo_title, seo_description };
   };
-  const ofProduct = (d: ProductDraft) => d.parameters.filter((p) => !p.variant_sku);
   return {
     ...mine,
     status: keep(loaded.status, mine.status, stored.status),
     brand: keep(loaded.brand, mine.brand, stored.brand),
     translations: perLocale((l) => ({
       ...mine.translations[l],
-      ...keep(texts(loaded, l), texts(mine, l), texts(stored, l)),
+      ...keep(
+        texts(loaded, l),
+        texts(mine, l),
+        texts(stored.translations[l].name ? stored : mine, l),
+      ),
     })),
     category_ids: keepItems(loaded.category_ids, mine.category_ids, stored.category_ids, (c) => c),
-    parameters: [
-      ...keepItems(ofProduct(loaded), ofProduct(mine), ofProduct(stored), (p) => p.parameter_id),
-      ...mine.parameters.filter((p) => p.variant_sku),
-    ],
+    parameters: keepItems(
+      loaded.parameters,
+      mine.parameters,
+      [
+        ...stored.parameters.filter((p) => !p.variant_sku),
+        ...mine.parameters.filter((p) => p.variant_sku),
+      ],
+      (p) => `${p.parameter_id}/${p.variant_sku ?? ""}`,
+    ),
   };
 }
 
