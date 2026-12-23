@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, run, signInOwner, sql } from "./support.ts";
+import { expectAccessible, openPage, run, signInOwner, sql } from "./support.ts";
 
 const customer = { name: `Žofie Hledaná ${run}`, email: `zofie-${run}@example.test` };
 const newcomer = `bez-objednavky-${run}@example.test`;
@@ -82,6 +82,11 @@ test("a customer without orders opens in the customer list", async () => {
   await expect(group("Customers").getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(newcomer);
+
+  await openPage(page, "Customers", "All customers");
+  await expect(page.getByRole("searchbox", { name: "Search by email or name" })).toHaveValue("");
+  await expect(rows.filter({ hasText: customer.email })).toHaveCount(1);
 });
 
 test("the same search asks again, so a deleted product is gone", async () => {

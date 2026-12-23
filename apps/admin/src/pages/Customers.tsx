@@ -1,11 +1,12 @@
 import { Avatar, Badge, Button, Card, EmptyState, linkClass, SearchBox } from "@platform/ui";
-import { A, useSearchParams } from "@solidjs/router";
+import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 /**
  * Customer accounts (read-only): search by email or name, newest first. A customer's orders
@@ -13,22 +14,16 @@ import { tenantKey } from "../lib/me.ts";
  * Privacy (owner/admin).
  */
 export default function Customers() {
-  const [params, setParams] = useSearchParams();
-  const [q, setQ] = createSignal("");
-  createEffect(() => {
-    if (typeof params.q === "string") setQ(params.q);
-  });
-  const type = (text: string) => {
-    setQ(text);
-    if (params.q) setParams({ q: undefined }, { replace: true });
-  };
-  const query = () => q().trim() || undefined;
+  const { q, text, setText } = useSearchText();
   const list = createInfiniteQuery(() => ({
-    queryKey: tenantKey("customers", query() ?? ""),
+    queryKey: tenantKey("customers", q()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/customers", {
-          params: { header: tenantHeader(), query: { q: query(), limit: 50, cursor: pageParam } },
+          params: {
+            header: tenantHeader(),
+            query: { q: q() || undefined, limit: 50, cursor: pageParam },
+          },
         }),
       ),
     initialPageParam: undefined as string | undefined,
@@ -45,8 +40,8 @@ export default function Customers() {
           label={t("customers.search")}
           placeholder={t("customers.search")}
           clearLabel={t("common.clearSearch")}
-          value={q()}
-          onChange={type}
+          value={text()}
+          onChange={setText}
         />
       </div>
       <QueryState query={list}>
@@ -55,7 +50,7 @@ export default function Customers() {
             when={rows().length > 0}
             fallback={
               <EmptyState
-                icon={query() ? "search" : "user"}
+                icon={q() ? "search" : "user"}
                 title={t("customers.empty")}
                 description={t("customers.emptyDesc")}
               />

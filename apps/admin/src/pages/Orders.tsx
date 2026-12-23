@@ -11,12 +11,13 @@ import {
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["OrderStatus"][] = [
   "pending",
@@ -55,32 +56,12 @@ export default function Orders() {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [status, setStatus] = createSignal<Schemas["OrderStatus"]>();
   // `?customer_id=` from the customers list; anything but a UUID is ignored.
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const customer = () => {
     const id = params.customer_id;
     return typeof id === "string" && UUID.test(id) ? id : undefined;
   };
-  const q = () => (typeof params.q === "string" ? params.q : "");
-  const [search, setSearch] = createSignal(q());
-  let syncedQ = q();
-  createEffect(
-    on(
-      search,
-      (value) => {
-        const timer = setTimeout(() => {
-          syncedQ = value.trim();
-          setParams({ q: syncedQ || undefined });
-        }, 300);
-        onCleanup(() => clearTimeout(timer));
-      },
-      { defer: true },
-    ),
-  );
-  createEffect(() => {
-    if (q() === syncedQ) return;
-    syncedQ = q();
-    setSearch(syncedQ);
-  });
+  const { q, text, setText } = useSearchText();
   createEffect(
     on(
       customer,
@@ -147,8 +128,8 @@ export default function Orders() {
           label={t("orders.search")}
           placeholder={t("orders.search")}
           clearLabel={t("common.clearSearch")}
-          value={search()}
-          onChange={setSearch}
+          value={text()}
+          onChange={setText}
         />
         <SelectField
           class="w-56"
