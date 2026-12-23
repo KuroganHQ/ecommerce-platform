@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { adminApi, expectAccessible, newShop, run } from "./support.ts";
+import { adminApi, expectAccessible, newShop, run, sql } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -252,8 +252,8 @@ const sizeEditor = async (summary: string) => {
   return page.getByRole("group", { name: "Size" });
 };
 
-/** S for CZK 500.00 with 4 pieces and M for 600.00 with 7, each with a fit; the care is for both. */
-async function twoSizes(title: string): Promise<Stored> {
+/** S for CZK 500.00 with 4 pieces and M for 600.00 with 7; a care for both, a fit for each of `own`. */
+async function twoSizes(title: string, own = ["s", "m"]): Promise<Stored> {
   const key = title.toLowerCase();
   const parameter = async (part: string) => {
     const body = { key: `${key}-${part}`, kind: "text", name_i18n: { en: `${title} ${part}` } };
@@ -274,7 +274,9 @@ async function twoSizes(title: string): Promise<Stored> {
     variants: sizes.map(({ code, sku }) => ({ sku, option_values: { size: code } })),
     parameters: [
       { parameter_id: care, value: { en: "Wash cold" } },
-      ...sizes.map(({ sku }) => ({ parameter_id: fit, value: { en: "Slim" }, variant_sku: sku })),
+      ...sizes
+        .filter(({ code }) => own.includes(code))
+        .map(({ sku }) => ({ parameter_id: fit, value: { en: "Slim" }, variant_sku: sku })),
     ],
   });
   const [s, m] = product.variants.map((v) => v.id);
@@ -333,7 +335,7 @@ test("a size that is removed and typed again is new, and what goes with the old 
 });
 
 test("deleting a variant with an empty SKU leaves the parameters of the product alone", async () => {
-  const before = await twoSizes("Cepice");
+  const before = await twoSizes("Cepice", ["s"]);
   const variants = page.getByRole("table", { name: "Options and variants" });
   await variants.getByLabel("SKU: M").fill("");
   await variants.getByRole("button", { name: "Remove: M" }).click();
@@ -345,7 +347,8 @@ test("deleting a variant with an empty SKU leaves the parameters of the product 
   await expect(price("M")).toHaveCount(0);
   const after = await stored(before.id);
   expect(after.variants).toEqual([before.variants[0]]);
-  expect(after.parameters).toEqual(before.parameters.slice(0, 2));
+  expect(after.parameters).toHaveLength(2);
+  expect(after.parameters).toEqual(before.parameters);
   expect(await movements(after.variants[0]?.id ?? "")).toHaveLength(1);
 });
 
@@ -498,24 +501,15 @@ test("deleting a variant waits until its price and stock are known", async () =>
   await page.unrouteAll();
 });
 
-test("the shop link opens the language the address is in", async () => {
-  const market = await adminApi(page, "POST", "/markets", {
-    code: "ie",
-    name: "Ireland",
-    country_codes: ["IE"],
-    currency: "CZK",
-    default_locale: "cs",
-    locales: ["cs", "en"],
-    is_default: true,
-  });
-  await adminApi(page, "PUT", `/price-lists/${list}`, {
-    name: "Retail",
-    market_ids: [market.id],
-  });
-  const only = async (locale: string) => {
+test("the shop link opens this product, not another one with the same address", async () => {
+  sql(
+    `UPDATE markets SET locales = '{cs,en}' FROM platform.tenants t
+     WHERE t.id = markets.tenant_id AND t.slug = 'editor-${run}' AND markets.is_default`,
+  );
+  const open = async (locale: string, slug: string) => {
     const product = await adminApi<Stored>(page, "POST", "/products", {
       status: "active",
-      translations: [{ locale, name: `Only ${locale}`, slug: `only-${locale}-${run}` }],
+      translations: [{ locale, name: `Only ${locale}`, slug: `${slug}-${run}` }],
       variants: [{ sku: `ONLY-${locale}-${run}` }],
     });
     await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
@@ -525,10 +519,13 @@ test("the shop link opens the language the address is in", async () => {
     await expect(page.getByText("Shoppers see it in the shop.")).toBeVisible();
   };
   const view = page.getByRole("link", { name: "View in shop" });
-  await only("en");
-  await expect(view).toHaveAttribute("href", new RegExp(`//[^/]+/en/p/only-en-${run}$`));
-  await only("cs");
-  await expect(view).toHaveAttribute("href", new RegExp(`//[^/]+/p/only-cs-${run}$`));
-  await only("sk");
+  await open("cs", "shared");
+  await expect(view).toHaveAttribute("href", new RegExp(`//[^/]+/p/shared-${run}$`));
+  await open("en", "shared");
+  const shop = await page.context().newPage();
+  await shop.goto((await view.getAttribute("href")) ?? "");
+  await expect(shop.getByRole("heading", { name: "Only en", level: 1 })).toBeVisible();
+  await shop.close();
+  await open("sk", "only");
   await expect(view, "the shop is not in Slovak").toHaveCount(0);
 });
