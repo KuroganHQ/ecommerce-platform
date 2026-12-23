@@ -268,7 +268,7 @@ pub struct OrderQuery {
     pub customer_id: Option<Uuid>,
     /// Only orders with an exception (money to refund, A10).
     pub exception: Option<bool>,
-    /// Only orders staff still have to send: status `confirmed` (paid, or cash on delivery) or
+    /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
     pub to_ship: Option<bool>,
     /// The start of an order number or part of the customer's email (case-insensitive), at

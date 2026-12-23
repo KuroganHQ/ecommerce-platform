@@ -49,7 +49,7 @@ export const en = {
     document_failed: "Document generation failed.",
     document_timeout: "Document is still processing. Try again later.",
     exceptionOnly: "Only orders with exceptions",
-    toShipOnly: "Only orders to ship",
+    toShipOnly: "Only orders to fulfil",
     refundException: "Refund exception",
     refundExceptionConfirm: "Return late or duplicate payments and resolve this exception?",
     receive: "Receive goods",
@@ -1361,9 +1361,9 @@ export const en = {
     todo: "To do",
     nothing: "Nothing is waiting for you.",
     ordersToShip: {
-      one: "{{count}} order to ship",
-      few: "{{count}} orders to ship",
-      other: "{{count}} orders to ship",
+      one: "{{count}} order to fulfil",
+      few: "{{count}} orders to fulfil",
+      other: "{{count}} orders to fulfil",
     },
     paymentExceptions: {
       one: "{{count}} payment exception",
@@ -1371,9 +1371,9 @@ export const en = {
       other: "{{count}} payment exceptions",
     },
     withdrawals: {
-      one: "{{count}} withdrawal to refund",
-      few: "{{count}} withdrawals to refund",
-      other: "{{count}} withdrawals to refund",
+      one: "{{count}} open withdrawal",
+      few: "{{count}} open withdrawals",
+      other: "{{count}} open withdrawals",
     },
     reviews: {
       one: "{{count}} review to approve",

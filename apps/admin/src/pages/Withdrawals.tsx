@@ -11,6 +11,7 @@ export default function Withdrawals() {
   const [all, setAll] = createSignal(false);
   const query = createQuery(() => ({
     queryKey: tenantKey("withdrawals", all()),
+    refetchOnMount: "always",
     queryFn: () =>
       unwrap(
         api.GET("/admin/v1/withdrawals", {

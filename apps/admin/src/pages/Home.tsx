@@ -1,5 +1,5 @@
 import { Button, Card, ErrorState, Icon, linkClass, Skeleton } from "@platform/ui";
-import { A } from "@solidjs/router";
+import { A, Navigate, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
 import { NextSteps } from "../components/NextSteps.tsx";
@@ -14,6 +14,16 @@ import { type TodoRow, todoRows } from "../lib/todo.ts";
 const num = (n: number) => formatNumber(n, locale());
 
 export default function Home() {
+  const [params] = useSearchParams();
+  const oldReportLink = () => params.range || params.from || params.to || params.market;
+  return (
+    <Show when={oldReportLink()} fallback={<Today />}>
+      <Navigate href={({ location }) => `/analytics${location.search}`} />
+    </Show>
+  );
+}
+
+function Today() {
   const { access } = useMembership();
   const todo = createQuery(() => ({
     queryKey: tenantKey("todo"),

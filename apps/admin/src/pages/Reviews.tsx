@@ -64,6 +64,7 @@ export default function Reviews() {
           },
         }),
       ),
+    refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));

@@ -4,6 +4,7 @@ import {
   createTenant,
   expectAccessible,
   magicLink,
+  mainMenu,
   openPage,
   run,
   signInOwner,
@@ -80,9 +81,9 @@ async function listed(): Promise<number> {
 }
 
 for (const { text, url } of [
-  { text: /orders? to ship/, url: "/orders?to_ship=true" },
+  { text: /orders? to fulfil/, url: "/orders?to_ship=true" },
   { text: /payment exceptions?/, url: "/payments/exceptions" },
-  { text: /withdrawals? to refund/, url: "/withdrawals" },
+  { text: /open withdrawals?/, url: "/withdrawals" },
   { text: /reviews? to approve/, url: "/marketing/reviews" },
 ])
   test(`the row for ${url} opens the list with the counted rows`, async () => {
@@ -95,12 +96,41 @@ for (const { text, url } of [
     }).toPass({ timeout: 40_000 });
   });
 
+test("a list opened again from Home shows what came in since", async () => {
+  for (const { url, api, link } of [
+    { url: "/marketing/reviews", api: "**/admin/v1/reviews?*", link: "Reviews" },
+    { url: "/withdrawals", api: "**/admin/v1/withdrawals?*", link: "Withdrawals" },
+    {
+      url: "/payments/exceptions",
+      api: "**/admin/v1/payment-exceptions",
+      link: "Payment exceptions",
+    },
+  ]) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { name: link, level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await mainMenu(page).getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    const asked = page.waitForRequest(api, { timeout: 5_000 });
+    await page.getByRole("main").locator(`a[href="${url}"]`).click();
+    await asked;
+  }
+});
+
+test("an old overview link with a period opens the same report", async () => {
+  await page.goto("/?range=7");
+  await expect(page).toHaveURL("/analytics?range=7");
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+  await page.goto("/?from=2026-01-01&to=2026-01-31");
+  await expect(page).toHaveURL("/analytics?from=2026-01-01&to=2026-01-31");
+});
+
 test("the order list shows and clears the filter Home opened", async () => {
   await page.goto("/orders?to_ship=true");
-  const filter = page.getByRole("checkbox", { name: "Only orders to ship" });
+  const filter = page.getByRole("checkbox", { name: "Only orders to fulfil" });
   await expect(filter).toBeChecked();
-  await expectAccessible(page, "orders to ship");
-  await page.locator("label").filter({ hasText: "Only orders to ship" }).click();
+  await expectAccessible(page, "orders to fulfil");
+  await page.locator("label").filter({ hasText: "Only orders to fulfil" }).click();
   await expect(page).toHaveURL("/orders");
   await expect(page.getByRole("cell", { name: "Delivered" }).first()).toBeVisible();
 });
@@ -118,20 +148,17 @@ test("the last 30 days show each currency on its own and lead to the report", as
 test("Home asks again when it is opened again", async () => {
   await answer({ orders_to_ship: 1 })(page);
   await page.goto("/");
-  await expect(row(/^1 order to ship/)).toBeVisible();
+  await expect(row(/^1 order to fulfil/)).toBeVisible();
   await openPage(page, "Products");
   await answer({ orders_to_ship: 2 })(page);
   await openPage(page, "Home");
-  await expect(row(/^2 orders to ship/)).toBeVisible();
+  await expect(row(/^2 orders to fulfil/)).toBeVisible();
 });
 
 test("only what waits is listed, and nothing waiting says so", async () => {
   await answer({ payment_exceptions: 0, reviews: 0 })(page);
   await page.goto("/");
-  await expect(todo().getByRole("link")).toHaveText([
-    /^7 orders to ship/,
-    /^1 withdrawal to refund/,
-  ]);
+  await expect(todo().getByRole("link")).toHaveText([/^7 orders to fulfil/, /^1 open withdrawal/]);
   await answer({ orders_to_ship: 0, payment_exceptions: 0, withdrawals: 0, reviews: 0 })(page);
   await page.goto("/");
   await expect(todo().getByText("Nothing is waiting for you.")).toBeVisible();
@@ -143,7 +170,7 @@ test("only what waits is listed, and nothing waiting says so", async () => {
 test("one failing source does not hide the other", async () => {
   for (const [failing, broken, fine] of [
     [TODO, todo(), numbers().getByText("Revenue (CZK)")],
-    [REPORT, numbers(), row(/withdrawals? to refund/)],
+    [REPORT, numbers(), row(/open withdrawals?/)],
   ] as const) {
     await page.route(failing, (route) => route.fulfill({ status: 500, json: {} }));
     await page.goto("/");
@@ -161,9 +188,9 @@ test("one failing source does not hide the other", async () => {
 test("counts read right in Czech, Slovak and English", async () => {
   await page.goto("/");
   for (const [locale, one, few, many] of [
-    ["cs", "1 objednávka k odeslání", "3 objednávky k odeslání", "5 objednávek k odeslání"],
-    ["sk", "1 objednávka na odoslanie", "3 objednávky na odoslanie", "5 objednávok na odoslanie"],
-    ["en", "1 order to ship", "3 orders to ship", "5 orders to ship"],
+    ["cs", "1 objednávka k vyřízení", "3 objednávky k vyřízení", "5 objednávek k vyřízení"],
+    ["sk", "1 objednávka na vybavenie", "3 objednávky na vybavenie", "5 objednávok na vybavenie"],
+    ["en", "1 order to fulfil", "3 orders to fulfil", "5 orders to fulfil"],
   ] as const) {
     const ctx = page.context();
     const p = await ctx.newPage();

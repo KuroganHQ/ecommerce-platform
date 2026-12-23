@@ -50,7 +50,7 @@ export const sk: Dictionary = {
     document_failed: "Vytvorenie dokumentu zlyhalo.",
     document_timeout: "Dokument sa stále spracúva. Skúste to neskôr.",
     exceptionOnly: "Iba objednávky s výnimkou",
-    toShipOnly: "Iba objednávky na odoslanie",
+    toShipOnly: "Iba objednávky na vybavenie",
     refundException: "Vrátiť mimoriadnu platbu",
     refundExceptionConfirm: "Vrátiť oneskorené alebo duplicitné platby a vyriešiť túto výnimku?",
     receive: "Prijať tovar",
@@ -1364,9 +1364,9 @@ export const sk: Dictionary = {
     todo: "Na vybavenie",
     nothing: "Nič na vás nečaká.",
     ordersToShip: {
-      one: "{{count}} objednávka na odoslanie",
-      few: "{{count}} objednávky na odoslanie",
-      other: "{{count}} objednávok na odoslanie",
+      one: "{{count}} objednávka na vybavenie",
+      few: "{{count}} objednávky na vybavenie",
+      other: "{{count}} objednávok na vybavenie",
     },
     paymentExceptions: {
       one: "{{count}} platobná výnimka",
@@ -1374,9 +1374,9 @@ export const sk: Dictionary = {
       other: "{{count}} platobných výnimiek",
     },
     withdrawals: {
-      one: "{{count}} odstúpenie na vrátenie peňazí",
-      few: "{{count}} odstúpenia na vrátenie peňazí",
-      other: "{{count}} odstúpení na vrátenie peňazí",
+      one: "{{count}} otvorené odstúpenie",
+      few: "{{count}} otvorené odstúpenia",
+      other: "{{count}} otvorených odstúpení",
     },
     reviews: {
       one: "{{count}} recenzia na schválenie",

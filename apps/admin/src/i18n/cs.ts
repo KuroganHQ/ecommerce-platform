@@ -50,7 +50,7 @@ export const cs: Dictionary = {
     document_failed: "Vytvoření dokumentu selhalo.",
     document_timeout: "Dokument se stále zpracovává. Zkuste to později.",
     exceptionOnly: "Pouze objednávky s výjimkou",
-    toShipOnly: "Pouze objednávky k odeslání",
+    toShipOnly: "Pouze objednávky k vyřízení",
     refundException: "Vrátit výjimečnou platbu",
     refundExceptionConfirm: "Vrátit pozdní nebo duplicitní platby a vyřešit tuto výjimku?",
     receive: "Přijmout zboží",
@@ -1362,9 +1362,9 @@ export const cs: Dictionary = {
     todo: "K vyřízení",
     nothing: "Nic na vás nečeká.",
     ordersToShip: {
-      one: "{{count}} objednávka k odeslání",
-      few: "{{count}} objednávky k odeslání",
-      other: "{{count}} objednávek k odeslání",
+      one: "{{count}} objednávka k vyřízení",
+      few: "{{count}} objednávky k vyřízení",
+      other: "{{count}} objednávek k vyřízení",
     },
     paymentExceptions: {
       one: "{{count}} platební výjimka",
@@ -1372,9 +1372,9 @@ export const cs: Dictionary = {
       other: "{{count}} platebních výjimek",
     },
     withdrawals: {
-      one: "{{count}} odstoupení k vrácení peněz",
-      few: "{{count}} odstoupení k vrácení peněz",
-      other: "{{count}} odstoupení k vrácení peněz",
+      one: "{{count}} otevřené odstoupení",
+      few: "{{count}} otevřená odstoupení",
+      other: "{{count}} otevřených odstoupení",
     },
     reviews: {
       one: "{{count}} recenze ke schválení",

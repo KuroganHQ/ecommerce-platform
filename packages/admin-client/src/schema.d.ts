@@ -10862,7 +10862,7 @@ export interface components {
             oldest_review_at?: string | null;
             /**
              * Format: int64
-             * @description Orders staff still have to send: status `confirmed` (paid, or cash on delivery) or
+             * @description Orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
              *     `processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`.
              */
             orders_to_ship: number;
@@ -16122,7 +16122,7 @@ export interface operations {
                 /** @description Only orders with an exception (money to refund, A10). */
                 exception?: boolean;
                 /**
-                 * @description Only orders staff still have to send: status `confirmed` (paid, or cash on delivery) or
+                 * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
                  *     `processing`, and not fully refunded.
                  */
                 to_ship?: boolean;

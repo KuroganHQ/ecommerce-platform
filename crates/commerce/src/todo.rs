@@ -10,7 +10,7 @@ use crate::{reviews, withdrawals};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Todo {
-    /// Orders staff still have to send: status `confirmed` (paid, or cash on delivery) or
+    /// Orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`.
     pub orders_to_ship: i64,
     /// When the oldest order to ship was placed.

@@ -8083,7 +8083,7 @@
           {
             "name": "to_ship",
             "in": "query",
-            "description": "Only orders staff still have to send: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded.",
+            "description": "Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -42505,7 +42505,7 @@
           "orders_to_ship": {
             "type": "integer",
             "format": "int64",
-            "description": "Orders staff still have to send: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`."
+            "description": "Orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`."
           },
           "payment_exceptions": {
             "type": "integer",
