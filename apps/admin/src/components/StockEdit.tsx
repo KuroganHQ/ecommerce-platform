@@ -8,10 +8,9 @@ import { tenantKey } from "../lib/me.ts";
 import { stockChange } from "../lib/stock.ts";
 
 export type StockLevel = Schemas["Level"];
-/** Stock numbers typed but not saved, by variant. */
 export type TypedStock = Record<string, { count: string; note: string } | undefined>;
 
-/** Stock changes typed in table rows; keep it outside `QueryState`, which builds rows again. */
+/** Create it outside `QueryState`, which builds the rows again after every fetch. */
 export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) {
   const qc = useQueryClient();
   const [typed, setTyped] = createStore<TypedStock>({ ...initial });
@@ -75,7 +74,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
 
 export type StockEdit = ReturnType<typeof createStockEdit>;
 
-/** Enter saves the change and Escape drops it (the row may sit inside another form). */
+/** Not a form of its own: in the product editor the row sits inside the product's form. */
 function shortcuts(input: HTMLInputElement, stock: StockEdit, level: () => StockLevel) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -107,7 +106,6 @@ export function StockInput(props: { stock: StockEdit; level: StockLevel; name: s
   );
 }
 
-/** Under a row whose stock number was changed: what it becomes, why, and Save. */
 export function StockChangeRow(props: {
   stock: StockEdit;
   level: StockLevel;
@@ -122,14 +120,15 @@ export function StockChangeRow(props: {
         <tr class="bg-subtle">
           <td colspan={props.columns} class={tdClass}>
             <div class="flex flex-wrap items-end gap-2">
-              <p class="figures basis-full text-sm" aria-live="polite">
-                <Show when={change()} fallback={t("inventory.typeHint")}>
+              <p class="figures basis-full text-sm text-muted-foreground" aria-live="polite">
+                <Show when={change()}>
                   {(c) => (
-                    <strong class="font-semibold text-heading">
+                    <strong class="mr-3 font-semibold text-heading">
                       {props.level.on_hand} → {c().after}
                     </strong>
                   )}
                 </Show>
+                {t("inventory.typeHint")}
               </p>
               <TextField
                 class="min-w-40 flex-1"

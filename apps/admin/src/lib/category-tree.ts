@@ -1,6 +1,6 @@
 /**
- * Category tree helpers for the reorder menu (move up, move down, another parent). Each operation yields the body of `POST /categories/{id}/move`, or `null` when it
- * is not possible from the current position.
+ * Category tree helpers. The moves yield the body of `POST /categories/{id}/move`, or `null`
+ * when the category is already first or last among its siblings.
  */
 import type { components } from "@platform/admin-client";
 

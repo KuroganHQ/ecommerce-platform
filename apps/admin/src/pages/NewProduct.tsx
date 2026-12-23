@@ -22,8 +22,7 @@ import { categoryOptions, useCategoryTree, useMarkets, usePriceLists } from "../
 import { stockChange } from "../lib/stock.ts";
 import { STATUSES } from "./Products.tsx";
 
-/** How many numbered addresses ("bag-2", "bag-3") are tried when the name is taken. */
-const ATTEMPTS = 20;
+const MAX_NAME_ATTEMPTS = 20;
 
 export default function NewProduct() {
   const navigate = useNavigate();
@@ -47,7 +46,6 @@ export default function NewProduct() {
 
   const market = () => markets.data?.items.find((m) => m.is_default);
   const locale = () => CONTENT_LOCALES.find((l) => l === market()?.default_locale) ?? "cs";
-  /** The price lists shoppers buy from, the default market's first. */
   const lists = () => {
     const main = market()?.id ?? "";
     return (priceLists.data?.items ?? [])
@@ -64,7 +62,7 @@ export default function NewProduct() {
     name().trim() !== "" && count() >= 0 && !lists().some((list) => priceError(list));
 
   // One key per numbered address: a retry after a lost answer never makes a second product.
-  const creations = Array.from({ length: ATTEMPTS }, submission);
+  const creations = Array.from({ length: MAX_NAME_ATTEMPTS }, submission);
   const adjustment = submission();
   const create = createMutation(() => ({
     mutationFn: async () => {
@@ -93,7 +91,7 @@ export default function NewProduct() {
         } catch (err) {
           const taken =
             err instanceof ApiError && (err.code === "slug_taken" || err.code === "sku_taken");
-          if (!taken || attempt === ATTEMPTS) throw err;
+          if (!taken || attempt === MAX_NAME_ATTEMPTS) throw err;
         }
       }
 
@@ -190,7 +188,10 @@ export default function NewProduct() {
               {() => (
                 <div class="grid items-start gap-4 @lg:grid-cols-3">
                   <Show when={lists().length === 0}>
-                    <NoPriceLists />
+                    <div class="flex flex-col gap-2 @lg:col-span-2">
+                      <p class="text-sm font-semibold text-heading">{t("products.colPrice")}</p>
+                      <NoPriceLists />
+                    </div>
                   </Show>
                   <For each={lists()}>
                     {(list) => (

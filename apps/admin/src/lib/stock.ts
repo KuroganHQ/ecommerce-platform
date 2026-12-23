@@ -5,7 +5,6 @@ export interface StockChange {
   after: number;
 }
 
-/** What a typed stock number means: "35" is the counted stock, "+5" and "-3" change it. */
 export function stockChange(text: string, onHand: number): StockChange | undefined {
   const s = text.trim().replace("−", "-");
   const n = Number(s);

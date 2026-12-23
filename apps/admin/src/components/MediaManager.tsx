@@ -29,7 +29,6 @@ const statusTone: Record<Asset["status"], Tone> = {
   failed: "error",
 };
 
-/** A variant as the pickers name it. */
 export interface VariantName {
   sku: string;
   label: string;

@@ -64,7 +64,7 @@ test.afterAll(async () => {
 test("without a price list the form says where prices come from", async () => {
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Price lists" }).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create a price list" })).toBeVisible();
   await expect(page.getByLabel(/^Price/)).toHaveCount(0);
 
   const markets = await page.evaluate(

@@ -1873,7 +1873,7 @@ export const cs: Dictionary = {
   prices: {
     title: "Cena a sklad",
     lead: "Původní cena se zobrazí přeškrtnutá. Akce se počítají z vaší ceny a sleva z nejnižší ceny za posledních 30 dní.",
-    noLists: "Zatím žádné ceníky. Vytvořte je v sekci Ceníky.",
+    noLists: "Pro ceny je nejdřív potřeba ceník.",
     saveFirst: "Přidejte variantu a uložte produkt, pak nastavíte cenu a sklad.",
     price: "Cena ({{currency}})",
     compareAt: "Původní cena ({{currency}})",
@@ -1902,6 +1902,7 @@ export const cs: Dictionary = {
     asOfHint: "Zobrazí aktuální cenu a nejnižší cenu za 30 dní k tomuto okamžiku.",
     newVariants: "Cenu a sklad nových variant nastavíte po uložení produktu.",
     unsaved: "Zadané ceny ještě nejsou uložené. Použijte Uložit ceny.",
+    createList: "Vytvořit ceník",
   },
   sales: {
     title: "Akční ceny",

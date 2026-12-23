@@ -38,7 +38,6 @@ const blank = (): Input => ({
   filterable: false,
 });
 
-/** "Number (cm)": the type in words. */
 const kindName = (p: Parameter) =>
   t(`parameters.kind_${p.kind}`) + (p.kind === "number" && p.unit ? ` (${p.unit})` : "");
 

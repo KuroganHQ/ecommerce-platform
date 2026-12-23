@@ -2,7 +2,6 @@ import { Icon } from "@platform/ui";
 import { Show } from "solid-js";
 import { mediaUrl } from "../lib/config.ts";
 
-/** A product's small picture beside its name (decorative), or a placeholder. */
 export function ProductThumb(props: { image?: string | null }) {
   return (
     <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-subtle text-muted-foreground">

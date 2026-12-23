@@ -1874,7 +1874,7 @@ export const en = {
   prices: {
     title: "Price and stock",
     lead: "The compare-at price is shown crossed out. Sales apply on top of your price, and the discount is counted from the lowest price of the last 30 days.",
-    noLists: "No price lists yet. Create one under Price lists.",
+    noLists: "Prices need a price list first.",
     saveFirst: "Add a variant and save the product, then set its price and stock.",
     price: "Price ({{currency}})",
     compareAt: "Compare-at ({{currency}})",
@@ -1903,6 +1903,7 @@ export const en = {
     asOfHint: "Shows the current price and the 30-day lowest at that moment.",
     newVariants: "Save the product to set the price and stock of its new variants.",
     unsaved: "The prices you typed are not saved yet. Use Save prices.",
+    createList: "Create a price list",
   },
   sales: {
     title: "Sale prices",

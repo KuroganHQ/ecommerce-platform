@@ -45,7 +45,6 @@ export type TypedPrices = Record<string, Partial<Row> | undefined>;
 
 export const priceKey = (listId: string, variantId: string) => `${listId}/${variantId}`;
 
-/** "CZK", or the list's name when several lists share the currency. */
 export function priceListLabel(list: PriceList, lists: readonly PriceList[]): string {
   return lists.filter((l) => l.currency === list.currency).length > 1 ? list.name : list.currency;
 }
@@ -139,7 +138,6 @@ interface PricesProps {
   stock: StockEdit;
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
-  /** Whether prices are typed that "Save prices" would store. */
   onPending: (pending: boolean) => void;
   onSaved?: () => void;
 }
@@ -513,7 +511,6 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
   );
 }
 
-/** Prices and stock of every variant; compare-at prices, Omnibus figures and history folded. */
 export function ProductPrices(props: PricesProps) {
   const lists = usePriceLists();
   return (
@@ -535,7 +532,7 @@ export function NoPriceLists() {
     <p class="text-sm text-muted-foreground">
       {t("prices.noLists")}{" "}
       <A href="/price-lists" class={linkClass}>
-        {t("nav.priceLists")}
+        {t("prices.createList")}
       </A>
     </p>
   );

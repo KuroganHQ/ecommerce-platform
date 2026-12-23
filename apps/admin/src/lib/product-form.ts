@@ -314,10 +314,6 @@ export interface NewProductFields {
   category_ids: string[];
 }
 
-/**
- * A new product with one variant. Its address and SKU come from the name; when they are taken,
- * the next `attempt` (1, 2, ...) numbers them.
- */
 export function newProduct(f: NewProductFields, attempt: number): ProductInput {
   const suffix = attempt > 1 ? `-${attempt}` : "";
   const slug = slugify(f.name).slice(0, 190).replace(/-+$/, "") || "product";
@@ -385,7 +381,6 @@ export function variantMatrix(
   return out;
 }
 
-/** Every option value is used by a variant, and every variant has one value per option. */
 export function variantsMatchOptions(
   options: readonly ProductOption[],
   variants: readonly VariantDraft[],
@@ -433,7 +428,6 @@ const ERROR_PARTS: Record<string, EditorPart> = {
   invalid_category_path: "feeds",
 };
 
-/** The part of the editor whose field a refused save complains about. */
 export function errorPart(code: string): EditorPart | undefined {
   return ERROR_PARTS[code];
 }

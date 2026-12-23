@@ -28,7 +28,6 @@ function freshCode(names: Record<string, string>, taken: readonly string[], fall
   return code;
 }
 
-/** A field in a table cell; on a narrow page the row is a small form and the column name shows. */
 function Cell(props: { name: string; class?: string; children: JSX.Element }) {
   return (
     <td
@@ -230,7 +229,6 @@ export function VariantsEditor(props: {
   options: ProductOption[];
   variants: VariantDraft[];
   skuBase: string;
-  /** A refused save complains about something here. */
   invalid: boolean;
   onOptions: (o: ProductOption[]) => void;
   onVariants: (v: VariantDraft[]) => void;

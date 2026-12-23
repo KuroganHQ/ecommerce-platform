@@ -28,7 +28,6 @@ type Row = Schemas["LevelRow"];
 type State = "out" | "low";
 
 const variantName = (r: Row) => r.variant.map(productName).join(" / ");
-/** "Yoga bag, Powder": how a row is called where its columns are not in sight. */
 const rowName = (r: Row) => [productName(r.name), variantName(r)].filter(Boolean).join(", ");
 
 function Movements(props: { row: Row }) {

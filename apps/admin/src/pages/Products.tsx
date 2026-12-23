@@ -32,8 +32,7 @@ export const statusTone: Record<Status, Tone> = {
   archived: "neutral",
 };
 
-/** The API's limit for one status change. */
-const MAX_STATUS = 100;
+const API_MAX_IDS = 100;
 
 const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
@@ -115,8 +114,8 @@ export default function Products() {
   const setStatus = createMutation(() => ({
     mutationFn: async ({ status, items }: { status: Status; items: Product[] }) => {
       const results: Schemas["ProductStatusItem"][] = [];
-      for (let i = 0; i < items.length; i += MAX_STATUS) {
-        const ids = items.slice(i, i + MAX_STATUS).map((p) => p.id);
+      for (let i = 0; i < items.length; i += API_MAX_IDS) {
+        const ids = items.slice(i, i + API_MAX_IDS).map((p) => p.id);
         const answer = await unwrap(
           api.POST("/admin/v1/products/status", {
             params: { header: tenantHeader() },

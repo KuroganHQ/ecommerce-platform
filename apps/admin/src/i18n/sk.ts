@@ -1876,7 +1876,7 @@ export const sk: Dictionary = {
   prices: {
     title: "Cena a sklad",
     lead: "Pôvodná cena sa zobrazí prečiarknutá. Akcie sa počítajú z vašej ceny a zľava z najnižšej ceny za posledných 30 dní.",
-    noLists: "Zatiaľ žiadne cenníky. Vytvorte ich v sekcii Cenníky.",
+    noLists: "Pre ceny je najprv potrebný cenník.",
     saveFirst: "Pridajte variant a uložte produkt, potom nastavíte cenu a sklad.",
     price: "Cena ({{currency}})",
     compareAt: "Pôvodná cena ({{currency}})",
@@ -1905,6 +1905,7 @@ export const sk: Dictionary = {
     asOfHint: "Zobrazí aktuálnu cenu a najnižšiu cenu za 30 dní k tomuto okamihu.",
     newVariants: "Cenu a sklad nových variantov nastavíte po uložení produktu.",
     unsaved: "Zadané ceny ešte nie sú uložené. Použite Uložiť ceny.",
+    createList: "Vytvoriť cenník",
   },
   sales: {
     title: "Akciové ceny",

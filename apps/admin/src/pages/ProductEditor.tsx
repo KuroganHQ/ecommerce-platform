@@ -98,7 +98,6 @@ function Section(props: {
 
 type FoldedPart = "seo" | "parameters" | "pricing" | "compliance" | "feeds";
 
-/** A rarely used part of the product: its content in one line until it is opened. */
 function Fold(props: {
   id: FoldedPart;
   title: string;
@@ -548,7 +547,9 @@ function Editor(props: { id: string }) {
                   variants={p().variants.map((v) => ({
                     id: v.id,
                     sku: v.sku,
-                    label: variantLabel(p().options, v.option_values) || v.sku,
+                    label:
+                      variantLabel(p().options, v.option_values) ||
+                      (p().options.length > 0 ? v.sku : t("editor.wholeProduct")),
                   }))}
                 />
               )}

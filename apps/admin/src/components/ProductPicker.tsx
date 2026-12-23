@@ -8,7 +8,7 @@ import { ProductThumb } from "./ProductThumb.tsx";
 
 type Product = Schemas["ProductSummary"];
 
-/** The listed products `ids`, looked up page by page. ponytail: the newest 2 000 products. */
+/** The API has no lookup by several ids: pages through the newest 2 000 products. */
 async function findProducts(ids: string[]): Promise<Product[]> {
   const header = tenantHeader();
   const found: Product[] = [];
