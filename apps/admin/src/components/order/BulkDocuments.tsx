@@ -7,7 +7,10 @@ import { DocumentError, pollDocument } from "../../lib/fulfillment.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { downloadTab, showDownload, useFulfillmentRefresh } from "./shared.tsx";
 
-export function BulkDocuments(props: { orders: { id: string; number: string }[] }) {
+export function BulkDocuments(props: {
+  orders: { id: string; number: string }[];
+  onClear: () => void;
+}) {
   const [pending, setPending] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal<unknown>();
@@ -73,47 +76,60 @@ export function BulkDocuments(props: { orders: { id: string; number: string }[] 
       void refresh();
     }
   };
+  const close = () => {
+    setReady(false);
+    setError(undefined);
+    setFailures([]);
+    props.onClear();
+  };
+  const shown = () =>
+    props.orders.length > 0 || pending() || ready() || Boolean(error()) || failures().length > 0;
   return (
-    <div class="mb-4 grid gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <Button
-          icon="download"
-          disabled={!props.orders.length || props.orders.length > 100}
-          loading={pending()}
-          onClick={() => void run("labels")}
-        >
-          {t("fulfillment.printLabels")}
-        </Button>
-        <Button
-          icon="download"
-          disabled={!props.orders.length || props.orders.length > 100}
-          loading={pending()}
-          onClick={() => void run("packing_slips")}
-        >
-          {t("fulfillment.packingSlips")}
-        </Button>
-        <span class="figures text-sm text-muted-foreground">
-          {t("fulfillment.selected", { count: props.orders.length })}
-        </span>
+    <Show when={shown()}>
+      <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="figures mr-auto text-sm font-semibold text-heading">
+            {t("fulfillment.selected", { count: props.orders.length })}
+          </span>
+          <Button
+            icon="download"
+            disabled={!props.orders.length || props.orders.length > 100}
+            loading={pending()}
+            onClick={() => void run("labels")}
+          >
+            {t("fulfillment.printLabels")}
+          </Button>
+          <Button
+            icon="download"
+            disabled={!props.orders.length || props.orders.length > 100}
+            loading={pending()}
+            onClick={() => void run("packing_slips")}
+          >
+            {t("fulfillment.packingSlips")}
+          </Button>
+          <Button category="tertiary" disabled={pending()} onClick={close}>
+            {t("orders.clearSelection")}
+          </Button>
+        </div>
+        <div role="status" aria-live="polite" class="text-sm text-muted-foreground empty:hidden">
+          <Show when={pending()}>{t("fulfillment.generating")}</Show>
+          <Show when={ready()}>{t("fulfillment.documentReady")}</Show>
+        </div>
+        <ApiProblem error={error()} />
+        <Show when={failures().length}>
+          <Alert tone="error">
+            <ul>
+              <For each={failures()}>
+                {(failure) => (
+                  <li>
+                    {failure.number}: {failure.error}
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Alert>
+        </Show>
       </div>
-      <div role="status" aria-live="polite" class="text-sm text-muted-foreground">
-        <Show when={pending()}>{t("fulfillment.generating")}</Show>
-        <Show when={ready()}>{t("fulfillment.documentReady")}</Show>
-      </div>
-      <ApiProblem error={error()} />
-      <Show when={failures().length}>
-        <Alert tone="error">
-          <ul>
-            <For each={failures()}>
-              {(failure) => (
-                <li>
-                  {failure.number}: {failure.error}
-                </li>
-              )}
-            </For>
-          </ul>
-        </Alert>
-      </Show>
-    </div>
+    </Show>
   );
 }

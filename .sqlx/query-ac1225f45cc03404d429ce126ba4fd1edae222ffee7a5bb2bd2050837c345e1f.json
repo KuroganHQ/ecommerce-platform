@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT attempt_id AS \"attempt_id!\", sum(amount_minor)::bigint AS \"amount_minor!\",\n                array_agg(booked_on ORDER BY booked_on, id) AS \"booked_on!\",\n                array_agg(amount_minor ORDER BY booked_on, id) AS \"amounts!\"\n         FROM bank_transactions WHERE attempt_id = ANY($1) AND status = 'matched'\n         GROUP BY attempt_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempt_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "attempt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "amount_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "booked_on!",
+        "type_info": "DateArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "amounts!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ac1225f45cc03404d429ce126ba4fd1edae222ffee7a5bb2bd2050837c345e1f"
+}

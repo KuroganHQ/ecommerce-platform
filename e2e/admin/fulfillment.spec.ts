@@ -27,6 +27,7 @@ import {
   eventually,
   expectAccessible,
   mailWithAttachments,
+  moreAction,
   openPage,
   run,
   signInOwner,
@@ -114,7 +115,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
 
   // Admin: the Packeta label for the chosen pickup point.
   await openOrder(o.number);
-  await expect(admin.getByRole("cell", { name: inv.doc, exact: true })).toBeVisible();
+  await expect(admin.getByText(inv.doc, { exact: true })).toBeVisible();
   await expect(
     admin.getByText("Invoice templates require accountant approval before real use"),
   ).toBeVisible();
@@ -129,7 +130,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
   await expect(admin.getByText(packet?.barcode ?? "missing").first()).toBeVisible();
   await expectAccessible(admin, "order with a label");
 
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const shipped = await mail(email, `Objednávka ${o.number} je na cestě`);
   expect(shipped.Text).toContain(`https://tracking.packeta.com/cs/?id=${packet?.barcode}`);
 
@@ -146,8 +147,11 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
 
   // A15: one of the two T-shirts back, with a credit note referencing the invoice.
   await admin.reload();
-  await action("Refund");
+  await moreAction(admin, "Refund");
   const dialog = admin.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Refund everything" }).click();
+  await expect(dialog.getByText(`Total: ${o.total.formatted}`)).toBeVisible();
+  await expect(dialog.getByText("Full refund")).toBeVisible();
   await dialog
     .getByLabel(/Henley/)
     .first()
@@ -191,7 +195,7 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
   expect(shipmentNumber).toMatch(/^\d{11}$/);
   // No invoice before dispatch (A17.2).
   expect(invoiceOf(o.number)).toBeNull();
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const inv = await eventually(() => invoiceOf(o.number), 45_000);
   const shippedOn = pragueDate(
     "s.shipped_at",
@@ -212,14 +216,14 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
 
   // A16: delivered → collected (card, so no cash rounding) → the order is paid.
   await admin.reload();
-  const cod = admin.locator("section", {
-    has: admin.getByRole("heading", { name: "Cash on delivery", exact: true }),
-  });
-  await expect(cod.getByTestId("cod-state")).toHaveText("Delivered");
-  await cod.getByLabel("Tender").selectOption("card");
-  await cod.getByLabel("Collected by").selectOption("carrier");
-  await cod.getByRole("button", { name: "Record collection" }).click();
-  await expect(cod.getByTestId("cod-state")).toHaveText("Collected");
+  await expect(admin.getByTestId("cod-state")).toHaveText("Payment not recorded");
+  await admin.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  const dialog = admin.getByRole("dialog");
+  await dialog.getByLabel("How the customer paid").selectOption("card");
+  await dialog.getByLabel("Who has the money").selectOption("carrier");
+  await expectAccessible(admin, "mark as paid");
+  await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(admin.getByTestId("cod-state")).toHaveText("With the carrier");
   expect((await order(page, CZ, token)).payment.status).toBe("paid");
   await page.context().close();
 });

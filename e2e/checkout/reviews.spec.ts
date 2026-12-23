@@ -53,8 +53,8 @@ async function reviewLink(browser: Browser): Promise<string> {
   await admin.getByRole("link", { name: placed.number, exact: true }).click();
   for (const [action, dialog] of [
     ["Create label", true],
-    ["Mark shipped", false],
-    ["Mark delivered", false],
+    ["Mark as shipped", false],
+    ["Mark as delivered", false],
   ] as const) {
     await admin.getByRole("button", { name: action, exact: true }).first().click();
     if (dialog) await admin.getByRole("dialog").getByRole("button", { name: action }).click();

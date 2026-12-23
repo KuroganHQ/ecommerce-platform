@@ -78,11 +78,12 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
-1. `PageHeader title description back actions`, then a badge row and the action buttons.
-2. `div.grid.items-start.gap-4.@4xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
+1. `PageHeader`: the title names the record, `description` starts with the state badges,
+   `actions` holds the one `confirm` button for the next step and a "More actions" `Menu`.
+2. `div.grid.gap-4.@4xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
    (tables `padding="none"`), right `<aside>` of attribute cards (contact, addresses, meta).
-3. Wide tables and activity (attempts, timeline, notes) go full width below the grid, so a
-   1280px viewport never scrolls a table sideways (axe `scrollable-region-focusable`).
+   The aside spans both rows, so on a phone it stands between the cards and the timeline.
+3. Cards without content are left out. Rare detail goes into a `Collapse`.
 4. Attribute lists: `dl.grid.grid-cols-2.gap-x-4.gap-y-2 [&_dt]:text-muted-foreground`.
 
 **Settings form** (reference: `pages/TaxProfile.tsx`)
@@ -98,7 +99,7 @@ forward; e2e relies on it), destructive action on the right of that footer.
 
 ## Migration checklist (per page)
 
-- [ ] `rounded-md border border-border p-4` boxes, `order/shared.tsx` `Section` → `Card`.
+- [ ] `rounded-md border border-border p-4` boxes → `Card`.
 - [ ] Coloured notes `<p class="bg-warning-50 ...">`, `role="alert"` paragraphs → `Alert`.
 - [ ] `variant="primary"` is gone: use `variant="confirm"` (one per view); secondary
   actions are default buttons; inline/row actions `category="tertiary"`, `size="small"` in

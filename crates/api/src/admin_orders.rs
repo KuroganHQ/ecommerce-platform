@@ -9,7 +9,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use commerce::customers;
-use commerce::orders::{self, AdminOrder, OrderPage, status::OrderStatus};
+use commerce::orders::{self, AdminOrder, AdminOrderPage, status::OrderStatus};
 use commerce::payments::{self, MethodKind, PaymentMethod, PaymentMethodInput};
 use commerce::shipping::{self, ShippingMethod, ShippingMethodInput};
 use commerce::tenancy::Role;
@@ -271,8 +271,11 @@ pub struct OrderQuery {
     /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
     pub to_ship: Option<bool>,
-    /// The start of an order number or part of the customer's email (case-insensitive), at
-    /// most 100 characters.
+    /// Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+    /// returned. Cash on delivery counts from the delivery on.
+    pub unpaid: Option<bool>,
+    /// The start of an order number, or part of the customer's email or name
+    /// (case-insensitive), at most 100 characters.
     pub q: Option<String>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
@@ -287,13 +290,13 @@ pub struct OrderQuery {
     tag = "checkout",
     security(("staff_jwt" = [])),
     params(TenantHeader, OrderQuery),
-    responses((status = 200, body = OrderPage))
+    responses((status = 200, body = AdminOrderPage))
 )]
 async fn list_orders(
     staff: TenantStaff,
     State(s): State<AppState>,
     query: Result<Query<OrderQuery>, QueryRejection>,
-) -> Result<Json<OrderPage>, Error> {
+) -> Result<Json<AdminOrderPage>, Error> {
     let q = query_params(query)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
@@ -302,9 +305,19 @@ async fn list_orders(
                 status: q.status,
                 exception: q.exception.unwrap_or(false),
                 to_ship: q.to_ship.unwrap_or(false),
+                unpaid: q.unpaid.unwrap_or(false),
                 q: q.q,
             };
-            orders::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+            let (items, next_cursor) =
+                orders::admin_list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await?;
+            Ok(AdminOrderPage {
+                items,
+                next_cursor,
+                total: match q.cursor {
+                    None => Some(orders::count(tx, &filter).await?.0),
+                    Some(_) => None,
+                },
+            })
         })
         .await?,
     ))

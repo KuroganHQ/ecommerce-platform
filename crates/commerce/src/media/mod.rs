@@ -670,6 +670,14 @@ struct Row {
     updated_at: DateTime<Utc>,
 }
 
+pub(crate) fn thumbnail(variants: serde_json::Value) -> Option<String> {
+    serde_json::from_value::<Vec<AssetVariant>>(variants)
+        .ok()?
+        .into_iter()
+        .min_by_key(|v| (v.format != "webp", v.width))
+        .map(|v| v.key)
+}
+
 fn to_asset(storage: &Storage, r: Row) -> Result<Asset, Error> {
     let mut variants: Vec<AssetVariant> = serde_json::from_value(r.variants).map_err(internal)?;
     for v in &mut variants {

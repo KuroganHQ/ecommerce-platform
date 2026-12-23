@@ -27,6 +27,7 @@ use super::{AttemptStatus, MethodKind, Outcome};
 use crate::audit;
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
+use crate::orders::status::OrderStatus;
 
 // ---------------------------------------------------------------------------------------
 // Receiving accounts
@@ -514,8 +515,15 @@ pub struct BankTransaction {
     /// The order the money went to (matched, or the candidate of a partial/over payment).
     pub order_id: Option<Uuid>,
     pub order_number: Option<String>,
+    pub order_status: Option<OrderStatus>,
     /// What the order expected (for partial and over payments).
     pub expected_minor: Option<i64>,
+    /// What other transfers already paid of `expected_minor`.
+    pub received_minor: i64,
+    /// The currency of `expected_minor` and `received_minor`.
+    pub order_currency: Option<String>,
+    /// The order cannot keep the money and no refund covers it yet.
+    pub to_return: bool,
     pub note: Option<String>,
     pub resolved_by: Option<String>,
     pub resolved_at: Option<DateTime<Utc>>,
@@ -883,16 +891,29 @@ struct TxRow {
     resolved_by: Option<String>,
     resolved_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
+    attempt_id: Option<Uuid>,
     order_id: Option<Uuid>,
     number: Option<i64>,
+    order_status: Option<String>,
     expected_minor: Option<i64>,
+    order_currency: Option<String>,
+    to_return: Option<bool>,
 }
 
-impl TryFrom<TxRow> for BankTransaction {
-    type Error = Error;
-
-    fn try_from(r: TxRow) -> Result<Self, Error> {
-        Ok(Self {
+impl TxRow {
+    fn view(self, received: &[AttemptTransfers]) -> Result<BankTransaction, Error> {
+        let r = self;
+        let status = TxStatus::parse(&r.status)?;
+        let of_attempt = received
+            .iter()
+            .find(|a| Some(a.attempt_id) == r.attempt_id)
+            .map_or(0, |a| a.amount_minor);
+        let own = if status == TxStatus::Matched {
+            r.amount_minor
+        } else {
+            0
+        };
+        Ok(BankTransaction {
             id: r.id,
             bank_account_id: r.bank_account_id,
             bank_tx_id: r.bank_tx_id,
@@ -904,11 +925,19 @@ impl TryFrom<TxRow> for BankTransaction {
             counterparty_name: r.counterparty_name,
             message: r.message,
             source: r.source,
-            status: TxStatus::parse(&r.status)?,
+            status,
             reason: r.reason.as_deref().and_then(TxReason::parse),
             order_id: r.order_id,
             order_number: r.number.map(|n| n.to_string()),
+            order_status: r
+                .order_status
+                .as_deref()
+                .map(crate::orders::stored)
+                .transpose()?,
             expected_minor: r.expected_minor,
+            received_minor: of_attempt - own,
+            order_currency: r.order_currency,
+            to_return: r.to_return.unwrap_or(false),
             note: r.note,
             resolved_by: r.resolved_by,
             resolved_at: r.resolved_at,
@@ -917,14 +946,69 @@ impl TryFrom<TxRow> for BankTransaction {
     }
 }
 
+/// One matched bank transfer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct BookedTransfer {
+    pub booked_on: NaiveDate,
+    pub amount_minor: i64,
+}
+
+/// The bank transfers that count as one payment attempt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AttemptTransfers {
+    pub attempt_id: Uuid,
+    /// What really came in: it differs from the attempt's amount when staff accepted the
+    /// difference.
+    pub amount_minor: i64,
+    pub transfers: Vec<BookedTransfer>,
+}
+
+pub(crate) async fn received(
+    tx: &mut TenantTx,
+    attempts: &[Uuid],
+) -> Result<Vec<AttemptTransfers>, Error> {
+    Ok(sqlx::query!(
+        "SELECT attempt_id AS \"attempt_id!\", sum(amount_minor)::bigint AS \"amount_minor!\",
+                array_agg(booked_on ORDER BY booked_on, id) AS \"booked_on!\",
+                array_agg(amount_minor ORDER BY booked_on, id) AS \"amounts!\"
+         FROM bank_transactions WHERE attempt_id = ANY($1) AND status = 'matched'
+         GROUP BY attempt_id",
+        attempts
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| AttemptTransfers {
+        attempt_id: r.attempt_id,
+        amount_minor: r.amount_minor,
+        transfers: r
+            .booked_on
+            .into_iter()
+            .zip(r.amounts)
+            .map(|(booked_on, amount_minor)| BookedTransfer {
+                booked_on,
+                amount_minor,
+            })
+            .collect(),
+    })
+    .collect())
+}
+
 pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction, Error> {
-    sqlx::query_as!(
+    let row = sqlx::query_as!(
         TxRow,
         "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,
                 t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,
                 t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,
-                a.order_id AS \"order_id?\", o.number AS \"number?\",
-                a.amount_minor AS \"expected_minor?\"
+                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",
+                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
+                a.currency AS \"order_currency?\",
+                (t.status = 'matched' AND a.status = 'succeeded'
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
+                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
+                    AS \"to_return?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
@@ -933,8 +1017,9 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
     )
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(Error::NotFound)?
-    .try_into()
+    .ok_or(Error::NotFound)?;
+    let received = received(tx, row.attempt_id.as_slice()).await?;
+    row.view(&received)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -943,6 +1028,7 @@ pub struct TxFilter {
     /// Only lines waiting for a person.
     pub open: bool,
     pub bank_account_id: Option<Uuid>,
+    pub q: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -960,13 +1046,29 @@ pub async fn transactions(
     limit: i64,
 ) -> Result<BankTransactionPage, Error> {
     let limit = limit.clamp(1, 100);
+    if filter
+        .q
+        .as_deref()
+        .is_some_and(|q| q.trim().chars().count() > 100)
+    {
+        return Err(invalid("invalid_query", "q is at most 100 characters"));
+    }
+    let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
+    let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
     let rows = sqlx::query_as!(
         TxRow,
         "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,
                 t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,
                 t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,
-                a.order_id AS \"order_id?\", o.number AS \"number?\",
-                a.amount_minor AS \"expected_minor?\"
+                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",
+                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
+                a.currency AS \"order_currency?\",
+                (t.status = 'matched' AND a.status = 'succeeded'
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
+                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
+                    AS \"to_return?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
@@ -974,22 +1076,29 @@ pub async fn transactions(
            AND (NOT $2 OR t.status = ANY($6))
            AND ($3::uuid IS NULL OR t.bank_account_id = $3)
            AND ($4::uuid IS NULL OR t.id < $4)
+           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7
+                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8
+                OR o.number::text LIKE $8)
          ORDER BY t.id DESC LIMIT $5",
         filter.status.map(TxStatus::as_str),
         filter.open,
         filter.bank_account_id,
         cursor,
         limit + 1,
-        &TxStatus::open_names()
+        &TxStatus::open_names(),
+        contains,
+        starts_with
     )
     .fetch_all(&mut **tx)
     .await?;
     let take = usize::try_from(limit).unwrap_or(100);
     let more = rows.len() > take;
+    let attempts: Vec<Uuid> = rows.iter().filter_map(|r| r.attempt_id).collect();
+    let received = received(tx, &attempts).await?;
     let items = rows
         .into_iter()
         .take(take)
-        .map(BankTransaction::try_from)
+        .map(|r| r.view(&received))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(BankTransactionPage {
         next_cursor: if more {

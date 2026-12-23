@@ -127,10 +127,10 @@ test("an old overview link with a period opens the same report", async () => {
 
 test("the order list shows and clears the filter Home opened", async () => {
   await page.goto("/orders?to_ship=true");
-  const filter = page.getByRole("checkbox", { name: "Only orders to fulfil" });
-  await expect(filter).toBeChecked();
+  const view = (name: string) => page.getByRole("tab", { name, exact: true });
+  await expect(view("To ship")).toHaveAttribute("aria-selected", "true");
   await expectAccessible(page, "orders to fulfil");
-  await page.locator("label").filter({ hasText: "Only orders to fulfil" }).click();
+  await view("All").click();
   await expect(page).toHaveURL("/orders");
   await expect(page.getByRole("cell", { name: "Delivered" }).first()).toBeVisible();
 });
