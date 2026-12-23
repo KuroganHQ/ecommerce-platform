@@ -3,7 +3,7 @@ import { A } from "@solidjs/router";
 import { For, Index, Show } from "solid-js";
 import { contentLocales, t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
-import { CONTENT_LOCALES, type ParameterValue } from "../lib/product-form.ts";
+import { CONTENT_LOCALES, type ParameterDraft } from "../lib/product-form.ts";
 import type { VariantName } from "./MediaManager.tsx";
 
 type Parameter = Schemas["Parameter"];
@@ -23,12 +23,12 @@ const asText = (v: unknown): Record<string, string> =>
 /** Parameter values of a product: text per locale, number or yes/no; product or variant level. */
 export function ParameterValues(props: {
   parameters: Parameter[];
-  values: ParameterValue[];
+  values: ParameterDraft[];
   variants: VariantName[];
-  onChange: (v: ParameterValue[]) => void;
+  onChange: (v: ParameterDraft[]) => void;
 }) {
   const byId = (id: string) => props.parameters.find((p) => p.id === id);
-  const set = (i: number, patch: Partial<ParameterValue>) =>
+  const set = (i: number, patch: Partial<ParameterDraft>) =>
     props.onChange(props.values.map((v, j) => (j === i ? { ...v, ...patch } : v)));
 
   return (
@@ -108,12 +108,12 @@ export function ParameterValues(props: {
                   <SelectField
                     class="w-44"
                     label={t("editor.appliesTo")}
-                    value={v().variant_sku ?? ""}
+                    value={v().variant ?? ""}
                     options={[
                       { value: "", label: t("editor.wholeProduct") },
-                      ...props.variants.map((x) => ({ value: x.sku, label: x.label })),
+                      ...props.variants.map((x) => ({ value: x.key, label: x.label })),
                     ]}
-                    onChange={(sku) => set(i, { variant_sku: sku || null })}
+                    onChange={(key) => set(i, { variant: key || null })}
                   />
                 </Show>
                 <Button
@@ -135,7 +135,7 @@ export function ParameterValues(props: {
               if (first) {
                 props.onChange([
                   ...props.values,
-                  { parameter_id: first.id, value: emptyValue(first), variant_sku: null },
+                  { parameter_id: first.id, value: emptyValue(first), variant: null },
                 ]);
               }
             }}

@@ -14,9 +14,9 @@ import { type Leftover, setLeftover } from "../lib/new-product.ts";
 import { priceKey } from "../lib/prices.ts";
 import {
   CONTENT_LOCALES,
+  type MediaDraft,
   type NewProductFields,
   newProduct,
-  type ProductMedia,
   type ProductStatus,
 } from "../lib/product-form.ts";
 import { categoryOptions, useCategoryTree, useMarkets, usePriceLists } from "../lib/queries.ts";
@@ -37,7 +37,7 @@ export default function NewProduct() {
   });
 
   const [name, setName] = createSignal("");
-  const [media, setMedia] = createSignal<ProductMedia[]>([]);
+  const [media, setMedia] = createSignal<MediaDraft[]>([]);
   const [prices, setPrices] = createStore<Record<string, string>>({});
   const [stock, setStock] = createSignal("");
   const [category, setCategory] = createSignal("");
@@ -243,7 +243,7 @@ export default function NewProduct() {
         </Card>
         <div class="flex flex-wrap items-center gap-2">
           <Button type="submit" variant="confirm" loading={create.isPending}>
-            {t("editor.create")}
+            {t(status() === "draft" ? "editor.createDraft" : "editor.create")}
           </Button>
           <A href="/products" class={buttonClass()}>
             {t("common.cancel")}

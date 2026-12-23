@@ -39,7 +39,10 @@ const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 function price(p: Product): string {
   if (p.price_from == null || !p.currency) return t("prices.notSold");
   const amount = formatMoney(p.price_from, p.currency, locale());
-  return p.price_varies ? t("products.priceFrom", { price: amount }) : amount;
+  if (p.price_varies) return t("products.priceFrom", { price: amount });
+  return p.variant_count > 1 && p.priced_count === p.variant_count
+    ? t("products.priceEach", { price: amount })
+    : amount;
 }
 
 function Stock(props: { product: Product }) {
@@ -277,22 +280,6 @@ export default function Products() {
               </Show>
             }
           >
-            <Show when={selectedRows().length > 0}>
-              <section
-                aria-label={t("products.selection")}
-                class="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-2"
-              >
-                <p class="mr-2 text-sm font-semibold text-heading" aria-live="polite">
-                  {t("products.selected", { n: String(selectedRows().length) })}
-                </p>
-                {statusButton("active", t("products.activate"))}
-                {statusButton("draft", t("products.toDraft"))}
-                {statusButton("archived", t("products.archive"))}
-                <Button category="tertiary" onClick={() => setSelected(new Set())}>
-                  {t("products.clearSelection")}
-                </Button>
-              </section>
-            </Show>
             <Card
               padding="none"
               footer={
@@ -407,6 +394,22 @@ export default function Products() {
                 </table>
               </div>
             </Card>
+            <Show when={selectedRows().length > 0}>
+              <section
+                aria-label={t("products.selection")}
+                class="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
+              >
+                <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
+                  {t("products.selected", { n: String(selectedRows().length) })}
+                </p>
+                {statusButton("active", t("products.activate"))}
+                {statusButton("draft", t("products.toDraft"))}
+                {statusButton("archived", t("products.archive"))}
+                <Button category="tertiary" onClick={() => setSelected(new Set())}>
+                  {t("products.clearSelection")}
+                </Button>
+              </section>
+            </Show>
           </Show>
         )}
       </QueryState>

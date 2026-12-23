@@ -1080,6 +1080,8 @@ pub struct ProductSummary {
     pub price_from: Option<i64>,
     /// The variants differ in price.
     pub price_varies: bool,
+    /// How many variants the default market sells now.
+    pub priced_count: i64,
     /// Currency of the default market.
     pub currency: Option<String>,
     /// Available units of all variants whose stock is tracked; absent when none is.
@@ -1134,6 +1136,7 @@ pub async fn list(
                    LIMIT 1) AS image,
                   m.currency AS "currency?", price.lowest AS price_from,
                   coalesce(price.lowest <> price.highest, false) AS "price_varies!",
+                  price.priced AS "priced_count!",
                   (SELECT sum(coalesce(l.on_hand - l.reserved, 0)) FROM variants v
                        LEFT JOIN inventory_levels l ON l.variant_id = v.id
                    WHERE v.product_id = p.id AND coalesce(l.track, true)) AS stock
@@ -1147,7 +1150,8 @@ pub async fn list(
                  LIMIT $5) p
            LEFT JOIN markets m ON m.is_default
            LEFT JOIN LATERAL (
-               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest
+               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,
+                      count(*) AS priced
                FROM variants v JOIN price_intervals i ON i.variant_id = v.id
                WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id
                  AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())
@@ -1174,6 +1178,7 @@ pub async fn list(
                 image: r.image,
                 price_from: r.price_from,
                 price_varies: r.price_varies,
+                priced_count: r.priced_count,
                 currency: r.currency,
                 stock: r.stock,
                 created_at: r.created_at,

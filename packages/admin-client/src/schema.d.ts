@@ -9652,6 +9652,11 @@ export interface components {
             price_from?: number | null;
             /** @description The variants differ in price. */
             price_varies: boolean;
+            /**
+             * Format: int64
+             * @description How many variants the default market sells now.
+             */
+            priced_count: number;
             status: components["schemas"]["ProductStatus"];
             /**
              * Format: int64

@@ -1605,6 +1605,7 @@ export const sk: Dictionary = {
       few: "v {{count}} variantoch",
       other: "v {{count}} variantoch",
     },
+    priceEach: "{{price}} každý",
   },
   editor: {
     outdated:
@@ -1637,13 +1638,12 @@ export const sk: Dictionary = {
     languages: "Jazyky",
     translationHint: "Vyplňte jazyky, v ktorých predávate; prázdne jazyky sa preskočia.",
     optionName: "Názov vlastnosti",
-    optionCode: "Kód",
     optionValues: "Hodnoty",
     addOption: "Pridať vlastnosť",
     removeOption: "Odobrať vlastnosť",
-    regenerate: "Aktualizovať varianty podľa vlastností",
+    regenerate: "Aktualizovať varianty",
     matrixHint:
-      "Každá kombinácia hodnôt vlastností je jeden variant. Existujúce varianty si ponechajú SKU, EAN aj hmotnosť.",
+      "Každá kombinácia hodnôt je jeden variant. Existujúce varianty si ponechajú SKU, EAN aj hmotnosť. Prázdne SKU sa pri uložení vytvorí z názvu produktu.",
     noVariants: "Zatiaľ žiadne varianty. Pridajte vlastnosti alebo vytvorte jediný variant.",
     singleVariant: "Vytvoriť jediný variant",
     variant: "Variant",
@@ -1722,7 +1722,6 @@ export const sk: Dictionary = {
     altTextsNone: "žiadne",
     addValue: "Pridať hodnotu",
     coloured: "Zobraziť hodnoty v obchode ako farby",
-    optionCodeHint: "Používa sa pri importe. Doplní sa z názvu.",
     optionsHint:
       "Má produkt viac veľkostí alebo farieb? Pridajte vlastnosť, napríklad Veľkosť, a jej hodnoty.",
     outOfStep: "Varianty nižšie ešte nezodpovedajú vlastnostiam. Pred uložením ich aktualizujte.",
@@ -1766,6 +1765,18 @@ export const sk: Dictionary = {
       few: "Ich ceny, sklad a história skladu sa zmažú, keď produkt uložíte.",
       other: "Ich ceny, sklad a história skladu sa zmažú, keď produkt uložíte.",
     },
+    oneStays: "Bez vlastností má produkt jediný variant. Ostatné sa zmažú, keď produkt uložíte.",
+    stays: "Ktorý variant zostane",
+    unsavedVariant: "Nový variant",
+    goesOnSave: "Zmaže sa pri uložení",
+    dropTyped: "Zadané a neuložené: {{prices}}",
+    dropParameters: "Vlastné parametre: {{names}}",
+    dropPictures: {
+      one: "{{count}} obrázok zostane, pre celý produkt",
+      few: "{{count}} obrázky zostanú, pre celý produkt",
+      other: "{{count}} obrázkov zostane, pre celý produkt",
+    },
+    createDraft: "Vytvoriť koncept",
   },
   rte: {
     toolbar: "Formátovanie textu",
@@ -1814,6 +1825,7 @@ export const sk: Dictionary = {
     order: "Zmeniť poradie",
     orderDone: "Hotovo",
     noneHere: "Priamo tu žiadne produkty",
+    orderHint: "Každé presunutie sa uloží hneď.",
   },
   parameters: {
     title: "Parametre",
@@ -1954,7 +1966,7 @@ export const sk: Dictionary = {
     withTax: "S DPH",
     details: "Pôvodné ceny a vývoj ceny",
     asOfHint: "Zobrazí aktuálnu cenu a najnižšiu cenu za 30 dní k tomuto okamihu.",
-    newVariants: "Cenu a sklad nových variantov nastavíte po uložení produktu.",
+    newVariants: "Uložením varianty vytvoríte, potom zadáte ich ceny a množstvo.",
     createList: "Vytvoriť cenník",
     count: {
       one: "{{count}} cena",
@@ -2060,7 +2072,7 @@ export const sk: Dictionary = {
     untracked: "Nesleduje sa",
     reservedShort: "rezervované {{n}}",
     availableShort: "k dispozícii {{n}}",
-    typeHint: "Zadajte nové množstvo, alebo +5 či −3 na pridanie a odobratie.",
+    typeHint: "Zadajte nový celkový počet, alebo +5 či −3.",
     saveStock: "Uložiť sklad",
     openProduct: "Otvoriť produkt",
     trackOn: "Začať sledovať sklad",
@@ -2342,7 +2354,8 @@ export const sk: Dictionary = {
     kind_seasonal: "Sezónna",
     kind_manual: "Ručná",
     kindHint_seasonal: "Zobrazí sa na úvodnej stránke medzi začiatkom a koncom.",
-    kindHint_manual: "Vždy k dispozícii (alebo v zadanom období) tam, kde ju šablóna umiestni.",
+    kindHint_manual:
+      "Zobrazí sa len tam, kde pre ňu má šablóna miesto, vždy alebo v zadanom období.",
     startsAt: "Začiatok",
     endsAt: "Koniec",
     schedule: "Obdobie",
@@ -2364,14 +2377,14 @@ export const sk: Dictionary = {
     deleteDesc: "Zmizne z obchodu; produkty zostanú.",
     from: "Začiatok {{date}}",
     until: "Koniec {{date}}",
-    home: "Na úvodnej stránke",
-    homeFirst: "Prvá na úvodnej stránke",
-    homeAfter: "Na úvodnej stránke za prvou kolekciou",
-    homeNow: "Teraz na úvodnej stránke: {{name}}.",
-    homeNone: "Na úvodnej stránke teraz nie je žiadna sezónna kolekcia.",
+    home: "Ide na úvodnú stránku, kým sa dajú jej produkty kúpiť",
+    homeNow:
+      "Teraz otvorené: {{names}}. Otvorená sezónna kolekcia ide na úvodnú stránku, kým sa dajú jej produkty kúpiť.",
+    homeNone: "Teraz nie je otvorená žiadna sezónna kolekcia.",
     overlap:
       "Keď je otvorených viac sezónnych kolekcií, prvá je tá, ktorá sa začala naposledy, a dáva nadpis. Produkty ostatných nasledujú za ňou.",
     off: "Sezónne kolekcie sú vypnuté, na úvodnej stránke teda žiadna nie je.",
+    untilStartOf: "Koniec na začiatku dňa {{date}}",
   },
   recommendations: {
     title: "Odporúčania",

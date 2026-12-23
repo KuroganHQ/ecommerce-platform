@@ -23,7 +23,7 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { errorMessage, formatDateTime, LOCALES, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, formatDay, LOCALES, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { type Collection, collectionState, onHomePage } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -195,19 +195,13 @@ export default function Collections() {
   }));
   const switchedOff = () => recommendations.data?.seasonal === false;
   const home = () => (switchedOff() ? [] : onHomePage(rows()));
-  const homeNote = (c: Collection) => {
-    const place = home().findIndex((x) => x.id === c.id);
-    if (place > 0) return t("collections.homeAfter");
-    if (place < 0) return undefined;
-    return home().length > 1 ? t("collections.homeFirst") : t("collections.home");
-  };
   const state = (c: Collection) => (
     <>
       <Badge tone={stateTone[collectionState(c)]}>
         {t(`collections.state_${collectionState(c)}`)}
       </Badge>
-      <Show when={homeNote(c)}>
-        <span class="mt-1 block text-xs text-foreground">{homeNote(c)}</span>
+      <Show when={home().some((x) => x.id === c.id)}>
+        <span class="mt-1 block text-xs text-foreground">{t("collections.home")}</span>
       </Show>
     </>
   );
@@ -220,7 +214,11 @@ export default function Collections() {
       </Show>
       <Show when={c.ends_at}>
         {(to) => (
-          <span class="block">{t("collections.until", { date: formatDateTime(to()) })}</span>
+          <span class="block">
+            {toLocalInput(to()).endsWith("T00:00")
+              ? t("collections.untilStartOf", { date: formatDay(to()) })
+              : t("collections.until", { date: formatDateTime(to()) })}
+          </span>
         )}
       </Show>
     </Show>
@@ -259,8 +257,12 @@ export default function Collections() {
             >
               <p class="mb-4 max-w-3xl text-sm text-muted-foreground">
                 <strong class="font-semibold text-heading">
-                  {home()[0]
-                    ? t("collections.homeNow", { name: home()[0]?.name ?? "" })
+                  {home().length > 0
+                    ? t("collections.homeNow", {
+                        names: home()
+                          .map((c) => c.name)
+                          .join(", "),
+                      })
                     : t("collections.homeNone")}
                 </strong>{" "}
                 {t("collections.overlap")}

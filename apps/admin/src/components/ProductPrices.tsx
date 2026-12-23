@@ -15,7 +15,7 @@ import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney, fromLocalInput, minorToInput, toLocalInput } from "../lib/money.ts";
-import { type PriceFields, type PriceProblem, priceKey, type TypedPrices } from "../lib/prices.ts";
+import { type PriceFields, type PriceRefusal, priceKey, type TypedPrices } from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
 import { StockChangeRow, type StockEdit, StockInput } from "./StockEdit.tsx";
@@ -27,6 +27,8 @@ export interface PricedVariant {
   id: string;
   sku: string;
   label: string;
+  /** No longer in the form: it goes with the next save and cannot be edited. */
+  removed: boolean;
 }
 
 export function priceListLabel(list: PriceList, lists: readonly PriceList[]): string {
@@ -134,7 +136,7 @@ interface PricesProps {
   stock: StockEdit;
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
-  problem: PriceProblem | undefined;
+  refused: PriceRefusal[];
 }
 
 export const priceFieldId = (list: string, variant: string, field: keyof PriceFields) =>
@@ -157,30 +159,30 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
   const find = (history: Schemas["PriceHistory"] | undefined, list: PriceList, id: string) =>
     history?.items.find((h) => h.variant_id === id && h.price_list_id === list.id);
   const entry = (list: PriceList, variantId: string) => find(today.data, list, variantId);
-  const row = (list: PriceList, variantId: string): PriceFields => {
-    const p = entry(list, variantId)?.price;
+  const row = (list: PriceList, variant: PricedVariant): PriceFields => {
+    const p = entry(list, variant.id)?.price;
     return {
       price: minorToInput(p?.amount_minor),
       compareAt: minorToInput(p?.compare_at_minor),
-      ...props.typed[priceKey(list.id, variantId)],
+      ...(variant.removed ? {} : props.typed[priceKey(list.id, variant.id)]),
     };
   };
   const field = (list: PriceList, variant: PricedVariant, name: keyof PriceFields) => {
-    const wrong = () => {
-      const p = props.problem;
-      return p?.list === list.id && p.variant === variant.id && p.field === name ? p : undefined;
-    };
+    const wrong = () =>
+      props.refused.find((r) => r.list === list.id && r.variant === variant.id && r.field === name)
+        ?.message;
     return (
       <TextField
         class={name === "compareAt" ? undefined : wrong() ? "w-28" : "w-21 @lg:w-28"}
         hideLabel
         label={`${t(`prices.${name}`, { currency: label(list) })}: ${variant.label}`}
         placeholder={name === "price" ? t("prices.noPrice") : undefined}
-        value={row(list, variant.id)[name]}
+        value={row(list, variant)[name]}
+        disabled={variant.removed}
         onChange={(text) => props.setTyped(priceKey(list.id, variant.id), { [name]: text })}
         inputMode="decimal"
         inputClass="figures text-right @max-lg:px-2"
-        error={wrong() && t(`errors.${wrong()?.code ?? "invalid_price"}`)}
+        error={wrong()}
         ref={(input) => {
           input.dataset.price = priceFieldId(list.id, variant.id, name);
         }}
@@ -226,207 +228,201 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
     h?.omnibus.current_minor != null ? money(list, h.omnibus.current_minor) : t("prices.notSold");
 
   return (
-    <QueryState query={today}>
-      {() => (
-        <div class="@container flex flex-col gap-4">
-          <div class="overflow-x-auto rounded-md border border-border">
-            <table class={tableClass}>
-              <thead>
-                <tr>
-                  <Th class="@max-lg:px-2">{t("editor.variant")}</Th>
-                  <Show when={props.lists.length > 0}>
-                    <Th class="@max-lg:px-2">{t("prices.priceWithTax")}</Th>
-                  </Show>
-                  <Th class="text-right @max-lg:px-2">{t("inventory.onHand")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={props.variants}>
-                  {(v) => (
-                    <>
-                      <tr>
-                        <th
-                          scope="row"
-                          class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2`}
-                        >
-                          <VariantName variant={v} />
-                        </th>
-                        <Show when={props.lists.length > 0}>
-                          <td class={`${tdClass} @max-lg:px-2`}>
-                            <div class="flex flex-wrap gap-x-6 gap-y-2">
-                              <For each={props.lists}>
-                                {(list) => (
-                                  <div class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-                                    <div class="flex items-center gap-1.5">
-                                      {field(list, v, "price")}
-                                      <span
-                                        aria-hidden="true"
-                                        class="text-xs text-muted-foreground"
-                                      >
-                                        {label(list)}
-                                      </span>
-                                    </div>
-                                    {onSale(list, entry(list, v.id))}
-                                  </div>
-                                )}
-                              </For>
-                            </div>
-                          </td>
+    <Show when={today.data} fallback={<QueryState query={today}>{() => null}</QueryState>}>
+      <div class="@container flex flex-col gap-4">
+        <div class="overflow-x-auto rounded-md border border-border">
+          <table class={tableClass}>
+            <thead>
+              <tr>
+                <Th class="@max-lg:px-2">{t("editor.variant")}</Th>
+                <Show when={props.lists.length > 0}>
+                  <Th class="@max-lg:px-2">{t("prices.priceWithTax")}</Th>
+                </Show>
+                <Th class="text-right @max-lg:px-2">{t("inventory.onHand")}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={props.variants}>
+                {(v) => (
+                  <>
+                    <tr>
+                      <th
+                        scope="row"
+                        class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2`}
+                      >
+                        <VariantName variant={v} />
+                        <Show when={v.removed}>
+                          <span class="block text-xs font-normal text-error-700">
+                            {t("editor.goesOnSave")}
+                          </span>
                         </Show>
-                        <td class={`${tdClass} text-right @max-lg:px-2`}>
-                          <Show when={level(v.id)} fallback="…">
-                            {(l) => (
-                              <>
-                                <StockInput stock={props.stock} level={l()} name={v.label} />
-                                <Show when={l().track && l().reserved > 0}>
-                                  <span class="block text-xs text-muted-foreground">
-                                    {t("inventory.reservedShort", { n: String(l().reserved) })}
-                                  </span>
-                                </Show>
-                              </>
-                            )}
-                          </Show>
+                      </th>
+                      <Show when={props.lists.length > 0}>
+                        <td class={`${tdClass} @max-lg:px-2`}>
+                          <div class="flex flex-wrap gap-x-6 gap-y-2">
+                            <For each={props.lists}>
+                              {(list) => (
+                                <div class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+                                  <div class="flex items-center gap-1.5">
+                                    {field(list, v, "price")}
+                                    <span aria-hidden="true" class="text-xs text-muted-foreground">
+                                      {label(list)}
+                                    </span>
+                                  </div>
+                                  {onSale(list, entry(list, v.id))}
+                                </div>
+                              )}
+                            </For>
+                          </div>
                         </td>
-                      </tr>
-                      <Show when={level(v.id)}>
-                        {(l) => (
-                          <StockChangeRow
-                            stock={props.stock}
-                            level={l()}
-                            name={v.label}
-                            columns={props.lists.length > 0 ? 3 : 2}
+                      </Show>
+                      <td class={`${tdClass} text-right @max-lg:px-2`}>
+                        <Show when={level(v.id)} fallback="…">
+                          {(l) => (
+                            <>
+                              <Show when={!v.removed} fallback={l().on_hand}>
+                                <StockInput stock={props.stock} level={l()} name={v.label} />
+                              </Show>
+                              <Show when={l().track && l().reserved > 0}>
+                                <span class="block text-xs text-muted-foreground">
+                                  {t("inventory.reservedShort", { n: String(l().reserved) })}
+                                </span>
+                              </Show>
+                            </>
+                          )}
+                        </Show>
+                      </td>
+                    </tr>
+                    <Show when={!v.removed && level(v.id)}>
+                      {(l) => (
+                        <StockChangeRow
+                          stock={props.stock}
+                          level={l()}
+                          name={v.label}
+                          columns={props.lists.length > 0 ? 3 : 2}
+                        />
+                      )}
+                    </Show>
+                  </>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </div>
+        <A href={`/inventory?product=${props.productId}`} class={`${linkClass} w-fit text-sm`}>
+          {t("inventory.openInventory")}
+        </A>
+        <Show when={props.lists.length > 0}>
+          <Collapse
+            class="border-t border-border pt-2"
+            summary={t("prices.details")}
+            open={props.detailsOpen}
+            onToggle={props.onDetails}
+          >
+            <div class="-ml-5 flex flex-col gap-6">
+              <p class="text-sm text-muted-foreground">{t("prices.lead")}</p>
+              <For each={props.lists}>
+                {(list) => (
+                  <section aria-labelledby={`pl-${list.id}`} class="flex flex-col gap-3">
+                    <h3 id={`pl-${list.id}`} class="text-sm font-semibold text-heading">
+                      {list.name}
+                    </h3>
+                    <div class="overflow-x-auto rounded-md border border-border">
+                      <table class={tableClass}>
+                        <thead>
+                          <tr>
+                            <Th>{t("editor.variant")}</Th>
+                            <Th>{t("prices.compareAt", { currency: label(list) })}</Th>
+                            <Th class="hidden text-right @xl:table-cell">{t("prices.current")}</Th>
+                            <Th class="hidden text-right @xl:table-cell">{t("prices.omnibus")}</Th>
+                            <Th srOnly>{t("common.actions")}</Th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For each={props.variants}>
+                            {(v) => {
+                              const h = () => find(onDate.data, list, v.id);
+                              return (
+                                <tr>
+                                  <th
+                                    scope="row"
+                                    class={`${tdClass} text-left font-semibold text-heading`}
+                                  >
+                                    {v.label}
+                                    <span class="figures block text-xs font-normal text-muted-foreground @xl:hidden">
+                                      {t("prices.current")}: {current(list, h())}
+                                      <br />
+                                      {t("prices.omnibus")}: {lowest(list, h())}
+                                    </span>
+                                  </th>
+                                  <td class={`${tdClass} w-28`}>{field(list, v, "compareAt")}</td>
+                                  <td class={`${tdClass} figures hidden text-right @xl:table-cell`}>
+                                    {current(list, h())}
+                                  </td>
+                                  <td class={`${tdClass} figures hidden text-right @xl:table-cell`}>
+                                    {lowest(list, h())}
+                                  </td>
+                                  <td class={`${tdClass} text-right`}>
+                                    <Show when={!v.removed && entry(list, v.id)?.price}>
+                                      <Button
+                                        category="tertiary"
+                                        size="small"
+                                        loading={
+                                          stop.isPending &&
+                                          stop.variables?.list.id === list.id &&
+                                          stop.variables.variant.id === v.id
+                                        }
+                                        onClick={() => stop.mutate({ list, variant: v })}
+                                      >
+                                        {t("prices.stop")}
+                                        <span class="sr-only">
+                                          : {v.label} ({list.name})
+                                        </span>
+                                      </Button>
+                                    </Show>
+                                  </td>
+                                </tr>
+                              );
+                            }}
+                          </For>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="flex flex-col">
+                      <For each={props.variants}>
+                        {(v) => (
+                          <PriceHistory
+                            list={list}
+                            label={v.label}
+                            entry={find(onDate.data, list, v.id)}
                           />
                         )}
-                      </Show>
-                    </>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
-          <A href={`/inventory?product=${props.productId}`} class={`${linkClass} w-fit text-sm`}>
-            {t("inventory.openInventory")}
-          </A>
-          <Show when={props.lists.length > 0}>
-            <Collapse
-              class="border-t border-border pt-2"
-              summary={t("prices.details")}
-              open={props.detailsOpen}
-              onToggle={props.onDetails}
-            >
-              <div class="-ml-5 flex flex-col gap-6">
-                <p class="text-sm text-muted-foreground">{t("prices.lead")}</p>
-                <For each={props.lists}>
-                  {(list) => (
-                    <section aria-labelledby={`pl-${list.id}`} class="flex flex-col gap-3">
-                      <h3 id={`pl-${list.id}`} class="text-sm font-semibold text-heading">
-                        {list.name}
-                      </h3>
-                      <div class="overflow-x-auto rounded-md border border-border">
-                        <table class={tableClass}>
-                          <thead>
-                            <tr>
-                              <Th>{t("editor.variant")}</Th>
-                              <Th>{t("prices.compareAt", { currency: label(list) })}</Th>
-                              <Th class="hidden text-right @xl:table-cell">
-                                {t("prices.current")}
-                              </Th>
-                              <Th class="hidden text-right @xl:table-cell">
-                                {t("prices.omnibus")}
-                              </Th>
-                              <Th srOnly>{t("common.actions")}</Th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <For each={props.variants}>
-                              {(v) => {
-                                const h = () => find(onDate.data, list, v.id);
-                                return (
-                                  <tr>
-                                    <th
-                                      scope="row"
-                                      class={`${tdClass} text-left font-semibold text-heading`}
-                                    >
-                                      {v.label}
-                                      <span class="figures block text-xs font-normal text-muted-foreground @xl:hidden">
-                                        {t("prices.current")}: {current(list, h())}
-                                        <br />
-                                        {t("prices.omnibus")}: {lowest(list, h())}
-                                      </span>
-                                    </th>
-                                    <td class={`${tdClass} w-28`}>{field(list, v, "compareAt")}</td>
-                                    <td
-                                      class={`${tdClass} figures hidden text-right @xl:table-cell`}
-                                    >
-                                      {current(list, h())}
-                                    </td>
-                                    <td
-                                      class={`${tdClass} figures hidden text-right @xl:table-cell`}
-                                    >
-                                      {lowest(list, h())}
-                                    </td>
-                                    <td class={`${tdClass} text-right`}>
-                                      <Show when={entry(list, v.id)?.price}>
-                                        <Button
-                                          category="tertiary"
-                                          size="small"
-                                          loading={
-                                            stop.isPending &&
-                                            stop.variables?.list.id === list.id &&
-                                            stop.variables.variant.id === v.id
-                                          }
-                                          onClick={() => stop.mutate({ list, variant: v })}
-                                        >
-                                          {t("prices.stop")}
-                                          <span class="sr-only">
-                                            : {v.label} ({list.name})
-                                          </span>
-                                        </Button>
-                                      </Show>
-                                    </td>
-                                  </tr>
-                                );
-                              }}
-                            </For>
-                          </tbody>
-                        </table>
-                      </div>
-                      <div class="flex flex-col">
-                        <For each={props.variants}>
-                          {(v) => (
-                            <PriceHistory
-                              list={list}
-                              label={v.label}
-                              entry={find(onDate.data, list, v.id)}
-                            />
-                          )}
-                        </For>
-                      </div>
-                    </section>
-                  )}
-                </For>
-                <FormGroup
-                  class="w-64 max-w-full"
-                  label={t("prices.asOf")}
-                  description={t("prices.asOfHint")}
-                  for={asOfId}
-                >
-                  <input
-                    id={asOfId}
-                    type="datetime-local"
-                    aria-describedby={`${asOfId}-desc`}
-                    class={`${controlClass} figures`}
-                    value={asOf()}
-                    max={toLocalInput(new Date(Date.now() + 365 * 86_400_000).toISOString())}
-                    onChange={(e) => setAsOf(e.currentTarget.value)}
-                  />
-                </FormGroup>
-              </div>
-            </Collapse>
-          </Show>
-        </div>
-      )}
-    </QueryState>
+                      </For>
+                    </div>
+                  </section>
+                )}
+              </For>
+              <FormGroup
+                class="w-64 max-w-full"
+                label={t("prices.asOf")}
+                description={t("prices.asOfHint")}
+                for={asOfId}
+              >
+                <input
+                  id={asOfId}
+                  type="datetime-local"
+                  aria-describedby={`${asOfId}-desc`}
+                  class={`${controlClass} figures`}
+                  value={asOf()}
+                  max={toLocalInput(new Date(Date.now() + 365 * 86_400_000).toISOString())}
+                  onChange={(e) => setAsOf(e.currentTarget.value)}
+                />
+              </FormGroup>
+            </div>
+          </Collapse>
+        </Show>
+      </div>
+    </Show>
   );
 }
 

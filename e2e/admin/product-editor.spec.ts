@@ -12,7 +12,7 @@ const prices = () => page.getByRole("region", { name: "Price and stock" });
 const price = (variant: string) => prices().getByLabel(`Price (CZK): ${variant}`, { exact: true });
 const stock = (variant: string) => prices().getByLabel(`In stock: ${variant}`, { exact: true });
 const unsaved = () => page.getByText(/^Unsaved changes/);
-const update = () => page.getByRole("button", { name: "Update variants from options" });
+const update = () => page.getByRole("button", { name: /^Update variants/ });
 const dialog = () => page.getByRole("dialog");
 
 async function save(): Promise<void> {
@@ -73,11 +73,15 @@ test("adding the first sizes keeps the price, the stock and its history", async 
     page.getByText("The price and 12 pieces in stock move to S. After saving you can change them"),
   ).toBeVisible();
   await page.getByLabel("Move them to").selectOption({ label: "M" });
-  await expect(page.getByText("The price and 12 pieces in stock move to M.")).toBeVisible();
+  const notice = page.getByRole("status").filter({ hasText: "12 pieces in stock move to M." });
+  await expect(notice.getByRole("button", { name: "Update variants" })).toBeVisible();
   await expectAccessible(page, "first option");
   await update().click();
   await expect(dialog()).toHaveCount(0);
   await expect(unsaved()).toHaveText("Unsaved changes: variants");
+  await expect(prices()).toContainText(
+    "Save to create the variants, then enter their prices and quantities.",
+  );
   await save();
   await page.reload();
   await expect(price("M")).toHaveValue("499.00");
@@ -156,7 +160,9 @@ test("a mistake in a folded price opens the details and stands on the field", as
   await expect(compareAt).toBeHidden();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(compareAt).toBeFocused();
-  await expect(prices().getByText("The compare-at price must be higher than")).toBeVisible();
+  await expect(compareAt).toHaveAccessibleDescription(
+    "The compare-at price must be higher than the price.",
+  );
   await expectAccessible(page, "price mistake");
   await compareAt.fill("600");
   await save();
@@ -227,5 +233,306 @@ test("on a phone the page jumps to price and visibility", async () => {
   await jumps.getByRole("button", { name: "Visibility" }).click();
   await expect(page.getByLabel("Status")).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 860 });
-  await expect(jumps).toBeHidden();
+  await expect(jumps.getByRole("button", { name: "Visibility" })).toBeHidden();
+  await jumps.getByRole("button", { name: "Options and variants" }).click();
+  await expect(page.getByRole("table", { name: "Options and variants" })).toBeInViewport();
+});
+
+interface Stored {
+  id: string;
+  options: { values: { code: string }[] }[];
+  variants: { id: string; sku: string }[];
+  parameters: { parameter_id: string; variant_sku?: string | null }[];
+}
+const stored = (id: string) => adminApi<Stored>(page, "GET", `/products/${id}`);
+const movements = async (variant: string) =>
+  (await adminApi<{ items: unknown[] }>(page, "GET", `/inventory/${variant}/movements`)).items;
+const sizeEditor = async (summary: string) => {
+  await page.getByText(summary).click();
+  return page.getByRole("group", { name: "Size" });
+};
+
+/** S for CZK 500.00 with 4 pieces and M for 600.00 with 7, each with a fit; the care is for both. */
+async function twoSizes(title: string): Promise<Stored> {
+  const key = title.toLowerCase();
+  const parameter = async (part: string) => {
+    const body = { key: `${key}-${part}`, kind: "text", name_i18n: { en: `${title} ${part}` } };
+    return (await adminApi(page, "POST", "/parameters", body)).id;
+  };
+  const [care, fit] = [await parameter("care"), await parameter("fit")];
+  const sizes = ["s", "m"].map((code) => ({ code, sku: `${key}-${code}-${run}`.toUpperCase() }));
+  const product = await adminApi<Stored>(page, "POST", "/products", {
+    status: "active",
+    translations: [{ locale: "cs", name: title, slug: `${key}-${run}` }],
+    options: [
+      {
+        code: "size",
+        name_i18n: { en: "Size" },
+        values: sizes.map(({ code }) => ({ code, name_i18n: { en: code.toUpperCase() } })),
+      },
+    ],
+    variants: sizes.map(({ code, sku }) => ({ sku, option_values: { size: code } })),
+    parameters: [
+      { parameter_id: care, value: { en: "Wash cold" } },
+      ...sizes.map(({ sku }) => ({ parameter_id: fit, value: { en: "Slim" }, variant_sku: sku })),
+    ],
+  });
+  const [s, m] = product.variants.map((v) => v.id);
+  await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
+    items: [
+      { variant_id: s, amount_minor: 50_000 },
+      { variant_id: m, amount_minor: 60_000 },
+    ],
+  });
+  await adminApi(page, "POST", `/inventory/${s}/adjustments`, { on_hand: 4 });
+  await adminApi(page, "POST", `/inventory/${m}/adjustments`, { on_hand: 7 });
+  await page.goto(`/products/${product.id}`);
+  await expect(price("M")).toHaveValue("600.00");
+  await expect(stock("M")).toHaveValue("7");
+  return product;
+}
+
+test("a size that is removed and typed again is new, and what goes with the old one is named", async () => {
+  const before = await twoSizes("Mikina");
+  await price("M").fill("777");
+  const size = await sizeEditor("Size · S, M");
+  await size.getByRole("button", { name: "Remove: M" }).click();
+  await size.getByRole("button", { name: "Add value" }).click();
+  await size.getByLabel("Size: Values 2 (en)").fill("M");
+  await update().click();
+  await expect(dialog()).toContainText("Delete 1 variant?");
+  await expect(dialog()).toContainText("M: CZK 600.00, 7 pieces");
+  await expect(dialog()).toContainText("Typed and not saved: 777 CZK");
+  await expect(dialog()).toContainText("Its own parameters: Mikina fit");
+  await expectAccessible(page, "what goes with a variant");
+  await dialog().getByRole("button", { name: "Delete variant" }).click();
+
+  const row = prices().getByRole("row", { name: /^M\b/ });
+  await expect(row).toContainText("Deleted when you save");
+  await expect(price("M")).toBeDisabled();
+  await expect(price("M")).toHaveValue("600.00");
+  await expect(stock("M")).toHaveCount(0);
+  await expect(unsaved()).toHaveText("Unsaved changes: variants, parameters");
+  await save();
+  await page.reload();
+  await expect(price("S")).toHaveValue("500.00");
+  await expect(stock("S")).toHaveValue("4");
+  await expect(price("M")).toHaveValue("");
+  await expect(stock("M")).toHaveValue("0");
+
+  const after = await stored(before.id);
+  expect(after.variants[0]?.id).toBe(before.variants[0]?.id);
+  expect(after.variants[1]?.id).not.toBe(before.variants[1]?.id);
+  expect(after.options[0]?.values.map((v) => v.code)).toEqual(["s", "m-2"]);
+  expect(after.parameters.map((p) => p.variant_sku ?? null)).toEqual([
+    null,
+    before.variants[0]?.sku,
+  ]);
+  expect(await movements(after.variants[0]?.id ?? "")).toHaveLength(1);
+  expect(await movements(after.variants[1]?.id ?? "")).toHaveLength(0);
+});
+
+test("deleting a variant with an empty SKU leaves the parameters of the product alone", async () => {
+  const before = await twoSizes("Cepice");
+  const variants = page.getByRole("table", { name: "Options and variants" });
+  await variants.getByLabel("SKU: M").fill("");
+  await variants.getByRole("button", { name: "Remove: M" }).click();
+  await dialog().getByRole("button", { name: "Delete variant" }).click();
+  await save();
+  await page.reload();
+  await expect(price("S")).toHaveValue("500.00");
+  await expect(stock("S")).toHaveValue("4");
+  await expect(price("M")).toHaveCount(0);
+  const after = await stored(before.id);
+  expect(after.variants).toEqual([before.variants[0]]);
+  expect(after.parameters).toEqual(before.parameters.slice(0, 2));
+  expect(await movements(after.variants[0]?.id ?? "")).toHaveLength(1);
+});
+
+test("removing the last option asks which variant stays", async () => {
+  const before = await twoSizes("Sala");
+  const size = await sizeEditor("Size · S, M");
+  await size.getByRole("button", { name: "Remove option" }).click();
+  const stays = page.getByLabel("Variant that stays");
+  await expect(stays.locator("option:checked"), "the default variant").toHaveText("S");
+  await stays.selectOption({ label: "M" });
+  await expectAccessible(page, "which variant stays");
+  await update().click();
+  await expect(dialog()).toContainText("S: CZK 500.00, 4 pieces");
+  await dialog().getByRole("button", { name: "Delete variant" }).click();
+  await save();
+  await page.reload();
+  await expect(price("Whole product")).toHaveValue("600.00");
+  await expect(stock("Whole product")).toHaveValue("7");
+  expect((await stored(before.id)).variants.map((v) => v.id)).toEqual([before.variants[1]?.id]);
+});
+
+/** Holds the answers of `method url`; the function it returns lets the next one through. */
+async function hold(url: string, method: string) {
+  const waiting: ((refuse: boolean) => void)[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const refuse = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    if (!refuse) return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      headers: { "access-control-allow-origin": "*" },
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "test_refusal" },
+    });
+  });
+  return {
+    asked: () => expect.poll(() => waiting.length).toBeGreaterThan(0),
+    answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
+  };
+}
+
+test("what is typed while a save runs stays, whether the prices are refused or accepted", async () => {
+  await twoSizes("Ponozky");
+  const brand = page.getByRole("textbox", { name: "Brand" });
+  const putPrices = await hold(`**/price-lists/${list}/prices`, "PUT");
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+
+  await price("S").fill("510");
+  await saveButton.click();
+  await putPrices.asked();
+  await brand.fill("Lnen");
+  putPrices.answer({ refuse: true });
+  await expect(prices().getByRole("alert")).toContainText("these prices are not");
+  await expect(brand).toHaveValue("Lnen");
+  await expect(brand, "the focus stays where the person types").toBeFocused();
+  await expect(unsaved()).toHaveText("Unsaved changes: brand, 1 price");
+
+  await saveButton.click();
+  await putPrices.asked();
+  await brand.fill("Lnen Praha");
+  await price("S").fill("520");
+  putPrices.answer();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(brand).toHaveValue("Lnen Praha");
+  await expect(price("S")).toHaveValue("520");
+  await expect(unsaved()).toHaveText("Unsaved changes: brand, 1 price");
+
+  await saveButton.click();
+  await putPrices.asked();
+  putPrices.answer();
+  await expect(unsaved()).toHaveCount(0);
+  await price("M").fill("610");
+  await saveButton.click();
+  await putPrices.asked();
+  await brand.fill("Lnen Brno");
+  putPrices.answer();
+  await expect(unsaved(), "a save of prices alone").toHaveText("Unsaved changes: brand");
+  await expect(brand).toHaveValue("Lnen Brno");
+  await page.unrouteAll();
+  await save();
+  await page.reload();
+  await expect(brand).toHaveValue("Lnen Brno");
+  await expect(price("S")).toHaveValue("520.00");
+  await expect(price("M")).toHaveValue("610.00");
+});
+
+test("a size created by a save that was typed over is not created twice", async () => {
+  const before = await twoSizes("Rukavice");
+  const size = await sizeEditor("Size · S, M");
+  await size.getByRole("button", { name: "Add value" }).click();
+  await size.getByLabel("Size: Values 3 (en)").fill("L");
+  await update().click();
+  const put = await hold(`**/admin/v1/products/${before.id}`, "PUT");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await put.asked();
+  const variants = page.getByRole("table", { name: "Options and variants" });
+  await variants.getByLabel("EAN: L").fill("4006381333931");
+  put.answer();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(variants.getByLabel("EAN: L")).toHaveValue("4006381333931");
+  await expect(unsaved()).toHaveText("Unsaved changes: variants");
+  const created = (await stored(before.id)).variants[2];
+  await page.unrouteAll();
+  await price("L").fill("700");
+  await save();
+  await page.reload();
+  await expect(price("L")).toHaveValue("700.00");
+  expect((await stored(before.id)).variants[2]).toMatchObject({
+    id: created?.id,
+    sku: created?.sku,
+    ean: "4006381333931",
+  });
+});
+
+test("a compare-at price is checked against the price stored now", async () => {
+  const { variants } = await twoSizes("Kabat");
+  await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
+    items: [{ variant_id: variants[0]?.id, amount_minor: 30_000 }],
+  });
+  await page.getByText("Compare-at prices and price history").click();
+  const compareAt = (size: string) =>
+    prices().getByLabel(`Compare-at (CZK): ${size}`, { exact: true });
+  await compareAt("S").fill("400");
+  await compareAt("M").fill("550");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(prices().getByRole("alert")).toContainText("Price (CZK): M.");
+  await expect(compareAt("M")).toBeFocused();
+  await expect(compareAt("S")).toHaveValue("400.00");
+  await expect(price("S")).toHaveValue("300.00");
+  await expect(unsaved()).toHaveText("Unsaved changes: 1 price");
+});
+
+test("deleting a variant waits until its price and stock are known", async () => {
+  const history = await hold("**/price-history*", "GET");
+  const levels = await hold("**/admin/v1/inventory*", "GET");
+  const { items } = await adminApi<{ items: { id: string; name: { cs?: string } }[] }>(
+    page,
+    "GET",
+    "/products?q=kabat",
+  );
+  await page.goto(`/products/${items[0]?.id}`);
+  const variants = page.getByRole("table", { name: "Options and variants" });
+  await variants.getByRole("button", { name: "Remove: M" }).click();
+  const confirm = dialog().getByRole("button", { name: "Delete variant" });
+  await expect(confirm).toBeDisabled();
+  await history.asked();
+  history.answer();
+  await expect(confirm).toBeDisabled();
+  await expect(dialog()).not.toContainText("nothing in stock");
+  await levels.asked();
+  levels.answer();
+  await expect(dialog()).toContainText("M: CZK 600.00, 7 pieces");
+  await expect(confirm).toBeEnabled();
+  await page.unrouteAll();
+});
+
+test("the shop link opens the language the address is in", async () => {
+  const market = await adminApi(page, "POST", "/markets", {
+    code: "ie",
+    name: "Ireland",
+    country_codes: ["IE"],
+    currency: "CZK",
+    default_locale: "cs",
+    locales: ["cs", "en"],
+    is_default: true,
+  });
+  await adminApi(page, "PUT", `/price-lists/${list}`, {
+    name: "Retail",
+    market_ids: [market.id],
+  });
+  const only = async (locale: string) => {
+    const product = await adminApi<Stored>(page, "POST", "/products", {
+      status: "active",
+      translations: [{ locale, name: `Only ${locale}`, slug: `only-${locale}-${run}` }],
+      variants: [{ sku: `ONLY-${locale}-${run}` }],
+    });
+    await adminApi(page, "PUT", `/price-lists/${list}/prices`, {
+      items: [{ variant_id: product.variants[0]?.id, amount_minor: 9_900 }],
+    });
+    await page.goto(`/products/${product.id}`);
+    await expect(page.getByText("Shoppers see it in the shop.")).toBeVisible();
+  };
+  const view = page.getByRole("link", { name: "View in shop" });
+  await only("en");
+  await expect(view).toHaveAttribute("href", new RegExp(`//[^/]+/en/p/only-en-${run}$`));
+  await only("cs");
+  await expect(view).toHaveAttribute("href", new RegExp(`//[^/]+/p/only-cs-${run}$`));
+  await only("sk");
+  await expect(view, "the shop is not in Slovak").toHaveCount(0);
 });

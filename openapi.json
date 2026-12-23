@@ -38863,6 +38863,7 @@
           "name",
           "variant_count",
           "price_varies",
+          "priced_count",
           "created_at",
           "updated_at"
         ],
@@ -38916,6 +38917,11 @@
           "price_varies": {
             "type": "boolean",
             "description": "The variants differ in price."
+          },
+          "priced_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants the default market sells now."
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"

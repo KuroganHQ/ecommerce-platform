@@ -56,12 +56,6 @@ describe("priceChanges", () => {
     const both = work({ "czk/s": { price: "x" }, "eur/m": { price: "9" } }, prices);
     expect(both.problems).toHaveLength(1);
     expect(both.changes.map((c) => c.list)).toEqual(["eur"]);
-    expect(work({ "czk/s": { compareAt: "500" } }, prices).problems[0]).toEqual({
-      list: "czk",
-      variant: "s",
-      field: "compareAt",
-      code: "invalid_compare_at",
-    });
     expect(work({ "czk/s": { price: " " } }, prices).problems[0]).toEqual({
       list: "czk",
       variant: "s",
@@ -73,6 +67,20 @@ describe("priceChanges", () => {
       variant: "m",
       field: "price",
       code: "invalid_price",
+    });
+  });
+
+  it("sends a compare-at price below the price: whether it is allowed is the server's answer", () => {
+    const typed = { "czk/s": { compareAt: "500" } };
+    const prices = { "czk/s": { amount_minor: 50_000 } };
+    expect(work(typed, prices)).toEqual({
+      changes: [
+        {
+          list: "czk",
+          items: [{ variant_id: "s", amount_minor: 50_000, compare_at_minor: 50_000 }],
+        },
+      ],
+      problems: [],
     });
   });
 });

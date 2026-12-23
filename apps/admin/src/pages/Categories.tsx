@@ -276,6 +276,9 @@ export default function Categories() {
               />
             }
           >
+            <Show when={ordering()}>
+              <p class="mb-4 text-sm text-muted-foreground">{t("categories.orderHint")}</p>
+            </Show>
             <Card class="max-w-3xl" padding="none">
               <ul aria-label={t("categories.treeLabel")}>
                 <For each={flatten(data.items)}>

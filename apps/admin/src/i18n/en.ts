@@ -1602,6 +1602,7 @@ export const en = {
       few: "in {{count}} variants",
       other: "in {{count}} variants",
     },
+    priceEach: "{{price}} each",
   },
   editor: {
     outdated:
@@ -1634,13 +1635,12 @@ export const en = {
     languages: "Languages",
     translationHint: "Fill in the languages you sell in; empty languages are skipped.",
     optionName: "Option name",
-    optionCode: "Code",
     optionValues: "Values",
     addOption: "Add option",
     removeOption: "Remove option",
-    regenerate: "Update variants from options",
+    regenerate: "Update variants",
     matrixHint:
-      "Every combination of option values is one variant. Existing variants keep their SKU, EAN and weight.",
+      "Every combination of option values is one variant. A variant you already have keeps its SKU, EAN and weight. An empty SKU is made from the product name when you save.",
     noVariants: "No variants yet. Add options or create a single variant.",
     singleVariant: "Create a single variant",
     variant: "Variant",
@@ -1720,7 +1720,6 @@ export const en = {
     altTextsNone: "none",
     addValue: "Add value",
     coloured: "Show the values as colours in the shop",
-    optionCodeHint: "Used by imports. Filled from the name.",
     optionsHint:
       "Does the product come in several sizes or colours? Add an option, for example Size, and its values.",
     outOfStep: "The variants below do not match the options yet. Update them before saving.",
@@ -1766,6 +1765,19 @@ export const en = {
       few: "Their prices, stock and stock history are deleted when you save the product.",
       other: "Their prices, stock and stock history are deleted when you save the product.",
     },
+    oneStays:
+      "Without options the product has a single variant. The others are deleted when you save.",
+    stays: "Variant that stays",
+    unsavedVariant: "New variant",
+    goesOnSave: "Deleted when you save",
+    dropTyped: "Typed and not saved: {{prices}}",
+    dropParameters: "Its own parameters: {{names}}",
+    dropPictures: {
+      one: "{{count}} picture stays, for the whole product",
+      few: "{{count}} pictures stay, for the whole product",
+      other: "{{count}} pictures stay, for the whole product",
+    },
+    createDraft: "Create draft",
   },
   rte: {
     toolbar: "Text formatting",
@@ -1814,6 +1826,7 @@ export const en = {
     order: "Change order",
     orderDone: "Done",
     noneHere: "No products directly here",
+    orderHint: "Each move is saved at once.",
   },
   parameters: {
     title: "Parameters",
@@ -1954,7 +1967,7 @@ export const en = {
     withTax: "With tax",
     details: "Compare-at prices and price history",
     asOfHint: "Shows the current price and the 30-day lowest at that moment.",
-    newVariants: "Save the product to set the price and stock of its new variants.",
+    newVariants: "Save to create the variants, then enter their prices and quantities.",
     createList: "Create a price list",
     count: {
       one: "{{count}} price",
@@ -2059,7 +2072,7 @@ export const en = {
     untracked: "Not tracked",
     reservedShort: "{{n}} reserved",
     availableShort: "{{n}} available",
-    typeHint: "Type the new number, or +5 and −3 to add or take away.",
+    typeHint: "Enter the new total, or +5 or −3.",
     saveStock: "Save stock",
     openProduct: "Open the product",
     trackOn: "Track stock",
@@ -2339,7 +2352,7 @@ export const en = {
     kind_seasonal: "Seasonal",
     kind_manual: "Manual",
     kindHint_seasonal: "Shown on the home page between its start and end.",
-    kindHint_manual: "Always available (or within its dates) where the theme places it.",
+    kindHint_manual: "Shown only where your theme has a place for it, always or within its dates.",
     startsAt: "Starts",
     endsAt: "Ends",
     schedule: "Schedule",
@@ -2361,14 +2374,14 @@ export const en = {
     deleteDesc: "It disappears from the shop; the products stay.",
     from: "Starts {{date}}",
     until: "Ends {{date}}",
-    home: "On the home page",
-    homeFirst: "First on the home page",
-    homeAfter: "On the home page after the first one",
-    homeNow: "On the home page now: {{name}}.",
-    homeNone: "No seasonal collection is on the home page now.",
+    home: "Goes to the home page while its products can be bought",
+    homeNow:
+      "Open now: {{names}}. An open seasonal collection goes to the home page while its products can be bought.",
+    homeNone: "No seasonal collection is open now.",
     overlap:
       "When several seasonal collections are open, the one that started last comes first and gives the heading; products of the others follow.",
     off: "Seasonal collections are switched off, so none of them is on the home page.",
+    untilStartOf: "Ends at the start of {{date}}",
   },
   recommendations: {
     title: "Recommendations",

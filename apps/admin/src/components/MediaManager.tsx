@@ -18,7 +18,7 @@ import { altField, useAiMarks } from "../lib/ai.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { tenantKey } from "../lib/me.ts";
-import { altTextLocales, move, type ProductMedia } from "../lib/product-form.ts";
+import { altTextLocales, type MediaDraft, move } from "../lib/product-form.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { ACCEPTED_TYPES, type Asset, checkFile, uploadImage } from "../lib/upload.ts";
 
@@ -30,7 +30,7 @@ const statusTone: Record<Asset["status"], Tone> = {
 };
 
 export interface VariantName {
-  sku: string;
+  key: string;
   label: string;
 }
 
@@ -58,13 +58,13 @@ function useAsset(id: () => string) {
 }
 
 function MediaTile(props: {
-  media: ProductMedia;
+  media: MediaDraft;
   index: number;
   count: number;
   variants: VariantName[];
   aiLocales: string[];
   marketLocales: string[];
-  onChange: (m: ProductMedia) => void;
+  onChange: (m: MediaDraft) => void;
   onMove: (delta: number) => void;
   onRemove: () => void;
 }) {
@@ -189,12 +189,12 @@ function MediaTile(props: {
             <SelectField
               class="max-w-xs"
               label={t("editor.appliesTo")}
-              value={props.media.variant_sku ?? ""}
+              value={props.media.variant ?? ""}
               options={[
                 { value: "", label: t("editor.wholeProduct") },
-                ...props.variants.map((v) => ({ value: v.sku, label: v.label })),
+                ...props.variants.map((v) => ({ value: v.key, label: v.label })),
               ]}
-              onChange={(v) => props.onChange({ ...props.media, variant_sku: v || null })}
+              onChange={(v) => props.onChange({ ...props.media, variant: v || null })}
             />
           </Show>
         </div>
@@ -211,10 +211,10 @@ interface Uploading {
 
 /** Product images: presigned upload with progress, processing status, alt texts, ordering. */
 export function MediaManager(props: {
-  media: ProductMedia[];
+  media: MediaDraft[];
   variants: VariantName[];
   aiMarksFor?: string;
-  onChange: (media: ProductMedia[]) => void;
+  onChange: (media: MediaDraft[]) => void;
 }) {
   const [uploads, setUploads] = createSignal<Uploading[]>([]);
   const marks = useAiMarks(

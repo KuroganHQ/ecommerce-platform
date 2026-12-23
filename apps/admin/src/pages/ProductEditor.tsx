@@ -32,9 +32,10 @@ import {
   priceListLabel,
   useProductStock,
 } from "../components/ProductPrices.tsx";
+import { RemoveVariants } from "../components/RemoveVariants.tsx";
 import { RichText } from "../components/RichText.tsx";
 import { createStockEdit } from "../components/StockEdit.tsx";
-import { VariantsEditor } from "../components/VariantsEditor.tsx";
+import { VariantsEditor, variantLabel } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
@@ -44,8 +45,9 @@ import { formatMoney } from "../lib/money.ts";
 import { leftover, setLeftover } from "../lib/new-product.ts";
 import {
   type PriceChanges,
-  type PriceProblem,
+  type PriceRefusal,
   priceChanges,
+  priceKey,
   type TypedPrices,
 } from "../lib/prices.ts";
 import {
@@ -59,15 +61,19 @@ import {
   emptyDraft,
   errorPart,
   fillAltTextsLeftBlank,
+  finalSkus,
+  isNew,
   keepBulkChanges,
+  keepTyped,
   type PartyDraft,
   type Product,
   type ProductDraft,
-  type ProductOption,
   type ProductStatus,
-  skuBase,
+  removedVariants,
   slugify,
   type UnitMeasure,
+  type VariantDraft,
+  withVariants,
 } from "../lib/product-form.ts";
 import {
   useCategoryTree,
@@ -77,22 +83,6 @@ import {
   useTaxCategories,
 } from "../lib/queries.ts";
 import { STATUSES, statusTone } from "./Products.tsx";
-
-/** "Red / M" from a variant's option values. */
-function variantLabel(
-  options: readonly ProductOption[],
-  values: Record<string, string> | undefined,
-): string {
-  return options
-    .map((o) => {
-      const v = o.values.find((x) => x.code === values?.[o.code]);
-      if (!v) return "";
-      for (const l of contentLocales()) if (v.name_i18n[l]) return v.name_i18n[l];
-      return v.code;
-    })
-    .filter(Boolean)
-    .join(" / ");
-}
 
 const UNITS: UnitMeasure[] = ["kg", "l", "m", "m2", "pcs"];
 
@@ -215,7 +205,6 @@ export default function ProductEditor() {
 }
 
 function Editor(props: { id: string }) {
-  const params = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   let alive = true;
@@ -233,7 +222,8 @@ function Editor(props: { id: string }) {
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
   const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({});
   const [typedPrices, setTypedPrices] = createStore<TypedPrices>({ ...fromNew?.prices });
-  const [priceProblem, setPriceProblem] = createSignal<PriceProblem>();
+  const [refusedPrices, setRefusedPrices] = createSignal<PriceRefusal[]>([]);
+  const [nextVariants, setNextVariants] = createSignal<VariantDraft[]>();
   const stock = createStockEdit(fromNew?.stock, () =>
     setLeftover((l) => l && { ...l, stockError: undefined }),
   );
@@ -261,16 +251,20 @@ function Editor(props: { id: string }) {
   const unsavedPrices = (
     typed: TypedPrices,
     history: Schemas["PriceHistory"] | undefined,
-    saved: Product | undefined,
+    variants: string[],
   ): PriceChanges =>
     priceChanges(
       typed,
       lists().map((l) => l.id),
-      (saved?.variants ?? []).map((v) => v.id),
+      variants,
       (list, variant) => priceIn(history, list, variant)?.price ?? undefined,
     );
   const pendingPrices = createMemo(() =>
-    unsavedPrices(typedPrices, priceHistory.data, product.data),
+    unsavedPrices(
+      typedPrices,
+      priceHistory.data,
+      draft.variants.map((v) => v.key),
+    ),
   );
 
   const snapshot = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -280,10 +274,11 @@ function Editor(props: { id: string }) {
     setLoadedProduct(snapshot(p));
     setDraft(reconcile(draftFromProduct(p)));
   };
-  const changes = createMemo(() => {
+  const savedDraft = createMemo(() => {
     const p = loadedProduct();
-    return p ? changedParts(draftFromProduct(p), draft) : [];
+    return p ? draftFromProduct(p) : emptyDraft();
   });
+  const changes = createMemo(() => (loaded() ? changedParts(savedDraft(), draft) : []));
 
   createEffect(() => {
     if (product.data && !loaded()) load(product.data);
@@ -300,7 +295,7 @@ function Editor(props: { id: string }) {
     }
     load(r.data);
     setTypedPrices(reconcile({}));
-    setPriceProblem(undefined);
+    setRefusedPrices([]);
     setSeenPlans(seen);
   };
   useOpenRecord(() => {
@@ -317,116 +312,138 @@ function Editor(props: { id: string }) {
   const translatable = (l: ContentLocale) =>
     CONTENT_LOCALES.some((o) => o !== l && draft.translations[o].name.trim());
 
-  const variants = () =>
-    draft.variants
-      .filter((v) => v.sku.trim() !== "")
-      .map((v) => ({ sku: v.sku, label: variantLabel(draft.options, v.option_values) || v.sku }));
-
-  const priceName = (list: string, variants: string[]) => {
-    const found = lists().find((l) => l.id === list);
-    const names = variants.map((v) => holdings(v)?.label ?? "").filter(Boolean);
-    const currency = found ? priceListLabel(found, lists()) : "";
-    return `${t("prices.price", { currency })}: ${names.join(", ")}`;
+  const variantName = (v: Pick<VariantDraft, "values">) =>
+    variantLabel(draft.options, v) ??
+    variantLabel(savedDraft().options, v) ??
+    t("editor.unsavedVariant");
+  const variants = () => draft.variants.map((v) => ({ key: v.key, label: variantName(v) }));
+  const skus = createMemo(() => finalSkus(draft, loadedProduct()));
+  const setVariants = (next: VariantDraft[]) => {
+    const parts = withVariants(draft, next);
+    setDraft("variants", reconcile(parts.variants));
+    setDraft("media", reconcile(parts.media));
+    setDraft("parameters", reconcile(parts.parameters));
+    setNextVariants(undefined);
   };
 
+  const currency = (list: string) => {
+    const found = lists().find((l) => l.id === list);
+    return found ? priceListLabel(found, lists()) : "";
+  };
+  const savedName = (key: string) => {
+    const v = savedDraft().variants.find((x) => x.key === key);
+    return (v && variantLabel(savedDraft().options, v)) ?? "";
+  };
+  const refusal = (list: string, variant: string, err: unknown): PriceRefusal => ({
+    list,
+    variant,
+    field: err instanceof ApiError && err.code === "invalid_compare_at" ? "compareAt" : "price",
+    message: errorMessage(err),
+  });
   const savePrices = async (
     typed: TypedPrices,
-    saved: Product,
+    variants: string[],
     header: { "X-Tenant-Id": string },
-  ) => {
-    const refused: { list: string; name: string; reason: string; problem?: PriceProblem }[] = [];
+  ): Promise<PriceRefusal[]> => {
     const history = await unwrap(
       api.GET("/admin/v1/products/{id}/price-history", {
         params: { header, path: { id: props.id } },
       }),
     );
-    const { changes, problems } = unsavedPrices(typed, history, saved);
-    for (const problem of problems)
-      refused.push({
-        list: problem.list,
-        name: priceName(problem.list, [problem.variant]),
-        reason: t(`errors.${problem.code}`),
-        problem,
-      });
-    for (const { list, items } of changes) {
+    const { changes, problems } = unsavedPrices(typed, history, variants);
+    const put = async (list: string, items: Schemas["PriceItem"][]): Promise<PriceRefusal[]> => {
       try {
-        await unwrap(
-          api.PUT("/admin/v1/price-lists/{id}/prices", {
-            params: { header, path: { id: list } },
-            body: { items },
-          }),
-        );
+        const params = { header, path: { id: list } };
+        await unwrap(api.PUT("/admin/v1/price-lists/{id}/prices", { params, body: { items } }));
+        return [];
       } catch (err) {
-        const variants = items.map((i) => i.variant_id);
-        refused.push({ list, name: priceName(list, variants), reason: errorMessage(err) });
+        // The answer does not say which item it is about.
+        if (err instanceof ApiError && err.status === 422 && items.length > 1) {
+          const answers = [];
+          for (const item of items) answers.push(...(await put(list, [item])));
+          return answers;
+        }
+        return items.map((i) => refusal(list, i.variant_id, err));
       }
-    }
+    };
+    const refused: PriceRefusal[] = problems.map((p) => ({ ...p, message: t(`errors.${p.code}`) }));
+    for (const { list, items } of changes) refused.push(...(await put(list, items)));
     return refused;
   };
+  const showRefused = (refused: PriceRefusal[]) => {
+    setRefusedPrices(refused);
+    if (refused.some((r) => r.field === "compareAt")) setOpen("prices", true);
+  };
+  const focusPrice = ({ list, variant, field }: Omit<PriceRefusal, "message">) =>
+    document
+      .querySelector<HTMLElement>(`[data-price="${priceFieldId(list, variant, field)}"]`)
+      ?.focus();
+  const typing = () =>
+    !!document.activeElement?.matches("input, textarea, select, [contenteditable]");
 
   const save = createMutation(() => ({
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
-      const mine = snapshot<ProductDraft>(draft);
+      const sent = snapshot<ProductDraft>(draft);
       const typed = snapshot<TypedPrices>(typedPrices);
       const seen = endedPlans();
       const base = tenantKey();
       const header = tenantHeader();
       const params = { header, path: { id: props.id } };
       const loadedAt = loadedProduct() as Product;
-      const priced = pendingPrices().changes.length > 0;
-      let saved = product.data ?? loadedAt;
-      if (changes().length > 0 || outdated() || !priced) {
+      const before = savedDraft();
+      const { changes: priced } = pendingPrices();
+      let saved: Product | undefined;
+      if (changes().length > 0 || outdated() || priced.length === 0) {
         const stored = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
-        const body = draftToInput(
-          keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
-        );
+        const body = draftToInput(keepBulkChanges(before, sent, draftFromProduct(stored)), stored);
         body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
         saved = await unwrap(api.PUT("/admin/v1/products/{id}", { params, body }));
       }
-      const refused = priced
-        ? await savePrices(typed, saved, header).catch((err) =>
-            pendingPrices().changes.map(({ list, items }) => ({
-              list,
-              name: priceName(
-                list,
-                items.map((i) => i.variant_id),
+      const variants = (saved ?? loadedAt).variants.map((v) => v.id);
+      const refused =
+        priced.length === 0
+          ? []
+          : await savePrices(typed, variants, header).catch((err) =>
+              priced.flatMap(({ list, items }) =>
+                items.map((i) => refusal(list, i.variant_id, err)),
               ),
-              reason: errorMessage(err),
-              problem: undefined,
-            })),
-          )
-        : [];
-      return { saved, typed, refused, base, seen };
+            );
+      return { sent, saved, typed, refused, base, seen };
     },
-    onSuccess: async ({ saved, typed, refused, base, seen }) => {
-      qc.setQueryData([...base, "product", saved.id], saved);
+    onSuccess: async ({ sent, saved, typed, refused, base, seen }) => {
+      if (saved) qc.setQueryData([...base, "product", props.id], saved);
       for (const key of ["products", "inventory", "categories", "parameters"])
         void qc.invalidateQueries({ queryKey: [...base, key] });
-      void qc.invalidateQueries({ queryKey: [...base, "ai-marks", "product", saved.id] });
+      void qc.invalidateQueries({ queryKey: [...base, "ai-marks", "product", props.id] });
       const history = qc.invalidateQueries({ queryKey: [...base, "price-history"] });
       // Only the screen that started the save reacts (same user, shop, product and still open).
-      const here = () =>
-        alive && saved.id === params.id && JSON.stringify(base) === JSON.stringify(tenantKey());
+      const here = () => alive && JSON.stringify(base) === JSON.stringify(tenantKey());
       if (!here()) return;
-      load(saved);
-      setSeenPlans(seen);
+      if (saved) {
+        setLoadedProduct(snapshot(saved));
+        setDraft(reconcile(keepTyped(sent, snapshot<ProductDraft>(draft), saved)));
+        setSeenPlans(seen);
+      }
       await history;
       if (!here()) return;
       for (const [key, fields] of Object.entries(typed)) {
-        const still = refused.some((r) => key.startsWith(`${r.list}/`));
+        const still = refused.some((r) => key === priceKey(r.list, r.variant));
         if (!still && JSON.stringify(typedPrices[key]) === JSON.stringify(fields))
           setTypedPrices(key, undefined);
       }
-      const problem = refused.find((r) => r.problem)?.problem;
-      setPriceProblem(problem);
-      if (problem?.field === "compareAt") setOpen("prices", true);
-      if (refused.length > 0) {
-        const names = refused.map((r) => r.name).join("; ");
-        const reason = [...new Set(refused.map((r) => r.reason))].join(" ");
-        setSaveError({ message: t("prices.refused", { names, reason }), part: "prices" });
-        document.getElementById("save-error")?.focus();
+      showRefused(refused);
+      if (refused[0]) {
+        const names = [...new Set(refused.map((r) => r.list))].map((list) => {
+          const variants = refused.filter((r) => r.list === list).map((r) => savedName(r.variant));
+          const label = t("prices.price", { currency: currency(list) });
+          return `${label}: ${variants.join(", ")}`;
+        });
+        const reason = [...new Set(refused.map((r) => r.message))].join(" ");
+        const message = t("prices.refused", { names: names.join("; "), reason });
+        setSaveError({ message, part: "prices" });
+        if (!typing()) focusPrice(refused[0]);
         return;
       }
       setSaveError(undefined);
@@ -439,33 +456,61 @@ function Editor(props: { id: string }) {
         err instanceof ApiError || err instanceof DraftError ? errorPart(err.code) : undefined;
       if (isFolded(part)) setOpen(part, true);
       setSaveError({ message: errorMessage(err), part });
-      document.getElementById("save-error")?.focus();
+      if (!typing()) document.getElementById("save-error")?.focus();
     },
   }));
   const submit = () => {
-    const problem = pendingPrices().problems[0];
-    setPriceProblem(problem);
-    if (!problem) return save.mutate();
-    if (problem.field === "compareAt") setOpen("prices", true);
-    const id = priceFieldId(problem.list, problem.variant, problem.field);
-    document.querySelector<HTMLElement>(`[data-price="${id}"]`)?.focus();
+    const problems = pendingPrices().problems.map((p) => ({
+      ...p,
+      message: t(`errors.${p.code}`),
+    }));
+    showRefused(problems);
+    if (problems[0]) focusPrice(problems[0]);
+    else save.mutate();
   };
 
-  const holdings = (variantId: string) => {
-    const saved = product.data;
-    const v = saved?.variants.find((x) => x.id === variantId);
-    if (!saved || !v) return undefined;
+  const holdings = (key: string) => {
+    if (!priceLists.data || !priceHistory.data || !levels.data) return undefined;
     return {
-      label:
-        variantLabel(saved.options, v.option_values) ||
-        (saved.options.length > 0 ? v.sku : t("editor.wholeProduct")),
       prices: lists().flatMap((l) => {
-        const p = priceIn(priceHistory.data, l.id, variantId)?.price;
+        const p = priceIn(priceHistory.data, l.id, key)?.price;
         return p ? [formatMoney(p.amount_minor, l.currency, locale())] : [];
       }),
-      stock: levels.data?.find((l) => l.variant_id === variantId)?.on_hand ?? 0,
+      stock: levels.data.find((l) => l.variant_id === key)?.on_hand ?? 0,
     };
   };
+  const removing = () => {
+    const next = nextVariants();
+    if (!next) return [];
+    return removedVariants(draft, next).map(({ key, pictures, parameters: own }) => ({
+      name: variantName(draft.variants.find((v) => v.key === key) as VariantDraft),
+      holdings: isNew(key) ? undefined : holdings(key),
+      typed: pendingPrices()
+        .changes.filter((c) => c.items.some((i) => i.variant_id === key))
+        .flatMap((c) =>
+          Object.values(typedPrices[priceKey(c.list, key)] ?? {})
+            .filter(Boolean)
+            .map((text) => `${text} ${currency(c.list)}`),
+        ),
+      pictures,
+      parameters: own.flatMap((id) => {
+        const p = parameters.data?.items.find((x) => x.id === id);
+        return p ? [parameterName(p)] : [];
+      }),
+    }));
+  };
+
+  const pricedVariants = createMemo(
+    () =>
+      (loadedProduct()?.variants ?? []).map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        label: savedName(v.id),
+        removed: !draft.variants.some((d) => d.key === v.id),
+      })),
+    [],
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
 
   const market = () => markets.data?.items.find((m) => m.is_default);
   const variantsSold = () => {
@@ -711,30 +756,26 @@ function Editor(props: { id: string }) {
           <Section id="prices" title={t("prices.title")}>
             {failure("prices")}
             <Show
-              when={product.data?.variants.length ? product.data : undefined}
+              when={pricedVariants().length > 0}
               fallback={<p class="text-sm text-muted-foreground">{t("prices.saveFirst")}</p>}
             >
-              {(p) => (
-                <ProductPrices
-                  productId={p().id}
-                  typed={typedPrices}
-                  setTyped={(key, fields) => {
-                    setTypedPrices(key, fields);
-                    setPriceProblem(undefined);
-                  }}
-                  stock={stock}
-                  detailsOpen={open.prices ?? false}
-                  onDetails={(on) => setOpen("prices", on)}
-                  problem={priceProblem()}
-                  variants={p().variants.map((v) => ({
-                    id: v.id,
-                    sku: v.sku,
-                    label: holdings(v.id)?.label ?? v.sku,
-                  }))}
-                />
-              )}
+              <ProductPrices
+                productId={props.id}
+                typed={typedPrices}
+                setTyped={(key, fields) => {
+                  setTypedPrices(key, fields);
+                  setRefusedPrices((list) =>
+                    list.filter((r) => priceKey(r.list, r.variant) !== key),
+                  );
+                }}
+                stock={stock}
+                detailsOpen={open.prices ?? false}
+                onDetails={(on) => setOpen("prices", on)}
+                refused={refusedPrices()}
+                variants={pricedVariants()}
+              />
             </Show>
-            <Show when={product.data?.variants.length && draft.variants.some((v) => !v.id)}>
+            <Show when={pricedVariants().length > 0 && draft.variants.some((v) => isNew(v.key))}>
               <p class="mt-4 text-sm text-muted-foreground">{t("prices.newVariants")}</p>
             </Show>
           </Section>
@@ -745,25 +786,16 @@ function Editor(props: { id: string }) {
               <VariantsEditor
                 options={draft.options}
                 variants={draft.variants}
-                skuBase={skuBase(
-                  draft.translations.cs.name ||
-                    draft.translations.sk.name ||
-                    draft.translations.en.name,
-                )}
                 invalid={saveError()?.part === "variants"}
+                skus={skus()}
+                name={variantName}
                 holdings={holdings}
-                onDropped={(skus) => {
-                  setDraft("media", (media) =>
-                    media.map((m) =>
-                      skus.includes(m.variant_sku ?? "") ? { ...m, variant_sku: null } : m,
-                    ),
-                  );
-                  setDraft("parameters", (values) =>
-                    values.filter((v) => !skus.includes(v.variant_sku ?? "")),
-                  );
-                }}
                 onOptions={(o) => setDraft("options", reconcile(o))}
-                onVariants={(v) => setDraft("variants", reconcile(v))}
+                onVariants={(next) =>
+                  removedVariants(draft, next).length > 0
+                    ? setNextVariants(next)
+                    : setVariants(next)
+                }
               />
             </Section>
           </div>
@@ -1029,14 +1061,15 @@ function Editor(props: { id: string }) {
 
   const name = () => (product.data ? categoryName(product.data, contentLocales()) : "");
   const shopHref = () => {
-    const p = product.data;
-    const own = p?.translations.find((x) => x.locale === market()?.default_locale);
-    const slug = (own ?? p?.translations[0])?.slug;
-    return p?.status === "active" && variantsSold() > 0 && slug && markets.data?.shop_url
-      ? `${markets.data.shop_url}/p/${slug}`
-      : undefined;
+    const [p, m, shop] = [product.data, market(), markets.data?.shop_url];
+    if (p?.status !== "active" || variantsSold() === 0 || !m || !shop) return undefined;
+    const locale = [m.default_locale, ...m.locales].find((l) =>
+      p.translations.some((x) => x.locale === l),
+    );
+    const slug = p.translations.find((x) => x.locale === locale)?.slug;
+    return slug && `${shop}${locale === m.default_locale ? "" : `/${locale}`}/p/${slug}`;
   };
-  const jump = (id: string) => (
+  const jump = (id: string, label: string) => (
     <Button
       size="small"
       onClick={() => {
@@ -1047,7 +1080,7 @@ function Editor(props: { id: string }) {
         });
       }}
     >
-      {t(id === "prices" ? "prices.title" : "editor.visibility")}
+      {label}
     </Button>
   );
 
@@ -1093,9 +1126,10 @@ function Editor(props: { id: string }) {
         }
       />
       <Show when={loaded()}>
-        <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2 @4xl:hidden">
-          {jump("prices")}
-          {jump("general")}
+        <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2">
+          {jump("prices", t("prices.title"))}
+          {jump("variants", t("editor.variants"))}
+          <span class="contents @4xl:hidden">{jump("general", t("editor.visibility"))}</span>
         </nav>
       </Show>
       <Show
@@ -1111,6 +1145,12 @@ function Editor(props: { id: string }) {
       >
         {form()}
       </Show>
+      <RemoveVariants
+        variants={removing()}
+        waitFor={[priceLists, priceHistory, levels]}
+        onCancel={() => setNextVariants(undefined)}
+        onConfirm={() => setVariants(nextVariants() ?? draft.variants)}
+      />
       <ConfirmDialog
         open={confirmDelete()}
         onOpenChange={setConfirmDelete}

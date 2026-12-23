@@ -96,7 +96,7 @@ test("a taken name is numbered, and a step that fails is named on the product", 
   await page.getByLabel("Name *").fill(bag);
   await page.getByLabel("Price (CZK)").fill("500");
   await page.getByLabel("In stock").fill("3");
-  await page.getByRole("button", { name: "Create product" }).click();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
   const notice = page.getByRole("alert").filter({ hasText: "price could not be saved" });
   await expect(notice).toBeVisible();
@@ -155,6 +155,10 @@ test("several products change status, and a refused one is named", async () => {
     await page.getByRole("checkbox", { name: `Select ${name}` }).press("Space");
   await expect(selected).toContainText("2 selected");
   await expectAccessible(page, "products selected");
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.getByRole("heading", { name: "Products", level: 1 }).scrollIntoViewIfNeeded();
+  await expect(selected, "the actions stay in view").toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 860 });
 
   await selected.getByRole("button", { name: "Set as active" }).click();
   const refused = page.getByRole("alert").filter({ hasText: "1 product was not changed" });

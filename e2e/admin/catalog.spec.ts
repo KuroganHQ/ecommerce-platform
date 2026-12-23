@@ -122,7 +122,7 @@ test("creates a product with variants and an uploaded image", async () => {
 
   await page.getByLabel("Name *").fill(productName);
   await page.getByLabel("Category", { exact: true }).selectOption({ label: "T-shirts" });
-  await page.getByRole("button", { name: "Create product" }).click();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByText("Product created")).toBeVisible();
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
   productUrl = new URL(page.url()).pathname;
@@ -139,12 +139,13 @@ test("creates a product with variants and an uploaded image", async () => {
   await values.getByLabel("Size: Values 1 (en)").fill("S");
   await values.getByRole("button", { name: "Add value" }).click();
   await values.getByLabel("Size: Values 2 (en)").fill("M");
-  await page.getByRole("button", { name: "Update variants from options" }).click();
+  await page.getByRole("button", { name: "Update variants" }).click();
   const variants = page.getByRole("table", { name: "Options and variants" });
   await expect(variants.getByRole("row")).toHaveCount(3);
   const skuS = variants.getByLabel("SKU: S");
   await expect(skuS, "the first size keeps the product's SKU").toHaveValue(/^TRICKO-E2E-/);
-  await expect(variants.getByLabel("SKU: M")).toHaveValue(/-M$/);
+  const skuM = variants.getByLabel("SKU: M");
+  await expect(skuM, "what an empty SKU becomes").toHaveAttribute("placeholder", /-M$/);
   await variants.getByLabel("EAN: S").fill("4006381333931");
   await variants.getByLabel("Weight (g): M").fill("180");
 
@@ -309,7 +310,7 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   await values.getByRole("button", { name: "Add value" }).click();
   await expect(page.getByText("The variants below do not match the options yet.")).toBeVisible();
   await values.getByLabel("Size: Values 3 (en)").fill("L");
-  await page.getByRole("button", { name: "Update variants from options" }).click();
+  await page.getByRole("button", { name: "Update variants" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   const large = prices.getByLabel("Price (CZK): L", { exact: true });

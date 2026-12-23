@@ -15,8 +15,11 @@ export interface PriceProblem {
   list: string;
   variant: string;
   field: keyof PriceFields;
-  code: "invalid_price" | "invalid_compare_at" | "price_cleared";
+  code: "invalid_price" | "price_cleared";
 }
+
+/** A typed price that is not saved, with the reason to show at its field. */
+export type PriceRefusal = Omit<PriceProblem, "code"> & { message: string };
 
 export interface PriceChanges {
   changes: { list: string; items: Schemas["PriceItem"][] }[];
@@ -52,8 +55,8 @@ export function priceChanges(
         continue;
       }
       const compare = compareAt === "" ? null : parseMoney(compareAt);
-      if ((compareAt !== "" && compare === null) || (compare !== null && compare <= amount)) {
-        refuse("compareAt", compare === null ? "invalid_price" : "invalid_compare_at");
+      if (compareAt !== "" && compare === null) {
+        refuse("compareAt", "invalid_price");
         continue;
       }
       if (now?.amount_minor === amount && (now.compare_at_minor ?? null) === compare) continue;

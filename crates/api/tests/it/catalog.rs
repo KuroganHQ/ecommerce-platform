@@ -601,6 +601,10 @@ async fn lists_show_picture_price_and_stock(db: PgPool) {
         (&row["price_from"], &row["price_varies"], &row["currency"]),
         (&json!(40_000), &json!(true), &json!("CZK"))
     );
+    assert_eq!(
+        (&row["variant_count"], &row["priced_count"]),
+        (&json!(3), &json!(2))
+    );
     assert_eq!(row["stock"], 4, "only what is tracked counts");
     assert_eq!(
         (&bare["image"], &bare["price_from"], &bare["stock"]),
