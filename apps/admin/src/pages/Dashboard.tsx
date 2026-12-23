@@ -703,7 +703,12 @@ function ColumnChart(props: {
         </div>
       </div>
       <Collapse summary={t("dashboard.showTable")}>
-        <div class="max-h-72 overflow-auto rounded-md border border-border">
+        <section
+          aria-label={props.title}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
+          tabIndex={0}
+          class="max-h-72 overflow-auto rounded-md border border-border"
+        >
           <table class={tableClass}>
             <caption class="sr-only">{props.title}</caption>
             <thead>
@@ -723,7 +728,7 @@ function ColumnChart(props: {
               </For>
             </tbody>
           </table>
-        </div>
+        </section>
       </Collapse>
     </figure>
   );

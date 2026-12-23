@@ -202,6 +202,8 @@ test("the demo shop dashboard shows sales, the consented-sessions funnel and pas
   await expect(funnel.getByRole("listitem")).toHaveCount(5);
 
   await expect(page.getByRole("region", { name: "Speed of the shop" })).toBeVisible();
+  for (const fold of await page.locator("summary").filter({ hasText: "Show as table" }).all())
+    await fold.click();
   await expectAccessible(page, "dashboard demo");
 
   // The market filter narrows the dashboard and lands in the URL.
