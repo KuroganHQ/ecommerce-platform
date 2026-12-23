@@ -357,21 +357,24 @@ export default function Products() {
                                 >
                                   {productName(p.name)}
                                 </A>
-                                <span
-                                  class="block text-muted-foreground"
-                                  classList={{
-                                    "font-mono text-xs": p.variant_count === 1,
-                                    "text-sm": p.variant_count !== 1,
-                                  }}
-                                >
-                                  {secondLine(p)}
-                                </span>
-                                <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground @2xl:hidden">
-                                  <Badge tone={statusTone[p.status]}>
-                                    {t(`status.${p.status}`)}
-                                  </Badge>
-                                  <span class="figures">{price(p)}</span>
+                                <div class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+                                  <span
+                                    classList={{
+                                      "font-mono text-xs": p.variant_count === 1,
+                                      "text-sm": p.variant_count !== 1,
+                                    }}
+                                  >
+                                    {secondLine(p)}
+                                  </span>
+                                  <span class="@2xl:hidden">
+                                    <Badge tone={statusTone[p.status]}>
+                                      {t(`status.${p.status}`)}
+                                    </Badge>
+                                  </span>
                                 </div>
+                                <span class="figures mt-1 block text-sm text-muted-foreground @2xl:hidden">
+                                  {price(p)}
+                                </span>
                               </div>
                             </div>
                           </td>

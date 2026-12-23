@@ -1128,7 +1128,7 @@ function Editor(props: { id: string }) {
       <Show when={loaded()}>
         <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2">
           {jump("prices", t("prices.title"))}
-          {jump("variants", t("editor.variants"))}
+          <span class="hidden @4xl:contents">{jump("variants", t("editor.variants"))}</span>
           <span class="contents @4xl:hidden">{jump("general", t("editor.visibility"))}</span>
         </nav>
       </Show>

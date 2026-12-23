@@ -228,6 +228,7 @@ test("on a phone the page jumps to price and visibility", async () => {
   await expect(price("M / Red")).toHaveValue("520.00");
   await expect(prices()).not.toBeInViewport();
   const jumps = page.getByRole("navigation", { name: "Parts of the product" });
+  await expect(jumps.getByRole("button")).toHaveCount(2);
   await jumps.getByRole("button", { name: "Price and stock" }).click();
   await expect(prices().getByRole("columnheader", { name: "In stock" })).toBeInViewport();
   await jumps.getByRole("button", { name: "Visibility" }).click();
