@@ -1040,6 +1040,7 @@ export const sk: Dictionary = {
     loading: "Hľadá sa…",
     nothingFound: "Nič sme nenašli.",
     failed: "{{ source }}: hľadanie sa nepodarilo.",
+    ask: "Opýtať sa asistenta: {{ text }}",
     hint: "Zadajte názov stránky alebo produktu, číslo objednávky, meno alebo e-mail zákazníka.",
   },
   common: {

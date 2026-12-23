@@ -1036,6 +1036,7 @@ export const en = {
     loading: "Searching…",
     nothingFound: "Nothing found.",
     failed: "{{ source }}: the search failed.",
+    ask: "Ask the assistant: {{ text }}",
     hint: "Type the name of a page or product, an order number, or a customer’s name or email.",
   },
   common: {

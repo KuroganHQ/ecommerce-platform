@@ -1036,6 +1036,7 @@ export const cs: Dictionary = {
     loading: "Hledá se…",
     nothingFound: "Nic jsme nenašli.",
     failed: "{{ source }}: hledání se nezdařilo.",
+    ask: "Zeptat se asistenta: {{ text }}",
     hint: "Zadejte název stránky nebo produktu, číslo objednávky, jméno nebo e-mail zákazníka.",
   },
   common: {
