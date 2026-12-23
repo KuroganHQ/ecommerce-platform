@@ -113,6 +113,12 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   const row = log.getByRole("row", { name: new RegExp(`Podzimní novinky ${run}`) });
   await expect(row.getByRole("cell", { name: tester })).toBeVisible();
   await expectAccessible(page, "email log");
+  const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row).toBeVisible();
+  expect(await log.evaluate((table) => table.clientWidth)).toBeGreaterThan(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize(desktop);
   await row.getByRole("button", { name: /^Details/ }).click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByText(tester).first()).toBeVisible();
