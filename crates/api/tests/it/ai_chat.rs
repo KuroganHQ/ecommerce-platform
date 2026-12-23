@@ -913,6 +913,11 @@ async fn the_demo_assistant_covers_the_panels_requests(db: PgPool) {
             "translate",
             json!(["en"]),
         ),
+        (
+            "Prelož tento produkt do angličtiny.",
+            "translate",
+            json!(["en"]),
+        ),
     ] {
         let text = c
             .ask(
