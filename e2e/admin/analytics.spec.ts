@@ -105,6 +105,12 @@ const withVisits = changed((d) => {
   d.web_vitals = [{ template: "home", metric: "LCP", p75: 1840, samples: 300 }];
 });
 
+const stat = (page: Page, region: string, name: string) =>
+  page
+    .getByRole("region", { name: region, exact: true })
+    .locator("dl > div")
+    .filter({ has: page.getByRole("term").filter({ hasText: new RegExp(`^${name}$`) }) });
+
 test("the numbers say how they changed against the period before", async ({ page }) => {
   await page.route(
     REPORT,
@@ -123,15 +129,10 @@ test("the numbers say how they changed against the period before", async ({ page
   await expect(
     page.getByText(/^.+ – .+, compared with .+ – .+\. Days are counted in UTC\.$/),
   ).toBeVisible();
-  const stat = (region: string, name: string) =>
-    page
-      .getByRole("region", { name: region, exact: true })
-      .locator("dl > div")
-      .filter({ has: page.getByRole("term").filter({ hasText: new RegExp(`^${name}$`) }) });
-  await expect(stat("Sales", "Revenue").first()).toContainText("+50% before: CZK 1,000.00");
-  await expect(stat("Sales", "Orders").first()).toContainText("-25% before: 8");
-  await expect(stat("Sales", "Revenue").nth(1)).toContainText("-100% before: €50.00");
-  const opened = stat("Visits and pages", "Opened pages");
+  await expect(stat(page, "Sales", "Revenue").first()).toContainText("+50% before: CZK 1,000.00");
+  await expect(stat(page, "Sales", "Orders").first()).toContainText("-25% before: 8");
+  await expect(stat(page, "Sales", "Revenue").nth(1)).toContainText("-100% before: €50.00");
+  const opened = stat(page, "Visits and pages", "Opened pages");
   await expect(opened).toContainText("40");
   await expect(opened).not.toContainText(/before|%/);
   await expect(page.getByText(/^No visits were counted in the time before/)).toBeVisible();
@@ -147,8 +148,10 @@ test("the numbers say how they changed against the period before", async ({ page
   );
   await page.reload();
   await expect(page.getByText(/^Nothing was sold in the time before/)).toBeVisible();
-  await expect(stat("Sales", "Revenue").first()).not.toContainText("%");
+  await expect(stat(page, "Sales", "Revenue").first()).not.toContainText("%");
+});
 
+test("sales and visits that fell to zero are compared, not hidden", async ({ page }) => {
   await page.route(
     REPORT,
     changed((d) => {
@@ -170,12 +173,14 @@ test("the numbers say how they changed against the period before", async ({ page
       };
     }),
   );
-  await page.reload();
-  await expect(stat("Sales", "Revenue")).toContainText("CZK 0.00");
-  await expect(stat("Sales", "Revenue")).toContainText("-100% before: CZK 1,000.00");
-  await expect(stat("Sales", "Average order value")).toContainText(/—\s*before: CZK\s125\.00$/);
-  await expect(stat("Visits and pages", "Opened pages")).toContainText("-100% before: 900");
-  await expect(stat("Visits and pages", "Conversion rate")).toContainText(/—\s*before: 4%$/);
+  await signIn(page, "owner@lnen.example");
+  await expect(stat(page, "Sales", "Revenue")).toContainText("CZK 0.00");
+  await expect(stat(page, "Sales", "Revenue")).toContainText("-100% before: CZK 1,000.00");
+  await expect(stat(page, "Sales", "Average order value")).toContainText(
+    /—\s*before: CZK\s125\.00$/,
+  );
+  await expect(stat(page, "Visits and pages", "Opened pages")).toContainText("-100% before: 900");
+  await expect(stat(page, "Visits and pages", "Conversion rate")).toContainText(/—\s*before: 4%$/);
   await expect(page.getByText(/^Nobody opened the shop in this period/)).toBeVisible();
   await expect(page.getByText("No data in this range")).toHaveCount(0);
 });

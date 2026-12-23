@@ -334,7 +334,7 @@ test("a search without results becomes a synonym", async () => {
   const word = page.getByRole("textbox", { name: "Add a word to group 1" });
   await expect(word).toBeFocused();
   await word.fill("hrnek, Kafáč, hrníček");
-  await word.press("Enter");
+  await page.getByRole("button", { name: "Add a word to group 1" }).click();
   const group = page.getByRole("group", { name: "Group 1" });
   await expect(group.getByRole("button", { name: /^Remove: / })).toHaveCount(3);
   await group.getByRole("button", { name: "Remove: hrníček" }).click();
@@ -346,12 +346,13 @@ test("a search without results becomes a synonym", async () => {
 });
 
 test("a word added while the synonyms are being saved stays", async () => {
+  await api("PUT", "/admin/v1/search/synonyms", { groups: [["kafáč", "hrnek"]] });
   await page.goto("/settings/search");
   const group = page.getByRole("group", { name: "Group 1" });
   const word = group.getByRole("textbox", { name: "Add a word to group 1" });
   const add = async (text: string) => {
     await word.fill(text);
-    await group.getByRole("button", { name: "Add a word to group 1" }).click();
+    await word.press("Enter");
     await expect(group.getByRole("button", { name: `Remove: ${text}` })).toBeVisible();
   };
   await add("šálek");
