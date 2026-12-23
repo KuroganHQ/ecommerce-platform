@@ -90,7 +90,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await dialog.getByText("Czech", { exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name: "Czech" })).toBeChecked();
   await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(dialog.getByText(/^\d+ subscribers? match(es)?$/)).toBeVisible();
+  await expect(dialog.getByText(/^\d+ (person|people) can get your emails now$/)).toBeVisible();
   await expectAccessible(page, "segment dialog");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -99,7 +99,10 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   );
   await rowAction(page, segment, "Check audience");
   const audience = page.getByRole("dialog", { name: segment });
-  await expect(audience.getByText(/^\d+ subscribers? match(es)?$/)).toBeVisible();
+  await expect(audience.getByText(/^\d+ (person|people) can get your emails now$/)).toBeVisible();
+  await expect(audience).toContainText(
+    "Blocked addresses and people without consent are left out.",
+  );
   await audience.getByRole("button", { name: "Close" }).click();
 
   // A campaign with a heading, a text and personalized products, sent to the segment.
@@ -133,7 +136,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const sending = page.getByRole("dialog", { name: "Send the campaign" });
-  await expect(sending.getByText(/^\d+ (person|people) will get it\.$/)).toBeVisible();
+  await expect(sending.getByText(/^As of now, \d+ (person|people) will get it\.$/)).toBeVisible();
   await expectAccessible(page, "send dialog");
   await sending.getByRole("button", { name: "Cancel" }).click();
 
@@ -242,7 +245,7 @@ test("a campaign goes out only after the number of people is known, or cannot be
   const send = sending.getByRole("button", { name: "Send now" });
   await expect(send).toBeDisabled();
   counted();
-  await expect(sending.getByText(/^\d+ (person|people) will get it\.$/)).toBeVisible();
+  await expect(sending.getByText(/^As of now, \d+ (person|people) will get it\.$/)).toBeVisible();
   await expect(send).toBeEnabled();
   await sending.getByRole("button", { name: "Cancel" }).click();
 
@@ -269,7 +272,7 @@ test("on a phone a campaign without results yet says that it waits for them", as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/marketing/campaigns");
   const row = page.getByRole("row", { name: new RegExp(campaign) });
-  await expect(row).toContainText("1 sent, waiting for results");
+  await expect(row).toContainText("1 being sent, waiting for results");
   await expect(row).not.toContainText("0 clicked");
   sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
   sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);

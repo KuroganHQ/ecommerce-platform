@@ -290,6 +290,7 @@ export function PreviewResult(props: { data: Preview }) {
       <p role="status" class="text-sm font-semibold text-heading">
         {plural("marketing.matching", props.data.count)}
       </p>
+      <p class="text-sm text-muted-foreground">{t("marketing.matchingWithout")}</p>
       <Show when={props.data.sample.length > 0}>
         <div class="overflow-hidden rounded-md border border-border">
           <table class={tableClass} aria-label={t("marketing.sample")}>

@@ -34,7 +34,6 @@ import {
   priceChanges,
   sharedText,
   type TypedAmounts,
-  typeAmount,
   withoutUnchanged,
 } from "../lib/price-list.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -152,18 +151,9 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const problems = () => Object.keys(changes().problems);
   const changed = () => changes().items.length + problems().length;
   const priceText = (variant: string) =>
-    typed()[variant]?.text ?? minorToInput(known()[variant]?.amount_minor);
+    typed()[variant] ?? minorToInput(known()[variant]?.amount_minor);
   const type = (variants: readonly Variant[], value: string) =>
-    setTyped(
-      typeAmount(
-        typed(),
-        variants.map((v) => v.id),
-        value,
-        known(),
-      ),
-    );
-  const settle = (variants: readonly string[]) =>
-    setTyped(withoutUnchanged(typed(), variants, known()));
+    setTyped({ ...typed(), ...Object.fromEntries(variants.map((v) => [v.id, value])) });
 
   const fieldId = (id: string) => `price-${id}`;
   const firstProblem = createMemo(() => {
@@ -214,11 +204,19 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
       ),
     onSuccess: async (saved) => {
       setKnown({ ...known(), ...Object.fromEntries(saved.items.map((p) => [p.variant_id, p])) });
-      settle(saved.items.map((p) => p.variant_id));
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
       await reload();
     },
   }));
+  const pricesAreMoving = () => save.isPending || pages.isFetching;
+  const isBeingEdited = (variant: string) =>
+    [variant, owners()[variant]?.id ?? variant].some((id) =>
+      document.getElementById(fieldId(id))?.contains(document.activeElement),
+    );
+  const forgetUnchanged = () => {
+    if (!pricesAreMoving()) setTyped(withoutUnchanged(typed(), known(), isBeingEdited));
+  };
+  createEffect(on([pricesAreMoving, known], forgetUnchanged));
   const stop = createMutation(() => ({
     mutationFn: (variant: string) =>
       unwrap(
@@ -264,11 +262,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
     return (
-      <div
-        id={fieldId(id)}
-        class="ml-auto w-fit max-w-40 text-right"
-        onFocusOut={() => settle(variants.map((v) => v.id))}
-      >
+      <div id={fieldId(id)} class="ml-auto w-fit max-w-40 text-right" onFocusOut={forgetUnchanged}>
         <TextField
           class="items-end"
           hideLabel

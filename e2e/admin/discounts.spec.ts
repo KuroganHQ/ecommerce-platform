@@ -172,6 +172,70 @@ test("a retyped equal amount is forgotten and never overwrites a colleague's cha
   await page.reload();
 });
 
+test("a price typed while another one for the same field is being saved stays", async () => {
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/price-lists/*/prices", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await henley.fill("520");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await henley.fill("499.90");
+  await henley.blur();
+  answer();
+  await expect(page.getByText("Prices saved")).toBeVisible();
+  await expect(bar()).toBeVisible();
+  await expect(henley).toHaveValue("499.90");
+  await page.unroute("**/admin/v1/price-lists/*/prices");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(bar()).toHaveCount(0);
+  await expect.poll(prices).toContain("49990|");
+  expect(prices()).not.toContain("52000|");
+});
+
+test("a typed price somebody else stored meanwhile is no draft any more", async () => {
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const store = (from: number, to: number) =>
+    sql(
+      `UPDATE variant_prices SET amount_minor = ${to} WHERE ${ofList} AND amount_minor = ${from}`,
+    );
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  const awayAndBack = async () => {
+    await row("Tričko Henley").getByRole("link", { name: "Tričko Henley" }).click();
+    await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+    await page.goBack();
+  };
+  await page.reload();
+  await expect(henley).toHaveValue("499.90");
+  await henley.fill("520");
+  await expect(bar()).toBeVisible();
+  store(49_990, 52_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("520.00");
+  await expect(bar()).toHaveCount(0);
+
+  store(52_000, 53_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("530.00");
+  await expect(bar()).toHaveCount(0);
+
+  await henley.fill("520");
+  store(53_000, 52_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("520.00");
+  await henley.fill("530");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(bar()).toHaveCount(0);
+  expect(prices()).toContain("53000|");
+  store(53_000, 49_990);
+  await page.reload();
+});
+
 test("an equal amount and an emptied field change nothing", async () => {
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await henley.fill("499,9");
