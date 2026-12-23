@@ -18,7 +18,16 @@ import {
 } from "@platform/ui";
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
@@ -65,7 +74,6 @@ import {
   finalSkus,
   isNew,
   keepBulkChanges,
-  keepTyped,
   type PartyDraft,
   type Product,
   type ProductDraft,
@@ -285,19 +293,27 @@ function Editor(props: { id: string }) {
     if (product.data && !loaded()) load(product.data);
   });
 
-  const reloadProduct = async () => {
+  const [uploading, setUploading] = createSignal(false);
+  let reloadWaits = false;
+  const waitForSave = () => {
+    if (save.isPending) reloadWaits = true;
+    return save.isPending;
+  };
+  const reloadProduct = async (keepPrices = false) => {
+    if (waitForSave()) return;
     const seen = endedPlans();
     void qc.invalidateQueries({ queryKey: tenantKey("price-history", props.id) });
     const r = await product.refetch();
-    if (!alive) return;
+    if (!alive || waitForSave()) return;
     if (!r.isSuccess) {
       showToast({ title: errorMessage(r.error), tone: "error", closeLabel: t("common.close") });
       return;
     }
     load(r.data);
+    setSeenPlans(seen);
+    if (keepPrices) return;
     setTypedPrices(reconcile({}));
     setRefusedPrices([]);
-    setSeenPlans(seen);
   };
   useOpenRecord(() => {
     const p = product.data;
@@ -375,18 +391,14 @@ function Editor(props: { id: string }) {
     setRefusedPrices(refused);
     if (refused.some((r) => r.field === "compareAt")) setOpen("prices", true);
   };
-  const focusPrice = ({ list, variant, field }: Omit<PriceRefusal, "message">) =>
-    document
-      .querySelector<HTMLElement>(`[data-price="${priceFieldId(list, variant, field)}"]`)
-      ?.focus();
-  const typing = () =>
-    !!document.activeElement?.matches("input, textarea, select, [contenteditable]");
+  const priceField = ({ list, variant, field }: Omit<PriceRefusal, "message">) =>
+    document.querySelector<HTMLElement>(`[data-price="${priceFieldId(list, variant, field)}"]`);
 
   const save = createMutation(() => ({
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
-      const sent = snapshot<ProductDraft>(draft);
+      const mine = snapshot<ProductDraft>(draft);
       const typed = snapshot<TypedPrices>(typedPrices);
       const seen = endedPlans();
       const base = tenantKey();
@@ -398,7 +410,7 @@ function Editor(props: { id: string }) {
       let saved: Product | undefined;
       if (changes().length > 0 || outdated() || priced.length === 0) {
         const stored = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
-        const body = draftToInput(keepBulkChanges(before, sent, draftFromProduct(stored)), stored);
+        const body = draftToInput(keepBulkChanges(before, mine, draftFromProduct(stored)), stored);
         body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
         saved = await unwrap(api.PUT("/admin/v1/products/{id}", { params, body }));
       }
@@ -411,9 +423,9 @@ function Editor(props: { id: string }) {
                 items.map((i) => refusal(list, i.variant_id, err)),
               ),
             );
-      return { sent, saved, typed, refused, base, seen };
+      return { saved, typed, refused, base, seen };
     },
-    onSuccess: async ({ sent, saved, typed, refused, base, seen }) => {
+    onSuccess: async ({ saved, typed, refused, base, seen }) => {
       if (saved) qc.setQueryData([...base, "product", props.id], saved);
       for (const key of ["products", "inventory", "categories", "parameters"])
         void qc.invalidateQueries({ queryKey: [...base, key] });
@@ -423,19 +435,16 @@ function Editor(props: { id: string }) {
       const here = () => alive && JSON.stringify(base) === JSON.stringify(tenantKey());
       if (!here()) return;
       if (saved) {
-        setLoadedProduct(snapshot(saved));
-        setDraft(reconcile(keepTyped(sent, snapshot<ProductDraft>(draft), saved)));
+        load(saved);
         setSeenPlans(seen);
       }
       await history;
       if (!here()) return;
-      for (const [key, fields] of Object.entries(typed)) {
-        const still = refused.some((r) => key === priceKey(r.list, r.variant));
-        if (!still && JSON.stringify(typedPrices[key]) === JSON.stringify(fields))
+      for (const key of Object.keys(typed))
+        if (!refused.some((r) => key === priceKey(r.list, r.variant)))
           setTypedPrices(key, undefined);
-      }
       showRefused(refused);
-      if (refused[0]) {
+      if (refused.length > 0) {
         const names = [...new Set(refused.map((r) => r.list))].map((list) => {
           const variants = refused.filter((r) => r.list === list).map((r) => savedName(r.variant));
           const label = t("prices.price", { currency: currency(list) });
@@ -444,7 +453,6 @@ function Editor(props: { id: string }) {
         const reason = [...new Set(refused.map((r) => r.message))].join(" ");
         const message = t("prices.refused", { names: names.join("; "), reason });
         setSaveError({ message, part: "prices" });
-        if (!typing()) focusPrice(refused[0]);
         return;
       }
       setSaveError(undefined);
@@ -457,17 +465,39 @@ function Editor(props: { id: string }) {
         err instanceof ApiError || err instanceof DraftError ? errorPart(err.code) : undefined;
       if (isFolded(part)) setOpen(part, true);
       setSaveError({ message: errorMessage(err), part });
-      if (!typing()) document.getElementById("save-error")?.focus();
     },
   }));
-  const submit = () => {
+  let focusBack: HTMLElement | null = null;
+  createEffect(
+    on(
+      () => save.isPending,
+      (running) => {
+        if (running) return;
+        const [refused] = refusedPrices();
+        const next = save.isError
+          ? document.getElementById("save-error")
+          : refused
+            ? priceField(refused)
+            : focusBack;
+        const elsewhere = document.activeElement;
+        if (!elsewhere || elsewhere === document.body || elsewhere === focusBack) next?.focus();
+        if (reloadWaits && save.isSuccess) void reloadProduct(true);
+        reloadWaits = false;
+      },
+      { defer: true },
+    ),
+  );
+  const submit = (e: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+    e.preventDefault();
     const problems = pendingPrices().problems.map((p) => ({
       ...p,
       message: t(`errors.${p.code}`),
     }));
     showRefused(problems);
-    if (problems[0]) focusPrice(problems[0]);
-    else save.mutate();
+    if (problems[0]) return priceField(problems[0])?.focus();
+    const at = document.activeElement;
+    focusBack = (e.currentTarget.contains(at) ? at : e.submitter) as HTMLElement | null;
+    save.mutate();
   };
 
   const holdings = (key: string) => {
@@ -721,15 +751,7 @@ function Editor(props: { id: string }) {
   };
 
   const form = () => (
-    <form
-      id="product-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-      class="flex flex-col gap-4"
-      novalidate
-    >
+    <form id="product-form" onSubmit={submit} class="flex flex-col gap-4" novalidate>
       {failure()}
       <For each={[leftover()?.priceError, leftover()?.stockError].filter((m) => m !== undefined)}>
         {(message) => (
@@ -739,7 +761,10 @@ function Editor(props: { id: string }) {
         )}
       </For>
 
-      <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]">
+      <div
+        inert={save.isPending}
+        class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]"
+      >
         <div class="flex min-w-0 flex-col gap-4">
           <Section
             id="content"
@@ -760,6 +785,7 @@ function Editor(props: { id: string }) {
               aiMarksFor={props.id}
               variants={variants()}
               onChange={(m) => setDraft("media", reconcile(m))}
+              onUploading={setUploading}
             />
           </Section>
 
@@ -1050,7 +1076,11 @@ function Editor(props: { id: string }) {
             live
             class="w-full"
             actions={
-              <Button onClick={() => void reloadProduct()} loading={product.isFetching}>
+              <Button
+                onClick={() => void reloadProduct()}
+                loading={product.isFetching}
+                disabled={save.isPending}
+              >
                 {t("editor.loadSaved")}
               </Button>
             }
@@ -1058,9 +1088,14 @@ function Editor(props: { id: string }) {
             {t("editor.outdated")}
           </Alert>
         </Show>
-        <Button type="submit" variant="confirm" loading={save.isPending}>
-          {t("editor.save")}
+        <Button type="submit" variant="confirm" loading={save.isPending} disabled={uploading()}>
+          {t(save.isPending ? "editor.saving" : "editor.save")}
         </Button>
+        <Show when={uploading()}>
+          <p class="text-sm text-muted-foreground" aria-live="polite">
+            {t("editor.waitForUpload")}
+          </p>
+        </Show>
         <Show when={unsaved().length > 0}>
           <p class="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
             {t("editor.unsaved", { parts: unsaved().join(", ") })}

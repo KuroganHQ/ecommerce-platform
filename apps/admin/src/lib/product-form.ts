@@ -625,27 +625,6 @@ export function keepBulkChanges(
   };
 }
 
-/** What the save of `sent` stored, with what was typed in `mine` since then. */
-export function keepTyped(sent: ProductDraft, mine: ProductDraft, saved: Product): ProductDraft {
-  const keys = new Map<string, string | undefined>();
-  sent.options.forEach((o, i) => {
-    keys.set(o.key, saved.options[i]?.code);
-    o.values.forEach((v, j) => {
-      keys.set(v.key, saved.options[i]?.values[j]?.code);
-    });
-  });
-  sent.variants.forEach((v, i) => {
-    keys.set(v.key, saved.variants[i]?.id);
-  });
-  const renamed = (d: ProductDraft): ProductDraft =>
-    JSON.parse(JSON.stringify(d).replace(/new:[0-9a-f-]{36}/g, (key) => keys.get(key) ?? key));
-  const [before, now, stored] = [renamed(sent), renamed(mine), draftFromProduct(saved)];
-  return {
-    ...keep(before, now, stored),
-    variants: keepItems(before.variants, now.variants, stored.variants, (v) => v.key),
-  };
-}
-
 export function fillAltTextsLeftBlank(
   draft: ProductMedia[],
   loaded: ProductMedia[],

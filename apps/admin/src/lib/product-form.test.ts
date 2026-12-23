@@ -11,7 +11,6 @@ import {
   errorPart,
   fillAltTextsLeftBlank,
   keepBulkChanges,
-  keepTyped,
   move,
   newKey,
   newProduct,
@@ -21,7 +20,6 @@ import {
   type ProductMedia,
   removedVariants,
   slugify,
-  type VariantDraft,
   variantMatrix,
   variantsMatchOptions,
   withVariants,
@@ -405,44 +403,6 @@ describe("editing the options of a stored product", () => {
     expect(removedVariants(draft, kept)).toEqual([
       { key: added, pictures: 0, parameters: ["care"] },
     ]);
-  });
-
-  it("what was typed while a save ran stays, with the ids the save gave", () => {
-    const sent = draftFromProduct(sizes);
-    addOption("Barva", "Červená")(sent);
-    addValue("L")(sent);
-    update()(sent);
-    const added = sent.variants[2]?.key as string;
-    sent.parameters.push({ parameter_id: "care", value: 1, variant: added });
-    const input = draftToInput(sent, sizes);
-    const answer: Product = {
-      ...sizes,
-      options: input.options as Product["options"],
-      variants: (input.variants ?? []).map((v) => ({
-        ...v,
-        id: v.id ?? "L",
-      })) as Product["variants"],
-      media: input.media as Product["media"],
-      parameters: input.parameters as Product["parameters"],
-    };
-    expect(keepTyped(sent, structuredClone(sent), answer)).toEqual(draftFromProduct(answer));
-
-    const typedOn = structuredClone(sent);
-    typedOn.brand = "Lnen";
-    (typedOn.variants[2] as VariantDraft).ean = "4006381333931";
-    typedOn.options[0]?.values.push(typedValue("XL"));
-    const next = keepTyped(sent, typedOn, answer);
-    expect(next.brand).toBe("Lnen");
-    expect(next.variants[2]).toMatchObject({
-      key: "L",
-      sku: "TRIKO-L-CERVENA",
-      ean: "4006381333931",
-      values: { size: "l", barva: "cervena" },
-    });
-    expect(next.parameters.at(-1)).toMatchObject({ parameter_id: "care", variant: "L" });
-    expect(next.options.map((o) => o.key)).toEqual(["size", "barva"]);
-    expect(next.options[0]?.values.slice(0, 3).map((v) => v.key)).toEqual(["s", "m", "l"]);
-    expect(changedParts(draftFromProduct(answer), next)).toEqual(["variants", "brand"]);
   });
 });
 

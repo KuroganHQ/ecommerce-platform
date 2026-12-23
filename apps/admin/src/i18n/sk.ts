@@ -1778,6 +1778,8 @@ export const sk: Dictionary = {
     },
     createDraft: "Vytvoriť koncept",
     afterSaving: "Po uložení {{prices}}",
+    saving: "Ukladá sa…",
+    waitForUpload: "Uložiť pôjde, keď sa obrázky nahrajú.",
   },
   rte: {
     toolbar: "Formátovanie textu",

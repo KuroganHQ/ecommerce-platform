@@ -12,7 +12,7 @@ import {
   type Tone,
 } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
-import { createSignal, For, Index, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, Index, onCleanup, Show } from "solid-js";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { altField, useAiMarks } from "../lib/ai.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
@@ -215,8 +215,10 @@ export function MediaManager(props: {
   variants: VariantName[];
   aiMarksFor?: string;
   onChange: (media: MediaDraft[]) => void;
+  onUploading?: (running: boolean) => void;
 }) {
   const [uploads, setUploads] = createSignal<Uploading[]>([]);
+  createEffect(() => props.onUploading?.(uploads().length > 0));
   const marks = useAiMarks(
     () => "product",
     () => props.aiMarksFor,

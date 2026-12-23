@@ -8,6 +8,7 @@ import {
   assistant,
   dockerExec,
   expectAccessible,
+  hold,
   magicLink,
   newChat,
   openPage,
@@ -248,6 +249,30 @@ test("a text changed in the meantime is reported and not overwritten", async () 
   await expect(card()).toContainText("The approved texts are saved.");
   await expect(field("SEO title")).not.toHaveValue(`Own title ${run}`);
   await expect(page.getByText("AI-generated: SEO title (CS)")).toBeVisible();
+});
+
+test("a text approved while a refused save runs is shown, and the typed price stays", async () => {
+  await openProduct();
+  await unfold("Search engines");
+  await field("SEO title").fill(`Before approval ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
+  const approve = card().getByRole("button", { name: /^Approve selected/ });
+  await expect(approve).toBeVisible({ timeout: 30_000 });
+
+  const puts = await hold(page, "**/price-lists/*/prices", "PUT");
+  await price().fill("66.60");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await puts.asked();
+  await approve.click();
+  await expect(card()).toContainText("The approved texts are saved.");
+  await expect(price(), "the reload waits for the save").toHaveValue("66.60");
+  puts.answer({ refuse: true });
+  await expect(field("SEO title")).not.toHaveValue(`Before approval ${run}`);
+  await expect(price()).toHaveValue("66.60");
+  await expect(page.getByText("these prices are not")).toBeVisible();
+  await page.unrouteAll();
 });
 
 test("translates the product into two languages and keeps glossary terms", async () => {

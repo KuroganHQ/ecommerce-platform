@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { adminApi, expectAccessible, newShop, run, sql } from "./support.ts";
+import { adminApi, expectAccessible, hold, newShop, pngFixture, run, sql } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -374,7 +374,7 @@ test("the deletion dialog names every typed amount and waits for the parameter n
   await expect(dialog()).toContainText("Typed and not saved: 777 CZK, compare-at cleared (CZK)");
   await dialog().getByRole("button", { name: "Cancel" }).click();
 
-  const parameters = await hold("**/admin/v1/parameters*", "GET");
+  const parameters = await hold(page, "**/admin/v1/parameters*", "GET");
   await page.reload();
   await removeM.click();
   const confirm = dialog().getByRole("button", { name: "Delete variant" });
@@ -430,97 +430,109 @@ test("removing the last option asks which variant stays", async () => {
   expect((await stored(before.id)).variants.map((v) => v.id)).toEqual([before.variants[1]?.id]);
 });
 
-/** Holds the answers of `method url`; the function it returns lets the next one through. */
-async function hold(url: string, method: string) {
-  const waiting: ((refuse: boolean) => void)[] = [];
-  await page.route(url, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
-    const refuse = await new Promise<boolean>((resolve) => waiting.push(resolve));
-    if (!refuse) return route.continue();
-    await route.fulfill({
-      status: 409,
-      contentType: "application/problem+json",
-      headers: { "access-control-allow-origin": "*" },
-      json: { type: "about:blank", title: "Conflict", status: 409, code: "test_refusal" },
-    });
-  });
-  return {
-    asked: () => expect.poll(() => waiting.length).toBeGreaterThan(0),
-    answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
-  };
+/** Clicks where `field` is and types, the way a person would, whatever the page allows. */
+async function typeAt(field: Locator, text: string): Promise<void> {
+  await field.scrollIntoViewIfNeeded();
+  const box = await field.boundingBox();
+  if (!box) throw new Error("the field is not on the page");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.type(text);
 }
 
-test("what is typed while a save runs stays, whether the prices are refused or accepted", async () => {
+test("the form is locked while a save runs and keeps what was typed, refused or accepted", async () => {
   await twoSizes("Ponozky");
-  const brand = page.getByRole("textbox", { name: "Brand" });
-  const putPrices = await hold(`**/price-lists/${list}/prices`, "PUT");
+  const brand = page.getByLabel("Brand", { exact: true });
   const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saving = page.getByRole("button", { name: "Saving…" });
+  const putPrices = await hold(page, `**/price-lists/${list}/prices`, "PUT");
 
+  await brand.fill("Lnen");
   await price("S").fill("510");
   await saveButton.click();
   await putPrices.asked();
-  await brand.fill("Lnen");
+  await expect(saving).toBeDisabled();
+  await typeAt(brand, "XYZ");
+  await expect(brand).toHaveValue("Lnen");
   putPrices.answer({ refuse: true });
   await expect(prices().getByRole("alert")).toContainText("these prices are not");
   await expect(brand).toHaveValue("Lnen");
-  await expect(brand, "the focus stays where the person types").toBeFocused();
-  await expect(unsaved()).toHaveText("Unsaved changes: brand, 1 price");
+  await expect(price("S")).toHaveValue("510");
+  await expect(price("S")).toBeFocused();
+  await expect(unsaved()).toHaveText("Unsaved changes: 1 price");
 
-  await saveButton.click();
-  await putPrices.asked();
   await brand.fill("Lnen Praha");
-  await price("S").fill("520");
+  await brand.press("Enter");
+  await putPrices.asked();
+  await typeAt(brand, "XYZ");
   putPrices.answer();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(brand, "the save began in this field").toBeFocused();
   await expect(brand).toHaveValue("Lnen Praha");
-  await expect(price("S")).toHaveValue("520");
-  await expect(unsaved()).toHaveText("Unsaved changes: brand, 1 price");
-
-  await saveButton.click();
-  await putPrices.asked();
-  putPrices.answer();
   await expect(unsaved()).toHaveCount(0);
+
   await price("M").fill("610");
   await saveButton.click();
   await putPrices.asked();
-  await brand.fill("Lnen Brno");
   putPrices.answer();
-  await expect(unsaved(), "a save of prices alone").toHaveText("Unsaved changes: brand");
-  await expect(brand).toHaveValue("Lnen Brno");
+  await expect(saveButton).toBeFocused();
   await page.unrouteAll();
-  await save();
   await page.reload();
-  await expect(brand).toHaveValue("Lnen Brno");
-  await expect(price("S")).toHaveValue("520.00");
+  await expect(brand).toHaveValue("Lnen Praha");
+  await expect(price("S")).toHaveValue("510.00");
   await expect(price("M")).toHaveValue("610.00");
 });
 
-test("a size created by a save that was typed over is not created twice", async () => {
-  const before = await twoSizes("Rukavice");
-  const size = await sizeEditor("Size · S, M");
-  await size.getByRole("button", { name: "Add value" }).click();
-  await size.getByLabel("Size: Values 3 (en)").fill("L");
-  await update().click();
-  const put = await hold(`**/admin/v1/products/${before.id}`, "PUT");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await put.asked();
-  const variants = page.getByRole("table", { name: "Options and variants" });
-  await variants.getByLabel("EAN: L").fill("4006381333931");
-  put.answer();
-  await expect(page.getByText("Changes saved").last()).toBeVisible();
-  await expect(variants.getByLabel("EAN: L")).toHaveValue("4006381333931");
-  await expect(unsaved()).toHaveText("Unsaved changes: variants");
-  const created = (await stored(before.id)).variants[2];
+test("a picture that is still uploading is waited for, and saved", async () => {
+  const { id } = await twoSizes("Batoh");
+  const upload = await hold(page, "**/admin/v1/assets/uploads", "POST");
+  const saves: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().endsWith(`/products/${id}`)) saves.push(r.url());
+  });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  await page.getByLabel("Brand", { exact: true }).fill("Lnen");
+  await page.locator("#media-upload").setInputFiles({
+    name: "bag.png",
+    mimeType: "image/png",
+    buffer: pngFixture(),
+  });
+  await upload.asked();
+  await expect(saveButton).toBeDisabled();
+  await expect(page.getByText("You can save when the pictures are uploaded.")).toBeVisible();
+  await page.getByLabel("Brand", { exact: true }).press("Enter");
+  expect(saves).toEqual([]);
+  upload.answer();
+  await expect(page.getByRole("listitem", { name: "Image 1" })).toBeVisible();
+  await expect(saveButton).toBeEnabled();
   await page.unrouteAll();
-  await price("L").fill("700");
   await save();
   await page.reload();
-  await expect(price("L")).toHaveValue("700.00");
-  expect((await stored(before.id)).variants[2]).toMatchObject({
-    id: created?.id,
-    sku: created?.sku,
-    ean: "4006381333931",
-  });
+  await expect(page.getByRole("listitem", { name: "Image 1" })).toBeVisible();
+});
+
+test("a category a bulk change adds during a save stays after the next save", async () => {
+  const category = async (name: string) => {
+    const translations = [{ locale: "en", name, slug: `${name.toLowerCase()}-${run}` }];
+    return (await adminApi(page, "POST", "/categories", { parent_id: null, translations })).id;
+  };
+  const [, bulk] = [await category("Warm"), await category("Bulk"), await category("Knitted")];
+  const { id } = await twoSizes("Svetr");
+  const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  const get = await hold(page, `**/admin/v1/products/${id}`, "GET");
+
+  await box("Warm").press("Space");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await get.asked();
+  sql(`INSERT INTO product_categories (tenant_id, product_id, category_id)
+       SELECT tenant_id, id, '${bulk}' FROM products WHERE id = '${id}'`);
+  await typeAt(page.locator("label").filter({ hasText: /^Knitted$/ }), "");
+  get.answer();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await page.unrouteAll();
+  if (!(await box("Knitted").isChecked())) await box("Knitted").press("Space");
+  await save();
+  await page.reload();
+  for (const name of ["Warm", "Bulk", "Knitted"]) await expect(box(name)).toBeChecked();
 });
 
 test("a compare-at price is checked against the price stored now", async () => {
@@ -543,8 +555,8 @@ test("a compare-at price is checked against the price stored now", async () => {
 
 test("deleting a variant waits until its price and stock are known", async () => {
   await twoSizes("Vesta");
-  const history = await hold("**/price-history*", "GET");
-  const levels = await hold("**/admin/v1/inventory*", "GET");
+  const history = await hold(page, "**/price-history*", "GET");
+  const levels = await hold(page, "**/admin/v1/inventory*", "GET");
   await page.reload();
   const variants = page.getByRole("table", { name: "Options and variants" });
   await variants.getByRole("button", { name: "Remove: M" }).click();

@@ -1775,6 +1775,8 @@ export const cs: Dictionary = {
     },
     createDraft: "Vytvořit koncept",
     afterSaving: "Po uložení {{prices}}",
+    saving: "Ukládá se…",
+    waitForUpload: "Uložit půjde, až se obrázky nahrají.",
   },
   rte: {
     toolbar: "Formátování textu",

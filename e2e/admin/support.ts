@@ -328,3 +328,23 @@ export async function newShop(browser: Browser, slug: string): Promise<Page> {
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   return page;
 }
+
+/** Holds the answers of `method url`; the function it returns lets the next one through. */
+export async function hold(page: Page, url: string, method: string) {
+  const waiting: ((refuse: boolean) => void)[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const refuse = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    if (!refuse) return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      headers: { "access-control-allow-origin": "*" },
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "test_refusal" },
+    });
+  });
+  return {
+    asked: () => expect.poll(() => waiting.length).toBeGreaterThan(0),
+    answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
+  };
+}

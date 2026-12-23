@@ -1779,6 +1779,8 @@ export const en = {
     },
     createDraft: "Create draft",
     afterSaving: "After saving {{prices}}",
+    saving: "Saving…",
+    waitForUpload: "You can save when the pictures are uploaded.",
   },
   rte: {
     toolbar: "Text formatting",
