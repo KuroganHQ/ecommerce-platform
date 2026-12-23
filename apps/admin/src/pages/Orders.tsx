@@ -5,12 +5,13 @@ import {
   Checkbox,
   EmptyState,
   linkClass,
+  SearchBox,
   SelectField,
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
@@ -54,13 +55,45 @@ export default function Orders() {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [status, setStatus] = createSignal<Schemas["OrderStatus"]>();
   // `?customer_id=` from the customers list; anything but a UUID is ignored.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const customer = () => {
     const id = params.customer_id;
     return typeof id === "string" && UUID.test(id) ? id : undefined;
   };
+  const q = () => (typeof params.q === "string" ? params.q : "");
+  const [search, setSearch] = createSignal(q());
+  let written = q();
+  createEffect(
+    on(
+      search,
+      (value) => {
+        const timer = setTimeout(() => {
+          written = value.trim();
+          setParams({ q: written || undefined });
+        }, 300);
+        onCleanup(() => clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
+  // Back, a link or the admin search changed the address: the field follows it.
+  createEffect(() => {
+    if (q() === written) return;
+    written = q();
+    setSearch(written);
+  });
+  createEffect(
+    on(
+      customer,
+      () => {
+        setStatus(undefined);
+        setException(false);
+      },
+      { defer: true },
+    ),
+  );
   const orders = createInfiniteQuery(() => ({
-    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? ""),
+    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? "", q()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/orders", {
@@ -69,6 +102,7 @@ export default function Orders() {
             query: {
               status: status(),
               customer_id: customer(),
+              q: q() || undefined,
               exception: exception() || undefined,
               cursor: pageParam,
               limit: 50,
@@ -86,6 +120,7 @@ export default function Orders() {
     status();
     exception();
     customer();
+    q();
     setSelected(new Set<string>());
   });
   const select = (id: string, checked: boolean) =>
@@ -108,6 +143,14 @@ export default function Orders() {
       </Show>
       {/* Filter bar (Pajamas list page). */}
       <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SearchBox
+          class="min-w-60 flex-1"
+          label={t("orders.search")}
+          placeholder={t("orders.search")}
+          clearLabel={t("common.clearSearch")}
+          value={search()}
+          onChange={setSearch}
+        />
         <SelectField
           class="w-56"
           hideLabel

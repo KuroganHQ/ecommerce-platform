@@ -134,7 +134,17 @@ function PartyFields(props: {
   );
 }
 
+/** One editor per product: a link from product to product starts with a clean form. */
 export default function ProductEditor() {
+  const params = useParams();
+  return (
+    <Show keyed when={params.id ?? "new"}>
+      {(_id) => <Editor />}
+    </Show>
+  );
+}
+
+function Editor() {
   const params = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();

@@ -16,11 +16,15 @@ export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** Keep the title for assistive tech only (e.g. a search field that names itself). */
+  hideTitle?: boolean;
   description?: string;
   children: JSX.Element;
   /** Footer actions (buttons): cancel first, the confirm/danger action last. */
   footer?: JSX.Element;
   size?: "sm" | "md";
+  /** `top` keeps the first line in place while the content below it grows. */
+  placement?: "center" | "top";
   /** Localised label of the header's close (X) button; the button is omitted without it. */
   closeLabel?: string;
 }
@@ -31,12 +35,18 @@ export function Dialog(props: DialogProps) {
     <KDialog open={props.open} onOpenChange={props.onOpenChange}>
       <KDialog.Portal>
         <KDialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
-        <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
+        <div
+          class="fixed inset-0 z-50 grid justify-items-center overflow-y-auto p-4"
+          classList={{
+            "items-start pt-[8vh]": props.placement === "top",
+            "items-center": props.placement !== "top",
+          }}
+        >
           <KDialog.Content
             class="flex w-full flex-col rounded-xl bg-card shadow-overlay"
             classList={{ "max-w-lg": props.size === "sm", "max-w-2xl": props.size !== "sm" }}
           >
-            <div class="flex items-start gap-2 px-4 pt-4 pb-2">
+            <div class={props.hideTitle ? "sr-only" : "flex items-start gap-2 px-4 pt-4 pb-2"}>
               <div class="flex min-w-0 flex-1 flex-col gap-1 pt-1">
                 <KDialog.Title class="text-base font-semibold text-heading">
                   {props.title}

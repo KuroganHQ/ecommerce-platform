@@ -1,14 +1,9 @@
 import { Checkbox, SearchBox } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
 import { createSignal, For } from "solid-js";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
+import { errorMessage, productName, t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-
-function pick(name: Record<string, string>): string {
-  for (const l of contentLocales()) if (name[l]) return name[l];
-  return Object.values(name)[0] ?? t("products.untitled");
-}
 
 /** Search-and-tick product selection (ids), for sale targets. */
 export function ProductPicker(props: { value: string[]; onChange: (ids: string[]) => void }) {
@@ -56,9 +51,9 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
           {(p) => (
             <li>
               <Checkbox
-                label={pick(p.name)}
+                label={productName(p.name)}
                 checked={props.value.includes(p.id)}
-                onChange={(on) => toggle(p.id, pick(p.name), on)}
+                onChange={(on) => toggle(p.id, productName(p.name), on)}
               />
             </li>
           )}

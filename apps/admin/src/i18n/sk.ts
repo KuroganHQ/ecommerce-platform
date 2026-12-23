@@ -671,6 +671,7 @@ export const sk: Dictionary = {
   },
   orders: {
     title: "Objednávky",
+    search: "Hľadať číslo objednávky alebo e-mail",
     number: "Číslo objednávky",
     date: "Dátum",
     email: "E-mail zákazníka",
@@ -681,7 +682,7 @@ export const sk: Dictionary = {
     latePayment: "Oneskorená platba – vyžaduje pozornosť",
     allStatuses: "Všetky stavy",
     empty: "Žiadne objednávky",
-    emptyDesc: "Tu sa zobrazia objednávky zodpovedajúce vybranému stavu.",
+    emptyDesc: "Tu sa zobrazia objednávky zodpovedajúce filtrom.",
     fulfillment: "Stav vybavenia",
     lines: "Položky objednávky",
     product: "Produkt",
@@ -967,6 +968,15 @@ export const sk: Dictionary = {
       assistant: "Asistent",
       assistantDesc: "Limity AI, glosár a automatické texty",
     },
+  },
+  search: {
+    title: "Hľadať",
+    results: "Výsledky",
+    pages: "Stránky",
+    loading: "Hľadá sa…",
+    nothingFound: "Nič sme nenašli.",
+    failed: "{{ source }}: hľadanie sa nepodarilo.",
+    hint: "Zadajte názov stránky alebo produktu, číslo objednávky, meno alebo e-mail zákazníka.",
   },
   common: {
     save: "Uložiť",

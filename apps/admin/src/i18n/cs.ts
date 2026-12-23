@@ -669,6 +669,7 @@ export const cs: Dictionary = {
   },
   orders: {
     title: "Objednávky",
+    search: "Hledat číslo objednávky nebo e-mail",
     number: "Číslo objednávky",
     date: "Datum",
     email: "E-mail zákazníka",
@@ -679,7 +680,7 @@ export const cs: Dictionary = {
     latePayment: "Pozdní platba – vyžaduje pozornost",
     allStatuses: "Všechny stavy",
     empty: "Žádné objednávky",
-    emptyDesc: "Zde se zobrazí objednávky odpovídající vybranému stavu.",
+    emptyDesc: "Zde se zobrazí objednávky odpovídající filtrům.",
     fulfillment: "Stav vyřízení",
     lines: "Položky objednávky",
     product: "Produkt",
@@ -964,6 +965,15 @@ export const cs: Dictionary = {
       assistant: "Asistent",
       assistantDesc: "Limity AI, glosář a automatické texty",
     },
+  },
+  search: {
+    title: "Hledat",
+    results: "Výsledky",
+    pages: "Stránky",
+    loading: "Hledá se…",
+    nothingFound: "Nic jsme nenašli.",
+    failed: "{{ source }}: hledání se nezdařilo.",
+    hint: "Zadejte název stránky nebo produktu, číslo objednávky, jméno nebo e-mail zákazníka.",
   },
   common: {
     save: "Uložit",
