@@ -16,7 +16,14 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, type JSX, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import {
+  PageHeader,
+  QueryState,
+  showSection,
+  Th,
+  tableClass,
+  tdClass,
+} from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -113,6 +120,7 @@ function useFlowChange(
           body,
         }),
       ),
+    scope: { id: `flow-${kind()}` },
     onSuccess: (_, change) => onSaved(change),
     onSettled: () => qc.invalidateQueries({ queryKey: tenantKey("flows") }),
     onError: toastError,
@@ -137,7 +145,15 @@ export default function Flows() {
 
   return (
     <>
-      <PageHeader title={t("flows.title")} description={t("flows.description")} />
+      <PageHeader
+        title={t("flows.title")}
+        description={t("flows.description")}
+        actions={
+          <Button class="@2xl:hidden" onClick={() => showSection("flow-runs")}>
+            {t("flows.runsTitle")}
+          </Button>
+        }
+      />
       <Show
         when={!flows.isError && flows.data}
         fallback={<QueryState query={flows}>{() => null}</QueryState>}
@@ -223,7 +239,10 @@ export default function Flows() {
   );
 }
 
-export const runNews = (r: Run) =>
+export const recipient = (r: Run) =>
+  r.customer_name ?? r.email ?? (r.customer_id ? t("flows.customer") : t("flows.visitor"));
+
+const runNews = (r: Run) =>
   r.status === "active"
     ? t("flows.nextOn", { date: formatDateTime(r.due_at) })
     : reasonLabel(r.exit_reason);
@@ -239,9 +258,13 @@ function RunRow(props: { run: Run }) {
     <tr class="relative hover:bg-subtle">
       <td class={tdClass}>
         <A href={`/marketing/flows/runs/${props.run.id}`} class={rowTitleClass}>
-          {props.run.email ?? t("flows.unknownPerson")}
+          {recipient(props.run)}
         </A>
-        <p class="text-xs text-muted-foreground">{kindLabel(props.run.kind)}</p>
+        <p class="wrap-anywhere text-xs text-muted-foreground">
+          {[kindLabel(props.run.kind), props.run.customer_name && props.run.email]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
         <div class="mt-1 @2xl:hidden">{news()}</div>
       </td>
       <td class={`${tdClass} hidden @2xl:table-cell`}>{news()}</td>
@@ -260,10 +283,7 @@ function FlowCard(props: Editing & { editable: boolean; onEdit: () => void }) {
       ),
   );
   const enabled = () =>
-    save.isPending && save.variables ? save.variables.enabled : props.definition.enabled;
-  const flip = (on: boolean) => {
-    if (!save.isPending) save.mutate({ enabled: on, config: props.definition.config });
-  };
+    (save.isPending ? save.variables?.enabled : undefined) ?? props.definition.enabled;
   const percent = () => props.definition.config.coupon_percent;
 
   return (
@@ -280,7 +300,7 @@ function FlowCard(props: Editing & { editable: boolean; onEdit: () => void }) {
             label={kindLabel(props.kind)}
             checked={enabled()}
             disabled={!props.editable}
-            onChange={flip}
+            onChange={(on) => save.mutate({ enabled: on })}
           />
         </>
       }
@@ -311,7 +331,7 @@ function FlowCard(props: Editing & { editable: boolean; onEdit: () => void }) {
         </dl>
         <Show when={props.editable && props.kind !== "watchdog"}>
           <div class="mt-auto">
-            <Button onClick={() => props.onEdit()}>
+            <Button disabled={save.isPending} onClick={() => props.onEdit()}>
               {t("flows.change")}
               <span class="sr-only">: {kindLabel(props.kind)}</span>
             </Button>
@@ -354,7 +374,7 @@ function FlowDialog(props: Editing & { onClose: () => void }) {
     if (typeof config === "string") setError(config);
     else {
       setError(undefined);
-      save.mutate({ enabled: definition.enabled, config });
+      save.mutate({ config });
     }
   };
   return (

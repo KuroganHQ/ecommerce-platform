@@ -364,6 +364,42 @@ async fn a_price_list_shows_its_products_with_and_without_a_price(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_amount_alone_keeps_the_price_before_the_discount(db: PgPool) {
+    let c = setup(db).await;
+    let mug = testkit::catalog::product(&c.runtime, c.tenant, "MUG", 1).await;
+    let v = mug.variants[0].id;
+    let list =
+        testkit::pricing::price_list(&c.runtime, c.tenant, "cz", commerce::money::Currency::Czk)
+            .await;
+    let url = format!("/admin/v1/price-lists/{}/prices", list.id);
+    let put = async |item: Value| {
+        let (status, body) = c
+            .as_clerk(Call::put(&url, json!({ "items": [item] })))
+            .await;
+        (status, body)
+    };
+    let (status, body) =
+        put(json!({ "variant_id": v, "amount_minor": 20_000, "compare_at_minor": 30_000 })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = put(json!({ "variant_id": v, "amount_minor": 25_000 })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"][0]["amount_minor"], 25_000);
+    assert_eq!(body["items"][0]["compare_at_minor"], 30_000, "left alone");
+    let (status, body) = put(json!({ "variant_id": v, "amount_minor": 30_000 })).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_compare_at"))
+    );
+    let (_, body) =
+        put(json!({ "variant_id": v, "amount_minor": 25_000, "compare_at_minor": null })).await;
+    assert_eq!(
+        body["items"][0]["compare_at_minor"],
+        Value::Null,
+        "taken away"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_sale_list_names_the_products_on_sale(db: PgPool) {
     let c = setup(db).await;
     let bag = testkit::catalog::product(&c.runtime, c.tenant, "BAG", 1).await;

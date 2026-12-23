@@ -18,25 +18,27 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { EmailBlockEditor } from "../components/EmailBlockEditor.tsx";
-import { PageHeader, QueryState } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, languageName, t } from "../i18n/index.ts";
+import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
+import { errorMessage, formatDateTime, languageName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { MEDIA_BASE } from "../lib/config.ts";
 import {
   blankContent,
   type ContentProblem,
   campaignInput,
+  campaignTimes,
   campaignTone,
   contentProblem,
   type LocaleContent,
   parseEmails,
+  resultsKnown,
   starterContent,
   withBucketPictures,
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput } from "../lib/money.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
-import { useMarkets, useSegments } from "../lib/queries.ts";
+import { useAudience, useMarkets, useSegments } from "../lib/queries.ts";
 import { share } from "./Campaigns.tsx";
 
 type Campaign = Schemas["Campaign"];
@@ -64,15 +66,6 @@ function problemText(p: ContentProblem): string {
         n: String(p.index + 1),
       });
   }
-}
-
-function time(
-  c: Campaign,
-): { label: "scheduledAt" | "startedAt" | "finishedAt"; at: string } | null {
-  if (c.status === "scheduled" && c.scheduled_at)
-    return { label: "scheduledAt", at: c.scheduled_at };
-  if (c.finished_at) return { label: "finishedAt", at: c.finished_at };
-  return c.started_at ? { label: "startedAt", at: c.started_at } : null;
 }
 
 /** Rendered email (the saved version) in a sandboxed frame: no scripts, no same-origin access. */
@@ -344,6 +337,14 @@ export default function CampaignEditor() {
     },
   }));
 
+  const audience = useAudience(
+    () =>
+      segments.data?.items.find((s) => s.id === campaign.data?.segment_id)?.rules ?? {
+        match: "all",
+        conditions: [],
+      },
+    () => scheduling() && segments.data !== undefined,
+  );
   const segmentName = (sid: string | null | undefined) =>
     sid
       ? (segments.data?.items.find((s) => s.id === sid)?.name ?? "—")
@@ -451,16 +452,25 @@ export default function CampaignEditor() {
                 {(k) => (
                   <div class="flex min-w-0 flex-col gap-0.5">
                     <dt class="text-sm text-muted-foreground">{t(`marketing.stat_${k}`)}</dt>
-                    <dd class="figures text-2xl font-semibold text-heading">
-                      {c.stats[k]}
-                      <Show when={k !== "sent" && share(c.stats[k], c.stats.sent)}>
-                        {(text) => (
-                          <span class="ml-2 text-sm font-normal text-muted-foreground">
-                            {text()}
-                          </span>
-                        )}
-                      </Show>
-                    </dd>
+                    <Show
+                      when={k === "sent" || resultsKnown(c.stats)}
+                      fallback={
+                        <dd class="text-sm text-muted-foreground">
+                          {t("marketing.waitingResults")}
+                        </dd>
+                      }
+                    >
+                      <dd class="figures text-2xl font-semibold text-heading">
+                        {c.stats[k]}
+                        <Show when={k !== "sent" && share(c.stats[k], c.stats.sent)}>
+                          {(text) => (
+                            <span class="ml-2 text-sm font-normal text-muted-foreground">
+                              {text()}
+                            </span>
+                          )}
+                        </Show>
+                      </dd>
+                    </Show>
                   </div>
                 )}
               </For>
@@ -488,13 +498,19 @@ export default function CampaignEditor() {
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm [&_dt]:text-muted-foreground">
             <dt>{t("marketing.recipients")}</dt>
             <dd>{segmentName(c.segment_id)}</dd>
-            <Show when={time(c)}>
-              {(when) => (
+            <For each={campaignTimes(c)}>
+              {(time) => (
                 <>
-                  <dt>{t(`marketing.${when().label}`)}</dt>
-                  <dd class="figures">{formatDateTime(when().at)}</dd>
+                  <dt>{t(`marketing.${time.label}`)}</dt>
+                  <dd class="figures">{formatDateTime(time.at)}</dd>
                 </>
               )}
+            </For>
+            <Show when={c.status !== "scheduled"}>
+              <dt>{t("marketing.stat_recipients")}</dt>
+              <dd class="figures">{c.stats.recipients}</dd>
+              <dt>{t("marketing.stat_clicks")}</dt>
+              <dd class="figures">{c.stats.clicks}</dd>
             </Show>
             <For each={Object.entries(c.content)}>
               {([l, lc]) => (
@@ -522,6 +538,9 @@ export default function CampaignEditor() {
     <Show when={campaign.data}>
       {(c) => (
         <>
+          <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
+            {t("marketing.preview")}
+          </Button>
           <Button
             disabled={unsaved()}
             onClick={() => {
@@ -678,6 +697,16 @@ export default function CampaignEditor() {
             ]}
             onChange={(v) => setWhen(v === "later" ? "later" : "now")}
           />
+          <Show
+            when={!audience.isError && audience.data}
+            fallback={<QueryState query={audience}>{() => null}</QueryState>}
+          >
+            {(data) => (
+              <Alert tone={data().count > 0 ? "info" : "warning"}>
+                {plural("marketing.audience", data().count)}
+              </Alert>
+            )}
+          </Show>
           <Show when={when() === "later"}>
             <DateTimeField label={t("marketing.sendAt")} value={at()} onChange={setAt} />
           </Show>

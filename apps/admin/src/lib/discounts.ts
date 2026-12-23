@@ -30,8 +30,9 @@ export type DiscountWhen =
 
 const COUNTDOWN_DAYS = 14;
 
-export function discountWhen(d: Facts, now = new Date()): DiscountWhen {
+export function discountWhen(d: Facts, now = new Date()): DiscountWhen | undefined {
   const state = discountState(d, now);
+  if (state === "used_up") return undefined;
   if (state === "scheduled" && d.starts_at) return { key: "startsOn", date: d.starts_at };
   if (!d.ends_at) return { key: "noEnd" };
   if (state === "ended") return { key: "endedOn", date: d.ends_at };

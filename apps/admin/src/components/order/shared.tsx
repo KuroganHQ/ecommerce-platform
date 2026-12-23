@@ -1,12 +1,25 @@
 import { Badge, Button, type ButtonSize, Icon, type Tone } from "@platform/ui";
 import { useQueryClient } from "@tanstack/solid-query";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { ApiError } from "../../lib/api.ts";
 import { mediaUrl } from "../../lib/config.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { isErased } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
+
+export const customerName = (name: string | null | undefined, email: string) =>
+  isErased(email) ? t("orders.removedCustomer") : (name ?? email);
+
+export function useHashTarget(ready: () => unknown) {
+  let done = false;
+  createEffect(() => {
+    if (done || !ready()) return;
+    done = true;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+  });
+}
 
 export function Picture(props: { image?: string | null }) {
   const box = "size-10 shrink-0 rounded-md border border-border";

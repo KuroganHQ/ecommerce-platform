@@ -17,12 +17,26 @@ import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import { formatMoney } from "../../lib/money.ts";
-import { paymentState, type TimelineEntry, timeline } from "../../lib/orders.ts";
+import {
+  type CashStep,
+  isErased,
+  paymentState,
+  refundReason,
+  type TimelineEntry,
+  timeline,
+} from "../../lib/orders.ts";
 import { useMarkets } from "../../lib/queries.ts";
 import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
-import { DownloadButton, FulfillmentState, Picture, useFulfillmentRefresh } from "./shared.tsx";
+import { CashAction } from "./CashAction.tsx";
+import {
+  customerName,
+  DownloadButton,
+  FulfillmentState,
+  Picture,
+  useFulfillmentRefresh,
+} from "./shared.tsx";
 
 type Data = { data: Schemas["AdminOrder"] };
 
@@ -30,6 +44,8 @@ const figureCell = `${tdClass} figures whitespace-nowrap text-right`;
 
 export function Items(props: Data) {
   const order = () => props.data.order;
+  const product = (line: Schemas["OrderLineView"]) =>
+    props.data.line_products.find((p) => p.order_line_id === line.id);
   const price = (line: Schemas["OrderLineView"]) => (
     <>
       <span classList={{ "font-semibold text-heading": line.quantity > 1 }}>{line.quantity}</span> ×{" "}
@@ -56,15 +72,15 @@ export function Items(props: Data) {
               <tr>
                 <td class={`${tdClass} pl-4`}>
                   <div class="flex items-center gap-3">
-                    <Picture image={line.image} />
+                    <Picture image={product(line)?.image} />
                     <div class="min-w-0">
                       <Show
-                        when={line.product_id}
+                        when={product(line)?.product_id}
                         fallback={<span class="font-semibold text-heading">{line.name}</span>}
                       >
                         <A
                           class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                          href={`/products/${line.product_id}`}
+                          href={`/products/${product(line)?.product_id}`}
                         >
                           {line.name}
                         </A>
@@ -243,10 +259,13 @@ export function Shipments(props: Data) {
   );
 }
 
+const reasonText = (reason: NonNullable<ReturnType<typeof refundReason>>) =>
+  "key" in reason ? t(reason.key) : reason.text;
+
 export function Refunds(props: Data) {
   const note = (id: string) => props.data.invoices.find((i) => i.id === id)?.number;
   return (
-    <Card title={t("fulfillment.refunds")} padding="none">
+    <Card id="refunds" title={t("fulfillment.refunds")} padding="none">
       <ul class="divide-y divide-border">
         <For each={props.data.refunds}>
           {(refund) => (
@@ -256,10 +275,8 @@ export function Refunds(props: Data) {
                   <span class="figures font-semibold text-heading">{refund.amount.formatted}</span>
                   <FulfillmentState value={refund.status} />
                 </p>
-                <Show when={refund.withdrawal_id || refund.reason}>
-                  <p class="break-words">
-                    {refund.withdrawal_id ? t("orders.refundOfReturn") : refund.reason}
-                  </p>
+                <Show when={refundReason(refund)}>
+                  {(reason) => <p class="break-words">{reasonText(reason())}</p>}
                 </Show>
                 <p class="text-muted-foreground">
                   {formatDateTime(refund.created_at)}
@@ -415,6 +432,15 @@ export function Timeline(props: Data) {
               >
                 {title(entry)}
               </p>
+              <Show when={entry.expected}>
+                {(total) => (
+                  <p class="text-xs text-muted-foreground">
+                    {t("orders.transferDiffers", {
+                      amount: formatMoney(total().minor, total().currency, props.data.order.locale),
+                    })}
+                  </p>
+                )}
+              </Show>
               <Show when={entry.detail}>
                 {(detail) => <Detail entry={entry} text={detail()} />}
               </Show>
@@ -485,7 +511,7 @@ export function Customer(props: Data) {
   const phone = () =>
     order().phone ?? order().shipping_address?.phone ?? order().billing_address?.phone;
   const name = () =>
-    (order().billing_address ?? order().shipping_address)?.name ?? t("customers.open");
+    customerName((order().billing_address ?? order().shipping_address)?.name, order().email);
   return (
     <Card title={t("orders.customer")}>
       <div class="grid gap-3 break-words text-sm">
@@ -502,11 +528,13 @@ export function Customer(props: Data) {
               </p>
             )}
           </Show>
-          <p>
-            <a class={linkClass} href={`mailto:${order().email}`}>
-              {order().email}
-            </a>
-          </p>
+          <Show when={!isErased(order().email)}>
+            <p>
+              <a class={linkClass} href={`mailto:${order().email}`}>
+                {order().email}
+              </a>
+            </p>
+          </Show>
           <Show when={phone()}>
             {(number) => (
               <p>
@@ -520,11 +548,11 @@ export function Customer(props: Data) {
             <p class="text-muted-foreground">{t("orders.guest")}</p>
           </Show>
         </div>
-        <Show when={order().billing_address}>
+        <Show when={!isErased(order().email) && order().billing_address}>
           {(address) => (
             <Block title={t("orders.billingAddress")}>
               <Show
-                when={order().shipping_address || order().shipping.pickup_point}
+                when={order().shipping_address}
                 fallback={<p class="text-muted-foreground">{t("orders.sameAddress")}</p>}
               >
                 <Address address={address()} />
@@ -547,7 +575,10 @@ export function Customer(props: Data) {
 export function Delivery(props: Data) {
   const shipping = () => props.data.order.shipping;
   const carrier = () => t(`carriers.${shipping().carrier}`);
-  const address = () => props.data.order.shipping_address ?? props.data.order.billing_address;
+  const address = () =>
+    isErased(props.data.order.email)
+      ? undefined
+      : (props.data.order.shipping_address ?? props.data.order.billing_address);
   return (
     <Card title={t("orders.delivery")} actions={<EditShippingAddress data={props.data} />}>
       <div class="grid gap-3 text-sm">
@@ -557,13 +588,20 @@ export function Delivery(props: Data) {
             <p class="text-muted-foreground">{carrier()}</p>
           </Show>
         </div>
-        <Show
-          when={shipping().pickup_point}
-          fallback={<Show when={address()}>{(address) => <Address address={address()} />}</Show>}
-        >
+        <Show when={shipping().pickup_point}>
           {(point) => (
             <Block title={t("orders.pickupPoint")}>
               <Address address={{ ...point(), postal_code: point().zip }} />
+            </Block>
+          )}
+        </Show>
+        <Show when={address()}>
+          {(address) => (
+            <Block title={t("orders.recipient")}>
+              <Address address={address()} />
+              <Show when={address().phone ?? props.data.order.phone}>
+                {(phone) => <p class="figures">{phone()}</p>}
+              </Show>
             </Block>
           )}
         </Show>
@@ -584,7 +622,7 @@ const cashState = (attempt: Schemas["Attempt"]) =>
     ? t("codStates.ours")
     : t(`codStates.${attempt.cod_status ?? "pending"}`);
 
-export function Payment(props: Data) {
+export function Payment(props: Data & { cash?: CashStep }) {
   const payment = () => props.data.order.payment;
   const state = () =>
     paymentState({
@@ -594,6 +632,10 @@ export function Payment(props: Data) {
     });
   const last = () => props.data.attempts.at(-1);
   const cash = () => props.data.attempts.findLast((a) => a.method === "cod");
+  const transferred = () => {
+    const came = props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
+    return came && came.amount_minor !== last()?.amount_minor ? came : undefined;
+  };
   return (
     <Card title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
@@ -608,6 +650,20 @@ export function Payment(props: Data) {
           <Show when={last()?.variable_symbol}>
             <dt>{t("pay.vs")}</dt>
             <dd class="figures">{last()?.variable_symbol}</dd>
+          </Show>
+          <Show when={transferred()}>
+            {(came) => (
+              <>
+                <dt>{t("orders.received")}</dt>
+                <dd class="figures">
+                  {formatMoney(
+                    came().amount_minor,
+                    props.data.order.currency,
+                    props.data.order.locale,
+                  )}
+                </dd>
+              </>
+            )}
           </Show>
           <Show when={cash()}>
             {(attempt) => (
@@ -632,6 +688,13 @@ export function Payment(props: Data) {
             )}
           </Show>
         </dl>
+        <Show keyed when={props.cash}>
+          {(step) => (
+            <div>
+              <CashAction orderId={props.data.order.id} step={step} />
+            </div>
+          )}
+        </Show>
       </div>
     </Card>
   );

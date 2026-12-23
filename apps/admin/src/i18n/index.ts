@@ -1,5 +1,5 @@
 import * as i18n from "@solid-primitives/i18n";
-import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { createEffect, createMemo, createRoot } from "solid-js";
 import { formatNumber } from "../lib/analytics.ts";
 import { ApiError } from "../lib/authed-fetch.ts";
 import type { Message } from "../lib/experiments.ts";
@@ -7,11 +7,11 @@ import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
 import { cs } from "./cs.ts";
 import { type Dictionary, en } from "./en.ts";
+import { LOCALES, type Locale, locale } from "./locale.ts";
 import { pluralForm } from "./plural.ts";
 import { sk } from "./sk.ts";
 
-export const LOCALES = ["cs", "sk", "en"] as const;
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, type Locale, locale, setLocale } from "./locale.ts";
 
 type Flat = i18n.Flatten<Dictionary>;
 export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
@@ -19,24 +19,6 @@ export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[
 export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
 const dictionaries: Record<Locale, Dictionary> = { cs, sk, en };
-const KEY = "admin.locale";
-
-function initialLocale(): Locale {
-  const stored = globalThis.localStorage?.getItem(KEY);
-  if (stored && (LOCALES as readonly string[]).includes(stored)) return stored as Locale;
-  const nav = globalThis.navigator?.language.slice(0, 2);
-  return (LOCALES as readonly string[]).includes(nav ?? "") ? (nav as Locale) : "cs";
-}
-
-const [locale, setLocaleSignal] = createSignal<Locale>(initialLocale());
-
-export { locale };
-
-export function setLocale(l: Locale): void {
-  localStorage.setItem(KEY, l);
-  setLocaleSignal(l);
-}
-
 const { flat, dateFmt } = createRoot(() => {
   createEffect(() => {
     document.documentElement.lang = locale();

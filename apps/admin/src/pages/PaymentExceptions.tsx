@@ -16,27 +16,33 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
+import { customerName, useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { formatDate, formatDateTime, locale, t } from "../i18n/index.ts";
+import { formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { formatMoney } from "../lib/money.ts";
+import { shopMoney } from "../lib/orders.ts";
+import { TxOrigin } from "./BankTransactions.tsx";
 
-const orderProblems = ["late_payment", "duplicate_payment"] as const;
+export function problemText(
+  exception: string | null | undefined,
+  money: Schemas["ExceptionMoney"],
+): string {
+  const kind = exception === "duplicate_payment" ? "duplicate_payment" : "late_payment";
+  return money.to_return.amount_minor > 0
+    ? t(`pay.problem.${kind}`, { amount: money.to_return.formatted })
+    : t(`pay.returned.${kind}`, { amount: money.amount.formatted });
+}
 
-export const orderProblem = (exception: string) =>
-  t(`pay.problem.${orderProblems.find((known) => known === exception) ?? "late_payment"}`);
+const difference = (tx: Schemas["BankTransaction"]) =>
+  shopMoney(Math.abs(tx.amount_minor - (tx.expected_minor ?? 0)), tx.currency);
 
 function txProblem(tx: Schemas["BankTransaction"]): string {
   const order = tx.order_number ?? tx.variable_symbol ?? "";
   if (!tx.reason || tx.reason === "manual") return t(`txStatuses.${tx.status}`);
   return t(`pay.problem.${tx.reason}`, {
     order,
-    difference: formatMoney(
-      Math.abs(tx.amount_minor - (tx.expected_minor ?? 0)),
-      tx.currency,
-      locale(),
-    ),
+    difference: difference(tx),
   });
 }
 
@@ -55,6 +61,7 @@ export default function PaymentExceptions() {
     queryFn: () =>
       unwrap(api.GET("/admin/v1/payment-exceptions", { params: { header: tenantHeader() } })),
   }));
+  useHashTarget(() => query.data);
   return (
     <>
       <PageHeader title={t("pay.exceptionsTitle")} description={t("pay.exceptionsDesc")} />
@@ -91,16 +98,26 @@ export default function PaymentExceptions() {
                                 >
                                   {t("assistant.order", { number: o.number })}
                                 </A>
-                                <span class="break-words"> · {o.customer_name ?? o.email}</span>
+                                <span class="break-words">
+                                  {" · "}
+                                  {customerName(o.customer_name, o.email)}
+                                </span>
                               </p>
-                              <p>{orderProblem(o.exception ?? "")}</p>
+                              <Show when={o.exception_money}>
+                                {(money) => <p>{problemText(o.exception, money())}</p>}
+                              </Show>
                               <p class="text-muted-foreground">
                                 {t("orders.placedOn", { date: formatDateTime(o.placed_at) })}
                               </p>
                             </div>
-                            <p class={amountClass}>{o.total.formatted}</p>
+                            <p class={amountClass}>{o.exception_money?.amount.formatted}</p>
                             <div class="flex flex-wrap gap-2 @4xl:justify-end">
-                              <RefundException orderId={o.id} />
+                              <Show when={o.exception_money?.to_return.amount_minor}>
+                                <RefundException
+                                  orderId={o.id}
+                                  amount={o.exception_money?.to_return.formatted ?? ""}
+                                />
+                              </Show>
                               <ResolveOrderException orderId={o.id} />
                             </div>
                           </article>
@@ -121,31 +138,31 @@ export default function PaymentExceptions() {
                     <For each={data.bank_transactions}>
                       {(tx) => (
                         <li>
-                          <article class={rowClass} data-testid="bank-tx">
+                          <article id={`tx-${tx.id}`} class={rowClass} data-testid="bank-tx">
                             <div class="min-w-0">
                               <p class="flex flex-wrap items-center gap-2">
                                 <span class="font-semibold text-heading">{txProblem(tx)}</span>
                                 <Badge tone="warning">{t(`txStatuses.${tx.status}`)}</Badge>
                               </p>
                               <p class="break-words">
-                                {tx.counterparty_name ?? tx.counterparty ?? t("pay.unknownSender")}
+                                {tx.counterparty_name ?? t("pay.unknownSender")}
                                 <span class="text-muted-foreground">
                                   {" · "}
                                   {formatDate(tx.booked_on)}
-                                  <Show when={tx.variable_symbol}>
-                                    {(vs) => (
-                                      <>
-                                        {" · "}
-                                        {t("pay.vs")} {vs()}
-                                      </>
-                                    )}
-                                  </Show>
                                 </span>
                               </p>
+                              <TxOrigin tx={tx} />
                               <Show when={tx.message}>
                                 {(message) => (
                                   <p class="break-words">
                                     {t("pay.message")}: {message()}
+                                  </p>
+                                )}
+                              </Show>
+                              <Show when={tx.note}>
+                                {(note) => (
+                                  <p class="break-words">
+                                    {t("pay.note")}: {note()}
                                   </p>
                                 )}
                               </Show>
@@ -156,17 +173,11 @@ export default function PaymentExceptions() {
                               </Show>
                             </div>
                             <div class="@4xl:text-right">
-                              <p class={amountClass}>
-                                {formatMoney(tx.amount_minor, tx.currency, locale())}
-                              </p>
+                              <p class={amountClass}>{shopMoney(tx.amount_minor, tx.currency)}</p>
                               <Show when={tx.expected_minor != null}>
                                 <p class="figures text-xs text-muted-foreground">
                                   {t("pay.expected", {
-                                    amount: formatMoney(
-                                      tx.expected_minor ?? 0,
-                                      tx.currency,
-                                      locale(),
-                                    ),
+                                    amount: shopMoney(tx.expected_minor ?? 0, tx.currency),
                                   })}
                                 </p>
                               </Show>
@@ -231,6 +242,13 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
     setAsked(action);
   };
   const [first = "dismiss", ...others] = actions();
+  const effect = (action: Schemas["ResolveAction"]) =>
+    action === "accept"
+      ? t(props.tx.status === "partial" ? "pay.confirm.acceptShort" : "pay.confirm.acceptOver", {
+          difference: difference(props.tx),
+          total: shopMoney(props.tx.expected_minor ?? 0, props.tx.currency),
+        })
+      : t(`pay.confirm.${action}`);
   const formId = createUniqueId();
   return (
     <Show when={can("admin")}>
@@ -252,7 +270,7 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
         open={asked() !== undefined}
         onOpenChange={(isOpen) => !isOpen && !resolve.isPending && setAsked(undefined)}
         title={t(`pay.${asked() ?? first}`)}
-        description={t(`pay.confirm.${asked() ?? first}`)}
+        description={effect(asked() ?? first)}
         size="sm"
         footer={
           <>

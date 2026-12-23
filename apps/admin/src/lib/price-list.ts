@@ -2,28 +2,40 @@ import type { Schemas } from "./api.ts";
 import { parseMoney } from "./money.ts";
 
 export type KnownPrice = Pick<Schemas["VariantPrice"], "amount_minor" | "compare_at_minor">;
-
+export type KnownPrices = Record<string, KnownPrice | undefined>;
 export type TypedAmounts = Record<string, string>;
+export type PriceProblem = "unreadable" | "not_below_before";
+
+const isUnchanged = (text: string, known: KnownPrice | undefined) =>
+  text.trim() === "" || (known !== undefined && parseMoney(text) === known.amount_minor);
 
 export function priceChanges(
   typed: TypedAmounts,
-  known: Record<string, KnownPrice | undefined>,
-): { items: Schemas["PriceItem"][]; invalid: string[] } {
+  known: KnownPrices,
+): { items: Schemas["PriceItem"][]; problems: Record<string, PriceProblem> } {
   const items: Schemas["PriceItem"][] = [];
-  const invalid: string[] = [];
+  const problems: Record<string, PriceProblem> = {};
   for (const [variant_id, text] of Object.entries(typed)) {
-    if (text.trim() === "") continue;
+    if (isUnchanged(text, known[variant_id])) continue;
     const amount_minor = parseMoney(text);
-    const current = known[variant_id];
-    if (amount_minor === null) invalid.push(variant_id);
-    else if (amount_minor !== current?.amount_minor)
-      items.push({
-        variant_id,
-        amount_minor,
-        compare_at_minor: current?.compare_at_minor ?? null,
-      });
+    const before = known[variant_id]?.compare_at_minor;
+    if (amount_minor === null) problems[variant_id] = "unreadable";
+    else if (before != null && amount_minor >= before) problems[variant_id] = "not_below_before";
+    else items.push({ variant_id, amount_minor });
   }
-  return { items, invalid };
+  return { items, problems };
+}
+
+export function withoutUnchanged(
+  typed: TypedAmounts,
+  variants: readonly string[],
+  known: KnownPrices,
+): TypedAmounts {
+  return Object.fromEntries(
+    Object.entries(typed).filter(
+      ([id, text]) => !variants.includes(id) || !isUnchanged(text, known[id]),
+    ),
+  );
 }
 
 export function sharedText(texts: readonly string[]): string | undefined {

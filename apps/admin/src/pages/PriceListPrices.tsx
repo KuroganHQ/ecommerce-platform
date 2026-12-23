@@ -28,8 +28,14 @@ import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { formatMoney, minorToInput, parseMoney } from "../lib/money.ts";
-import { type KnownPrice, priceChanges, sharedText, type TypedAmounts } from "../lib/price-list.ts";
+import { formatMoney, minorToInput } from "../lib/money.ts";
+import {
+  type KnownPrices,
+  priceChanges,
+  sharedText,
+  type TypedAmounts,
+  withoutUnchanged,
+} from "../lib/price-list.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
@@ -79,7 +85,9 @@ function Prices(props: { list: Schemas["PriceList"] }) {
   const [settings, setSettings] = createSignal(false);
   const [stopping, setStopping] = createSignal<Goods>();
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
-  const [known, setKnown] = createSignal<Record<string, KnownPrice | undefined>>({});
+  const [known, setKnown] = createSignal<KnownPrices>({});
+  const [owners, setOwners] = createSignal<Record<string, Product>>({});
+  const [target, setTarget] = createSignal<string>();
   const [typed, setTyped] = createSignal<TypedAmounts>({});
   const key = () => tenantKey("price-list-prices", props.list.id);
 
@@ -111,23 +119,58 @@ function Prices(props: { list: Schemas["PriceList"] }) {
       () => pages.data,
       (data) => {
         const next = { ...known() };
+        const goods = { ...owners() };
         for (const page of data?.pages ?? []) {
-          for (const p of page.products ?? []) for (const v of p.variants) next[v.id] = undefined;
+          for (const p of page.products ?? [])
+            for (const v of p.variants) {
+              next[v.id] = undefined;
+              goods[v.id] = p;
+            }
           for (const price of page.items) next[price.variant_id] = price;
         }
         setKnown(next);
+        setOwners(goods);
       },
     ),
   );
 
   const changes = createMemo(() => priceChanges(typed(), known()));
-  const changed = () => changes().items.length + changes().invalid.length;
+  const problems = () => Object.keys(changes().problems);
+  const changed = () => changes().items.length + problems().length;
   const priceText = (variant: string) =>
     typed()[variant] ?? minorToInput(known()[variant]?.amount_minor);
   const type = (variants: readonly Variant[], value: string) =>
     setTyped({ ...typed(), ...Object.fromEntries(variants.map((v) => [v.id, value])) });
-  const forget = (variants: readonly string[]) =>
-    setTyped(Object.fromEntries(Object.entries(typed()).filter(([v]) => !variants.includes(v))));
+  const settle = (variants: readonly string[]) =>
+    setTyped(withoutUnchanged(typed(), variants, known()));
+
+  const fieldId = (id: string) => `price-${id}`;
+  const showProblem = () => {
+    const variant = problems()[0];
+    const owner = variant && owners()[variant];
+    if (!owner) return;
+    const together =
+      owner.variants.length > 1 && owner.variants.every((v) => changes().problems[v.id]);
+    const id = together ? owner.id : variant;
+    if (!together) setOpened(new Set([...opened(), owner.id]));
+    if (!products().some((p) => p.id === owner.id)) {
+      setView("all");
+      setText(owner.variants.find((v) => v.id === variant)?.sku ?? "");
+    }
+    setTarget(id);
+  };
+  createEffect(
+    on([target, products, opened], ([id]) => {
+      if (!id) return;
+      setTimeout(() => {
+        const input = document.getElementById(fieldId(id))?.querySelector("input");
+        if (!input) return;
+        setTarget(undefined);
+        input.scrollIntoView({ block: "center" });
+        input.focus({ preventScroll: true });
+      });
+    }),
+  );
 
   const reload = () => {
     void qc.invalidateQueries({ queryKey: tenantKey("price-history") });
@@ -141,10 +184,9 @@ function Prices(props: { list: Schemas["PriceList"] }) {
           body: { items },
         }),
       ),
-    onSuccess: async (saved, items) => {
+    onSuccess: async (saved) => {
       setKnown({ ...known(), ...Object.fromEntries(saved.items.map((p) => [p.variant_id, p])) });
-      const sent = new Map(items.map((i) => [i.variant_id, i.amount_minor]));
-      forget(Object.keys(typed()).filter((v) => parseMoney(typed()[v] ?? "") === sent.get(v)));
+      settle(saved.items.map((p) => p.variant_id));
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
       await reload();
     },
@@ -158,7 +200,7 @@ function Prices(props: { list: Schemas["PriceList"] }) {
       ),
     onSuccess: async (_, variant) => {
       setKnown({ ...known(), [variant]: undefined });
-      forget([variant]);
+      setTyped(Object.fromEntries(Object.entries(typed()).filter(([v]) => v !== variant)));
       setStopping(undefined);
       showToast({ title: t("priceLists.stopped"), closeLabel: t("common.close") });
       await reload();
@@ -179,24 +221,42 @@ function Prices(props: { list: Schemas["PriceList"] }) {
     });
   };
 
-  const field = (label: string, variants: readonly Variant[]) => {
+  const problemText = (variants: readonly Variant[]) => {
+    const variant = variants.find((v) => changes().problems[v.id]);
+    if (!variant) return undefined;
+    if (changes().problems[variant.id] === "unreadable") return t("errors.invalid_price");
+    return t("priceLists.notBelowBefore", {
+      amount: formatMoney(
+        known()[variant.id]?.compare_at_minor ?? 0,
+        props.list.currency,
+        locale(),
+      ),
+    });
+  };
+  const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
-    const bad = () => variants.some((v) => changes().invalid.includes(v.id));
-    const restoreEmptied = () => {
-      if (shared()?.trim() === "") forget(variants.map((v) => v.id));
-    };
     return (
-      <div class="ml-auto w-28" onFocusOut={restoreEmptied}>
+      <div
+        id={fieldId(id)}
+        class="ml-auto w-fit max-w-40 text-right"
+        onFocusOut={() => settle(variants.map((v) => v.id))}
+      >
         <TextField
+          class="items-end"
           hideLabel
           label={label}
           placeholder={shared() === undefined ? t("priceLists.varies") : t("priceLists.notSold")}
           value={shared() ?? ""}
           onChange={(value) => type(variants, value)}
-          error={bad() && t("errors.invalid_price")}
+          error={problemText(variants)}
           inputMode="decimal"
-          inputClass="figures text-right"
+          inputClass="figures w-28 text-right"
         />
+        <Show when={variants.length > 1}>
+          <p class="mt-0.5 text-xs text-muted-foreground">
+            {plural("priceLists.allVariants", variants.length)}
+          </p>
+        </Show>
       </div>
     );
   };
@@ -239,7 +299,7 @@ function Prices(props: { list: Schemas["PriceList"] }) {
               <div class="min-w-0">
                 <span class="flex flex-wrap items-center gap-x-2">
                   <A
-                    class="wrap-anywhere py-0.5 font-semibold text-heading hover:text-accent-700 hover:underline"
+                    class="wrap-anywhere py-0.5 font-semibold text-accent-700 hover:underline"
                     href={`/products/${p.id}`}
                   >
                     {name}
@@ -256,12 +316,14 @@ function Prices(props: { list: Schemas["PriceList"] }) {
                 >
                   <button
                     type="button"
-                    class="flex min-h-control-sm items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-heading"
+                    class="flex min-h-control-sm items-center gap-1 rounded-sm text-left text-sm text-muted-foreground hover:text-heading"
                     aria-expanded={open()}
                     onClick={() => toggle(p.id)}
                   >
                     <Icon name={open() ? "chevron-down" : "chevron-right"} />
-                    {plural("priceLists.variants", p.variants.length)}
+                    {open()
+                      ? t("priceLists.hideVariants")
+                      : t("priceLists.showVariants", { n: String(p.variants.length) })}
                     <span class="sr-only">: {name}</span>
                   </button>
                 </Show>
@@ -270,6 +332,7 @@ function Prices(props: { list: Schemas["PriceList"] }) {
           </td>
           <td class={`${tdClass}`}>
             {field(
+              single?.id ?? p.id,
               t(single ? "priceLists.priceOf" : "priceLists.priceOfAll", { name }),
               p.variants,
             )}
@@ -290,7 +353,7 @@ function Prices(props: { list: Schemas["PriceList"] }) {
                     <p class="wrap-anywhere text-xs text-muted-foreground">{v.sku}</p>
                   </td>
                   <td class={`${tdClass}`}>
-                    {field(t("priceLists.priceOf", { name: full }), [v])}
+                    {field(v.id, t("priceLists.priceOf", { name: full }), [v])}
                     <Before variants={[v]} />
                   </td>
                   <td class={`${tdClass} w-10 @max-2xl:pl-0`}>
@@ -430,14 +493,19 @@ function Prices(props: { list: Schemas["PriceList"] }) {
             <Button
               variant="confirm"
               loading={save.isPending}
-              disabled={changes().invalid.length > 0}
+              disabled={problems().length > 0}
               onClick={() => save.mutate(changes().items)}
             >
               {t("prices.save")}
             </Button>
           </div>
-          <Show when={changes().invalid.length > 0}>
-            <p class="text-sm text-error-700">{t("priceLists.unreadable")}</p>
+          <Show when={problems().length > 0}>
+            <p class="flex flex-wrap items-center gap-x-3 text-sm text-error-700">
+              {plural("priceLists.problems", problems().length)}
+              <Button size="small" onClick={showProblem}>
+                {t("priceLists.showProblem")}
+              </Button>
+            </p>
           </Show>
           <Show when={save.isError}>
             <Alert tone="error">{errorMessage(save.error)}</Alert>

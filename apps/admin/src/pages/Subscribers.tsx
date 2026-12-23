@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   SearchBox,
   SelectField,
@@ -13,7 +14,15 @@ import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/s
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowMenu, rowTitleClass } from "../components/Row.tsx";
-import { errorMessage, formatDate, LOCALES, languageName, plural, t } from "../i18n/index.ts";
+import {
+  errorMessage,
+  formatDate,
+  formatDateTime,
+  LOCALES,
+  languageName,
+  plural,
+  t,
+} from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { subscriberTone } from "../lib/marketing.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -39,6 +48,8 @@ export default function Subscribers() {
   const [market, setMarket] = createSignal("");
   const [leaving, setLeaving] = createSignal<Subscriber | null>(null);
   const [exporting, setExporting] = createSignal(false);
+  const [askingExport, setAskingExport] = createSignal(false);
+  const [record, setRecord] = createSignal<Subscriber>();
 
   const filters = () => ({
     q: q().trim() || undefined,
@@ -102,6 +113,7 @@ export default function Subscribers() {
       a.download = "subscribers.csv";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
+      setAskingExport(false);
     } catch (err) {
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
     } finally {
@@ -116,7 +128,7 @@ export default function Subscribers() {
         description={t("marketing.subscribersDesc")}
         actions={
           <Show when={can("admin")}>
-            <Button icon="export" loading={exporting()} onClick={() => void exportCsv()}>
+            <Button icon="export" onClick={() => setAskingExport(true)}>
               {t("marketing.export")}
             </Button>
           </Show>
@@ -265,17 +277,24 @@ export default function Subscribers() {
                             <p class="text-xs text-muted-foreground">{sourceName(s.source)}</p>
                           </td>
                           <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
-                            <Show when={open()}>
-                              <RowMenu
-                                name={s.email}
-                                items={[
-                                  {
-                                    label: t("marketing.unsubscribe"),
-                                    onSelect: () => setLeaving(s),
-                                  },
-                                ]}
-                              />
-                            </Show>
+                            <RowMenu
+                              name={s.email}
+                              items={[
+                                {
+                                  label: t("marketing.consentRecord"),
+                                  onSelect: () => setRecord(s),
+                                },
+                                ...(open()
+                                  ? [
+                                      {
+                                        label: t("marketing.unsubscribe"),
+                                        danger: true,
+                                        onSelect: () => setLeaving(s),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -287,6 +306,58 @@ export default function Subscribers() {
           </Show>
         )}
       </QueryState>
+
+      <Dialog
+        open={askingExport()}
+        onOpenChange={setAskingExport}
+        size="sm"
+        title={t("marketing.exportTitle")}
+        description={plural("marketing.exportWho", list.data?.pages[0]?.total ?? 0)}
+        footer={
+          <>
+            <Button onClick={() => setAskingExport(false)}>{t("common.cancel")}</Button>
+            <Button variant="confirm" loading={exporting()} onClick={() => void exportCsv()}>
+              {t("marketing.exportDownload")}
+            </Button>
+          </>
+        }
+      >
+        <p class="text-sm">{t("marketing.exportWhat")}</p>
+      </Dialog>
+
+      <Show keyed when={record()}>
+        {(s) => (
+          <Dialog
+            open
+            onOpenChange={(open) => !open && setRecord(undefined)}
+            size="sm"
+            title={t("marketing.consentRecord")}
+            description={s.email}
+            footer={<Button onClick={() => setRecord(undefined)}>{t("common.close")}</Button>}
+          >
+            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dt]:text-muted-foreground">
+              <dt>{t("marketing.signedUpAt")}</dt>
+              <dd class="figures">{formatDateTime(s.requested_at)}</dd>
+              <dt>{t("marketing.confirmedAt")}</dt>
+              <dd class="figures">
+                {s.confirmed_at ? formatDateTime(s.confirmed_at) : t("marketing.notConfirmed")}
+              </dd>
+              <Show when={s.unsubscribed_at}>
+                {(at) => (
+                  <>
+                    <dt>{t("marketing.unsubscribedAt")}</dt>
+                    <dd class="figures">{formatDateTime(at())}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{t("marketing.consentWhere")}</dt>
+              <dd>{sourceName(s.source)}</dd>
+              <dt>{t("marketing.consentVersion")}</dt>
+              <dd>{s.text_version}</dd>
+            </dl>
+          </Dialog>
+        )}
+      </Show>
 
       <ConfirmDialog
         open={leaving() !== null}

@@ -7,6 +7,7 @@ import {
   Dialog,
   EmptyState,
   labelClass,
+  linkClass,
   SelectField,
   showToast,
   TextField,
@@ -83,6 +84,26 @@ function fromSale(s: Sale): Form {
 
 const NAMED_TARGETS = 3;
 
+function Targets(props: { names: string[] }) {
+  const [all, setAll] = createSignal(false);
+  const more = () => props.names.length - NAMED_TARGETS;
+  return (
+    <p class="wrap-anywhere text-muted-foreground @2xl:text-foreground">
+      {(all() ? props.names : props.names.slice(0, NAMED_TARGETS)).join(", ")}{" "}
+      <Show when={more() > 0}>
+        <button
+          type="button"
+          class={`relative z-10 min-h-control-sm ${linkClass}`}
+          aria-expanded={all()}
+          onClick={() => setAll(!all())}
+        >
+          {all() ? t("common.showLess") : t("sales.andMore", { n: String(more()) })}
+        </button>
+      </Show>
+    </p>
+  );
+}
+
 export default function Sales() {
   const qc = useQueryClient();
   const categories = useCategoryTree();
@@ -110,8 +131,8 @@ export default function Sales() {
     s.discount.type === "percent"
       ? `−${s.discount.basis_points / 100} %`
       : `−${formatMoney(s.discount.amount_minor, s.discount.currency, locale())}`;
-  const targetText = (s: Sale) => {
-    if (s.targets.all) return t("sales.targetAll");
+  const targetNames = (s: Sale): string[] => {
+    if (s.targets.all) return [t("sales.targetAll")];
     const products = Object.assign({}, ...(sales.data?.pages.map((p) => p.product_names) ?? []));
     const names = [
       ...flatten(categories.data?.items ?? [])
@@ -121,14 +142,7 @@ export default function Sales() {
         products[id] ? [productName(products[id])] : [],
       ),
     ];
-    const more = names.length - NAMED_TARGETS;
-    return [
-      names.slice(0, NAMED_TARGETS).join(", ") ||
-        (categories.isPending ? "" : t("sales.deletedTargets")),
-      more > 0 && t("sales.andMore", { n: String(more) }),
-    ]
-      .filter(Boolean)
-      .join(" ");
+    return names.length > 0 || categories.isPending ? names : [t("sales.deletedTargets")];
   };
   /** A running sale keeps its start and discount (WP4 rule), so those fields are locked. */
   const locked = () => {
@@ -265,12 +279,12 @@ export default function Sales() {
                         <td class={tdClass}>
                           <RowButton onClick={() => open(s)}>{s.name}</RowButton>
                           <div class="mt-0.5 grid gap-1 @2xl:hidden">
-                            <p class="wrap-anywhere text-muted-foreground">{targetText(s)}</p>
+                            <Targets names={targetNames(s)} />
                             <DiscountStatus of={s} />
                           </div>
                         </td>
                         <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
-                          {targetText(s)}
+                          <Targets names={targetNames(s)} />
                         </td>
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
                           <DiscountStatus of={s} />
@@ -331,6 +345,9 @@ export default function Sales() {
             if (target) save.mutate(target);
           }}
         >
+          <Show when={locked()}>
+            <Alert tone="info">{t("sales.locked")}</Alert>
+          </Show>
           <TextField
             label={t("sales.name")}
             value={form().name}
@@ -437,9 +454,6 @@ export default function Sales() {
               value={form().productIds}
               onChange={(productIds) => set({ productIds })}
             />
-          </Show>
-          <Show when={locked()}>
-            <Alert tone="info">{t("errors.sale_started")}</Alert>
           </Show>
           <Show when={error()}>
             <Alert tone="error">{error()}</Alert>

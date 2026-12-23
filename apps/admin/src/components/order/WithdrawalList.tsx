@@ -1,13 +1,23 @@
-import { Badge, Button, buttonClass, Collapse, Dialog, Icon, Menu, showToast } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Collapse,
+  Dialog,
+  Icon,
+  linkClass,
+  Menu,
+  showToast,
+} from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation } from "@tanstack/solid-query";
-import { createSignal, For, Index, Show } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatDate, formatDateTime, plural, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
-import { daysLeft } from "../../lib/orders.ts";
+import { daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
-import { FulfillmentState, Picture, useFulfillmentRefresh } from "./shared.tsx";
+import { customerName, FulfillmentState, Picture, useFulfillmentRefresh } from "./shared.tsx";
 
 type Withdrawal = Schemas["Withdrawal"];
 
@@ -50,78 +60,105 @@ const backText = (w: Withdrawal) => {
 export function WithdrawalList(props: { items: Withdrawal[]; inOrder?: boolean }) {
   return (
     <ul class="divide-y divide-border">
-      <Index each={props.items}>
-        {(withdrawal) => (
-          <li>
-            <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_9rem_13rem] @3xl:items-start @3xl:gap-6">
-              <div class="grid min-w-0 gap-2">
-                <p>
-                  <Show when={!props.inOrder}>
-                    <A
-                      class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                      href={`/orders/${withdrawal().order_id}`}
-                    >
-                      {t("assistant.order", { number: withdrawal().order_number })}
-                    </A>
-                    <span class="break-words">
-                      {" · "}
-                      {withdrawal().customer_name ?? withdrawal().email}
-                    </span>
-                  </Show>
-                  <span class="block text-muted-foreground">
-                    {t("withdrawals.declaredOn", { date: formatDate(withdrawal().declared_at) })} ·{" "}
-                    {backText(withdrawal())}
-                  </span>
-                </p>
-                <Show when={withdrawal().late}>
-                  <p>
-                    <Badge tone="warning">{t("fulfillment.late")}</Badge>
-                  </p>
-                </Show>
-                <ul class="grid gap-2">
-                  <For each={withdrawal().lines}>
-                    {(line) => (
-                      <li class="flex items-center gap-3">
-                        <Picture image={line.image} />
-                        <span class="min-w-0">
-                          <span class="text-heading">
-                            <span class="figures font-semibold">{line.quantity} ×</span> {line.name}
-                          </span>
-                          <span class="block text-xs text-muted-foreground">
-                            {line.options_label}
-                          </span>
-                        </span>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-                <Collapse summary={t("withdrawals.details")}>
-                  <Details withdrawal={withdrawal()} />
-                </Collapse>
-              </div>
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 @3xl:flex-col @3xl:items-end">
-                <Show
-                  when={withdrawal().amount}
-                  fallback={
-                    <span class="text-muted-foreground @3xl:text-right">
-                      {t("withdrawals.notPaid")}
-                    </span>
-                  }
-                >
-                  {(amount) => (
-                    <span class="figures text-base font-semibold text-heading">
-                      {amount().formatted}
-                    </span>
-                  )}
-                </Show>
-                <Deadline withdrawal={withdrawal()} />
-              </div>
-              <WithdrawalActions withdrawal={withdrawal()} inOrder={props.inOrder} />
-            </article>
-          </li>
+      <For each={props.items.map((w) => w.id)}>
+        {(id) => (
+          <Show when={props.items.find((w) => w.id === id)}>
+            {(withdrawal) => (
+              <li>
+                <Row withdrawal={withdrawal()} inOrder={props.inOrder} />
+              </li>
+            )}
+          </Show>
         )}
-      </Index>
+      </For>
     </ul>
+  );
+}
+
+function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
+  return (
+    <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_13rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
+      <div class="min-w-0">
+        <p>
+          <Show when={!props.inOrder}>
+            <A
+              class="font-semibold text-heading hover:text-accent-700 hover:underline"
+              href={`/orders/${props.withdrawal.order_id}`}
+            >
+              {t("assistant.order", { number: props.withdrawal.order_number })}
+            </A>
+            <span class="break-words">
+              {" · "}
+              {customerName(props.withdrawal.customer_name, props.withdrawal.email)}
+            </span>
+          </Show>
+          <span class="block text-muted-foreground">
+            {t("withdrawals.declaredOn", { date: formatDate(props.withdrawal.declared_at) })} ·{" "}
+            {backText(props.withdrawal)}
+          </span>
+        </p>
+        <Show when={props.withdrawal.late}>
+          <p class="mt-1">
+            <Badge tone="warning">{t("fulfillment.late")}</Badge>
+          </p>
+        </Show>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 @3xl:row-span-2 @3xl:flex-col @3xl:items-end @3xl:justify-self-end @3xl:text-right">
+        <Money withdrawal={props.withdrawal} inOrder={props.inOrder} />
+      </div>
+      <div class="@3xl:row-span-2">
+        <WithdrawalActions withdrawal={props.withdrawal} inOrder={props.inOrder} />
+      </div>
+      <div class="grid min-w-0 content-start gap-2 @3xl:col-start-1 @3xl:row-start-2">
+        <ul class="grid gap-2">
+          <For each={props.withdrawal.lines}>
+            {(line) => (
+              <li class="flex items-center gap-3">
+                <Picture image={line.image} />
+                <span class="min-w-0">
+                  <span class="text-heading">
+                    <span class="figures font-semibold">{line.quantity} ×</span> {line.name}
+                  </span>
+                  <span class="block text-xs text-muted-foreground">{line.options_label}</span>
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Collapse summary={t("withdrawals.details")}>
+          <Details withdrawal={props.withdrawal} />
+        </Collapse>
+      </div>
+    </article>
+  );
+}
+
+function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
+  return (
+    <Switch>
+      <Match when={props.withdrawal.amount}>
+        {(amount) => (
+          <>
+            <span class="figures text-base font-semibold text-heading">{amount().formatted}</span>
+            <Deadline withdrawal={props.withdrawal} />
+          </>
+        )}
+      </Match>
+      <Match when={props.withdrawal.refund === "already_refunded"}>
+        <span>
+          {t("withdrawals.alreadyRefunded")}{" "}
+          <A
+            class={linkClass}
+            href={props.inOrder ? "#refunds" : `/orders/${props.withdrawal.order_id}#refunds`}
+          >
+            {t("withdrawals.seeRefunds")}
+          </A>
+        </span>
+      </Match>
+      <Match when={props.withdrawal.refund === "not_paid"}>
+        <span class="text-balance text-muted-foreground">{t("withdrawals.notPaid")}</span>
+      </Match>
+    </Switch>
   );
 }
 
@@ -130,7 +167,7 @@ function Details(props: { withdrawal: Withdrawal }) {
     <div class="grid gap-3 pb-2">
       <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 [&_dd]:break-words [&_dt]:text-muted-foreground">
         <dt>{t("customers.email")}</dt>
-        <dd>{props.withdrawal.email}</dd>
+        <dd>{customerName(undefined, props.withdrawal.email)}</dd>
         <Show when={props.withdrawal.delivered_at}>
           {(at) => (
             <>
@@ -168,8 +205,6 @@ function Details(props: { withdrawal: Withdrawal }) {
   );
 }
 
-type Action = "receive" | "proof" | "refund";
-
 export function WithdrawalActions(props: {
   withdrawal: Withdrawal;
   main?: boolean;
@@ -178,32 +213,21 @@ export function WithdrawalActions(props: {
   const refresh = useFulfillmentRefresh();
   const navigate = useNavigate();
   const { can } = useMembership();
-  const [asked, setAsked] = createSignal<Action>();
-  const back = () =>
-    Boolean(props.withdrawal.goods_received_at || props.withdrawal.return_proof_at);
+  const [asked, setAsked] = createSignal<WithdrawalStep>();
+  const steps = () => withdrawalSteps(props.withdrawal, can("admin"));
   const amount = () => props.withdrawal.amount?.formatted;
-  const next = (): Action | undefined => {
-    if (props.withdrawal.status === "open" && back())
-      return can("admin") && amount() ? "refund" : undefined;
-    return props.withdrawal.goods_received_at ? undefined : "receive";
-  };
-  const more = (): Action[] => {
-    if (props.withdrawal.status !== "open") return [];
-    if (!back()) return ["proof"];
-    return props.withdrawal.goods_received_at ? [] : ["receive"];
-  };
-  const label = (action: Action) =>
+  const label = (action: WithdrawalStep) =>
     action === "refund"
       ? t("withdrawals.refund", { amount: amount() ?? "" })
       : t(`fulfillment.${action}`);
-  const confirmation = (action: Action) => {
+  const confirmation = (action: WithdrawalStep) => {
     if (action !== "refund") return t(`withdrawals.confirm.${action}`);
     return props.withdrawal.iban
       ? t("withdrawals.confirm.refundTo", { iban: props.withdrawal.iban })
       : t("withdrawals.confirm.refund");
   };
   const mutation = createMutation(() => ({
-    mutationFn: async (action: Action) => {
+    mutationFn: async (action: WithdrawalStep) => {
       const params = { header: tenantHeader(), path: { id: props.withdrawal.id } };
       if (action === "refund")
         return unwrap(api.POST("/admin/v1/withdrawals/{id}/refund", { params }));
@@ -223,12 +247,16 @@ export function WithdrawalActions(props: {
       void refresh();
     },
   }));
-  const open = (action: Action) => {
+  createEffect(() => {
+    const action = asked();
+    if (action && action !== steps().next && !steps().more.includes(action)) setAsked(undefined);
+  });
+  const open = (action: WithdrawalStep) => {
     mutation.reset();
     setAsked(action);
   };
   const items = () => [
-    ...more().map((action) => ({ label: label(action), onSelect: () => open(action) })),
+    ...steps().more.map((action) => ({ label: label(action), onSelect: () => open(action) })),
     ...(props.inOrder
       ? []
       : [
@@ -240,7 +268,7 @@ export function WithdrawalActions(props: {
   ];
   return (
     <div class="flex items-center gap-2 @3xl:justify-end">
-      <Show when={next()}>
+      <Show when={steps().next}>
         {(action) => (
           <Button
             variant="confirm"

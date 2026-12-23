@@ -116,6 +116,75 @@ test("a switch saves at once and keeps the schedule", async () => {
   await expect.poll(stored).toBe(before);
 });
 
+test("changing the times never switches an automation on, and no press is lost", async () => {
+  await page.goto("/marketing/flows");
+  const cart = card("Abandoned cart");
+  const toggle = cart.getByRole("switch", { name: "Abandoned cart" });
+  const enabled = () =>
+    sql(`SELECT enabled FROM flow_definitions d JOIN platform.tenants t ON t.id=d.tenant_id
+         WHERE t.slug='demo' AND kind='abandoned_cart'`);
+  const asked: string[] = [];
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/flows/abandoned_cart", async (route) => {
+    asked.push(route.request().postData() ?? "");
+    if (asked.length === 1) await held;
+    await route.continue();
+  });
+  await expect(toggle).toBeChecked();
+  await toggle.press("Space");
+  await expect(cart.getByRole("button", { name: /^Change/ })).toBeDisabled();
+  await toggle.press("Space");
+  await toggle.press("Space");
+  answer();
+  await expect(cart.getByRole("button", { name: /^Change/ })).toBeEnabled();
+  expect(asked.map((body) => JSON.parse(body))).toEqual([
+    { enabled: false },
+    { enabled: true },
+    { enabled: false },
+  ]);
+  await expect(toggle).not.toBeChecked();
+  expect(enabled()).toBe("f");
+
+  const dialog = await change("Abandoned cart");
+  await dialog.getByLabel("Third reminder after", { exact: true }).fill("4");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(cart).toContainText("4 days");
+  await expect(toggle).not.toBeChecked();
+  expect(enabled()).toBe("f");
+  await page.unroute("**/admin/v1/flows/abandoned_cart");
+  resetDefaults();
+});
+
+test("without the address, the activity still says who it is about", async () => {
+  await page.route("**/admin/v1/flows/runs", async (route) => {
+    const run = {
+      id: "01a2a451-8e10-72bd-97cd-4c4322ec6f91",
+      kind: "watchdog",
+      source_kind: "watch",
+      source_id: "01a2a451-8e10-72bd-97cd-4c4322ec6f91",
+      customer_id: null,
+      customer_name: null,
+      email: null,
+      source_at: null,
+      status: "completed",
+      next_step: 1,
+      due_at: "2026-12-01T10:00:00Z",
+      exit_reason: "fired",
+      attempts: 0,
+      last_error: null,
+    };
+    const named = { customer_id: run.id, customer_name: "Jana Nováková" };
+    await route.fulfill({ json: { items: [run, { ...run, ...named }] } });
+  });
+  await page.goto("/marketing/flows");
+  const activity = page.getByRole("region", { name: "Recent activity" });
+  await expect(activity.getByRole("link")).toHaveText(["A visitor", "Jana Nováková"]);
+  await page.unroute("**/admin/v1/flows/runs");
+});
+
 test("the dev test clock moves flow time forward", async () => {
   await page.goto("/marketing/flows");
   const clock = page.getByRole("region", { name: "Test clock" });
@@ -161,15 +230,16 @@ test("a run shows its details and can be cancelled", async () => {
   await expect(page.getByText("In progress", { exact: true })).toBeVisible();
   await expect(page.getByText("Email 1", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Goes out/)).toBeVisible();
+  await expect(page.getByText("Left the cart", { exact: true })).toBeVisible();
   await expectAccessible(page, "flow run");
 
-  await page.getByRole("button", { name: "Stop sending" }).click();
-  const dialog = page.getByRole("dialog", { name: "Stop sending to this person?" });
-  await dialog.getByRole("button", { name: "Stop sending" }).click();
+  await page.getByRole("button", { name: "Stop the remaining emails" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stop the remaining emails?" });
+  await dialog.getByRole("button", { name: "Stop the remaining emails" }).click();
   await expect(page.getByText("No more emails will be sent").first()).toBeVisible();
   await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await expect(page.getByText("Stopped by your staff")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop sending" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Stop the remaining emails" })).toBeHidden();
   expect(sql(`SELECT status || ':' || exit_reason FROM flow_runs WHERE id='${id}'`)).toBe(
     "cancelled:manual",
   );

@@ -133,8 +133,20 @@ export function PriceListDialog(props: {
             )}
           </For>
         </fieldset>
+        <Show when={current}>
+          {(list) => (
+            <TextField
+              readOnly
+              label={t("priceLists.code")}
+              description={t("priceLists.codeHint")}
+              value={list().code}
+              onChange={() => {}}
+              inputClass="figures"
+            />
+          )}
+        </Show>
         <Show when={!current}>
-          <Collapse summary={t("priceLists.code")}>
+          <Collapse summary={t("priceLists.changeCode")}>
             <TextField
               hideLabel
               label={t("priceLists.code")}

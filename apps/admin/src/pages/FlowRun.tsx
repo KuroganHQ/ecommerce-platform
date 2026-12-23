@@ -6,7 +6,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { kindLabel, RunState, reasonLabel } from "./Flows.tsx";
+import { kindLabel, RunState, reasonLabel, recipient } from "./Flows.tsx";
 
 const stepTone: Record<string, Tone> = { sent: "success", skipped: "neutral", failed: "error" };
 const stepLabel = (s: string) =>
@@ -46,7 +46,7 @@ export default function FlowRun() {
   return (
     <>
       <PageHeader
-        title={run.data ? (run.data.run.email ?? t("flows.unknownPerson")) : t("flows.title")}
+        title={run.data ? recipient(run.data.run) : t("flows.title")}
         description={
           <Show when={run.data?.run}>
             {(r) => (
@@ -74,9 +74,17 @@ export default function FlowRun() {
             </Card>
             <Card title={t("flows.about")}>
               <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+                <Show when={data.run.customer_name && data.run.email}>
+                  {(email) => <Row label={t("marketing.email")}>{email()}</Row>}
+                </Show>
                 <Row label={t("flows.startedBy")}>
                   <Source run={data.run} />
                 </Row>
+                <Show when={data.run.source_at}>
+                  {(at) => (
+                    <Row label={sourceTime(data.run.source_kind)}>{formatDateTime(at())}</Row>
+                  )}
+                </Show>
                 <Show when={data.run.exit_reason}>
                   {(reason) => <Row label={t("flows.result")}>{reasonLabel(reason())}</Row>}
                 </Show>
@@ -109,6 +117,9 @@ export default function FlowRun() {
     </>
   );
 }
+
+const sourceTime = (kind: string) =>
+  kind === "cart" || kind === "order" || kind === "watch" ? t(`flows.at_${kind}`) : kind;
 
 function Source(props: { run: Schemas["FlowRun"] }) {
   return (

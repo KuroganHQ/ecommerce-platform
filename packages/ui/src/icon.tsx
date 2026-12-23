@@ -16,6 +16,7 @@ import chevronUpSvg from "@gitlab/svgs/dist/sprite_icons/chevron-up.svg?raw";
 import clearSvg from "@gitlab/svgs/dist/sprite_icons/clear.svg?raw";
 import closeSvg from "@gitlab/svgs/dist/sprite_icons/close.svg?raw";
 import connectedSvg from "@gitlab/svgs/dist/sprite_icons/connected.svg?raw";
+import copySvg from "@gitlab/svgs/dist/sprite_icons/copy-to-clipboard.svg?raw";
 import creditCardSvg from "@gitlab/svgs/dist/sprite_icons/credit-card.svg?raw";
 import documentSvg from "@gitlab/svgs/dist/sprite_icons/document.svg?raw";
 import downloadSvg from "@gitlab/svgs/dist/sprite_icons/download.svg?raw";
@@ -98,6 +99,7 @@ const sources = {
   building: buildingSvg,
   chart: chartSvg,
   connected: connectedSvg,
+  copy: copySvg,
   "credit-card": creditCardSvg,
   "flow-ai": flowAiSvg,
   import: importSvg,

@@ -80,8 +80,12 @@ async fn list_flow_runs(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<RunList>, Error> {
+    let addresses = staff.require(Role::Admin).is_ok();
     Ok(Json(RunList {
-        items: in_tx(&s, staff.tenant_id, async |tx| flows::runs(tx, 100).await).await?,
+        items: in_tx(&s, staff.tenant_id, async |tx| {
+            flows::runs(tx, 100, addresses).await
+        })
+        .await?,
     }))
 }
 
@@ -91,9 +95,10 @@ async fn flow_run_detail(
     State(s): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RunDetail>, Error> {
+    let addresses = staff.require(Role::Admin).is_ok();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            flows::run_detail(tx, id).await
+            flows::run_detail(tx, id, addresses).await
         })
         .await?,
     ))

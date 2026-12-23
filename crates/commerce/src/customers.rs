@@ -900,22 +900,11 @@ pub struct CustomerDetail {
     pub last_order_address: Option<OrderAddress>,
 }
 
-async fn summaries(
-    tx: &mut TenantTx,
-    id: Option<Uuid>,
-    pattern: Option<&str>,
-    cursor: Option<Uuid>,
-    limit: i64,
-) -> Result<Vec<CustomerSummary>, Error> {
-    let rows = sqlx::query!(
-        r#"SELECT c.id, c.email, c.locale, c.created_at,
-                  coalesce(nullif(c.name, ''), last.name) AS name,
-                  coalesce(nullif(c.phone, ''), last.phone) AS phone,
-                  c.password_hash IS NOT NULL AS "has_password!",
-                  c.email_verified_at IS NOT NULL AS "email_verified!",
-                  (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS "orders!",
-                  last.placed_at AS "last_order_at?"
-           FROM customers c
+macro_rules! matching_customers {
+    ($select:literal, $tail:literal, $($arg:expr),+) => {
+        sqlx::query!(
+            $select
+                + " FROM customers c
            LEFT JOIN LATERAL (
                SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone
                FROM orders o
@@ -924,14 +913,33 @@ async fn summaries(
                WHERE o.customer_id = c.id
                ORDER BY o.placed_at DESC, o.id DESC LIMIT 1
            ) last ON true
-           WHERE ($1::uuid IS NULL OR c.id = $1)
-             AND ($2::text IS NULL OR c.email LIKE $2 OR lower(c.name) LIKE $2
-                  OR EXISTS (SELECT FROM orders o JOIN order_addresses a ON a.order_id = o.id
-                             WHERE o.customer_id = c.id AND lower(a.name) LIKE $2))
-             AND ($3::uuid IS NULL OR c.id < $3)
-           ORDER BY c.id DESC LIMIT $4"#,
-        id,
+           WHERE ($1::text IS NULL OR c.email LIKE $1
+                  OR lower(coalesce(nullif(c.name, ''), last.name)) LIKE $1) "
+                + $tail,
+            $($arg),+
+        )
+    };
+}
+
+async fn summaries(
+    tx: &mut TenantTx,
+    id: Option<Uuid>,
+    pattern: Option<&str>,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<CustomerSummary>, Error> {
+    let rows = matching_customers!(
+        "SELECT c.id, c.email, c.locale, c.created_at,
+                coalesce(nullif(c.name, ''), last.name) AS name,
+                coalesce(nullif(c.phone, ''), last.phone) AS phone,
+                c.password_hash IS NOT NULL AS \"has_password!\",
+                c.email_verified_at IS NOT NULL AS \"email_verified!\",
+                (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS \"orders!\",
+                last.placed_at AS \"last_order_at?\"",
+        "AND ($2::uuid IS NULL OR c.id = $2) AND ($3::uuid IS NULL OR c.id < $3)
+         ORDER BY c.id DESC LIMIT $4",
         pattern,
+        id,
         cursor,
         limit
     )
@@ -968,7 +976,10 @@ async fn summaries(
 async fn spent(tx: &mut TenantTx, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Money>>, Error> {
     let rows = sqlx::query!(
         r#"SELECT o.customer_id AS "customer_id!", a.currency,
-                  sum(a.amount_minor - coalesce(
+                  sum(coalesce(
+                      (SELECT sum(t.amount_minor) FROM bank_transactions t
+                       WHERE t.attempt_id = a.id AND t.status = 'matched'), a.amount_minor)
+                      - coalesce(
                       (SELECT sum(r.amount_minor) FROM refunds r
                        WHERE r.order_id = o.id AND r.attempt_id = a.id
                          AND r.status = 'succeeded'), 0))::bigint AS "minor!"
@@ -999,15 +1010,10 @@ pub async fn list(tx: &mut TenantTx, f: &CustomerFilter) -> Result<CustomerPage,
     }
     let pattern = subscribers::like_pattern(f.q.as_deref());
     let mut items = summaries(tx, None, pattern.as_deref(), f.cursor, limit + 1).await?;
-    let total = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM customers c
-           WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(c.name) LIKE $1
-                  OR EXISTS (SELECT FROM orders o JOIN order_addresses a ON a.order_id = o.id
-                             WHERE o.customer_id = c.id AND lower(a.name) LIKE $1))"#,
-        pattern
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let total = matching_customers!("SELECT count(*) AS \"count!\"", "", pattern)
+        .fetch_one(&mut **tx)
+        .await?
+        .count;
     let limit = usize::try_from(limit).unwrap_or(50);
     let more = items.len() > limit;
     items.truncate(limit);

@@ -32,6 +32,13 @@ export function PageHeader(props: {
   );
 }
 
+export function showSection(headingId: string): void {
+  const heading = document.getElementById(headingId);
+  heading?.setAttribute("tabindex", "-1");
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
+}
+
 export function isForbidden(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403;
 }

@@ -13,6 +13,7 @@ import {
 } from "@platform/ui";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { CopyButton } from "../components/CopyButton.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -298,8 +299,9 @@ export default function Coupons() {
                     {(c) => (
                       <tr class="relative hover:bg-subtle">
                         <td class={tdClass}>
-                          <span class="font-mono">
+                          <span class="flex items-center gap-1 font-mono">
                             <RowButton onClick={() => open(c)}>{c.code}</RowButton>
+                            <CopyButton text={c.code} />
                           </span>
                           <p class="figures text-xs text-muted-foreground">
                             {usedText(c)}
@@ -446,6 +448,7 @@ export default function Coupons() {
             <div class="-ml-5 grid gap-4 sm:grid-cols-2">
               <TextField
                 label={t("coupons.minSubtotal")}
+                description={t("coupons.minHint")}
                 error={
                   minimum(form().minSubtotal) === undefined && t("errors.invalid_min_subtotal")
                 }
