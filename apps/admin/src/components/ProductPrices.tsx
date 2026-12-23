@@ -116,7 +116,13 @@ function ListPrices(props: {
   }));
 
   /** Only changed rows are sent (the API needs 1-1000 items). */
-  const dirty = () => JSON.stringify(rows()) !== JSON.stringify(initial());
+  const dirty = () => {
+    const stored = initial();
+    return props.variants.some(({ id }) => {
+      const row = rows()[id];
+      return row && (row.price !== stored[id]?.price || row.compareAt !== stored[id]?.compareAt);
+    });
+  };
   const set = (id: string, patch: Partial<Row>) =>
     setRows({ ...rows(), [id]: { ...(rows()[id] ?? { price: "", compareAt: "" }), ...patch } });
 

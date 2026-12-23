@@ -686,7 +686,12 @@ function Editor() {
           when={!(product.error instanceof ApiError && product.error.status === 404)}
           fallback={<ErrorState title={t("editor.notFound")} />}
         >
-          <QueryState query={product}>{() => form()}</QueryState>
+          <Show
+            when={product.data}
+            fallback={<QueryState query={product}>{() => null}</QueryState>}
+          >
+            {form()}
+          </Show>
         </Show>
       </Show>
       <ConfirmDialog
