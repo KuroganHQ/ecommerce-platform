@@ -89,7 +89,7 @@ export function LiveShop(props: { version: Version; address: string | null | und
             </dd>
           </div>
           <div>
-            <dt>{t("themes.look")}</dt>
+            <dt>{t("themes.lastChange")}</dt>
             <dd>
               {t(`themes.changes.${props.version.change as "fork"}`)}
               <span class="block text-xs text-muted-foreground">

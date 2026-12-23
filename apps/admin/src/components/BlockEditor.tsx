@@ -184,8 +184,8 @@ function BlockFields(props: { block: Block; onChange: (block: Block) => void }) 
 }
 export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]) => void }) {
   return (
-    <section class="flex flex-col gap-3" aria-label={t("content.blocks")}>
-      <h2 class="text-base font-semibold text-heading">{t("content.blocks")}</h2>
+    <section class="flex flex-col gap-3" aria-label={t("content.pageBody")}>
+      <h2 class="text-base font-semibold text-heading">{t("content.pageBody")}</h2>
       <Show when={props.blocks.length === 0}>
         <p class="text-sm text-muted-foreground">{t("content.blocksEmpty")}</p>
       </Show>

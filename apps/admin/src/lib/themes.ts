@@ -86,7 +86,16 @@ export function statusTone(status: string): Tone {
 
 type Revision = Schemas["RevisionSummary"];
 
+type AiRun = { revision_id?: string | null; status: string };
+
 const DAY_MS = 86_400_000;
+
+/** The state of the AI edit behind a checked version that cannot be published because of it. */
+export function aiReview(version: Revision, runs: readonly AiRun[]): string | undefined {
+  if (version.change !== "ai" || version.status !== "ready") return undefined;
+  const run = runs.find((r) => r.revision_id === version.id);
+  return run && run.status !== "accepted" ? run.status : undefined;
+}
 
 /**
  * The version the owner still has to deal with: the newest one made after the last published
@@ -94,7 +103,7 @@ const DAY_MS = 86_400_000;
  */
 export function waitingVersion(
   items: readonly Revision[],
-  runs: readonly { revision_id?: string | null; status: string }[],
+  runs: readonly AiRun[],
   now = new Date(),
 ): Revision | undefined {
   const published = Math.max(0, ...items.filter((r) => r.published_at).map((r) => r.number));

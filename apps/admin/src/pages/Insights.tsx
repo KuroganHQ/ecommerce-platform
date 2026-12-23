@@ -1,4 +1,4 @@
-import { Badge, Button, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { Badge, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
@@ -29,7 +29,7 @@ function headingText(insight: Insight): string {
     case "slow_page":
       return t(`insights.slowHeadings.${d.metric}`, { template: templateLabel(d.template, t) });
     case "low_add_to_cart":
-      return insight.product_name ?? t("insights.deletedProduct");
+      return `${insight.product_name ?? t("insights.deletedProduct")}: ${t("insights.rarelyAdded")}`;
     case "zero_result_search":
       return t("insights.searchHeading", { query: d.query });
   }
@@ -43,9 +43,12 @@ function Heading(props: { insight: Insight }) {
   return (
     <Show when={product()} fallback={headingText(props.insight)}>
       {(id) => (
-        <A href={`/products/${id()}`} class={linkClass}>
-          {headingText(props.insight)}
-        </A>
+        <>
+          <A href={`/products/${id()}`} class={linkClass}>
+            {props.insight.product_name}
+          </A>
+          : {t("insights.rarelyAdded")}
+        </>
       )}
     </Show>
   );
@@ -111,6 +114,15 @@ function InsightCard(props: {
       title={<Heading insight={props.insight} />}
       actions={
         <>
+          <Show when={d().kind === "zero_result_search"}>
+            <A
+              href="/settings/search"
+              class={buttonClass({ size: "small" })}
+              aria-describedby={headingId()}
+            >
+              {t("dashboard.addSynonyms")}
+            </A>
+          </Show>
           <Show when={props.onOpenEditor && props.insight.hypothesis}>
             {(h) => (
               <Button
@@ -155,7 +167,9 @@ function InsightCard(props: {
           <Show
             when={props.insight.status === "resolved"}
             fallback={
-              <span>{t("insights.since", { date: day(props.insight.first_detected_on) })}</span>
+              <Show when={!props.insight.reopened}>
+                <span>{t("insights.since", { date: day(props.insight.first_detected_on) })}</span>
+              </Show>
             }
           >
             <Badge>{t("insights.resolved")}</Badge>

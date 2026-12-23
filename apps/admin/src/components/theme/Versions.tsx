@@ -16,7 +16,7 @@ import { createMemo, For, Index, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { PENDING, parseReport, statusTone } from "../../lib/themes.ts";
+import { aiReview, PENDING, parseReport, runTone, statusTone } from "../../lib/themes.ts";
 import { QueryState, Th, tableClass, tdClass } from "../Page.tsx";
 import { VersionChanges } from "../ThemeAiEditor.tsx";
 
@@ -88,13 +88,14 @@ export function NewVersion(
 export function VersionHistory(
   props: VersionActions & {
     versions: readonly Version[];
+    runs: readonly Schemas["AiThemeRunSummary"][];
     canManage: boolean;
     onDownload: (version: Version) => void;
   },
 ) {
   const actions = (r: Version): MenuItem[] => [
     ...(r.artifact_id ? [{ label: t("themes.preview"), onSelect: () => props.onPreview(r) }] : []),
-    ...(props.canManage && publishable(r)
+    ...(props.canManage && publishable(r) && !aiReview(r, props.runs)
       ? [
           {
             label: t(r.status === "ready" ? "themes.publish" : "themes.rollback"),
@@ -146,9 +147,20 @@ export function VersionHistory(
                     </td>
                     <td class={`${tdClass} ${wide}`}>{changeName(r())}</td>
                     <td class={tdClass}>
-                      <Badge tone={statusTone(r().status)}>
-                        {t(`themes.statuses.${r().status as "ready"}`)}
-                      </Badge>
+                      <Show
+                        when={aiReview(r(), props.runs)}
+                        fallback={
+                          <Badge tone={statusTone(r().status)}>
+                            {t(`themes.statuses.${r().status as "ready"}`)}
+                          </Badge>
+                        }
+                      >
+                        {(state) => (
+                          <Badge tone={runTone(state())}>
+                            {t(`themes.ai.statuses.${state() as "succeeded"}`)}
+                          </Badge>
+                        )}
+                      </Show>
                     </td>
                     <td class={`${tdClass} ${wide} figures text-muted-foreground`}>
                       {formatDateTime(r().created_at)}
@@ -307,7 +319,7 @@ function Report(props: { detail: Schemas["RevisionDetail"] }) {
             aria-label={t("themes.measured")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
             tabIndex={0}
-            class="overflow-x-auto rounded-md border border-border"
+            class="w-0 min-w-full overflow-x-auto rounded-md border border-border"
           >
             <table class={tableClass} aria-label={t("themes.measured")}>
               <thead>

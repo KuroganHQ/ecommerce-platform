@@ -185,40 +185,6 @@ export default function ContentEditor() {
         submit();
       }}
     >
-      <aside class="flex min-w-0 flex-col gap-4 @4xl:order-last">
-        <Card title={t("content.visibility")}>
-          <div class="flex flex-col gap-5">
-            <SelectField
-              label={t("content.status")}
-              description={t(`content.stateHint.${pageState(draft())}`)}
-              value={pageState(draft())}
-              options={STATES.map((value) => ({ value, label: t(`content.${value}`) }))}
-              onChange={(v) => {
-                const state = STATES.find((x) => x === v) ?? "draft";
-                setDraft((d) => ({ ...d, ...inState(d, state) }));
-              }}
-            />
-            <Show when={scheduled() || (blog() && draft().published_at)}>
-              <DateTimeField
-                label={t(scheduled() ? "content.publishOn" : "content.postDate")}
-                value={toLocalInput(draft().published_at)}
-                onChange={(v) => setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }))}
-              />
-            </Show>
-          </div>
-        </Card>
-        <Show when={blog()}>
-          <Card title={t("content.cover")}>
-            <ContentAsset
-              label={t("content.cover")}
-              value={draft().image_asset_id ?? ""}
-              onChange={(image_asset_id) =>
-                setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
-              }
-            />
-          </Card>
-        </Show>
-      </aside>
       <div class="flex min-w-0 flex-col gap-4">
         <Show when={draft().kind === "legal"}>
           <Alert tone="warning">{t("content.notice")}</Alert>
@@ -346,7 +312,41 @@ export default function ContentEditor() {
         </Card>
         <Show when={params.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
       </div>
-      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:order-last @4xl:col-span-2">
+      <aside class="flex min-w-0 flex-col gap-4">
+        <Card title={t("content.visibility")}>
+          <div class="flex flex-col gap-5">
+            <SelectField
+              label={t("content.status")}
+              description={t(`content.stateHint.${pageState(draft())}`)}
+              value={pageState(draft())}
+              options={STATES.map((value) => ({ value, label: t(`content.${value}`) }))}
+              onChange={(v) => {
+                const state = STATES.find((x) => x === v) ?? "draft";
+                setDraft((d) => ({ ...d, ...inState(d, state) }));
+              }}
+            />
+            <Show when={scheduled() || (blog() && draft().published_at)}>
+              <DateTimeField
+                label={t(scheduled() ? "content.publishOn" : "content.postDate")}
+                value={toLocalInput(draft().published_at)}
+                onChange={(v) => setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }))}
+              />
+            </Show>
+          </div>
+        </Card>
+        <Show when={blog()}>
+          <Card>
+            <ContentAsset
+              label={t("content.cover")}
+              value={draft().image_asset_id ?? ""}
+              onChange={(image_asset_id) =>
+                setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
+              }
+            />
+          </Card>
+        </Show>
+      </aside>
+      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:col-span-2">
         <Button type="submit" variant="confirm" loading={save.isPending}>
           {t("common.save")}
         </Button>

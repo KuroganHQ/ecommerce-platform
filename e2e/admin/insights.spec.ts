@@ -26,6 +26,8 @@ const OTHER = "e2e-insights-other";
 const EXPERIMENTS = `tenant_id = ${DEMO} AND (name = '${OTHER}' OR theme_revision_id IN
   (SELECT id FROM theme_revisions WHERE tenant_id = ${DEMO} AND created_by = '${MARK}'))`;
 const COOKIES = `tenant_id = ${DEMO} AND legal_type = 'cookies' AND status = 'published'`;
+const SLOW = "Blog: reacts slowly";
+const DROP = "Fewer visitors add a product to the cart";
 const COVERS_EXPERIMENTS = "2026-10-16";
 const FUNNEL = [
   "sessions",
@@ -40,6 +42,8 @@ let strong = "";
 let weakName = "";
 let runsBefore = "";
 let cookieVersion: string | undefined;
+
+const weakHeading = () => `${weakName}: rarely added to the cart`;
 
 const day = (offset: number) =>
   new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -151,46 +155,53 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   await admin.goto("/insights");
   await expect(admin.getByRole("heading", { level: 1, name: "Insights" })).toBeVisible();
   const list = admin.getByRole("list", { name: "Insights" });
-  const slow = list.getByRole("region", { name: "Blog: INP" });
-  const drop = list.getByRole("region", { name: "Product viewers who add to cart" });
-  const product = list.getByRole("region", { name: weakName, exact: true });
-  const search = list.getByRole("region", { name: `Search for “${SEARCH}”`, exact: true });
+  const slow = list.getByRole("region", { name: SLOW });
+  const drop = list.getByRole("region", { name: DROP });
+  const product = list.getByRole("region", { name: weakHeading(), exact: true });
+  const search = list.getByRole("region", {
+    name: `“${SEARCH}” is searched for but not found`,
+    exact: true,
+  });
 
   const headings = await list.getByRole("heading", { level: 2 }).allTextContents();
-  expect(
-    headings.filter((h) => ["Blog: INP", "Product viewers who add to cart", weakName].includes(h)),
-  ).toEqual(["Blog: INP", "Product viewers who add to cart", weakName]);
+  expect(headings.filter((h) => [SLOW, DROP, weakHeading()].includes(h))).toEqual([
+    SLOW,
+    DROP,
+    weakHeading(),
+  ]);
 
   await expect(
     slow.getByText(
-      "INP p75 is 400 ms, above the good limit of 200 ms (1,000 measurements in the last 14 days).",
+      "For a quarter of visitors the page takes longer than 400 ms to react to a tap. Good is up to 200 ms (1,000 measurements in the last 14 days).",
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(slow.getByText("Affected visits: ~2,500 a week", { exact: true })).toBeVisible();
-  await expect(slow.getByText(`Detected since ${day(1)}`, { exact: true })).toBeVisible();
+  await expect(slow.getByText("Affects about 2,500 visits a week", { exact: true })).toBeVisible();
+  await expect(slow.getByText(`Since ${day(1)}`, { exact: true })).toBeVisible();
   await expect(
     drop.getByText(
       "Fell to 6% in the last 7 days, from 10% in the 21 days before (600 of 10,000 against 3,000 of 30,000).",
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(drop.getByText("Affected visits: ~400 a week", { exact: true })).toBeVisible();
+  await expect(drop.getByText("Affects about 400 visits a week", { exact: true })).toBeVisible();
   await expect(
     product.getByText(
       "Added to cart on 1% of views in the last 14 days, against 6.4% across the shop (40 of 4,000 views).",
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(product.getByText("Affected visits: ~108 a week", { exact: true })).toBeVisible();
-  await expect(search.getByRole("heading", { level: 2 })).toHaveText(`Search for “${SEARCH}”`);
+  await expect(product.getByText("Affects about 108 visits a week", { exact: true })).toBeVisible();
+  await expect(search.getByRole("heading", { level: 2 })).toHaveText(
+    `“${SEARCH}” is searched for but not found`,
+  );
   await expect(
     search.getByText(
       "12 searches in the last 14 days found no products (all languages together).",
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(search.getByText("Affected visits: ~6 a week", { exact: true })).toBeVisible();
+  await expect(search.getByText("Affects about 6 visits a week", { exact: true })).toBeVisible();
   await expect(product.getByRole("link", { name: weakName })).toHaveAttribute(
     "href",
     `/products/${weak}`,
@@ -206,8 +217,9 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
     }),
   ).toBeVisible();
   await expect(ai.locator("blockquote")).toHaveText(draft);
-  await expect(ai.getByText("Model: fake", { exact: true })).toBeVisible();
-  await expect(ai.getByText(`Written on ${day(0)}`, { exact: true })).toBeVisible();
+  await expect(
+    ai.getByText(`Written on ${day(0)} by the AI model fake`, { exact: true }),
+  ).toBeVisible();
   await expectAccessible(admin, "insights (phone)");
   await screenshot(admin, "insights-phone");
   await search.scrollIntoViewIfNeeded();
@@ -248,20 +260,20 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   const slowId = sql(`SELECT id FROM insight_signals WHERE tenant_id = ${DEMO}
                       AND kind = 'slow_page' AND subject = 'blog:INP'`);
 
-  await slow.getByRole("button", { name: "Open in AI theme editor" }).click();
+  await slow.getByRole("button", { name: "Use it to change the theme" }).click();
   await expect(admin).toHaveURL(/\/themes$/);
-  const editor = admin.getByRole("region", { name: /Edit with AI/ });
+  const editor = admin.getByRole("region", { name: /Change with AI/ });
   const prompt = editor.getByRole("textbox", { name: "What should change?" });
   await expect(prompt).toHaveValue(draft);
   await expect(prompt).toBeFocused();
-  await editor.getByRole("button", { name: "Start AI edit" }).click();
+  await editor.getByRole("button", { name: "Prepare the change" }).click();
   await expect(prompt).toHaveValue("");
   expect(starts, "the run carries the insight it came from").toEqual([
     { prompt: draft, insight_id: slowId },
   ]);
 
   await prompt.fill("Make the header sticky.");
-  await editor.getByRole("button", { name: "Start AI edit" }).click();
+  await editor.getByRole("button", { name: "Prepare the change" }).click();
   await expect(prompt).toHaveValue("");
   expect(starts[1], "a later manual run is not linked").toEqual({
     prompt: "Make the header sticky.",
@@ -271,8 +283,8 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   expect(sql(`SELECT count(*) FROM ai_theme_runs WHERE tenant_id = ${DEMO}`)).toBe(runsBefore);
 
   await admin.goBack();
-  await drop.getByRole("button", { name: "Dismiss" }).click();
-  await expect(admin.getByText("Insight dismissed").last()).toBeVisible();
+  await drop.getByRole("button", { name: "Hide" }).click();
+  await expect(admin.getByText("Insight hidden").last()).toBeVisible();
   await expect(drop).toHaveCount(0);
   await admin.reload();
   await expect(slow).toBeVisible();
@@ -291,10 +303,10 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   );
   await admin.reload();
   await expect(drop).toBeVisible();
-  await expect(drop.getByText("Affected visits: ~800 a week", { exact: true })).toBeVisible();
-  await expect(drop.getByText("Reopened", { exact: true })).toBeVisible();
+  await expect(drop.getByText("Affects about 800 visits a week", { exact: true })).toBeVisible();
+  await expect(drop.getByText("Came back", { exact: true })).toBeVisible();
   await expect(
-    drop.getByText(`Back since ${day(0)}, up from ~400 a week when dismissed`, { exact: true }),
+    drop.getByText(`You hid it at about 400 visits a week. Back since ${day(0)}.`, { exact: true }),
   ).toBeVisible();
   await drop.scrollIntoViewIfNeeded();
   await expectAccessible(admin, "reopened insight (desktop)");
@@ -334,10 +346,10 @@ test("a published theme change shows the weeks before and after", async ({ brows
   await admin.goto("/insights");
   const product = admin
     .getByRole("list", { name: "Insights" })
-    .getByRole("region", { name: weakName, exact: true });
+    .getByRole("region", { name: weakHeading(), exact: true });
   const change = product.getByRole("region", { name: "Before and after the theme change" });
   await expect(
-    change.getByText(`Theme revision #${number} published on ${day(20)}`, { exact: true }),
+    change.getByText(`Theme version ${number} published on ${day(20)}`, { exact: true }),
   ).toBeVisible();
   await expect(change.getByRole("term")).toHaveText([
     `Before (${day(34)} – ${day(21)})`,
@@ -347,7 +359,7 @@ test("a published theme change shows the weeks before and after", async ({ brows
     "1% of 2,000 views",
     "3% of 2,500 views",
   ]);
-  await expect(product.getByText(`Detected since ${day(1)}`, { exact: true })).toBeVisible();
+  await expect(product.getByText(`Since ${day(1)}`, { exact: true })).toBeVisible();
   await change.scrollIntoViewIfNeeded();
   await expectAccessible(admin, "insight readout (phone)");
   await screenshot(admin, "insights-readout-phone");
@@ -365,9 +377,9 @@ test("a published theme change shows the weeks before and after", async ({ brows
 
   sql(`UPDATE insight_signals SET status = 'resolved' WHERE id = ${signal}`);
   await admin.reload();
-  await expect(product.getByText("No longer detected", { exact: true })).toBeVisible();
-  await expect(product.getByText(`Last detected on ${day(0)}`, { exact: true })).toBeVisible();
-  await expect(product.getByText(/^Detected since/)).toHaveCount(0);
+  await expect(product.getByText("No longer happens", { exact: true })).toBeVisible();
+  await expect(product.getByText(`Last seen on ${day(0)}`, { exact: true })).toBeVisible();
+  await expect(product.getByText(/^Since/)).toHaveCount(0);
   await expect(change).toBeVisible();
 
   await admin.context().close();
@@ -409,11 +421,12 @@ test("an accepted AI revision from an insight is tested instead of published", a
   const admin = await signInOwner(browser);
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto("/themes");
-  const editor = admin.getByRole("region", { name: /Edit with AI/ });
+  const editor = admin.getByRole("region", { name: /Change with AI/ });
+  await editor.locator("summary").filter({ hasText: "Show earlier requests" }).click();
   await editor.getByRole("button", { name: prompt }).click();
-  const accepted = editor.getByRole("status").filter({ hasText: `Accepted. Revision #${number}` });
-  await expect(accepted.getByRole("button", { name: `Show revision #${number}` })).toBeVisible();
-  const testIt = accepted.getByRole("button", { name: "Test it" });
+  const accepted = editor.getByRole("status").filter({ hasText: `Accepted as version ${number}.` });
+  await expect(accepted.getByRole("button", { name: "Publish" })).toBeVisible();
+  const testIt = accepted.getByRole("button", { name: "Test it on some visitors" });
   await expect(testIt).toBeVisible();
   await accepted.scrollIntoViewIfNeeded();
   await expectAccessible(admin, "test it (phone)");
@@ -430,14 +443,14 @@ test("an accepted AI revision from an insight is tested instead of published", a
     sql(`SELECT status, theme_revision_id FROM experiments WHERE id = '${experiment}'`),
     "a draft that tests the run's revision",
   ).toBe(`draft|${revision}`);
-  const status = admin.getByRole("main").getByText(/^(Draft|Running)$/);
-  await expect(status).toHaveText("Draft");
+  const status = admin.getByRole("main").getByText(/^(Not started|Running)$/);
+  await expect(status).toHaveText("Not started");
   const start = admin.getByRole("button", { name: "Start", exact: true });
   await start.click();
   await expect(
     admin.getByRole("alert").filter({ hasText: "Another experiment is running. Stop it first." }),
   ).toBeVisible();
-  await expect(status).toHaveText("Draft");
+  await expect(status).toHaveText("Not started");
 
   sql(`UPDATE experiments SET status = 'stopped', stop_reason = 'manual'
        WHERE tenant_id = ${DEMO} AND name = '${OTHER}'`);
@@ -451,9 +464,7 @@ test("an accepted AI revision from an insight is tested instead of published", a
   const sentence = (await readout.textContent()) ?? "";
 
   await admin.goto("/insights");
-  const card = admin
-    .getByRole("list", { name: "Insights" })
-    .getByRole("region", { name: "Blog: INP" });
+  const card = admin.getByRole("list", { name: "Insights" }).getByRole("region", { name: SLOW });
   const latest = card.getByRole("region", { name: "Latest experiment" });
   await expect(latest.getByText("Running", { exact: true })).toBeVisible();
   await expect(latest.getByText(sentence, { exact: true })).toBeVisible();

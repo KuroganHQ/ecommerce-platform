@@ -570,13 +570,14 @@ export const sk: Dictionary = {
     notFound: "Hľadali, ale nenašli",
     notFoundDesc:
       "Čo zákazníci hľadali za posledných 30 dní bez výsledku. Pridajte k tomu slovo, ktoré používate pri produktoch.",
-    notFoundNone: "Každé hľadanie za posledných 30 dní niečo našlo.",
+    notFoundNone: "Za posledných 30 dní sa žiadne hľadanie neskončilo bez výsledku.",
     notFoundAdd: "Pridať synonymum",
     timesSearched: {
       one: "hľadané raz",
       few: "hľadané {{count}}-krát",
       other: "hľadané {{count}}-krát",
     },
+    pageBody: "Obsah",
   },
   checkout: {
     market: "Trh",
@@ -1056,7 +1057,7 @@ export const sk: Dictionary = {
     noAddress: "Obchod zatiaľ nemá adresu.",
     since: "Zverejnené",
     version: "Verzia {{ number }}",
-    look: "Vzhľad",
+    look: "Verzia",
     fork: "Vytvoriť vlastnú kópiu vzhľadu",
     reset: "Vrátiť základný vzhľad",
     upload: "Nahrať súbor so vzhľadom",
@@ -1135,7 +1136,7 @@ export const sk: Dictionary = {
     colorNames: {
       identity: "Farba značky",
       buy: "Tlačidlo na nákup",
-      "buy-hover": "Tlačidlo na nákup pod myšou",
+      "buy-hover": "Tlačidlo na nákup po prejdení myšou",
       background: "Pozadie stránky",
       foreground: "Text",
       "identity-ink": "Odkazy a ikony",
@@ -1253,6 +1254,7 @@ export const sk: Dictionary = {
         run_checks: "Spustila kontroly",
       },
     },
+    lastChange: "Posledná zmena",
   },
   nav: {
     themes: "Vzhľad obchodu",
@@ -1629,7 +1631,7 @@ export const sk: Dictionary = {
     cookie_policy_outdated:
       "Najprv zverejnite stránku o cookies z aktuálnej právnej šablóny vo všetkých jazykoch trhov.",
     experiment_running: "Už beží iný experiment. Najprv ho zastavte.",
-    experiment_not_draft: "Spustiť možno len koncept.",
+    experiment_not_draft: "Tento experiment už bol spustený.",
     experiment_not_running: "Experiment už nebeží.",
     experiment_not_started: "Experiment najprv spustite.",
     experiment_not_promotable:
@@ -1834,6 +1836,8 @@ export const sk: Dictionary = {
       INP: "Na klepnutie reaguje za",
       CLS: "Poskočenie pri načítavaní",
     },
+    noTrafficButOrders:
+      "V tomto období sa nezapočítali žiadne návštevy. Objednávky pochádzajú z importu alebo z času, keď sa návštevy ešte nepočítali.",
   },
   roles: {
     owner: "Majiteľ",
@@ -2920,7 +2924,7 @@ export const sk: Dictionary = {
     empty: "Nič nepotrebuje vašu pozornosť",
     emptyHint:
       "Kontrolujeme to každú noc. Aby sa dalo niečo povedať, treba dosť návštev: asi 100 týždenne pre krok nákupu, 200 zobrazení produktu za 14 dní alebo 10 vyhľadávaní rovnakého slova bez výsledku.",
-    affected: "Asi {{n}} návštev týždenne",
+    affected: "Týka sa asi {{n}} návštev týždenne",
     since: "Od {{date}}",
     resolved: "Už sa nedeje",
     lastDetected: "Naposledy {{date}}",
@@ -2951,10 +2955,10 @@ export const sk: Dictionary = {
       zero_result_search: "Vyhľadávania bez výsledkov: {{value}}",
     },
     transitions: {
-      sessions_to_view_item: "Návštevy, ktoré sa dostanú k produktu",
-      view_item_to_add_to_cart: "Návštevníci produktu, ktorí pridajú do košíka",
-      add_to_cart_to_begin_checkout: "Košíky, ktoré sa dostanú k pokladni",
-      begin_checkout_to_purchase: "Začaté pokladne, ktoré skončia objednávkou",
+      sessions_to_view_item: "Menej návštevníkov otvorí produkt",
+      view_item_to_add_to_cart: "Menej návštevníkov dá produkt do košíka",
+      add_to_cart_to_begin_checkout: "Menej návštevníkov prejde z košíka k pokladni",
+      begin_checkout_to_purchase: "Menej návštevníkov dokončí objednávku",
     },
     funnel_drop:
       "Pokles na {{recent}} za posledných 7 dní z {{baseline}} za 21 dní predtým ({{recentTo}} z {{recentFrom}} oproti {{baselineTo}} z {{baselineFrom}}).",
@@ -2972,6 +2976,7 @@ export const sk: Dictionary = {
       INP: "{{template}}: reaguje pomaly",
       CLS: "{{template}}: pri načítavaní poskakuje",
     },
+    rarelyAdded: "málokto ho dá do košíka",
   },
   experiments: {
     title: "Experimenty",
@@ -2981,7 +2986,7 @@ export const sk: Dictionary = {
     emptyTitle: "Zatiaľ žiadne experimenty",
     emptyBody:
       "Vyskúšajte iný nadpis na úvodnej stránke alebo novú verziu vzhľadu. Experiment najprv pripravíte a spustíte ho, keď budete chcieť.",
-    name: "{{name}} · v{{version}}",
+    name: "{{name}}, {{version}}. kolo",
     columns: {
       name: "Názov",
       change: "Čo sa skúša",
@@ -2989,8 +2994,7 @@ export const sk: Dictionary = {
       started: "Spustené",
       stopped: "Zastavené",
     },
-    draft: "Nespustené",
-    status: { draft: "Koncept", running: "Beží", stopped: "Zastavené" },
+    status: { draft: "Nespustené", running: "Beží", stopped: "Zastavené" },
     change: {
       hero: "Text na úvodnej stránke",
       theme: "Verzia vzhľadu {{number}}",
@@ -3049,10 +3053,13 @@ export const sk: Dictionary = {
     state: {
       draft: "Experiment ešte nebeží.",
       tooEarly: "Zbierajú sa údaje. Prvý výsledok bude k dispozícii najskôr {{date}}.",
-      fewBuyers: "Zbierajú sa údaje. Každá verzia potrebuje aspoň {{min}} kupujúcich, zatiaľ ich má súčasná verzia {{control}} a nová {{variant}}.",
+      fewBuyers:
+        "Zbierajú sa údaje. Každá verzia potrebuje aspoň {{min}} kupujúcich, zatiaľ ich má súčasná verzia {{control}} a nová {{variant}}.",
       unclear: "Zbierajú sa údaje. Zatiaľ nie je jasné, ktorá verzia je lepšia.",
-      winnerVariant: "Nová verzia predáva lepšie: s pravdepodobnosťou {{chance}} je to lepšia verzia.",
-      winnerControl: "Súčasná verzia predáva lepšie: s pravdepodobnosťou {{chance}} je to lepšia verzia. Ponechajte ju.",
+      winnerVariant:
+        "Nová verzia predáva lepšie: s pravdepodobnosťou {{chance}} je to lepšia verzia.",
+      winnerControl:
+        "Súčasná verzia predáva lepšie: s pravdepodobnosťou {{chance}} je to lepšia verzia. Ponechajte ju.",
       same: "Obe verzie predávajú približne rovnako. Ponechať súčasnú verziu nič nestojí.",
       noWinner: "Experiment sa skončil bez jasného rozdielu. Ponechajte súčasnú verziu.",
       notEnough: "Experiment sa skončil bez dostatku údajov na rozhodnutie.",

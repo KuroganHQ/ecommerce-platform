@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Schemas } from "./api.ts";
 import {
+  aiReview,
   colorSections,
   diffLines,
   hexOf,
@@ -154,4 +155,14 @@ test("colours are sorted into sections, unknown ones last under their own name",
     { section: "footer", keys: ["panel"] },
     { section: "other", keys: ["glow"] },
   ]);
+});
+
+test("a checked AI version shows the state of its edit until that is accepted", () => {
+  const ai = version(3, "ready", { change: "ai" });
+  const run = (status: string) => [{ revision_id: "v3", status }];
+  expect(aiReview(ai, run("succeeded"))).toBe("succeeded");
+  expect(aiReview(ai, run("discarded"))).toBe("discarded");
+  expect(aiReview(ai, run("accepted"))).toBeUndefined();
+  expect(aiReview(version(3, "superseded", { change: "ai" }), run("succeeded"))).toBeUndefined();
+  expect(aiReview(version(3, "ready"), [])).toBeUndefined();
 });

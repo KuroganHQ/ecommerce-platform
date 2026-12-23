@@ -59,7 +59,7 @@ const wide = "hidden @2xl:table-cell";
 const localeName = (code: string) =>
   new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
 const fullName = (e: Experiment) =>
-  t("experiments.name", { name: e.name, version: String(e.version) });
+  e.version > 1 ? t("experiments.name", { name: e.name, version: String(e.version) }) : e.name;
 const usable = (r: Schemas["RevisionSummary"]): r is Usable =>
   Boolean(r.artifact_id) && (USABLE_STATUSES as readonly string[]).includes(r.status);
 const cookiePolicyOutdated = (e: unknown) =>
@@ -416,6 +416,10 @@ function ExperimentDetail(props: { id: string }) {
   const pending = (a: Action) => action.isPending && action.variables === a;
 
   const experiment = () => detail.data?.experiment;
+  const won = () => {
+    const state = detail.data?.readout?.state;
+    return state?.state === "winner" && state.arm === "variant";
+  };
   const canPromote = (e: Experiment) => e.change.kind !== "component" && promotable(e);
   const promote = (e: Experiment) =>
     e.change.kind === "theme"
@@ -470,7 +474,7 @@ function ExperimentDetail(props: { id: string }) {
                 </Show>
                 <Show when={canPromote(e())}>
                   <Button
-                    variant="confirm"
+                    variant={won() ? "confirm" : "default"}
                     loading={pending("promote")}
                     disabled={action.isPending}
                     onClick={() => setConfirm("promote")}

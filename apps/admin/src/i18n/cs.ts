@@ -567,13 +567,14 @@ export const cs: Dictionary = {
     notFound: "Hledali, ale nenašli",
     notFoundDesc:
       "Co zákazníci hledali za posledních 30 dní bez výsledku. Přidejte k tomu slovo, které používáte u produktů.",
-    notFoundNone: "Každé hledání za posledních 30 dní něco našlo.",
+    notFoundNone: "Za posledních 30 dní neskončilo žádné hledání bez výsledku.",
     notFoundAdd: "Přidat synonymum",
     timesSearched: {
       one: "hledáno jednou",
       few: "hledáno {{count}}krát",
       other: "hledáno {{count}}krát",
     },
+    pageBody: "Obsah",
   },
   checkout: {
     market: "Trh",
@@ -1051,7 +1052,7 @@ export const cs: Dictionary = {
     noAddress: "Obchod zatím nemá adresu.",
     since: "Zveřejněno",
     version: "Verze {{ number }}",
-    look: "Vzhled",
+    look: "Verze",
     fork: "Vytvořit vlastní kopii vzhledu",
     reset: "Vrátit základní vzhled",
     upload: "Nahrát soubor se vzhledem",
@@ -1130,7 +1131,7 @@ export const cs: Dictionary = {
     colorNames: {
       identity: "Barva značky",
       buy: "Tlačítko pro nákup",
-      "buy-hover": "Tlačítko pro nákup pod myší",
+      "buy-hover": "Tlačítko pro nákup po najetí myší",
       background: "Pozadí stránky",
       foreground: "Text",
       "identity-ink": "Odkazy a ikony",
@@ -1248,6 +1249,7 @@ export const cs: Dictionary = {
         run_checks: "Spustila kontroly",
       },
     },
+    lastChange: "Poslední změna",
   },
   nav: {
     themes: "Vzhled obchodu",
@@ -1625,7 +1627,7 @@ export const cs: Dictionary = {
     cookie_policy_outdated:
       "Nejdřív zveřejněte stránku o cookies z aktuální právní šablony ve všech jazycích trhů.",
     experiment_running: "Už běží jiný experiment. Nejdřív ho zastavte.",
-    experiment_not_draft: "Spustit lze jen koncept.",
+    experiment_not_draft: "Tento experiment už byl spuštěn.",
     experiment_not_running: "Experiment už neběží.",
     experiment_not_started: "Experiment nejdřív spusťte.",
     experiment_not_promotable: "Tato varianta je součástí kódu vzhledu a odsud ji nejde zveřejnit.",
@@ -1830,6 +1832,8 @@ export const cs: Dictionary = {
       INP: "Na klepnutí reaguje za",
       CLS: "Poskočení při načítání",
     },
+    noTrafficButOrders:
+      "V tomto období se nezapočítaly žádné návštěvy. Objednávky pocházejí z importu nebo z doby, kdy se návštěvy ještě nepočítaly.",
   },
   roles: {
     owner: "Majitel",
@@ -2914,7 +2918,7 @@ export const cs: Dictionary = {
     empty: "Nic nepotřebuje vaši pozornost",
     emptyHint:
       "Kontrolujeme to každou noc. Aby šlo něco říct, je potřeba dost návštěv: asi 100 týdně pro krok nákupu, 200 zobrazení produktu za 14 dní nebo 10 hledání stejného slova bez výsledku.",
-    affected: "Asi {{n}} návštěv týdně",
+    affected: "Týká se asi {{n}} návštěv týdně",
     since: "Od {{date}}",
     resolved: "Už se neděje",
     lastDetected: "Naposledy {{date}}",
@@ -2945,10 +2949,10 @@ export const cs: Dictionary = {
       zero_result_search: "Hledání bez výsledků: {{value}}",
     },
     transitions: {
-      sessions_to_view_item: "Návštěvy, které dojdou k produktu",
-      view_item_to_add_to_cart: "Návštěvníci produktu, kteří přidají do košíku",
-      add_to_cart_to_begin_checkout: "Košíky, které dojdou k pokladně",
-      begin_checkout_to_purchase: "Zahájené pokladny, které skončí objednávkou",
+      sessions_to_view_item: "Méně návštěvníků otevře produkt",
+      view_item_to_add_to_cart: "Méně návštěvníků dá produkt do košíku",
+      add_to_cart_to_begin_checkout: "Méně návštěvníků přejde z košíku k pokladně",
+      begin_checkout_to_purchase: "Méně návštěvníků dokončí objednávku",
     },
     funnel_drop:
       "Pokles na {{recent}} za posledních 7 dní z {{baseline}} za 21 dní předtím ({{recentTo}} z {{recentFrom}} oproti {{baselineTo}} z {{baselineFrom}}).",
@@ -2966,6 +2970,7 @@ export const cs: Dictionary = {
       INP: "{{template}}: reaguje pomalu",
       CLS: "{{template}}: při načítání poskakuje",
     },
+    rarelyAdded: "málokdo ho dá do košíku",
   },
   experiments: {
     title: "Experimenty",
@@ -2975,7 +2980,7 @@ export const cs: Dictionary = {
     emptyTitle: "Zatím žádné experimenty",
     emptyBody:
       "Vyzkoušejte jiný nadpis na úvodní stránce nebo novou verzi vzhledu. Experiment nejdřív připravíte a spustíte ho, až budete chtít.",
-    name: "{{name}} · v{{version}}",
+    name: "{{name}}, {{version}}. kolo",
     columns: {
       name: "Název",
       change: "Co se zkouší",
@@ -2983,8 +2988,7 @@ export const cs: Dictionary = {
       started: "Spuštěno",
       stopped: "Zastaveno",
     },
-    draft: "Nespuštěno",
-    status: { draft: "Koncept", running: "Běží", stopped: "Zastaveno" },
+    status: { draft: "Nespuštěno", running: "Běží", stopped: "Zastaveno" },
     change: {
       hero: "Text na úvodní stránce",
       theme: "Verze vzhledu {{number}}",
@@ -3043,10 +3047,12 @@ export const cs: Dictionary = {
     state: {
       draft: "Experiment ještě neběží.",
       tooEarly: "Sbírají se data. První výsledek bude k dispozici nejdříve {{date}}.",
-      fewBuyers: "Sbírají se data. Každá verze potřebuje alespoň {{min}} kupujících, zatím jich má současná verze {{control}} a nová {{variant}}.",
+      fewBuyers:
+        "Sbírají se data. Každá verze potřebuje alespoň {{min}} kupujících, zatím jich má současná verze {{control}} a nová {{variant}}.",
       unclear: "Sbírají se data. Zatím není jasné, která verze je lepší.",
       winnerVariant: "Nová verze prodává lépe: s pravděpodobností {{chance}} je to lepší verze.",
-      winnerControl: "Současná verze prodává lépe: s pravděpodobností {{chance}} je to lepší verze. Ponechte ji.",
+      winnerControl:
+        "Současná verze prodává lépe: s pravděpodobností {{chance}} je to lepší verze. Ponechte ji.",
       same: "Obě verze prodávají zhruba stejně. Ponechat současnou verzi nic nestojí.",
       noWinner: "Experiment skončil bez jasného rozdílu. Ponechte současnou verzi.",
       notEnough: "Experiment skončil bez dostatku dat pro rozhodnutí.",

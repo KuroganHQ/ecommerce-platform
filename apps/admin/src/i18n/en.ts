@@ -569,13 +569,14 @@ export const en = {
     notFound: "Searched but not found",
     notFoundDesc:
       "What customers searched for in the last 30 days without a result. Add a word your products use.",
-    notFoundNone: "Every search in the last 30 days found something.",
+    notFoundNone: "No search ended without a result in the last 30 days.",
     notFoundAdd: "Add synonym",
     timesSearched: {
       one: "searched once",
       few: "searched {{count}} times",
       other: "searched {{count}} times",
     },
+    pageBody: "Content",
   },
   checkout: {
     market: "Market",
@@ -1056,7 +1057,7 @@ export const en = {
     noAddress: "Your shop has no address yet.",
     since: "Published",
     version: "Version {{ number }}",
-    look: "Look",
+    look: "Version",
     fork: "Make my own copy of the theme",
     reset: "Go back to the standard theme",
     upload: "Upload a theme file",
@@ -1255,6 +1256,7 @@ export const en = {
         run_checks: "Ran the checks",
       },
     },
+    lastChange: "Last change",
   },
   nav: {
     themes: "Theme",
@@ -1632,7 +1634,7 @@ export const en = {
     cookie_policy_outdated:
       "Publish the cookie page from the current legal template in every market language first.",
     experiment_running: "Another experiment is running. Stop it first.",
-    experiment_not_draft: "Only a draft can start.",
+    experiment_not_draft: "This experiment has already started.",
     experiment_not_running: "The experiment is not running any more.",
     experiment_not_started: "Start the experiment first.",
     experiment_not_promotable:
@@ -1837,6 +1839,8 @@ export const en = {
       INP: "Reacts to a tap",
       CLS: "Jumps while loading",
     },
+    noTrafficButOrders:
+      "No visits were counted in this period. The orders came from an import, or from the time before visits were counted.",
   },
   roles: {
     owner: "Owner",
@@ -2919,7 +2923,7 @@ export const en = {
     empty: "Nothing needs your attention",
     emptyHint:
       "We check every night. There must be enough visits to say something: about 100 a week for a step of the purchase, 200 views of a product in 14 days, or 10 searches for the same word without a result.",
-    affected: "About {{n}} visits a week",
+    affected: "Affects about {{n}} visits a week",
     since: "Since {{date}}",
     resolved: "No longer happens",
     lastDetected: "Last seen on {{date}}",
@@ -2950,10 +2954,10 @@ export const en = {
       zero_result_search: "Searches without results: {{value}}",
     },
     transitions: {
-      sessions_to_view_item: "Visits that reach a product",
-      view_item_to_add_to_cart: "Product viewers who add to cart",
-      add_to_cart_to_begin_checkout: "Carts that reach checkout",
-      begin_checkout_to_purchase: "Started checkouts that end in an order",
+      sessions_to_view_item: "Fewer visitors open a product",
+      view_item_to_add_to_cart: "Fewer visitors add a product to the cart",
+      add_to_cart_to_begin_checkout: "Fewer visitors go from the cart to the checkout",
+      begin_checkout_to_purchase: "Fewer visitors finish their order",
     },
     funnel_drop:
       "Fell to {{recent}} in the last 7 days, from {{baseline}} in the 21 days before ({{recentTo}} of {{recentFrom}} against {{baselineTo}} of {{baselineFrom}}).",
@@ -2971,6 +2975,7 @@ export const en = {
       INP: "{{template}}: reacts slowly",
       CLS: "{{template}}: jumps while loading",
     },
+    rarelyAdded: "rarely added to the cart",
   },
   experiments: {
     title: "Experiments",
@@ -2980,7 +2985,7 @@ export const en = {
     emptyTitle: "No experiments yet",
     emptyBody:
       "Try a different headline on the home page or a new version of the theme. You prepare the experiment first and start it when you are ready.",
-    name: "{{name}} · v{{version}}",
+    name: "{{name}}, round {{version}}",
     columns: {
       name: "Name",
       change: "What is tested",
@@ -2988,8 +2993,7 @@ export const en = {
       started: "Started",
       stopped: "Stopped",
     },
-    draft: "Not started",
-    status: { draft: "Draft", running: "Running", stopped: "Stopped" },
+    status: { draft: "Not started", running: "Running", stopped: "Stopped" },
     change: {
       hero: "Text on the home page",
       theme: "Theme version {{number}}",
@@ -3048,10 +3052,12 @@ export const en = {
     state: {
       draft: "Not started yet.",
       tooEarly: "Collecting data. The first result is possible on {{date}}.",
-      fewBuyers: "Collecting data. Each version needs at least {{min}} buyers; so far the current version has {{control}} and the new one {{variant}}.",
+      fewBuyers:
+        "Collecting data. Each version needs at least {{min}} buyers; so far the current version has {{control}} and the new one {{variant}}.",
       unclear: "Collecting data. Neither version is clearly ahead yet.",
       winnerVariant: "The new version sells better: {{chance}} chance it is the better version.",
-      winnerControl: "The current version sells better: {{chance}} chance it is the better version. Keep it.",
+      winnerControl:
+        "The current version sells better: {{chance}} chance it is the better version. Keep it.",
       same: "Both versions sell about the same. Keeping the current version costs nothing.",
       noWinner: "The experiment ended without a clear difference. Keep the current version.",
       notEnough: "The experiment stopped before there was enough data for a decision.",

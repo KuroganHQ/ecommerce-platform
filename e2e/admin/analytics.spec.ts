@@ -1,10 +1,11 @@
 /**
  * WP14 acceptance: the analytics dashboard (Reports). A new shop shows the empty state and working range
- * controls; the seeded demo shop (`make seed`) shows sales after an order is placed, the
- * "consented sessions" funnel label (A20), charts with text alternatives, and passes axe.
+ * controls; the seeded demo shop (`make seed`) shows sales after an order is placed, the change
+ * against the period before, that the funnel covers consenting visitors only (A20), charts with
+ * text alternatives, and passes axe.
  */
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { checkoutReady } from "../checkout/support";
 import { rateHeaders, testContext } from "../rate-client";
 import { createTenant, expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
@@ -74,6 +75,72 @@ async function placeSkOrder(page: Page): Promise<void> {
   await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
 }
 
+const REPORT = "**/admin/v1/analytics/dashboard*";
+type Report = {
+  sales: { currency: string; revenue_minor: number; orders: number; aov_minor: number }[];
+  previous: { sales: Report["sales"]; page_requests: number };
+  traffic: { page_requests: number; consented_sessions: number; conversion_rate: number | null };
+  [key: string]: unknown;
+};
+
+/** The real report with a few changed numbers: visits depend on what else ran in this shop. */
+const changed = (change: (d: Report) => void) => async (route: Route) => {
+  const response = await route.fetch();
+  const d = (await response.json()) as Report;
+  change(d);
+  await route.fulfill({ response, json: d });
+};
+const withVisits = changed((d) => {
+  d.traffic = {
+    ...d.traffic,
+    page_requests: 900,
+    consented_sessions: 200,
+    conversion_rate: 0.05,
+  };
+  d.web_vitals = [{ template: "home", metric: "LCP", p75: 1840, samples: 300 }];
+});
+
+test("the numbers say how they changed against the period before", async ({ page }) => {
+  await page.route(
+    REPORT,
+    changed((d) => {
+      d.sales = [{ currency: "CZK", revenue_minor: 150_000, orders: 6, aov_minor: 25_000 }];
+      d.previous.sales = [
+        { currency: "CZK", revenue_minor: 100_000, orders: 8, aov_minor: 12_500 },
+        { currency: "EUR", revenue_minor: 5_000, orders: 1, aov_minor: 5_000 },
+      ];
+      d.previous.page_requests = 0;
+      d.traffic = { ...d.traffic, page_requests: 40, consented_sessions: 0, conversion_rate: null };
+    }),
+  );
+  await signIn(page, "owner@lnen.example");
+  await expect(page.getByText(/^Compared with .+ – .+$/)).toBeVisible();
+  const stat = (region: string, name: string) =>
+    page
+      .getByRole("region", { name: region, exact: true })
+      .locator("dl > div")
+      .filter({ has: page.getByRole("term").filter({ hasText: new RegExp(`^${name}$`) }) });
+  await expect(stat("Sales", "Revenue").first()).toContainText("+50% before: CZK 1,000.00");
+  await expect(stat("Sales", "Orders").first()).toContainText("-25% before: 8");
+  await expect(stat("Sales", "Revenue").nth(1)).toContainText("-100% before: €50.00");
+  const opened = stat("Visitors", "Opened pages");
+  await expect(opened).toContainText("before: 0");
+  await expect(opened).not.toContainText("%");
+  await expect(page.getByText(/^Nobody allowed statistics in the cookie bar/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "From a visit to a purchase" })).toHaveCount(0);
+  await expectAccessible(page, "report with a comparison");
+
+  await page.route(
+    REPORT,
+    changed((d) => {
+      Object.assign(d.previous, { sales: [], page_requests: 0, consented_sessions: 0 });
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText(/^There is no data from the time before/)).toBeVisible();
+  await expect(stat("Sales", "Revenue").first()).not.toContainText("%");
+});
+
 test("a new shop shows the empty state; the range controls drive the URL", async ({ page }) => {
   const owner = `analytics-owner-${run}@example.test`;
   createTenant(`an-${run}`, `Analytics ${run}`, owner);
@@ -115,6 +182,7 @@ test("the demo shop dashboard shows sales, the consented-sessions funnel and pas
 
   const ctx = await testContext(browser);
   const page = await ctx.newPage();
+  await page.route(REPORT, withVisits);
   await signIn(page, "owner@lnen.example");
 
   const sales = page.getByRole("region", { name: "Sales", exact: true });
@@ -124,16 +192,16 @@ test("the demo shop dashboard shows sales, the consented-sessions funnel and pas
   await expect(sales.getByText(/€/).first()).toBeVisible();
   await expect(page.getByRole("img", { name: /Daily revenue \(EUR\)/ })).toBeVisible();
 
-  const traffic = page.getByRole("region", { name: "Traffic" });
-  await expect(traffic.getByText("Page requests")).toBeVisible();
-  await expect(traffic.getByText("Consented sessions", { exact: true }).first()).toBeVisible();
+  const traffic = page.getByRole("region", { name: "Visitors" });
+  await expect(traffic.getByText("Opened pages", { exact: true })).toBeVisible();
+  await expect(traffic.getByText("Visits", { exact: true })).toBeVisible();
 
-  const funnel = page.getByRole("region", { name: "Funnel (consented sessions)" });
+  const funnel = page.getByRole("region", { name: "From a visit to a purchase" });
   await expect(funnel).toBeVisible();
-  await expect(funnel.getByText(/Visitors who declined are not in the funnel/)).toBeVisible();
+  await expect(funnel.getByText(/People who declined statistics are not counted/)).toBeVisible();
   await expect(funnel.getByRole("listitem")).toHaveCount(5);
 
-  await expect(page.getByRole("region", { name: "Web Vitals (75th percentile)" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Speed of the shop" })).toBeVisible();
   await expectAccessible(page, "dashboard demo");
 
   // The market filter narrows the dashboard and lands in the URL.

@@ -324,7 +324,7 @@ function Stat(props: {
   );
 }
 
-const statGrid = "grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3";
+const statGrid = "grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3";
 
 const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
 
@@ -432,7 +432,11 @@ function Overview(props: { data: Dashboard }) {
         <Panel id="traffic" title={t("dashboard.traffic")}>
           <Show
             when={visited()}
-            fallback={<p class="text-sm text-muted-foreground">{t("dashboard.noTraffic")}</p>}
+            fallback={
+              <p class="text-sm text-muted-foreground">
+                {t(d().sales.length ? "dashboard.noTrafficButOrders" : "dashboard.noTraffic")}
+              </p>
+            }
           >
             <dl class={statGrid}>
               <Stat
@@ -727,6 +731,8 @@ function ColumnChart(props: {
   );
 }
 
+const bars = "grid grid-cols-[minmax(6rem,11rem)_1fr_auto] gap-x-3 gap-y-2";
+
 /** Horizontal bars with their values as text (the bars only repeat the numbers). */
 function BarList(props: {
   label: string;
@@ -737,7 +743,7 @@ function BarList(props: {
   const rows = () => (
     <For each={props.items}>
       {(item) => (
-        <li class="grid grid-cols-[minmax(6rem,11rem)_1fr_auto] items-center gap-3 text-sm">
+        <li class="col-span-3 grid grid-cols-subgrid items-center text-sm">
           <span class="truncate" title={item.label}>
             {item.label}
           </span>
@@ -761,12 +767,12 @@ function BarList(props: {
     <Show
       when={props.ordered}
       fallback={
-        <ul aria-label={props.label} class="flex flex-col gap-2">
+        <ul aria-label={props.label} class={bars}>
           {rows()}
         </ul>
       }
     >
-      <ol aria-label={props.label} class="flex flex-col gap-2">
+      <ol aria-label={props.label} class={bars}>
         {rows()}
       </ol>
     </Show>

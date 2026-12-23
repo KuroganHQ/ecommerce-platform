@@ -53,19 +53,19 @@ test("staff curate a seasonal collection, preview it and see why products are re
   const preview = page.getByRole("dialog", { name: `Preview: ${name}` });
   await expect(preview.getByRole("cell", { name: "Čepice Merino" })).toBeVisible();
   await expect(preview.getByRole("cell", { name: "Mikina Merino" })).toBeVisible();
-  await expect(preview.getByText(/Strategies tried: Collection/)).toBeVisible();
+  await expect(preview.getByText(/Tried in this order: Collection/)).toBeVisible();
   await expectAccessible(page, "collection preview");
   await page.keyboard.press("Escape");
 
   await openPage(page, "Online store", "Recommendations");
   await expect(page.getByRole("heading", { name: "Recommendations", level: 1 })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Bought together/ })).toBeChecked();
-  const why = page.getByRole("region", { name: "Why recommended" });
-  await why.getByLabel("Recommend for").selectOption("product");
+  const why = page.getByRole("region", { name: "Try it out" });
+  await why.getByLabel("Where").selectOption("product");
   await why.getByLabel("Find products").fill("Tričko Basic");
   await why.getByText("Tričko Basic", { exact: true }).click();
   await expect(why.getByRole("checkbox", { name: "Tričko Basic", exact: true })).toBeChecked();
-  await why.getByRole("button", { name: "Show" }).click();
+  await why.getByRole("button", { name: "Show products" }).click();
   const results = why.getByRole("table", { name: "Recommended products" });
   await expect(results.getByRole("cell", { name: "Kšiltovka Classic" })).toBeVisible();
   await expect(results.getByText("Bought together").first()).toBeVisible();

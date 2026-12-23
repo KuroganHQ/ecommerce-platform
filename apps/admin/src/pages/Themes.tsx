@@ -27,7 +27,7 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { PENDING, waitingVersion } from "../lib/themes.ts";
+import { aiReview, PENDING, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -80,7 +80,8 @@ export default function Themes() {
   const items = () => list.data?.items ?? [];
   const byId = (id: string | undefined) => items().find((r) => r.id === id);
   const live = createMemo(() => items().find((r) => r.active));
-  const waiting = createMemo(() => waitingVersion(items(), runs.data?.items ?? []));
+  const aiRuns = () => runs.data?.items ?? [];
+  const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
   const liveTokens = createQuery(() => ({
     queryKey: tenantKey("theme-revision", live()?.id, "tokens"),
     enabled: Boolean(live()),
@@ -173,7 +174,9 @@ export default function Themes() {
   }));
   const toPublish = (id: string | undefined) => {
     const r = byId(id);
-    return can("admin") && r && publishable(r) ? () => setPublishing(r) : undefined;
+    return can("admin") && r && publishable(r) && !aiReview(r, aiRuns())
+      ? () => setPublishing(r)
+      : undefined;
   };
   const making = () => fork.isPending || reset.isPending || upload.isPending;
   let fileInput: HTMLInputElement | undefined;
@@ -302,6 +305,7 @@ export default function Themes() {
             </Show>
             <VersionHistory
               versions={items()}
+              runs={aiRuns()}
               canManage={can("admin")}
               onPreview={openPreview.mutate}
               onPublish={setPublishing}
