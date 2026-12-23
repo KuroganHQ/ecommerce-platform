@@ -1,7 +1,6 @@
 import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
-import type { Currency } from "./money.ts";
 
 type Facts = Pick<
   Schemas["OrderSummary"],
@@ -163,6 +162,13 @@ export function archivedStatus(label: string): TextKey | undefined {
   return known && `orderStatuses.${known[0]}`;
 }
 
+export function refundAction(
+  refund: Pick<Schemas["RefundView"], "status" | "credit_note_id">,
+): "check" | "retry" | undefined {
+  if (refund.status === "pending") return "check";
+  return refund.status === "failed" && refund.credit_note_id ? "retry" : undefined;
+}
+
 export function refundReason(
   refund: Pick<Schemas["RefundView"], "reason" | "withdrawal_id">,
 ): { key: TextKey } | { text: string } | undefined {
@@ -259,7 +265,7 @@ export interface TimelineEntry {
   actor: string;
   warning: boolean;
   method?: Schemas["MethodKind"];
-  amount?: { minor: number; currency: Currency };
+  amount?: number;
   gap?: ReturnType<typeof transferGap>;
   transfers?: readonly Schemas["BookedTransfer"][];
   number?: string;
@@ -269,7 +275,7 @@ export interface TimelineEntry {
 const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
 
 export function timeline(data: {
-  order: Pick<Schemas["OrderView"], "currency" | "exception">;
+  order: Pick<Schemas["OrderView"], "exception">;
   events: readonly Schemas["OrderEventView"][];
   attempts: readonly Schemas["Attempt"][];
   transfers: readonly Schemas["AttemptTransfers"][];
@@ -290,7 +296,7 @@ export function timeline(data: {
       ...more,
     });
     const minor = field("amount_minor");
-    const amount = typeof minor === "number" ? { minor, currency: data.order.currency } : undefined;
+    const amount = typeof minor === "number" ? minor : undefined;
     const method = methods.find((m) => m === field("method"));
     switch (event.kind) {
       case "placed": {
@@ -300,7 +306,7 @@ export function timeline(data: {
           make("placed"),
           make("payment_waiting", {
             method: first.method,
-            amount: { minor: first.amount_minor, currency: data.order.currency },
+            amount: first.amount_minor,
           }),
         ];
       }
@@ -331,14 +337,11 @@ export function timeline(data: {
           const [only, second] = came.transfers;
           return make(second ? "payment_received" : "payment_succeeded", {
             method,
-            amount:
-              only && !second
-                ? { minor: only.amount_minor, currency: data.order.currency }
-                : undefined,
+            amount: second ? undefined : only?.amount_minor,
             transfers: came.transfers,
             gap:
               amount && data.order.exception !== "late_payment"
-                ? transferGap(came.amount_minor, amount.minor)
+                ? transferGap(came.amount_minor, amount)
                 : undefined,
           });
         }
@@ -353,8 +356,7 @@ export function timeline(data: {
       case "cash_rounding": {
         const total = field("total_minor");
         return make("cash_rounding", {
-          amount:
-            typeof total === "number" ? { minor: total, currency: data.order.currency } : undefined,
+          amount: typeof total === "number" ? total : undefined,
         });
       }
       case "exception":
@@ -365,7 +367,7 @@ export function timeline(data: {
         const returned = text("note")?.match(/^refunded (\d+) \(minor units\) to the customer$/);
         if (!returned) return make("exception_resolved", { detail: text("note") });
         return make("exception_refunded", {
-          amount: { minor: Number(returned[1]), currency: data.order.currency },
+          amount: Number(returned[1]),
         });
       }
       case "note":

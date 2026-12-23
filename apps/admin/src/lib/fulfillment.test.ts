@@ -44,7 +44,7 @@ describe("timeline", () => {
   it("reads notes and transitions, tolerates unknown payloads", () => {
     const read = (kind: string, data: unknown) =>
       timeline({
-        order: { currency: "CZK" },
+        order: {},
         events: [{ kind, data, actor: "system", at: "2026-12-01T10:00:00Z" }],
         attempts: [],
         transfers: [],

@@ -112,7 +112,7 @@ export default function OrderDetail() {
                   </Show>
                   <Show when={data().withdrawals.length}>
                     <Card title={t("fulfillment.withdrawals")} padding="none">
-                      <WithdrawalList inOrder items={data().withdrawals} />
+                      <WithdrawalList order={data().order} items={data().withdrawals} />
                     </Card>
                   </Show>
                   <Show when={data().refunds.length}>

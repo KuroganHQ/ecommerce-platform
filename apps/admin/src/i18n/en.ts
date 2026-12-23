@@ -778,7 +778,7 @@ export const en = {
       short: "Accept, write off {{amount}}",
       over: "Accept with {{amount}} overpaid",
       full: "Accept as paid",
-      to_return: "Accept as money to return",
+      to_return: "Record {{amount}} to be returned",
     },
     short: "{{amount}} short",
     over: "{{amount}} too much",
@@ -794,6 +794,8 @@ export const en = {
       duplicate_payment:
         "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then mark this as settled.",
     },
+    seeTransfer: "See the transfer",
+    toBeReturned: "To be returned",
   },
   codStates: {
     pending: "Not paid yet",
@@ -992,6 +994,7 @@ export const en = {
     shortAccepted: "{{amount}} shortfall accepted",
     overAccepted: "{{amount}} overpaid",
     booked: "Booked by the bank on {{date}}",
+    checkRefund: "Check the state",
   },
   orderEvents: {
     placed: "Order placed",
@@ -1084,7 +1087,12 @@ export const en = {
     seeRefunds: "See the refunds",
     partlyRefunded: "The money for {{done}} of {{total}} pieces was already refunded.",
     refundRest: "Refund the rest from the order",
-    refundRestHere: "Refund the rest here: {{menu}}, {{action}}.",
+    partlyOnItsWay: "The money for {{done}} of {{total}} pieces is on its way back.",
+    refundRemaining: {
+      one: "Refund the remaining piece",
+      few: "Refund the remaining {{count}} pieces",
+      other: "Refund the remaining {{count}} pieces",
+    },
   },
   orderStatuses: {
     pending: "Pending",

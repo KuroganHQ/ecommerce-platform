@@ -26,14 +26,20 @@ export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
   );
 }
 
-export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () => void }) {
+export function RefundDialog(props: {
+  order: Schemas["OrderView"];
+  chosen?: Schemas["RefundInput"];
+  onClose: () => void;
+}) {
   const refresh = useFulfillmentRefresh();
   const [form, setForm] = createSignal<RefundForm>({
-    quantities: props.order.lines.map(() => "0"),
-    shipping: false,
-    paymentFee: false,
+    quantities: props.order.lines.map((line) =>
+      String(props.chosen?.lines?.find((l) => l.order_line_id === line.id)?.quantity ?? 0),
+    ),
+    shipping: props.chosen?.shipping ?? false,
+    paymentFee: props.chosen?.payment_fee ?? false,
     reason: "",
-    iban: "",
+    iban: props.chosen?.iban ?? "",
   });
   const set = (patch: Partial<RefundForm>) => setForm({ ...form(), ...patch });
   const everything = () =>
