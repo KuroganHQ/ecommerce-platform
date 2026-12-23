@@ -276,8 +276,18 @@ pub struct VariantPrice {
 pub struct PriceItem {
     pub variant_id: Uuid,
     pub amount_minor: i64,
-    #[serde(default)]
-    pub compare_at_minor: Option<i64>,
+    /// Left out: the stored one stays; `null`: it is taken away.
+    #[serde(
+        default,
+        deserialize_with = "sent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i64>)]
+    pub compare_at_minor: Option<Option<i64>>,
+}
+
+fn sent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::deserialize(d).map(Some)
 }
 
 /// Why the base prices change (recorded on the price intervals).
@@ -327,17 +337,20 @@ impl PriceUpsert {
                     format!("amount_minor must be 0-{}", cart::MAX_AMOUNT),
                 ));
             }
-            if i.compare_at_minor
-                .is_some_and(|c| c <= i.amount_minor || c > cart::MAX_AMOUNT)
-            {
-                return Err(invalid(
-                    "invalid_compare_at",
-                    "compare_at_minor must be above amount_minor",
-                ));
-            }
+            check_compare_at(i.amount_minor, i.compare_at_minor.flatten())?;
         }
         Ok(())
     }
+}
+
+fn check_compare_at(amount_minor: i64, compare_at_minor: Option<i64>) -> Result<(), Error> {
+    if compare_at_minor.is_some_and(|c| c <= amount_minor || c > cart::MAX_AMOUNT) {
+        return Err(invalid(
+            "invalid_compare_at",
+            "compare_at_minor must be above amount_minor",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -541,7 +554,16 @@ pub async fn upsert_prices(
     .map(|r| (r.variant_id, (r.amount_minor, r.compare_at_minor)))
     .collect();
     let amounts: Vec<i64> = input.items.iter().map(|i| i.amount_minor).collect();
-    let compare: Vec<Option<i64>> = input.items.iter().map(|i| i.compare_at_minor).collect();
+    let compare = input
+        .items
+        .iter()
+        .map(|i| {
+            let stored = before.get(&i.variant_id).and_then(|b| b.1);
+            let compare_at = i.compare_at_minor.unwrap_or(stored);
+            check_compare_at(i.amount_minor, compare_at)?;
+            Ok(compare_at)
+        })
+        .collect::<Result<Vec<Option<i64>>, Error>>()?;
     let saved = sqlx::query_as!(
         VariantPrice,
         "INSERT INTO variant_prices (tenant_id, price_list_id, variant_id, amount_minor,
@@ -577,12 +599,15 @@ pub async fn upsert_prices(
     let changed: Vec<_> = input
         .items
         .iter()
-        .filter(|i| before.get(&i.variant_id) != Some(&(i.amount_minor, i.compare_at_minor)))
-        .map(|i| {
+        .zip(&compare)
+        .filter(|(i, compare_at)| {
+            before.get(&i.variant_id) != Some(&(i.amount_minor, **compare_at))
+        })
+        .map(|(i, compare_at)| {
             json!({
                 "variant_id": i.variant_id,
                 "before": before.get(&i.variant_id).map(|b| json!({"amount_minor": b.0, "compare_at_minor": b.1})),
-                "after": {"amount_minor": i.amount_minor, "compare_at_minor": i.compare_at_minor},
+                "after": {"amount_minor": i.amount_minor, "compare_at_minor": compare_at},
             })
         })
         .collect();

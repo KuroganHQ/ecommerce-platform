@@ -7733,13 +7733,14 @@ export interface components {
             kind: string;
             /**
              * Format: int64
-             * @description How many times it wrote to somebody in the last 30 days.
+             * @description Its emails the mail server accepted in the last 30 days.
              */
             sent_30_days: number;
         };
         FlowDefinitionChange: {
-            config: components["schemas"]["FlowConfig"];
-            enabled: boolean;
+            config?: components["schemas"]["FlowConfig"] | null;
+            /** @description Left out: stays as it is. */
+            enabled?: boolean | null;
         };
         FlowList: {
             items: components["schemas"]["FlowDefinition"][];
@@ -7753,9 +7754,15 @@ export interface components {
         FlowRun: {
             /** Format: int32 */
             attempts: number;
+            /**
+             * Format: uuid
+             * @description The account it belongs to, by the name the customer list shows; absent for a visitor.
+             */
+            customer_id?: string | null;
+            customer_name?: string | null;
             /** Format: date-time */
             due_at: string;
-            /** @description Whom it writes to; absent once the cart, order or alert is gone. */
+            /** @description Whom it writes to; only for owners and admins, like the log of sent emails. */
             email?: string | null;
             exit_reason?: string | null;
             /** Format: uuid */
@@ -7764,6 +7771,11 @@ export interface components {
             last_error?: string | null;
             /** Format: int32 */
             next_step: number;
+            /**
+             * Format: date-time
+             * @description When the cart was left, the order delivered or the alert asked for.
+             */
+            source_at?: string | null;
             /** Format: uuid */
             source_id: string;
             source_kind: string;
@@ -9481,7 +9493,10 @@ export interface components {
         PriceItem: {
             /** Format: int64 */
             amount_minor: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Left out: the stored one stays; `null`: it is taken away.
+             */
             compare_at_minor?: number | null;
             /** Format: uuid */
             variant_id: string;

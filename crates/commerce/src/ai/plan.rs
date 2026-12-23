@@ -1434,7 +1434,7 @@ async fn apply_one(
             variant_id: m.variant_id,
             amount_minor: m.after,
             // A "was" price must stay above the price; drop it when the price reaches it.
-            compare_at_minor: m.compare_at.filter(|c| *c > m.after),
+            compare_at_minor: Some(m.compare_at.filter(|c| *c > m.after)),
         });
     }
     for (list, items) in by_list {

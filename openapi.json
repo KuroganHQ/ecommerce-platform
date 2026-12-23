@@ -32908,22 +32908,30 @@
           "sent_30_days": {
             "type": "integer",
             "format": "int64",
-            "description": "How many times it wrote to somebody in the last 30 days."
+            "description": "Its emails the mail server accepted in the last 30 days."
           }
         }
       },
       "FlowDefinitionChange": {
         "type": "object",
-        "required": [
-          "enabled",
-          "config"
-        ],
         "properties": {
           "config": {
-            "$ref": "#/components/schemas/FlowConfig"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FlowConfig",
+                "description": "Left out: stays as it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enabled": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Left out: stays as it is."
           }
         },
         "additionalProperties": false
@@ -32967,6 +32975,20 @@
             "type": "integer",
             "format": "int32"
           },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account it belongs to, by the name the customer list shows; absent for a visitor."
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "due_at": {
             "type": "string",
             "format": "date-time"
@@ -32976,7 +32998,7 @@
               "string",
               "null"
             ],
-            "description": "Whom it writes to; absent once the cart, order or alert is gone."
+            "description": "Whom it writes to; only for owners and admins, like the log of sent emails."
           },
           "exit_reason": {
             "type": [
@@ -33000,6 +33022,14 @@
           "next_step": {
             "type": "integer",
             "format": "int32"
+          },
+          "source_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the cart was left, the order delivered or the alert asked for."
           },
           "source_id": {
             "type": "string",
@@ -38285,7 +38315,8 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Left out: the stored one stays; `null`: it is taken away."
           },
           "variant_id": {
             "type": "string",
