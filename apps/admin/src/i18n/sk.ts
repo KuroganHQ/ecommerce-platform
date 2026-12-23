@@ -2345,7 +2345,7 @@ export const sk: Dictionary = {
   collections: {
     title: "Kolekcie",
     description:
-      "Ručne vybrané zoznamy produktov. Sezónne kolekcie počas platnosti nahradia odporúčania na úvodnej stránke.",
+      "Ručne vybrané zoznamy produktov. Otvorená sezónna kolekcia nahradí odporúčania na úvodnej stránke, kým sa dajú jej produkty kúpiť.",
     new: "Nová kolekcia",
     editTitle: "Upraviť kolekciu",
     name: "Názov",
@@ -2378,8 +2378,7 @@ export const sk: Dictionary = {
     from: "Začiatok {{date}}",
     until: "Koniec {{date}}",
     home: "Ide na úvodnú stránku, kým sa dajú jej produkty kúpiť",
-    homeNow:
-      "Teraz otvorené: {{names}}. Otvorená sezónna kolekcia ide na úvodnú stránku, kým sa dajú jej produkty kúpiť.",
+    homeNow: "Teraz otvorené: {{names}}.",
     homeNone: "Teraz nie je otvorená žiadna sezónna kolekcia.",
     overlap:
       "Keď je otvorených viac sezónnych kolekcií, prvá je tá, ktorá sa začala naposledy, a dáva nadpis. Produkty ostatných nasledujú za ňou.",

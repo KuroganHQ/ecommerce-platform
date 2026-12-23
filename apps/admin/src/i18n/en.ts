@@ -2343,7 +2343,7 @@ export const en = {
   collections: {
     title: "Collections",
     description:
-      "Hand-picked product lists. Seasonal collections take over the home page recommendations while they are open.",
+      "Hand-picked product lists. An open seasonal collection takes over the home page recommendations while its products can be bought.",
     new: "New collection",
     editTitle: "Edit collection",
     name: "Name",
@@ -2375,8 +2375,7 @@ export const en = {
     from: "Starts {{date}}",
     until: "Ends {{date}}",
     home: "Goes to the home page while its products can be bought",
-    homeNow:
-      "Open now: {{names}}. An open seasonal collection goes to the home page while its products can be bought.",
+    homeNow: "Open now: {{names}}.",
     homeNone: "No seasonal collection is open now.",
     overlap:
       "When several seasonal collections are open, the one that started last comes first and gives the heading; products of the others follow.",
