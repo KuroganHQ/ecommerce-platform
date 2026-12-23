@@ -1,6 +1,7 @@
 import type { Tone } from "@platform/ui";
+import type { TextKey } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
-import type { Currency } from "./money.ts";
+import { type Currency, formatMoney } from "./money.ts";
 
 type Facts = Pick<
   Schemas["OrderSummary"],
@@ -64,12 +65,11 @@ export function shippingState(o: Omit<Facts, "payment_method">): { key: Shipping
   return { key: key(), tone: shippingTones[key()] };
 }
 
-const parcelSteps = ["start_processing", "create_label", "ship", "deliver"] as const;
-type ParcelStep = (typeof parcelSteps)[number];
+const parcelSteps = ["create_label", "ship", "deliver", "start_processing"] as const;
+export type CashStep = "collect" | "remit";
 export type OrderStep =
-  | ParcelStep
-  | "collect"
-  | "remit"
+  | (typeof parcelSteps)[number]
+  | CashStep
   | "cod_deliver"
   | "cancel_label"
   | "returned_to_sender"
@@ -78,36 +78,55 @@ export type OrderStep =
 
 export function orderSteps(
   data: {
-    order: Pick<Schemas["OrderView"], "status">;
+    order: { status: Schemas["OrderStatus"]; payment: { status: Schemas["PaymentStatus"] } };
     actions: Schemas["OrderActions"];
     attempts: readonly Schemas["Attempt"][];
+    withdrawals: readonly (Returned & { id: string })[];
   },
   admin: boolean,
-): { next?: OrderStep; also?: OrderStep; more: OrderStep[] } {
+): { returning?: string; next?: OrderStep; cash?: CashStep; more: OrderStep[] } {
   const { actions, order } = data;
+  const returning = data.withdrawals.find(
+    (w) => w.status === "open" && withdrawalSteps(w, admin).next,
+  )?.id;
   const parcel: OrderStep[] = parcelSteps.filter((step) => actions[step]);
-  const cod = data.attempts.findLast((a) => a.method === "cod");
-  const cash: OrderStep[] = [];
-  if (admin && cod && order.status !== "cancelled") {
-    const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
-    if (cod.cod_status === "pending" && onTheWay && !actions.deliver) cash.push("cod_deliver");
-    if (cod.cod_status === "pending" || cod.cod_status === "delivered") cash.push("collect");
-    if (cod.cod_status === "collected") cash.push("remit");
-  }
-  const cashDue =
-    order.status === "shipped" || order.status === "delivered"
-      ? cash.find(
-          (step) => step === "collect" || (step === "remit" && cod?.collector === "carrier"),
-        )
+  const cod =
+    admin && order.status !== "cancelled"
+      ? data.attempts.findLast((a) => a.method === "cod")
       : undefined;
-  const next = parcel[0] ?? cashDue;
-  const also = parcel[1];
-  const more: OrderStep[] = [...cash];
-  if (actions.cancel_label) more.unshift("cancel_label");
+  const cash = ((): CashStep | undefined => {
+    if (cod?.cod_status === "pending" || cod?.cod_status === "delivered") return "collect";
+    return cod?.cod_status === "collected" && cod.collector === "carrier" ? "remit" : undefined;
+  })();
+  const cashDue = order.status === "shipped" || order.status === "delivered" ? cash : undefined;
+  const settled = returning !== undefined || order.payment.status === "refunded";
+  const next = settled ? undefined : (parcel[0] ?? cashDue);
+  const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
+  const more: OrderStep[] = parcel.filter((step) => step !== next);
+  if (actions.cancel_label) more.push("cancel_label");
+  if (cod?.cod_status === "pending" && onTheWay && !actions.deliver) more.push("cod_deliver");
   if (admin && actions.returned_to_sender) more.push("returned_to_sender");
   if (admin && actions.refund) more.push("refund");
   if (admin && actions.cancel) more.push("cancel");
-  return { next, also, more: more.filter((step) => step !== next) };
+  return { returning, next, cash: cash === next ? undefined : cash, more };
+}
+
+type Returned = Pick<
+  Schemas["Withdrawal"],
+  "status" | "refund" | "goods_received_at" | "return_proof_at"
+>;
+export type WithdrawalStep = "receive" | "proof" | "refund";
+
+export function withdrawalSteps(
+  w: Returned,
+  admin: boolean,
+): { next?: WithdrawalStep; more: WithdrawalStep[] } {
+  const received = Boolean(w.goods_received_at);
+  const proven = Boolean(w.return_proof_at);
+  if (admin && w.refund === "due" && (received || proven))
+    return { next: "refund", more: received ? [] : ["receive"] };
+  if (received) return { more: [] };
+  return { next: "receive", more: w.status === "open" && !proven ? ["proof"] : [] };
 }
 
 export function daysLeft(iso: string, now = new Date()): number {
@@ -127,8 +146,41 @@ export function archivedLines(lines: unknown): { name: string; quantity: number 
   });
 }
 
+const doneWords = ["vyrizen", "vybaven", "dokoncen", "complete", "done", "finished", "fulfilled"];
+const statusWords: [Schemas["OrderStatus"], string[]][] = [
+  ["delivered", ["doruc", "deliver"]],
+  ["shipped", ["odesl", "odosl", "expedov", "shipped", "sent"]],
+  ["cancelled", ["storn", "zrus", "cancel"]],
+  ["returned", ["vrac", "vrat", "return"]],
+  ["processing", ["zpracov", "spracov", "spracuv", "processing"]],
+  ["pending", ["nova", "nove", "new", "pending", "ceka"]],
+];
+
+export function archivedStatus(label: string): TextKey | undefined {
+  const word = label.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+  if (doneWords.some((start) => word.startsWith(start))) return "data.statusDone";
+  const known = statusWords.find(([, starts]) => starts.some((start) => word.startsWith(start)));
+  return known && `orderStatuses.${known[0]}`;
+}
+
+export function refundReason(
+  refund: Pick<Schemas["RefundView"], "reason" | "withdrawal_id">,
+): { key: TextKey } | { text: string } | undefined {
+  if (refund.withdrawal_id) return { key: "orders.refundOf.withdrawal" };
+  if (refund.reason === "late_payment refund") return { key: "orders.refundOf.late_payment" };
+  if (refund.reason === "duplicate_payment refund")
+    return { key: "orders.refundOf.duplicate_payment" };
+  return refund.reason ? { text: refund.reason } : undefined;
+}
+
+export const shopMoney = (minor: number, currency: string) => formatMoney(minor, currency, "cs");
+
+export const isErased = (email: string) => email === "erased@erased.invalid";
+
 const entryKeys = [
   "placed",
+  "payment_waiting",
+  "payment_received",
   "legal_accepted",
   "confirmed",
   "processing",
@@ -159,6 +211,7 @@ const entryKeys = [
   "late_payment",
   "duplicate_payment",
   "exception_resolved",
+  "exception_refunded",
   "cod_delivered",
   "cod_collected",
   "cod_remitted",
@@ -184,6 +237,7 @@ export interface TimelineEntry {
   warning: boolean;
   method?: Schemas["MethodKind"];
   amount?: { minor: number; currency: Currency };
+  expected?: { minor: number; currency: Currency };
   number?: string;
   detail?: string;
 }
@@ -194,9 +248,10 @@ export function timeline(data: {
   order: Pick<Schemas["OrderView"], "currency">;
   events: readonly Schemas["OrderEventView"][];
   attempts: readonly Schemas["Attempt"][];
+  transfers: readonly Schemas["OrderTransfer"][];
 }): TimelineEntry[] {
   const has = (kind: string) => data.events.some((e) => e.kind === kind);
-  const entry = (event: Schemas["OrderEventView"]): TimelineEntry | undefined => {
+  const entry = (event: Schemas["OrderEventView"]): TimelineEntry | TimelineEntry[] | undefined => {
     const field = (name: string, of: unknown = event.data): unknown =>
       typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined;
     const text = (name: string, of?: unknown) => {
@@ -214,6 +269,17 @@ export function timeline(data: {
     const amount = typeof minor === "number" ? { minor, currency: data.order.currency } : undefined;
     const method = methods.find((m) => m === field("method"));
     switch (event.kind) {
+      case "placed": {
+        const first = data.attempts.find((a) => a.id === field("attempt_id"));
+        if (first?.status !== "pending" || first.method === "cod") return make("placed");
+        return [
+          make("placed"),
+          make("payment_waiting", {
+            method: first.method,
+            amount: { minor: first.amount_minor, currency: data.order.currency },
+          }),
+        ];
+      }
       case "status_changed": {
         const to = text("to");
         if (to === "cancelled" && has("cancelled_by_merchant")) return undefined;
@@ -235,6 +301,15 @@ export function timeline(data: {
       case "payment_succeeded":
       case "payment_failed": {
         if (method === "cod") return undefined;
+        if (method === "bank_transfer" && event.kind === "payment_succeeded") {
+          const came = data.transfers.find((tx) => tx.attempt_id === field("attempt_id"));
+          if (!came) return make("payment_received", { method });
+          return make("payment_succeeded", {
+            method,
+            amount: { minor: came.amount_minor, currency: data.order.currency },
+            expected: came.amount_minor === amount?.minor ? undefined : amount,
+          });
+        }
         const reference = data.attempts.find((a) => a.id === field("attempt_id"))?.provider_ref;
         return make(event.kind, { method, amount, detail: reference ?? undefined });
       }
@@ -254,9 +329,15 @@ export function timeline(data: {
         return make(
           text("exception") === "duplicate_payment" ? "duplicate_payment" : "late_payment",
         );
+      case "exception_resolved": {
+        const returned = text("note")?.match(/^refunded (\d+) \(minor units\) to the customer$/);
+        if (!returned) return make("exception_resolved", { detail: text("note") });
+        return make("exception_refunded", {
+          amount: { minor: Number(returned[1]), currency: data.order.currency },
+        });
+      }
       case "note":
-      case "exception_resolved":
-        return make(event.kind, { detail: text("note") });
+        return make("note", { detail: text("note") });
       case "cancelled_by_merchant":
         return make("cancelled_by_merchant", { detail: text("reason") });
       case "carrier_exception":
@@ -277,7 +358,7 @@ export function timeline(data: {
     }
   };
   return data.events
-    .map(entry)
+    .flatMap(entry)
     .filter((e) => e !== undefined)
     .reverse();
 }

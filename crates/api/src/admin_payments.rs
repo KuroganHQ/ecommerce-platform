@@ -10,7 +10,7 @@ use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use commerce::orders::{self, OrderSummary};
+use commerce::orders::{self, AdminOrderSummary};
 use commerce::payments::Attempt;
 use commerce::payments::bank::{
     self, BankAccount, BankAccountInput, BankTransaction, BankTransactionPage, ResolveInput,
@@ -192,6 +192,9 @@ async fn upload_statement(
 pub struct TxQuery {
     pub status: Option<TxStatus>,
     pub bank_account_id: Option<Uuid>,
+    /// Part of the payer's name or account, or the start of an order number or variable symbol
+    /// (case-insensitive), at most 100 characters.
+    pub q: Option<String>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -219,6 +222,7 @@ async fn list_bank_transactions(
                 status: q.status,
                 open: false,
                 bank_account_id: q.bank_account_id,
+                q: q.q,
             };
             bank::transactions(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
         })
@@ -266,7 +270,7 @@ async fn resolve_bank_transaction(
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PaymentExceptions {
     pub bank_transactions: Vec<BankTransaction>,
-    pub orders: Vec<OrderSummary>,
+    pub orders: Vec<AdminOrderSummary>,
 }
 
 #[utoipa::path(
@@ -294,7 +298,7 @@ async fn list_exceptions(
             )
             .await?
             .items;
-            let orders = orders::list(
+            let orders = orders::admin_list(
                 tx,
                 &orders::OrderFilter {
                     exception: true,

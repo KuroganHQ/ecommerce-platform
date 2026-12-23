@@ -691,7 +691,7 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
 pub(crate) async fn withdrawal_amounts(
     tx: &mut TenantTx,
     withdrawals: &[(Uuid, Vec<RefundLine>)],
-) -> Result<Vec<i64>, Error> {
+) -> Result<Vec<Option<i64>>, Error> {
     let orders: Vec<Uuid> = withdrawals.iter().map(|w| w.0).collect();
     let lines = sqlx::query!(
         "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
@@ -730,6 +730,9 @@ pub(crate) async fn withdrawal_amounts(
                     .iter()
                     .find(|w| w.order_line_id == l.id)
                     .map_or(0, |w| w.quantity);
+                if now > l.quantity - done.quantity {
+                    return None;
+                }
                 amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
                 nothing_left &= done.quantity + now >= l.quantity;
             }
@@ -740,7 +743,7 @@ pub(crate) async fn withdrawal_amounts(
                     .map(|c| c.total_minor)
                     .sum::<i64>();
             }
-            amount
+            Some(amount)
         })
         .collect())
 }
@@ -878,6 +881,40 @@ pub async fn cancel(
 
 // ---------------------------------------------------------------------------------------
 // A10 exceptions: money the order cannot keep
+
+pub(crate) async fn exception_money(
+    tx: &mut TenantTx,
+    orders: &[Uuid],
+) -> Result<HashMap<Uuid, orders::ExceptionMoney>, Error> {
+    sqlx::query!(
+        r#"SELECT o.id, o.currency, o.locale, coalesce(sum(a.amount_minor), 0)::bigint AS "amount!",
+                  coalesce(sum(greatest(a.amount_minor - coalesce((SELECT sum(r.amount_minor)
+                      FROM refunds r WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0), 0)),
+                      0)::bigint AS "to_return!"
+           FROM orders o LEFT JOIN payment_attempts a ON a.order_id = o.id
+                AND a.status = 'succeeded'
+                AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+           WHERE o.id = ANY($1) AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+           GROUP BY o.id"#,
+        orders
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| {
+        let currency = Currency::parse(&r.currency)
+            .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+        let money = |minor| Money::new(minor, currency).view(Locale::from_tag(&r.locale));
+        Ok((
+            r.id,
+            orders::ExceptionMoney {
+                amount: money(r.amount),
+                to_return: money(r.to_return),
+            },
+        ))
+    })
+    .collect()
+}
 
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of
 /// that money was invoiced) and resolves its exception once every such payment is fully

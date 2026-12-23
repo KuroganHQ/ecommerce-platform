@@ -943,6 +943,7 @@ pub struct TxFilter {
     /// Only lines waiting for a person.
     pub open: bool,
     pub bank_account_id: Option<Uuid>,
+    pub q: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -960,6 +961,15 @@ pub async fn transactions(
     limit: i64,
 ) -> Result<BankTransactionPage, Error> {
     let limit = limit.clamp(1, 100);
+    if filter
+        .q
+        .as_deref()
+        .is_some_and(|q| q.trim().chars().count() > 100)
+    {
+        return Err(invalid("invalid_query", "q is at most 100 characters"));
+    }
+    let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
+    let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
     let rows = sqlx::query_as!(
         TxRow,
         "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,
@@ -974,13 +984,18 @@ pub async fn transactions(
            AND (NOT $2 OR t.status = ANY($6))
            AND ($3::uuid IS NULL OR t.bank_account_id = $3)
            AND ($4::uuid IS NULL OR t.id < $4)
+           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7
+                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8
+                OR o.number::text LIKE $8)
          ORDER BY t.id DESC LIMIT $5",
         filter.status.map(TxStatus::as_str),
         filter.open,
         filter.bank_account_id,
         cursor,
         limit + 1,
-        &TxStatus::open_names()
+        &TxStatus::open_names(),
+        contains,
+        starts_with
     )
     .fetch_all(&mut **tx)
     .await?;

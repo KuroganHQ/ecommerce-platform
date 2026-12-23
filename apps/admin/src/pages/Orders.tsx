@@ -13,11 +13,12 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
+import { customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import { paymentState, shippingState } from "../lib/orders.ts";
+import { isErased, paymentState, shippingState } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["OrderStatus"][] = [
@@ -109,19 +110,17 @@ export default function Orders() {
           value={text()}
           onChange={setText}
         />
-        <Show when={view() === "all"}>
-          <SelectField
-            class="w-56"
-            hideLabel
-            label={t("orders.status")}
-            value={status() ?? ""}
-            options={[
-              { value: "", label: t("orders.allStatuses") },
-              ...statuses.map((value) => ({ value, label: t(`orderStatuses.${value}`) })),
-            ]}
-            onChange={(value) => setStatus(statuses.find((s) => s === value))}
-          />
-        </Show>
+        <SelectField
+          class="w-56"
+          hideLabel
+          label={t("orders.status")}
+          value={status() ?? ""}
+          options={[
+            { value: "", label: t("orders.allStatuses") },
+            ...statuses.map((value) => ({ value, label: t(`orderStatuses.${value}`) })),
+          ]}
+          onChange={(value) => setStatus(statuses.find((s) => s === value))}
+        />
       </div>
       <QueryState query={orders}>
         {() => (
@@ -167,24 +166,23 @@ export default function Orders() {
                 ) : undefined
               }
             >
-              <Show when={total()}>
-                {(count) => (
-                  <p
-                    role="status"
-                    class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
-                  >
-                    {plural("orders.count", count())}
-                  </p>
-                )}
-              </Show>
-              <OrderTable
-                rows={rows()}
-                selected={selected()}
-                onSelect={select}
-                onSelectAll={(checked) =>
-                  setSelected(new Set(checked ? rows().map((row) => row.id) : []))
-                }
-              />
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2">
+                <Checkbox
+                  label={plural("orders.selectShown", rows().length)}
+                  checked={rows().every((row) => selected().has(row.id))}
+                  onChange={(checked) =>
+                    setSelected(new Set(checked ? rows().map((row) => row.id) : []))
+                  }
+                />
+                <Show when={total()}>
+                  {(count) => (
+                    <p role="status" class="text-sm text-muted-foreground">
+                      {plural("orders.count", count())}
+                    </p>
+                  )}
+                </Show>
+              </div>
+              <OrderTable rows={rows()} selected={selected()} onSelect={select} />
             </Card>
           </Show>
         )}
@@ -225,10 +223,9 @@ export default function Orders() {
 }
 
 function OrderTable(props: {
-  rows: Schemas["OrderSummary"][];
+  rows: Schemas["AdminOrderSummary"][];
   selected: Set<string>;
   onSelect: (id: string, checked: boolean) => void;
-  onSelectAll: (checked: boolean) => void;
 }) {
   const wide = "hidden @3xl:table-cell";
   const state = "hidden @2xl:table-cell";
@@ -236,12 +233,8 @@ function OrderTable(props: {
     <table class={tableClass}>
       <thead>
         <tr>
-          <Th class="w-10 @max-3xl:pr-0">
-            <Checkbox
-              label={<span class="sr-only">{t("fulfillment.selectAll")}</span>}
-              checked={props.rows.every((row) => props.selected.has(row.id))}
-              onChange={props.onSelectAll}
-            />
+          <Th srOnly class="w-10 @max-3xl:pr-0">
+            {t("orders.selected")}
           </Th>
           <Th>{t("orders.order")}</Th>
           <Th class={wide}>{t("orders.customer")}</Th>
@@ -275,7 +268,7 @@ function OrderTable(props: {
                     onChange={(checked) => props.onSelect(order.id, checked)}
                   />
                 </td>
-                <td class={`${tdClass} @max-3xl:pr-0`}>
+                <td class={`${tdClass} @max-3xl:w-full @max-3xl:max-w-0 @max-3xl:pr-0`}>
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <A
                       class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
@@ -283,7 +276,7 @@ function OrderTable(props: {
                     >
                       {order.number}
                     </A>
-                    <Show when={order.exception_open}>
+                    <Show when={order.exception_money}>
                       <Badge tone="warning" icon="warning">
                         {order.exception === "duplicate_payment"
                           ? t("orders.paidTwice")
@@ -294,8 +287,13 @@ function OrderTable(props: {
                   <p class="figures text-xs text-muted-foreground">
                     {formatDateTime(order.placed_at)}
                   </p>
-                  <div class="mt-1 grid gap-1.5 @3xl:hidden">
-                    <p class="wrap-anywhere">{order.customer_name ?? order.email}</p>
+                  <div class="mt-1 grid grid-cols-1 gap-1.5 @3xl:hidden">
+                    <div>
+                      <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
+                      <Show when={order.customer_name && !isErased(order.email)}>
+                        <p class="truncate text-xs text-muted-foreground">{order.email}</p>
+                      </Show>
+                    </div>
                     <p class="flex flex-wrap gap-1 @2xl:hidden">
                       {paymentBadge()}
                       {shippingBadge()}
@@ -303,8 +301,8 @@ function OrderTable(props: {
                   </div>
                 </td>
                 <td class={`${tdClass} ${wide}`}>
-                  <p class="wrap-anywhere">{order.customer_name ?? order.email}</p>
-                  <Show when={order.customer_name}>
+                  <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
+                  <Show when={order.customer_name && !isErased(order.email)}>
                     <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
                   </Show>
                 </td>
@@ -313,7 +311,7 @@ function OrderTable(props: {
                 </td>
                 <td class={`${tdClass} ${state}`}>
                   {paymentBadge()}
-                  <p class="mt-0.5 text-xs text-muted-foreground">
+                  <p class="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">
                     {t(`paymentKinds.${order.payment_method}`)}
                   </p>
                 </td>
