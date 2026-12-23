@@ -5675,6 +5675,7 @@ export interface components {
             /** Format: uuid */
             customer_id?: string | null;
             events: components["schemas"]["OrderEventView"][];
+            exception_money?: components["schemas"]["ExceptionMoney"] | null;
             exception_note?: string | null;
             /**
              * Format: date-time
@@ -5682,6 +5683,7 @@ export interface components {
              */
             exception_resolved_at?: string | null;
             invoices: components["schemas"]["InvoiceSummary"][];
+            line_products: components["schemas"]["LineProduct"][];
             /** Format: uuid */
             market_id: string;
             order: components["schemas"]["OrderView"];
@@ -5692,7 +5694,32 @@ export interface components {
              *     what an admin can do now.
              */
             shipments: components["schemas"]["ShipmentView"][];
+            transfers: components["schemas"]["OrderTransfer"][];
             withdrawals: components["schemas"]["Withdrawal"][];
+        };
+        AdminOrderPage: {
+            items: components["schemas"]["AdminOrderSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as `cursor` for the next page; `null` on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching orders; only on the first page.
+             */
+            total?: number | null;
+        };
+        /** @description One row of the admin's order lists. */
+        AdminOrderSummary: components["schemas"]["OrderSummary"] & {
+            /** @description The name on the billing address. */
+            customer_name?: string | null;
+            exception_money?: components["schemas"]["ExceptionMoney"] | null;
+            /**
+             * Format: int64
+             * @description Pieces, not lines.
+             */
+            item_count: number;
         };
         /** @description A visitor's interests (only ever loaded with `personalization` consent, A20). */
         Affinity: {
@@ -7488,6 +7515,13 @@ export interface components {
             confirm_email: string;
             email: string;
         };
+        /** @description Money of an open exception (A10) in the order's currency. */
+        ExceptionMoney: {
+            /** @description What came late or once too often. */
+            amount: components["schemas"]["MoneyView"];
+            /** @description The part no refund covers yet. */
+            to_return: components["schemas"]["MoneyView"];
+        };
         ExchangeInput: {
             link: components["schemas"]["LinkInput"];
             /** @description The grant the browser held before; it is revoked. */
@@ -8332,6 +8366,18 @@ export interface components {
             allow_backorder: boolean;
             track: boolean;
         };
+        /** @description The product behind an order line, for the admin. */
+        LineProduct: {
+            /** @description Public-bucket key of a small picture. */
+            image?: string | null;
+            /** Format: uuid */
+            order_line_id: string;
+            /**
+             * Format: uuid
+             * @description `null` once the product is deleted.
+             */
+            product_id?: string | null;
+        };
         LineUpdate: {
             /**
              * Format: int32
@@ -8929,12 +8975,8 @@ export interface components {
              * @description The order line (refunds and withdrawals name lines by it).
              */
             id: string;
-            /** @description Public-bucket key of a small picture. */
-            image?: string | null;
             name: string;
             options_label: string;
-            /** Format: uuid */
-            product_id?: string | null;
             /** Format: int32 */
             quantity: number;
             sku: string;
@@ -8956,30 +8998,16 @@ export interface components {
              * @description Pass as `cursor` for the next page; `null` on the last page.
              */
             next_cursor?: string | null;
-            /**
-             * Format: int64
-             * @description All matching orders; only on the first page of `GET /admin/v1/orders`.
-             */
-            total?: number | null;
         };
         /** @enum {string} */
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
         /** @description One row of an order list. */
         OrderSummary: {
-            /** @description The name on the billing address. */
-            customer_name?: string | null;
             email: string;
             exception?: string | null;
-            /** @description Nobody settled the exception yet. */
-            exception_open: boolean;
             fulfillment_status: components["schemas"]["FulfillmentStatus"];
             /** Format: uuid */
             id: string;
-            /**
-             * Format: int64
-             * @description Pieces, not lines.
-             */
-            item_count: number;
             number: string;
             payment_method: components["schemas"]["MethodKind"];
             payment_status: components["schemas"]["PaymentStatus"];
@@ -8987,6 +9015,16 @@ export interface components {
             placed_at: string;
             status: components["schemas"]["OrderStatus"];
             total: components["schemas"]["MoneyView"];
+        };
+        /** @description A bank transfer that counts as the order's payment. */
+        OrderTransfer: {
+            /**
+             * Format: int64
+             * @description What really came: it differs from the order's total when staff accepted the difference.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            attempt_id: string;
         };
         /** @description An order as its customer sees it (`/o/<token>`, the account). */
         OrderView: {
@@ -9224,7 +9262,7 @@ export interface components {
          */
         PaymentExceptions: {
             bank_transactions: components["schemas"]["BankTransaction"][];
-            orders: components["schemas"]["OrderSummary"][];
+            orders: components["schemas"]["AdminOrderSummary"][];
         };
         PaymentInput: {
             method: components["schemas"]["MethodKind"];
@@ -11302,6 +11340,7 @@ export interface components {
             order_number: string;
             /** @description The refund deadline has passed without a refund. */
             overdue: boolean;
+            refund: components["schemas"]["WithdrawalRefund"];
             /** Format: date-time */
             refund_due_at: string;
             /** Format: date-time */
@@ -11345,6 +11384,11 @@ export interface components {
             /** @description `open` or `refunded`. */
             status: string;
         };
+        /**
+         * @description What a withdrawal's refund looks like now.
+         * @enum {string}
+         */
+        WithdrawalRefund: "due" | "not_paid" | "already_refunded" | "refunded";
     };
     responses: never;
     parameters: never;
@@ -12659,6 +12703,11 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["TxStatus"];
                 bank_account_id?: string;
+                /**
+                 * @description Part of the payer's name or account, or the start of an order number or variable symbol
+                 *     (case-insensitive), at most 100 characters.
+                 */
+                q?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -16314,8 +16363,8 @@ export interface operations {
                  */
                 to_ship?: boolean;
                 /**
-                 * @description Only orders still waiting for the customer's money: payment `unpaid` or `failed`, and
-                 *     neither cancelled nor returned.
+                 * @description Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+                 *     returned. Cash on delivery counts from the delivery on.
                  */
                 unpaid?: boolean;
                 /**
@@ -16342,7 +16391,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderPage"];
+                    "application/json": components["schemas"]["AdminOrderPage"];
                 };
             };
         };

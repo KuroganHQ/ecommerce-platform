@@ -621,6 +621,61 @@ async fn statements_match_by_vs_amount_and_currency_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_order_names_the_amount_that_was_really_transferred(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "transferred").await;
+    let t = s.shop.tenant;
+    let transfers = async |order: Uuid| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let detail = orders::admin_detail(&mut tx, order).await.unwrap();
+        serde_json::to_value(detail).unwrap()["transfers"].clone()
+    };
+    let short = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, short.order_id).await - 100;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    import(
+        &runtime,
+        t,
+        cz,
+        vec![line("S1", amount, "CZK", Some(&short.number))],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        transfers(short.order_id).await,
+        json!([]),
+        "not accepted yet"
+    );
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let open = bank::TxFilter {
+        open: true,
+        ..Default::default()
+    };
+    let id = bank::transactions(&mut tx, &open, None, 1)
+        .await
+        .unwrap()
+        .items[0]
+        .id;
+    bank::resolve(
+        &mut tx,
+        ACTOR,
+        id,
+        &ResolveInput {
+            action: ResolveAction::Accept,
+            order_number: None,
+            note: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        transfers(short.order_id).await,
+        json!([{ "attempt_id": short.attempt_id, "amount_minor": amount }])
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn matching_is_scoped_to_the_tenant_and_the_receiving_account(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "scope-a").await;

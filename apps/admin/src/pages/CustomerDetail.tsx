@@ -152,7 +152,7 @@ function Facts(props: { customer: Customer }) {
   );
 }
 
-function OrderRows(props: { orders: Schemas["OrderSummary"][] }) {
+function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
   return (
     <table class={tableClass} aria-label={t("customers.orders")}>
       <thead class="sr-only">

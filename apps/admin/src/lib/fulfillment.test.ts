@@ -47,6 +47,7 @@ describe("timeline", () => {
         order: { currency: "CZK" },
         events: [{ kind, data, actor: "system", at: "2026-12-01T10:00:00Z" }],
         attempts: [],
+        transfers: [],
       })[0];
     expect(read("note", { note: "Call customer" })?.detail).toBe("Call customer");
     expect(read("status_changed", { from: "confirmed", to: "processing" })?.key).toBe("processing");

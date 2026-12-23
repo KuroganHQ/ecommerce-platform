@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { Schemas } from "./api.ts";
 import {
   archivedLines,
+  archivedStatus,
   daysLeft,
+  isErased,
   orderSteps,
   paymentState,
+  refundReason,
   shippingState,
   timeline,
+  withdrawalSteps,
 } from "./orders.ts";
 
 const facts = {
@@ -93,8 +97,17 @@ describe("next step", () => {
     status: Schemas["OrderStatus"],
     actions: Partial<Schemas["OrderActions"]>,
     attempts: Schemas["Attempt"][] = [],
-    admin = true,
-  ) => orderSteps({ order: { status }, actions: { ...none, ...actions }, attempts }, admin);
+    { admin = true, returning = false, payment = "paid" as Schemas["PaymentStatus"] } = {},
+  ) =>
+    orderSteps(
+      {
+        order: { status, payment: { status: payment } },
+        actions: { ...none, ...actions },
+        attempts,
+        withdrawals: returning ? [{ id: "w1", status: "open", refund: "due" }] : [],
+      },
+      admin,
+    );
   const cod = (cod_status: Schemas["CodStatus"], over: Partial<Schemas["Attempt"]> = {}) => [
     attempt({ method: "cod", status: "pending", cod_status, ...over }),
   ];
@@ -102,55 +115,92 @@ describe("next step", () => {
   it("follows the parcel and keeps the shortcut to the label", () => {
     expect(
       steps("confirmed", { start_processing: true, create_label: true, cancel: true }),
-    ).toEqual({ next: "start_processing", also: "create_label", more: ["cancel"] });
+    ).toEqual({ next: "create_label", more: ["start_processing", "cancel"] });
+    expect(steps("confirmed", { start_processing: true, cancel_label: true })).toEqual({
+      next: "start_processing",
+      more: ["cancel_label"],
+    });
     expect(steps("processing", { create_label: true, cancel: true }).next).toBe("create_label");
     expect(steps("processing", { ship: true, cancel_label: true, cancel: true })).toEqual({
       next: "ship",
-      also: undefined,
       more: ["cancel_label", "cancel"],
     });
     expect(steps("shipped", { deliver: true, returned_to_sender: true, refund: true })).toEqual({
       next: "deliver",
-      also: undefined,
       more: ["returned_to_sender", "refund"],
     });
-    expect(steps("delivered", { refund: true })).toEqual({
-      next: undefined,
-      also: undefined,
-      more: ["refund"],
-    });
+    expect(steps("delivered", { refund: true })).toEqual({ more: ["refund"] });
+  });
+  it("moves no parcel as the main step once everything is refunded", () => {
+    expect(
+      steps("processing", { ship: true, cancel_label: true }, [], { payment: "refunded" }),
+    ).toEqual({ more: ["ship", "cancel_label"] });
+    expect(steps("processing", { ship: true }, [], { payment: "partially_refunded" }).next).toBe(
+      "ship",
+    );
   });
   it("then follows the cash", () => {
-    expect(steps("confirmed", { start_processing: true }, cod("pending")).more).toEqual([
-      "cod_deliver",
-      "collect",
-    ]);
+    expect(steps("confirmed", { create_label: true }, cod("pending"))).toEqual({
+      next: "create_label",
+      cash: "collect",
+      more: ["cod_deliver"],
+    });
     expect(steps("shipped", { deliver: true }, cod("pending"))).toEqual({
       next: "deliver",
-      also: undefined,
-      more: ["collect"],
+      cash: "collect",
+      more: [],
     });
-    expect(steps("delivered", {}, cod("delivered")).next).toBe("collect");
+    expect(steps("delivered", {}, cod("delivered"))).toEqual({ next: "collect", more: [] });
     expect(steps("delivered", {}, cod("collected", { collector: "carrier" })).next).toBe("remit");
     expect(steps("delivered", {}, cod("collected", { collector: "merchant" }))).toEqual({
-      next: undefined,
-      also: undefined,
-      more: ["remit"],
+      more: [],
     });
-    expect(steps("returned", {}, cod("delivered")).more).toEqual(["collect"]);
-    expect(steps("cancelled", {}, cod("pending"))).toEqual({
-      next: undefined,
-      also: undefined,
+    expect(steps("returned", {}, cod("delivered"))).toEqual({ cash: "collect", more: [] });
+    expect(steps("cancelled", {}, cod("pending"))).toEqual({ more: [] });
+  });
+  it("leaves the main button to an active return, the cash stays with the payment", () => {
+    expect(steps("shipped", { deliver: true }, cod("pending"), { returning: true })).toEqual({
+      returning: "w1",
+      cash: "collect",
+      more: ["deliver"],
+    });
+    expect(steps("delivered", {}, cod("delivered"), { returning: true })).toEqual({
+      returning: "w1",
+      cash: "collect",
       more: [],
     });
   });
   it("offers staff only what their role may do", () => {
     const all = { refund: true, cancel: true, returned_to_sender: true, deliver: true };
-    expect(steps("shipped", all, cod("pending"), false)).toEqual({
+    expect(steps("shipped", all, cod("pending"), { admin: false })).toEqual({
       next: "deliver",
-      also: undefined,
       more: [],
     });
+  });
+});
+
+describe("withdrawal step", () => {
+  const back = "2026-12-22T10:00:00Z";
+  const steps = (over: Partial<Parameters<typeof withdrawalSteps>[0]>, admin = true) =>
+    withdrawalSteps({ status: "open", refund: "due", ...over }, admin);
+
+  it("waits for the goods or a proof, then refunds", () => {
+    expect(steps({})).toEqual({ next: "receive", more: ["proof"] });
+    expect(steps({ return_proof_at: back })).toEqual({ next: "refund", more: ["receive"] });
+    expect(steps({ goods_received_at: back })).toEqual({ next: "refund", more: [] });
+    expect(steps({ status: "refunded", refund: "refunded", goods_received_at: back })).toEqual({
+      more: [],
+    });
+  });
+  it("staff still receive the goods when only a proof came", () => {
+    expect(steps({ return_proof_at: back }, false)).toEqual({ next: "receive", more: [] });
+    expect(steps({ goods_received_at: back }, false)).toEqual({ more: [] });
+  });
+  it("offers no refund the server would refuse", () => {
+    for (const refund of ["not_paid", "already_refunded"] as const) {
+      expect(steps({ refund, goods_received_at: back })).toEqual({ more: [] });
+      expect(steps({ refund, return_proof_at: back }).next).toBe("receive");
+    }
   });
 });
 
@@ -170,7 +220,7 @@ describe("timeline", () => {
   });
   const order = { currency: "CZK" } as const;
   const keys = (events: Schemas["OrderEventView"][], attempts: Schemas["Attempt"][] = []) =>
-    timeline({ order, events, attempts }).map((e) => e.key);
+    timeline({ order, events, attempts, transfers: [] }).map((e) => e.key);
 
   it("is newest first and says each thing once", () => {
     expect(
@@ -204,6 +254,7 @@ describe("timeline", () => {
         event("payment_succeeded", { method: "stripe", amount_minor: 51_900, attempt_id: "a1" }),
       ],
       attempts: [attempt({ provider_ref: "pi_123" })],
+      transfers: [],
     });
     expect(entry).toMatchObject({
       key: "payment_succeeded",
@@ -231,6 +282,7 @@ describe("timeline", () => {
         event("future_event", { nested: true }),
       ],
       attempts: [],
+      transfers: [],
     });
     expect(entries.map((e) => [e.key, e.detail, e.warning])).toEqual([
       ["other", undefined, false],
@@ -238,6 +290,49 @@ describe("timeline", () => {
       ["invoice_delayed", undefined, true],
       ["note", "Call customer", false],
     ]);
+  });
+  it("names what a bank transfer really brought, and nothing when that is not known", () => {
+    const paid = event("payment_succeeded", {
+      method: "bank_transfer",
+      amount_minor: 90_900,
+      attempt_id: "a1",
+    });
+    const read = (transfers: Schemas["OrderTransfer"][]) =>
+      timeline({ order, events: [paid], attempts: [], transfers })[0];
+    expect(read([{ attempt_id: "a1", amount_minor: 80_900 }])).toMatchObject({
+      key: "payment_succeeded",
+      amount: { minor: 80_900 },
+      expected: { minor: 90_900 },
+    });
+    expect(read([{ attempt_id: "a1", amount_minor: 90_900 }])?.expected).toBeUndefined();
+    expect(read([])?.key).toBe("payment_received");
+    expect(read([])?.amount).toBeUndefined();
+  });
+  it("shows the first payment while it is still awaited", () => {
+    const placed = event("placed", { attempt_id: "a1" });
+    const waiting = attempt({ method: "bank_transfer", status: "pending" });
+    expect(keys([placed, event("legal_accepted")], [waiting])).toEqual([
+      "legal_accepted",
+      "payment_waiting",
+      "placed",
+    ]);
+    expect(keys([placed], [attempt({ status: "succeeded" })])).toEqual(["placed"]);
+    expect(keys([placed], [attempt({ method: "cod", status: "pending" })])).toEqual(["placed"]);
+  });
+  it("reads the server's own notes about returned payments", () => {
+    const [entry] = timeline({
+      order,
+      events: [
+        event("exception_resolved", {
+          exception: "late_payment",
+          note: "refunded 158000 (minor units) to the customer",
+        }),
+      ],
+      attempts: [],
+      transfers: [],
+    });
+    expect(entry).toMatchObject({ key: "exception_refunded", amount: { minor: 158_000 } });
+    expect(entry?.detail).toBeUndefined();
   });
   it("shows the address before a change", () => {
     const [entry] = timeline({
@@ -249,6 +344,7 @@ describe("timeline", () => {
         }),
       ],
       attempts: [],
+      transfers: [],
     });
     expect(entry?.detail).toBe("Jana, Dlouhá 1, 110 00 Praha");
   });
@@ -268,4 +364,27 @@ it("archived lines keep what an old shop's file gave", () => {
     { name: "Mikina", quantity: 1 },
   ]);
   expect(archivedLines(null)).toEqual([]);
+});
+
+it("known statuses of an old shop are read in any of its languages", () => {
+  expect(archivedStatus("Vyřízeno")).toBe("data.statusDone");
+  expect(archivedStatus(" vybavená ")).toBe("data.statusDone");
+  expect(archivedStatus("STORNOVÁNO")).toBe("orderStatuses.cancelled");
+  expect(archivedStatus("Odoslané")).toBe("orderStatuses.shipped");
+  expect(archivedStatus("Vlastní stav 7")).toBeUndefined();
+});
+
+it("refund reasons written by the server are named, typed ones stay", () => {
+  const reason = (text: string | null, withdrawal_id?: string) =>
+    refundReason({ reason: text, withdrawal_id });
+  expect(reason("late_payment refund")).toEqual({ key: "orders.refundOf.late_payment" });
+  expect(reason("duplicate_payment refund")).toEqual({ key: "orders.refundOf.duplicate_payment" });
+  expect(reason("withdrawal", "w1")).toEqual({ key: "orders.refundOf.withdrawal" });
+  expect(reason("Damaged")).toEqual({ text: "Damaged" });
+  expect(reason(null)).toBeUndefined();
+});
+
+it("an erased customer is recognised by the placeholder address", () => {
+  expect(isErased("erased@erased.invalid")).toBe(true);
+  expect(isErased("jana@example.test")).toBe(false);
 });

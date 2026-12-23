@@ -63,8 +63,8 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   await openPage(admin, "Orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   await adminAction("Create label", true);
-  await adminAction("Mark shipped");
-  await adminAction("Mark delivered");
+  await adminAction("Mark as shipped");
+  await adminAction("Mark as delivered");
   await eventually(async () => (await order(page, CZ, token)).status === "delivered");
 
   // Step 1: order number + email (the same neutral answer for any input).
@@ -116,7 +116,7 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   await openPage(admin, "Orders", "Withdrawals");
   const row = admin.getByRole("article").filter({ hasText: o.number });
   await expect(row).toContainText("Tričko Henley");
-  await expect(row).toContainText("14 days left");
+  await expect(row).toContainText("14 days left to refund");
   await expectAccessible(admin, "withdrawals queue");
   await row.getByRole("button", { name: "Receive goods" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Receive goods" }).click();

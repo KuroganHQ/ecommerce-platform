@@ -130,7 +130,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
   await expect(admin.getByText(packet?.barcode ?? "missing").first()).toBeVisible();
   await expectAccessible(admin, "order with a label");
 
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const shipped = await mail(email, `Objednávka ${o.number} je na cestě`);
   expect(shipped.Text).toContain(`https://tracking.packeta.com/cs/?id=${packet?.barcode}`);
 
@@ -195,7 +195,7 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
   expect(shipmentNumber).toMatch(/^\d{11}$/);
   // No invoice before dispatch (A17.2).
   expect(invoiceOf(o.number)).toBeNull();
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const inv = await eventually(() => invoiceOf(o.number), 45_000);
   const shippedOn = pragueDate(
     "s.shipped_at",

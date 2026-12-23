@@ -426,13 +426,10 @@ pub struct OrderAddress {
 pub struct OrderLineView {
     /// The order line (refunds and withdrawals name lines by it).
     pub id: Uuid,
-    pub product_id: Option<Uuid>,
     pub variant_id: Option<Uuid>,
     pub sku: String,
     pub name: String,
     pub options_label: String,
-    /// Public-bucket key of a small picture.
-    pub image: Option<String>,
     pub quantity: i32,
     pub unit_price: MoneyView,
     /// This line's share of the coupon (A15).
@@ -526,27 +523,6 @@ fn money(minor: i64, currency: Currency, locale: Locale) -> MoneyView {
     Money::new(minor, currency).view(locale)
 }
 
-pub(crate) async fn line_pictures(
-    tx: &mut TenantTx,
-    lines: &[Uuid],
-) -> Result<HashMap<Uuid, String>, Error> {
-    Ok(sqlx::query!(
-        "SELECT DISTINCT ON (l.id) l.id, a.variants
-         FROM order_lines l
-         JOIN product_media pm ON pm.product_id = l.product_id
-              AND (pm.variant_id IS NULL OR pm.variant_id = l.variant_id)
-         JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
-         WHERE l.id = ANY($1)
-         ORDER BY l.id, (pm.variant_id IS NULL), pm.position",
-        lines
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .filter_map(|r| Some((r.id, crate::media::thumbnail(r.variants)?)))
-    .collect())
-}
-
 /// The customer-facing view of an order.
 pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     let o = sqlx::query!(
@@ -567,33 +543,28 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     let bad = |e: serde_json::Error| Error::Internal(format!("stored order: {e}"));
 
     let lines = sqlx::query!(
-        "SELECT id, product_id, variant_id, sku, name, options_label, quantity, unit_gross_minor,
+        "SELECT id, variant_id, sku, name, options_label, quantity, unit_gross_minor,
                 discount_minor, total_minor, tax_rate, tax_minor
          FROM order_lines WHERE order_id = $1 ORDER BY position",
         id
     )
     .fetch_all(&mut **tx)
-    .await?;
-    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
-    let mut pictures = line_pictures(tx, &line_ids).await?;
-    let lines = lines
-        .into_iter()
-        .map(|l| OrderLineView {
-            id: l.id,
-            product_id: l.product_id,
-            image: pictures.remove(&l.id),
-            variant_id: l.variant_id,
-            sku: l.sku,
-            name: l.name,
-            options_label: l.options_label,
-            quantity: l.quantity,
-            unit_price: m(l.unit_gross_minor),
-            discount: m(l.discount_minor),
-            total: m(l.total_minor),
-            tax_rate: l.tax_rate,
-            tax: m(l.tax_minor),
-        })
-        .collect();
+    .await?
+    .into_iter()
+    .map(|l| OrderLineView {
+        id: l.id,
+        variant_id: l.variant_id,
+        sku: l.sku,
+        name: l.name,
+        options_label: l.options_label,
+        quantity: l.quantity,
+        unit_price: m(l.unit_gross_minor),
+        discount: m(l.discount_minor),
+        total: m(l.total_minor),
+        tax_rate: l.tax_rate,
+        tax: m(l.tax_minor),
+    })
+    .collect();
     let charges = sqlx::query!(
         "SELECT kind, total_minor, tax_minor FROM order_charges WHERE order_id = $1
          ORDER BY CASE kind WHEN 'shipping' THEN 0 WHEN 'payment_fee' THEN 1 ELSE 2 END",
@@ -731,17 +702,11 @@ pub struct OrderSummary {
     pub id: Uuid,
     pub number: String,
     pub placed_at: DateTime<Utc>,
-    /// The name on the billing address.
-    pub customer_name: Option<String>,
     pub email: String,
-    /// Pieces, not lines.
-    pub item_count: i64,
     pub status: OrderStatus,
     pub payment_status: PaymentStatus,
     pub fulfillment_status: FulfillmentStatus,
     pub exception: Option<String>,
-    /// Nobody settled the exception yet.
-    pub exception_open: bool,
     pub payment_method: MethodKind,
     pub total: MoneyView,
 }
@@ -751,9 +716,6 @@ pub struct OrderPage {
     pub items: Vec<OrderSummary>,
     /// Pass as `cursor` for the next page; `null` on the last page.
     pub next_cursor: Option<Uuid>,
-    /// All matching orders; only on the first page of `GET /admin/v1/orders`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub total: Option<i64>,
 }
 
 /// Which orders to list.
@@ -785,7 +747,8 @@ macro_rules! matching_orders {
                 OR EXISTS (SELECT FROM order_addresses a
                            WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))
            AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')
-                           AND status NOT IN ('cancelled', 'returned'))) "
+                           AND status NOT IN ('cancelled', 'returned')
+                           AND (payment_method <> 'cod' OR status = 'delivered'))) "
                 + $tail,
             filter.customer_id,
             filter.status.map(OrderStatus::as_str),
@@ -830,12 +793,7 @@ pub async fn list(
     }
     let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale,
-                exception IS NOT NULL AND exception_resolved_at IS NULL AS \"exception_open!\",
-                (SELECT a.name FROM order_addresses a WHERE a.order_id = orders.id
-                 ORDER BY a.kind LIMIT 1) AS customer_name,
-                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
-                 WHERE l.order_id = orders.id) AS \"item_count!\"",
+                exception, payment_method, total_minor, currency, locale",
         filter,
         "AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
         cursor,
@@ -854,14 +812,11 @@ pub async fn list(
                 id: r.id,
                 number: r.number.to_string(),
                 placed_at: r.placed_at,
-                customer_name: r.customer_name,
                 email: r.email,
-                item_count: r.item_count,
                 status: stored(&r.status)?,
                 payment_status: stored(&r.payment_status)?,
                 fulfillment_status: stored(&r.fulfillment_status)?,
                 exception: r.exception,
-                exception_open: r.exception_open,
                 payment_method: MethodKind::parse(&r.payment_method)?,
                 total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
             })
@@ -874,8 +829,125 @@ pub async fn list(
             None
         },
         items,
-        total: None,
     })
+}
+
+/// Money of an open exception (A10) in the order's currency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ExceptionMoney {
+    /// What came late or once too often.
+    pub amount: MoneyView,
+    /// The part no refund covers yet.
+    pub to_return: MoneyView,
+}
+
+/// One row of the admin's order lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AdminOrderSummary {
+    #[serde(flatten)]
+    pub order: OrderSummary,
+    /// The name on the billing address.
+    pub customer_name: Option<String>,
+    /// Pieces, not lines.
+    pub item_count: i64,
+    /// Only while nobody settled the exception.
+    pub exception_money: Option<ExceptionMoney>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AdminOrderPage {
+    pub items: Vec<AdminOrderSummary>,
+    /// Pass as `cursor` for the next page; `null` on the last page.
+    pub next_cursor: Option<Uuid>,
+    /// All matching orders; only on the first page.
+    pub total: Option<i64>,
+}
+
+pub async fn admin_list(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<AdminOrderPage, Error> {
+    let page = list(tx, filter, cursor, limit).await?;
+    let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
+    let mut money = crate::refunds::exception_money(tx, &ids).await?;
+    let mut facts: HashMap<Uuid, (Option<String>, i64)> = sqlx::query!(
+        "SELECT o.id,
+                (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
+                 ORDER BY a.kind LIMIT 1) AS customer_name,
+                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
+                 WHERE l.order_id = o.id) AS \"item_count!\"
+         FROM orders o WHERE o.id = ANY($1)",
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, (r.customer_name, r.item_count)))
+    .collect();
+    Ok(AdminOrderPage {
+        next_cursor: page.next_cursor,
+        total: match cursor {
+            None => Some(count(tx, filter).await?.0),
+            Some(_) => None,
+        },
+        items: page
+            .items
+            .into_iter()
+            .map(|order| {
+                let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
+                AdminOrderSummary {
+                    customer_name,
+                    item_count,
+                    exception_money: money.remove(&order.id),
+                    order,
+                }
+            })
+            .collect(),
+    })
+}
+
+/// The product behind an order line, for the admin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LineProduct {
+    pub order_line_id: Uuid,
+    /// `null` once the product is deleted.
+    pub product_id: Option<Uuid>,
+    /// Public-bucket key of a small picture.
+    pub image: Option<String>,
+}
+
+pub(crate) async fn line_products(
+    tx: &mut TenantTx,
+    lines: &[Uuid],
+) -> Result<Vec<LineProduct>, Error> {
+    Ok(sqlx::query!(
+        "SELECT l.id, l.product_id,
+                (SELECT a.variants FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                 WHERE pm.product_id = l.product_id AND a.status = 'ready'
+                   AND (pm.variant_id IS NULL OR pm.variant_id = l.variant_id)
+                 ORDER BY (pm.variant_id IS NULL), pm.position LIMIT 1) AS variants
+         FROM order_lines l WHERE l.id = ANY($1)",
+        lines
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| LineProduct {
+        order_line_id: r.id,
+        product_id: r.product_id,
+        image: r.variants.and_then(crate::media::thumbnail),
+    })
+    .collect())
+}
+
+/// A bank transfer that counts as the order's payment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct OrderTransfer {
+    pub attempt_id: Uuid,
+    /// What really came: it differs from the order's total when staff accepted the difference.
+    pub amount_minor: i64,
 }
 
 /// One `order_events` row.
@@ -891,6 +963,9 @@ pub struct OrderEventView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AdminOrder {
     pub order: OrderView,
+    pub line_products: Vec<LineProduct>,
+    /// Only while nobody settled the exception.
+    pub exception_money: Option<ExceptionMoney>,
     /// When a person settled the exception (it then leaves the work list), and how.
     pub exception_resolved_at: Option<DateTime<Utc>>,
     pub exception_note: Option<String>,
@@ -898,6 +973,7 @@ pub struct AdminOrder {
     pub market_id: Uuid,
     pub ship_to_country: String,
     pub attempts: Vec<Attempt>,
+    pub transfers: Vec<OrderTransfer>,
     pub events: Vec<OrderEventView>,
     /// WP12: shipments (labels, tracking), invoices and credit notes, refunds, withdrawals and
     /// what an admin can do now.
@@ -924,7 +1000,21 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
     )
     .fetch_all(&mut **tx)
     .await?;
+    let line_ids: Vec<Uuid> = order.lines.iter().map(|l| l.id).collect();
+    let transfers = sqlx::query_as!(
+        OrderTransfer,
+        "SELECT a.id AS attempt_id, t.amount_minor
+         FROM payment_attempts a JOIN bank_transactions t ON t.attempt_id = a.id
+         WHERE a.order_id = $1 AND t.status = 'matched'",
+        id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     Ok(AdminOrder {
+        line_products: line_products(tx, &line_ids).await?,
+        exception_money: crate::refunds::exception_money(tx, &[id])
+            .await?
+            .remove(&id),
         order,
         exception_resolved_at: o.exception_resolved_at,
         exception_note: o.exception_note,
@@ -932,6 +1022,7 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
         market_id: o.market_id,
         ship_to_country: o.ship_to_country,
         attempts: payments::attempts(tx, id).await?,
+        transfers,
         events,
         shipments: crate::fulfillment::shipments(tx, id).await?,
         invoices: crate::invoicing::list_for_order(tx, id).await?,
