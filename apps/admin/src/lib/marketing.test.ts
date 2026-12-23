@@ -10,11 +10,11 @@ import {
   EMAIL_BLOCK_TYPES,
   fromCondition,
   parseEmails,
-  withBucketPictures,
   splitList,
   starterContent,
   toCondition,
   toRules,
+  withBucketPictures,
 } from "./marketing.ts";
 
 describe("segment rules", () => {

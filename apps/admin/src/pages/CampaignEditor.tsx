@@ -30,8 +30,8 @@ import {
   contentProblem,
   type LocaleContent,
   parseEmails,
-  withBucketPictures,
   starterContent,
+  withBucketPictures,
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput } from "../lib/money.ts";
