@@ -26,7 +26,7 @@ import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { useOpenRecord } from "../lib/assistant.ts";
+import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -36,10 +36,10 @@ import {
   draftToInput,
   emptyDraft,
   fillAltTextsLeftBlank,
+  keepBulkChanges,
   type PartyDraft,
   type Product,
   type ProductDraft,
-  type ProductMedia,
   type ProductOption,
   type ProductStatus,
   slugify,
@@ -156,7 +156,8 @@ function Editor() {
   });
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
   const [loaded, setLoaded] = createSignal<string | null>(null);
-  const [outdated, setOutdated] = createSignal(false);
+  const [seenPlans, setSeenPlans] = createSignal(endedPlans());
+  const outdated = () => !isNew() && endedPlans() > seenPlans();
   const [saveError, setSaveError] = createSignal<string>();
   const [optionsError, setOptionsError] = createSignal<string>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
@@ -178,9 +179,10 @@ function Editor() {
   const parameters = useParameters();
   const taxCategories = useTaxCategories();
 
-  let loadedMedia: ProductMedia[] = [];
+  const snapshot = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+  let loadedProduct: Product | undefined;
   const load = (p: Product) => {
-    loadedMedia = p.media;
+    loadedProduct = snapshot(p);
     setDraft(reconcile(draftFromProduct(p)));
     setLoaded(p.id);
   };
@@ -196,12 +198,13 @@ function Editor() {
   });
 
   const reloadProduct = async () => {
+    const seen = endedPlans();
     void qc.invalidateQueries({ queryKey: tenantKey("price-history", params.id) });
     const r = await product.refetch();
     if (!r.isSuccess || !alive) return;
     load(r.data);
     setTypedPrices(reconcile({}));
-    setOutdated(false);
+    setSeenPlans(seen);
   };
   useOpenRecord(() => {
     const p = product.data;
@@ -211,7 +214,6 @@ function Editor() {
           id: p.id,
           label: categoryName(p, contentLocales()),
           onSaved: () => void reloadProduct(),
-          onOutdated: () => setOutdated(true),
         }
       : undefined;
   });
@@ -229,17 +231,22 @@ function Editor() {
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
-      const body = draftToInput(draft);
+      let body = draftToInput(draft);
+      const mine = snapshot<ProductDraft>(draft);
+      const loadedAt = loadedProduct;
+      const seen = endedPlans();
       const base = tenantKey();
       const route = params.id;
       const created = isNew();
       const header = created ? creation.header(body) : tenantHeader();
-      if (!created) {
-        const loadedAt = loadedMedia;
+      if (loadedAt && !created) {
         const stored = await unwrap(
           api.GET("/admin/v1/products/{id}", { params: { header, path: { id: route as string } } }),
         );
-        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt, stored.media);
+        body = draftToInput(
+          keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
+        );
+        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
       }
       const product = await (created
         ? unwrap(api.POST("/admin/v1/products", { params: { header }, body }))
@@ -249,9 +256,9 @@ function Editor() {
               body,
             }),
           ));
-      return { product, base, created, route };
+      return { product, base, created, route, seen };
     },
-    onSuccess: ({ product: p, base, created, route }) => {
+    onSuccess: ({ product: p, base, created, route, seen }) => {
       if (created) creation.done();
       qc.setQueryData([...base, "product", p.id], p);
       void qc.invalidateQueries({ queryKey: [...base, "products"] });
@@ -262,6 +269,7 @@ function Editor() {
       setSaveError(undefined);
       setOptionsError(undefined);
       load(p);
+      setSeenPlans(seen);
       showToast({
         title: created ? t("editor.created") : t("common.saved"),
         closeLabel: t("common.close"),

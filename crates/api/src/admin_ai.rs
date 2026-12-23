@@ -44,6 +44,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(create_plan))
         .routes(routes!(get_plan))
         .routes(routes!(apply_plan))
+        .routes(routes!(discard_plan))
         .routes(routes!(list_conversations, start_conversation))
         .routes(routes!(get_conversation))
         .routes(routes!(send_message))
@@ -384,6 +385,30 @@ async fn get_plan(
     let id = path_id(id)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| plan::get(tx, id).await).await?,
+    ))
+}
+
+/// Closes a `ready` plan without applying it.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/ai/bulk-plans/{id}/discard",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, body = BulkPlan),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn discard_plan(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<uuid::Uuid>, PathRejection>,
+) -> Result<Json<BulkPlan>, Error> {
+    let id = path_id(id)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| plan::discard(tx, id).await).await?,
     ))
 }
 

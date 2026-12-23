@@ -360,6 +360,69 @@ export function eanValid(ean: string): boolean {
   return (10 - (sum % 10)) % 10 === check;
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function keep<T>(loaded: T | undefined, mine: T, stored: T): T {
+  if (same(mine, loaded)) return stored;
+  if (!isRecord(mine) || !isRecord(stored)) return mine;
+  const before: Record<string, unknown> = isRecord(loaded) ? loaded : {};
+  const keys = new Set([...Object.keys(mine), ...Object.keys(stored)]);
+  return Object.fromEntries(
+    [...keys]
+      .map((key) => [key, keep(before[key], mine[key], stored[key])])
+      .filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
+function keepItems<T>(loaded: T[], mine: T[], stored: T[], id: (item: T) => string): T[] {
+  const find = (items: T[], item: T) => items.find((other) => id(other) === id(item));
+  const kept = mine.flatMap((item) => {
+    const before = find(loaded, item);
+    const now = find(stored, item);
+    if (now === undefined) return same(item, before) ? [] : [item];
+    return [keep(before, item, now)];
+  });
+  const added = stored.filter((item) => !find(loaded, item) && !find(mine, item));
+  return [...kept, ...added];
+}
+
+/** The person's draft with what a bulk change wrote since `loaded` into fields they left alone. */
+export function keepBulkChanges(
+  loaded: ProductDraft,
+  mine: ProductDraft,
+  stored: ProductDraft,
+): ProductDraft {
+  const texts = (d: ProductDraft, l: ContentLocale) => {
+    const { short_description, seo_title, seo_description } = d.translations[l];
+    return { short_description, seo_title, seo_description };
+  };
+  return {
+    ...mine,
+    status: keep(loaded.status, mine.status, stored.status),
+    brand: keep(loaded.brand, mine.brand, stored.brand),
+    translations: perLocale((l) => ({
+      ...mine.translations[l],
+      ...keep(
+        texts(loaded, l),
+        texts(mine, l),
+        texts(stored.translations[l].name ? stored : mine, l),
+      ),
+    })),
+    category_ids: keepItems(loaded.category_ids, mine.category_ids, stored.category_ids, (c) => c),
+    parameters: keepItems(
+      loaded.parameters,
+      mine.parameters,
+      [
+        ...stored.parameters.filter((p) => !p.variant_sku),
+        ...mine.parameters.filter((p) => p.variant_sku),
+      ],
+      (p) => `${p.parameter_id}/${p.variant_sku ?? ""}`,
+    ),
+  };
+}
+
 export function fillAltTextsLeftBlank(
   draft: ProductMedia[],
   loaded: ProductMedia[],

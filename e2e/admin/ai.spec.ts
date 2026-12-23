@@ -94,6 +94,11 @@ async function openProduct(): Promise<string> {
 }
 
 const message = () => assistant(page).getByRole("textbox", { name: "Message" });
+const compareAt = () =>
+  page
+    .getByRole("main")
+    .getByRole("textbox", { name: /^Compare-at \(EUR\)/ })
+    .first();
 const price = () =>
   page
     .getByRole("main")
@@ -338,6 +343,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(before.size).toBeGreaterThan(0);
   await openProduct();
   const shown = await price().inputValue();
+  await compareAt().fill("999");
   const panel = assistant(page);
   await panel
     .getByRole("textbox", { name: "Message" })
@@ -372,6 +378,9 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   await expect(price()).toHaveValue(shown);
   await changedNotice().getByRole("button", { name: "Load the saved version" }).click();
   await expect(price(), "the open product shows its new price").not.toHaveValue(shown);
+  await expect(compareAt(), "loading the saved version drops what was typed").not.toHaveValue(
+    "999",
+  );
   await expect(changedNotice()).toHaveCount(0);
 
   const after = prices();
@@ -394,11 +403,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
 test("a bulk change that ends with the panel closed is announced on the open product", async () => {
   await openProduct();
   const shown = await price().inputValue();
-  const compareAt = page
-    .getByRole("main")
-    .getByRole("textbox", { name: /^Compare-at \(EUR\)/ })
-    .first();
-  await compareAt.fill("999");
+  await compareAt().fill("999");
   const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
   await assistant(page).getByRole("button", { name: "Close assistant" }).click();
   await expect(assistant(page)).toHaveCount(0);
@@ -415,19 +420,58 @@ test("a bulk change that ends with the panel closed is announced on the open pro
     price(),
     "a typed compare-at price does not hold on to the old price",
   ).not.toHaveValue(shown);
-  await expect(compareAt).toHaveValue("999");
+  await expect(compareAt()).toHaveValue("999");
   await page.unrouteAll();
 });
 
-test("the end of a bulk change keeps unsaved edits and says the product may have changed", async () => {
+test("a bulk change is still followed after the page is loaded again", async () => {
+  const id = await openProduct();
+  const finish = await applyHeldPlan("Raise prices of T-shirts by 1 % in SK");
+  const announced = page
+    .getByRole("status")
+    .filter({ hasText: /Done: \d+ products changed, 0 skipped\./ });
+  await page.route(`**/admin/v1/products/${id}`, async (route) => {
+    await expect(announced).toBeVisible();
+    await route.fallback();
+  });
+  await page.reload();
+  finish();
+  await expect(announced).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(assistant(page)).toHaveCount(0);
+  await expect(changedNotice()).toContainText("may have changed this product");
+  await page.unrouteAll();
+});
+
+test("a prepared bulk change can be discarded", async () => {
+  const before = prices();
   await openProduct();
-  const shown = await price().inputValue();
+  await message().fill("Raise prices of T-shirts by 5 % in SK");
+  await message().press("Enter");
+  await card().getByRole("button", { name: "Discard" }).click({ timeout: 30_000 });
+  await expect(card()).toContainText("Nothing was changed.");
+  await expect(card().getByRole("button")).toHaveCount(0);
+  await expectAccessible(page, "discarded bulk change");
+  await page.reload();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(card()).toContainText("Nothing was changed.");
+  expect(prices()).toEqual(before);
+});
+
+test("the end of a bulk change keeps unsaved edits and says the product may have changed", async () => {
+  const id = await openProduct();
+  const brand = field("Brand");
+  const old = await brand.inputValue();
+  const setBrand = (value: string) =>
+    sql(`UPDATE products SET brand = '${value.replaceAll("'", "''")}' WHERE id = '${id}'`);
   await field("Short description").fill(`Unsaved text ${run}`);
   await price().fill("77.70");
   const finish = await applyHeldPlan("Raise prices of T-shirts by 1 % in SK");
+  setBrand(`Changed elsewhere ${run}`);
   finish();
   const notice = changedNotice();
   await expect(notice).toContainText("may have changed this product");
+  await expect(brand).toHaveValue(old);
   await expect(card()).toContainText("Done: ");
   await expect(field("Short description")).toHaveValue(`Unsaved text ${run}`);
   await expect(price()).toHaveValue("77.70");
@@ -436,13 +480,13 @@ test("the end of a bulk change keeps unsaved edits and says the product may have
   await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(price(), "saving the texts keeps the typed price").toHaveValue("77.70");
-  await expect(notice).toBeVisible();
-
-  await notice.getByRole("button", { name: "Load the saved version" }).click();
+  await expect(brand).toHaveValue(`Changed elsewhere ${run}`);
   await expect(notice).toHaveCount(0);
+
+  await page.reload();
+  await expect(brand).toHaveValue(`Changed elsewhere ${run}`);
   await expect(field("Short description")).toHaveValue(`Unsaved text ${run}`);
-  await expect(price()).not.toHaveValue("77.70");
-  await expect(price()).not.toHaveValue(shown);
+  setBrand(old);
   await page.unrouteAll();
 });
 

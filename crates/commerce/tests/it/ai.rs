@@ -398,6 +398,39 @@ async fn bulk_price_plan_previews_then_applies_through_pricing(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_discarded_bulk_plan_changes_nothing_and_stays_closed(db: PgPool) {
+    let (runtime, shop, ai) = setup(&db).await;
+    let prompt = "Raise prices of T-shirts by 5 % in SK";
+    let p = bulk(&runtime, &shop, &ai, prompt).await;
+    assert_eq!(p.status, PlanStatus::Ready, "{:?}", p.errors);
+
+    let (stranger, _) = testkit::tenant(&runtime, "stranger").await;
+    let mut tx = tenant_tx(&runtime, stranger).await.unwrap();
+    let foreign = plan::discard(&mut tx, p.id).await.unwrap_err();
+    assert_eq!(foreign.code(), "not_found");
+    drop(tx);
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let discarded = plan::discard(&mut tx, p.id).await.unwrap();
+    assert_eq!(discarded.status, PlanStatus::Discarded);
+    let confirm = plan::confirm(&mut tx, "boss", p.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(confirm.code(), "plan_not_ready");
+    let again = plan::discard(&mut tx, p.id).await.unwrap_err();
+    assert_eq!(again.code(), "plan_not_ready");
+    tx.commit().await.unwrap();
+
+    let applied = bulk(&runtime, &shop, &ai, prompt).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    plan::confirm(&mut tx, "boss", applied.id, true)
+        .await
+        .unwrap();
+    let running = plan::discard(&mut tx, applied.id).await.unwrap_err();
+    assert_eq!(running.code(), "plan_not_ready");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn bulk_plans_outside_the_caps_are_rejected(db: PgPool) {
     let (runtime, shop, ai) = setup(&db).await;
     let p = bulk(

@@ -292,6 +292,8 @@ pub enum PlanStatus {
     Applying,
     Applied,
     Failed,
+    /// Closed by the staff without applying it.
+    Discarded,
 }
 
 impl PlanStatus {
@@ -302,6 +304,7 @@ impl PlanStatus {
             "applying" => Self::Applying,
             "applied" => Self::Applied,
             "failed" => Self::Failed,
+            "discarded" => Self::Discarded,
             _ => Self::Pending,
         }
     }
@@ -426,6 +429,25 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<BulkPlan, Error> {
         updated_at: r.updated_at,
         applied_at: r.applied_at,
     })
+}
+
+/// Closes a previewed plan that is not wanted. `409 plan_not_ready` unless the plan is `ready`.
+pub async fn discard(tx: &mut TenantTx, id: Uuid) -> Result<BulkPlan, Error> {
+    let done = sqlx::query!(
+        "UPDATE ai_bulk_plans SET status = 'discarded', updated_at = now()
+         WHERE id = $1 AND status = 'ready'",
+        id
+    )
+    .execute(&mut **tx)
+    .await?;
+    let plan = get(tx, id).await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::Conflict {
+            code: "plan_not_ready",
+            detail: "only a previewed (ready) plan can be discarded".into(),
+        });
+    }
+    Ok(plan)
 }
 
 /// Confirms a previewed plan and queues its application. `fresh_auth`: the caller signed in at

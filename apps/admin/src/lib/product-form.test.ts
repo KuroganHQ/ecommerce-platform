@@ -8,6 +8,7 @@ import {
   eanValid,
   emptyDraft,
   fillAltTextsLeftBlank,
+  keepBulkChanges,
   move,
   type Product,
   type ProductMedia,
@@ -260,6 +261,110 @@ describe("settleOptions", () => {
     ];
     const typed = settleOptions(options, (v) => Object.keys(v.name_i18n).join("+"));
     expect(typed[0]?.values).toEqual([{ code: "cs+sk", name_i18n: { sk: "Modrá" } }]);
+  });
+});
+
+describe("keepBulkChanges", () => {
+  const loaded = () => {
+    const d = emptyDraft();
+    d.brand = "Lnen";
+    d.translations.cs = { ...d.translations.cs, name: "Tričko", seo_title: "Staré SEO" };
+    d.category_ids = ["shirts", "sale"];
+    d.parameters = [
+      { parameter_id: "material", value: "cotton" },
+      { parameter_id: "fit", value: "slim" },
+    ];
+    return d;
+  };
+
+  it("takes over what a bulk change wrote into fields the person left alone", () => {
+    const before = loaded();
+    before.translations.sk.name = "Tričko SK";
+    const stored: typeof before = JSON.parse(JSON.stringify(before));
+    stored.brand = "Nová značka";
+    stored.status = "archived";
+    stored.translations.cs.seo_title = "Nové SEO";
+    stored.translations.sk.seo_description = "Popis SK";
+    const mine: typeof before = JSON.parse(JSON.stringify(before));
+    mine.translations.cs.name = "Tričko Basic";
+    const saved = keepBulkChanges(before, mine, stored);
+    expect(saved.brand).toBe("Nová značka");
+    expect(saved.status).toBe("archived");
+    expect(saved.translations.sk.seo_description).toBe("Popis SK");
+    expect(saved.translations.cs).toMatchObject({ name: "Tričko Basic", seo_title: "Nové SEO" });
+  });
+
+  it("saves a field the person edited as they typed it", () => {
+    const stored = loaded();
+    stored.brand = "Nová značka";
+    const mine = loaded();
+    mine.brand = "";
+    expect(keepBulkChanges(loaded(), mine, stored).brand).toBe("");
+  });
+
+  it("combines added and removed categories and parameters", () => {
+    const stored = loaded();
+    stored.category_ids = ["shirts", "new"];
+    stored.parameters = [
+      { parameter_id: "material", value: "linen" },
+      { parameter_id: "fit", value: "slim" },
+      { parameter_id: "season", value: "summer" },
+    ];
+    const mine = loaded();
+    mine.category_ids = ["sale", "gifts"];
+    mine.parameters = [{ parameter_id: "material", value: "cotton" }];
+    const saved = keepBulkChanges(loaded(), mine, stored);
+    expect(saved.category_ids).toEqual(["gifts", "new"]);
+    expect(saved.parameters).toEqual([
+      { parameter_id: "material", value: "linen" },
+      { parameter_id: "season", value: "summer" },
+    ]);
+  });
+
+  it("combines two languages of one parameter", () => {
+    const text = (value: Record<string, string>) => {
+      const d = loaded();
+      d.parameters = [{ parameter_id: "care", value }];
+      return d;
+    };
+    const saved = keepBulkChanges(
+      text({ cs: "Prát", sk: "Prať" }),
+      text({ cs: "Prát na 30", sk: "Prať" }),
+      text({ cs: "Prát", sk: "Prať na 40" }),
+    );
+    expect(saved.parameters[0]?.value).toEqual({ cs: "Prát na 30", sk: "Prať na 40" });
+    const added = keepBulkChanges(loaded(), text({ cs: "Prát" }), text({ sk: "Prať" }));
+    expect(added.parameters).toEqual([{ parameter_id: "care", value: { cs: "Prát", sk: "Prať" } }]);
+  });
+
+  it("changes nothing when nothing was changed elsewhere, not even the order", () => {
+    const mine = loaded();
+    mine.parameters.unshift({ parameter_id: "fit", value: "wide", variant_sku: "S" });
+    expect(keepBulkChanges(loaded(), mine, loaded())).toEqual(mine);
+  });
+
+  it("keeps the texts of a language that was removed elsewhere", () => {
+    const before = loaded();
+    before.translations.sk = { ...before.translations.sk, name: "Tričko", short_description: "SK" };
+    const mine: typeof before = JSON.parse(JSON.stringify(before));
+    mine.translations.sk.seo_title = "Moje SEO";
+    expect(keepBulkChanges(before, mine, loaded()).translations.sk).toEqual(mine.translations.sk);
+  });
+
+  it("leaves what a bulk change never writes as the person has it", () => {
+    const stored = loaded();
+    stored.translations.cs.name = "Jiný název";
+    stored.unit_measure = "pcs" as never;
+    stored.variants = variantMatrix([], [], "OTHER");
+    stored.parameters.push({ parameter_id: "fit", value: "wide", variant_sku: "OTHER" });
+    const mine = loaded();
+    mine.unit_quantity = "0.75";
+    const saved = keepBulkChanges(loaded(), mine, stored);
+    expect(saved.translations.cs.name).toBe("Tričko");
+    expect(saved.unit_measure).toBe("");
+    expect(saved.unit_quantity).toBe("0.75");
+    expect(saved.variants).toEqual(mine.variants);
+    expect(saved.parameters).toEqual(mine.parameters);
   });
 });
 
