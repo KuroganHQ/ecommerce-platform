@@ -47,7 +47,9 @@ test("typed prices survive a search and are saved together", async () => {
   await expect(main().locator("tbody tr")).toHaveCount(1);
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await henley.fill("abc");
-  await expect(main()).toContainText("Some amounts cannot be read");
+  await expect(henley).toHaveAttribute("aria-invalid", "true");
+  await expect(row("Tričko Henley")).toContainText("Enter an amount like 129.90.");
+  await expect(main()).toContainText("prices cannot be saved");
   await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await henley.fill("499,90");
   await expect(bar()).toBeVisible();
@@ -56,7 +58,7 @@ test("typed prices survive a search and are saved together", async () => {
   await expect(row("Ledvinka").first()).toBeVisible();
   await row("Ledvinka")
     .first()
-    .getByRole("button", { name: /variants/ })
+    .getByRole("button", { name: /^Show variants/ })
     .click();
   const variant = page.getByLabel(/^Price: Ledvinka, /).first();
   await variant.fill("299");
@@ -80,6 +82,61 @@ test("typed prices survive a search and are saved together", async () => {
   await expect(henley).toHaveValue("499.90");
 });
 
+test("the bar leads to the field that cannot be saved, wherever it is", async () => {
+  await search().fill("Henley");
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await henley.fill("4x9");
+  await search().fill("Ledvinka");
+  await expect(row("Ledvinka").first()).toBeVisible();
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(henley).toBeFocused();
+  await expect(henley).toHaveValue("4x9");
+  await page.getByRole("button", { name: "Discard" }).click();
+});
+
+test("saving an amount leaves the price before the discount alone", async () => {
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  await page.reload();
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  sql(
+    `UPDATE variant_prices SET compare_at_minor = 70000 WHERE ${ofList} AND amount_minor = 49990`,
+  );
+  await henley.fill("480");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(page.getByText("Prices saved").first()).toBeVisible();
+  await expect(bar()).toHaveCount(0);
+  expect(
+    sql(
+      `SELECT DISTINCT compare_at_minor FROM variant_prices WHERE ${ofList} AND amount_minor = 48000`,
+    ),
+  ).toBe("70000");
+  await page.reload();
+  await henley.fill("700");
+  await expect(row("Tričko Henley")).toContainText("Must be below the price before the discount");
+  await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
+  await page.getByRole("button", { name: "Discard" }).click();
+  sql(`UPDATE variant_prices SET compare_at_minor = NULL, amount_minor = 49990
+       WHERE ${ofList} AND amount_minor = 48000`);
+  await page.reload();
+});
+
+test("a retyped equal amount is forgotten and never overwrites a colleague's change", async () => {
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  await henley.fill("499,9");
+  await henley.blur();
+  sql(`UPDATE variant_prices SET amount_minor = 45000 WHERE ${ofList} AND amount_minor = 49990`);
+  await search().fill("Ledvinka");
+  await expect(row("Ledvinka").first()).toBeVisible();
+  await search().fill("Henley");
+  await expect(henley).toHaveValue("450.00");
+  await expect(bar()).toHaveCount(0);
+  sql(`UPDATE variant_prices SET amount_minor = 49990 WHERE ${ofList} AND amount_minor = 45000`);
+  await page.reload();
+});
+
 test("an equal amount and an emptied field change nothing", async () => {
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await henley.fill("499,9");
@@ -101,7 +158,7 @@ test("what has no price is one tab away, and a price can be taken off the list",
   await search().fill("Ledvinka");
   await row("Ledvinka")
     .first()
-    .getByRole("button", { name: /variants/ })
+    .getByRole("button", { name: /^Show variants/ })
     .click();
   const sold = await main()
     .getByRole("button", { name: /^More actions: Ledvinka, / })
@@ -111,6 +168,16 @@ test("what has no price is one tab away, and a price can be taken off the list",
   await page.getByRole("dialog").getByRole("button", { name: "Stop selling here" }).click();
   await expect(page.getByText("No longer sold for this list")).toBeVisible();
   expect(prices()).not.toContain("29900|1");
+});
+
+test("the settings of a price list show its code", async () => {
+  await page.getByRole("button", { name: "Name and markets" }).click();
+  const dialog = page.getByRole("dialog", { name: list });
+  const code = dialog.getByRole("textbox", { name: "Code", exact: true });
+  await expect(code).toHaveValue(list.toLowerCase().replace(" ", "-"));
+  await expect(code).not.toBeEditable();
+  await expect(dialog).toContainText("For imports and integrations");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
 test("a sale names what it applies to and when it ends", async () => {
@@ -153,9 +220,37 @@ test("a coupon says how often it was used and when it ends", async () => {
   const dialog = page.getByRole("dialog", { name: code });
   await dialog.getByText("Conditions and limits").click();
   await dialog.getByLabel("Uses in total").fill("12");
+  await expect(dialog).toContainText("before this coupon and without shipping");
   await expectAccessible(page, "coupon dialog");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(row(code)).toContainText("Used 12 of 12 times");
   await expect(row(code)).toContainText("Used up");
+  await expect(row(code)).not.toContainText("Ends");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await row(code)
+    .getByRole("button", { name: `Copy ${code}` })
+    .click();
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
   sql(`DELETE FROM coupons WHERE code = '${code}'`);
+});
+
+test("a running sale says why parts of it are locked, and all it applies to", async () => {
+  const name = `Běžící ${run}`;
+  sql(`INSERT INTO sales (tenant_id, name, kind, value, starts_at, ends_at, targets)
+       SELECT ${demo}, '${name}', 'percent', 1000, now() - interval '1 day', now() + interval '1 hour',
+         jsonb_build_object('product_ids', (SELECT jsonb_agg(id) FROM
+           (SELECT id FROM products WHERE tenant_id = ${demo} ORDER BY id LIMIT 5) p))`);
+  await page.goto("/sales");
+  await row(name).getByRole("button", { name: "and 2 more" }).click();
+  await expect(row(name).getByRole("button", { name: "Show less" })).toBeVisible();
+  await row(name).getByRole("button", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name });
+  await expect(dialog).toContainText("its discount and start cannot change");
+  await expect(dialog.getByLabel("Starts")).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  sql(`DELETE FROM sales WHERE name = '${name}'`);
 });

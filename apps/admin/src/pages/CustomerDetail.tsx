@@ -13,6 +13,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { For, type JSX, Show } from "solid-js";
 import { Address } from "../components/order/OrderSections.tsx";
 import { PageHeader, QueryState, tableClass, tdClass } from "../components/Page.tsx";
+import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, languageName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { subscriberTone } from "../lib/marketing.ts";
@@ -101,7 +102,14 @@ function Header(props: { customer: Customer }) {
     <PageHeader
       back={{ href: "/customers", label: t("customers.title") }}
       title={props.customer.name ?? props.customer.email}
-      description={t("customers.since", { date: formatDate(props.customer.created_at) })}
+      description={
+        <>
+          {t("customers.since", { date: formatDate(props.customer.created_at) })}
+          <span class="mt-1 grid gap-1 @4xl:hidden">
+            <Reach customer={props.customer} />
+          </span>
+        </>
+      }
       actions={
         <>
           <a class={buttonClass({})} href={`mailto:${props.customer.email}`}>
@@ -138,9 +146,7 @@ function Facts(props: { customer: Customer }) {
     <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border @lg:grid-cols-3">
       {fact(
         t("customers.spent"),
-        <Show when={props.customer.spent.length} fallback={t("customers.nothingSpent")}>
-          <Spent amounts={props.customer.spent} />
-        </Show>,
+        <Spent amounts={props.customer.spent} />,
         props.customer.spent.length ? t("customers.spentHint") : undefined,
       )}
       {fact(t("customers.orders"), props.customer.orders)}
@@ -163,17 +169,14 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
         </tr>
       </thead>
       <tbody>
-        <For each={props.orders}>
+        <For each={props.orders.toSorted((a, b) => b.placed_at.localeCompare(a.placed_at))}>
           {(order) => {
             const payment = paymentState(order);
             const shipping = shippingState(order);
             return (
               <tr class="relative hover:bg-subtle">
                 <td class={`${tdClass} pl-4`}>
-                  <A
-                    class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
-                    href={`/orders/${order.id}`}
-                  >
+                  <A class={rowTitleClass} href={`/orders/${order.id}`}>
                     {order.number}
                   </A>
                   <p class="figures whitespace-nowrap text-xs text-muted-foreground">
@@ -204,20 +207,28 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
 const attributes =
   "grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground";
 
+function Reach(props: { customer: Customer }) {
+  return (
+    <>
+      <a class={`wrap-anywhere ${linkClass}`} href={`mailto:${props.customer.email}`}>
+        {props.customer.email}
+      </a>
+      <Show when={props.customer.phone}>
+        {(phone) => (
+          <a class={linkClass} href={`tel:${phone().replace(/\s/g, "")}`}>
+            {phone()}
+          </a>
+        )}
+      </Show>
+    </>
+  );
+}
+
 function Contact(props: { customer: Customer }) {
   return (
     <Card title={t("customers.contact")}>
-      <div class="mb-3 grid gap-1 text-sm">
-        <a class={`wrap-anywhere ${linkClass}`} href={`mailto:${props.customer.email}`}>
-          {props.customer.email}
-        </a>
-        <Show when={props.customer.phone}>
-          {(phone) => (
-            <a class={linkClass} href={`tel:${phone().replace(/\s/g, "")}`}>
-              {phone()}
-            </a>
-          )}
-        </Show>
+      <div class="mb-3 hidden gap-1 text-sm @4xl:grid">
+        <Reach customer={props.customer} />
       </div>
       <dl class={attributes}>
         <dt>{t("customers.language")}</dt>
@@ -236,13 +247,10 @@ function Consent(props: { customer: Customer }) {
       ? { tone: subscriberTone[status], label: t(`marketing.status_${status}`) }
       : { tone: "neutral", label: t("customers.newsletterNone") };
   };
-  const reviews = (): { tone: Tone; label: string } => {
-    const answer = props.customer.review_invites;
-    if (answer == null) return { tone: "neutral", label: t("customers.notAsked") };
-    return answer
+  const reviews = (): { tone: Tone; label: string } =>
+    props.customer.review_invites
       ? { tone: "success", label: t("customers.allowed") }
       : { tone: "neutral", label: t("customers.refused") };
-  };
   return (
     <Card title={t("customers.consent")}>
       <dl class={attributes}>

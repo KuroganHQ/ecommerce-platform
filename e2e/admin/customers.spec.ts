@@ -67,6 +67,7 @@ test("the page says who it is, how to reach them, what they spent and ordered", 
   );
   await expect(main().getByRole("link", { name: "+420 601 222 333" })).toBeVisible();
   await expect(main().getByText("Not subscribed")).toBeVisible();
+  await expect(main().getByText("Not allowed")).toBeVisible();
   await expect(main()).toContainText("Lipová 7");
   await expect(main()).toContainText("From the last order");
   await expectAccessible(page, "customer");
@@ -77,6 +78,16 @@ test("the page says who it is, how to reach them, what they spent and ordered", 
   await expect(page.getByRole("heading", { name: `Order ${numbers[0]}`, level: 1 })).toBeVisible();
   await main().getByRole("link", { name, exact: true }).click();
   await expect(page).toHaveURL(`/customers/${id}`);
+});
+
+test("on a phone the email and phone stand right under the name", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/customers/${id}`);
+  const header = main().locator("header");
+  await expect(header.getByRole("link", { name: email })).toBeVisible();
+  await expect(header.getByRole("link", { name: "+420 601 222 333" })).toBeInViewport();
+  await expect(main().getByRole("link", { name: email })).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 860 });
 });
 
 test("the assistant is not told whose page is open", async () => {

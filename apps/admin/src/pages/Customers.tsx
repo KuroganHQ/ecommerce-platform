@@ -3,6 +3,7 @@ import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -10,7 +11,7 @@ import { useSearchText } from "../lib/search-text.ts";
 
 export function Spent(props: { amounts: Schemas["MoneyView"][] }) {
   return (
-    <For each={props.amounts} fallback="—">
+    <For each={props.amounts} fallback="0">
       {(amount) => <span class="block whitespace-nowrap">{amount.formatted}</span>}
     </For>
   );
@@ -42,7 +43,18 @@ export default function Customers() {
 
   return (
     <>
-      <PageHeader title={t("customers.title")} description={t("customers.desc")} />
+      <PageHeader
+        title={t("customers.title")}
+        description={
+          <>
+            {t("customers.desc")}{" "}
+            <A class={linkClass} href="/orders">
+              {t("orders.title")}
+            </A>
+            .
+          </>
+        }
+      />
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
           class="min-w-60 flex-1"
@@ -104,10 +116,7 @@ export default function Customers() {
                               <Avatar name={c.name ?? c.email} size={32} />
                             </span>
                             <div class="min-w-0">
-                              <A
-                                class="wrap-anywhere font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
-                                href={`/customers/${c.id}`}
-                              >
+                              <A class={rowTitleClass} href={`/customers/${c.id}`}>
                                 {c.name ?? c.email}
                               </A>
                               <Show when={c.name}>

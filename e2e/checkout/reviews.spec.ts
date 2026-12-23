@@ -137,6 +137,7 @@ test("review link → form → moderation → product page with rating JSON-LD",
   await expectAccessible(admin, "review queue");
   await card.getByRole("button", { name: /^Reply/ }).click();
   await card.getByLabel("Public reply").fill(`Děkujeme, ${name}!`);
+  await expect(card).toContainText("Your reply appears when you publish the review.");
   await card.getByRole("button", { name: "Save reply" }).click();
   await expect(admin.getByText("Reply saved")).toBeVisible();
   await card.getByRole("button", { name: /^Publish/ }).click();

@@ -25,6 +25,10 @@ describe("when it changes", () => {
     const later = new Date(2027, 1, 1).toISOString();
     expect(discountWhen({ ends_at: later }, now)).toEqual({ key: "endsOn", date: later });
   });
+  it("has nothing to add when the uses ran out", () => {
+    const usedUp = { usage_limit: 5, used_count: 5, ends_at: at(26) };
+    expect(discountWhen(usedUp, now)).toBeUndefined();
+  });
   it("says when it starts or ended, and that it has no end", () => {
     expect(discountWhen({ starts_at: at(28), ends_at: at(30) }, now)).toEqual({
       key: "startsOn",

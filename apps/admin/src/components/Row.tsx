@@ -3,7 +3,7 @@ import type { JSX } from "solid-js";
 import { t } from "../i18n/index.ts";
 
 export const rowTitleClass =
-  "wrap-anywhere text-left font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline";
+  "wrap-anywhere text-left font-semibold text-accent-700 after:absolute after:inset-0 hover:underline";
 
 export function RowButton(props: { onClick: () => void; children: JSX.Element }) {
   return (

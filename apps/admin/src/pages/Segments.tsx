@@ -12,7 +12,7 @@ import {
   TextField,
 } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, For, Index, type JSX, Match, Show, Switch } from "solid-js";
+import { createSignal, createUniqueId, For, Index, type JSX, Match, Show, Switch } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
@@ -41,7 +41,13 @@ import {
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
 import { CURRENCIES, formatMoney } from "../lib/money.ts";
-import { categoryOptions, useCategoryTree, useMarkets, useSegments } from "../lib/queries.ts";
+import {
+  categoryOptions,
+  useAudience,
+  useCategoryTree,
+  useMarkets,
+  useSegments,
+} from "../lib/queries.ts";
 
 type Segment = Schemas["Segment"];
 type Preview = Schemas["Preview"];
@@ -282,7 +288,7 @@ export function PreviewResult(props: { data: Preview }) {
   return (
     <div class="flex flex-col gap-2">
       <p role="status" class="text-sm font-semibold text-heading">
-        {t("marketing.matching", { n: String(props.data.count) })}
+        {plural("marketing.matching", props.data.count)}
       </p>
       <Show when={props.data.sample.length > 0}>
         <div class="overflow-hidden rounded-md border border-border">
@@ -310,6 +316,21 @@ export function PreviewResult(props: { data: Preview }) {
   );
 }
 
+function Audience(props: { segment: Segment; onClose: () => void }) {
+  const audience = useAudience(() => props.segment.rules);
+  return (
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(open) => !open && props.onClose()}
+      title={props.segment.name}
+      footer={<Button onClick={() => props.onClose()}>{t("common.close")}</Button>}
+    >
+      <QueryState query={audience}>{(data) => <PreviewResult data={data} />}</QueryState>
+    </Dialog>
+  );
+}
+
 const blank = (): Form => ({ name: "", match: "all", conditions: [] });
 
 interface Names {
@@ -318,6 +339,7 @@ interface Names {
 }
 
 function describe(c: Condition, names: Names): string {
+  if (c.field === "engaged") return plural("marketing.clickedLately", c.days);
   const list = (values: readonly string[]) => values.filter(Boolean).join(", ");
   const categories = (ids: readonly string[]) =>
     list(
@@ -366,8 +388,6 @@ function describe(c: Condition, names: Names): string {
           "marketing.atMost",
         ]);
       }
-      case "engaged":
-        return plural("marketing.lastDays", c.days);
     }
   };
   return `${t(`marketing.field_${c.field}`)}: ${text()}`;
@@ -384,6 +404,7 @@ export default function Segments() {
   };
   const [editing, setEditing] = createSignal<Segment | "new" | null>(null);
   const [deleting, setDeleting] = createSignal<Segment | null>(null);
+  const [checking, setChecking] = createSignal<Segment>();
   const [form, setForm] = createSignal<Form>(blank());
   const [invalid, setInvalid] = createSignal<number>();
   const [error, setError] = createSignal<string>();
@@ -396,6 +417,7 @@ export default function Segments() {
     return "rules" in r ? r.rules : null;
   };
 
+  const formId = createUniqueId();
   const runPreview = createMutation(() => ({
     mutationFn: (body: Schemas["Rules"]) =>
       unwrap(api.POST("/admin/v1/segments/preview", { params: { header: tenantHeader() }, body })),
@@ -530,6 +552,10 @@ export default function Segments() {
                             <RowMenu
                               name={s.name}
                               items={[
+                                {
+                                  label: t("marketing.checkAudience"),
+                                  onSelect: () => setChecking(s),
+                                },
                                 { label: t("common.edit"), onSelect: () => open(s) },
                                 {
                                   label: t("common.delete"),
@@ -558,9 +584,23 @@ export default function Segments() {
             ? t("marketing.newSegment")
             : form().name || t("marketing.editSegment")
         }
-        size="md"
+        footer={
+          <>
+            <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
+            <Button
+              type="submit"
+              form={formId}
+              variant="confirm"
+              loading={save.isPending}
+              disabled={!form().name.trim()}
+            >
+              {editing() === "new" ? t("common.create") : t("common.save")}
+            </Button>
+          </>
+        }
       >
         <form
+          id={formId}
           class="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -604,19 +644,12 @@ export default function Segments() {
           <Show when={error()}>
             <Alert tone="error">{error()}</Alert>
           </Show>
-          <div class="flex justify-end gap-2">
-            <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
-            <Button
-              type="submit"
-              variant="confirm"
-              loading={save.isPending}
-              disabled={!form().name.trim()}
-            >
-              {editing() === "new" ? t("common.create") : t("common.save")}
-            </Button>
-          </div>
         </form>
       </Dialog>
+
+      <Show keyed when={checking()}>
+        {(segment) => <Audience segment={segment} onClose={() => setChecking(undefined)} />}
+      </Show>
 
       <ConfirmDialog
         open={deleting() !== null}

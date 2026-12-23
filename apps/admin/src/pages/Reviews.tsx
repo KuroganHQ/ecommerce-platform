@@ -262,9 +262,12 @@ function ReviewCard(props: {
         </div>
         <Show when={!replying() && r().reply}>
           {(text) => (
-            <div class="ml-13 max-w-prose border-l-2 border-border-strong pl-3">
+            <div class="max-w-prose border-l-2 border-border-strong pl-3 @xl:ml-13">
               <p class="font-semibold text-heading">{t("reviews.yourReply")}</p>
               <p class="break-words whitespace-pre-line">{text()}</p>
+              <Show when={r().status !== "published"}>
+                <p class="text-muted-foreground">{t("reviews.replyWaits")}</p>
+              </Show>
             </div>
           )}
         </Show>
@@ -278,7 +281,12 @@ function ReviewCard(props: {
           >
             <TextField
               label={t("reviews.reply")}
-              description={t("reviews.replyHint")}
+              description={[
+                r().status !== "published" && t("reviews.replyWaits"),
+                t("reviews.replyHint"),
+              ]
+                .filter(Boolean)
+                .join(" ")}
               value={props.reply ?? ""}
               onChange={(text) => props.onReply(text)}
               multiline

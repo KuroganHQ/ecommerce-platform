@@ -6,10 +6,13 @@ import {
   blockValid,
   type Condition,
   campaignInput,
+  campaignTimes,
   contentProblem,
   EMAIL_BLOCK_TYPES,
+  type EmailBlock,
   fromCondition,
   parseEmails,
+  resultsKnown,
   splitList,
   starterContent,
   toCondition,
@@ -151,6 +154,67 @@ describe("a new campaign", () => {
     expect(start.blocks.map((b) => b.type)).toEqual(["heading", "text", "personalized_products"]);
     expect(start.blocks.map(blockValid)).toEqual([false, false, true]);
     expect(starterContent().blocks).not.toBe(start.blocks);
+  });
+});
+
+describe("languages of a campaign", () => {
+  const written = {
+    subject: "Zľavy",
+    preheader: "",
+    blocks: starterContent().blocks.map((b) =>
+      b.type === "heading"
+        ? { ...b, text: "Zľavy" }
+        : b.type === "text"
+          ? { ...b, html: "<p>Ahoj</p>" }
+          : b,
+    ),
+  };
+  it("a language with only the starter blocks is left out, so one language is enough", () => {
+    const content = { cs: starterContent(), sk: written, en: blankContent() };
+    expect(contentProblem(content)).toBeNull();
+    expect(Object.keys(campaignInput("Zľavy", "", content).content)).toEqual(["sk"]);
+  });
+  it("own text makes a language count, whichever block it is in", () => {
+    const own = (patch: (b: EmailBlock) => EmailBlock) => ({
+      ...starterContent(),
+      blocks: starterContent().blocks.map(patch),
+    });
+    const heading = own((b) => (b.type === "heading" ? { ...b, text: "x" } : b));
+    const products = own((b) => (b.type === "personalized_products" ? { ...b, title: "x" } : b));
+    for (const cs of [heading, products])
+      expect(contentProblem({ cs, sk: written })).toEqual({ kind: "subject", locale: "cs" });
+    expect(contentProblem({ cs: starterContent() })).toEqual({ kind: "no_content" });
+  });
+});
+
+describe("times of a campaign", () => {
+  const [plan, start, end] = [
+    "2026-12-01T08:00:00Z",
+    "2026-12-01T08:01:00Z",
+    "2026-12-01T09:00:00Z",
+  ];
+  const times = { scheduled_at: plan, started_at: start, finished_at: end };
+  it("names each of them, and an end by cancelling is never called sent", () => {
+    expect(campaignTimes({ status: "sent", ...times })).toEqual([
+      { label: "scheduledAt", at: plan },
+      { label: "startedAt", at: start },
+      { label: "finishedAt", at: end },
+    ]);
+    expect(campaignTimes({ status: "cancelled", scheduled_at: plan, finished_at: end })).toEqual([
+      { label: "scheduledAt", at: plan },
+      { label: "cancelledAt", at: end },
+    ]);
+    expect(campaignTimes({ status: "draft" })).toEqual([]);
+  });
+});
+
+describe("results of a campaign", () => {
+  const stats = { sent: 0, accepted: 0, failed: 0, uncertain: 0 };
+  it("a number is shown once it was measured, a zero included", () => {
+    expect(resultsKnown({ ...stats, sent: 10 })).toBe(false);
+    expect(resultsKnown({ ...stats, sent: 10, accepted: 1 })).toBe(true);
+    expect(resultsKnown({ ...stats, sent: 10, failed: 10 })).toBe(true);
+    expect(resultsKnown(stats)).toBe(true);
   });
 });
 
