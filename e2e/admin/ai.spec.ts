@@ -335,8 +335,9 @@ test("an open content page and an open menu show their approved translation", as
     .getByRole("button", { name: /^Approve selected/ })
     .click({ timeout: 30_000 });
   await entry(`Domů ${run} [en]`).click();
-  await expect(field("Name (English)")).toHaveValue(`Domů ${run} [en]`);
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit entry" });
+  await expect(dialog.getByLabel("Name (English)")).toHaveValue(`Domů ${run} [en]`);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.unrouteAll();
 });
 

@@ -346,6 +346,10 @@ function Overview(props: { data: Dashboard }) {
       .filter((s) => !d().sales.some((now) => now.currency === s.currency))
       .map((s) => ({ ...NO_SALES, currency: s.currency })),
   ];
+  const visitsBefore = () => {
+    const p = previous();
+    return p && (p.page_requests > 0 || p.consented_sessions > 0) ? p : undefined;
+  };
   const salesBefore = (currency: string) =>
     previous() && (previous()?.sales.find((s) => s.currency === currency) ?? NO_SALES);
   const amountBefore = (minor: number | undefined, currency: string): Before | undefined =>
@@ -353,7 +357,7 @@ function Overview(props: { data: Dashboard }) {
   const countBefore = (n: number | undefined): Before | undefined =>
     n === undefined ? undefined : { value: n, text: num(n) };
   const conversionBefore = (): Before | undefined => {
-    const p = previous();
+    const p = visitsBefore();
     if (!p) return undefined;
     return p.conversion_rate == null
       ? { value: 0, text: "—" }
@@ -441,13 +445,13 @@ function Overview(props: { data: Dashboard }) {
                 label={t("dashboard.pageRequests")}
                 value={num(d().traffic.page_requests)}
                 now={d().traffic.page_requests}
-                before={countBefore(previous()?.page_requests)}
+                before={countBefore(visitsBefore()?.page_requests)}
               />
               <Stat
                 label={t("dashboard.consentedSessions")}
                 value={num(d().traffic.consented_sessions)}
                 now={d().traffic.consented_sessions}
-                before={countBefore(previous()?.consented_sessions)}
+                before={countBefore(visitsBefore()?.consented_sessions)}
               />
               <Stat
                 label={t("dashboard.conversionRate")}
@@ -459,6 +463,7 @@ function Overview(props: { data: Dashboard }) {
               />
             </dl>
             <p class="mt-4 text-xs text-muted-foreground">
+              <Show when={previous() && !visitsBefore()}>{t("dashboard.noVisitsBefore")} </Show>
               {t(counted() ? "dashboard.consentHint" : "dashboard.noConsent")}
             </p>
           </Show>

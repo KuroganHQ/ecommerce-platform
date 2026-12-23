@@ -576,6 +576,7 @@ export const en = {
       other: "searched {{count}} times",
     },
     pageBody: "Content",
+    toCategories: "Create categories",
   },
   checkout: {
     market: "Market",
@@ -1887,6 +1888,7 @@ export const en = {
     },
     noTrafficButOrders:
       "No visits were counted in this period. The orders came from an import, or from the time before visits were counted.",
+    noVisitsBefore: "No visits were counted in the time before.",
   },
   roles: {
     owner: "Owner",

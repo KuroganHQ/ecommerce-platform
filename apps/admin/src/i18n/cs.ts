@@ -574,6 +574,7 @@ export const cs: Dictionary = {
       other: "hledáno {{count}}krát",
     },
     pageBody: "Obsah",
+    toCategories: "Vytvořit kategorie",
   },
   checkout: {
     market: "Trh",
@@ -1881,6 +1882,7 @@ export const cs: Dictionary = {
     },
     noTrafficButOrders:
       "V tomto období se nezapočítaly žádné návštěvy. Objednávky pocházejí z importu nebo z doby, kdy se návštěvy ještě nepočítaly.",
+    noVisitsBefore: "V předchozím období se žádné návštěvy nezapočítaly.",
   },
   roles: {
     owner: "Majitel",

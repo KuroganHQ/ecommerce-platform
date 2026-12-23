@@ -14,6 +14,7 @@ import {
   Tabs,
   TextField,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Match, Show, Switch } from "solid-js";
 import { AiMarks } from "../components/AiMarks.tsx";
@@ -302,12 +303,19 @@ export default function ContentMenus() {
           }
           action={
             <>
-              <Show when={tree().length}>
+              <Show
+                when={tree().length}
+                fallback={
+                  <A class={buttonClass({ variant: "confirm" })} href="/categories">
+                    {t("content.toCategories")}
+                  </A>
+                }
+              >
                 <Button variant="confirm" onClick={() => setItems(menuFromCategories(tree()))}>
                   {t("content.fromCategories")}
                 </Button>
               </Show>
-              {addButton(tree().length ? "default" : "confirm")}
+              {addButton()}
             </>
           }
         />

@@ -32,7 +32,7 @@ function ShopPicture(props: { url: string | undefined }) {
         onCleanup(() => watch.disconnect());
       }}
       inert
-      class="relative aspect-[6/5] overflow-hidden rounded-md border border-border bg-subtle @2xl:aspect-[16/9]"
+      class="relative aspect-[6/5] overflow-hidden rounded-md bg-subtle after:absolute after:inset-0 after:rounded-md after:border after:border-border @2xl:aspect-[16/9]"
     >
       <Show when={width() && props.url}>
         <iframe

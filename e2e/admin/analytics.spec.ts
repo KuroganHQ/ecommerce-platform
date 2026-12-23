@@ -78,7 +78,7 @@ async function placeSkOrder(page: Page): Promise<void> {
 const REPORT = "**/admin/v1/analytics/dashboard*";
 type Report = {
   sales: { currency: string; revenue_minor: number; orders: number; aov_minor: number }[];
-  previous: { sales: Report["sales"]; page_requests: number };
+  previous: { sales: Report["sales"]; page_requests: number; consented_sessions: number };
   traffic: { page_requests: number; consented_sessions: number; conversion_rate: number | null };
   [key: string]: unknown;
 };
@@ -110,6 +110,7 @@ test("the numbers say how they changed against the period before", async ({ page
         { currency: "EUR", revenue_minor: 5_000, orders: 1, aov_minor: 5_000 },
       ];
       d.previous.page_requests = 0;
+      d.previous.consented_sessions = 0;
       d.traffic = { ...d.traffic, page_requests: 40, consented_sessions: 0, conversion_rate: null };
     }),
   );
@@ -124,9 +125,13 @@ test("the numbers say how they changed against the period before", async ({ page
   await expect(stat("Sales", "Orders").first()).toContainText("-25% before: 8");
   await expect(stat("Sales", "Revenue").nth(1)).toContainText("-100% before: €50.00");
   const opened = stat("Visitors", "Opened pages");
-  await expect(opened).toContainText("before: 0");
-  await expect(opened).not.toContainText("%");
-  await expect(page.getByText(/^Nobody allowed statistics in the cookie bar/)).toBeVisible();
+  await expect(opened).toContainText("40");
+  await expect(opened).not.toContainText(/before|%/);
+  await expect(
+    page.getByText(
+      /^No visits were counted in the time before\. Nobody allowed statistics in the cookie bar/,
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("region", { name: "From a visit to a purchase" })).toHaveCount(0);
   await expectAccessible(page, "report with a comparison");
 
