@@ -7819,6 +7819,15 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "The start of an order number or part of the customer's email (case-insensitive), at\nmost 100 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",

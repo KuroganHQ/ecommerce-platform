@@ -725,6 +725,8 @@ pub struct OrderFilter {
     /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): the
     /// refund work list.
     pub exception: bool,
+    /// The start of an order number or part of the email (case-insensitive).
+    pub q: Option<String>,
 }
 
 /// Orders newest first; keyset-paginated by id (UUIDv7, so id order is placement order).
@@ -735,6 +737,14 @@ pub async fn list(
     limit: i64,
 ) -> Result<OrderPage, Error> {
     let limit = limit.clamp(1, 100);
+    let q = filter.q.as_deref();
+    if q.is_some_and(|q| q.trim().chars().count() > 100) {
+        return Err(crate::markets::invalid(
+            "invalid_query",
+            "q is at most 100 characters",
+        ));
+    }
+    let pattern = crate::marketing::subscribers::like_pattern(q);
     let rows = sqlx::query!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
                 exception, payment_method, total_minor, currency, locale
@@ -743,13 +753,15 @@ pub async fn list(
            AND ($2::text IS NULL OR status = $2)
            AND ($3::uuid IS NULL OR id < $3)
            AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
+           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE substr($6, 2))
          ORDER BY id DESC
          LIMIT $4",
         filter.customer_id,
         filter.status.map(OrderStatus::as_str),
         cursor,
         limit + 1,
-        filter.exception
+        filter.exception,
+        pattern
     )
     .fetch_all(&mut **tx)
     .await?;
