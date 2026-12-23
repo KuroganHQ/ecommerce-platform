@@ -62,25 +62,24 @@ export default function Orders() {
   };
   const q = () => (typeof params.q === "string" ? params.q : "");
   const [search, setSearch] = createSignal(q());
-  let written = q();
+  let syncedQ = q();
   createEffect(
     on(
       search,
       (value) => {
         const timer = setTimeout(() => {
-          written = value.trim();
-          setParams({ q: written || undefined });
+          syncedQ = value.trim();
+          setParams({ q: syncedQ || undefined });
         }, 300);
         onCleanup(() => clearTimeout(timer));
       },
       { defer: true },
     ),
   );
-  // Back, a link or the admin search changed the address: the field follows it.
   createEffect(() => {
-    if (q() === written) return;
-    written = q();
-    setSearch(written);
+    if (q() === syncedQ) return;
+    syncedQ = q();
+    setSearch(syncedQ);
   });
   createEffect(
     on(

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale\n         FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND ($2::text IS NULL OR status = $2)\n           AND ($3::uuid IS NULL OR id < $3)\n           AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE substr($6, 2))\n         ORDER BY id DESC\n         LIMIT $4",
+  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale\n         FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND ($2::text IS NULL OR status = $2)\n           AND ($3::uuid IS NULL OR id < $3)\n           AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE $7)\n         ORDER BY id DESC\n         LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -143,6 +143,7 @@
         "Uuid",
         "Int8",
         "Bool",
+        "Text",
         "Text"
       ]
     },
@@ -161,5 +162,5 @@
       false
     ]
   },
-  "hash": "4abad11244b4887685eb84ec37dd0e9e223bf0edeb171e9daa4d732e481a3d21"
+  "hash": "0515707c13f8b16d3ca2e11a02fae6d6bd6bae50b16d9c0130b6f8fa7cc6d3ef"
 }

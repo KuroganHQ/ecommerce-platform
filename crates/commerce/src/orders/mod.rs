@@ -725,7 +725,6 @@ pub struct OrderFilter {
     /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): the
     /// refund work list.
     pub exception: bool,
-    /// The start of an order number or part of the email (case-insensitive).
     pub q: Option<String>,
 }
 
@@ -744,7 +743,8 @@ pub async fn list(
             "q is at most 100 characters",
         ));
     }
-    let pattern = crate::marketing::subscribers::like_pattern(q);
+    let contains = crate::marketing::subscribers::like_pattern(q);
+    let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
     let rows = sqlx::query!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
                 exception, payment_method, total_minor, currency, locale
@@ -753,7 +753,7 @@ pub async fn list(
            AND ($2::text IS NULL OR status = $2)
            AND ($3::uuid IS NULL OR id < $3)
            AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
-           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE substr($6, 2))
+           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE $7)
          ORDER BY id DESC
          LIMIT $4",
         filter.customer_id,
@@ -761,7 +761,8 @@ pub async fn list(
         cursor,
         limit + 1,
         filter.exception,
-        pattern
+        contains,
+        starts_with
     )
     .fetch_all(&mut **tx)
     .await?;

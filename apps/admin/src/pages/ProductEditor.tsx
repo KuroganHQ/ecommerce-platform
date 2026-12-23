@@ -134,7 +134,6 @@ function PartyFields(props: {
   );
 }
 
-/** One editor per product: a link from product to product starts with a clean form. */
 export default function ProductEditor() {
   const params = useParams();
   return (

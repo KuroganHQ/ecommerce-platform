@@ -53,7 +53,6 @@ export function contentLocales(): string[] {
   return [locale(), ...LOCALES.filter((l) => l !== locale())];
 }
 
-/** A product's name in the language the admin is in, else in any other. */
 export function productName(name: Record<string, string>): string {
   for (const l of contentLocales()) if (name[l]) return name[l];
   return Object.values(name)[0] ?? t("products.untitled");

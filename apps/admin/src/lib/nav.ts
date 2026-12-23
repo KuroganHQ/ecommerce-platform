@@ -273,7 +273,6 @@ const dictionaries = [cs, sk, en].map((d) => flatten(d));
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const foldedNames = (key: TextKey) => dictionaries.map((d) => fold(d[key]));
 
-/** Pages named like `query` in any language, then the pages of a section named like it. */
 export function findPages(
   query: string,
   access: Access,

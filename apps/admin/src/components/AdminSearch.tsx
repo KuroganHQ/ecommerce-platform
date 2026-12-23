@@ -245,12 +245,10 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
   );
 }
 
-/** Search over pages and records; Ctrl+K or Cmd+K opens it while it is mounted. */
 export function AdminSearch(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Takes the focus back when the element that had it is gone. */
-  returnFocus: () => HTMLElement | undefined;
+  fallbackFocus: () => HTMLElement | undefined;
 }) {
   let opener: Element | null = null;
 
@@ -277,7 +275,7 @@ export function AdminSearch(props: {
       const target =
         back instanceof HTMLElement && back.isConnected && back !== document.body
           ? back
-          : props.returnFocus();
+          : props.fallbackFocus();
       target?.focus();
     });
   };
