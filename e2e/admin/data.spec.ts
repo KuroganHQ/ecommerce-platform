@@ -79,10 +79,10 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   // The imported account is listed and found by name under Customers.
   await openPage(page, "Customers");
   await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
-  await page.getByLabel("Search by email or name").fill("Anna Nová");
+  await page.getByLabel("Search by name or email").fill("Anna Nová");
   await expect(page.getByRole("row", { name: new RegExp(anna) })).toBeVisible();
-  await page.getByLabel("Search by email or name").fill(anna);
-  await expect(page.getByRole("status").getByText("Customers: 1")).toBeVisible();
+  await page.getByLabel("Search by name or email").fill(anna);
+  await expect(page.getByRole("status").getByText("1 customer")).toBeVisible();
   await expectAccessible(page, "customers");
 
   // Historical orders land in the archive, nowhere else.
