@@ -677,7 +677,7 @@ async fn an_order_names_the_amount_that_was_really_transferred(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPool) {
+async fn two_late_transfers_for_one_order_are_added_up(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "two-transfers").await;
     let t = s.shop.tenant;
@@ -740,10 +740,7 @@ async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPoo
     let money = detail(a.order_id).await["exception_money"].clone();
     assert_eq!(money["amount"]["amount_minor"], 8_000, "what came in");
     assert_eq!(money["to_return"]["amount_minor"], 8_000);
-    assert_eq!(
-        money["by_hand"], true,
-        "the shop's refund would return the amount of the order"
-    );
+    assert_eq!(money["by_hand"], false, "the shop returns what came in");
 
     let accepted = async || {
         let mut tx = tenant_tx(&runtime, t).await.unwrap();

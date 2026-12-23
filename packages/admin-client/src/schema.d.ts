@@ -7514,10 +7514,7 @@ export interface components {
         ExceptionMoney: {
             /** @description What really came in late or once too often. */
             amount: components["schemas"]["MoneyView"];
-            /**
-             * @description A bank transfer brought another amount than `exception/refund` would return: send it
-             *     back at the bank.
-             */
+            /** @description Bank transfers brought more than `exception/refund` returns: send it back at the bank. */
             by_hand: boolean;
             /** @description The part in refunds the card processor has not confirmed yet. */
             on_its_way: components["schemas"]["MoneyView"];
@@ -9947,6 +9944,7 @@ export interface components {
             amount: components["schemas"]["MoneyView"];
             /** @description Everything the customer paid is refunded after this. */
             full: boolean;
+            limited_from?: components["schemas"]["MoneyView"] | null;
             lines: components["schemas"]["PlannedLine"][];
         };
         /** @enum {string} */

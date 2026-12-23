@@ -34,7 +34,7 @@ use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::Template;
 use crate::orders::{self, status::OrderCommand};
-use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus};
+use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus, Refundable};
 use crate::pricing::cart::ChargeKind;
 use crate::storefront::PublicUrls;
 
@@ -72,6 +72,9 @@ pub struct PlannedLine {
 pub struct RefundPlan {
     pub lines: Vec<PlannedLine>,
     pub amount: MoneyView,
+    /// What the chosen lines and charges cost, when a bank transfer that came in short leaves
+    /// less than that to refund.
+    pub limited_from: Option<MoneyView>,
     /// Everything the customer paid is refunded after this.
     pub full: bool,
     #[serde(skip)]
@@ -231,14 +234,21 @@ pub async fn plan(
                             "vat_minor": c.tax_minor }),
         );
     }
-    let amount: i64 = doc_lines.iter().map(|l| l.gross_minor).sum();
+    let chosen: i64 = doc_lines.iter().map(|l| l.gross_minor).sum();
     if planned.is_empty() {
         return Err(invalid("invalid_refund", "choose what to refund"));
     }
+    let short_left = payments::refundable(tx, &[order_id])
+        .await?
+        .iter()
+        .find(|p| p.retained)
+        .and_then(Refundable::short_left);
+    let amount = short_left.map_or(chosen, |left| chosen.min(left));
     Ok(RefundPlan {
         lines: planned,
         amount: money(amount),
-        full,
+        limited_from: (amount < chosen).then(|| money(chosen)),
+        full: full || short_left == Some(amount),
         doc_lines,
         ledger: Value::Array(ledger),
     })
@@ -739,6 +749,7 @@ pub(crate) async fn withdrawals_due(
     )
     .fetch_all(&mut **tx)
     .await?;
+    let payments = payments::refundable(tx, &orders).await?;
     Ok(withdrawals
         .iter()
         .map(|(order, wanted)| {
@@ -796,8 +807,12 @@ pub(crate) async fn withdrawals_due(
                     rest.payment_fee |= c.kind == "payment_fee";
                 }
             }
+            let short_left = payments
+                .iter()
+                .find(|p| p.order_id == *order && p.retained)
+                .and_then(Refundable::short_left);
             WithdrawalDue {
-                amount,
+                amount: short_left.map_or(amount, |left| amount.min(left)),
                 refunded_elsewhere,
                 on_its_way,
                 failed,
@@ -945,48 +960,36 @@ pub(crate) async fn exception_money(
     tx: &mut TenantTx,
     orders: &[Uuid],
 ) -> Result<HashMap<Uuid, orders::ExceptionMoney>, Error> {
-    let payments = sqlx::query!(
-        r#"SELECT o.id, o.currency, o.locale, a.id AS "attempt_id?",
-                  coalesce(a.amount_minor, 0) AS "amount!",
-                  coalesce(sum(r.amount_minor), 0)::bigint AS "refunded!",
-                  coalesce(sum(r.amount_minor) FILTER (WHERE r.status = 'pending'), 0)::bigint
-                      AS "pending!"
-           FROM orders o
-           LEFT JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
-                AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
-           LEFT JOIN refunds r ON r.attempt_id = a.id AND r.status <> 'failed'
-           WHERE o.id = ANY($1) AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-           GROUP BY o.id, a.id"#,
+    let open = sqlx::query!(
+        "SELECT id, status, currency, locale FROM orders
+         WHERE id = ANY($1) AND exception IS NOT NULL AND exception_resolved_at IS NULL",
         orders
     )
     .fetch_all(&mut **tx)
     .await?;
-    let attempts: Vec<Uuid> = payments.iter().filter_map(|p| p.attempt_id).collect();
-    let received = payments::bank::received(tx, &attempts).await?;
-    let mut money: HashMap<Uuid, orders::ExceptionMoney> = HashMap::new();
-    for p in payments {
-        let currency = Currency::parse(&p.currency)
-            .ok_or_else(|| Error::Internal(format!("stored currency {}", p.currency)))?;
-        let add = |to: &mut MoneyView, minor| {
-            *to = Money::new(to.amount_minor + minor, currency).view(Locale::from_tag(&p.locale));
-        };
-        let zero = Money::new(0, currency).view(Locale::from_tag(&p.locale));
-        let came = received
-            .iter()
-            .find(|r| Some(r.attempt_id) == p.attempt_id)
-            .map_or(p.amount, |r| r.amount_minor);
-        let of_order = money.entry(p.id).or_insert_with(|| orders::ExceptionMoney {
-            amount: zero.clone(),
-            to_return: zero.clone(),
-            on_its_way: zero,
-            by_hand: false,
-        });
-        add(&mut of_order.amount, came);
-        add(&mut of_order.to_return, (came - p.refunded).max(0));
-        add(&mut of_order.on_its_way, p.pending);
-        of_order.by_hand |= came != p.amount;
-    }
-    Ok(money)
+    let ids: Vec<Uuid> = open.iter().map(|o| o.id).collect();
+    let payments = payments::refundable(tx, &ids).await?;
+    open.into_iter()
+        .map(|o| {
+            let currency = Currency::parse(&o.currency)
+                .ok_or_else(|| Error::Internal(format!("stored currency {}", o.currency)))?;
+            let extra: Vec<&Refundable> = payments
+                .iter()
+                .filter(|p| p.order_id == o.id && (o.status == "cancelled" || !p.retained))
+                .collect();
+            let sum = |of: fn(&Refundable) -> i64| {
+                let minor = extra.iter().map(|p| of(p)).sum();
+                Money::new(minor, currency).view(Locale::from_tag(&o.locale))
+            };
+            let money = orders::ExceptionMoney {
+                amount: sum(|p| p.received),
+                to_return: sum(|p| (p.received - p.reserved).max(0)),
+                on_its_way: sum(|p| p.reserved - p.refunded),
+                by_hand: extra.iter().any(|p| p.received > p.limit()),
+            };
+            Ok((o.id, money))
+        })
+        .collect()
 }
 
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of
@@ -1023,24 +1026,17 @@ pub async fn refund_exception(
         o.paid_attempt_id
     };
     let reason = format!("{} refund", o.exception.as_deref().unwrap_or("exception"));
-    let due = sqlx::query!(
-        r#"SELECT a.id, a.amount_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
-                    WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint AS "left!"
-           FROM payment_attempts a
-           WHERE a.order_id = $1 AND a.status = 'succeeded'
-             AND a.id IS DISTINCT FROM $2"#,
-        order_id,
-        keep
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+    let due = payments::refundable(&mut tx, &[order_id]).await?;
     let mut submit = Vec::new();
-    for a in due.into_iter().filter(|a| a.left > 0) {
+    for p in due
+        .iter()
+        .filter(|p| Some(p.attempt_id) != keep && p.left() > 0)
+    {
         let (id, manual) = payments::record_refund(
             &mut tx,
             &mut order,
-            a.id,
-            a.left,
+            p.attempt_id,
+            p.left(),
             Some(&reason),
             actor,
             &RefundDetails::default(),
@@ -1096,18 +1092,11 @@ pub async fn refund_exception(
         out.push(payments::refund_row(&mut tx, id).await?);
     }
     // Settled only when every payment to return is covered by succeeded refunds.
-    let owed = sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(greatest(a.amount_minor - coalesce((SELECT sum(r.amount_minor)
-                    FROM refunds r WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0), 0)),
-                  0)::bigint AS "owed!"
-           FROM payment_attempts a
-           WHERE a.order_id = $1 AND a.status = 'succeeded' AND a.id IS DISTINCT FROM $2"#,
-        order_id,
-        keep
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if owed == 0 {
+    let settled = payments::refundable(&mut tx, &[order_id])
+        .await?
+        .iter()
+        .all(|p| Some(p.attempt_id) == keep || p.refunded >= p.limit());
+    if settled {
         let total: i64 = out
             .iter()
             .filter(|r| r.status == RefundStatus::Succeeded)
