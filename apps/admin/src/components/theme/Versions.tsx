@@ -45,7 +45,13 @@ export function NewVersion(
     <Card id="new-version" class="scroll-mt-4" aria-label={t("themes.newVersion")}>
       <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div class="flex min-w-0 flex-col gap-1">
-          <h2 class="flex flex-wrap items-center gap-2 text-base font-semibold text-heading">
+          <h2 class="flex items-center gap-2 text-base font-semibold text-heading">
+            <Show when={state() !== "pending"}>
+              <Icon
+                name={state() === "failed" ? "error" : "check-circle"}
+                class={state() === "failed" ? "text-error-600" : "text-success-600"}
+              />
+            </Show>
             {t(`themes.${state()}Title`, { number: r().number })}
           </h2>
           <p class="figures text-sm text-muted-foreground">
@@ -65,7 +71,10 @@ export function NewVersion(
         </div>
         <div class="flex flex-wrap gap-2 empty:hidden">
           <Show when={state() !== "pending"}>
-            <Button category="tertiary" onClick={() => props.onChecks(r())}>
+            <Button
+              category={state() === "failed" ? "primary" : "tertiary"}
+              onClick={() => props.onChecks(r())}
+            >
               {t(state() === "failed" ? "themes.seeWhy" : "themes.showChecks")}
             </Button>
           </Show>

@@ -290,7 +290,7 @@ export const cs: Dictionary = {
     more: "Načíst další",
     deleteTitle: "Smazat přesměrování z {{path}}?",
     deleteDesc: "Kdo otevře starou adresu, uvidí „stránka nenalezena“.",
-    pathHint: "Část za názvem obchodu, začíná lomítkem.",
+    pathHint: "Bez názvu obchodu, například /stary-produkt.",
     permanentHint: "Vyhledávače přejdou na novou adresu.",
     temporaryHint: "Vyhledávače si nechají starou adresu.",
   },
@@ -1114,7 +1114,8 @@ export const cs: Dictionary = {
     readyTitle: "Verze {{ number }} je připravená ke zveřejnění",
     readyText: "Prošla kontrolou. Zákazníci ji zatím nevidí.",
     failedTitle: "Verze {{ number }} neprošla kontrolou",
-    failedText: "Váš obchod vypadá stejně jako předtím. Upravte změnu a uložte ji znovu.",
+    failedText:
+      "Váš obchod vypadá stejně jako předtím. Podívejte se proč, opravte to a zkuste to znovu.",
     seeWhy: "Zobrazit důvod",
     showChecks: "Zobrazit kontroly",
     status: "Stav",

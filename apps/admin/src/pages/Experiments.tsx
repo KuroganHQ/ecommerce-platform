@@ -633,10 +633,13 @@ function ReadoutCard(props: { detail: Detail }) {
         ["counted", (a: Arm) => num(a.subjects)],
         ["buyers", (a: Arm) => num(a.converters)],
         ["rate", (a: Arm) => rate(a.conversion_rate)],
-        ["best", (a: Arm) => flooredChance(a.p_best, locale())],
+        ["best", (a: Arm) => (a.subjects ? flooredChance(a.p_best, locale()) : "—")],
         [
           "loss",
-          (a: Arm) => t("experiments.readout.points", { n: points(a.expected_loss, locale()) }),
+          (a: Arm) =>
+            a.subjects
+              ? t("experiments.readout.points", { n: points(a.expected_loss, locale()) })
+              : "—",
         ],
       ] as const
     ).map(([key, value]) => ({ key, values: ARMS.map((side) => value(r[side])) }));

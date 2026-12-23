@@ -289,8 +289,10 @@ function Stat(props: {
   before?: Before;
   hint?: string;
 }) {
-  const change = () =>
-    props.now === undefined ? null : changeFrom(props.now, props.before?.value);
+  const change = () => {
+    if (props.now === undefined) return null;
+    return props.value === props.before?.text ? 0 : changeFrom(props.now, props.before?.value);
+  };
   return (
     <div class="flex min-w-0 flex-col gap-1">
       <dt class="text-sm text-muted-foreground">{props.label}</dt>
