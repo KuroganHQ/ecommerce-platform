@@ -11,14 +11,14 @@ import {
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import { isErased, paymentState, shippingState } from "../lib/orders.ts";
+import { isErased, paymentState, problemState, shippingState } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["OrderStatus"][] = [
@@ -222,6 +222,26 @@ export default function Orders() {
   );
 }
 
+function Problem(props: { money: Schemas["ExceptionMoney"] }) {
+  const state = () => problemState(props.money);
+  return (
+    <Switch
+      fallback={
+        <Badge tone="warning" icon="warning">
+          {t("orders.toReturn", { amount: props.money.to_return.formatted })}
+        </Badge>
+      }
+    >
+      <Match when={state() === "on_its_way"}>
+        <Badge tone="info">{t("orders.onItsWay")}</Badge>
+      </Match>
+      <Match when={state() === "returned"}>
+        <Badge>{t("orders.moneyReturned")}</Badge>
+      </Match>
+    </Switch>
+  );
+}
+
 function OrderTable(props: {
   rows: Schemas["AdminOrderSummary"][];
   selected: Set<string>;
@@ -277,11 +297,7 @@ function OrderTable(props: {
                       {order.number}
                     </A>
                     <Show when={order.exception_money}>
-                      <Badge tone="warning" icon="warning">
-                        {order.exception === "duplicate_payment"
-                          ? t("orders.paidTwice")
-                          : t("orders.latePayment")}
-                      </Badge>
+                      {(money) => <Problem money={money()} />}
                     </Show>
                   </div>
                   <p class="figures text-xs text-muted-foreground">
@@ -291,7 +307,7 @@ function OrderTable(props: {
                     <div>
                       <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
                       <Show when={order.customer_name && !isErased(order.email)}>
-                        <p class="truncate text-xs text-muted-foreground">{order.email}</p>
+                        <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
                       </Show>
                     </div>
                     <p class="flex flex-wrap gap-1 @2xl:hidden">

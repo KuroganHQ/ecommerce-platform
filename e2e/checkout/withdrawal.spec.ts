@@ -118,8 +118,8 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   await expect(row).toContainText("Tričko Henley");
   await expect(row).toContainText("14 days left to refund");
   await expectAccessible(admin, "withdrawals queue");
-  await row.getByRole("button", { name: "Receive goods" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Receive goods" }).click();
+  await row.getByRole("button", { name: "Confirm goods received" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Confirm goods received" }).click();
   await expect(admin.getByRole("dialog")).toHaveCount(0);
   await eventually(
     () =>

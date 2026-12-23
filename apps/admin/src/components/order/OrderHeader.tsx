@@ -16,7 +16,7 @@ import { ApiProblem } from "../CheckoutSettings.tsx";
 import { PageHeader } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
 import { RefundDialog, RefundResult } from "./RefundDialog.tsx";
-import { customerName, useFulfillmentRefresh } from "./shared.tsx";
+import { customerName, LabelDownload, labelReady, useFulfillmentRefresh } from "./shared.tsx";
 import { WithdrawalActions } from "./WithdrawalList.tsx";
 
 const asks = ["create_label", "returned_to_sender", "cancel"] as const;
@@ -152,6 +152,13 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 {(state) => <Badge tone="warning">{t(`returnStates.${state()}`)}</Badge>}
               </Show>
             </span>
+            <Show when={order().status === "pending" && order().payment.expires_at}>
+              {(until) => (
+                <span class="text-balance">
+                  {t("orders.payUntil", { date: formatDateTime(until()) })}
+                </span>
+              )}
+            </Show>
             <span>
               {customer()} · {formatDateTime(order().placed_at)}
             </span>
@@ -165,6 +172,11 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                   {(withdrawal) => <WithdrawalActions main withdrawal={withdrawal()} />}
                 </Show>
               )}
+            </Show>
+            <Show when={parcelStep() === "ship" && props.data.shipments.some(labelReady)}>
+              <div class="@max-xl:order-last">
+                <LabelDownload orderId={order().id} />
+              </div>
             </Show>
             <Show when={parcelStep()}>
               {(step) => (
@@ -188,7 +200,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
               }
               items={[
                 ...steps().more.flatMap((step) =>
-                  isCash(step) || step === "cancel"
+                  step === "cancel"
                     ? []
                     : [
                         {

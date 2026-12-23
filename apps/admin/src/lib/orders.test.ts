@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "./api.ts";
 import {
+  acceptEffect,
   archivedLines,
   archivedStatus,
   daysLeft,
   isErased,
   orderSteps,
   paymentState,
+  problemState,
   refundReason,
   shippingState,
   timeline,
+  transferGap,
   withdrawalSteps,
 } from "./orders.ts";
 
@@ -211,6 +214,70 @@ it("days left count calendar days", () => {
   expect(daysLeft("2026-12-21T23:00:00", now)).toBe(-2);
 });
 
+describe("payment problem", () => {
+  const money = (minor: number) => ({
+    amount_minor: minor,
+    currency: "CZK" as const,
+    formatted: String(minor),
+  });
+  const state = (to_return: number, on_its_way: number, by_hand = false) =>
+    problemState({
+      amount: money(1580),
+      to_return: money(to_return),
+      on_its_way: money(on_its_way),
+      by_hand,
+    });
+  it("money is returned only once the card processor confirmed it", () => {
+    expect(state(1580, 0)).toBe("to_return");
+    expect(state(580, 1000)).toBe("to_return");
+    expect(state(0, 1580)).toBe("on_its_way");
+    expect(state(0, 0)).toBe("returned");
+  });
+  it("a transfer of another amount goes back by hand", () => {
+    expect(state(800, 0, true)).toBe("by_hand");
+    expect(state(0, 0, true)).toBe("returned");
+  });
+});
+
+describe("accepting a transfer", () => {
+  const transfer = {
+    amount_minor: 80_000,
+    expected_minor: 158_000,
+    received_minor: 0,
+    order_status: "pending",
+  } as const;
+  it("names what the shop gives up or keeps", () => {
+    expect(acceptEffect(transfer)).toEqual({ key: "short", minor: 78_000 });
+    expect(acceptEffect({ ...transfer, amount_minor: 225_500 })).toEqual({
+      key: "over",
+      minor: 67_500,
+    });
+  });
+  it("counts what other transfers already brought", () => {
+    const second = { ...transfer, received_minor: 78_000, order_status: "confirmed" } as const;
+    expect(acceptEffect(second)).toEqual({ key: "full", minor: 0 });
+    expect(acceptEffect({ ...second, received_minor: 70_000 })).toEqual({
+      key: "short",
+      minor: 8_000,
+    });
+  });
+  it("cannot pay an order that is cancelled or paid another way", () => {
+    for (const order_status of ["cancelled", "confirmed"] as const)
+      expect(acceptEffect({ ...transfer, order_status })).toEqual({
+        key: "to_return",
+        minor: 80_000,
+      });
+  });
+});
+
+describe("accepted difference", () => {
+  it("is named as a shortfall or an overpayment", () => {
+    expect(transferGap(148_000, 158_000)).toEqual({ key: "orders.shortAccepted", minor: 10_000 });
+    expect(transferGap(168_000, 158_000)).toEqual({ key: "orders.overAccepted", minor: 10_000 });
+    expect(transferGap(158_000, 158_000)).toBeUndefined();
+  });
+});
+
 describe("timeline", () => {
   const event = (kind: string, data: unknown = {}, at = "2026-12-01T10:00:00Z") => ({
     kind,
@@ -297,16 +364,38 @@ describe("timeline", () => {
       amount_minor: 90_900,
       attempt_id: "a1",
     });
-    const read = (transfers: Schemas["OrderTransfer"][]) =>
-      timeline({ order, events: [paid], attempts: [], transfers })[0];
-    expect(read([{ attempt_id: "a1", amount_minor: 80_900 }])).toMatchObject({
+    const came = (...amounts: number[]): Schemas["AttemptTransfers"][] => [
+      {
+        attempt_id: "a1",
+        amount_minor: amounts.reduce((sum, minor) => sum + minor, 0),
+        transfers: amounts.map((amount_minor, i) => ({
+          booked_on: `2026-09-0${i + 1}`,
+          amount_minor,
+        })),
+      },
+    ];
+    const read = (transfers: Schemas["AttemptTransfers"][], exception?: string) =>
+      timeline({ order: { ...order, exception }, events: [paid], attempts: [], transfers })[0];
+    expect(read(came(80_900))).toMatchObject({
       key: "payment_succeeded",
       amount: { minor: 80_900 },
-      expected: { minor: 90_900 },
+      gap: { key: "orders.shortAccepted", minor: 10_000 },
+      transfers: [{ booked_on: "2026-09-01", amount_minor: 80_900 }],
     });
-    expect(read([{ attempt_id: "a1", amount_minor: 90_900 }])?.expected).toBeUndefined();
+    expect(read(came(90_900))?.gap).toBeUndefined();
     expect(read([])?.key).toBe("payment_received");
     expect(read([])?.amount).toBeUndefined();
+
+    const both = read(came(80_000, 10_900));
+    expect(both).toMatchObject({
+      key: "payment_received",
+      transfers: [
+        { booked_on: "2026-09-01", amount_minor: 80_000 },
+        { booked_on: "2026-09-02", amount_minor: 10_900 },
+      ],
+    });
+    expect([both?.amount, both?.gap]).toEqual([undefined, undefined]);
+    expect(read(came(80_900), "late_payment")?.gap).toBeUndefined();
   });
   it("shows the first payment while it is still awaited", () => {
     const placed = event("placed", { attempt_id: "a1" });

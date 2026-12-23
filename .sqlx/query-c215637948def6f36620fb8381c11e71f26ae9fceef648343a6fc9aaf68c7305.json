@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                a.order_id AS \"order_id?\", o.number AS \"number?\",\n                a.amount_minor AS \"expected_minor?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE ($1::text IS NULL OR t.status = $1)\n           AND (NOT $2 OR t.status = ANY($6))\n           AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n           AND ($4::uuid IS NULL OR t.id < $4)\n           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7\n                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8\n                OR o.number::text LIKE $8)\n         ORDER BY t.id DESC LIMIT $5",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE ($1::text IS NULL OR t.status = $1)\n           AND (NOT $2 OR t.status = ANY($6))\n           AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n           AND ($4::uuid IS NULL OR t.id < $4)\n           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7\n                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8\n                OR o.number::text LIKE $8)\n         ORDER BY t.id DESC LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -192,6 +192,17 @@
       },
       {
         "ordinal": 17,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "attempt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "order_id?",
         "type_info": "Uuid",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "number?",
         "type_info": "Int8",
         "origin": {
@@ -213,7 +224,18 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
+        "name": "order_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "expected_minor?",
         "type_info": "Int8",
         "origin": {
@@ -254,10 +276,12 @@
       true,
       true,
       false,
+      true,
+      false,
       false,
       false,
       false
     ]
   },
-  "hash": "a688b81395a151bcd84dfe68d16407d4cee041fce119a26da5ea7f3c8cde9362"
+  "hash": "c215637948def6f36620fb8381c11e71f26ae9fceef648343a6fc9aaf68c7305"
 }

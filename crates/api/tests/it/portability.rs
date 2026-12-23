@@ -141,6 +141,22 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["items"][0]["total_minor"], 1050);
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE archived_orders SET name = 'Jana Nováková'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for (q, found) in [("nov%C3%A1k", 1), ("A-1", 1), ("A-", 0)] {
+        let (_, page, _) = Call::get(&format!("/admin/v1/archived-orders?q={q}"))
+            .tenant(c.shop.tenant)
+            .token(&clerk)
+            .send(&c.s)
+            .await;
+        assert_eq!(page["items"].as_array().unwrap().len(), found, "q={q}");
+    }
     let (status, list, _) = Call::get("/admin/v1/data-imports")
         .tenant(c.shop.tenant)
         .token(&boss)

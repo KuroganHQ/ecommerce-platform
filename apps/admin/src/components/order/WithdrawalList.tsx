@@ -77,7 +77,7 @@ export function WithdrawalList(props: { items: Withdrawal[]; inOrder?: boolean }
 
 function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   return (
-    <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_13rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
+    <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
       <div class="min-w-0">
         <p>
           <Show when={!props.inOrder}>
@@ -134,6 +134,8 @@ function Row(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
 }
 
 function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
+  const pieces = () => props.withdrawal.lines.reduce((sum, line) => sum + line.quantity, 0);
+  const left = () => pieces() - props.withdrawal.refunded_elsewhere;
   return (
     <Switch>
       <Match when={props.withdrawal.amount}>
@@ -143,6 +145,26 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
             <Deadline withdrawal={props.withdrawal} />
           </>
         )}
+      </Match>
+      <Match when={props.withdrawal.refunded_elsewhere && left() > 0}>
+        <span class="text-balance">
+          {t("withdrawals.partlyRefunded", {
+            done: props.withdrawal.refunded_elsewhere,
+            total: pieces(),
+          })}{" "}
+          <Show
+            when={!props.inOrder}
+            fallback={t("withdrawals.refundRestHere", {
+              menu: t("orders.moreActions"),
+              action: t("orders.steps.refund"),
+            })}
+          >
+            <A class={linkClass} href={`/orders/${props.withdrawal.order_id}`}>
+              {t("withdrawals.refundRest")}
+            </A>
+          </Show>
+        </span>
+        <Deadline withdrawal={props.withdrawal} />
       </Match>
       <Match when={props.withdrawal.refund === "already_refunded"}>
         <span>

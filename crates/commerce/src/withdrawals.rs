@@ -650,6 +650,8 @@ pub struct Withdrawal {
     pub refund: WithdrawalRefund,
     /// Only when `refund` is `due` or `refunded`.
     pub amount: Option<MoneyView>,
+    /// Pieces of it that were refunded in another way.
+    pub refunded_elsewhere: i32,
     /// `open` or `refunded`.
     pub status: String,
     pub declaration: String,
@@ -768,20 +770,27 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
             (w.order_id, wanted.iter().map(refund_line).collect())
         })
         .collect();
-    let due = refunds::withdrawal_amounts(tx, &due).await?;
+    let due = refunds::withdrawals_due(tx, &due).await?;
     rows.into_iter()
         .zip(due)
         .map(|(w, due)| {
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
-            let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str(), due) {
-                (s, ..) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
-                (_, "refunded", _) | (_, _, None) => (WithdrawalRefund::AlreadyRefunded, None),
-                (_, "paid" | "partially_refunded", due) => (WithdrawalRefund::Due, due),
+            let lines = lines.remove(&w.id).unwrap_or_default();
+            let elsewhere = match (w.status.as_str(), w.payment_status.as_str()) {
+                (s, _) if s != OPEN => 0,
+                (_, "refunded") => lines.iter().map(|l| l.quantity).sum(),
+                _ => due.refunded_elsewhere,
+            };
+            let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str()) {
+                (s, _) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
+                _ if elsewhere > 0 => (WithdrawalRefund::AlreadyRefunded, None),
+                (_, "paid" | "partially_refunded") => (WithdrawalRefund::Due, Some(due.amount)),
                 _ => (WithdrawalRefund::NotPaid, None),
             };
             Ok(Withdrawal {
-                lines: lines.remove(&w.id).unwrap_or_default(),
+                lines,
+                refunded_elsewhere: elsewhere,
                 id: w.id,
                 order_id: w.order_id,
                 order_number: w.number.to_string(),

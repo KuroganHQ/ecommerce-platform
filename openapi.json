@@ -1594,7 +1594,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Exact order number or part of the email address (case-insensitive).",
+            "description": "Exact order number, or part of the email address or the name (case-insensitive).",
             "required": false,
             "schema": {
               "type": "string"
@@ -10062,6 +10062,16 @@
             "in": "header",
             "description": "The tenant to act in; the caller must be a member.",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transaction",
+            "in": "query",
+            "description": "A bank transaction that must be in the answer while it waits, however old it is.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -26094,7 +26104,7 @@
           "transfers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OrderTransfer"
+              "$ref": "#/components/schemas/AttemptTransfers"
             }
           },
           "withdrawals": {
@@ -27476,6 +27486,32 @@
           "expired"
         ]
       },
+      "AttemptTransfers": {
+        "type": "object",
+        "description": "The bank transfers that count as one payment attempt.",
+        "required": [
+          "attempt_id",
+          "amount_minor",
+          "transfers"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What really came in: it differs from the attempt's amount when staff accepted the\ndifference."
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookedTransfer"
+            }
+          }
+        }
+      },
       "AttemptView": {
         "type": "object",
         "required": [
@@ -27721,6 +27757,7 @@
           "currency",
           "source",
           "status",
+          "received_minor",
           "created_at"
         ],
         "properties": {
@@ -27796,6 +27833,16 @@
               "null"
             ]
           },
+          "order_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
             "oneOf": [
               {
@@ -27805,6 +27852,11 @@
                 "type": "null"
               }
             ]
+          },
+          "received_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What other transfers already paid of `expected_minor`."
           },
           "resolved_at": {
             "type": [
@@ -28306,6 +28358,24 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "BookedTransfer": {
+        "type": "object",
+        "description": "One matched bank transfer.",
+        "required": [
+          "booked_on",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -32019,12 +32089,22 @@
         "description": "Money of an open exception (A10) in the order's currency.",
         "required": [
           "amount",
-          "to_return"
+          "to_return",
+          "on_its_way",
+          "by_hand"
         ],
         "properties": {
           "amount": {
             "$ref": "#/components/schemas/MoneyView",
-            "description": "What came late or once too often."
+            "description": "What really came in late or once too often."
+          },
+          "by_hand": {
+            "type": "boolean",
+            "description": "A bank transfer brought another amount than `exception/refund` would return: send it\nback at the bank."
+          },
+          "on_its_way": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "The part in refunds the card processor has not confirmed yet."
           },
           "to_return": {
             "$ref": "#/components/schemas/MoneyView",
@@ -36721,25 +36801,6 @@
           },
           "total": {
             "$ref": "#/components/schemas/MoneyView"
-          }
-        }
-      },
-      "OrderTransfer": {
-        "type": "object",
-        "description": "A bank transfer that counts as the order's payment.",
-        "required": [
-          "attempt_id",
-          "amount_minor"
-        ],
-        "properties": {
-          "amount_minor": {
-            "type": "integer",
-            "format": "int64",
-            "description": "What really came: it differs from the order's total when staff accepted the difference."
-          },
-          "attempt_id": {
-            "type": "string",
-            "format": "uuid"
           }
         }
       },
@@ -43581,6 +43642,7 @@
           "email",
           "channel",
           "refund",
+          "refunded_elsewhere",
           "status",
           "declaration",
           "declared_at",
@@ -43685,6 +43747,11 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "refunded_elsewhere": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pieces of it that were refunded in another way."
           },
           "return_proof_at": {
             "type": [
