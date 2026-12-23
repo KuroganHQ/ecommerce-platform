@@ -33,6 +33,7 @@ import { claims, signOut } from "../lib/session.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
+import { PlanWatch } from "./assistant/PlanWatch.tsx";
 import { QueryState } from "./Page.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
@@ -405,6 +406,7 @@ export function Shell(props: { children: JSX.Element }) {
                     </main>
                   </div>
                   <AssistantPanel />
+                  <PlanWatch />
                 </div>
               );
             }}

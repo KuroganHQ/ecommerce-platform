@@ -14,6 +14,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { useUnsavedEdits } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
   formatMoney,
@@ -117,6 +118,7 @@ function ListPrices(props: {
 
   /** Only changed rows are sent (the API needs 1-1000 items). */
   const dirty = () => JSON.stringify(rows()) !== JSON.stringify(initial());
+  useUnsavedEdits(dirty);
   const set = (id: string, patch: Partial<Row>) =>
     setRows({ ...rows(), [id]: { ...(rows()[id] ?? { price: "", compareAt: "" }), ...patch } });
 

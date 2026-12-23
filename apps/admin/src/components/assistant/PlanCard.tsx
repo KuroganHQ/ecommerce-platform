@@ -12,11 +12,11 @@ import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { errorMessage, t } from "../../i18n/index.ts";
-import { dropCachedRecords, minorToMajor, type Operation, useBulkPlan } from "../../lib/ai.ts";
+import { minorToMajor, type Operation, useBulkPlan } from "../../lib/ai.ts";
 import { api, type Schemas, submission, unwrap } from "../../lib/api.ts";
-import { announce, openForm } from "../../lib/assistant.ts";
+import { watchPlan } from "../../lib/assistant.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { ChangeCard, Failure, whenReady } from "./parts.tsx";
+import { announceOutcome, ChangeCard, Failure, planFailure, planResult } from "./parts.tsx";
 
 function describe(op: Operation): string {
   switch (op.op) {
@@ -68,7 +68,7 @@ function selection(s: Schemas["Selector"]): string[] {
   return out.length ? out : [t("ai.sel_all")];
 }
 
-export function PlanCard(props: { id: string; onAgain?: () => void }) {
+export function PlanCard(props: { id: string; awaited: boolean; onAgain?: () => void }) {
   const qc = useQueryClient();
   const [error, setError] = createSignal<unknown>();
   const [confirming, setConfirming] = createSignal(false);
@@ -89,6 +89,7 @@ export function PlanCard(props: { id: string; onAgain?: () => void }) {
       applying.done();
       setConfirming(false);
       qc.setQueryData(tenantKey("ai-plan", p.id), p);
+      watchPlan(p.id);
       void plan.refetch();
     },
     onError: (e: unknown) => {
@@ -103,20 +104,14 @@ export function PlanCard(props: { id: string; onAgain?: () => void }) {
     return s === "rejected" ? "failed" : s;
   };
   const handled = () => (plan.data?.progress.done ?? 0) + (plan.data?.progress.skipped ?? 0);
-  const result = () =>
-    t("ai.applied", {
-      done: plan.data?.progress.done ?? 0,
-      skipped: plan.data?.progress.skipped ?? 0,
-    });
 
-  whenReady(() => plan.data?.status);
-  let running = false;
+  announceOutcome(
+    () => plan.data?.status,
+    () => (plan.data?.errors ?? []).map(planFailure).join(" "),
+    props.awaited,
+  );
   createEffect(() => {
-    if (status() === "applying") running = true;
-    if (status() !== "applied" || !running) return;
-    running = false;
-    announce(result());
-    void dropCachedRecords(qc, "product").then(() => openForm("product")?.onSaved?.());
+    if (status() === "applying") watchPlan(props.id);
   });
 
   return (
@@ -216,9 +211,6 @@ export function PlanCard(props: { id: string; onAgain?: () => void }) {
                 <Show when={p().needs_fresh_auth}>
                   <p class="text-sm text-muted-foreground">{t("ai.freshAuthHint")}</p>
                 </Show>
-                <Show when={openForm("product")}>
-                  <p class="text-sm text-muted-foreground">{t("ai.unsavedHint")}</p>
-                </Show>
                 <Show when={error()}>
                   <Alert tone="error">{errorMessage(error())}</Alert>
                 </Show>
@@ -247,7 +239,7 @@ export function PlanCard(props: { id: string; onAgain?: () => void }) {
             </div>
           </Match>
           <Match when={status() === "applied"}>
-            <Alert tone="success">{result()}</Alert>
+            <Show when={plan.data}>{(p) => <Alert tone="success">{planResult(p())}</Alert>}</Show>
           </Match>
         </Switch>
       </div>

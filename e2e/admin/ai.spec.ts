@@ -2,7 +2,7 @@
  * Note: every run raises the demo shop's SK T-shirt prices by 5 %.
  */
 
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, type Request, test } from "@playwright/test";
 import { testContext } from "../rate-client";
 import {
   assistant,
@@ -10,6 +10,7 @@ import {
   expectAccessible,
   magicLink,
   newChat,
+  openPage,
   sql as querySql,
   run,
   useEnglish,
@@ -56,6 +57,9 @@ function prices(): Map<string, number> {
   );
 }
 
+const SEO_LINK = "Write with assistant: SEO title and meta description";
+const SEO_REQUEST = "Write the SEO title and meta description of this product in Czech.";
+
 const card = () => assistant(page).getByRole("region", { name: /./ }).last();
 const field = (name: string) => page.getByRole("main").getByRole("textbox", { name, exact: true });
 
@@ -87,6 +91,42 @@ async function openProduct(): Promise<string> {
   await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
   await newChat(page);
   return id ?? "";
+}
+
+const message = () => assistant(page).getByRole("textbox", { name: "Message" });
+const price = () =>
+  page
+    .getByRole("main")
+    .getByRole("textbox", { name: /^Price \(EUR\)/ })
+    .first();
+
+async function sendRequest(link: string, request: string): Promise<void> {
+  await page.getByRole("button", { name: link }).click();
+  await expect(message()).toHaveValue(request);
+  await message().press("Enter");
+  await expect(
+    assistant(page).getByRole("region", { name: "Conversation" }).getByText(request).last(),
+  ).toBeVisible();
+}
+
+async function applyHeldPlan(request: string): Promise<() => void> {
+  let held = true;
+  await page.route(/\/admin\/v1\/ai\/bulk-plans\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    if (held && body.status === "applied") body.status = "applying";
+    return route.fulfill({ response, json: body });
+  });
+  await message().fill(request);
+  await message().press("Enter");
+  const apply = { name: /^Apply to \d+ products$/ };
+  await card().getByRole("button", apply).click({ timeout: 30_000 });
+  await page.getByRole("dialog").getByRole("button", apply).click();
+  await expect(card()).toContainText("Applying");
+  return () => {
+    held = false;
+  };
 }
 
 async function replyWithProposal(entity: { type: string; id: string }): Promise<void> {
@@ -143,8 +183,10 @@ test("writes a description that is approved per field and shown in the open form
   page.on("request", (r) => {
     if (r.method() === "PUT" && r.url().includes("/admin/v1/products/")) saves.push(r.url());
   });
-  await page.getByRole("button", { name: "Write with assistant: Description" }).click();
-  await expect(panel.getByText("Write the description of this product in Czech.")).toBeVisible();
+  await sendRequest(
+    "Write with assistant: Description",
+    "Write the description of this product in Czech.",
+  );
   const changes = panel.getByRole("list", { name: "Proposed changes" });
   await expect(changes).toBeVisible({ timeout: 30_000 });
   await expect(card()).toContainText("Needs approval");
@@ -178,9 +220,7 @@ test("writes a description that is approved per field and shown in the open form
 
 test("a text changed in the meantime is reported and not overwritten", async () => {
   await openProduct();
-  await page
-    .getByRole("button", { name: "Write with assistant: SEO title and meta description" })
-    .click();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(card().getByRole("checkbox", { name: "SEO title (CS)" })).toBeVisible({
     timeout: 30_000,
   });
@@ -237,7 +277,7 @@ test("translates the product into two languages and keeps glossary terms", async
   await expect(card()).toContainText("Discarded");
 
   await page.getByRole("tab", { name: /English/ }).click();
-  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
+  await sendRequest("Translate with assistant: English", "Translate this product into English.");
   await expect(card().getByRole("checkbox", { name: "Name (EN)" })).toBeVisible({
     timeout: 30_000,
   });
@@ -265,8 +305,7 @@ test("an open content page and an open menu show their approved translation", as
   await page.getByRole("tab", { name: "EN" }).click();
   await newChat(page);
   await replyWithProposal({ type: "page", id: created.id });
-  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
-  await expect(assistant(page).getByText("Translate this page into English.")).toBeVisible();
+  await sendRequest("Translate with assistant: English", "Translate this page into English.");
   await card()
     .getByRole("button", { name: /^Approve selected/ })
     .click({ timeout: 30_000 });
@@ -284,8 +323,7 @@ test("an open content page and an open menu show their approved translation", as
   await expect(field("Label (cs)")).toHaveValue(`Domů ${run}`);
   await newChat(page);
   await replyWithProposal({ type: "menu", id: handle });
-  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
-  await expect(assistant(page).getByText("Translate this menu into English.")).toBeVisible();
+  await sendRequest("Translate with assistant: English", "Translate this menu into English.");
   await card()
     .getByRole("button", { name: /^Approve selected/ })
     .click({ timeout: 30_000 });
@@ -297,11 +335,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   const before = prices();
   expect(before.size).toBeGreaterThan(0);
   await openProduct();
-  const price = page
-    .getByRole("main")
-    .getByRole("textbox", { name: /^Price \(EUR\)/ })
-    .first();
-  const shown = await price.inputValue();
+  const shown = await price().inputValue();
   const panel = assistant(page);
   await panel
     .getByRole("textbox", { name: "Message" })
@@ -333,7 +367,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   await expect(card().getByText(`Done: ${count} products changed, 0 skipped.`)).toBeVisible({
     timeout: 60_000,
   });
-  await expect(price, "the open product shows its new price").not.toHaveValue(shown);
+  await expect(price(), "the open product shows its new price").not.toHaveValue(shown);
 
   const after = prices();
   for (const [variant, amount] of before)
@@ -352,13 +386,141 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(audit.filter((a) => a === "variant_prices.upserted").length).toBeGreaterThanOrEqual(count);
 });
 
+test("a bulk change that ends with the panel closed is announced and shown in the open product", async () => {
+  await openProduct();
+  const shown = await price().inputValue();
+  const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
+  await assistant(page).getByRole("button", { name: "Close assistant" }).click();
+  await expect(assistant(page)).toHaveCount(0);
+  await expect(price()).toHaveValue(shown);
+  finish();
+  await expect(
+    page.getByRole("status").filter({ hasText: /Done: \d+ products changed, 0 skipped\./ }),
+  ).toBeVisible();
+  await expect(price()).not.toHaveValue(shown);
+  await page.unrouteAll();
+});
+
+test("the end of a bulk change keeps unsaved edits and says the product may have changed", async () => {
+  await openProduct();
+  const stored = await field("Short description").inputValue();
+  const shown = await price().inputValue();
+  await field("Short description").fill(`Unsaved text ${run}`);
+  await price().fill("77.70");
+  const finish = await applyHeldPlan("Raise prices of T-shirts by 1 % in SK");
+  finish();
+  const notice = page.getByRole("main").getByRole("alert");
+  await expect(notice).toContainText("may have changed this product");
+  await expect(card()).toContainText("Done: ");
+  await expect(field("Short description")).toHaveValue(`Unsaved text ${run}`);
+  await expect(price()).toHaveValue("77.70");
+  await expectAccessible(page, "product that may have changed");
+
+  await notice.getByRole("button", { name: "Load the saved version" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(field("Short description")).toHaveValue(stored);
+  await expect(price()).not.toHaveValue("77.70");
+  await expect(price()).not.toHaveValue(shown);
+  await page.unrouteAll();
+});
+
+test("a field's request waits in the message box with the product it belongs to", async () => {
+  const id = await openProduct();
+  const chip = assistant(page).getByText(/^Sees: /);
+  await expect(chip).toContainText(productName);
+  const first = (await chip.textContent()) ?? "";
+  const sent: { message: string; context?: { page: string; id?: string } }[] = [];
+  const record = (r: Request) => {
+    if (r.method() === "POST" && r.url().includes("/ai/conversations")) sent.push(r.postDataJSON());
+  };
+  page.on("request", record);
+  await message().fill("Be brief.");
+  await page.getByRole("button", { name: SEO_LINK }).click();
+  const request = `Be brief.\n${SEO_REQUEST}`;
+  await expect(message()).toHaveValue(request);
+  await expect(message()).toBeFocused();
+  expect(await message().evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(
+    request.length,
+  );
+  await expect(chip).toHaveText(first);
+
+  await openPage(page, "Products");
+  const other = page
+    .getByRole("main")
+    .getByRole("table")
+    .getByRole("link")
+    .filter({ hasNotText: productName })
+    .first();
+  const next = (await other.textContent()) ?? "";
+  await other.click();
+  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(chip).toHaveText(first);
+  expect(sent).toEqual([]);
+
+  await message().press("Enter");
+  await expect(chip).toHaveText(`Sees: ${next}`);
+  expect(sent).toEqual([{ message: request, context: { page: "products", id } }]);
+  await expect(card().getByRole("link", { name: productName })).toBeVisible({ timeout: 30_000 });
+
+  await openPage(page, "Orders");
+  await expect(chip).toHaveText("Sees: All orders");
+  await page.goBack();
+  await page.getByRole("button", { name: SEO_LINK }).click();
+  await openPage(page, "Orders");
+  await expect(chip).toHaveText(`Sees: ${next}`);
+  await message().fill("");
+  await expect(chip).toHaveText("Sees: All orders");
+  page.off("request", record);
+});
+
+test("a prepared text that fails is announced once", async () => {
+  let failed = false;
+  await page.route(/\/admin\/v1\/ai\/proposals\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const end = failed ? { status: "failed", error: "ai_unavailable" } : { status: "pending" };
+    return route.fulfill({ response, json: { ...(await response.json()), changes: [], ...end } });
+  });
+  await openProduct();
+  const status = assistant(page).getByRole("status").first();
+  await status.evaluate((el) => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver(() => said.push(el.textContent ?? "")).observe(el, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  const failures = () =>
+    page.evaluate(
+      () =>
+        (Reflect.get(window, "said") as string[]).filter((s) =>
+          s.startsWith("The texts could not be prepared."),
+        ).length,
+    );
+  await message().fill(SEO_REQUEST);
+  await message().press("Enter");
+  await expect(card()).toContainText("Preparing", { timeout: 30_000 });
+  await expect(status).toContainText("I prepared the text.", { timeout: 30_000 });
+  failed = true;
+  await expect(card()).toContainText("Not prepared");
+  await expect(status).toContainText("The texts could not be prepared.");
+  expect(await failures()).toBe(1);
+
+  await message().fill(SEO_REQUEST);
+  await message().press("Enter");
+  await expect(card()).toContainText("Not prepared", { timeout: 30_000 });
+  await expect.poll(failures).toBe(2);
+  await expect(status).toContainText("The texts could not be prepared.");
+  await page.unrouteAll();
+});
+
 test("a used-up allowance is explained, and the request can be sent again", async () => {
   setQuota(1);
   await openProduct();
   const panel = assistant(page);
-  await page
-    .getByRole("button", { name: "Write with assistant: SEO title and meta description" })
-    .click();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(panel.getByRole("region", { name: "Conversation" })).toContainText(
     "has used up its AI allowance for this month",
     { timeout: 30_000 },

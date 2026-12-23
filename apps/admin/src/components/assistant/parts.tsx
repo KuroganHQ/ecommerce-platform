@@ -2,6 +2,7 @@ import { Alert, Badge, Button, Card, linkClass, type Tone } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createEffect, type JSX, Show } from "solid-js";
 import { errorMessage, t } from "../../i18n/index.ts";
+import type { BulkPlan } from "../../lib/ai.ts";
 import { ApiError } from "../../lib/api.ts";
 import { announce } from "../../lib/assistant.ts";
 
@@ -41,13 +42,19 @@ export function UsageLink() {
   );
 }
 
+export const failureReason = (code: string): string =>
+  /^[a-z_]+$/.test(code) ? errorMessage(new ApiError(422, code)) : code;
+
+export const planFailure = (code: string): string => `${t("ai.rejected")}. ${failureReason(code)}`;
+
+export const planResult = (plan: BulkPlan): string => t("ai.applied", { ...plan.progress });
+
 export function Failure(props: {
   code: string;
   wrap?: (reason: string) => string;
   onAgain?: () => void;
 }) {
-  const reason = () =>
-    /^[a-z_]+$/.test(props.code) ? errorMessage(new ApiError(422, props.code)) : props.code;
+  const reason = () => failureReason(props.code);
   return (
     <Alert
       tone="warning"
@@ -63,12 +70,18 @@ export function Failure(props: {
   );
 }
 
-export function whenReady(status: () => string | undefined): void {
-  let waiting = false;
+export function announceOutcome(
+  status: () => string | undefined,
+  failure: () => string,
+  awaited: boolean,
+): void {
+  let waiting = awaited;
   createEffect(() => {
-    if (status() === "pending") waiting = true;
-    if (status() !== "ready" || !waiting) return;
+    const now = status();
+    if (now === "pending") waiting = true;
+    if (!now || now === "pending" || !waiting) return;
     waiting = false;
-    announce(t("assistant.ready"));
+    if (now === "ready") announce(t("assistant.ready"));
+    if (now === "failed" || now === "rejected") announce(failure());
   });
 }

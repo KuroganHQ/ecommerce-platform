@@ -16,33 +16,33 @@ import {
   untrack,
 } from "solid-js";
 import { errorMessage, formatDateTime, t } from "../../i18n/index.ts";
-import {
-  type ChatContext,
-  chatContext,
-  replyPending,
-  useAiUsage,
-  useConversation,
-  useConversations,
-} from "../../lib/ai.ts";
+import { replyPending, useAiUsage, useConversation, useConversations } from "../../lib/ai.ts";
 import { ApiError, api, unwrap } from "../../lib/api.ts";
 import {
   addToDraft,
   announce,
   announcement,
+  askedSubject,
+  type Chat,
   chat,
   closeAssistant,
+  type Draft,
   draft,
   messageSubmission,
   openAssistant,
   openRecord,
+  openSubject,
   panelOpen,
   request,
+  restoreDraft,
+  type Subject,
   type Suggestion,
+  sameChat,
   setChat,
-  setDraft,
   setRequest,
   suggestionsFor,
   TOGGLE_ID,
+  typeDraft,
 } from "../../lib/assistant.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { locate } from "../../lib/nav.ts";
@@ -121,11 +121,11 @@ function Overlay() {
   );
 }
 
-interface Outgoing {
-  message: string;
-  context?: ChatContext;
-  conversation: string | null;
+interface Outgoing extends Draft {
+  chat: Chat;
 }
+
+const conversationId = (c: Chat) => (c.view === "open" ? c.id : null);
 
 function Panel(props: { title: JSX.Element }) {
   const qc = useQueryClient();
@@ -134,10 +134,7 @@ function Panel(props: { title: JSX.Element }) {
   const off = () => usage.data?.provider === "disabled";
   const [listing, setListing] = createSignal(false);
   const recent = useConversations(() => listing() || chat().view === "last");
-  const id = () => {
-    const c = chat();
-    return c.view === "open" ? c.id : null;
-  };
+  const id = () => conversationId(chat());
   const conversation = useConversation(id);
   const messages = () => (id() ? (conversation.data?.messages ?? []) : []);
 
@@ -147,24 +144,19 @@ function Panel(props: { title: JSX.Element }) {
     setChat(last ? { view: "open", id: last.id } : { view: "new" });
   });
 
-  const sees = (): { name: string; context: ChatContext } | undefined => {
-    const record = openRecord();
-    if (record) return { name: record.label, context: chatContext(record.page, record.id) };
-    const page = locate(location.pathname).page;
-    return page?.chatPage
-      ? { name: t(page.label), context: chatContext(page.chatPage) }
-      : undefined;
-  };
+  const sees = () => openSubject(location.pathname);
+  const about = () => draft().about ?? sees();
 
   const send = createMutation(() => ({
     mutationFn: async (m: Outgoing) => {
       const shop = tenantKey();
-      const body = { message: m.message, context: m.context };
-      const header = messageSubmission.header([m.conversation, body]);
+      const conversation = conversationId(m.chat);
+      const body = { message: m.text, context: m.about?.context };
+      const header = messageSubmission.header([conversation, body]);
       const c = await unwrap(
-        m.conversation
+        conversation
           ? api.POST("/admin/v1/ai/conversations/{id}/messages", {
-              params: { header, path: { id: m.conversation } },
+              params: { header, path: { id: conversation } },
               body,
             })
           : api.POST("/admin/v1/ai/conversations", { params: { header }, body }),
@@ -175,13 +167,13 @@ function Panel(props: { title: JSX.Element }) {
       messageSubmission.done();
       qc.setQueryData([...shop, "ai-conversation", c.id], c);
       void qc.invalidateQueries({ queryKey: [...shop, "ai-conversations"] });
-      const stillShown =
-        JSON.stringify(shop) === JSON.stringify(tenantKey()) && m.conversation === id();
-      if (stillShown) setChat({ view: "open", id: c.id });
+      if (sameChat(chat(), m.chat)) setChat({ view: "open", id: c.id });
     },
     onError: (e, m) => {
+      if (!sameChat(chat(), m.chat)) return;
       announce("");
-      addToDraft(m.message);
+      const gone = e instanceof ApiError && e.code === "invalid_context";
+      restoreDraft({ text: m.text, about: gone ? undefined : m.about });
       if (e instanceof ApiError && e.code === "reply_pending") void conversation.refetch();
     },
   }));
@@ -194,16 +186,22 @@ function Panel(props: { title: JSX.Element }) {
   const waiting = () => send.isPending || replyPending(id() ? conversation.data : undefined);
 
   let input: HTMLFormElement | undefined;
-  const focusInput = () => setTimeout(() => input?.querySelector("textarea")?.focus());
-  const submit = (message: string, context = sees()?.context) => {
+  const focusInput = () =>
+    setTimeout(() => {
+      const box = input?.querySelector("textarea");
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+    });
+  const submit = (text: string, about: Subject | undefined) => {
     announce(t("assistant.working"));
-    send.mutate({ message, context, conversation: id() });
+    send.mutate({ text, about, chat: chat() });
   };
   const submitDraft = () => {
-    const message = draft().trim();
-    if (!message || waiting()) return;
-    setDraft("");
-    submit(message);
+    const text = draft().text.trim();
+    if (!text || waiting()) return;
+    const subject = about();
+    typeDraft("");
+    submit(text, subject);
   };
 
   onMount(() => {
@@ -211,14 +209,14 @@ function Panel(props: { title: JSX.Element }) {
     focusInput();
   });
   createEffect(() => {
-    const message = request();
-    if (!message) return;
+    const next = request();
+    if (!next) return;
     untrack(() => {
       setRequest(undefined);
       setListing(false);
       if (off()) return;
-      if (waiting()) addToDraft(message);
-      else submit(message);
+      if (next.send && !waiting()) submit(next.text, sees());
+      else addToDraft(next);
       focusInput();
     });
   });
@@ -309,7 +307,10 @@ function Panel(props: { title: JSX.Element }) {
                     openRecord()?.page ?? locate(location.pathname).page?.chatPage ?? undefined,
                     openRecord() !== undefined,
                   )}
-                  onPick={(text) => submit(text)}
+                  onPick={(text) => {
+                    submit(text, sees());
+                    focusInput();
+                  }}
                 />
               </Show>
             </Match>
@@ -324,11 +325,9 @@ function Panel(props: { title: JSX.Element }) {
                 const again = () => {
                   const a = asked();
                   if (!a) return;
-                  if (waiting()) return addToDraft(a.text);
-                  submit(
-                    a.text,
-                    a.context ? { page: a.context.page, id: a.context.record?.id } : undefined,
-                  );
+                  const subject = a.context ? askedSubject(a.context) : undefined;
+                  if (waiting()) addToDraft({ text: a.text, about: subject });
+                  else submit(a.text, subject);
                 };
                 return (
                   <li class="contents">
@@ -349,7 +348,7 @@ function Panel(props: { title: JSX.Element }) {
             <Show when={send.isPending && send.variables}>
               {(m) => (
                 <li class="contents">
-                  <Sent text={m().message} />
+                  <Sent text={m().text} />
                   <Working text={t("assistant.working")} />
                 </li>
               )}
@@ -383,7 +382,7 @@ function Panel(props: { title: JSX.Element }) {
             <Show when={send.isError}>
               <Alert tone="error">{sendError()}</Alert>
             </Show>
-            <Show when={sees()}>
+            <Show when={about()}>
               {(s) => (
                 <p class="flex max-w-full items-center gap-1.5 self-start rounded-sm border border-border px-2 py-0.5 text-xs text-muted-foreground">
                   <Icon name="flow-ai" size={12} />
@@ -401,10 +400,10 @@ function Panel(props: { title: JSX.Element }) {
                 inputClass="min-h-14"
                 maxLength={4000}
                 placeholder={t("assistant.placeholder")}
-                value={draft()}
-                onChange={setDraft}
+                value={draft().text}
+                onChange={typeDraft}
               />
-              <Button type="submit" variant="confirm" disabled={waiting() || !draft().trim()}>
+              <Button type="submit" variant="confirm" disabled={waiting() || !draft().text.trim()}>
                 {t("assistant.send")}
               </Button>
             </div>

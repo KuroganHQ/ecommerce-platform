@@ -11,7 +11,6 @@ export type Operation = Schemas["Operation"];
 export type Conversation = Schemas["AiChatConversation"];
 export type ChatMessage = Schemas["AiChatMessage"];
 export type AssistantMessage = Extract<ChatMessage, { role: "assistant" }>;
-export type UserMessage = Extract<ChatMessage, { role: "user" }>;
 export type ChatContext = Schemas["AiChatNewContext"];
 
 type SnakeCase<S extends string> = S extends `${infer Head}${infer Tail}`
@@ -146,10 +145,18 @@ const STORED: Record<EntityType, readonly string[]> = {
   menu: ["menus"],
 };
 
-export async function dropCachedRecords(qc: QueryClient, type: EntityType): Promise<void> {
-  const keys = [...STORED[type], "ai-marks", "ai-entity"].map((k) => tenantKey(k));
-  for (const queryKey of keys) qc.removeQueries({ queryKey, type: "inactive" });
-  await Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+export function dropCachedRecords(
+  qc: QueryClient,
+  type: EntityType,
+  shownRecords: "refetch" | "leave to form",
+): void {
+  const drop = (key: string, refetchType: "active" | "none") => {
+    const queryKey = tenantKey(key);
+    qc.removeQueries({ queryKey, type: "inactive" });
+    void qc.invalidateQueries({ queryKey, refetchType });
+  };
+  for (const key of STORED[type]) drop(key, shownRecords === "refetch" ? "active" : "none");
+  for (const key of ["ai-marks", "ai-entity"]) drop(key, "active");
 }
 
 /** Fields of an entity whose current text was written by AI. */

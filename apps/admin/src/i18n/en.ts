@@ -1535,6 +1535,9 @@ export const en = {
     untitled: "(untitled)",
   },
   editor: {
+    outdated:
+      "A bulk change has finished and may have changed this product. Saving can overwrite that change. Loading the saved version drops your edits.",
+    loadSaved: "Load the saved version",
     titleNew: "New product",
     titleEdit: "Edit product",
     save: "Save product",

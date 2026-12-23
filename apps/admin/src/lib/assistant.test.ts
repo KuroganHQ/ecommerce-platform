@@ -1,10 +1,32 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
-import { replyBlocks, suggestionsFor } from "./assistant.ts";
+import { chatContext } from "./ai.ts";
+import { setTenantId } from "./api.ts";
+import {
+  addToDraft,
+  askedSubject,
+  type Chat,
+  chat,
+  designRequest,
+  draft,
+  replyBlocks,
+  restoreDraft,
+  runningPlans,
+  sameChat,
+  setDesignRequest,
+  suggestionsFor,
+  typeDraft,
+  watchPlan,
+} from "./assistant.ts";
 import { locate, sections } from "./nav.ts";
+
+vi.hoisted(() => {
+  vi.stubGlobal("document", { documentElement: {} });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+});
 
 const apiPages = new Map(
   [
@@ -90,5 +112,78 @@ describe("suggested requests", () => {
   it("exist in every language", () => {
     for (const d of [cs, sk])
       expect(Object.keys(d.assistant.suggest)).toEqual(Object.keys(en.assistant.suggest));
+  });
+});
+
+describe("the message being written", () => {
+  const shirt = { name: "Shirt", context: chatContext("products", "1") };
+  const hoodie = { name: "Hoodie", context: chatContext("products", "2") };
+  beforeEach(() => typeDraft(""));
+
+  it("keeps the record of a request until it is emptied", () => {
+    addToDraft({ text: "Write the description.", about: shirt });
+    typeDraft("Write the description. Be brief.");
+    expect(draft()).toEqual({ text: "Write the description. Be brief.", about: shirt });
+    typeDraft("");
+    typeDraft("Something else");
+    expect(draft()).toEqual({ text: "Something else" });
+  });
+
+  it("gets a further request on its own line, about the newest record", () => {
+    typeDraft("Be brief.");
+    addToDraft({ text: "Write the description.", about: shirt });
+    addToDraft({ text: "Write the SEO title.", about: hoodie });
+    addToDraft({ text: "And hurry." });
+    expect(draft()).toEqual({
+      text: "Be brief.\nWrite the description.\nWrite the SEO title.\nAnd hurry.",
+      about: hoodie,
+    });
+  });
+
+  it("gets an unsent message back in front, with its record", () => {
+    typeDraft("One more thing");
+    restoreDraft({ text: "Write the description.", about: shirt });
+    expect(draft()).toEqual({ text: "Write the description.\nOne more thing", about: shirt });
+  });
+});
+
+describe("a request that is sent again", () => {
+  it("is about the record or page it was first asked about", () => {
+    const asked = (page: Parameters<typeof chatContext>[0], id?: string, label = "") => ({
+      page: chatContext(page).page,
+      record: id ? { id, label } : null,
+    });
+    expect(askedSubject(asked("products", "1", "Shirt"))).toEqual({
+      name: "Shirt",
+      context: { page: "products", id: "1" },
+    });
+    expect(askedSubject(asked("price_lists")).context).toEqual({ page: "price_lists" });
+    expect(askedSubject(asked("price_lists")).name).not.toBe("");
+    expect(askedSubject(asked("orders", "7", "100165")).name).toContain("100165");
+  });
+});
+
+describe("the chat a message was sent from", () => {
+  it("is the same new chat or the same conversation, never another new chat", () => {
+    const fresh: Chat = { view: "new" };
+    expect(sameChat(fresh, fresh)).toBe(true);
+    expect(sameChat(fresh, { view: "new" })).toBe(false);
+    expect(sameChat({ view: "open", id: "a" }, { view: "open", id: "a" })).toBe(true);
+    expect(sameChat({ view: "open", id: "a" }, { view: "open", id: "b" })).toBe(false);
+  });
+});
+
+describe("switching the shop", () => {
+  it("drops the draft, the design request, the watched plans and the chat", () => {
+    setTenantId("shop-a");
+    addToDraft({ text: "Secret", about: askedSubject({ page: "Products", record: null }) });
+    setDesignRequest("Secret colours");
+    watchPlan("plan-1");
+    const before = chat();
+    setTenantId("shop-b");
+    expect(draft()).toEqual({ text: "" });
+    expect(designRequest()).toBeUndefined();
+    expect(runningPlans()).toEqual([]);
+    expect(sameChat(before, chat())).toBe(false);
   });
 });

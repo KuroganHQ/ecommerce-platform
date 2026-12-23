@@ -20,6 +20,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import { diffLines, parseReport, RUN_ACTIVE, runTone } from "../lib/themes.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
@@ -103,18 +104,14 @@ export function ThemeAiEditor(props: {
   const [error, setError] = createSignal<unknown>();
   let form: HTMLFormElement | undefined;
   const focusPrompt = () => requestAnimationFrame(() => form?.querySelector("textarea")?.focus());
-  createEffect(
-    on(
-      () => props.initialPrompt,
-      (handedOver) => {
-        if (!handedOver) return;
-        setPrompt(handedOver);
-        setInsightId(props.insightId);
-        focusPrompt();
-      },
-      { defer: true },
-    ),
-  );
+  createEffect(() => {
+    const handedOver = designRequest();
+    if (!handedOver) return;
+    setDesignRequest(undefined);
+    setPrompt(handedOver);
+    setInsightId(undefined);
+    focusPrompt();
+  });
 
   const runs = createQuery(() => ({
     queryKey: tenantKey("theme-ai-runs"),

@@ -17,7 +17,7 @@ import { menuName } from "../../lib/content-api.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { fieldLabel } from "../AiMarks.tsx";
 import { sanitizeHtml } from "../RichText.tsx";
-import { ChangeCard, Failure, whenReady } from "./parts.tsx";
+import { announceOutcome, ChangeCard, Failure, failureReason } from "./parts.tsx";
 
 function Value(props: { field: string; value: unknown; muted?: boolean }) {
   const text = () => displayValue(props.field, props.value);
@@ -40,7 +40,7 @@ function Value(props: { field: string; value: unknown; muted?: boolean }) {
 
 const key = (c: Change) => `${c.locale}:${c.field}`;
 
-export function ProposalCard(props: { id: string; onAgain?: () => void }) {
+export function ProposalCard(props: { id: string; awaited: boolean; onAgain?: () => void }) {
   const qc = useQueryClient();
   const proposal = useProposal(() => props.id);
   const entity = useEntityLink(() => {
@@ -74,7 +74,13 @@ export function ProposalCard(props: { id: string; onAgain?: () => void }) {
   createEffect(() => {
     if (proposal.data?.status === "ready") setChosen(new Set(proposal.data.changes.map(key)));
   });
-  whenReady(() => proposal.data?.status);
+  const failedBecause = (reason: string) => t("ai.failed", { reason });
+  const failureCode = () => proposal.data?.error ?? "unknown";
+  announceOutcome(
+    () => proposal.data?.status,
+    () => failedBecause(failureReason(failureCode())),
+    props.awaited,
+  );
 
   const path = () => ({ params: { header: tenantHeader(), path: { id: props.id } } });
   const store = (p: typeof proposal.data) => qc.setQueryData(tenantKey("ai-proposal", props.id), p);
@@ -95,11 +101,12 @@ export function ProposalCard(props: { id: string; onAgain?: () => void }) {
         }),
       ),
     onMutate: () => setError(undefined),
-    onSuccess: async (p) => {
+    onSuccess: (p) => {
       store(p);
       announce(t("ai.accepted"));
-      await dropCachedRecords(qc, p.entity_type);
-      openForm(p.entity_type, p.entity_id)?.onSaved?.();
+      const open = openForm(p.entity_type, p.entity_id);
+      dropCachedRecords(qc, p.entity_type, open ? "leave to form" : "refetch");
+      open?.onSaved?.();
     },
     onError: failed,
   }));
@@ -157,11 +164,7 @@ export function ProposalCard(props: { id: string; onAgain?: () => void }) {
           <p class="text-sm">{t("ai.discarded")}</p>
         </Match>
         <Match when={status() === "failed"}>
-          <Failure
-            code={proposal.data?.error ?? "unknown"}
-            wrap={(reason) => t("ai.failed", { reason })}
-            onAgain={props.onAgain}
-          />
+          <Failure code={failureCode()} wrap={failedBecause} onAgain={props.onAgain} />
         </Match>
         <Match when={stale()}>
           <div class="flex flex-col gap-3">

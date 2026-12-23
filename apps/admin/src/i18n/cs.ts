@@ -1535,6 +1535,9 @@ export const cs: Dictionary = {
     untitled: "(bez názvu)",
   },
   editor: {
+    outdated:
+      "Hromadná změna skončila a mohla upravit i tento produkt. Uložením ji můžete přepsat. Načtením uložené verze přijdete o své úpravy.",
+    loadSaved: "Načíst uloženou verzi",
     titleNew: "Nový produkt",
     titleEdit: "Úprava produktu",
     save: "Uložit produkt",

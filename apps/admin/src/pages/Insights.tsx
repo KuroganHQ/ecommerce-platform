@@ -6,7 +6,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
 import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { ask } from "../lib/assistant.ts";
+import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
 import { detectionParams, measureText } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -130,7 +130,7 @@ function InsightCard(props: {
             icon="flow-ai"
             aria-describedby={headingId()}
             onClick={() =>
-              ask(
+              prepareRequest(
                 t("assistant.ask.insight", {
                   insight: `${headingText(props.insight)}. ${summary()}`,
                 }),

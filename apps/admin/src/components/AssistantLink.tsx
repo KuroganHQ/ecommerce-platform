@@ -1,6 +1,6 @@
 import { Button } from "@platform/ui";
 import { t } from "../i18n/index.ts";
-import { ask } from "../lib/assistant.ts";
+import { prepareRequest } from "../lib/assistant.ts";
 
 export function AssistantLink(props: {
   request: string;
@@ -22,7 +22,7 @@ export function AssistantLink(props: {
       aria-label={`${verb()}: ${props.name}`}
       onClick={() => {
         props.onAsk?.();
-        ask(props.request);
+        prepareRequest(props.request);
       }}
     >
       {props.nameOnly ? props.name : verb()}

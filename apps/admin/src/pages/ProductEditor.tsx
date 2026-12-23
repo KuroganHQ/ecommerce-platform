@@ -26,7 +26,7 @@ import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { useOpenRecord } from "../lib/assistant.ts";
+import { useOpenRecord, useUnsavedEdits } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -156,6 +156,7 @@ function Editor() {
   });
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
   const [loaded, setLoaded] = createSignal<string | null>(null);
+  const [outdated, setOutdated] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string>();
   const [optionsError, setOptionsError] = createSignal<string>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
@@ -177,9 +178,11 @@ function Editor() {
   const taxCategories = useTaxCategories();
 
   let loadedMedia: ProductMedia[] = [];
+  let loadedDraft = "";
   const load = (p: Product) => {
     loadedMedia = p.media;
     setDraft(reconcile(draftFromProduct(p)));
+    loadedDraft = JSON.stringify(draft);
     setLoaded(p.id);
   };
 
@@ -194,9 +197,13 @@ function Editor() {
   });
 
   const reloadProduct = async () => {
+    void qc.invalidateQueries({ queryKey: tenantKey("price-history", params.id) });
     const r = await product.refetch();
-    if (r.data && alive) load(r.data);
+    if (!r.isSuccess || !alive) return;
+    load(r.data);
+    setOutdated(false);
   };
+  useUnsavedEdits(() => !isNew() && JSON.stringify(draft) !== loadedDraft);
   useOpenRecord(() => {
     const p = product.data;
     return p && p.id === params.id
@@ -205,6 +212,7 @@ function Editor() {
           id: p.id,
           label: categoryName(p, contentLocales()),
           onSaved: () => void reloadProduct(),
+          onOutdated: () => setOutdated(true),
         }
       : undefined;
   });
@@ -255,6 +263,7 @@ function Editor() {
       setSaveError(undefined);
       setOptionsError(undefined);
       load(p);
+      if (outdated()) void reloadProduct();
       showToast({
         title: created ? t("editor.created") : t("common.saved"),
         closeLabel: t("common.close"),
@@ -706,6 +715,20 @@ function Editor() {
       {/* Form footer (Pajamas): Save comes after the fields in tab order, so a keyboard user
           reaches it right after editing; the destructive action sits apart on the right. */}
       <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background py-3">
+        <Show when={outdated()}>
+          <Alert
+            tone="warning"
+            live
+            class="w-full"
+            actions={
+              <Button onClick={() => void reloadProduct()} loading={product.isFetching}>
+                {t("editor.loadSaved")}
+              </Button>
+            }
+          >
+            {t("editor.outdated")}
+          </Alert>
+        </Show>
         <Button type="submit" variant="confirm" loading={save.isPending}>
           {t("editor.save")}
         </Button>

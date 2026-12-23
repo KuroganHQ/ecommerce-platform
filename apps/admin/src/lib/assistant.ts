@@ -1,7 +1,9 @@
 import { createEffect, createRoot, createSignal, on, onCleanup } from "solid-js";
 import type { Dictionary } from "../i18n/en.ts";
-import type { ChatPage, EntityType } from "./ai.ts";
-import { submission, tenantId } from "./api.ts";
+import { t } from "../i18n/index.ts";
+import { type ChatContext, type ChatPage, chatContext, type EntityType } from "./ai.ts";
+import { type Schemas, submission, tenantId } from "./api.ts";
+import { locate, sections } from "./nav.ts";
 import { claims } from "./session.ts";
 
 export type RecordPage = Extract<
@@ -14,6 +16,7 @@ export interface OpenRecord {
   id: string;
   label: string;
   onSaved?: () => void;
+  onOutdated?: () => void;
 }
 
 const [openRecord, setOpenRecord] = createSignal<OpenRecord>();
@@ -44,15 +47,84 @@ export function openForm(entity: EntityType, id?: string): OpenRecord | undefine
     : undefined;
 }
 
+const unsavedEdits = new Set<() => boolean>();
+
+export function useUnsavedEdits(unsaved: () => boolean): void {
+  unsavedEdits.add(unsaved);
+  onCleanup(() => unsavedEdits.delete(unsaved));
+}
+
+export function openProductChanged(): void {
+  const form = openForm("product");
+  if ([...unsavedEdits].some((unsaved) => unsaved())) form?.onOutdated?.();
+  else form?.onSaved?.();
+}
+
+export interface Subject {
+  name: string;
+  context: ChatContext;
+}
+
+export function openSubject(path: string): Subject | undefined {
+  const record = openRecord();
+  if (record) return { name: record.label, context: chatContext(record.page, record.id) };
+  const page = locate(path).page;
+  return page?.chatPage ? { name: t(page.label), context: chatContext(page.chatPage) } : undefined;
+}
+
+export function askedSubject({ page, record }: Schemas["AiChatContext"]): Subject {
+  const known = sections.flatMap((s) => s.pages).find((p) => p.chatPage === String(page));
+  const pageName = known ? t(known.label) : "";
+  const recordName =
+    record && known?.chatPage === "orders"
+      ? t("assistant.order", { number: record.label })
+      : record?.label;
+  return { name: recordName ?? pageName, context: { page, id: record?.id } };
+}
+
+export interface Draft {
+  text: string;
+  about?: Subject;
+}
+
+interface Request extends Draft {
+  send: boolean;
+}
+
 export type Chat = { view: "last" } | { view: "new" } | { view: "open"; id: string };
 
 const [panelOpen, setPanelOpen] = createSignal(false);
 const [chat, setChat] = createSignal<Chat>({ view: "last" });
-const [draft, setDraft] = createSignal("");
-const [request, setRequest] = createSignal<string>();
+const [draft, setDraft] = createSignal<Draft>({ text: "" });
+const [request, setRequest] = createSignal<Request>();
+const [designRequest, setDesignRequest] = createSignal<string>();
+const [runningPlans, setRunningPlans] = createSignal<readonly string[]>([]);
 const [announcement, announce] = createSignal("");
 
-export { announce, announcement, chat, draft, panelOpen, request, setChat, setDraft, setRequest };
+export {
+  announce,
+  announcement,
+  chat,
+  designRequest,
+  draft,
+  panelOpen,
+  request,
+  runningPlans,
+  setChat,
+  setDesignRequest,
+  setRequest,
+};
+
+export const sameChat = (a: Chat, b: Chat): boolean =>
+  a === b || (a.view === "open" && b.view === "open" && a.id === b.id);
+
+export function watchPlan(id: string): void {
+  setRunningPlans((ids) => (ids.includes(id) ? ids : [...ids, id]));
+}
+
+export function unwatchPlan(id: string): void {
+  setRunningPlans((ids) => ids.filter((other) => other !== id));
+}
 
 export const messageSubmission = submission();
 
@@ -73,14 +145,29 @@ export function closeAssistant(focus: Element | null = opener): void {
   });
 }
 
-export function ask(message: string): void {
+function handOver(next: Request): void {
   if (chat().view === "last") setChat({ view: "new" });
-  setRequest(message);
+  setRequest(next);
   openAssistant();
 }
 
-export function addToDraft(message: string): void {
-  setDraft((d) => (d.trim() ? `${message}\n${d}` : message));
+export const ask = (text: string): void => handOver({ text, send: true });
+
+export const prepareRequest = (text: string): void =>
+  handOver({ text, about: openSubject(window.location.pathname), send: false });
+
+const lines = (...texts: string[]) => texts.filter((text) => text.trim()).join("\n");
+
+export function typeDraft(text: string): void {
+  setDraft((d) => (text.trim() ? { ...d, text } : { text }));
+}
+
+export function addToDraft(added: Draft): void {
+  setDraft((d) => ({ text: lines(d.text, added.text), about: added.about ?? d.about }));
+}
+
+export function restoreDraft(unsent: Draft): void {
+  setDraft((d) => ({ text: lines(unsent.text, d.text), about: d.about ?? unsent.about }));
 }
 
 type Scope = [user: string | undefined, shop: string | null];
@@ -93,8 +180,10 @@ createRoot(() =>
       if (!before || sameScope(before, now) || firstShopChosen(before, now)) return;
       setPanelOpen(false);
       setChat({ view: "last" });
-      setDraft("");
+      typeDraft("");
       setRequest(undefined);
+      setDesignRequest(undefined);
+      setRunningPlans([]);
       announce("");
       setOpenRecord(undefined);
       opener = null;

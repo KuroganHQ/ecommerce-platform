@@ -3,7 +3,7 @@ import { A } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import type { AssistantMessage } from "../../lib/ai.ts";
-import { replyBlocks } from "../../lib/assistant.ts";
+import { replyBlocks, setDesignRequest } from "../../lib/assistant.ts";
 import { locate } from "../../lib/nav.ts";
 import { PlanCard } from "./PlanCard.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
@@ -36,7 +36,7 @@ function PageLink(props: { path: string; asked?: string }) {
     <A
       href={props.path}
       class={buttonClass({ size: "small" })}
-      state={page()?.chatPage === "theme" ? { aiPrompt: props.asked } : undefined}
+      onClick={() => page()?.chatPage === "theme" && setDesignRequest(props.asked)}
     >
       <Show when={page()} fallback={props.path}>
         {(p) => t(p().label)}
@@ -52,6 +52,7 @@ export function Reply(props: {
   onAgain: () => void;
 }) {
   const reply = () => props.message.reply;
+  const awaited = reply().status === "pending";
   const text = () => {
     const r = reply();
     return r.status === "done" ? r.text : undefined;
@@ -99,9 +100,9 @@ export function Reply(props: {
       <For each={props.message.prepared}>
         {(p) =>
           p.kind === "proposal" ? (
-            <ProposalCard id={p.id} onAgain={props.onAgain} />
+            <ProposalCard id={p.id} awaited={awaited} onAgain={props.onAgain} />
           ) : (
-            <PlanCard id={p.id} onAgain={props.onAgain} />
+            <PlanCard id={p.id} awaited={awaited} onAgain={props.onAgain} />
           )
         }
       </For>
