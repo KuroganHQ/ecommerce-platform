@@ -543,7 +543,7 @@ function Editor() {
               <ProductPrices
                 productId={p().id}
                 typed={typedPrices}
-                setTyped={(key, row) => setTypedPrices(key, row)}
+                setTyped={(key, fields) => setTypedPrices(key, fields)}
                 variants={p().variants.map((v) => ({
                   id: v.id,
                   sku: v.sku,

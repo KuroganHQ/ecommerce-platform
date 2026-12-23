@@ -394,6 +394,11 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
 test("a bulk change that ends with the panel closed is announced on the open product", async () => {
   await openProduct();
   const shown = await price().inputValue();
+  const compareAt = page
+    .getByRole("main")
+    .getByRole("textbox", { name: /^Compare-at \(EUR\)/ })
+    .first();
+  await compareAt.fill("999");
   const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
   await assistant(page).getByRole("button", { name: "Close assistant" }).click();
   await expect(assistant(page)).toHaveCount(0);
@@ -404,6 +409,13 @@ test("a bulk change that ends with the panel closed is announced on the open pro
   ).toBeVisible();
   await expect(changedNotice()).toContainText("may have changed this product");
   await expect(price()).toHaveValue(shown);
+
+  await page.getByRole("button", { name: "Save product" }).click();
+  await expect(
+    price(),
+    "a typed compare-at price does not hold on to the old price",
+  ).not.toHaveValue(shown);
+  await expect(compareAt).toHaveValue("999");
   await page.unrouteAll();
 });
 

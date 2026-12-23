@@ -39,8 +39,8 @@ interface Row {
   compareAt: string;
 }
 
-/** Prices typed but not saved, by price list and variant. */
-export type TypedPrices = Record<string, Row | undefined>;
+/** Fields typed but not saved, by price list and variant. */
+export type TypedPrices = Record<string, Partial<Row> | undefined>;
 
 function ListPrices(props: {
   productId: string;
@@ -49,7 +49,7 @@ function ListPrices(props: {
   history: History[];
   at: string | null;
   typed: TypedPrices;
-  setTyped: (key: string, row: Row | undefined) => void;
+  setTyped: (key: string, fields: Partial<Row> | undefined) => void;
 }) {
   const qc = useQueryClient();
   const entry = (variantId: string) =>
@@ -57,12 +57,11 @@ function ListPrices(props: {
   const key = (variantId: string) => `${props.list.id}/${variantId}`;
   const row = (variantId: string): Row => {
     const p = entry(variantId)?.price;
-    return (
-      props.typed[key(variantId)] ?? {
-        price: minorToInput(p?.amount_minor),
-        compareAt: minorToInput(p?.compare_at_minor),
-      }
-    );
+    return {
+      price: minorToInput(p?.amount_minor),
+      compareAt: minorToInput(p?.compare_at_minor),
+      ...props.typed[key(variantId)],
+    };
   };
   const [error, setError] = createSignal<string>();
   const money = (minor: number) => formatMoney(minor, props.list.currency, locale());
@@ -124,9 +123,6 @@ function ListPrices(props: {
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
   }));
 
-  const set = (id: string, patch: Partial<Row>) =>
-    props.setTyped(key(id), { ...row(id), ...patch });
-
   return (
     <section aria-labelledby={`pl-${props.list.id}`} class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -174,7 +170,7 @@ function ListPrices(props: {
                         hideLabel
                         label={`${t("prices.price", { currency: props.list.currency })}: ${v.label}`}
                         value={row(v.id).price}
-                        onChange={(price) => set(v.id, { price })}
+                        onChange={(price) => props.setTyped(key(v.id), { price })}
                         inputMode="decimal"
                         inputClass="figures text-right"
                       />
@@ -184,7 +180,7 @@ function ListPrices(props: {
                         hideLabel
                         label={`${t("prices.compareAt", { currency: props.list.currency })}: ${v.label}`}
                         value={row(v.id).compareAt}
-                        onChange={(compareAt) => set(v.id, { compareAt })}
+                        onChange={(compareAt) => props.setTyped(key(v.id), { compareAt })}
                         inputMode="decimal"
                         inputClass="figures text-right"
                       />
@@ -305,7 +301,7 @@ export function ProductPrices(props: {
   productId: string;
   variants: PricedVariant[];
   typed: TypedPrices;
-  setTyped: (key: string, row: Row | undefined) => void;
+  setTyped: (key: string, fields: Partial<Row> | undefined) => void;
 }) {
   const lists = usePriceLists();
   const [asOf, setAsOf] = createSignal("");
