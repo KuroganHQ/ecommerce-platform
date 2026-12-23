@@ -216,11 +216,11 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   const row = admin.getByTestId("bank-tx").filter({ hasText: s.number });
   await expect(row).toContainText("Partial payment");
   await expectAccessible(admin, "payment exceptions");
-  await row.getByRole("button", { name: "Accept as paid" }).click();
+  await row.getByRole("button", { name: "Accept, write off CZK 100.00" }).click();
   const accept = admin.getByRole("dialog");
-  await expect(accept).toContainText(/fully paid \(.+Kč\)\. The missing 100,00\sKč/);
+  await expect(accept).toContainText(/fully paid \(CZK.+\)\. The missing CZK\s100\.00/);
   await expectAccessible(admin, "accept a short payment");
-  await accept.getByRole("button", { name: "Accept as paid" }).click();
+  await accept.getByRole("button", { name: "Accept, write off CZK 100.00" }).click();
   await expect(row).toHaveCount(0);
   await openPage(admin, "Orders", "All orders");
   await admin.getByRole("link", { name: s.number, exact: true }).click();
@@ -229,7 +229,7 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   );
   const story = admin.getByRole("listitem").filter({ hasText: "Paid" });
   await expect(story).toContainText(`Paid ${came}: Bank transfer`);
-  await expect(story).toContainText("the difference was accepted");
+  await expect(story).toContainText("100,00 Kč shortfall accepted");
   await short.context().close();
   await page.context().close();
 });

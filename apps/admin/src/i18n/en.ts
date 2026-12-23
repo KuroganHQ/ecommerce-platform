@@ -36,11 +36,11 @@ export const en = {
     documentReady: "Document ready",
     refundException: "Return {{amount}}",
     refundExceptionConfirm: "{{amount}} goes back to the customer the way it came.",
-    receive: "Receive goods",
+    receive: "Confirm goods received",
     proof: "Record proof of dispatch",
     refundDue: "Refund due",
     declaration: "Declaration of the customer",
-    late: "Reported after the 14 days",
+    late: "Requested after the 14-day period",
     overdue: "Overdue",
     carriers: "Carriers",
     configured: "Configured",
@@ -553,7 +553,6 @@ export const en = {
     order: "Order",
     status: "State",
     allStatuses: "All states",
-    accept: "Accept as paid",
     assign: "Assign to order",
     dismiss: "Set aside",
     orderNumber: "Order number",
@@ -630,15 +629,19 @@ export const en = {
       already_paid: "Order {{order}} was already paid.",
       amount_short: "{{difference}} is missing for order {{order}}.",
       amount_over: "Order {{order}} was overpaid by {{difference}}.",
+      order_cancelled: "{{amount}} came for order {{order}}, which is cancelled.",
+      completes: "With the {{received}} that came earlier, order {{order}} is paid in full.",
     },
     confirm: {
       assign:
         "If the amount matches, the order becomes paid. If not, you decide about the difference next.",
       dismiss: "The payment leaves this list and pays no order. The shop returns no money.",
-      acceptShort:
+      short:
         "The order will count as fully paid ({{total}}). The missing {{difference}} is not recorded anywhere: collect it yourself or let it go.",
-      acceptOver:
-        "The order will count as paid ({{total}}). The extra {{difference}} stays in your account: the shop does not return it, send it back yourself.",
+      over: "The order will count as paid ({{total}}). The extra {{difference}} stays in your account: the shop does not return it, send it back yourself.",
+      full: "With the {{received}} that came earlier, the order is paid in full ({{total}}).",
+      to_return:
+        "The order is cancelled or already paid, so this money does not pay it. The {{amount}} will stay in this list as money to return.",
     },
     returned: {
       late_payment:
@@ -649,7 +652,26 @@ export const en = {
     review: "Review",
     from: "Account {{account}}",
     searchHint: "Payer, account or order number",
-    differenceAccepted: "Difference accepted",
+    acceptAs: {
+      short: "Accept, write off {{amount}}",
+      over: "Accept with {{amount}} overpaid",
+      full: "Accept as paid",
+      to_return: "Accept as money to return",
+    },
+    short: "{{amount}} short",
+    over: "{{amount}} too much",
+    otherTransfers: "{{amount}} in other transfers",
+    settledElsewhere: "Settled another way",
+    close: "Close",
+    closeHint: "The problem leaves the list. Your note stays in the timeline of the order.",
+    returnFailed: "The money was not returned",
+    onItsWay: "{{amount}} is on its way back, waiting for the card processor.",
+    byHand: {
+      late_payment:
+        "{{amount}} came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
+      duplicate_payment:
+        "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then mark this as settled.",
+    },
   },
   codStates: {
     pending: "Not paid yet",
@@ -779,8 +801,6 @@ export const en = {
     shipping: "Shipping",
     status: "Status",
     total: "Total",
-    latePayment: "Late payment",
-    paidTwice: "Paid twice",
     allStatuses: "Any order status",
     empty: "No orders found",
     emptyDesc: "Try another number, name or status.",
@@ -866,13 +886,18 @@ export const en = {
     refresh: "Refresh",
     recipient: "Recipient",
     received: "Received",
-    transferDiffers: "The order costs {{amount}}, the difference was accepted.",
     removedCustomer: "Customer details removed",
     refundOf: {
       withdrawal: "For returned goods",
-      late_payment: "Late payment returned",
-      duplicate_payment: "Second payment returned",
+      late_payment: "For the late payment",
+      duplicate_payment: "For the second payment",
     },
+    toReturn: "{{amount}} to return",
+    onItsWay: "Money on its way back",
+    moneyReturned: "Money returned",
+    shortAccepted: "{{amount}} shortfall accepted",
+    overAccepted: "{{amount}} overpaid",
+    booked: "Booked by the bank on {{date}}",
   },
   orderEvents: {
     placed: "Order placed",
@@ -963,6 +988,9 @@ export const en = {
     },
     alreadyRefunded: "These goods were already refunded in another way.",
     seeRefunds: "See the refunds",
+    partlyRefunded: "The money for {{done}} of {{total}} pieces was already refunded.",
+    refundRest: "Refund the rest from the order",
+    refundRestHere: "Refund the rest here: {{menu}}, {{action}}.",
   },
   orderStatuses: {
     pending: "Pending",
@@ -1320,7 +1348,7 @@ export const en = {
     count_pending_not_marketable: "Pending, no marketing",
     count_already_subscribed: "Already subscribed",
     count_kept_unsubscribed: "Unsubscribed, left as is",
-    archiveSearch: "Order number or email",
+    archiveSearch: "Order number, email or name",
     archiveHint: "Orders from your previous shop, for reading only.",
     customer: "Customer",
     total: "Total",

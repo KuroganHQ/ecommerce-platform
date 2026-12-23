@@ -24,6 +24,7 @@ import {
   refundReason,
   type TimelineEntry,
   timeline,
+  transferGap,
 } from "../../lib/orders.ts";
 import { useMarkets } from "../../lib/queries.ts";
 import { claims } from "../../lib/session.ts";
@@ -34,6 +35,8 @@ import {
   customerName,
   DownloadButton,
   FulfillmentState,
+  LabelDownload,
+  labelReady,
   Picture,
   useFulfillmentRefresh,
 } from "./shared.tsx";
@@ -237,19 +240,8 @@ export function Shipments(props: Data) {
                       : t("orders.labelOn", { date: formatDateTime(shipment.created_at) })}
                 </p>
               </div>
-              <Show when={shipment.has_label && shipment.status !== "cancelled"}>
-                <DownloadButton
-                  size="small"
-                  label={t("fulfillment.downloadLabel")}
-                  read={(signal) =>
-                    unwrap(
-                      api.GET("/admin/v1/orders/{id}/shipment/label", {
-                        params: { header: tenantHeader(), path: { id: props.data.order.id } },
-                        signal,
-                      }),
-                    )
-                  }
-                />
+              <Show when={labelReady(shipment)}>
+                <LabelDownload size="small" orderId={props.data.order.id} />
               </Show>
             </li>
           )}
@@ -400,13 +392,14 @@ function useActorName() {
   };
 }
 
+const orderMoney = (order: Schemas["OrderView"], minor: number) =>
+  formatMoney(minor, order.currency, order.locale);
+
 export function Timeline(props: Data) {
   const actorName = useActorName();
   const title = (entry: TimelineEntry) =>
     t(`orderEvents.${entry.key}`, {
-      amount: entry.amount
-        ? formatMoney(entry.amount.minor, entry.amount.currency, props.data.order.locale)
-        : "",
+      amount: entry.amount ? orderMoney(props.data.order, entry.amount.minor) : "",
       method: entry.method ? t(`paymentKinds.${entry.method}`) : "",
       number: entry.number ?? "",
     });
@@ -432,12 +425,20 @@ export function Timeline(props: Data) {
               >
                 {title(entry)}
               </p>
-              <Show when={entry.expected}>
-                {(total) => (
+              <For each={entry.transfers}>
+                {(transfer) => (
                   <p class="text-xs text-muted-foreground">
-                    {t("orders.transferDiffers", {
-                      amount: formatMoney(total().minor, total().currency, props.data.order.locale),
-                    })}
+                    <Show when={!entry.amount}>
+                      {orderMoney(props.data.order, transfer.amount_minor)} ·{" "}
+                    </Show>
+                    {t("orders.booked", { date: formatDate(transfer.booked_on) })}
+                  </p>
+                )}
+              </For>
+              <Show when={entry.gap}>
+                {(gap) => (
+                  <p class="text-xs text-muted-foreground">
+                    {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
                   </p>
                 )}
               </Show>
@@ -632,9 +633,12 @@ export function Payment(props: Data & { cash?: CashStep }) {
     });
   const last = () => props.data.attempts.at(-1);
   const cash = () => props.data.attempts.findLast((a) => a.method === "cod");
-  const transferred = () => {
-    const came = props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
-    return came && came.amount_minor !== last()?.amount_minor ? came : undefined;
+  const transferred = () => props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
+  const gap = () => {
+    const [came, due] = [transferred(), last()];
+    return came && due && props.data.order.exception !== "late_payment"
+      ? transferGap(came.amount_minor, due.amount_minor)
+      : undefined;
   };
   return (
     <Card title={t("orders.payment")}>
@@ -643,9 +647,6 @@ export function Payment(props: Data & { cash?: CashStep }) {
           <span class="font-semibold text-heading">{t(`paymentKinds.${payment().method}`)}</span>
           <Badge tone={state().tone}>{t(`paymentStatuses.${state().key}`)}</Badge>
         </p>
-        <Show when={props.data.order.status === "pending" && payment().expires_at}>
-          {(until) => <p>{t("orders.payUntil", { date: formatDateTime(until()) })}</p>}
-        </Show>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 empty:hidden [&_dd]:text-right [&_dd]:break-words [&_dt]:text-muted-foreground">
           <Show when={last()?.variable_symbol}>
             <dt>{t("pay.vs")}</dt>
@@ -655,13 +656,14 @@ export function Payment(props: Data & { cash?: CashStep }) {
             {(came) => (
               <>
                 <dt>{t("orders.received")}</dt>
-                <dd class="figures">
-                  {formatMoney(
-                    came().amount_minor,
-                    props.data.order.currency,
-                    props.data.order.locale,
+                <dd class="figures">{orderMoney(props.data.order, came().amount_minor)}</dd>
+                <Show when={gap()}>
+                  {(gap) => (
+                    <dd class="figures col-span-2 text-xs text-muted-foreground">
+                      {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
+                    </dd>
                   )}
-                </dd>
+                </Show>
               </>
             )}
           </Show>

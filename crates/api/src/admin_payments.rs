@@ -265,6 +265,13 @@ async fn resolve_bank_transaction(
     ))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ExceptionsQuery {
+    /// A bank transaction that must be in the answer while it waits, however old it is.
+    pub transaction: Option<Uuid>,
+}
+
 /// The payment exceptions queue: bank transactions waiting for a person (unmatched, partial,
 /// over) and orders holding money they cannot keep (late or duplicate payments, A10).
 #[derive(Debug, Serialize, ToSchema)]
@@ -278,16 +285,18 @@ pub struct PaymentExceptions {
     path = "/admin/v1/payment-exceptions",
     tag = "payments",
     security(("staff_jwt" = [])),
-    params(TenantHeader),
+    params(TenantHeader, ExceptionsQuery),
     responses((status = 200, body = PaymentExceptions))
 )]
 async fn list_exceptions(
     staff: TenantStaff,
     State(s): State<AppState>,
+    query: Result<Query<ExceptionsQuery>, QueryRejection>,
 ) -> Result<Json<PaymentExceptions>, Error> {
+    let q = query_params(query)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            let bank_transactions = bank::transactions(
+            let mut bank_transactions = bank::transactions(
                 tx,
                 &TxFilter {
                     open: true,
@@ -298,7 +307,16 @@ async fn list_exceptions(
             )
             .await?
             .items;
-            let orders = orders::admin_list(
+            if let Some(id) = q.transaction
+                && !bank_transactions.iter().any(|t| t.id == id)
+            {
+                match bank::transaction(tx, id).await {
+                    Ok(named) if named.status.is_open() => bank_transactions.push(named),
+                    Ok(_) | Err(Error::NotFound) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            let (orders, _) = orders::admin_list(
                 tx,
                 &orders::OrderFilter {
                     exception: true,
@@ -307,8 +325,7 @@ async fn list_exceptions(
                 None,
                 100,
             )
-            .await?
-            .items;
+            .await?;
             Ok(PaymentExceptions {
                 bank_transactions,
                 orders,

@@ -671,7 +671,97 @@ async fn an_order_names_the_amount_that_was_really_transferred(db: PgPool) {
     tx.commit().await.unwrap();
     assert_eq!(
         transfers(short.order_id).await,
-        json!([{ "attempt_id": short.attempt_id, "amount_minor": amount }])
+        json!([{ "attempt_id": short.attempt_id, "amount_minor": amount,
+                 "transfers": [{ "booked_on": "2026-09-25", "amount_minor": amount }] }])
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "two-transfers").await;
+    let t = s.shop.tenant;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    let detail = async |order: Uuid| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        serde_json::to_value(orders::admin_detail(&mut tx, order).await.unwrap()).unwrap()
+    };
+    let open = async || {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let open = bank::TxFilter {
+            open: true,
+            ..Default::default()
+        };
+        let page = bank::transactions(&mut tx, &open, None, 10).await.unwrap();
+        serde_json::to_value(page.items).unwrap()
+    };
+    let accept = async |tx_id: &str| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let input = ResolveInput {
+            action: ResolveAction::Accept,
+            order_number: None,
+            note: None,
+        };
+        bank::resolve(&mut tx, ACTOR, tx_id.parse().unwrap(), &input)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let a = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    sqlx::query("UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1")
+        .bind(a.order_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let lines = vec![
+        line("P1", 8_000, "CZK", Some(&a.number)),
+        StatementLine {
+            booked_on: "2026-09-27".parse().unwrap(),
+            ..line("P2", amount - 8_000, "CZK", Some(&a.number))
+        },
+    ];
+    import(&runtime, t, cz, lines).await.unwrap();
+    let waiting = open().await;
+    let row = |queue: &Value, minor: i64| {
+        let rows = queue.as_array().unwrap();
+        rows.iter()
+            .find(|r| r["amount_minor"] == minor)
+            .unwrap()
+            .clone()
+    };
+    let first = row(&waiting, 8_000);
+    assert_eq!(first["received_minor"], 0);
+    assert_eq!(first["order_status"], "pending");
+    accept(first["id"].as_str().unwrap()).await;
+
+    let money = detail(a.order_id).await["exception_money"].clone();
+    assert_eq!(money["amount"]["amount_minor"], 8_000, "what came in");
+    assert_eq!(money["to_return"]["amount_minor"], 8_000);
+    assert_eq!(
+        money["by_hand"], true,
+        "the shop's refund would return the amount of the order"
+    );
+
+    let second = row(&open().await, amount - 8_000);
+    assert_eq!(second["received_minor"], 8_000, "came in before this one");
+    assert_eq!(second["order_status"], "cancelled");
+    accept(second["id"].as_str().unwrap()).await;
+    let after = detail(a.order_id).await;
+    assert_eq!(
+        after["transfers"],
+        json!([{ "attempt_id": a.attempt_id, "amount_minor": amount, "transfers": [
+            { "booked_on": "2026-09-25", "amount_minor": 8_000 },
+            { "booked_on": "2026-09-27", "amount_minor": amount - 8_000 },
+        ] }])
+    );
+    let money = &after["exception_money"];
+    assert_eq!(money["amount"]["amount_minor"], amount);
+    assert_eq!(
+        money["by_hand"], false,
+        "together they are the whole amount"
     );
 }
 

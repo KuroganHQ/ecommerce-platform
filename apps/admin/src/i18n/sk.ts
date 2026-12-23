@@ -36,11 +36,11 @@ export const sk: Dictionary = {
     documentReady: "Dokument je pripravený",
     refundException: "Vrátiť {{amount}}",
     refundExceptionConfirm: "{{amount}} sa vráti zákazníkovi rovnakou cestou, akou prišlo.",
-    receive: "Prijať tovar",
+    receive: "Potvrdiť prevzatie tovaru",
     proof: "Zaznamenať doklad o odoslaní",
     refundDue: "Vrátiť platbu do",
     declaration: "Vyhlásenie zákazníka",
-    late: "Oznámené až po 14 dňoch",
+    late: "Odstúpenie po 14-dňovej lehote",
     overdue: "Po lehote",
     carriers: "Dopravcovia",
     configured: "Nastavené",
@@ -554,7 +554,6 @@ export const sk: Dictionary = {
     order: "Objednávka",
     status: "Stav",
     allStatuses: "Všetky stavy",
-    accept: "Uznať ako zaplatené",
     assign: "Priradiť k objednávke",
     dismiss: "Odložiť",
     orderNumber: "Číslo objednávky",
@@ -633,15 +632,19 @@ export const sk: Dictionary = {
       already_paid: "Objednávka {{order}} už bola zaplatená.",
       amount_short: "Pri objednávke {{order}} chýba {{difference}}.",
       amount_over: "Objednávka {{order}} je preplatená o {{difference}}.",
+      order_cancelled: "Prišlo {{amount}} za objednávku {{order}}, ktorá je zrušená.",
+      completes: "So skôr prijatými {{received}} je objednávka {{order}} zaplatená celá.",
     },
     confirm: {
       assign: "Ak suma súhlasí, objednávka bude zaplatená. Ak nie, rozhodnete potom o rozdiele.",
       dismiss:
         "Platba zmizne z tohto zoznamu a nezaplatí žiadnu objednávku. Obchod žiadne peniaze nevracia.",
-      acceptShort:
+      short:
         "Objednávka sa bude považovať za celú zaplatenú ({{total}}). Chýbajúcich {{difference}} sa nikde neeviduje: vyberte ich sami alebo ich odpustite.",
-      acceptOver:
-        "Objednávka sa bude považovať za zaplatenú ({{total}}). Prebytok {{difference}} zostane na vašom účte: obchod ho nevráti, pošlite ho späť sami.",
+      over: "Objednávka sa bude považovať za zaplatenú ({{total}}). Prebytok {{difference}} zostane na vašom účte: obchod ho nevráti, pošlite ho späť sami.",
+      full: "So skôr prijatými {{received}} je objednávka zaplatená celá ({{total}}).",
+      to_return:
+        "Objednávka je zrušená alebo už zaplatená, takže ju tieto peniaze nezaplatia. {{amount}} zostane v tomto zozname ako peniaze na vrátenie.",
     },
     returned: {
       late_payment:
@@ -652,7 +655,26 @@ export const sk: Dictionary = {
     review: "Skontrolovať",
     from: "Účet {{account}}",
     searchHint: "Platiteľ, účet alebo číslo objednávky",
-    differenceAccepted: "Rozdiel uznaný",
+    acceptAs: {
+      short: "Uznať a odpísať {{amount}}",
+      over: "Uznať s preplatkom {{amount}}",
+      full: "Uznať ako zaplatené",
+      to_return: "Prijať na vrátenie",
+    },
+    short: "Chýba {{amount}}",
+    over: "O {{amount}} viac",
+    otherTransfers: "{{amount}} v ďalších prevodoch",
+    settledElsewhere: "Vybavené inak",
+    close: "Uzavrieť",
+    closeHint: "Problém zmizne zo zoznamu. Vaša poznámka zostane v priebehu objednávky.",
+    returnFailed: "Peniaze sa nepodarilo vrátiť",
+    onItsWay: "{{amount}} je na ceste späť, čaká sa na potvrdenie platobnej brány.",
+    byHand: {
+      late_payment:
+        "{{amount}} prišlo až po zrušení objednávky. Pošlite peniaze späť zo svojej banky a potom to označte ako vybavené.",
+      duplicate_payment:
+        "Zákazník zaplatil dvakrát, {{amount}} prišlo navyše. Pošlite peniaze späť zo svojej banky a potom to označte ako vybavené.",
+    },
   },
   codStates: {
     pending: "Zatiaľ nezaplatené",
@@ -782,8 +804,6 @@ export const sk: Dictionary = {
     shipping: "Doprava",
     status: "Stav",
     total: "Spolu",
-    latePayment: "Oneskorená platba",
-    paidTwice: "Zaplatené dvakrát",
     allStatuses: "Akýkoľvek stav objednávky",
     empty: "Žiadne objednávky",
     emptyDesc: "Skúste iné číslo, meno alebo stav.",
@@ -869,13 +889,18 @@ export const sk: Dictionary = {
     refresh: "Načítať znova",
     recipient: "Príjemca",
     received: "Prišlo",
-    transferDiffers: "Objednávka stojí {{amount}}, rozdiel bol uznaný.",
     removedCustomer: "Údaje zákazníka odstránené",
     refundOf: {
       withdrawal: "Za vrátený tovar",
-      late_payment: "Vrátená oneskorená platba",
-      duplicate_payment: "Vrátená druhá platba",
+      late_payment: "Za oneskorenú platbu",
+      duplicate_payment: "Za druhú platbu",
     },
+    toReturn: "Na vrátenie {{amount}}",
+    onItsWay: "Peniaze sú na ceste späť",
+    moneyReturned: "Peniaze vrátené",
+    shortAccepted: "Nedoplatok {{amount}} uznaný",
+    overAccepted: "Preplatok {{amount}}",
+    booked: "Banka zaúčtovala {{date}}",
   },
   orderEvents: {
     placed: "Objednávka vytvorená",
@@ -965,6 +990,9 @@ export const sk: Dictionary = {
     },
     alreadyRefunded: "Za tento tovar už boli peniaze vrátené inak.",
     seeRefunds: "Zobraziť vrátené platby",
+    partlyRefunded: "Za {{done}} z {{total}} kusov už boli peniaze vrátené.",
+    refundRest: "Zvyšok vráťte v objednávke",
+    refundRestHere: "Zvyšok vráťte tu: {{menu}}, {{action}}.",
   },
   orderStatuses: {
     pending: "Čaká na potvrdenie",
@@ -1322,7 +1350,7 @@ export const sk: Dictionary = {
     count_pending_not_marketable: "Čakajúce, bez marketingu",
     count_already_subscribed: "Už prihlásené",
     count_kept_unsubscribed: "Odhlásené, bez zmeny",
-    archiveSearch: "Číslo objednávky alebo e-mail",
+    archiveSearch: "Číslo objednávky, e-mail alebo meno",
     archiveHint: "Objednávky z predchádzajúceho obchodu, len na čítanie.",
     customer: "Zákazník",
     total: "Spolu",

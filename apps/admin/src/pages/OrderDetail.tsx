@@ -1,4 +1,4 @@
-import { Alert, Card } from "@platform/ui";
+import { Alert, Card, type Tone } from "@platform/ui";
 import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
@@ -21,8 +21,18 @@ import { t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { orderSteps } from "../lib/orders.ts";
+import { orderSteps, type ProblemState, problemState } from "../lib/orders.ts";
 import { problemText, ResolveOrderException } from "./PaymentExceptions.tsx";
+
+const problemTones: Record<ProblemState, Tone> = {
+  to_return: "warning",
+  by_hand: "warning",
+  on_its_way: "info",
+  returned: "success",
+};
+
+const problem = (order: Schemas["OrderView"], money: Schemas["ExceptionMoney"]) =>
+  problemText(order.exception, money, (amount) => amount.formatted);
 
 export default function OrderDetail() {
   const params = useParams();
@@ -66,17 +76,23 @@ export default function OrderDetail() {
                   <Show when={data().exception_money}>
                     {(money) => (
                       <Alert
-                        tone={money().to_return.amount_minor > 0 ? "warning" : "success"}
-                        title={problemText(data().order.exception, money())}
+                        tone={problemTones[problemState(money())]}
+                        title={problem(data().order, money())}
                         actions={
-                          money().to_return.amount_minor > 0 && can("admin") ? (
+                          can("admin") && problemState(money()) !== "on_its_way" ? (
                             <>
-                              <RefundException
-                                main={!steps(data()).next && !steps(data()).returning}
+                              <Show when={problemState(money()) === "to_return"}>
+                                <RefundException
+                                  main={!steps(data()).next && !steps(data()).returning}
+                                  orderId={data().order.id}
+                                  amount={money().to_return.formatted}
+                                />
+                              </Show>
+                              <ResolveOrderException
                                 orderId={data().order.id}
-                                amount={money().to_return.formatted}
+                                state={problemState(money())}
+                                text={problem(data().order, money())}
                               />
-                              <ResolveOrderException orderId={data().order.id} />
                             </>
                           ) : undefined
                         }

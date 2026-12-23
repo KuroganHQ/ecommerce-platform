@@ -18,9 +18,19 @@ export function RefundException(props: { orderId: string; amount: string; main?:
           params: { header: tenantHeader(), path: { id: props.orderId } },
         }),
       ),
-    onSuccess: () => {
+    onSuccess: (refunds) => {
       setOpen(false);
-      showToast({ title: t("pay.resolved"), closeLabel: t("common.close") });
+      const status = refunds.at(-1)?.status;
+      showToast({
+        title:
+          status === "pending"
+            ? t("orders.onItsWay")
+            : status === "failed"
+              ? t("pay.returnFailed")
+              : t("pay.resolved"),
+        tone: status === "failed" ? "error" : undefined,
+        closeLabel: t("common.close"),
+      });
       void refresh();
     },
   }));
