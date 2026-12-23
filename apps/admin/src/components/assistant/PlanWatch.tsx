@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/solid-query";
 import { createEffect, For, untrack } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { type BulkPlan, dropCachedRecords, useBulkPlan } from "../../lib/ai.ts";
-import { openForm, openProductChanged, runningPlans, unwatchPlan } from "../../lib/assistant.ts";
+import { openForm, runningPlans, unwatchPlan } from "../../lib/assistant.ts";
 import { planFailure, planResult } from "./parts.tsx";
 
 export function PlanWatch() {
@@ -22,7 +22,7 @@ function RunningPlan(props: { id: string }) {
       closeLabel: t("common.close"),
     });
     dropCachedRecords(qc, "product", openForm("product") ? "leave to form" : "refetch");
-    openProductChanged();
+    openForm("product")?.onOutdated?.();
     unwatchPlan(p.id);
   };
   createEffect(() => {

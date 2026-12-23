@@ -129,21 +129,33 @@ describe("the message being written", () => {
     expect(draft()).toEqual({ text: "Something else" });
   });
 
-  it("gets a further request on its own line, about the newest record", () => {
+  it("gets a further request about the same record on its own line", () => {
     typeDraft("Be brief.");
     addToDraft({ text: "Write the description.", about: shirt });
-    addToDraft({ text: "Write the SEO title.", about: hoodie });
+    addToDraft({ text: "Write the SEO title.", about: { ...shirt } });
     addToDraft({ text: "And hurry." });
     expect(draft()).toEqual({
       text: "Be brief.\nWrite the description.\nWrite the SEO title.\nAnd hurry.",
-      about: hoodie,
+      about: shirt,
     });
+  });
+
+  it("starts anew with a request about another record", () => {
+    addToDraft({ text: "Write the description.", about: shirt });
+    addToDraft({ text: "Write the SEO title.", about: hoodie });
+    expect(draft()).toEqual({ text: "Write the SEO title.", about: hoodie });
   });
 
   it("gets an unsent message back in front, with its record", () => {
     typeDraft("One more thing");
     restoreDraft({ text: "Write the description.", about: shirt });
     expect(draft()).toEqual({ text: "Write the description.\nOne more thing", about: shirt });
+  });
+
+  it("stays as it is when an unsent message about another record comes back", () => {
+    addToDraft({ text: "Write the SEO title.", about: hoodie });
+    restoreDraft({ text: "Write the description.", about: shirt });
+    expect(draft()).toEqual({ text: "Write the SEO title.", about: hoodie });
   });
 });
 

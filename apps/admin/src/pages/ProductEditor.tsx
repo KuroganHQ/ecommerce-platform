@@ -26,7 +26,7 @@ import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { useOpenRecord, useUnsavedEdits } from "../lib/assistant.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -178,11 +178,9 @@ function Editor() {
   const taxCategories = useTaxCategories();
 
   let loadedMedia: ProductMedia[] = [];
-  let loadedDraft = "";
   const load = (p: Product) => {
     loadedMedia = p.media;
     setDraft(reconcile(draftFromProduct(p)));
-    loadedDraft = JSON.stringify(draft);
     setLoaded(p.id);
   };
 
@@ -203,7 +201,6 @@ function Editor() {
     load(r.data);
     setOutdated(false);
   };
-  useUnsavedEdits(() => !isNew() && JSON.stringify(draft) !== loadedDraft);
   useOpenRecord(() => {
     const p = product.data;
     return p && p.id === params.id
@@ -263,7 +260,6 @@ function Editor() {
       setSaveError(undefined);
       setOptionsError(undefined);
       load(p);
-      if (outdated()) void reloadProduct();
       showToast({
         title: created ? t("editor.created") : t("common.saved"),
         closeLabel: t("common.close"),

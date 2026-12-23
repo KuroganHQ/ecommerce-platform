@@ -47,19 +47,6 @@ export function openForm(entity: EntityType, id?: string): OpenRecord | undefine
     : undefined;
 }
 
-const unsavedEdits = new Set<() => boolean>();
-
-export function useUnsavedEdits(unsaved: () => boolean): void {
-  unsavedEdits.add(unsaved);
-  onCleanup(() => unsavedEdits.delete(unsaved));
-}
-
-export function openProductChanged(): void {
-  const form = openForm("product");
-  if ([...unsavedEdits].some((unsaved) => unsaved())) form?.onOutdated?.();
-  else form?.onSaved?.();
-}
-
 export interface Subject {
   name: string;
   context: ChatContext;
@@ -162,12 +149,25 @@ export function typeDraft(text: string): void {
   setDraft((d) => (text.trim() ? { ...d, text } : { text }));
 }
 
-export function addToDraft(added: Draft): void {
-  setDraft((d) => ({ text: lines(d.text, added.text), about: added.about ?? d.about }));
+const aboutAnother = (a: Draft, b: Draft) =>
+  a.about !== undefined &&
+  b.about !== undefined &&
+  (a.about.context.page !== b.about.context.page || a.about.context.id !== b.about.context.id);
+
+export function addToDraft({ text, about }: Draft): void {
+  setDraft((d) =>
+    aboutAnother(d, { text, about })
+      ? { text, about }
+      : { text: lines(d.text, text), about: d.about ?? about },
+  );
 }
 
 export function restoreDraft(unsent: Draft): void {
-  setDraft((d) => ({ text: lines(unsent.text, d.text), about: d.about ?? unsent.about }));
+  setDraft((d) =>
+    aboutAnother(d, unsent)
+      ? d
+      : { text: lines(unsent.text, d.text), about: d.about ?? unsent.about },
+  );
 }
 
 type Scope = [user: string | undefined, shop: string | null];

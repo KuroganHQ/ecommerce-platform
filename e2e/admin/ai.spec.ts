@@ -331,6 +331,8 @@ test("an open content page and an open menu show their approved translation", as
   await page.unrouteAll();
 });
 
+const changedNotice = () => page.getByRole("main").getByRole("alert");
+
 test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmation", async () => {
   const before = prices();
   expect(before.size).toBeGreaterThan(0);
@@ -367,7 +369,10 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   await expect(card().getByText(`Done: ${count} products changed, 0 skipped.`)).toBeVisible({
     timeout: 60_000,
   });
+  await expect(price()).toHaveValue(shown);
+  await changedNotice().getByRole("button", { name: "Load the saved version" }).click();
   await expect(price(), "the open product shows its new price").not.toHaveValue(shown);
+  await expect(changedNotice()).toHaveCount(0);
 
   const after = prices();
   for (const [variant, amount] of before)
@@ -386,7 +391,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(audit.filter((a) => a === "variant_prices.upserted").length).toBeGreaterThanOrEqual(count);
 });
 
-test("a bulk change that ends with the panel closed is announced and shown in the open product", async () => {
+test("a bulk change that ends with the panel closed is announced on the open product", async () => {
   await openProduct();
   const shown = await price().inputValue();
   const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
@@ -397,28 +402,33 @@ test("a bulk change that ends with the panel closed is announced and shown in th
   await expect(
     page.getByRole("status").filter({ hasText: /Done: \d+ products changed, 0 skipped\./ }),
   ).toBeVisible();
-  await expect(price()).not.toHaveValue(shown);
+  await expect(changedNotice()).toContainText("may have changed this product");
+  await expect(price()).toHaveValue(shown);
   await page.unrouteAll();
 });
 
 test("the end of a bulk change keeps unsaved edits and says the product may have changed", async () => {
   await openProduct();
-  const stored = await field("Short description").inputValue();
   const shown = await price().inputValue();
   await field("Short description").fill(`Unsaved text ${run}`);
   await price().fill("77.70");
   const finish = await applyHeldPlan("Raise prices of T-shirts by 1 % in SK");
   finish();
-  const notice = page.getByRole("main").getByRole("alert");
+  const notice = changedNotice();
   await expect(notice).toContainText("may have changed this product");
   await expect(card()).toContainText("Done: ");
   await expect(field("Short description")).toHaveValue(`Unsaved text ${run}`);
   await expect(price()).toHaveValue("77.70");
   await expectAccessible(page, "product that may have changed");
 
+  await page.getByRole("button", { name: "Save product" }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(price(), "saving the texts keeps the typed price").toHaveValue("77.70");
+  await expect(notice).toBeVisible();
+
   await notice.getByRole("button", { name: "Load the saved version" }).click();
   await expect(notice).toHaveCount(0);
-  await expect(field("Short description")).toHaveValue(stored);
+  await expect(field("Short description")).toHaveValue(`Unsaved text ${run}`);
   await expect(price()).not.toHaveValue("77.70");
   await expect(price()).not.toHaveValue(shown);
   await page.unrouteAll();
