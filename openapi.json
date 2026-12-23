@@ -8081,6 +8081,15 @@
             }
           },
           {
+            "name": "to_ship",
+            "in": "query",
+            "description": "Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "description": "The start of an order number or part of the customer's email (case-insensitive), at\nmost 100 characters.",
@@ -15256,6 +15265,43 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/todo": {
+      "get": {
+        "tags": [
+          "todo"
+        ],
+        "summary": "How many orders, payments, withdrawals and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
+        "operationId": "get_todo",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Todo"
                 }
               }
             }
@@ -42418,6 +42464,66 @@
           }
         }
       },
+      "Todo": {
+        "type": "object",
+        "required": [
+          "orders_to_ship",
+          "payment_exceptions",
+          "withdrawals",
+          "reviews",
+          "new_shop"
+        ],
+        "properties": {
+          "new_shop": {
+            "type": "boolean",
+            "description": "The shop has no product or no order yet."
+          },
+          "next_refund_due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The soonest refund deadline of those withdrawals."
+          },
+          "oldest_order_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest order to ship was placed."
+          },
+          "oldest_review_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest waiting review was written."
+          },
+          "orders_to_ship": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded. The list: `GET /admin/v1/orders?to_ship=true`."
+          },
+          "payment_exceptions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bank transactions waiting for a person plus orders with an unresolved exception. The\nlist: `GET /admin/v1/payment-exceptions`."
+          },
+          "reviews": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviews waiting for moderation. The list: `GET /admin/v1/reviews?status=pending`."
+          },
+          "withdrawals": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Withdrawals still to refund. The list: `GET /admin/v1/withdrawals?open=true`."
+          }
+        }
+      },
       "TokenInput": {
         "type": "object",
         "required": [
@@ -43514,6 +43620,10 @@
     {
       "name": "analytics",
       "description": "Admin API: the analytics dashboard"
+    },
+    {
+      "name": "todo",
+      "description": "Admin API: what waits for staff, counted for the admin's Home"
     },
     {
       "name": "webhooks-admin",

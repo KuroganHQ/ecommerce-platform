@@ -725,7 +725,47 @@ pub struct OrderFilter {
     /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): the
     /// refund work list.
     pub exception: bool,
+    pub to_ship: bool,
     pub q: Option<String>,
+}
+
+macro_rules! matching_orders {
+    ($select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &OrderFilter = $filter;
+        let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
+        let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
+        sqlx::query!(
+            $select
+                + " FROM orders
+         WHERE ($1::uuid IS NULL OR customer_id = $1)
+           AND ($2::text IS NULL OR status = $2)
+           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
+           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'))
+           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6) "
+                + $tail,
+            filter.customer_id,
+            filter.status.map(OrderStatus::as_str),
+            filter.exception,
+            filter.to_ship,
+            contains,
+            starts_with
+            $(, $arg)*
+        )
+    }};
+}
+
+pub async fn count(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+) -> Result<(i64, Option<DateTime<Utc>>), Error> {
+    let r = matching_orders!(
+        "SELECT count(*) AS \"count!\", min(placed_at) AS oldest",
+        filter,
+        ""
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((r.count, r.oldest))
 }
 
 /// Orders newest first; keyset-paginated by id (UUIDv7, so id order is placement order).
@@ -743,26 +783,13 @@ pub async fn list(
             "q is at most 100 characters",
         ));
     }
-    let contains = crate::marketing::subscribers::like_pattern(q);
-    let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
-    let rows = sqlx::query!(
+    let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale
-         FROM orders
-         WHERE ($1::uuid IS NULL OR customer_id = $1)
-           AND ($2::text IS NULL OR status = $2)
-           AND ($3::uuid IS NULL OR id < $3)
-           AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
-           AND ($6::text IS NULL OR email LIKE $6 OR number::text LIKE $7)
-         ORDER BY id DESC
-         LIMIT $4",
-        filter.customer_id,
-        filter.status.map(OrderStatus::as_str),
+                exception, payment_method, total_minor, currency, locale",
+        filter,
+        "AND ($7::uuid IS NULL OR id < $7) ORDER BY id DESC LIMIT $8",
         cursor,
-        limit + 1,
-        filter.exception,
-        contains,
-        starts_with
+        limit + 1
     )
     .fetch_all(&mut **tx)
     .await?;

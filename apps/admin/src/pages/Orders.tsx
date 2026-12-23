@@ -56,11 +56,12 @@ export default function Orders() {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [status, setStatus] = createSignal<Schemas["OrderStatus"]>();
   // `?customer_id=` from the customers list; anything but a UUID is ignored.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const customer = () => {
     const id = params.customer_id;
     return typeof id === "string" && UUID.test(id) ? id : undefined;
   };
+  const toShip = () => params.to_ship === "true";
   const { q, text, setText } = useSearchText();
   createEffect(
     on(
@@ -73,7 +74,7 @@ export default function Orders() {
     ),
   );
   const orders = createInfiniteQuery(() => ({
-    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? "", q()),
+    queryKey: tenantKey("orders", status() ?? "", exception(), toShip(), customer() ?? "", q()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/orders", {
@@ -84,6 +85,7 @@ export default function Orders() {
               customer_id: customer(),
               q: q() || undefined,
               exception: exception() || undefined,
+              to_ship: toShip() || undefined,
               cursor: pageParam,
               limit: 50,
             },
@@ -99,6 +101,7 @@ export default function Orders() {
     tenantKey("orders");
     status();
     exception();
+    toShip();
     customer();
     q();
     setSelected(new Set<string>());
@@ -141,6 +144,11 @@ export default function Orders() {
             ...statuses.map((value) => ({ value, label: t(`orderStatuses.${value}`) })),
           ]}
           onChange={(value) => setStatus(statuses.find((s) => s === value))}
+        />
+        <Checkbox
+          label={t("fulfillment.toShipOnly")}
+          checked={toShip()}
+          onChange={(checked) => setParams({ to_ship: checked || undefined })}
         />
         <Checkbox
           label={t("fulfillment.exceptionOnly")}

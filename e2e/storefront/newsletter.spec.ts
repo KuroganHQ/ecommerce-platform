@@ -172,7 +172,7 @@ test("newsletter: double opt-in, personalized campaign, unsubscribe, bounce", as
   await admin.getByLabel("Email").fill("owner@lnen.example");
   await admin.getByRole("button", { name: "Email me a sign-in link" }).click();
   await admin.goto(await magicLink("owner@lnen.example", since));
-  await expect(admin.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: "Home" })).toBeVisible();
   const token = await admin.evaluate(async () => {
     const res = await fetch("/api/auth/token", { credentials: "same-origin" });
     return ((await res.json()) as { token: string }).token;

@@ -192,7 +192,7 @@ test.beforeAll(async ({ browser, request }) => {
   await page.getByLabel("Email").fill("owner@lnen.example");
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink("owner@lnen.example", since));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 });
 
 test.afterAll(async ({ request }) => {
