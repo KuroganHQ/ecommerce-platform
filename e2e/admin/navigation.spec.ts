@@ -114,13 +114,24 @@ test("the phone drawer has the same menus", async () => {
 });
 
 /** Pages of parts that are not merged yet, with the reason. The last merge empties this list. */
+const catalogue = "part 2, catalogue (SHOP-164)";
+const storeAndAnalytics = "part 4, online store and analytics (SHOP-166)";
 const NOT_YET: Record<string, string> = {
-  "/products": "part 2, catalogue (SHOP-164)",
-  "/inventory": "part 2, catalogue (SHOP-164)",
-  "/parameters": "part 2, catalogue (SHOP-164)",
-  "/themes": "part 4, online store (SHOP-166)",
-  "/content/pages": "part 4, online store (SHOP-166)",
-  "/content/blog": "part 4, online store (SHOP-166)",
+  "/products": catalogue,
+  "/categories": catalogue,
+  "/collections": catalogue,
+  "/inventory": catalogue,
+  "/parameters": catalogue,
+  "/themes": storeAndAnalytics,
+  "/content/pages": storeAndAnalytics,
+  "/content/blog": storeAndAnalytics,
+  "/content/menus": storeAndAnalytics,
+  "/content/redirects": storeAndAnalytics,
+  "/settings/search": storeAndAnalytics,
+  "/settings/recommendations": storeAndAnalytics,
+  "/analytics": storeAndAnalytics,
+  "/insights": storeAndAnalytics,
+  "/experiments": storeAndAnalytics,
 };
 
 test("on a phone no page and no table of the navigation is wider than its frame", async () => {
