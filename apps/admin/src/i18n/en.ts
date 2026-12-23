@@ -675,7 +675,8 @@ export const en = {
     seeTransfer: "See the transfer",
     toBeReturned: "To be returned",
     cancelled: {
-      to_return: "The order is cancelled. The payment is recorded to be returned.",
+      to_return:
+        "The order is cancelled. If the transfer can be assigned, the payment is recorded to be returned.",
       decide:
         "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
       paid: "The order is cancelled and its payment has already come in.",

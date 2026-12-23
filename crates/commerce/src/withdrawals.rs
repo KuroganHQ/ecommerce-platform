@@ -654,7 +654,7 @@ pub struct Withdrawal {
     pub refunded_elsewhere: i32,
     /// The part of `refunded_elsewhere` the provider has not confirmed yet.
     pub refund_on_its_way: i32,
-    /// The part of `refunded_elsewhere` whose payout failed and was not tried again.
+    /// The part of `refunded_elsewhere` whose latest payout failed.
     pub refund_failed: i32,
     /// After a refund in another way: what of it the order's refund can still return (`amount`).
     pub rest: Option<RefundInput>,

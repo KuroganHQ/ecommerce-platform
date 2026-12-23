@@ -166,6 +166,7 @@ function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
 }
 
 function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
+  const { can } = useMembership();
   const pieces = () => props.withdrawal.lines.reduce((sum, line) => sum + line.quantity, 0);
   const left = () => pieces() - props.withdrawal.refunded_elsewhere;
   const onItsWay = () => props.withdrawal.refund_on_its_way;
@@ -195,7 +196,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
           <Show when={failed() > 0}>
             {t("withdrawals.partlyFailed", count(failed()))}{" "}
             <A class={linkClass} href={`${order()}#refunds`}>
-              {t("withdrawals.tryAgain")}
+              {t(can("admin") ? "withdrawals.tryAgain" : "withdrawals.seeRefunds")}
             </A>{" "}
           </Show>
           <Show when={!props.inOrder && (left() > 0 || failed() === 0)}>
