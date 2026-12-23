@@ -20,9 +20,7 @@ export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
     <Alert live tone="success">
       <p>{t("fulfillment.refundResult", { amount: props.result.plan.amount.formatted })}</p>
       <Show when={props.result.credit_note_id}>
-        <p class="break-all">
-          {t("fulfillment.creditNote")}: {props.result.credit_note_id}
-        </p>
+        <p>{t("fulfillment.creditNoteReady")}</p>
       </Show>
     </Alert>
   );
@@ -38,6 +36,12 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
     iban: "",
   });
   const set = (patch: Partial<RefundForm>) => setForm({ ...form(), ...patch });
+  const everything = () =>
+    set({
+      quantities: props.order.lines.map((line) => String(line.quantity)),
+      shipping: props.order.shipping_total.amount_minor > 0,
+      paymentFee: props.order.payment_fee.amount_minor > 0,
+    });
   const [preview, setPreview] = createSignal<{ signature: string; plan: Schemas["RefundPlan"] }>();
   const [previewError, setPreviewError] = createSignal<unknown>();
   const [previewPending, setPreviewPending] = createSignal(false);
@@ -141,10 +145,17 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
               <Show when={lines().some((line) => !line.id)}>
                 <Alert tone="warning">{t("fulfillment.missingLineIds")}</Alert>
               </Show>
+              <Show when={props.order.payment.status === "paid"}>
+                <div>
+                  <Button size="small" onClick={everything}>
+                    {t("orders.refundEverything")}
+                  </Button>
+                </div>
+              </Show>
               <For each={props.order.lines}>
                 {(line, index) => (
                   <TextField
-                    label={`${line.name} (${line.sku})`}
+                    label={[line.name, line.options_label, line.sku].filter(Boolean).join(" · ")}
                     type="number"
                     inputMode="numeric"
                     value={form().quantities[index()] ?? "0"}

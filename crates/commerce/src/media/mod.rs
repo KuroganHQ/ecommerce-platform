@@ -670,8 +670,6 @@ struct Row {
     updated_at: DateTime<Utc>,
 }
 
-/// Public-bucket key of the smallest variant (WebP when there is one) of stored
-/// `assets.variants`, for the pictures of admin lists.
 pub(crate) fn thumbnail(variants: serde_json::Value) -> Option<String> {
     serde_json::from_value::<Vec<AssetVariant>>(variants)
         .ok()?

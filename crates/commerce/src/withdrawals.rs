@@ -694,7 +694,6 @@ pub async fn for_order(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Withdraw
     load(tx, &ids).await
 }
 
-/// The withdrawals with these ids, in this order.
 async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error> {
     let rows = sqlx::query!(
         r#"SELECT w.id, w.order_id, o.number, o.currency, o.locale, w.email, w.channel, w.status,

@@ -526,8 +526,6 @@ fn money(minor: i64, currency: Currency, locale: Locale) -> MoneyView {
     Money::new(minor, currency).view(locale)
 }
 
-/// A small picture per order line (the ordered variant's own, else the product's first):
-/// public-bucket keys.
 pub(crate) async fn line_pictures(
     tx: &mut TenantTx,
     lines: &[Uuid],

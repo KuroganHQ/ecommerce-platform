@@ -104,7 +104,6 @@ async fn reversed(
     Ok(tally(&rows))
 }
 
-/// Adds up refund ledgers (`refunds.lines`).
 fn tally(ledgers: &[Value]) -> (HashMap<Uuid, Reversed>, Vec<String>) {
     let mut lines: HashMap<Uuid, Reversed> = HashMap::new();
     let mut charges = Vec::new();
@@ -689,8 +688,6 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
     })
 }
 
-/// What [`plan`] would return now for each `(order, withdrawn lines)`, in minor units: the
-/// lines, plus every charge left when nothing else of the order remains.
 pub(crate) async fn withdrawal_amounts(
     tx: &mut TenantTx,
     withdrawals: &[(Uuid, Vec<RefundLine>)],

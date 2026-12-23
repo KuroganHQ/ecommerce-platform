@@ -27,6 +27,8 @@ export function RefundException(props: { orderId: string }) {
   return (
     <Show when={can("admin")}>
       <Button
+        variant="confirm"
+        category="secondary"
         onClick={() => {
           refund.reset();
           setOpen(true);

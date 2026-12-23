@@ -1053,7 +1053,6 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
         .unwrap();
     ship_and_deliver(&runtime, &s, order).await;
 
-    // One piece at a time, so the last refund takes the rest with the shipping.
     let urls = PublicUrls::default();
     let mut returned = 0;
     for (line, quantity) in [(0, 1), (0, 1), (1, 1)] {

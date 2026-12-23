@@ -1,0 +1,283 @@
+import type { Tone } from "@platform/ui";
+import type { Schemas } from "./api.ts";
+import type { Currency } from "./money.ts";
+
+type Facts = Pick<
+  Schemas["OrderSummary"],
+  "status" | "payment_status" | "fulfillment_status" | "payment_method"
+>;
+
+const paymentTones: Record<Schemas["PaymentStatus"], Tone> = {
+  unpaid: "warning",
+  authorized: "info",
+  paid: "success",
+  partially_refunded: "neutral",
+  refunded: "neutral",
+  failed: "error",
+  expired: "neutral",
+};
+
+export function paymentState(o: Omit<Facts, "fulfillment_status">): {
+  key: Schemas["PaymentStatus"] | "on_delivery";
+  tone: Tone;
+} {
+  if (o.payment_status === "unpaid") {
+    if (o.status === "cancelled" || o.status === "returned")
+      return { key: "unpaid", tone: "neutral" };
+    if (o.payment_method === "cod" && o.status !== "delivered")
+      return { key: "on_delivery", tone: "info" };
+  }
+  return { key: o.payment_status, tone: paymentTones[o.payment_status] };
+}
+
+export type ShippingKey =
+  | "waiting"
+  | "to_ship"
+  | "nothing"
+  | "preparing"
+  | "label_created"
+  | "shipped"
+  | "delivered"
+  | "returned"
+  | "cancelled";
+
+const shippingTones: Record<ShippingKey, Tone> = {
+  waiting: "neutral",
+  to_ship: "warning",
+  nothing: "neutral",
+  preparing: "info",
+  label_created: "info",
+  shipped: "info",
+  delivered: "success",
+  returned: "neutral",
+  cancelled: "neutral",
+};
+
+export function shippingState(o: Omit<Facts, "payment_method">): { key: ShippingKey; tone: Tone } {
+  const key = (): ShippingKey => {
+    if (o.status === "pending") return "waiting";
+    if (o.status !== "confirmed" && o.status !== "processing") return o.status;
+    if (o.payment_status === "refunded") return "nothing";
+    if (o.fulfillment_status === "label_created") return "label_created";
+    return o.status === "confirmed" ? "to_ship" : "preparing";
+  };
+  return { key: key(), tone: shippingTones[key()] };
+}
+
+const parcelSteps = ["start_processing", "create_label", "ship", "deliver"] as const;
+type ParcelStep = (typeof parcelSteps)[number];
+export type OrderStep =
+  | ParcelStep
+  | "collect"
+  | "remit"
+  | "cod_deliver"
+  | "cancel_label"
+  | "returned_to_sender"
+  | "refund"
+  | "cancel";
+
+export function orderSteps(
+  data: {
+    order: Pick<Schemas["OrderView"], "status">;
+    actions: Schemas["OrderActions"];
+    attempts: readonly Schemas["Attempt"][];
+  },
+  admin: boolean,
+): { next?: OrderStep; also?: OrderStep; more: OrderStep[] } {
+  const { actions, order } = data;
+  const parcel: OrderStep[] = parcelSteps.filter((step) => actions[step]);
+  const cod = data.attempts.findLast((a) => a.method === "cod");
+  const cash: OrderStep[] = [];
+  if (admin && cod && order.status !== "cancelled") {
+    const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
+    if (cod.cod_status === "pending" && onTheWay && !actions.deliver) cash.push("cod_deliver");
+    if (cod.cod_status === "pending" || cod.cod_status === "delivered") cash.push("collect");
+    if (cod.cod_status === "collected") cash.push("remit");
+  }
+  const cashDue =
+    order.status === "shipped" || order.status === "delivered"
+      ? cash.find(
+          (step) => step === "collect" || (step === "remit" && cod?.collector === "carrier"),
+        )
+      : undefined;
+  const next = parcel[0] ?? cashDue;
+  const also = parcel[1];
+  const more: OrderStep[] = [...cash];
+  if (actions.cancel_label) more.unshift("cancel_label");
+  if (admin && actions.returned_to_sender) more.push("returned_to_sender");
+  if (admin && actions.refund) more.push("refund");
+  if (admin && actions.cancel) more.push("cancel");
+  return { next, also, more: more.filter((step) => step !== next) };
+}
+
+export function daysLeft(iso: string, now = new Date()): number {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return (day(new Date(iso)) - day(now)) / 86_400_000;
+}
+
+export function archivedLines(lines: unknown): { name: string; quantity: number }[] {
+  if (!Array.isArray(lines)) return [];
+  return lines.flatMap((line: unknown) => {
+    if (typeof line !== "object" || line === null) return [];
+    const name: unknown = Reflect.get(line, "name") ?? Reflect.get(line, "sku");
+    const quantity: unknown = Reflect.get(line, "quantity");
+    return typeof name === "string"
+      ? [{ name, quantity: typeof quantity === "number" ? quantity : 1 }]
+      : [];
+  });
+}
+
+const entryKeys = [
+  "placed",
+  "legal_accepted",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "returned",
+  "payment_attempt_created",
+  "payment_succeeded",
+  "payment_failed",
+  "payment_authorized",
+  "payment_expired",
+  "payment_reminder_sent",
+  "refund_reversed",
+  "refunded",
+  "label_created",
+  "label_cancelled",
+  "carrier_exception",
+  "returned_to_sender",
+  "invoice_issued",
+  "invoice_delayed",
+  "credit_note_issued",
+  "address_changed",
+  "withdrawal_declared",
+  "withdrawal_goods_received",
+  "withdrawal_proof_received",
+  "cancelled_by_merchant",
+  "late_payment",
+  "duplicate_payment",
+  "exception_resolved",
+  "cod_delivered",
+  "cod_collected",
+  "cod_remitted",
+  "cash_rounding",
+  "note",
+  "other",
+] as const;
+type EntryKey = (typeof entryKeys)[number];
+
+const warnings: readonly EntryKey[] = [
+  "payment_failed",
+  "refund_reversed",
+  "carrier_exception",
+  "invoice_delayed",
+  "late_payment",
+  "duplicate_payment",
+];
+
+export interface TimelineEntry {
+  key: EntryKey;
+  at: string;
+  actor: string;
+  warning: boolean;
+  method?: Schemas["MethodKind"];
+  amount?: { minor: number; currency: Currency };
+  number?: string;
+  detail?: string;
+}
+
+const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
+
+export function timeline(data: {
+  order: Pick<Schemas["OrderView"], "currency">;
+  events: readonly Schemas["OrderEventView"][];
+  attempts: readonly Schemas["Attempt"][];
+}): TimelineEntry[] {
+  const has = (kind: string) => data.events.some((e) => e.kind === kind);
+  const entry = (event: Schemas["OrderEventView"]): TimelineEntry | undefined => {
+    const field = (name: string, of: unknown = event.data): unknown =>
+      typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined;
+    const text = (name: string, of?: unknown) => {
+      const value = field(name, of);
+      return typeof value === "string" && value ? value : undefined;
+    };
+    const make = (key: EntryKey, more: Partial<TimelineEntry> = {}): TimelineEntry => ({
+      key,
+      at: event.at,
+      actor: event.actor,
+      warning: warnings.includes(key),
+      ...more,
+    });
+    const minor = field("amount_minor");
+    const amount = typeof minor === "number" ? { minor, currency: data.order.currency } : undefined;
+    const method = methods.find((m) => m === field("method"));
+    switch (event.kind) {
+      case "status_changed": {
+        const to = text("to");
+        if (to === "cancelled" && has("cancelled_by_merchant")) return undefined;
+        if (to === "returned" && has("returned_to_sender")) return undefined;
+        return make(entryKeys.find((key) => key === to) ?? "other");
+      }
+      case "payment_status_changed": {
+        const events = field("events");
+        if (Array.isArray(events) && events.includes("refund_reversed"))
+          return make("refund_reversed");
+        if (text("to") === "authorized") return make("payment_authorized");
+        return text("to") === "expired" ? make("payment_expired") : undefined;
+      }
+      case "fulfillment_changed":
+      case "payment_window_closed":
+        return undefined;
+      case "payment_attempt_created":
+        return make("payment_attempt_created", { method });
+      case "payment_succeeded":
+      case "payment_failed": {
+        if (method === "cod") return undefined;
+        const reference = data.attempts.find((a) => a.id === field("attempt_id"))?.provider_ref;
+        return make(event.kind, { method, amount, detail: reference ?? undefined });
+      }
+      case "refunded":
+      case "cod_collected":
+        return make(event.kind, { amount });
+      case "cod_remitted":
+        return make("cod_remitted", { amount, detail: text("note") });
+      case "cash_rounding": {
+        const total = field("total_minor");
+        return make("cash_rounding", {
+          amount:
+            typeof total === "number" ? { minor: total, currency: data.order.currency } : undefined,
+        });
+      }
+      case "exception":
+        return make(
+          text("exception") === "duplicate_payment" ? "duplicate_payment" : "late_payment",
+        );
+      case "note":
+      case "exception_resolved":
+        return make(event.kind, { detail: text("note") });
+      case "cancelled_by_merchant":
+        return make("cancelled_by_merchant", { detail: text("reason") });
+      case "carrier_exception":
+        return make("carrier_exception", { detail: text("carrier_status") });
+      case "label_created":
+        return make("label_created", { detail: text("tracking_number") });
+      case "invoice_issued":
+      case "credit_note_issued":
+        return make(event.kind, { number: text("number") });
+      case "address_changed": {
+        const from = field("from");
+        const town = [text("postal_code", from), text("city", from)].filter(Boolean).join(" ");
+        const before = [text("name", from), text("street", from), town].filter(Boolean).join(", ");
+        return make("address_changed", { detail: before || undefined });
+      }
+      default:
+        return make(entryKeys.find((key) => key === event.kind) ?? "other");
+    }
+  };
+  return data.events
+    .map(entry)
+    .filter((e) => e !== undefined)
+    .reverse();
+}

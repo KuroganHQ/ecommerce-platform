@@ -114,8 +114,9 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
     sql(`SELECT count(*) FROM stock_movements WHERE kind = 'restock' AND ref_type = 'return_line'`),
   );
   await openPage(admin, "Orders", "Withdrawals");
-  const row = admin.getByRole("row").filter({ hasText: o.number }).first();
-  await expect(row).toBeVisible();
+  const row = admin.getByRole("article").filter({ hasText: o.number });
+  await expect(row).toContainText("Tričko Henley");
+  await expect(row).toContainText("14 days left");
   await expectAccessible(admin, "withdrawals queue");
   await row.getByRole("button", { name: "Receive goods" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Receive goods" }).click();
@@ -128,8 +129,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
         ),
       ) > restocksBefore,
   );
-  await row.getByRole("button", { name: "Refund withdrawal" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Refund withdrawal" }).click();
+  await row.getByRole("button", { name: `Refund ${o.total.formatted}` }).click();
+  await admin
+    .getByRole("dialog")
+    .getByRole("button", { name: `Refund ${o.total.formatted}` })
+    .click();
   await eventually(async () => (await order(page, CZ, token)).status === "returned");
   // Return state commits before the refund job settles the payment; assert that transition too.
   await eventually(async () => (await order(page, CZ, token)).payment.status === "refunded");

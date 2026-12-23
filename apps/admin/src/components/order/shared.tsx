@@ -1,31 +1,28 @@
-import { Badge, Button, type ButtonSize, Card, type Tone } from "@platform/ui";
+import { Badge, Button, type ButtonSize, Icon, type Tone } from "@platform/ui";
 import { useQueryClient } from "@tanstack/solid-query";
-import { createSignal, type JSX, onCleanup } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { ApiError } from "../../lib/api.ts";
+import { mediaUrl } from "../../lib/config.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 
-/** An order-page block: a Pajamas card (use `padding="none"` around full-bleed tables). */
-export function Section(props: {
-  title: string;
-  children: JSX.Element;
-  padding?: "none" | "normal";
-  actions?: JSX.Element;
-  description?: JSX.Element;
-  count?: number;
-}) {
+export function Picture(props: { image?: string | null }) {
+  const box = "size-10 shrink-0 rounded-md border border-border";
   return (
-    <Card
-      title={props.title}
-      padding={props.padding}
-      actions={props.actions}
-      description={props.description}
-      count={props.count}
+    <Show
+      when={props.image}
+      fallback={
+        <span class={`${box} grid place-items-center bg-subtle text-faint-foreground`}>
+          <Icon name="package" />
+        </span>
+      }
     >
-      {props.children}
-    </Card>
+      {(key) => (
+        <img src={mediaUrl(key())} alt="" loading="lazy" class={`${box} bg-subtle object-cover`} />
+      )}
+    </Show>
   );
 }
 
@@ -48,7 +45,7 @@ export function FulfillmentState(props: { value: string }) {
     return key ? t(`fulfillment.states.${key}`) : props.value;
   };
   const tone = (): Tone => {
-    if (props.value === "failed") return "warning";
+    if (props.value === "failed") return "error";
     if (["succeeded", "refunded", "delivered"].includes(props.value)) return "success";
     if (["pending", "creating", "label_created", "shipped", "open"].includes(props.value))
       return "info";

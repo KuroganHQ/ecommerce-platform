@@ -1,15 +1,48 @@
-import { Button, Card, Dialog, EmptyState, SelectField, showToast, TextField } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  Dialog,
+  EmptyState,
+  Icon,
+  linkClass,
+  Menu,
+  showToast,
+  TextField,
+} from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import { PageHeader, QueryState } from "../components/Page.tsx";
+import { formatDate, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
-import { TransactionTable } from "./BankTransactions.tsx";
-import { OrderException } from "./Orders.tsx";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { formatMoney } from "../lib/money.ts";
+
+const orderProblems = ["late_payment", "duplicate_payment"] as const;
+
+export const orderProblem = (exception: string) =>
+  t(`pay.problem.${orderProblems.find((known) => known === exception) ?? "late_payment"}`);
+
+function txProblem(tx: Schemas["BankTransaction"]): string {
+  const order = tx.order_number ?? tx.variable_symbol ?? "";
+  if (!tx.reason || tx.reason === "manual") return t(`txStatuses.${tx.status}`);
+  return t(`pay.problem.${tx.reason}`, {
+    order,
+    difference: formatMoney(
+      Math.abs(tx.amount_minor - (tx.expected_minor ?? 0)),
+      tx.currency,
+      locale(),
+    ),
+  });
+}
+
+const rowClass =
+  "grid gap-3 px-4 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_18rem] @4xl:items-start @4xl:gap-6";
+const amountClass = "figures text-base font-semibold text-heading @4xl:text-right";
 
 /**
  * The payment exceptions queue (WP11): bank transfers that paid nothing automatically and
@@ -38,19 +71,6 @@ export default function PaymentExceptions() {
             }
           >
             <div class="grid gap-6">
-              <Show when={data.bank_transactions.length}>
-                <Card
-                  labelledBy="transfers"
-                  title={t("pay.transfers")}
-                  count={data.bank_transactions.length}
-                  padding="none"
-                >
-                  <TransactionTable
-                    rows={data.bank_transactions}
-                    actions={(tx) => <ResolveTransaction tx={tx} />}
-                  />
-                </Card>
-              </Show>
               <Show when={data.orders.length}>
                 <Card
                   labelledBy="orders-money"
@@ -58,60 +78,105 @@ export default function PaymentExceptions() {
                   count={data.orders.length}
                   padding="none"
                 >
-                  <div class="overflow-x-auto">
-                    <table class={tableClass}>
-                      <thead>
-                        <tr>
-                          <For
-                            each={[
-                              t("orders.number"),
-                              t("orders.date"),
-                              t("orders.email"),
-                              t("orders.total"),
-                              t("orders.exception"),
-                            ]}
-                          >
-                            {(label, i) => (
-                              <Th class={i() === 3 ? "text-right" : undefined}>{label}</Th>
-                            )}
-                          </For>
-                          <Th srOnly>{t("common.actions")}</Th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={data.orders}>
-                          {(o) => (
-                            <tr data-testid="exception-order">
-                              <td class={tdClass}>
+                  <ul class="divide-y divide-border">
+                    <For each={data.orders}>
+                      {(o) => (
+                        <li>
+                          <article class={rowClass} data-testid="exception-order">
+                            <div class="min-w-0">
+                              <p>
                                 <A
                                   class="font-semibold text-heading hover:text-accent-700 hover:underline"
                                   href={`/orders/${o.id}`}
                                 >
-                                  {o.number}
+                                  {t("assistant.order", { number: o.number })}
                                 </A>
-                              </td>
-                              <td
-                                class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                              >
-                                {formatDateTime(o.placed_at)}
-                              </td>
-                              <td class={tdClass}>{o.email}</td>
-                              <td class={`${tdClass} figures text-right`}>{o.total.formatted}</td>
-                              <td class={tdClass}>
-                                <OrderException exception={o.exception} />
-                              </td>
-                              <td class={tdClass}>
-                                <div class="flex flex-wrap gap-2">
-                                  <ResolveOrderException orderId={o.id} />
-                                  <RefundException orderId={o.id} />
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
+                                <span class="break-words"> · {o.customer_name ?? o.email}</span>
+                              </p>
+                              <p>{orderProblem(o.exception ?? "")}</p>
+                              <p class="text-muted-foreground">
+                                {t("orders.placedOn", { date: formatDateTime(o.placed_at) })}
+                              </p>
+                            </div>
+                            <p class={amountClass}>{o.total.formatted}</p>
+                            <div class="flex flex-wrap gap-2 @4xl:justify-end">
+                              <RefundException orderId={o.id} />
+                              <ResolveOrderException orderId={o.id} />
+                            </div>
+                          </article>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Card>
+              </Show>
+              <Show when={data.bank_transactions.length}>
+                <Card
+                  labelledBy="transfers"
+                  title={t("pay.transfers")}
+                  count={data.bank_transactions.length}
+                  padding="none"
+                >
+                  <ul class="divide-y divide-border">
+                    <For each={data.bank_transactions}>
+                      {(tx) => (
+                        <li>
+                          <article class={rowClass} data-testid="bank-tx">
+                            <div class="min-w-0">
+                              <p class="flex flex-wrap items-center gap-2">
+                                <span class="font-semibold text-heading">{txProblem(tx)}</span>
+                                <Badge tone="warning">{t(`txStatuses.${tx.status}`)}</Badge>
+                              </p>
+                              <p class="break-words">
+                                {tx.counterparty_name ?? tx.counterparty ?? t("pay.unknownSender")}
+                                <span class="text-muted-foreground">
+                                  {" · "}
+                                  {formatDate(tx.booked_on)}
+                                  <Show when={tx.variable_symbol}>
+                                    {(vs) => (
+                                      <>
+                                        {" · "}
+                                        {t("pay.vs")} {vs()}
+                                      </>
+                                    )}
+                                  </Show>
+                                </span>
+                              </p>
+                              <Show when={tx.message}>
+                                {(message) => (
+                                  <p class="break-words">
+                                    {t("pay.message")}: {message()}
+                                  </p>
+                                )}
+                              </Show>
+                              <Show when={tx.order_id}>
+                                <A class={linkClass} href={`/orders/${tx.order_id}`}>
+                                  {t("pay.openOrder", { number: tx.order_number ?? "" })}
+                                </A>
+                              </Show>
+                            </div>
+                            <div class="@4xl:text-right">
+                              <p class={amountClass}>
+                                {formatMoney(tx.amount_minor, tx.currency, locale())}
+                              </p>
+                              <Show when={tx.expected_minor != null}>
+                                <p class="figures text-xs text-muted-foreground">
+                                  {t("pay.expected", {
+                                    amount: formatMoney(
+                                      tx.expected_minor ?? 0,
+                                      tx.currency,
+                                      locale(),
+                                    ),
+                                  })}
+                                </p>
+                              </Show>
+                            </div>
+                            <ResolveTransaction tx={tx} />
+                          </article>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
                 </Card>
               </Show>
             </div>
@@ -133,47 +198,69 @@ function useInvalidate() {
 
 function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
   const invalidate = useInvalidate();
-  const [open, setOpen] = createSignal(false);
-  const canAccept = () => props.tx.status === "partial" || props.tx.status === "overpaid";
+  const { can } = useMembership();
   const actions = (): Schemas["ResolveAction"][] =>
-    canAccept() ? ["accept", "assign", "dismiss"] : ["assign", "dismiss"];
-  const [action, setAction] = createSignal<Schemas["ResolveAction"]>(actions()[0] ?? "dismiss");
-  const [number, setNumber] = createSignal(props.tx.order_number ?? "");
+    props.tx.status === "partial" || props.tx.status === "overpaid"
+      ? ["accept", "assign", "dismiss"]
+      : ["assign", "dismiss"];
+  const [asked, setAsked] = createSignal<Schemas["ResolveAction"]>();
+  const [number, setNumber] = createSignal("");
   const [note, setNote] = createSignal("");
   const resolve = createMutation(() => ({
-    mutationFn: () =>
+    mutationFn: (action: Schemas["ResolveAction"]) =>
       unwrap(
         api.POST("/admin/v1/bank-transactions/{id}/resolve", {
           params: { header: tenantHeader(), path: { id: props.tx.id } },
           body: {
-            action: action(),
-            order_number: action() === "assign" ? number() : null,
+            action,
+            order_number: action === "assign" ? number() : null,
             note: note().trim() || null,
           },
         }),
       ),
     onSuccess: () => {
-      setOpen(false);
+      setAsked(undefined);
       showToast({ title: t("pay.resolved"), closeLabel: t("common.close") });
       invalidate();
     },
   }));
+  const open = (action: Schemas["ResolveAction"]) => {
+    resolve.reset();
+    setNumber(props.tx.status === "unmatched" ? "" : (props.tx.order_number ?? ""));
+    setNote("");
+    setAsked(action);
+  };
+  const [first = "dismiss", ...others] = actions();
   const formId = createUniqueId();
   return (
-    <>
-      <Button size="small" onClick={() => setOpen(true)}>
-        {t("pay.resolve")}
-      </Button>
+    <Show when={can("admin")}>
+      <div class="flex items-center gap-2 @4xl:justify-end">
+        <Button variant="confirm" category="secondary" onClick={() => open(first)}>
+          {t(`pay.${first}`)}
+        </Button>
+        <Menu
+          triggerLabel={t("common.actions")}
+          triggerClass={buttonClass({ category: "tertiary", iconOnly: true })}
+          trigger={<Icon name="ellipsis_v" />}
+          items={others.map((action) => ({
+            label: t(`pay.${action}`),
+            onSelect: () => open(action),
+          }))}
+        />
+      </div>
       <Dialog
-        open={open()}
-        onOpenChange={setOpen}
-        title={t("pay.resolve")}
+        open={asked() !== undefined}
+        onOpenChange={(isOpen) => !isOpen && !resolve.isPending && setAsked(undefined)}
+        title={t(`pay.${asked() ?? first}`)}
+        description={t(`pay.confirm.${asked() ?? first}`)}
         size="sm"
         footer={
           <>
-            <Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+            <Button disabled={resolve.isPending} onClick={() => setAsked(undefined)}>
+              {t("common.cancel")}
+            </Button>
             <Button type="submit" form={formId} variant="confirm" loading={resolve.isPending}>
-              {t("pay.resolve")}
+              {t(`pay.${asked() ?? first}`)}
             </Button>
           </>
         }
@@ -183,16 +270,11 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
           class="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            resolve.mutate();
+            const action = asked();
+            if (action && !resolve.isPending) resolve.mutate(action);
           }}
         >
-          <SelectField
-            label={t("pay.status")}
-            value={action()}
-            options={actions().map((a) => ({ value: a, label: t(`pay.${a}`) }))}
-            onChange={(v) => setAction(actions().find((a) => a === v) ?? "dismiss")}
-          />
-          <Show when={action() === "assign"}>
+          <Show when={asked() === "assign"}>
             <TextField
               label={t("pay.orderNumber")}
               required
@@ -203,8 +285,8 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
           </Show>
           <TextField
             label={t("pay.note")}
-            description={action() === "dismiss" ? t("pay.noteRequired") : undefined}
-            required={action() === "dismiss"}
+            description={asked() === "dismiss" ? t("pay.noteRequired") : undefined}
+            required={asked() === "dismiss"}
             multiline
             maxLength={500}
             value={note()}
@@ -213,13 +295,14 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
           <ApiProblem error={resolve.error} />
         </form>
       </Dialog>
-    </>
+    </Show>
   );
 }
 
 export function ResolveOrderException(props: { orderId: string }) {
   const invalidate = useInvalidate();
   const qc = useQueryClient();
+  const { can } = useMembership();
   const [open, setOpen] = createSignal(false);
   const [note, setNote] = createSignal("");
   const resolve = createMutation(() => ({
@@ -239,12 +322,13 @@ export function ResolveOrderException(props: { orderId: string }) {
   }));
   const formId = createUniqueId();
   return (
-    <>
+    <Show when={can("admin")}>
       <Button onClick={() => setOpen(true)}>{t("pay.resolve")}</Button>
       <Dialog
         open={open()}
         onOpenChange={setOpen}
         title={t("pay.resolve")}
+        description={t("pay.resolveHint")}
         size="sm"
         footer={
           <>
@@ -274,6 +358,6 @@ export function ResolveOrderException(props: { orderId: string }) {
           <ApiProblem error={resolve.error} />
         </form>
       </Dialog>
-    </>
+    </Show>
   );
 }

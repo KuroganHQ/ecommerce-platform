@@ -9,7 +9,14 @@
 
 import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, openPage, run, useEnglish } from "../admin/support";
+import {
+  expectAccessible,
+  magicLink,
+  moreAction,
+  openPage,
+  run,
+  useEnglish,
+} from "../admin/support";
 import { testContext } from "../rate-client";
 import {
   acceptAndPlace,
@@ -83,12 +90,14 @@ test.afterAll(async () => {
 
 async function uploadStatement(admin: Page, file: Buffer, name: string): Promise<string> {
   await openPage(admin, "Orders", "Bank transactions");
+  await admin.getByRole("button", { name: "Import a statement" }).click();
   await admin.getByLabel("Statement file").setInputFiles({
     name,
     mimeType: "application/xml",
     buffer: file,
   });
-  await admin.getByRole("button", { name: "Import" }).click();
+  await admin.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(admin.getByRole("dialog")).toHaveCount(0);
   const report = admin.getByTestId("import-report");
   await expect(report).toBeVisible();
   return (await report.textContent()) ?? "";
@@ -239,24 +248,25 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
 
   await openPage(admin, "Orders", "All orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
-  const cod = admin.locator("section", {
-    has: admin.getByRole("heading", { name: "Cash on delivery", exact: true }),
-  });
-  await expect(cod.getByTestId("cod-state")).toHaveText("On its way");
-  await cod.getByRole("button", { name: "Mark delivered" }).click();
-  await expect(cod.getByTestId("cod-state")).toHaveText("Delivered");
-  await cod.getByLabel("Tender").selectOption("cash");
-  await cod.getByLabel("Collected by").selectOption("carrier");
-  await cod.getByRole("button", { name: "Record collection" }).click();
-  await expect(cod.getByTestId("cod-state")).toHaveText("Collected");
+  await expect(admin.getByText("Pays on delivery").first()).toBeVisible();
+  await moreAction(admin, "Mark delivered");
+  await expect(admin.getByTestId("cod-state")).toHaveText("Payment not recorded");
+  await moreAction(admin, "Mark as paid");
+  const dialog = admin.getByRole("dialog");
+  await dialog.getByLabel("How the customer paid").selectOption("cash");
+  await dialog.getByLabel("Who has the money").selectOption("carrier");
+  await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(admin.getByTestId("cod-state")).toHaveText("With the carrier");
   const rounded = Math.floor((o.total.amount_minor + 50) / 100) * 100;
   const after = await order(page, CZ, token);
   expect(after.total.amount_minor).toBe(rounded);
   expect(after.payment.status).toBe("paid");
-  await expect(admin.getByRole("cell", { name: "Rounding", exact: true })).toBeVisible();
-  await cod.getByLabel("Payout reference (optional)").fill(`PAYOUT-${run}`);
-  await cod.getByRole("button", { name: "Confirm remittance" }).click();
-  await expect(cod.getByTestId("cod-state")).toHaveText("Remitted");
+  await expect(admin.getByRole("term").filter({ hasText: /^Rounding$/ })).toBeVisible();
+  await moreAction(admin, "Confirm payout");
+  await dialog.getByLabel("Payout reference (optional)").fill(`PAYOUT-${run}`);
+  await dialog.getByRole("button", { name: "Confirm payout", exact: true }).click();
+  await expect(admin.getByTestId("cod-state")).toHaveText("Paid out to you");
+  await expect(admin.getByText(`PAYOUT-${run}`)).toBeVisible();
   await expectAccessible(admin, "admin COD");
   await page.context().close();
 });

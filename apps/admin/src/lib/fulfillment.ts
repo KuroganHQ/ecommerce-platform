@@ -38,45 +38,6 @@ export function refundInput(
   };
 }
 
-const eventKinds = [
-  "status_changed",
-  "fulfillment_changed",
-  "label_created",
-  "label_cancelled",
-  "invoice_issued",
-  "credit_note_issued",
-  "invoice_delayed",
-  "refunded",
-  "note",
-  "address_changed",
-  "withdrawal_declared",
-  "withdrawal_goods_received",
-  "withdrawal_proof_received",
-  "returned_to_sender",
-  "carrier_exception",
-  "cancelled_by_merchant",
-  "exception",
-  "exception_resolved",
-  "payment_status_changed",
-  "cod_delivered",
-  "cod_collected",
-  "cod_remitted",
-] as const;
-
-export function eventContent(kind: string, data: unknown) {
-  const key: (typeof eventKinds)[number] | "cod_other" | null =
-    eventKinds.find((value) => value === kind) ?? (kind.startsWith("cod_") ? "cod_other" : null);
-  let detail = data == null ? "" : JSON.stringify(data);
-  if (typeof data === "object" && data !== null) {
-    const note: unknown = Reflect.get(data, "note");
-    const from: unknown = Reflect.get(data, "from");
-    const to: unknown = Reflect.get(data, "to");
-    if (kind === "note" && typeof note === "string") detail = note;
-    else if (typeof from === "string" && typeof to === "string") detail = `${from} → ${to}`;
-  }
-  return { kind, key, detail: detail === "{}" ? "" : detail, warning: kind === "invoice_delayed" };
-}
-
 export function safeDownloadUrl(value: string): string | null {
   try {
     const url = new URL(value);
