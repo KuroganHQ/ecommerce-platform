@@ -293,6 +293,19 @@ export async function mailWithAttachments(
   });
 }
 
+const tokens = new WeakMap<Page, { value: string; at: number }>();
+
+/** One admin token per page for a minute: the sign-in service limits how often it gives one. */
+async function adminToken(page: Page): Promise<string> {
+  const known = tokens.get(page);
+  if (known && Date.now() - known.at < 60_000) return known.value;
+  const value = await page.evaluate(
+    async () => (await (await fetch("/api/auth/token")).json()).token as string,
+  );
+  tokens.set(page, { value, at: Date.now() });
+  return value;
+}
+
 export async function adminApi<T = { id: string }>(
   page: Page,
   method: string,
@@ -301,8 +314,7 @@ export async function adminApi<T = { id: string }>(
 ): Promise<T> {
   const url = `http://api.localhost:${env("HTTP_PORT", "8080")}/admin/v1${path}`;
   const answer = await page.evaluate(
-    async ([url, verb, payload]) => {
-      const { token } = await (await fetch("/api/auth/token")).json();
+    async ([url, verb, payload, token]) => {
       const res = await fetch(url, {
         method: verb,
         headers: {
@@ -314,7 +326,12 @@ export async function adminApi<T = { id: string }>(
       });
       return { ok: res.ok, status: res.status, text: await res.text() };
     },
-    [url, method, body === undefined ? undefined : JSON.stringify(body)] as const,
+    [
+      url,
+      method,
+      body === undefined ? undefined : JSON.stringify(body),
+      await adminToken(page),
+    ] as const,
   );
   expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
   return JSON.parse(answer.text);
