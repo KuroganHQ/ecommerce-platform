@@ -817,6 +817,8 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
         .await
         .unwrap()
         .remove(0);
+    assert_eq!(w.customer_name.as_deref(), Some("Jana Nováková"));
+    let to_refund = w.amount.clone();
     let urls = PublicUrls::default();
     let early = withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, w.id).await;
     assert!(matches!(
@@ -843,6 +845,7 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
     // Everything was withdrawn: the outbound shipping and the COD-free payment go back too.
     assert!(out.plan.full);
     assert!(out.plan.lines.iter().any(|l| l.kind == "shipping"));
+    assert_eq!(to_refund, Some(out.plan.amount.clone()), "as listed before");
     let o = run(&runtime, t, async |tx| orders::view(tx, order).await)
         .await
         .unwrap();
@@ -852,6 +855,7 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(w.status, "refunded");
+    assert_eq!(w.amount, to_refund, "what was returned");
     // Refunded once: a repeated (or concurrent) request is refused.
     let again = withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, w.id).await;
     assert!(
@@ -1011,6 +1015,75 @@ async fn a_returned_parcel_after_a_withdrawal_restocks_only_what_is_not_back(db:
     .unwrap();
     assert_eq!(on_hand(&runtime, t, v0).await.0, a0 + 2);
     assert_eq!(on_hand(&runtime, t, v1).await.0, a1 + 1, "never twice");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "withdrawal-amounts").await;
+    let t = s.shop.tenant;
+    let list = async || {
+        run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
+            .await
+            .unwrap()
+    };
+    let declare = async |order: Uuid, line: usize, quantity: i32| {
+        run(&runtime, t, async |tx| {
+            let c = ctx(tx, s.shop.cz).await;
+            let f = withdrawals::form(tx, order).await?;
+            let input = DeclareInput {
+                lines: vec![RefundLine {
+                    order_line_id: f.lines[line].order_line_id,
+                    quantity,
+                }],
+                iban: Some("CZ6508000000192000145399".into()),
+                note: None,
+                confirm: true,
+            };
+            withdrawals::declare(tx, &c, order, &input, "account").await
+        })
+        .await
+        .unwrap()
+        .id
+    };
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+
+    // One piece at a time, so the last refund takes the rest with the shipping.
+    let urls = PublicUrls::default();
+    let mut returned = 0;
+    for (line, quantity) in [(0, 1), (0, 1), (1, 1)] {
+        let id = declare(order, line, quantity).await;
+        let listed = list().await;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].lines[0].quantity, quantity);
+        assert!(!listed[0].lines[0].options_label.is_empty());
+        run(&runtime, t, async |tx| {
+            withdrawals::receive(tx, ACTOR, id).await
+        })
+        .await
+        .unwrap();
+        let out = withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, id)
+            .await
+            .unwrap();
+        assert_eq!(listed[0].amount, Some(out.plan.amount.clone()));
+        returned += out.plan.amount.amount_minor;
+    }
+    let total = run(&runtime, t, async |tx| {
+        Ok(orders::view(tx, order).await?.total)
+    })
+    .await
+    .unwrap();
+    assert_eq!(returned, total.amount_minor);
+
+    let (unpaid, _) = place(&runtime, &s, MethodKind::Cod).await;
+    ship_and_deliver(&runtime, &s, unpaid).await;
+    declare(unpaid, 0, 1).await;
+    assert_eq!(list().await[0].amount, None, "nothing was paid yet");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

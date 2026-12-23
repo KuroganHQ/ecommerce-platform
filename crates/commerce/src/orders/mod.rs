@@ -6,6 +6,7 @@
 pub mod mail;
 pub mod status;
 
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use chrono::{DateTime, Duration, Utc};
@@ -425,10 +426,13 @@ pub struct OrderAddress {
 pub struct OrderLineView {
     /// The order line (refunds and withdrawals name lines by it).
     pub id: Uuid,
+    pub product_id: Option<Uuid>,
     pub variant_id: Option<Uuid>,
     pub sku: String,
     pub name: String,
     pub options_label: String,
+    /// Public-bucket key of a small picture.
+    pub image: Option<String>,
     pub quantity: i32,
     pub unit_price: MoneyView,
     /// This line's share of the coupon (A15).
@@ -522,6 +526,29 @@ fn money(minor: i64, currency: Currency, locale: Locale) -> MoneyView {
     Money::new(minor, currency).view(locale)
 }
 
+/// A small picture per order line (the ordered variant's own, else the product's first):
+/// public-bucket keys.
+pub(crate) async fn line_pictures(
+    tx: &mut TenantTx,
+    lines: &[Uuid],
+) -> Result<HashMap<Uuid, String>, Error> {
+    Ok(sqlx::query!(
+        "SELECT DISTINCT ON (l.id) l.id, a.variants
+         FROM order_lines l
+         JOIN product_media pm ON pm.product_id = l.product_id
+              AND (pm.variant_id IS NULL OR pm.variant_id = l.variant_id)
+         JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+         WHERE l.id = ANY($1)
+         ORDER BY l.id, (pm.variant_id IS NULL), pm.position",
+        lines
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .filter_map(|r| Some((r.id, crate::media::thumbnail(r.variants)?)))
+    .collect())
+}
+
 /// The customer-facing view of an order.
 pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     let o = sqlx::query!(
@@ -542,28 +569,33 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     let bad = |e: serde_json::Error| Error::Internal(format!("stored order: {e}"));
 
     let lines = sqlx::query!(
-        "SELECT id, variant_id, sku, name, options_label, quantity, unit_gross_minor,
+        "SELECT id, product_id, variant_id, sku, name, options_label, quantity, unit_gross_minor,
                 discount_minor, total_minor, tax_rate, tax_minor
          FROM order_lines WHERE order_id = $1 ORDER BY position",
         id
     )
     .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|l| OrderLineView {
-        id: l.id,
-        variant_id: l.variant_id,
-        sku: l.sku,
-        name: l.name,
-        options_label: l.options_label,
-        quantity: l.quantity,
-        unit_price: m(l.unit_gross_minor),
-        discount: m(l.discount_minor),
-        total: m(l.total_minor),
-        tax_rate: l.tax_rate,
-        tax: m(l.tax_minor),
-    })
-    .collect();
+    .await?;
+    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    let mut pictures = line_pictures(tx, &line_ids).await?;
+    let lines = lines
+        .into_iter()
+        .map(|l| OrderLineView {
+            id: l.id,
+            product_id: l.product_id,
+            image: pictures.remove(&l.id),
+            variant_id: l.variant_id,
+            sku: l.sku,
+            name: l.name,
+            options_label: l.options_label,
+            quantity: l.quantity,
+            unit_price: m(l.unit_gross_minor),
+            discount: m(l.discount_minor),
+            total: m(l.total_minor),
+            tax_rate: l.tax_rate,
+            tax: m(l.tax_minor),
+        })
+        .collect();
     let charges = sqlx::query!(
         "SELECT kind, total_minor, tax_minor FROM order_charges WHERE order_id = $1
          ORDER BY CASE kind WHEN 'shipping' THEN 0 WHEN 'payment_fee' THEN 1 ELSE 2 END",
@@ -701,11 +733,17 @@ pub struct OrderSummary {
     pub id: Uuid,
     pub number: String,
     pub placed_at: DateTime<Utc>,
+    /// The name on the billing address.
+    pub customer_name: Option<String>,
     pub email: String,
+    /// Pieces, not lines.
+    pub item_count: i64,
     pub status: OrderStatus,
     pub payment_status: PaymentStatus,
     pub fulfillment_status: FulfillmentStatus,
     pub exception: Option<String>,
+    /// Nobody settled the exception yet.
+    pub exception_open: bool,
     pub payment_method: MethodKind,
     pub total: MoneyView,
 }
@@ -715,6 +753,9 @@ pub struct OrderPage {
     pub items: Vec<OrderSummary>,
     /// Pass as `cursor` for the next page; `null` on the last page.
     pub next_cursor: Option<Uuid>,
+    /// All matching orders; only on the first page of `GET /admin/v1/orders`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
 }
 
 /// Which orders to list.
@@ -726,6 +767,7 @@ pub struct OrderFilter {
     /// refund work list.
     pub exception: bool,
     pub to_ship: bool,
+    pub unpaid: bool,
     pub q: Option<String>,
 }
 
@@ -741,14 +783,19 @@ macro_rules! matching_orders {
            AND ($2::text IS NULL OR status = $2)
            AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
            AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'))
-           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6) "
+           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6
+                OR EXISTS (SELECT FROM order_addresses a
+                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))
+           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')
+                           AND status NOT IN ('cancelled', 'returned'))) "
                 + $tail,
             filter.customer_id,
             filter.status.map(OrderStatus::as_str),
             filter.exception,
             filter.to_ship,
             contains,
-            starts_with
+            starts_with,
+            filter.unpaid
             $(, $arg)*
         )
     }};
@@ -785,9 +832,14 @@ pub async fn list(
     }
     let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale",
+                exception, payment_method, total_minor, currency, locale,
+                exception IS NOT NULL AND exception_resolved_at IS NULL AS \"exception_open!\",
+                (SELECT a.name FROM order_addresses a WHERE a.order_id = orders.id
+                 ORDER BY a.kind LIMIT 1) AS customer_name,
+                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
+                 WHERE l.order_id = orders.id) AS \"item_count!\"",
         filter,
-        "AND ($7::uuid IS NULL OR id < $7) ORDER BY id DESC LIMIT $8",
+        "AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
         cursor,
         limit + 1
     )
@@ -804,11 +856,14 @@ pub async fn list(
                 id: r.id,
                 number: r.number.to_string(),
                 placed_at: r.placed_at,
+                customer_name: r.customer_name,
                 email: r.email,
+                item_count: r.item_count,
                 status: stored(&r.status)?,
                 payment_status: stored(&r.payment_status)?,
                 fulfillment_status: stored(&r.fulfillment_status)?,
                 exception: r.exception,
+                exception_open: r.exception_open,
                 payment_method: MethodKind::parse(&r.payment_method)?,
                 total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
             })
@@ -821,6 +876,7 @@ pub async fn list(
             None
         },
         items,
+        total: None,
     })
 }
 

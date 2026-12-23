@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, variant_id, sku, name, options_label, quantity, unit_gross_minor,\n                discount_minor, total_minor, tax_rate, tax_minor\n         FROM order_lines WHERE order_id = $1 ORDER BY position",
+  "query": "SELECT id, product_id, variant_id, sku, name, options_label, quantity, unit_gross_minor,\n                discount_minor, total_minor, tax_rate, tax_minor\n         FROM order_lines WHERE order_id = $1 ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "variant_id",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "sku",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "options_label",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "quantity",
         "type_info": "Int4",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "unit_gross_minor",
         "type_info": "Int8",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "discount_minor",
         "type_info": "Int8",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "total_minor",
         "type_info": "Int8",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "tax_rate",
         "type_info": "Text",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "tax_minor",
         "type_info": "Int8",
         "origin": {
@@ -133,6 +144,7 @@
     "nullable": [
       false,
       true,
+      true,
       false,
       false,
       false,
@@ -144,5 +156,5 @@
       false
     ]
   },
-  "hash": "612a79ae079f86e546c248055261876334c9c13a71c9cf3ebb3bba03ec0478f2"
+  "hash": "ff882fd78e97e84cbb2236c8b0ef411d576530cae2f2bc908e888b7e30d64535"
 }

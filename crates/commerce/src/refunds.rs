@@ -12,6 +12,8 @@
 //! Also here: cancelling an order (release stock, refund what was paid) and returning money
 //! the order cannot keep (A10 late/duplicate payments).
 
+use std::collections::HashMap;
+
 use chrono::{Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -90,7 +92,7 @@ pub struct RefundOutcome {
 async fn reversed(
     tx: &mut TenantTx,
     order_id: Uuid,
-) -> Result<(std::collections::HashMap<Uuid, Reversed>, Vec<String>), Error> {
+) -> Result<(HashMap<Uuid, Reversed>, Vec<String>), Error> {
     let rows = sqlx::query_scalar!(
         r#"SELECT lines AS "lines!" FROM refunds
            WHERE order_id = $1 AND lines IS NOT NULL
@@ -99,9 +101,14 @@ async fn reversed(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut lines: std::collections::HashMap<Uuid, Reversed> = Default::default();
+    Ok(tally(&rows))
+}
+
+/// Adds up refund ledgers (`refunds.lines`).
+fn tally(ledgers: &[Value]) -> (HashMap<Uuid, Reversed>, Vec<String>) {
+    let mut lines: HashMap<Uuid, Reversed> = HashMap::new();
     let mut charges = Vec::new();
-    for entry in rows.iter().filter_map(Value::as_array).flatten() {
+    for entry in ledgers.iter().filter_map(Value::as_array).flatten() {
         if let Some(charge) = entry.get("charge").and_then(Value::as_str) {
             charges.push(charge.to_owned());
             continue;
@@ -119,7 +126,7 @@ async fn reversed(
         r.gross_minor += n("gross_minor");
         r.vat_minor += n("vat_minor");
     }
-    Ok((lines, charges))
+    (lines, charges)
 }
 
 /// Plans a refund (A15) without writing anything.
@@ -680,6 +687,65 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
         reason: None,
         iban: None,
     })
+}
+
+/// What [`plan`] would return now for each `(order, withdrawn lines)`, in minor units: the
+/// lines, plus every charge left when nothing else of the order remains.
+pub(crate) async fn withdrawal_amounts(
+    tx: &mut TenantTx,
+    withdrawals: &[(Uuid, Vec<RefundLine>)],
+) -> Result<Vec<i64>, Error> {
+    let orders: Vec<Uuid> = withdrawals.iter().map(|w| w.0).collect();
+    let lines = sqlx::query!(
+        "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let charges = sqlx::query!(
+        "SELECT order_id, kind, total_minor FROM order_charges WHERE order_id = ANY($1)",
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let ledgers = sqlx::query!(
+        r#"SELECT order_id, lines AS "lines!" FROM refunds
+           WHERE order_id = ANY($1) AND lines IS NOT NULL
+             AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(withdrawals
+        .iter()
+        .map(|(order, wanted)| {
+            let of_order: Vec<Value> = ledgers
+                .iter()
+                .filter(|r| r.order_id == *order)
+                .map(|r| r.lines.clone())
+                .collect();
+            let (done, charges_done) = tally(&of_order);
+            let mut amount = 0;
+            let mut nothing_left = true;
+            for l in lines.iter().filter(|l| l.order_id == *order) {
+                let done = done.get(&l.id).copied().unwrap_or_default();
+                let now = wanted
+                    .iter()
+                    .find(|w| w.order_line_id == l.id)
+                    .map_or(0, |w| w.quantity);
+                amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
+                nothing_left &= done.quantity + now >= l.quantity;
+            }
+            if nothing_left {
+                amount += charges
+                    .iter()
+                    .filter(|c| c.order_id == *order && !charges_done.contains(&c.kind))
+                    .map(|c| c.total_minor)
+                    .sum::<i64>();
+            }
+            amount
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------

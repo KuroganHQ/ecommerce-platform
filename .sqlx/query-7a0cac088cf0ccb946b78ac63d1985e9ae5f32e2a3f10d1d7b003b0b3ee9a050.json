@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.order_id, o.number, w.email, w.channel, w.status, w.declaration, w.iban,\n                w.note, w.delivered_at, w.declared_at, w.goods_received_at, w.return_proof_at,\n                w.refund_due_at, w.refunded_at\n         FROM withdrawals w JOIN orders o ON o.id = w.order_id WHERE w.id = $1",
+  "query": "SELECT w.id, w.order_id, o.number, o.currency, o.locale, w.email, w.channel, w.status,\n                  w.declaration, w.iban, w.note, w.delivered_at, w.declared_at,\n                  w.goods_received_at, w.return_proof_at, w.refund_due_at, w.refunded_at,\n                  o.payment_status IN ('paid', 'partially_refunded') AS \"paid!\",\n                  (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id\n                   ORDER BY a.kind LIMIT 1) AS customer_name,\n                  (SELECT r.amount_minor FROM refunds r\n                   WHERE r.withdrawal_id = w.id AND r.lines IS NOT NULL AND r.status <> 'failed'\n                   LIMIT 1) AS refunded_minor\n           FROM withdrawals w JOIN orders o ON o.id = w.order_id\n           WHERE w.id = ANY($1) ORDER BY array_position($1, w.id)",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,28 @@
       },
       {
         "ordinal": 3,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -48,7 +70,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "channel",
         "type_info": "Text",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -70,7 +92,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "declaration",
         "type_info": "Text",
         "origin": {
@@ -81,7 +103,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "iban",
         "type_info": "Text",
         "origin": {
@@ -92,7 +114,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "note",
         "type_info": "Text",
         "origin": {
@@ -103,7 +125,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "delivered_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +136,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "declared_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "goods_received_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "return_proof_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "refund_due_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +180,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "refunded_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -167,11 +189,29 @@
             "name": "refunded_at"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "paid!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "customer_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "refunded_minor",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -182,6 +222,8 @@
       false,
       false,
       false,
+      false,
+      false,
       true,
       true,
       true,
@@ -189,8 +231,11 @@
       true,
       true,
       false,
-      true
+      true,
+      null,
+      null,
+      null
     ]
   },
-  "hash": "864b39e2027ecbda82adcfa6f42402007aaa0748768ac9ed4c90deb5d342bf52"
+  "hash": "7a0cac088cf0ccb946b78ac63d1985e9ae5f32e2a3f10d1d7b003b0b3ee9a050"
 }

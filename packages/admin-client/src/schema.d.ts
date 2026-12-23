@@ -8888,8 +8888,12 @@ export interface components {
              * @description The order line (refunds and withdrawals name lines by it).
              */
             id: string;
+            /** @description Public-bucket key of a small picture. */
+            image?: string | null;
             name: string;
             options_label: string;
+            /** Format: uuid */
+            product_id?: string | null;
             /** Format: int32 */
             quantity: number;
             sku: string;
@@ -8911,16 +8915,30 @@ export interface components {
              * @description Pass as `cursor` for the next page; `null` on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching orders; only on the first page of `GET /admin/v1/orders`.
+             */
+            total?: number | null;
         };
         /** @enum {string} */
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
         /** @description One row of an order list. */
         OrderSummary: {
+            /** @description The name on the billing address. */
+            customer_name?: string | null;
             email: string;
             exception?: string | null;
+            /** @description Nobody settled the exception yet. */
+            exception_open: boolean;
             fulfillment_status: components["schemas"]["FulfillmentStatus"];
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Pieces, not lines.
+             */
+            item_count: number;
             number: string;
             payment_method: components["schemas"]["MethodKind"];
             payment_status: components["schemas"]["PaymentStatus"];
@@ -9956,7 +9974,10 @@ export interface components {
         ReturnLineView: {
             /** Format: uuid */
             id: string;
+            /** @description Public-bucket key of a small picture. */
+            image?: string | null;
             name: string;
+            options_label: string;
             /** Format: uuid */
             order_line_id: string;
             /** Format: int32 */
@@ -11183,7 +11204,10 @@ export interface components {
             withdrawable: number;
         };
         Withdrawal: {
+            amount?: components["schemas"]["MoneyView"] | null;
             channel: string;
+            /** @description Who placed the order. */
+            customer_name?: string | null;
             declaration: string;
             /** Format: date-time */
             declared_at: string;
@@ -16184,8 +16208,13 @@ export interface operations {
                  */
                 to_ship?: boolean;
                 /**
-                 * @description The start of an order number or part of the customer's email (case-insensitive), at
-                 *     most 100 characters.
+                 * @description Only orders still waiting for the customer's money: payment `unpaid` or `failed`, and
+                 *     neither cancelled nor returned.
+                 */
+                unpaid?: boolean;
+                /**
+                 * @description The start of an order number, or part of the customer's email or name
+                 *     (case-insensitive), at most 100 characters.
                  */
                 q?: string;
                 /** @description `next_cursor` from the previous page. */

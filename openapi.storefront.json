@@ -11290,11 +11290,25 @@
             "format": "uuid",
             "description": "The order line (refunds and withdrawals name lines by it)."
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small picture."
+          },
           "name": {
             "type": "string"
           },
           "options_label": {
             "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "quantity": {
             "type": "integer",
@@ -11343,6 +11357,14 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching orders; only on the first page of `GET /admin/v1/orders`."
           }
         }
       },
@@ -11366,13 +11388,22 @@
           "number",
           "placed_at",
           "email",
+          "item_count",
           "status",
           "payment_status",
           "fulfillment_status",
+          "exception_open",
           "payment_method",
           "total"
         ],
         "properties": {
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on the billing address."
+          },
           "email": {
             "type": "string"
           },
@@ -11382,12 +11413,21 @@
               "null"
             ]
           },
+          "exception_open": {
+            "type": "boolean",
+            "description": "Nobody settled the exception yet."
+          },
           "fulfillment_status": {
             "$ref": "#/components/schemas/FulfillmentStatus"
           },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "item_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pieces, not lines."
           },
           "number": {
             "type": "string"

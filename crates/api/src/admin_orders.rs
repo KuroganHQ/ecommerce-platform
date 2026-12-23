@@ -271,8 +271,11 @@ pub struct OrderQuery {
     /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
     pub to_ship: Option<bool>,
-    /// The start of an order number or part of the customer's email (case-insensitive), at
-    /// most 100 characters.
+    /// Only orders still waiting for the customer's money: payment `unpaid` or `failed`, and
+    /// neither cancelled nor returned.
+    pub unpaid: Option<bool>,
+    /// The start of an order number, or part of the customer's email or name
+    /// (case-insensitive), at most 100 characters.
     pub q: Option<String>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
@@ -302,9 +305,14 @@ async fn list_orders(
                 status: q.status,
                 exception: q.exception.unwrap_or(false),
                 to_ship: q.to_ship.unwrap_or(false),
+                unpaid: q.unpaid.unwrap_or(false),
                 q: q.q,
             };
-            orders::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+            let mut page = orders::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await?;
+            if q.cursor.is_none() {
+                page.total = Some(orders::count(tx, &filter).await?.0);
+            }
+            Ok(page)
         })
         .await?,
     ))

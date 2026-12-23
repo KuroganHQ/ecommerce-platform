@@ -8154,9 +8154,18 @@
             }
           },
           {
+            "name": "unpaid",
+            "in": "query",
+            "description": "Only orders still waiting for the customer's money: payment `unpaid` or `failed`, and\nneither cancelled nor returned.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
-            "description": "The start of an order number or part of the customer's email (case-insensitive), at\nmost 100 characters.",
+            "description": "The start of an order number, or part of the customer's email or name\n(case-insensitive), at most 100 characters.",
             "required": false,
             "schema": {
               "type": "string"
@@ -36433,11 +36442,25 @@
             "format": "uuid",
             "description": "The order line (refunds and withdrawals name lines by it)."
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small picture."
+          },
           "name": {
             "type": "string"
           },
           "options_label": {
             "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "quantity": {
             "type": "integer",
@@ -36499,6 +36522,14 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching orders; only on the first page of `GET /admin/v1/orders`."
           }
         }
       },
@@ -36522,13 +36553,22 @@
           "number",
           "placed_at",
           "email",
+          "item_count",
           "status",
           "payment_status",
           "fulfillment_status",
+          "exception_open",
           "payment_method",
           "total"
         ],
         "properties": {
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name on the billing address."
+          },
           "email": {
             "type": "string"
           },
@@ -36538,12 +36578,21 @@
               "null"
             ]
           },
+          "exception_open": {
+            "type": "boolean",
+            "description": "Nobody settled the exception yet."
+          },
           "fulfillment_status": {
             "$ref": "#/components/schemas/FulfillmentStatus"
           },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "item_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pieces, not lines."
           },
           "number": {
             "type": "string"
@@ -39835,6 +39884,7 @@
           "id",
           "order_line_id",
           "name",
+          "options_label",
           "sku",
           "quantity",
           "status"
@@ -39844,7 +39894,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small picture."
+          },
           "name": {
+            "type": "string"
+          },
+          "options_label": {
             "type": "string"
           },
           "order_line_id": {
@@ -43401,8 +43461,26 @@
           "lines"
         ],
         "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What the refund returned, or would return now; `null` while the order is not paid."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "channel": {
             "type": "string"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who placed the order."
           },
           "declaration": {
             "type": "string"

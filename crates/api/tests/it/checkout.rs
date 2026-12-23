@@ -948,6 +948,140 @@ async fn staff_find_their_own_orders_by_number_or_email(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn staff_see_who_ordered_what_and_which_orders_are_unpaid(db: PgPool) {
+    let c = setup(db).await;
+    let employee = sign(&claims("employee"));
+    let run = async |statement: String| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let order = async |status: &str, payment: &str, quantity: i32| {
+        let id = testkit::storefront::raw_order(
+            &c.runtime, &c.shop, c.shop.cz, "CZK", 100, quantity, status,
+        )
+        .await;
+        run(format!(
+            "UPDATE orders SET payment_status = '{payment}', shipping_method_snapshot =
+                 '{{\"id\": \"{id}\", \"carrier\": \"ppl\", \"name\": \"PPL\", \"price_minor\": 0}}'
+             WHERE id = '{id}'"
+        ))
+        .await;
+        id
+    };
+    let get = async |path: &str| {
+        let (status, body, _) = Call::get(path)
+            .tenant(c.shop.tenant)
+            .token(&employee)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        body
+    };
+    let ids = |body: &Value| -> Vec<String> {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|o| o["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let mut waiting = Vec::new();
+    for (status, payment) in [
+        ("pending", "unpaid"),
+        ("pending", "failed"),
+        ("confirmed", "unpaid"),
+        ("delivered", "unpaid"),
+    ] {
+        waiting.push(order(status, payment, 1).await.to_string());
+    }
+    for (status, payment) in [
+        ("cancelled", "unpaid"),
+        ("cancelled", "expired"),
+        ("returned", "unpaid"),
+        ("confirmed", "paid"),
+    ] {
+        order(status, payment, 1).await;
+    }
+    let unpaid = get("/admin/v1/orders?unpaid=true").await;
+    assert_eq!(ids(&unpaid), waiting);
+    assert_eq!(unpaid["total"], 4);
+
+    let gift = order("confirmed", "paid", 3).await;
+    run(format!(
+        "INSERT INTO order_addresses (tenant_id, order_id, kind, name, street, city, postal_code,
+                                      country)
+         SELECT tenant_id, id, k.kind, k.name, 'Dlouhá 12', 'Praha', '110 00', 'CZ'
+         FROM orders, (VALUES ('shipping', 'Petr Malý'), ('billing', 'Jana Nováková')) k(kind, name)
+         WHERE id = '{gift}'"
+    ))
+    .await;
+    let first = get("/admin/v1/orders?limit=1").await;
+    let row = &first["items"][0];
+    assert_eq!(
+        row["customer_name"], "Jana Nováková",
+        "who pays, not who gets"
+    );
+    assert_eq!(row["item_count"], 3);
+    assert_eq!(first["total"], 9, "all matching orders, not the page");
+    let next = first["next_cursor"].as_str().unwrap();
+    let second = get(&format!("/admin/v1/orders?limit=1&cursor={next}")).await;
+    assert_eq!(second["total"], Value::Null, "counted once");
+    assert_eq!(second["items"][0]["customer_name"], Value::Null);
+    let found = get("/admin/v1/orders?q=nov%C3%A1kov").await;
+    assert_eq!(ids(&found), [gift.to_string()], "part of the name");
+
+    run(format!(
+        "UPDATE orders SET exception = 'late_payment' WHERE id = '{gift}'"
+    ))
+    .await;
+    let open = |body: &Value| body["items"][0]["exception_open"].clone();
+    assert_eq!(open(&get("/admin/v1/orders?limit=1").await), true);
+    run(format!(
+        "UPDATE orders SET exception_resolved_at = now() WHERE id = '{gift}'"
+    ))
+    .await;
+    assert_eq!(open(&get("/admin/v1/orders?limit=1").await), false);
+
+    let line = async || get(&format!("/admin/v1/orders/{gift}")).await["order"]["lines"][0].clone();
+    let plain = line().await;
+    assert_eq!(plain["product_id"], c.shop.product.to_string());
+    assert_eq!(plain["image"], Value::Null, "the product has no picture");
+    for (position, variant, key) in [
+        (0, "NULL".to_owned(), "product"),
+        (1, format!("'{}'", c.shop.variants[1]), "other-variant"),
+        (2, format!("'{}'", c.shop.variants[0]), "ordered-variant"),
+    ] {
+        run(format!(
+            "WITH a AS (INSERT INTO assets (tenant_id, status, key, variants)
+                 VALUES ('{tenant}', 'ready', '{key}', '[
+                     {{\"width\": 640, \"height\": 640, \"format\": \"webp\", \"key\": \"media/{key}-640.webp\", \"bytes\": 1}},
+                     {{\"width\": 320, \"height\": 320, \"format\": \"avif\", \"key\": \"media/{key}-320.avif\", \"bytes\": 1}},
+                     {{\"width\": 320, \"height\": 320, \"format\": \"webp\", \"key\": \"media/{key}-320.webp\", \"bytes\": 1}}
+                 ]') RETURNING id)
+             INSERT INTO product_media (tenant_id, product_id, variant_id, asset_id, position)
+             SELECT '{tenant}', '{product}', {variant}, id, {position} FROM a",
+            tenant = c.shop.tenant,
+            product = c.shop.product,
+        ))
+        .await;
+        let expected = if key == "ordered-variant" {
+            key
+        } else {
+            "product"
+        };
+        assert_eq!(line().await["image"], format!("media/{expected}-320.webp"));
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_shop_model_names_only_the_methods_checkout_offers(db: PgPool) {
     let c = setup(db).await;
     let trust = async |shop: &Shop| {
