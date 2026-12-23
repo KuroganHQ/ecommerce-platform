@@ -62,31 +62,40 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
     <Card labelledBy="ai-usage-h" class="max-w-3xl" title={t("ai.usage")}>
       <div class="flex flex-col gap-4">
         <Show when={props.u.provider === "fake"}>
-          <Alert tone="info">{t("ai.demoHint")}</Alert>
+          <Alert tone="info">
+            {t("ai.demoHint")} {t("ai.demoReach")}
+          </Alert>
         </Show>
-        <Show when={share() < 1} fallback={<Alert tone="error">{t("ai.quotaExceeded")}</Alert>}>
-          <div>
-            <p class="figures text-xl font-semibold text-heading">
-              {left() === undefined ? t("ai.nothingUsed") : plural("ai.requestsLeft", left() ?? 0)}
-            </p>
-            <p class="text-sm text-muted-foreground">
-              {left() === undefined
-                ? t("ai.renews", { date: renews() })
-                : `${t("ai.estimate")} ${t("ai.renews", { date: renews() })}`}
+        <Show
+          when={props.u.provider !== "disabled"}
+          fallback={<Alert tone="info">{t("ai.notAvailable")}</Alert>}
+        >
+          <Show when={share() < 1} fallback={<Alert tone="error">{t("ai.quotaExceeded")}</Alert>}>
+            <div>
+              <p class="figures text-xl font-semibold text-heading">
+                {left() === undefined
+                  ? t("ai.nothingUsed")
+                  : plural("ai.requestsLeft", left() ?? 0)}
+              </p>
+              <p class="text-sm text-muted-foreground">
+                {left() === undefined
+                  ? t("ai.renews", { date: renews() })
+                  : `${t("ai.estimate")} ${t("ai.renews", { date: renews() })}`}
+              </p>
+            </div>
+          </Show>
+          <div class="flex max-w-md flex-col gap-2">
+            <ProgressBar
+              label={t("ai.usage")}
+              max={1}
+              value={share()}
+              tone={share() >= 0.95 ? "error" : share() >= 0.8 ? "warning" : "neutral"}
+            />
+            <p class="figures text-sm text-muted-foreground" classList={{ hidden: calls() === 0 }}>
+              {t("ai.shareUsed", { share: percent(share()), requests: number(calls()) })}
             </p>
           </div>
         </Show>
-        <div class="flex max-w-md flex-col gap-2">
-          <ProgressBar
-            label={t("ai.usage")}
-            max={1}
-            value={share()}
-            tone={share() >= 0.95 ? "error" : share() >= 0.8 ? "warning" : "neutral"}
-          />
-          <p class="figures text-sm text-muted-foreground" classList={{ hidden: calls() === 0 }}>
-            {t("ai.shareUsed", { share: percent(share()), requests: number(calls()) })}
-          </p>
-        </div>
         <Show when={props.u.by_feature.length > 0}>
           <Collapse summary={t("ai.showDetails")}>
             <div class="flex flex-col gap-4">
@@ -117,17 +126,21 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
               <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm [&_dt]:text-muted-foreground">
                 <dt>{t("ai.tokensCol")}</dt>
                 <dd class="figures">
-                  {t("ai.tokens", {
-                    used: number(props.u.tokens_used),
-                    quota: number(props.u.tokens_quota),
-                  })}
+                  {props.u.provider === "disabled"
+                    ? number(props.u.tokens_used)
+                    : t("ai.tokens", {
+                        used: number(props.u.tokens_used),
+                        quota: number(props.u.tokens_quota),
+                      })}
                 </dd>
                 <dt>{t("ai.cost")}</dt>
                 <dd class="figures">{usd(props.u.cost_micros)}</dd>
-                <dt>{t("ai.model")}</dt>
-                <dd class="font-mono text-xs break-all">
-                  {props.u.provider === "fake" ? t("ai.demo") : props.u.model}
-                </dd>
+                <Show when={props.u.provider !== "disabled"}>
+                  <dt>{t("ai.model")}</dt>
+                  <dd class="font-mono text-xs break-all">
+                    {props.u.provider === "fake" ? t("ai.demo") : props.u.model}
+                  </dd>
+                </Show>
               </dl>
             </div>
           </Collapse>
@@ -222,7 +235,9 @@ function GlossaryEditor() {
                             label={t("ai.fixed", { language: languageName(l), n: i + 1 })}
                             value={e().translations[l] ?? ""}
                             maxLength={100}
-                            placeholder={e().term}
+                            placeholder={
+                              e().term ? t("ai.fixedBlank", { term: e().term }) : undefined
+                            }
                             onChange={(v) =>
                               set(i, { translations: { ...e().translations, [l]: v } })
                             }

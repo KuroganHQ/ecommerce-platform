@@ -184,11 +184,15 @@ export function Login() {
           <div class="flex flex-col gap-2">
             <Button
               block
+              aria-describedby="magic-hint"
               loading={pending() === "magic"}
               onClick={() => withEmail("magic", "magic-sent", sendMagicLink)}
             >
               {t("auth.magicLink")}
             </Button>
+            <p id="magic-hint" class="text-center text-sm text-muted-foreground">
+              {t("auth.magicHint")}
+            </p>
             <button
               type="button"
               class={`self-center text-sm ${linkClass}`}

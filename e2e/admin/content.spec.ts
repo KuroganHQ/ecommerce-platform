@@ -297,9 +297,10 @@ test("uploads 107 feed items, reviews the collision and applies the import", asy
   await expect(
     report
       .locator("dl > div")
-      .filter({ has: page.getByRole("term").filter({ hasText: /^Products and variants$/ }) })
+      .filter({ has: page.getByRole("term").filter({ hasText: /^Products found$/ }) })
       .getByRole("definition"),
-  ).toHaveText("107");
+  ).toHaveText("46");
+  await expect(report).toContainText("Items in the source: 107.");
   await report.getByText(/^Show conflicts/).click();
   const conflicts = report.getByRole("table", { name: "Conflicts", exact: true });
   await expect(conflicts).toContainText("The old address already leads somewhere else");
@@ -311,6 +312,13 @@ test("uploads 107 feed items, reviews the collision and applies the import", asy
   await dialog.getByRole("button", { name: "Import these products", exact: true }).click();
   await expect(page.getByText("Imported", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("heading", { name: "What was imported", exact: true })).toBeVisible();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  await expect(
+    page
+      .getByRole("table", { name: "Past imports" })
+      .getByRole("row", { name: /^Heureka/ })
+      .first(),
+  ).toContainText(/46 found\s*\d+ new, \d+ changed/);
 });
 
 test("lists export channels and saves synonyms", async () => {

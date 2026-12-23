@@ -273,7 +273,7 @@ export const en = {
     reviewSummaries: "Review summaries",
     reviewSummariesDesc:
       "A short summary on the page of products with 5 or more verified reviews, marked as made by AI.",
-    insights: "Insight hypotheses",
+    insights: "Possible causes of insights",
     insightsDesc:
       "Each night a possible cause and a suggested change for up to 3 insights, marked as made by AI. They appear after the next nightly run, not right away.",
     adminOnly: "Only owners and admins can change these settings.",
@@ -300,6 +300,11 @@ export const en = {
     shareUsed: "{{share}} used, {{requests}} requests",
     showDetails: "Show what used it",
     shopFeaturesDesc: "A switch applies at once. Each of them uses up a part of the monthly limit.",
+    demoReach:
+      "They can reach shoppers: a text you accept and the summaries of reviews show in the shop.",
+    notAvailable:
+      "AI is not available in this shop: the platform operator has not connected an AI service. The settings below take effect only after that.",
+    fixedBlank: "stays “{{term}}”",
   },
   redirects: {
     title: "Redirects",
@@ -428,20 +433,18 @@ export const en = {
     emptyImports: "No imports yet",
     pending: "Waiting for the file",
     analyzing: "Checking",
-    analyzed: "Checked",
+    analyzed: "Preview ready",
     applying: "Importing",
     applied: "Imported",
-    failed: "Failed",
     report: "What the check found",
-    items: "Products and variants",
     new_products: "New products",
-    updated_products: "Changed products",
+    updated_products: "Products changed",
     variants: "Variants",
     new_categories: "New categories",
     new_parameters: "New parameters",
     new_images: "New images",
     redirects: "Old addresses that will keep working",
-    skipped_items: "Left out",
+    skipped_items: "Items left out",
     missingFields: "Not filled in at the source",
     problems: "Problems",
     collisions: "Conflicts",
@@ -454,7 +457,6 @@ export const en = {
     rerun: "Check again",
     progress: "Import progress",
     finalCounts: "What was imported",
-    done: "Products and variants done",
     images_downloaded: "Images downloaded",
     images_failed: "Images failed",
     redirects_created: "Redirects created",
@@ -509,7 +511,7 @@ export const en = {
     feedProducts: "Products",
     feedItems: { one: "{{count}} product", few: "{{count}} products", other: "{{count}} products" },
     noFeeds: "No export feeds yet",
-    noFeedsDesc: "They appear here once the shop has a market with a web address.",
+    noFeedsDesc: "Every market of the shop gets its feeds here. Add a market first.",
     importLead:
       "Bring products from the shop you have now. You first see what would come over; nothing changes until you confirm.",
     whereFrom: "Where are the products now?",
@@ -557,6 +559,17 @@ export const en = {
       "All legal pages are published. Templates add only the pages you do not have yet.",
     returnsEmpty:
       "If you leave it empty, customers send goods back to the company address: {{address}}",
+    failed: "Failed",
+    products: "Products found",
+    itemsInSource:
+      "Items in the source: {{items}}. The variants of one product belong together, so there can be fewer products.",
+    notImported: "Products not imported",
+    notReached: "Products not reached",
+    foundCount: "{{count}} found",
+    restCount: "{{count}} not imported",
+    reviewPreview: "Review preview: {{source}}",
+    openMarkets: "Open markets",
+    openFeed: "Open the feed",
   },
   checkout: {
     market: "Market",
@@ -602,6 +615,8 @@ export const en = {
     weight: "Up to (kg)",
     more: "Add a description and change the order",
     noFee: "No extra fee",
+    overUpTo: "Over {{over}}, up to {{weight}}",
+    codUnavailable: "Cash on delivery unavailable",
   },
   carriers: {
     packeta_pickup: "Packeta – pickup point",
@@ -1373,6 +1388,9 @@ export const en = {
       assistant: "Assistant",
       assistantDesc: "AI limits, wording and automatic texts",
     },
+    accountSecurity: "Account security",
+    shopImportHint: "Products with categories and images, from a web shop or a product feed",
+    csvImportHint: "Customers, old orders and newsletter subscribers, from a spreadsheet",
   },
   search: {
     title: "Search",
@@ -1440,7 +1458,7 @@ export const en = {
     hint_orders:
       "One row per order line; rows with the same order number form one order. Imported orders are only archived: no payment, stock change, invoice or email.",
     hint_subscribers:
-      "Only people with the date and source of their consent are subscribed. The others are listed as waiting and get no newsletters. The import itself sends no email.",
+      "Only people with the date and source of their consent are subscribed. The others wait: they get newsletters only after they sign up in the shop themselves and confirm it by email. The import itself sends no email.",
     market: "Market",
     file: "CSV file (at most 20 MB)",
     fileRequired: "Choose a CSV file of at most 20 MB.",
@@ -1477,7 +1495,8 @@ export const en = {
     count_lines: "Order lines",
     count_linked_to_customer: "Linked to a customer account",
     count_subscribed: "Subscribed (with consent)",
-    count_pending_not_marketable: "Waiting, get no newsletters",
+    count_pending_not_marketable:
+      "Waiting: they get newsletters after they sign up in the shop and confirm it by email",
     count_already_subscribed: "Already subscribed",
     count_kept_unsubscribed: "Unsubscribed, left as is",
     archiveSearch: "Order number, email or name",
@@ -1500,14 +1519,14 @@ export const en = {
     export_failed: "Failed",
     privacyTitle: "Personal data requests (GDPR)",
     privacyHint:
-      "For a request from a customer or newsletter subscriber. Both actions are recorded in the activity log and need a recent sign-in.",
+      "For a request from a customer or newsletter subscriber. You may be asked to sign in again. Both actions are recorded in the",
     subjectEmail: "Person's email",
     access: "Download their data",
     accessHint:
       "Everything linked to the address and its customer account, as a JSON file for the person (right of access).",
     erase: "Erase their data",
     eraseHint:
-      "Deletes the customer account, newsletter subscription and personal details, and anonymizes their orders. Invoices stay as issued (tax law). Not possible while an order is still in progress or an import or export is running. Earlier data exports are deleted as they contain the data.",
+      "Deletes the customer account, newsletter subscription and personal details, and anonymizes their orders. Invoices stay as issued (tax law). Not possible while an order is still in progress or an import or export is running. It also deletes every export of all shop data listed above and CSV imports that were not run, because they may contain the person.",
     eraseTitle: "Erase personal data?",
     eraseConfirm: "This cannot be undone. Type the address again to confirm.",
     confirmEmail: "Email again",
@@ -1555,11 +1574,6 @@ export const en = {
     nothingYet: "Nothing has changed yet. Look at the result of the check, then import.",
     found: "What the check found",
     rowErrorsDesc: "They will be left out. Correct them in the file and upload it again.",
-    badRows: {
-      one: "{{count}} row with errors",
-      few: "{{count}} rows with errors",
-      other: "{{count}} rows with errors",
-    },
     emptyDesc: "Each import and its result will be listed here.",
     import: "Import",
     field_city: "City",
@@ -1589,6 +1603,12 @@ export const en = {
     statusDone: "Completed",
     field_address: "Address",
     field_lines: "Order lines",
+    result: "Result",
+    importedCount: "{{count}} imported",
+    importedAndSkipped: "{{count}} imported, {{bad}} skipped with errors",
+    toImportCount: "{{count}} to import",
+    toImportAndBad: "{{count}} to import, {{bad}} with errors",
+    subjectEmailHint: "Enter the person's email to turn on the buttons below.",
   },
   errors: {
     export_busy: "An export is already being prepared.",
@@ -1815,6 +1835,7 @@ export const en = {
     reauthSubmit: "Confirm",
     signOut: "Sign out",
     signedInAs: "Signed in as {{email}}",
+    magicHint: "For a sign-in link, enter only your email.",
   },
   security: {
     title: "Security",
@@ -1838,6 +1859,7 @@ export const en = {
       "Your account has no password yet (you signed in with an email link). Set a password first; you need it for two-factor authentication.",
     sendSetPassword: "Email me a link to set a password",
     setPasswordSent: "Check your email for the link.",
+    comeBack: "After setting your password, come back here to turn on two-step sign-in.",
   },
   home: {
     lead: "What needs you today.",
@@ -1954,8 +1976,9 @@ export const en = {
     owner: "Owner",
     admin: "Admin",
     staff: "Staff",
-    ownerDesc: "Everything, including owners and payment settings.",
-    adminDesc: "Everything except managing owners.",
+    ownerDesc: "Everything, including owners, payment settings and the address of the checkout.",
+    adminDesc:
+      "Everything, including payment settings, except managing owners and moving the checkout to another address.",
     staffDesc: "Catalog and orders; no settings, staff or exports.",
   },
   status: {

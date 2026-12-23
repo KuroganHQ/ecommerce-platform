@@ -90,7 +90,7 @@ function productViews(product: string, views: number, adds: number, date = RECEN
 async function setInsightsSwitch(admin: Page): Promise<void> {
   await admin.goto("/settings/ai");
   const card = admin.getByRole("region", { name: "AI on the shop" });
-  const box = card.getByRole("switch", { name: "Insight hypotheses" });
+  const box = card.getByRole("switch", { name: "Possible causes of insights" });
   await expect(box).not.toBeChecked();
   await expect(
     card.getByText(/They appear after the next nightly run, not right away\./),
@@ -99,7 +99,7 @@ async function setInsightsSwitch(admin: Page): Promise<void> {
     (r) => r.method() === "PUT" && r.url().endsWith("/admin/v1/ai/settings"),
   );
   // Kobalte checkboxes: the visually hidden input is toggled through its label.
-  await card.locator("label").filter({ hasText: "Insight hypotheses" }).click();
+  await card.locator("label").filter({ hasText: "Possible causes of insights" }).click();
   expect((await put).postDataJSON(), "only the toggled switch is sent").toEqual({ insights: true });
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   await expect(box).toBeChecked();

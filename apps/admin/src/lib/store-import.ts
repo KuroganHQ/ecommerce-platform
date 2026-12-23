@@ -18,6 +18,26 @@ export function feedPrefill(search: string): { source: FeedSource; url: string }
   return { source: params.get("source") === "google" ? "google" : "heureka", url };
 }
 
+/** Products only: one product groups several items of the source (its variants). */
+export function productCounts({
+  status,
+  report,
+  progress,
+}: Pick<Schemas["ImportRun"], "status" | "report" | "progress">) {
+  if (status === "applied" || (status === "failed" && progress.total > 0)) {
+    const { total: found, created, updated } = progress;
+    return { found, created, updated, rest: found - created - updated };
+  }
+  return (
+    report && {
+      found: report.products,
+      created: report.new_products,
+      updated: report.updated_products,
+      rest: 0,
+    }
+  );
+}
+
 export type BrandAction = "apply" | "in_use";
 
 export function nameAction(

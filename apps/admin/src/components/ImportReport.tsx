@@ -4,7 +4,7 @@ import { t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
 import { Th, tableClass, tdClass } from "./Page.tsx";
 
-const MAIN = ["items", "new_products", "updated_products", "skipped_items"] as const;
+const MAIN = ["products", "new_products", "updated_products", "skipped_items"] as const;
 const MORE = ["variants", "new_categories", "new_parameters", "new_images", "redirects"] as const;
 const FIELDS = ["name", "price", "url", "image", "category", "brand", "ean"] as const;
 const PROBLEMS = [
@@ -80,6 +80,9 @@ export function ImportReport(props: { report: Schemas["ImportReport"] }) {
             {(key) => <Fact label={t(`content.${key}`)} value={props.report[key]} />}
           </For>
         </dl>
+        <p class="text-sm text-muted-foreground">
+          {t("content.itemsInSource", { items: props.report.items })}
+        </p>
         <Show when={missing().length}>
           <Alert tone="info" title={t("content.missingFields")}>
             <ul>

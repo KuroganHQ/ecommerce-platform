@@ -30,7 +30,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { type FeedSource, feedPrefill, shopUrl } from "../lib/store-import.ts";
+import { type FeedSource, feedPrefill, productCounts, shopUrl } from "../lib/store-import.ts";
 import { putFile } from "../lib/upload.ts";
 
 const FEED_SOURCES: Record<FeedSource, string> = {
@@ -38,7 +38,6 @@ const FEED_SOURCES: Record<FeedSource, string> = {
   google: "Google Merchant",
 };
 const MORE_PROGRESS = [
-  "failed",
   "images_downloaded",
   "images_failed",
   "redirects_created",
@@ -149,12 +148,20 @@ function RunDetail() {
                 />
               </div>
             </Show>
-            <Show when={run.status === "applied" || run.status === "failed"}>
+            <Show
+              when={run.status === "applied" || (run.status === "failed" && run.progress.total > 0)}
+            >
               <Card aria-label={t("content.finalCounts")} title={t("content.finalCounts")}>
                 <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
-                  <Fact label={t("content.done")} value={run.progress.done} />
+                  <Fact label={t("content.products")} value={run.progress.total} />
                   <Fact label={t("content.new_products")} value={run.progress.created} />
                   <Fact label={t("content.updated_products")} value={run.progress.updated} />
+                  <Show when={run.progress.failed}>
+                    {(count) => <Fact label={t("content.notImported")} value={count()} />}
+                  </Show>
+                  <Show when={run.progress.total - run.progress.done}>
+                    {(count) => <Fact label={t("content.notReached")} value={count()} />}
+                  </Show>
                   <For each={MORE_PROGRESS.filter((key) => run.progress[key] > 0)}>
                     {(key) => <Fact label={t(`content.${key}`)} value={run.progress[key]} />}
                   </For>
@@ -463,7 +470,7 @@ function ImportList() {
                   <tr>
                     <Th>{t("content.source")}</Th>
                     <Th class="hidden @2xl:table-cell">{t("content.status")}</Th>
-                    <Th class="text-right">{t("content.items")}</Th>
+                    <Th class="text-right">{t("nav.products")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -472,7 +479,9 @@ function ImportList() {
                       <tr class="relative hover:bg-subtle">
                         <td class={tdClass}>
                           <A href={`/imports/${run.id}`} class={rowTitleClass}>
-                            {sourceLabel(run.source)}
+                            {run.status === "analyzed"
+                              ? t("content.reviewPreview", { source: sourceLabel(run.source) })
+                              : sourceLabel(run.source)}
                           </A>
                           <p class="figures text-xs text-muted-foreground">
                             {formatDateTime(run.created_at)}
@@ -485,15 +494,17 @@ function ImportList() {
                           <Badge tone={runTone(run.status)}>{t(`content.${run.status}`)}</Badge>
                         </td>
                         <td class={`${tdClass} figures text-right`}>
-                          {run.report?.items ?? "—"}
-                          <Show when={run.report}>
-                            {(report) => (
-                              <p class="text-xs text-muted-foreground">
-                                {t("content.newAndUpdated", {
-                                  created: report().new_products,
-                                  updated: report().updated_products,
-                                })}
-                              </p>
+                          <Show when={productCounts(run)} fallback="—">
+                            {(counts) => (
+                              <>
+                                {t("content.foundCount", { count: counts().found })}
+                                <p class="text-xs text-muted-foreground">
+                                  {t("content.newAndUpdated", counts())}
+                                  <Show when={counts().rest}>
+                                    {(rest) => `, ${t("content.restCount", { count: rest() })}`}
+                                  </Show>
+                                </p>
+                              </>
                             )}
                           </Show>
                         </td>

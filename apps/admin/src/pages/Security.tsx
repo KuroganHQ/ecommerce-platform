@@ -172,7 +172,9 @@ export default function Security() {
                   when={s.hasPassword}
                   fallback={
                     <div class="flex flex-col items-start gap-2">
-                      <p class="text-sm text-muted-foreground">{t("security.noPassword")}</p>
+                      <p class="text-sm text-muted-foreground">
+                        {t("security.noPassword")} {t("security.comeBack")}
+                      </p>
                       <Button onClick={() => void sendSetPassword()} loading={pending()}>
                         {t("security.sendSetPassword")}
                       </Button>

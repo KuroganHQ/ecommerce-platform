@@ -5,11 +5,13 @@ import {
   Card,
   Dialog,
   EmptyState,
+  linkClass,
   PermissionDenied,
   showToast,
   TextField,
   type Tone,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -189,13 +191,22 @@ function PrivacyRequests() {
       labelledBy="privacy-title"
       class="max-w-3xl"
       title={t("data.privacyTitle")}
-      description={t("data.privacyHint")}
+      description={
+        <>
+          {t("data.privacyHint")}{" "}
+          <A class={linkClass} href="/audit-log">
+            {t("nav.auditLog")}
+          </A>
+          .
+        </>
+      }
     >
       <div class="flex flex-col gap-4">
         <div class="max-w-sm">
           <TextField
             type="email"
             label={t("data.subjectEmail")}
+            description={valid() ? undefined : t("data.subjectEmailHint")}
             value={email()}
             onChange={setEmail}
             autocomplete="off"

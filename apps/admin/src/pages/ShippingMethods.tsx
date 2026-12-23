@@ -95,6 +95,12 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
       ? t("shipping.codFree")
       : t("shipping.codFor", { amount: money(m.cod_fee_minor) });
   const name = (m: Method) => nameOf(m, props.market);
+  const band = (over: number | undefined, upTo: number) => {
+    const weight = kilograms(upTo, locale());
+    return over === undefined
+      ? t("shipping.upTo", { weight })
+      : t("shipping.overUpTo", { over: kilograms(over, locale()), weight });
+  };
   const wide = "hidden @2xl:table-cell";
   const remove = createMutation(() => ({
     mutationFn: (id: string) =>
@@ -153,9 +159,9 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                           <p class="text-xs text-muted-foreground">{t(`carriers.${m.carrier}`)}</p>
                           <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <State active={m.active} />
-                            <Show when={m.cod_allowed}>
-                              <span class="figures">{cod(m)}</span>
-                            </Show>
+                            <span class="figures">
+                              {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
+                            </span>
                           </div>
                         </td>
                         <td class={`${tdClass} ${wide}`}>
@@ -173,12 +179,10 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                           >
                             <ul>
                               <For each={m.weight_tiers}>
-                                {(tier) => (
+                                {(tier, i) => (
                                   <li>
                                     <span class="text-muted-foreground">
-                                      {t("shipping.upTo", {
-                                        weight: kilograms(tier.up_to_g, locale()),
-                                      })}
+                                      {band(m.weight_tiers[i() - 1]?.up_to_g, tier.up_to_g)}
                                     </span>{" "}
                                     <span class="font-semibold whitespace-nowrap text-heading">
                                       {fee(tier.price_minor)}

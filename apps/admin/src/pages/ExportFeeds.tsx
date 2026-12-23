@@ -1,4 +1,5 @@
-import { Alert, Button, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { Alert, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -46,7 +47,7 @@ export default function ExportFeeds() {
         title={t("content.feeds")}
         description={t("content.feedsDesc")}
         actions={
-          <Show when={can("admin")}>
+          <Show when={can("admin") && query.data?.items.length}>
             <Button icon="retry" loading={regenerate.isPending} onClick={() => regenerate.mutate()}>
               {t("content.regenerate")}
             </Button>
@@ -67,6 +68,11 @@ export default function ExportFeeds() {
                 icon="export"
                 title={t("content.noFeeds")}
                 description={t("content.noFeedsDesc")}
+                action={
+                  <A class={buttonClass()} href="/markets">
+                    {t("content.openMarkets")}
+                  </A>
+                }
               />
             }
           >
@@ -93,6 +99,16 @@ export default function ExportFeeds() {
                               <p>{plural("content.feedItems", f.items ?? 0)}</p>
                             </Show>
                             <p>{updated(f)}</p>
+                            <Show when={f.url}>
+                              {(url) => (
+                                <a href={url()} class={linkClass} target="_blank" rel="noreferrer">
+                                  {t("content.openFeed")}
+                                  <span class="sr-only">
+                                    : {CHANNELS[f.channel]}, {market(f.market_code)}
+                                  </span>
+                                </a>
+                              )}
+                            </Show>
                           </div>
                         </td>
                         <td class={`${tdClass} max-w-0 w-1/2 ${wide}`}>

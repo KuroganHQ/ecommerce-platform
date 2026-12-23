@@ -97,6 +97,18 @@ function fieldLabel(name: string): string {
   return known ? t(`data.field_${known}`) : name;
 }
 
+function outcome({ status, report, progress }: Run): string {
+  if (!report) return "—";
+  const bad = report.invalid_rows;
+  if (status === "applied")
+    return bad
+      ? t("data.importedAndSkipped", { count: progress.done, bad })
+      : t("data.importedCount", { count: progress.done });
+  return bad
+    ? t("data.toImportAndBad", { count: report.records, bad })
+    : t("data.toImportCount", { count: report.records });
+}
+
 function Counts(props: { counts: Record<string, number> }) {
   return (
     <For each={Object.entries(props.counts).filter(([k]) => isCount(k))}>
@@ -174,7 +186,7 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
       <Show when={r().preview.length}>
         <Card labelledBy="import-preview" title={t("data.preview")}>
           <ul class="grid gap-3 @3xl:grid-cols-2" aria-labelledby="import-preview">
-            <For each={r().preview.slice(0, 4)}>
+            <For each={r().preview}>
               {(row) => (
                 <li class="rounded-md border border-border p-3">
                   <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm [&_dt]:text-muted-foreground">
@@ -536,7 +548,7 @@ function ImportList() {
                   <tr>
                     <Th>{t("data.import")}</Th>
                     <Th class="hidden @2xl:table-cell">{t("data.status")}</Th>
-                    <Th class="text-right">{t("data.records")}</Th>
+                    <Th class="text-right">{t("data.result")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -557,14 +569,7 @@ function ImportList() {
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
                           <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
                         </td>
-                        <td class={`${tdClass} figures text-right`}>
-                          {run.report?.records ?? "—"}
-                          <Show when={run.report?.invalid_rows}>
-                            {(rows) => (
-                              <p class="text-xs text-error-700">{plural("data.badRows", rows())}</p>
-                            )}
-                          </Show>
-                        </td>
+                        <td class={`${tdClass} figures text-right`}>{outcome(run)}</td>
                       </tr>
                     )}
                   </For>

@@ -1,10 +1,10 @@
 import { Card, Icon, linkClass } from "@platform/ui";
 import { A } from "@solidjs/router";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { PageHeader } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
 import { useMembership } from "../lib/me.ts";
-import { visibleSections } from "../lib/nav.ts";
+import { accountSecurity, visibleSections } from "../lib/nav.ts";
 
 export default function Settings() {
   const { access } = useMembership();
@@ -30,9 +30,19 @@ export default function Settings() {
                       <A href={page.href} class={`inline-block py-1 ${linkClass}`}>
                         {t(page.label)}
                       </A>
+                      <Show when={page.hint}>
+                        {(hint) => <p class="pb-1 text-xs text-muted-foreground">{t(hint())}</p>}
+                      </Show>
                     </li>
                   )}
                 </For>
+                <Show when={topic.id === "team"}>
+                  <li>
+                    <A href={accountSecurity.href} class={`inline-block py-1 ${linkClass}`}>
+                      {t("nav.accountSecurity")}
+                    </A>
+                  </li>
+                </Show>
               </ul>
             </Card>
           )}

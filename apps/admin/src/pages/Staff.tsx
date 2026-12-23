@@ -160,10 +160,11 @@ export default function Staff() {
                               </Show>
                             </span>
                           </span>
-                          <p class="mt-1 pl-8 text-xs text-muted-foreground @2xl:hidden">
+                          <div class="mt-1 pl-8 text-xs text-muted-foreground @2xl:hidden">
                             <RoleBadge role={m.role} />{" "}
                             {t("staff.since", { date: formatDate(m.created_at) })}
-                          </p>
+                            <p class="mt-0.5">{t(`roles.${m.role}Desc`)}</p>
+                          </div>
                         </td>
                         <td class={`${tdClass} ${wide}`}>
                           <RoleBadge role={m.role} />

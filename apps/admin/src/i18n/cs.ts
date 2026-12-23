@@ -270,7 +270,7 @@ export const cs: Dictionary = {
     reviewSummaries: "Shrnutí recenzí",
     reviewSummariesDesc:
       "Krátké shrnutí na stránce produktů s 5 a více ověřenými recenzemi, označené jako vytvořené AI.",
-    insights: "Hypotézy k postřehům",
+    insights: "Možné příčiny postřehů",
     insightsDesc:
       "Každou noc možná příčina a návrh změny až pro 3 postřehy, označené jako vytvořené AI. Objeví se po příštím nočním běhu, ne hned.",
     adminOnly: "Tato nastavení mohou měnit jen vlastníci a správci.",
@@ -296,6 +296,11 @@ export const cs: Dictionary = {
     shareUsed: "Využito {{share}}, požadavků: {{requests}}",
     showDetails: "Zobrazit, co limit využilo",
     shopFeaturesDesc: "Přepínač platí hned. Každá funkce spotřebuje část měsíčního limitu.",
+    demoReach:
+      "Mohou se dostat k zákazníkům: text, který přijmete, a shrnutí recenzí se v obchodě zobrazí.",
+    notAvailable:
+      "AI v tomto obchodě není k dispozici: provozovatel platformy nepřipojil žádnou službu AI. Nastavení níže začnou platit až potom.",
+    fixedBlank: "zůstane „{{term}}“",
   },
   redirects: {
     title: "Přesměrování",
@@ -425,12 +430,10 @@ export const cs: Dictionary = {
     emptyImports: "Zatím žádné importy",
     pending: "Čeká na soubor",
     analyzing: "Kontroluje se",
-    analyzed: "Zkontrolováno",
+    analyzed: "Náhled připraven",
     applying: "Importuje se",
     applied: "Importováno",
-    failed: "Selhalo",
     report: "Co kontrola zjistila",
-    items: "Produkty a varianty",
     new_products: "Nové produkty",
     updated_products: "Změněné produkty",
     variants: "Varianty",
@@ -438,7 +441,7 @@ export const cs: Dictionary = {
     new_parameters: "Nové parametry",
     new_images: "Nové obrázky",
     redirects: "Staré adresy, které budou dál fungovat",
-    skipped_items: "Vynecháno",
+    skipped_items: "Vynechané položky",
     missingFields: "Ve zdroji nevyplněno",
     problems: "Problémy",
     collisions: "Střety",
@@ -451,7 +454,6 @@ export const cs: Dictionary = {
     rerun: "Zkontrolovat znovu",
     progress: "Průběh importu",
     finalCounts: "Co se importovalo",
-    done: "Hotové produkty a varianty",
     images_downloaded: "Stažené obrázky",
     images_failed: "Neúspěšné obrázky",
     redirects_created: "Vytvořená přesměrování",
@@ -507,7 +509,7 @@ export const cs: Dictionary = {
     feedProducts: "Produkty",
     feedItems: { one: "{{count}} produkt", few: "{{count}} produkty", other: "{{count}} produktů" },
     noFeeds: "Zatím žádné exportní feedy",
-    noFeedsDesc: "Objeví se zde, jakmile bude mít obchod trh s webovou adresou.",
+    noFeedsDesc: "Své feedy zde má každý trh obchodu. Nejdříve přidejte trh.",
     importLead:
       "Přeneste produkty z obchodu, který máte teď. Nejdříve uvidíte, co by se přeneslo; dokud nepotvrdíte, nic se nezmění.",
     whereFrom: "Kde jsou produkty teď?",
@@ -553,6 +555,17 @@ export const cs: Dictionary = {
     allPublished:
       "Všechny právní stránky jsou zveřejněné. Šablony přidají jen stránky, které ještě nemáte.",
     returnsEmpty: "Když pole necháte prázdné, zákazníci vracejí zboží na adresu firmy: {{address}}",
+    failed: "Selhalo",
+    products: "Nalezené produkty",
+    itemsInSource:
+      "Položek ve zdroji: {{items}}. Varianty jednoho produktu patří k sobě, produktů proto může být méně.",
+    notImported: "Neimportované produkty",
+    notReached: "Produkty, na které nedošlo",
+    foundCount: "nalezeno {{count}}",
+    restCount: "neimportováno {{count}}",
+    reviewPreview: "Zkontrolovat náhled: {{source}}",
+    openMarkets: "Otevřít trhy",
+    openFeed: "Otevřít feed",
   },
   checkout: {
     market: "Trh",
@@ -598,6 +611,8 @@ export const cs: Dictionary = {
     weight: "Do (kg)",
     more: "Přidat popis a změnit pořadí",
     noFee: "Bez poplatku",
+    overUpTo: "Nad {{over}}, do {{weight}}",
+    codUnavailable: "Dobírka není možná",
   },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdejní místo",
@@ -1363,6 +1378,9 @@ export const cs: Dictionary = {
       assistant: "Asistent",
       assistantDesc: "Limity AI, glosář a automatické texty",
     },
+    accountSecurity: "Zabezpečení účtu",
+    shopImportHint: "Produkty s kategoriemi a obrázky, z e-shopu nebo z produktového feedu",
+    csvImportHint: "Zákazníci, staré objednávky a odběratelé newsletteru, z tabulky",
   },
   search: {
     title: "Hledat",
@@ -1430,7 +1448,7 @@ export const cs: Dictionary = {
     hint_orders:
       "Jeden řádek na položku; řádky se stejným číslem objednávky tvoří jednu objednávku. Importované objednávky se jen archivují: žádná platba, změna skladu, faktura ani e-mail.",
     hint_subscribers:
-      "Přihlásí se jen lidé s datem a zdrojem souhlasu. Ostatní budou vedeni jako čekající a newslettery nedostanou. Import sám žádný e-mail neposílá.",
+      "Přihlásí se jen lidé s datem a zdrojem souhlasu. Ostatní čekají: newslettery dostanou, až se sami přihlásí v obchodě a potvrdí to e-mailem. Samotný import žádný e-mail nepošle.",
     market: "Trh",
     file: "Soubor CSV (nejvýše 20 MB)",
     fileRequired: "Vyberte soubor CSV do 20 MB.",
@@ -1467,7 +1485,8 @@ export const cs: Dictionary = {
     count_lines: "Položky objednávek",
     count_linked_to_customer: "Propojeno se zákaznickým účtem",
     count_subscribed: "Přihlášeno (se souhlasem)",
-    count_pending_not_marketable: "Čekající, bez newsletterů",
+    count_pending_not_marketable:
+      "Čekají: newslettery dostanou, až se přihlásí v obchodě a potvrdí to e-mailem",
     count_already_subscribed: "Již přihlášeno",
     count_kept_unsubscribed: "Odhlášeno, beze změny",
     archiveSearch: "Číslo objednávky, e-mail nebo jméno",
@@ -1490,14 +1509,14 @@ export const cs: Dictionary = {
     export_failed: "Selhalo",
     privacyTitle: "Žádosti o osobní údaje (GDPR)",
     privacyHint:
-      "Pro žádost zákazníka nebo odběratele. Obě akce se zapisují do auditního logu a vyžadují nedávné přihlášení.",
+      "Pro žádost zákazníka nebo odběratele. Můžete být požádáni o nové přihlášení. Obě akce zaznamená",
     subjectEmail: "E-mail osoby",
     access: "Stáhnout jejich údaje",
     accessHint:
       "Vše spojené s adresou a jejím zákaznickým účtem jako soubor JSON pro danou osobu (právo na přístup).",
     erase: "Vymazat jejich údaje",
     eraseHint:
-      "Smaže zákaznický účet, odběr newsletteru a osobní údaje a anonymizuje objednávky. Faktury zůstávají beze změny (daňové předpisy). Nelze, dokud je nějaká objednávka rozpracovaná nebo běží import či export. Dřívější exporty dat se smažou, protože údaje obsahují.",
+      "Smaže zákaznický účet, odběr newsletteru a osobní údaje a anonymizuje objednávky. Faktury zůstávají beze změny (daňové předpisy). Nelze, dokud je nějaká objednávka rozpracovaná nebo běží import či export. Smaže také všechny exporty dat obchodu uvedené výše a neprovedené importy z CSV, protože v nich osoba může být.",
     eraseTitle: "Vymazat osobní údaje?",
     eraseConfirm: "Tuto akci nelze vrátit. Pro potvrzení zadejte adresu znovu.",
     confirmEmail: "E-mail znovu",
@@ -1544,11 +1563,6 @@ export const cs: Dictionary = {
     nothingYet: "Zatím se nic nezměnilo. Prohlédněte si výsledek kontroly a pak importujte.",
     found: "Co kontrola zjistila",
     rowErrorsDesc: "Vynechají se. Opravte je v souboru a nahrajte ho znovu.",
-    badRows: {
-      one: "{{count}} řádek s chybou",
-      few: "{{count}} řádky s chybou",
-      other: "{{count}} řádků s chybou",
-    },
     emptyDesc: "Zde bude seznam importů a jejich výsledků.",
     import: "Import",
     field_city: "Město",
@@ -1578,6 +1592,12 @@ export const cs: Dictionary = {
     statusDone: "Vyřízeno",
     field_address: "Adresa",
     field_lines: "Položky objednávky",
+    result: "Výsledek",
+    importedCount: "importováno {{count}}",
+    importedAndSkipped: "importováno {{count}}, s chybami vynecháno {{bad}}",
+    toImportCount: "k importu {{count}}",
+    toImportAndBad: "k importu {{count}}, s chybami {{bad}}",
+    subjectEmailHint: "Zadejte e-mail osoby, tím se zapnou tlačítka níže.",
   },
   errors: {
     export_busy: "Export se už připravuje.",
@@ -1805,6 +1825,7 @@ export const cs: Dictionary = {
     reauthSubmit: "Potvrdit",
     signOut: "Odhlásit se",
     signedInAs: "Přihlášen(a) jako {{email}}",
+    magicHint: "Pro přihlašovací odkaz zadejte jen e-mail.",
   },
   security: {
     title: "Zabezpečení",
@@ -1828,6 +1849,7 @@ export const cs: Dictionary = {
       "Váš účet zatím nemá heslo (přihlásili jste se odkazem z e-mailu). Nejdříve si heslo nastavte, dvoufázové ověření ho vyžaduje.",
     sendSetPassword: "Poslat odkaz pro nastavení hesla",
     setPasswordSent: "Odkaz najdete v e-mailu.",
+    comeBack: "Až si heslo nastavíte, vraťte se sem a zapněte dvoufázové ověření.",
   },
   home: {
     lead: "Co na vás dnes čeká.",
@@ -1944,8 +1966,9 @@ export const cs: Dictionary = {
     owner: "Majitel",
     admin: "Správce",
     staff: "Pracovník",
-    ownerDesc: "Vše včetně majitelů a nastavení plateb.",
-    adminDesc: "Vše kromě správy majitelů.",
+    ownerDesc: "Vše včetně majitelů, nastavení plateb a adresy pokladny.",
+    adminDesc:
+      "Vše včetně nastavení plateb, kromě správy majitelů a přesunu pokladny na jinou adresu.",
     staffDesc: "Katalog a objednávky; bez nastavení, týmu a exportů.",
   },
   status: {
