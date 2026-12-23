@@ -56,8 +56,10 @@ const ARMS = ["control", "variant"] as const;
 
 const wide = "hidden @2xl:table-cell";
 
-const localeName = (code: string) =>
-  new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+const localeName = (code: string) => {
+  const name = new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+  return name.charAt(0).toLocaleUpperCase(locale()) + name.slice(1);
+};
 const fullName = (e: Experiment) =>
   e.version > 1 ? t("experiments.name", { name: e.name, version: String(e.version) }) : e.name;
 const usable = (r: Schemas["RevisionSummary"]): r is Usable =>

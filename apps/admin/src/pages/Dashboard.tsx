@@ -324,7 +324,8 @@ function Stat(props: {
   );
 }
 
-const statGrid = "grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3";
+const statGrid =
+  "grid grid-cols-2 gap-x-6 gap-y-4 max-sm:[&>:first-child]:col-span-2 sm:grid-cols-3";
 
 const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
 

@@ -112,7 +112,7 @@ function InsightCard(props: {
     <Card
       labelledBy={headingId()}
       title={<Heading insight={props.insight} />}
-      actions={
+      footer={
         <>
           <Show when={d().kind === "zero_result_search"}>
             <A
