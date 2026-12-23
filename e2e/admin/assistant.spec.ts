@@ -208,12 +208,13 @@ test("an insight can be asked about", async () => {
 test("a category's assistant buttons close its dialog and keep the category in sight", async () => {
   await page.goto("/categories");
   await newChat(page);
-  await main()
+  const menu = main()
     .getByRole("button", { name: /^Actions: / })
-    .first()
-    .click();
+    .first();
+  const category = ((await menu.getAttribute("aria-label")) ?? "").replace("Actions: ", "");
+  await menu.click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit category" });
+  const dialog = page.getByRole("dialog", { name: category, exact: true });
   const describe = dialog.getByRole("button", { name: "Write with assistant: Description" });
   const name = dialog.getByRole("textbox", { name: "Name (en)" });
   const before = await name.inputValue();
@@ -262,9 +263,9 @@ test("on a phone the chat fills the screen and a followed link closes it", async
   await expect(
     main().getByRole("button", { name: "Write with assistant: Description" }),
   ).toBeVisible();
-  await expect(main().getByRole("region", { name: "Prices" }).getByRole("table")).not.toHaveCount(
-    0,
-  );
+  await expect(
+    main().getByRole("region", { name: "Price and stock" }).getByRole("table"),
+  ).not.toHaveCount(0);
   await noSidewaysScroll();
 });
 

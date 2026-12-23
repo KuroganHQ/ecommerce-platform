@@ -88,11 +88,13 @@ async function openProduct(): Promise<string> {
   const id = sql(`SELECT p.id FROM products p JOIN product_translations t ON t.product_id = p.id
     WHERE p.tenant_id = ${DEMO} AND t.locale = 'cs' AND t.name = '${productName}' LIMIT 1`)[0];
   await page.goto(`/products/${id}`);
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: productName, level: 1 })).toBeVisible();
   await newChat(page);
   return id ?? "";
 }
 
+const unfold = (title: string) =>
+  page.getByRole("main").locator("summary").filter({ hasText: title }).click();
 const message = () => assistant(page).getByRole("textbox", { name: "Message" });
 const compareAt = () =>
   page
@@ -225,6 +227,7 @@ test("writes a description that is approved per field and shown in the open form
 
 test("a text changed in the meantime is reported and not overwritten", async () => {
   await openProduct();
+  await unfold("Search engines");
   await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(card().getByRole("checkbox", { name: "SEO title (CS)" })).toBeVisible({
     timeout: 30_000,
@@ -343,6 +346,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(before.size).toBeGreaterThan(0);
   await openProduct();
   const shown = await price().inputValue();
+  await unfold("Compare-at prices");
   await compareAt().fill("999");
   const panel = assistant(page);
   await panel
@@ -403,6 +407,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
 test("a bulk change that ends with the panel closed is announced on the open product", async () => {
   await openProduct();
   const shown = await price().inputValue();
+  await unfold("Compare-at prices");
   await compareAt().fill("999");
   const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
   await assistant(page).getByRole("button", { name: "Close assistant" }).click();
@@ -437,7 +442,7 @@ test("a bulk change is still followed after the page is loaded again", async () 
   await page.reload();
   finish();
   await expect(announced).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: productName, level: 1 })).toBeVisible();
   await expect(assistant(page)).toHaveCount(0);
   await expect(changedNotice()).toContainText("may have changed this product");
   await page.unrouteAll();
@@ -501,6 +506,7 @@ test("a field's request waits in the message box with the product it belongs to"
   };
   page.on("request", record);
   await message().fill("Be brief.");
+  await unfold("Search engines");
   await page.getByRole("button", { name: SEO_LINK }).click();
   const request = `Be brief.\n${SEO_REQUEST}`;
   await expect(message()).toHaveValue(request);
@@ -519,7 +525,7 @@ test("a field's request waits in the message box with the product it belongs to"
     .first();
   const next = (await other.textContent()) ?? "";
   await other.click();
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: next, level: 1 })).toBeVisible();
   await expect(chip).toHaveText(first);
   expect(sent).toEqual([]);
 
@@ -531,6 +537,7 @@ test("a field's request waits in the message box with the product it belongs to"
   await openPage(page, "Orders");
   await expect(chip).toHaveText("Sees: All orders");
   await page.goBack();
+  await unfold("Search engines");
   await page.getByRole("button", { name: SEO_LINK }).click();
   await openPage(page, "Orders");
   await expect(chip).toHaveText(`Sees: ${next}`);
@@ -586,6 +593,7 @@ test("a used-up allowance is explained, and the request can be sent again", asyn
   setQuota(1);
   await openProduct();
   const panel = assistant(page);
+  await unfold("Search engines");
   await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(panel.getByRole("region", { name: "Conversation" })).toContainText(
     "has used up its AI allowance for this month",

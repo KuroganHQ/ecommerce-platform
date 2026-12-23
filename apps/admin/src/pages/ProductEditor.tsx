@@ -1,18 +1,22 @@
 import {
   Alert,
+  Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   ErrorState,
   FieldGroup,
-  linkClass,
+  Icon,
+  Menu,
   SelectField,
   showToast,
   Tabs,
   TextField,
 } from "@platform/ui";
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
@@ -20,21 +24,26 @@ import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { ParameterValues } from "../components/ParameterValues.tsx";
+import { ParameterValues, parameterName } from "../components/ParameterValues.tsx";
 import { ProductPrices, type TypedPrices } from "../components/ProductPrices.tsx";
 import { RichText } from "../components/RichText.tsx";
+import { createStockEdit } from "../components/StockEdit.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
-import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { ApiError, api, tenantHeader, unwrap } from "../lib/api.ts";
 import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
+import { leftover, setLeftover } from "../lib/new-product.ts";
 import {
   CONTENT_LOCALES,
   type ContentLocale,
+  DraftError,
   draftFromProduct,
   draftToInput,
+  type EditorPart,
   emptyDraft,
+  errorPart,
   fillAltTextsLeftBlank,
   keepBulkChanges,
   type PartyDraft,
@@ -42,10 +51,12 @@ import {
   type ProductDraft,
   type ProductOption,
   type ProductStatus,
+  skuBase,
   slugify,
   type UnitMeasure,
 } from "../lib/product-form.ts";
-import { useCategoryTree, useParameters, useTaxCategories } from "../lib/queries.ts";
+import { useCategoryTree, useMarkets, useParameters, useTaxCategories } from "../lib/queries.ts";
+import { STATUSES, statusTone } from "./Products.tsx";
 
 /** "Red / M" from a variant's option values. */
 function variantLabel(
@@ -63,7 +74,6 @@ function variantLabel(
     .join(" / ");
 }
 
-const STATUSES: ProductStatus[] = ["draft", "active", "archived"];
 const UNITS: UnitMeasure[] = ["kg", "l", "m", "m2", "pcs"];
 
 /** A titled card with an anchor id; the wrapper keeps it a named region (landmark). */
@@ -83,6 +93,43 @@ function Section(props: {
     >
       {props.children}
     </Card>
+  );
+}
+
+type FoldedPart = "seo" | "parameters" | "pricing" | "compliance" | "feeds";
+
+/** A rarely used part of the product: its content in one line until it is opened. */
+function Fold(props: {
+  id: FoldedPart;
+  title: string;
+  summary: string | undefined;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: JSX.Element;
+}) {
+  return (
+    <section
+      id={props.id}
+      aria-label={props.title}
+      class="min-w-0 scroll-mt-16 rounded-lg border border-border px-4 py-2"
+    >
+      <Collapse
+        open={props.open}
+        onToggle={props.onToggle}
+        summary={
+          <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+            <span>{props.title}</span>
+            <span class="min-w-0 truncate font-normal text-muted-foreground">
+              {props.summary || t("editor.notFilled")}
+            </span>
+          </span>
+        }
+      >
+        <div class="-ml-5 flex flex-col gap-4 border-t border-border pt-4 pb-2">
+          {props.children}
+        </div>
+      </Collapse>
+    </section>
   );
 }
 
@@ -139,76 +186,80 @@ function PartyFields(props: {
 export default function ProductEditor() {
   const params = useParams();
   return (
-    <Show keyed when={params.id ?? "new"}>
-      {(_id) => <Editor />}
+    <Show keyed when={params.id}>
+      {(id) => <Editor id={id} />}
     </Show>
   );
 }
 
-function Editor() {
+function Editor(props: { id: string }) {
   const params = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const isNew = () => !params.id;
   let alive = true;
   onCleanup(() => {
     alive = false;
+    setLeftover(undefined);
   });
+  const fromNew = leftover()?.id === props.id ? leftover() : undefined;
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
-  const [loaded, setLoaded] = createSignal<string | null>(null);
+  const [loaded, setLoaded] = createSignal(false);
   const [seenPlans, setSeenPlans] = createSignal(endedPlans());
-  const outdated = () => !isNew() && endedPlans() > seenPlans();
-  const [saveError, setSaveError] = createSignal<string>();
-  const [optionsError, setOptionsError] = createSignal<string>();
+  const outdated = () => endedPlans() > seenPlans();
+  const [saveError, setSaveError] = createSignal<{ message: string; part?: EditorPart }>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
-  const [typedPrices, setTypedPrices] = createStore<TypedPrices>({});
+  const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({});
+  const [typedPrices, setTypedPrices] = createStore<TypedPrices>({ ...fromNew?.prices });
+  const [pricesPending, setPricesPending] = createSignal(false);
+  const stock = createStockEdit(fromNew?.stock, () =>
+    setLeftover((l) => l && { ...l, stockError: undefined }),
+  );
 
   const product = createQuery(() => ({
-    queryKey: tenantKey("product", params.id),
+    queryKey: tenantKey("product", props.id),
     queryFn: () =>
       unwrap(
         api.GET("/admin/v1/products/{id}", {
-          params: { header: tenantHeader(), path: { id: params.id as string } },
+          params: { header: tenantHeader(), path: { id: props.id } },
         }),
       ),
-    enabled: !isNew(),
   }));
   const categories = useCategoryTree();
   const parameters = useParameters();
   const taxCategories = useTaxCategories();
+  const markets = useMarkets();
 
   const snapshot = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   let loadedProduct: Product | undefined;
   const load = (p: Product) => {
     loadedProduct = snapshot(p);
     setDraft(reconcile(draftFromProduct(p)));
-    setLoaded(p.id);
+    setLoaded(true);
   };
 
-  // Load the product into the working copy once per id (later refetches keep local edits).
+  // Load the product into the working copy once (later refetches keep local edits).
   createEffect(() => {
-    if (isNew() && loaded() !== "new") {
-      setDraft(reconcile(emptyDraft()));
-      setLoaded("new");
-    } else if (product.data && loaded() !== product.data.id) {
-      load(product.data);
-    }
+    if (product.data && !loaded()) load(product.data);
   });
 
   const reloadProduct = async () => {
     const seen = endedPlans();
-    void qc.invalidateQueries({ queryKey: tenantKey("price-history", params.id) });
+    void qc.invalidateQueries({ queryKey: tenantKey("price-history", props.id) });
     const r = await product.refetch();
-    if (!r.isSuccess || !alive) return;
+    if (!alive) return;
+    if (!r.isSuccess) {
+      showToast({ title: errorMessage(r.error), tone: "error", closeLabel: t("common.close") });
+      return;
+    }
     load(r.data);
     setTypedPrices(reconcile({}));
     setSeenPlans(seen);
   };
   useOpenRecord(() => {
     const p = product.data;
-    return p && p.id === params.id
+    return p
       ? {
           page: "products",
           id: p.id,
@@ -218,70 +269,50 @@ function Editor() {
       : undefined;
   });
   const translatable = (l: ContentLocale) =>
-    !isNew() && CONTENT_LOCALES.some((o) => o !== l && draft.translations[o].name.trim());
+    CONTENT_LOCALES.some((o) => o !== l && draft.translations[o].name.trim());
 
-  const skus = () => draft.variants.map((v) => v.sku).filter((s) => s.trim() !== "");
-  const skuBase = () =>
-    slugify(draft.translations.cs.name || draft.translations.sk.name || draft.translations.en.name)
-      .slice(0, 20)
-      .toUpperCase();
+  const variants = () =>
+    draft.variants
+      .filter((v) => v.sku.trim() !== "")
+      .map((v) => ({ sku: v.sku, label: variantLabel(draft.options, v.option_values) || v.sku }));
 
-  const creation = submission();
   const save = createMutation(() => ({
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
-      let body = draftToInput(draft);
       const mine = snapshot<ProductDraft>(draft);
-      const loadedAt = loadedProduct;
       const seen = endedPlans();
       const base = tenantKey();
-      const route = params.id;
-      const created = isNew();
-      const header = created ? creation.header(body) : tenantHeader();
-      if (loadedAt && !created) {
-        const stored = await unwrap(
-          api.GET("/admin/v1/products/{id}", { params: { header, path: { id: route as string } } }),
-        );
-        body = draftToInput(
-          keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
-        );
-        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
-      }
-      const product = await (created
-        ? unwrap(api.POST("/admin/v1/products", { params: { header }, body }))
-        : unwrap(
-            api.PUT("/admin/v1/products/{id}", {
-              params: { header, path: { id: route as string } },
-              body,
-            }),
-          ));
-      return { product, base, created, route, seen };
+      const params = { header: tenantHeader(), path: { id: props.id } };
+      const loadedAt = loadedProduct as Product;
+      const stored = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
+      const body = draftToInput(
+        keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
+      );
+      body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
+      const product = await unwrap(api.PUT("/admin/v1/products/{id}", { params, body }));
+      return { product, base, seen };
     },
-    onSuccess: ({ product: p, base, created, route, seen }) => {
-      if (created) creation.done();
+    onSuccess: ({ product: p, base, seen }) => {
       qc.setQueryData([...base, "product", p.id], p);
-      void qc.invalidateQueries({ queryKey: [...base, "products"] });
+      for (const key of ["products", "price-history", "inventory", "categories", "parameters"])
+        void qc.invalidateQueries({ queryKey: [...base, key] });
       void qc.invalidateQueries({ queryKey: [...base, "ai-marks", "product", p.id] });
       // Only the screen that started the save reacts (same user, shop, product and still open).
-      if (!alive || route !== params.id || JSON.stringify(base) !== JSON.stringify(tenantKey()))
+      if (!alive || p.id !== params.id || JSON.stringify(base) !== JSON.stringify(tenantKey()))
         return;
       setSaveError(undefined);
-      setOptionsError(undefined);
       load(p);
       setSeenPlans(seen);
-      showToast({
-        title: created ? t("editor.created") : t("common.saved"),
-        closeLabel: t("common.close"),
-      });
-      if (created) navigate(`/products/${p.id}`, { replace: true });
+      showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: (err) => {
       if (!alive) return;
-      setSaveError(errorMessage(err));
-      setOptionsError(
-        err instanceof ApiError && err.code === "invalid_options" ? errorMessage(err) : undefined,
-      );
+      const part =
+        err instanceof ApiError || err instanceof DraftError ? errorPart(err.code) : undefined;
+      if (part && part !== "content" && part !== "media" && part !== "variants")
+        setOpen(part, true);
+      setSaveError({ message: errorMessage(err), part });
       document.getElementById("save-error")?.focus();
     },
   }));
@@ -290,7 +321,7 @@ function Editor() {
     mutationFn: () =>
       unwrap(
         api.DELETE("/admin/v1/products/{id}", {
-          params: { header: tenantHeader(), path: { id: params.id as string } },
+          params: { header: tenantHeader(), path: { id: props.id } },
         }),
       ),
     onSuccess: () => {
@@ -302,180 +333,262 @@ function Editor() {
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
   }));
 
-  const submit = (e: SubmitEvent) => {
-    e.preventDefault();
-    save.mutate();
-  };
-
   const countries = () =>
     [...new Set((taxCategories.data?.items ?? []).map((c) => c.country))].sort();
   const categoriesFor = (country: string) =>
     (taxCategories.data?.items ?? []).filter((c) => c.country === country);
 
-  const form = () => (
-    <form id="product-form" onSubmit={submit} class="flex flex-col gap-4" novalidate>
-      <Show when={saveError()}>
-        <div id="save-error" tabindex="-1" class="outline-none">
-          <Alert tone="error">{saveError()}</Alert>
+  const failure = (part?: EditorPart) => (
+    <Show when={saveError()?.part === part && saveError()}>
+      {(e) => (
+        <div id="save-error" tabindex="-1" class="scroll-mt-16 outline-none">
+          <Alert tone="error">{e().message}</Alert>
         </div>
-      </Show>
+      )}
+    </Show>
+  );
+  const fold = (id: FoldedPart) => ({
+    id,
+    open: open[id] ?? false,
+    onToggle: (on: boolean) => setOpen(id, on),
+  });
 
-      <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+  const parameterNames = () =>
+    [
+      ...new Set(
+        draft.parameters.flatMap((v) => {
+          const p = parameters.data?.items.find((x) => x.id === v.parameter_id);
+          return p ? [parameterName(p)] : [];
+        }),
+      ),
+    ].join(", ");
+  const pricingSummary = () =>
+    [
+      ...(draft.unit_measure ? [`${draft.unit_quantity} ${t(`units.${draft.unit_measure}`)}`] : []),
+      ...Object.entries(draft.tax_categories)
+        .sort()
+        .map(([country, code]) => `${country}: ${t(`tax.${code as "standard"}`)}`),
+    ].join(", ") || t("editor.pricingStandard");
+  const complianceSummary = () =>
+    [
+      draft.manufacturer.name,
+      draft.eu_responsible_person.name,
+      ...(CONTENT_LOCALES.some((l) => draft.safety_info[l].trim()) ? [t("editor.safetyInfo")] : []),
+      ...(CONTENT_LOCALES.some((l) => draft.warnings[l].trim()) ? [t("editor.warnings")] : []),
+    ]
+      .filter((x) => x.trim())
+      .join(", ");
+
+  const languages = (content: (l: ContentLocale) => JSX.Element) => (
+    <Tabs
+      label={t("editor.languages")}
+      value={language()}
+      onChange={setLanguage}
+      items={CONTENT_LOCALES.map((l: ContentLocale) => ({
+        value: l,
+        label: (
+          <>
+            {t(`common.locale_${l}`)}
+            <Show when={draft.translations[l].name.trim()}>
+              <span class="ml-1 text-success-700" aria-hidden="true">
+                •
+              </span>
+            </Show>
+          </>
+        ),
+        content: () => content(l),
+      }))}
+    />
+  );
+
+  const texts = (l: ContentLocale) => (
+    <div class="flex flex-col gap-4">
+      <div class="relative">
+        <Show when={translatable(l)}>
+          <AssistantLink
+            class="absolute -top-1 right-0"
+            verb="translate"
+            name={t(`common.locale_${l}`)}
+            request={t("assistant.ask.productTranslate", { language: t(`assistant.into_${l}`) })}
+          />
+        </Show>
+        <TextField
+          label={t("editor.name")}
+          value={draft.translations[l].name}
+          onChange={(v) => setDraft("translations", l, "name", v)}
+          maxLength={300}
+          required={l === "cs"}
+        />
+      </div>
+      <TextField
+        label={t("editor.shortDescription")}
+        value={draft.translations[l].short_description}
+        onChange={(v) => setDraft("translations", l, "short_description", v)}
+        multiline
+        rows={2}
+        maxLength={1000}
+      />
+      <div class="relative">
+        <AssistantLink
+          class="absolute -top-1 right-0"
+          name={t("editor.description")}
+          request={t("assistant.ask.productDescription", { language: t(`assistant.in_${l}`) })}
+        />
+        <RichText
+          label={t("editor.description")}
+          value={draft.translations[l].description_html}
+          onChange={(v) => setDraft("translations", l, "description_html", v)}
+        />
+      </div>
+    </div>
+  );
+
+  const searchTexts = (l: ContentLocale) => (
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-muted-foreground">{t("editor.seoHint")}</p>
+        <AssistantLink
+          name={t("assistant.seoTexts")}
+          request={t("assistant.ask.productSeo", { language: t(`assistant.in_${l}`) })}
+        />
+      </div>
+      <TextField
+        label={t("editor.seoTitle")}
+        value={draft.translations[l].seo_title}
+        onChange={(v) => setDraft("translations", l, "seo_title", v)}
+        placeholder={draft.translations[l].name}
+        maxLength={200}
+      />
+      <TextField
+        label={t("editor.seoDescription")}
+        value={draft.translations[l].seo_description}
+        onChange={(v) => setDraft("translations", l, "seo_description", v)}
+        multiline
+        rows={2}
+        maxLength={500}
+      />
+      <TextField
+        label={t("editor.slug")}
+        description={t("editor.slugHint")}
+        value={draft.translations[l].slug}
+        onChange={(v) => setDraft("translations", l, "slug", v)}
+        placeholder={slugify(draft.translations[l].name)}
+        inputClass="figures"
+        maxLength={200}
+      />
+    </div>
+  );
+  const seoSummary = () => {
+    const filled = CONTENT_LOCALES.filter(
+      (l) => draft.translations[l].seo_title.trim() || draft.translations[l].seo_description.trim(),
+    );
+    return filled.length > 0
+      ? filled.map((l) => t(`common.locale_${l}`)).join(", ")
+      : t("editor.seoFromName");
+  };
+
+  const form = () => (
+    <form
+      id="product-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+      class="flex flex-col gap-4"
+      novalidate
+    >
+      {failure()}
+      <For each={[leftover()?.priceError, leftover()?.stockError].filter((m) => m !== undefined)}>
+        {(message) => (
+          <Alert tone="warning" live>
+            {message}
+          </Alert>
+        )}
+      </For>
+
+      <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]">
         <div class="flex min-w-0 flex-col gap-4">
           <Section
             id="content"
             title={t("editor.content")}
             description={t("editor.translationHint")}
           >
-            <Tabs
-              label={t("editor.languages")}
-              value={language()}
-              onChange={setLanguage}
-              items={CONTENT_LOCALES.map((l: ContentLocale) => ({
-                value: l,
-                label: (
-                  <>
-                    {t(`common.locale_${l}`)}
-                    <Show when={draft.translations[l].name.trim()}>
-                      <span class="ml-1 text-success-700" aria-hidden="true">
-                        •
-                      </span>
-                    </Show>
-                  </>
-                ),
-                content: () => (
-                  <div class="flex flex-col gap-4">
-                    <Show when={translatable(l)}>
-                      <AssistantLink
-                        class="-my-2 self-end"
-                        verb="translate"
-                        name={t(`common.locale_${l}`)}
-                        request={t("assistant.ask.productTranslate", {
-                          language: t(`assistant.into_${l}`),
-                        })}
-                      />
-                    </Show>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                      <TextField
-                        label={t("editor.name")}
-                        value={draft.translations[l].name}
-                        onChange={(v) => setDraft("translations", l, "name", v)}
-                        maxLength={300}
-                        required={l === "cs"}
-                      />
-                      <div
-                        onFocusIn={() => {
-                          if (!draft.translations[l].slug && draft.translations[l].name) {
-                            setDraft(
-                              "translations",
-                              l,
-                              "slug",
-                              slugify(draft.translations[l].name),
-                            );
-                          }
-                        }}
-                      >
-                        <TextField
-                          label={t("editor.slug")}
-                          description={t("editor.slugHint")}
-                          value={draft.translations[l].slug}
-                          onChange={(v) => setDraft("translations", l, "slug", v)}
-                          inputClass="figures"
-                          maxLength={200}
-                        />
-                      </div>
-                    </div>
-                    <TextField
-                      label={t("editor.shortDescription")}
-                      value={draft.translations[l].short_description}
-                      onChange={(v) => setDraft("translations", l, "short_description", v)}
-                      multiline
-                      rows={2}
-                      maxLength={1000}
-                    />
-                    <div class="relative">
-                      <Show when={!isNew()}>
-                        <AssistantLink
-                          class="absolute -top-1 right-0"
-                          name={t("editor.description")}
-                          request={t("assistant.ask.productDescription", {
-                            language: t(`assistant.in_${l}`),
-                          })}
-                        />
-                      </Show>
-                      <RichText
-                        label={t("editor.description")}
-                        value={draft.translations[l].description_html}
-                        onChange={(v) => setDraft("translations", l, "description_html", v)}
-                      />
-                    </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                      <div class="relative">
-                        <Show when={!isNew()}>
-                          <AssistantLink
-                            class="absolute -top-1 right-0"
-                            name={t("assistant.seoTexts")}
-                            request={t("assistant.ask.productSeo", {
-                              language: t(`assistant.in_${l}`),
-                            })}
-                          />
-                        </Show>
-                        <TextField
-                          label={t("editor.seoTitle")}
-                          value={draft.translations[l].seo_title}
-                          onChange={(v) => setDraft("translations", l, "seo_title", v)}
-                          maxLength={200}
-                        />
-                      </div>
-                      <TextField
-                        label={t("editor.seoDescription")}
-                        value={draft.translations[l].seo_description}
-                        onChange={(v) => setDraft("translations", l, "seo_description", v)}
-                        maxLength={500}
-                      />
-                    </div>
-                  </div>
-                ),
-              }))}
-            />
-            <Show when={params.id}>
-              {(id) => (
-                <div class="mt-4 empty:hidden">
-                  <AiMarks entityType="product" entityId={id()} />
-                </div>
-              )}
-            </Show>
-          </Section>
-
-          <Section id="media" title={t("editor.media")}>
-            <MediaManager
-              media={draft.media}
-              aiMarksFor={params.id}
-              skus={skus()}
-              onChange={(m) => setDraft("media", reconcile(m))}
-            />
-          </Section>
-        </div>
-
-        <aside class="flex min-w-0 flex-col gap-4">
-          <Section id="general" title={t("editor.general")}>
-            <div class="flex flex-col gap-4">
-              <SelectField
-                label={t("editor.status")}
-                value={draft.status}
-                options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))}
-                onChange={(v) => setDraft("status", v as ProductStatus)}
-              />
-              <TextField
-                label={t("editor.brand")}
-                value={draft.brand}
-                onChange={(v) => setDraft("brand", v)}
-                maxLength={200}
-              />
+            {failure("content")}
+            {languages(texts)}
+            <div class="mt-4 empty:hidden">
+              <AiMarks entityType="product" entityId={props.id} />
             </div>
           </Section>
 
-          <Section id="categories" title={t("editor.categories")}>
+          <Section id="media" title={t("editor.media")}>
+            {failure("media")}
+            <MediaManager
+              media={draft.media}
+              aiMarksFor={props.id}
+              variants={variants()}
+              onChange={(m) => setDraft("media", reconcile(m))}
+            />
+          </Section>
+
+          <Section id="prices" title={t("prices.title")}>
+            <Show
+              when={product.data?.variants.length ? product.data : undefined}
+              fallback={<p class="text-sm text-muted-foreground">{t("prices.saveFirst")}</p>}
+            >
+              {(p) => (
+                <ProductPrices
+                  productId={p().id}
+                  typed={typedPrices}
+                  setTyped={(key, fields) => setTypedPrices(key, fields)}
+                  stock={stock}
+                  detailsOpen={open.prices ?? false}
+                  onDetails={(on) => setOpen("prices", on)}
+                  onPending={setPricesPending}
+                  onSaved={() => setLeftover((l) => l && { ...l, priceError: undefined })}
+                  variants={p().variants.map((v) => ({
+                    id: v.id,
+                    sku: v.sku,
+                    label: variantLabel(p().options, v.option_values) || v.sku,
+                  }))}
+                />
+              )}
+            </Show>
+            <Show when={product.data?.variants.length && draft.variants.some((v) => !v.id)}>
+              <p class="mt-4 text-sm text-muted-foreground">{t("prices.newVariants")}</p>
+            </Show>
+          </Section>
+
+          <div class="@container min-w-0">
+            <Section id="variants" title={t("editor.variants")}>
+              {failure("variants")}
+              <VariantsEditor
+                options={draft.options}
+                variants={draft.variants}
+                skuBase={skuBase(
+                  draft.translations.cs.name ||
+                    draft.translations.sk.name ||
+                    draft.translations.en.name,
+                )}
+                invalid={saveError()?.part === "variants"}
+                onOptions={(o) => setDraft("options", reconcile(o))}
+                onVariants={(v) => setDraft("variants", reconcile(v))}
+              />
+            </Section>
+          </div>
+        </div>
+
+        <aside class="flex min-w-0 flex-col gap-4 @4xl:row-span-2">
+          <Section id="general" title={t("editor.visibility")}>
+            <SelectField
+              label={t("editor.status")}
+              value={draft.status}
+              options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))}
+              description={t(`editor.statusHint_${draft.status}`)}
+              onChange={(v) => setDraft("status", v as ProductStatus)}
+            />
+          </Section>
+
+          <Section id="categories" title={t("editor.sorting")}>
             <QueryState query={categories}>
               {(tree) => (
                 <Show
@@ -483,7 +596,9 @@ function Editor() {
                   fallback={<p class="text-sm text-muted-foreground">{t("editor.noCategories")}</p>}
                 >
                   <fieldset>
-                    <legend class="sr-only">{t("editor.assigned")}</legend>
+                    <legend class="mb-2 text-sm font-semibold text-heading">
+                      {t("editor.categories")}
+                    </legend>
                     <ul class="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
                       <For each={flatten(tree.items)}>
                         {(row) => (
@@ -508,90 +623,45 @@ function Editor() {
                 </Show>
               )}
             </QueryState>
-          </Section>
-
-          <Section id="feeds" title={t("editor.feeds")}>
-            <div class="flex flex-col gap-4">
-              <TextField
-                label={t("editor.googleCategory")}
-                value={draft.google_category}
-                onChange={(v) => setDraft("google_category", v)}
-                maxLength={500}
-              />
-              <TextField
-                label={t("editor.heurekaCategory")}
-                value={draft.heureka_category}
-                onChange={(v) => setDraft("heureka_category", v)}
-                maxLength={500}
-              />
-            </div>
+            <TextField
+              class="mt-4"
+              label={t("editor.brand")}
+              value={draft.brand}
+              onChange={(v) => setDraft("brand", v)}
+              maxLength={200}
+            />
           </Section>
         </aside>
-      </div>
 
-      {/* Wide tables and long forms span the full width (no sideways scrolling at 1280px). */}
-      <Section id="variants" title={t("editor.variants")}>
-        <VariantsEditor
-          options={draft.options}
-          variants={draft.variants}
-          skuBase={skuBase()}
-          error={optionsError()}
-          onOptions={(o) => setDraft("options", reconcile(o))}
-          onVariants={(v) => setDraft("variants", reconcile(v))}
-        />
-      </Section>
+        <div class="flex min-w-0 flex-col gap-3">
+          <Fold {...fold("seo")} title={t("editor.seo")} summary={seoSummary()}>
+            {failure("seo")}
+            {languages(searchTexts)}
+          </Fold>
 
-      <Section id="prices" title={t("prices.title")} description={t("prices.lead")}>
-        <Show
-          when={!isNew() && product.data}
-          fallback={<p class="text-sm text-muted-foreground">{t("prices.saveFirst")}</p>}
-        >
-          {(p) => (
-            <>
-              <ProductPrices
-                productId={p().id}
-                typed={typedPrices}
-                setTyped={(key, fields) => setTypedPrices(key, fields)}
-                variants={p().variants.map((v) => ({
-                  id: v.id,
-                  sku: v.sku,
-                  label: variantLabel(p().options, v.option_values) || v.sku,
-                }))}
-              />
-              <A
-                href={`/inventory?product=${p().id}`}
-                class={`${linkClass} mt-4 inline-block text-sm`}
-              >
-                {t("inventory.openInventory")}
-              </A>
-            </>
-          )}
-        </Show>
-      </Section>
+          <Fold {...fold("parameters")} title={t("editor.parameters")} summary={parameterNames()}>
+            {failure("parameters")}
+            <QueryState query={parameters}>
+              {(page) => (
+                <>
+                  <Show when={page.truncated}>
+                    <Alert tone="warning">
+                      {t("parameters.truncated", { count: page.items.length })}
+                    </Alert>
+                  </Show>
+                  <ParameterValues
+                    parameters={page.items}
+                    values={draft.parameters}
+                    variants={variants()}
+                    onChange={(v) => setDraft("parameters", reconcile(v))}
+                  />
+                </>
+              )}
+            </QueryState>
+          </Fold>
 
-      <Section id="parameters" title={t("editor.parameters")}>
-        <QueryState query={parameters}>
-          {(page) => (
-            <>
-              <Show when={page.truncated}>
-                <Alert tone="warning" class="mb-4">
-                  {t("parameters.truncated", { count: page.items.length })}
-                </Alert>
-              </Show>
-              <ParameterValues
-                parameters={page.items}
-                values={draft.parameters}
-                skus={skus()}
-                onChange={(v) => setDraft("parameters", reconcile(v))}
-              />
-            </>
-          )}
-        </QueryState>
-      </Section>
-
-      <Section id="pricing" title={t("editor.pricing")}>
-        <div class="flex flex-col gap-6">
-          <div class="flex flex-col gap-2">
+          <Fold {...fold("pricing")} title={t("editor.pricing")} summary={pricingSummary()}>
+            {failure("pricing")}
             <div class="grid max-w-md gap-4 sm:grid-cols-2">
               <SelectField
                 label={t("editor.unitMeasure")}
@@ -611,118 +681,134 @@ function Editor() {
                 disabled={draft.unit_measure === ""}
               />
             </div>
-            <p class="text-sm text-muted-foreground">{t("editor.unitHint")}</p>
-          </div>
+            <p class="-mt-2 text-sm text-muted-foreground">{t("editor.unitHint")}</p>
+            <FieldGroup legend={t("editor.taxTitle")} description={t("editor.taxHint")}>
+              <For each={Object.keys(draft.tax_categories).sort()}>
+                {(country) => (
+                  <div class="flex flex-wrap items-end gap-2">
+                    <SelectField
+                      class="w-64 max-w-full"
+                      label={`${t("editor.taxCategory")} (${country})`}
+                      value={draft.tax_categories[country] ?? "standard"}
+                      options={categoriesFor(country).map((c) => ({
+                        value: c.code,
+                        label: `${t(`tax.${c.code as "standard"}`)} · ${c.rate} %`,
+                      }))}
+                      onChange={(v) => setDraft("tax_categories", country, v)}
+                    />
+                    <Button
+                      category="tertiary"
+                      iconOnly
+                      icon="remove"
+                      aria-label={`${t("common.remove")}: ${country}`}
+                      onClick={() => {
+                        const rest = Object.entries(draft.tax_categories).filter(
+                          ([c]) => c !== country,
+                        );
+                        setDraft("tax_categories", reconcile(Object.fromEntries(rest)));
+                      }}
+                    />
+                  </div>
+                )}
+              </For>
+              <div class="flex items-end gap-2">
+                <SelectField
+                  class="w-40"
+                  label={t("editor.country")}
+                  value={newCountry()}
+                  options={[
+                    { value: "", label: "—" },
+                    ...countries()
+                      .filter((c) => !(c in draft.tax_categories))
+                      .map((c) => ({ value: c, label: c })),
+                  ]}
+                  onChange={setNewCountry}
+                />
+                <Button
+                  disabled={!newCountry()}
+                  onClick={() => {
+                    const c = newCountry();
+                    const first = categoriesFor(c).find((x) => x.code !== "standard");
+                    setDraft("tax_categories", c, first?.code ?? "standard");
+                    setNewCountry("");
+                  }}
+                >
+                  {t("editor.addCountry")}
+                </Button>
+              </div>
+            </FieldGroup>
+          </Fold>
 
-          <FieldGroup legend={t("editor.taxTitle")} description={t("editor.taxHint")}>
-            <For each={Object.keys(draft.tax_categories).sort()}>
-              {(country) => (
-                <div class="flex flex-wrap items-end gap-2">
-                  <span class="w-10 pb-1.5 font-mono text-sm font-semibold text-heading">
-                    {country}
-                  </span>
-                  <SelectField
-                    class="w-64"
-                    label={`${t("editor.taxCategory")} (${country})`}
-                    value={draft.tax_categories[country] ?? "standard"}
-                    options={categoriesFor(country).map((c) => ({
-                      value: c.code,
-                      label: `${t(`tax.${c.code as "standard"}`)} · ${c.rate} %`,
-                    }))}
-                    onChange={(v) => setDraft("tax_categories", country, v)}
-                  />
-                  <Button
-                    category="tertiary"
-                    iconOnly
-                    icon="remove"
-                    aria-label={`${t("common.remove")}: ${country}`}
-                    onClick={() => {
-                      const rest = Object.entries(draft.tax_categories).filter(
-                        ([c]) => c !== country,
-                      );
-                      setDraft("tax_categories", reconcile(Object.fromEntries(rest)));
-                    }}
-                  />
-                </div>
-              )}
+          <Fold
+            {...fold("compliance")}
+            title={t("editor.compliance")}
+            summary={complianceSummary()}
+          >
+            {failure("compliance")}
+            <PartyFields
+              legend={t("editor.manufacturer")}
+              value={draft.manufacturer}
+              onChange={(k, v) => setDraft("manufacturer", k, v)}
+            />
+            <PartyFields
+              legend={t("editor.euResponsible")}
+              description={`${t("editor.euResponsibleHint")} ${t("editor.contactHint")}`}
+              value={draft.eu_responsible_person}
+              onChange={(k, v) => setDraft("eu_responsible_person", k, v)}
+            />
+            <For each={["safety_info", "warnings"] as const}>
+              {(field) => {
+                const legend = () =>
+                  t(field === "warnings" ? "editor.warnings" : "editor.safetyInfo");
+                return (
+                  <FieldGroup legend={legend()}>
+                    <div class="grid gap-4 sm:grid-cols-3">
+                      <For each={CONTENT_LOCALES}>
+                        {(l) => (
+                          <TextField
+                            label={`${legend()} (${l})`}
+                            value={draft[field][l]}
+                            onChange={(v) => setDraft(field, l, v)}
+                            multiline
+                            rows={3}
+                          />
+                        )}
+                      </For>
+                    </div>
+                  </FieldGroup>
+                );
+              }}
             </For>
-            <div class="flex items-end gap-2">
-              <SelectField
-                class="w-40"
-                label={t("editor.country")}
-                value={newCountry()}
-                options={[
-                  { value: "", label: "—" },
-                  ...countries()
-                    .filter((c) => !(c in draft.tax_categories))
-                    .map((c) => ({ value: c, label: c })),
-                ]}
-                onChange={setNewCountry}
-              />
-              <Button
-                disabled={!newCountry()}
-                onClick={() => {
-                  const c = newCountry();
-                  const first = categoriesFor(c).find((x) => x.code !== "standard");
-                  setDraft("tax_categories", c, first?.code ?? "standard");
-                  setNewCountry("");
-                }}
-              >
-                {t("editor.addCountry")}
-              </Button>
-            </div>
-          </FieldGroup>
-        </div>
-      </Section>
+          </Fold>
 
-      <Section id="compliance" title={t("editor.compliance")}>
-        <div class="flex flex-col gap-6">
-          <PartyFields
-            legend={t("editor.manufacturer")}
-            value={draft.manufacturer}
-            onChange={(k, v) => setDraft("manufacturer", k, v)}
-          />
-          <PartyFields
-            legend={t("editor.euResponsible")}
-            description={`${t("editor.euResponsibleHint")} ${t("editor.contactHint")}`}
-            value={draft.eu_responsible_person}
-            onChange={(k, v) => setDraft("eu_responsible_person", k, v)}
-          />
-          <FieldGroup legend={t("editor.safetyInfo")}>
-            <div class="grid gap-4 sm:grid-cols-3">
-              <For each={CONTENT_LOCALES}>
-                {(l) => (
-                  <TextField
-                    label={`${t("editor.safetyInfo")} (${l})`}
-                    value={draft.safety_info[l]}
-                    onChange={(v) => setDraft("safety_info", l, v)}
-                    multiline
-                    rows={3}
-                  />
-                )}
-              </For>
-            </div>
-          </FieldGroup>
-          <FieldGroup legend={t("editor.warnings")}>
-            <div class="grid gap-4 sm:grid-cols-3">
-              <For each={CONTENT_LOCALES}>
-                {(l) => (
-                  <TextField
-                    label={`${t("editor.warnings")} (${l})`}
-                    value={draft.warnings[l]}
-                    onChange={(v) => setDraft("warnings", l, v)}
-                    multiline
-                    rows={3}
-                  />
-                )}
-              </For>
-            </div>
-          </FieldGroup>
+          <Fold
+            {...fold("feeds")}
+            title={t("editor.feeds")}
+            summary={[draft.google_category, draft.heureka_category]
+              .filter((x) => x.trim())
+              .join(", ")}
+          >
+            {failure("feeds")}
+            <p class="text-sm text-muted-foreground">{t("editor.feedsHint")}</p>
+            <TextField
+              label={t("editor.googleCategory")}
+              value={draft.google_category}
+              onChange={(v) => setDraft("google_category", v)}
+              maxLength={500}
+            />
+            <TextField
+              label={t("editor.heurekaCategory")}
+              value={draft.heureka_category}
+              onChange={(v) => setDraft("heureka_category", v)}
+              maxLength={500}
+            />
+          </Fold>
         </div>
-      </Section>
+      </div>
+
       {/* Form footer (Pajamas): Save comes after the fields in tab order, so a keyboard user
-          reaches it right after editing; the destructive action sits apart on the right. */}
-      <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background py-3">
+          reaches it right after editing. */}
+      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background py-3">
         <Show when={outdated()}>
           <Alert
             tone="warning"
@@ -740,28 +826,76 @@ function Editor() {
         <Button type="submit" variant="confirm" loading={save.isPending}>
           {t("editor.save")}
         </Button>
-        <Show when={!isNew()}>
-          <Button variant="danger" category="secondary" onClick={() => setConfirmDelete(true)}>
-            {t("editor.deleteProduct")}
-          </Button>
+        <Show when={pricesPending()}>
+          <p class="text-sm text-muted-foreground">{t("prices.unsaved")}</p>
         </Show>
       </div>
     </form>
   );
 
+  const name = () => (product.data ? categoryName(product.data, contentLocales()) : "");
+  const shopHref = () => {
+    const p = product.data;
+    const market = markets.data?.items.find((m) => m.is_default);
+    const slug = p?.translations.find((x) => x.locale === market?.default_locale)?.slug;
+    return p?.status === "active" && slug && markets.data?.shop_url
+      ? `${markets.data.shop_url}/p/${slug}`
+      : undefined;
+  };
+
   return (
     <>
       <PageHeader
-        title={isNew() ? t("editor.titleNew") : t("editor.titleEdit")}
+        title={name() || t("nav.products")}
         back={{ href: "/products", label: t("nav.products") }}
+        description={
+          <Show when={product.data}>
+            {(p) => <Badge tone={statusTone[p().status]}>{t(`status.${p().status}`)}</Badge>}
+          </Show>
+        }
+        actions={
+          <Show when={loaded()}>
+            <Show when={shopHref()}>
+              {(href) => (
+                <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
+                  <Icon name="external-link" />
+                  {t("editor.viewInShop")}
+                </a>
+              )}
+            </Show>
+            <Menu
+              trigger={
+                <>
+                  {t("common.moreActions")}
+                  <Icon name="chevron-down" />
+                </>
+              }
+              triggerLabel={t("common.moreActions")}
+              triggerClass={buttonClass()}
+              items={[
+                {
+                  label: t("editor.deleteProduct"),
+                  icon: "remove",
+                  danger: true,
+                  onSelect: () => setConfirmDelete(true),
+                },
+              ]}
+            />
+          </Show>
+        }
       />
-      <Show when={!isNew()} fallback={form()}>
-        <Show
-          when={!(product.error instanceof ApiError && product.error.status === 404)}
-          fallback={<ErrorState title={t("editor.notFound")} />}
-        >
-          <QueryState query={product}>{() => form()}</QueryState>
-        </Show>
+      <Show
+        when={loaded()}
+        fallback={
+          <Show
+            when={!(product.error instanceof ApiError && product.error.status === 404)}
+            fallback={<ErrorState title={t("editor.notFound")} />}
+          >
+            <QueryState query={product}>{() => null}</QueryState>
+          </Show>
+        }
+      >
+        {form()}
       </Show>
       <ConfirmDialog
         open={confirmDelete()}

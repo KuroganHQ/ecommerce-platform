@@ -4,10 +4,11 @@ import { For, Index, Show } from "solid-js";
 import { contentLocales, t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
 import { CONTENT_LOCALES, type ParameterValue } from "../lib/product-form.ts";
+import type { VariantName } from "./MediaManager.tsx";
 
 type Parameter = Schemas["Parameter"];
 
-function name(p: Parameter): string {
+export function parameterName(p: Parameter): string {
   for (const l of contentLocales()) if (p.name_i18n[l]) return p.name_i18n[l];
   return p.key;
 }
@@ -23,7 +24,7 @@ const asText = (v: unknown): Record<string, string> =>
 export function ParameterValues(props: {
   parameters: Parameter[];
   values: ParameterValue[];
-  skus: string[];
+  variants: VariantName[];
   onChange: (v: ParameterValue[]) => void;
 }) {
   const byId = (id: string) => props.parameters.find((p) => p.id === id);
@@ -52,7 +53,7 @@ export function ParameterValues(props: {
                   class="w-48"
                   label={t("editor.parameter")}
                   value={v().parameter_id}
-                  options={props.parameters.map((p) => ({ value: p.id, label: name(p) }))}
+                  options={props.parameters.map((p) => ({ value: p.id, label: parameterName(p) }))}
                   onChange={(id) => {
                     const p = byId(id);
                     if (p) set(i, { parameter_id: id, value: emptyValue(p) });
@@ -95,7 +96,7 @@ export function ParameterValues(props: {
                       <Show when={p().kind === "bool"}>
                         <Checkbox
                           class="pb-1.5"
-                          label={name(p())}
+                          label={parameterName(p())}
                           checked={v().value === true}
                           onChange={(checked) => set(i, { value: checked })}
                         />
@@ -103,14 +104,14 @@ export function ParameterValues(props: {
                     </>
                   )}
                 </Show>
-                <Show when={props.skus.length > 1}>
+                <Show when={props.variants.length > 1}>
                   <SelectField
                     class="w-44"
                     label={t("editor.appliesTo")}
                     value={v().variant_sku ?? ""}
                     options={[
                       { value: "", label: t("editor.wholeProduct") },
-                      ...props.skus.map((s) => ({ value: s, label: s })),
+                      ...props.variants.map((x) => ({ value: x.sku, label: x.label })),
                     ]}
                     onChange={(sku) => set(i, { variant_sku: sku || null })}
                   />
@@ -119,7 +120,7 @@ export function ParameterValues(props: {
                   category="tertiary"
                   iconOnly
                   icon="remove"
-                  aria-label={`${t("common.remove")}: ${param() ? name(param() as Parameter) : ""}`}
+                  aria-label={`${t("common.remove")}: ${param() ? parameterName(param() as Parameter) : ""}`}
                   onClick={() => props.onChange(props.values.filter((_, j) => j !== i))}
                 />
               </div>

@@ -7,7 +7,7 @@ import { ApiError } from "../lib/api.ts";
 /** Page title row (Pajamas page heading) with an optional back link above the title. */
 export function PageHeader(props: {
   title: string;
-  description?: string;
+  description?: JSX.Element;
   actions?: JSX.Element;
   back?: { href: string; label: string };
 }) {

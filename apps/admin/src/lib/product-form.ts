@@ -249,7 +249,7 @@ export function draftToInput(d: ProductDraft): ProductInput {
       return {
         locale,
         name: t.name.trim(),
-        slug: t.slug.trim(),
+        slug: t.slug.trim() || slugify(t.name),
         short_description: t.short_description.trim(),
         description_html: t.description_html,
         seo_title: opt(t.seo_title),
@@ -302,6 +302,40 @@ export function slugify(text: string): string {
     .replace(/-+$/, "");
 }
 
+export function skuBase(name: string): string {
+  return slugify(name).slice(0, 20).replace(/-+$/, "").toUpperCase();
+}
+
+export interface NewProductFields {
+  name: string;
+  locale: ContentLocale;
+  status: ProductStatus;
+  media: ProductMedia[];
+  category_ids: string[];
+}
+
+/**
+ * A new product with one variant. Its address and SKU come from the name; when they are taken,
+ * the next `attempt` (1, 2, ...) numbers them.
+ */
+export function newProduct(f: NewProductFields, attempt: number): ProductInput {
+  const suffix = attempt > 1 ? `-${attempt}` : "";
+  const slug = slugify(f.name).slice(0, 190).replace(/-+$/, "") || "product";
+  const draft = emptyDraft();
+  draft.translations[f.locale] = {
+    ...draft.translations[f.locale],
+    name: f.name,
+    slug: slug + suffix,
+  };
+  return draftToInput({
+    ...draft,
+    status: f.status,
+    media: f.media,
+    category_ids: f.category_ids,
+    variants: variantMatrix([], [], skuBase(slug) + suffix),
+  });
+}
+
 /** Option/value code from a label: `[a-z0-9][a-z0-9_-]*`, at most 64 characters. */
 export function codify(text: string): string {
   return slugify(text).slice(0, 64).replace(/-+$/, "");
@@ -349,6 +383,59 @@ export function variantMatrix(
     out[0] = { ...(out[0] as VariantDraft), is_default: true };
   }
   return out;
+}
+
+/** Every option value is used by a variant, and every variant has one value per option. */
+export function variantsMatchOptions(
+  options: readonly ProductOption[],
+  variants: readonly VariantDraft[],
+): boolean {
+  const complete = variants.every(
+    (v) =>
+      Object.keys(v.option_values).length === options.length &&
+      options.every((o) => o.values.some((x) => x.code === v.option_values[o.code])),
+  );
+  return (
+    complete &&
+    options.every((o) =>
+      o.values.every((x) => variants.some((v) => v.option_values[o.code] === x.code)),
+    )
+  );
+}
+
+export type EditorPart =
+  | "content"
+  | "media"
+  | "variants"
+  | "seo"
+  | "parameters"
+  | "pricing"
+  | "compliance"
+  | "feeds";
+
+const ERROR_PARTS: Record<string, EditorPart> = {
+  invalid_translation: "content",
+  invalid_media: "media",
+  invalid_options: "variants",
+  invalid_variants: "variants",
+  invalid_sku: "variants",
+  invalid_ean: "variants",
+  invalid_weight: "variants",
+  sku_taken: "variants",
+  variant_options_taken: "variants",
+  invalid_slug: "seo",
+  slug_taken: "seo",
+  invalid_parameters: "parameters",
+  invalid_parameter_value: "parameters",
+  invalid_unit: "pricing",
+  invalid_tax_category: "pricing",
+  invalid_gpsr: "compliance",
+  invalid_category_path: "feeds",
+};
+
+/** The part of the editor whose field a refused save complains about. */
+export function errorPart(code: string): EditorPart | undefined {
+  return ERROR_PARTS[code];
 }
 
 /** GTIN-8/12/13/14 check digit (mirrors the API's validation for inline feedback). */

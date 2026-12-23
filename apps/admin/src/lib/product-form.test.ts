@@ -7,15 +7,18 @@ import {
   draftToInput,
   eanValid,
   emptyDraft,
+  errorPart,
   fillAltTextsLeftBlank,
   keepBulkChanges,
   move,
+  newProduct,
   type Product,
   type ProductMedia,
   type ProductOption,
   settleOptions,
   slugify,
   variantMatrix,
+  variantsMatchOptions,
 } from "./product-form.ts";
 
 const color: ProductOption = {
@@ -425,5 +428,91 @@ describe("altTextLocales", () => {
       "de",
       "pl",
     ]);
+  });
+});
+
+describe("errorPart", () => {
+  it("names the part of the editor that holds the refused field", () => {
+    expect(errorPart("invalid_gpsr")).toBe("compliance");
+    expect(errorPart("slug_taken")).toBe("seo");
+    expect(errorPart("invalid_unit")).toBe("pricing");
+    expect(errorPart("invalid_parameter_value")).toBe("parameters");
+    expect(errorPart("invalid_category_path")).toBe("feeds");
+    expect(errorPart("sku_taken")).toBe("variants");
+    expect(errorPart("internal_error")).toBeUndefined();
+  });
+});
+
+describe("variantsMatchOptions", () => {
+  const variants = variantMatrix([color, size], [], "TS");
+
+  it("holds after the variants were made from the options, and when some were removed", () => {
+    expect(variantsMatchOptions([color, size], variants)).toBe(true);
+    expect(variantsMatchOptions([color, size], variants.slice(0, 3))).toBe(true);
+    expect(variantsMatchOptions([], variantMatrix([], [], "TS"))).toBe(true);
+  });
+
+  it("fails for a value without a variant and for a variant with a removed value or option", () => {
+    const xl = { code: "xl", name_i18n: { cs: "XL" } };
+    expect(variantsMatchOptions([color, { ...size, values: [...size.values, xl] }], variants)).toBe(
+      false,
+    );
+    expect(
+      variantsMatchOptions([color, { ...size, values: size.values.slice(0, 1) }], variants),
+    ).toBe(false);
+    expect(variantsMatchOptions([color], variants)).toBe(false);
+    expect(variantsMatchOptions([color], variantMatrix([], [], "TS"))).toBe(false);
+  });
+});
+
+describe("the URL slug", () => {
+  it("is made from the name when the field was left empty", () => {
+    const draft = emptyDraft();
+    draft.translations.cs.name = "Taška na jógu";
+    draft.translations.sk.name = "Taška";
+    draft.translations.sk.slug = "moja-taska";
+    expect(draftToInput(draft).translations.map((x) => x.slug)).toEqual([
+      "taska-na-jogu",
+      "moja-taska",
+    ]);
+  });
+});
+
+describe("newProduct", () => {
+  const fields = {
+    name: " Taška na jógu ",
+    locale: "sk" as const,
+    status: "active" as const,
+    media: [{ asset_id: "a1", alt_i18n: {} }],
+    category_ids: ["c1"],
+  };
+
+  it("is a product with one variant that can be sold", () => {
+    const input = newProduct(fields, 1);
+    expect(input.status).toBe("active");
+    expect(input.translations).toEqual([
+      expect.objectContaining({ locale: "sk", name: "Taška na jógu", slug: "taska-na-jogu" }),
+    ]);
+    expect(input.variants).toEqual([
+      expect.objectContaining({ sku: "TASKA-NA-JOGU", option_values: {}, is_default: true }),
+    ]);
+    expect(input.media).toEqual([{ asset_id: "a1", alt_i18n: {} }]);
+    expect(input.category_ids).toEqual(["c1"]);
+  });
+
+  it("numbers the address and the SKU when they are taken", () => {
+    const input = newProduct(fields, 3);
+    expect(input.translations[0]?.slug).toBe("taska-na-jogu-3");
+    expect(input.variants?.[0]?.sku).toBe("TASKA-NA-JOGU-3");
+  });
+
+  it("stays valid for long names and names without Latin letters", () => {
+    const long = newProduct({ ...fields, name: "Tričko s dlouhým rukávem ".repeat(12) }, 12);
+    expect(long.translations[0]?.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*-12$/);
+    expect(long.translations[0]?.slug.length).toBeLessThanOrEqual(200);
+    expect(long.variants?.[0]?.sku).toMatch(/^[A-Z0-9]+(-[A-Z0-9]+)*-12$/);
+    const other = newProduct({ ...fields, name: "日本" }, 1);
+    expect(other.translations[0]?.slug).toBe("product");
+    expect(other.variants?.[0]?.sku).toBe("PRODUCT");
   });
 });

@@ -68,14 +68,15 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
   await admin.setViewportSize({ width: 1280, height: 860 });
 
   await admin.goto(productUrl);
-  await expect(admin.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: NAME, level: 1 })).toBeVisible();
   await admin.locator("#media-upload").setInputFiles({
     name: `shop-37-${run}.png`,
     mimeType: "image/png",
     buffer: pngFixture(),
   });
   const image = admin.getByRole("listitem", { name: `Image ${before + 1}`, exact: true });
-  await expect(image.getByText("Ready")).toBeVisible({ timeout: 30_000 });
+  await expect(image.getByRole("img")).toBeVisible({ timeout: 30_000 });
+  await image.getByText("Alt texts").click();
   await image.getByLabel("Alt text (cs)").fill(MERCHANT_ALT);
   await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
@@ -108,6 +109,7 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
   ).toBeGreaterThan(0);
 
   await expectAccessible(admin, "product-editor-ai-alt-text");
+  await image.getByText("Alt texts").click();
   await image.scrollIntoViewIfNeeded();
   await screenshot(admin, "shop-37-media-editor-desktop");
   await admin.setViewportSize({ width: 390, height: 844 });
@@ -123,12 +125,14 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
   await expect(sk).toHaveValue(EDITED_ALT);
   await expect(sk).not.toHaveAccessibleDescription(AI_LABEL);
 
+  await image.getByText("Alt texts").click();
   await sk.fill("");
   await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   expect(storedSk()).toBe("");
 
-  await image.getByRole("button", { name: `Remove: Image ${before + 1}` }).click();
+  await image.getByRole("button", { name: `Actions: Image ${before + 1}` }).click();
+  await admin.getByRole("menuitem", { name: "Remove" }).click();
   await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   await expect(image).toHaveCount(0);

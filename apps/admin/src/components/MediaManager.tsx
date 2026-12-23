@@ -1,6 +1,10 @@
 import {
   Badge,
   Button,
+  buttonClass,
+  Collapse,
+  Icon,
+  Menu,
   ProgressBar,
   SelectField,
   showToast,
@@ -25,6 +29,12 @@ const statusTone: Record<Asset["status"], Tone> = {
   failed: "error",
 };
 
+/** A variant as the pickers name it. */
+export interface VariantName {
+  sku: string;
+  label: string;
+}
+
 function thumbnail(asset: Asset): string | undefined {
   const sorted = [...asset.variants].sort((a, b) => a.width - b.width);
   const pick = sorted.find((v) => v.format === "webp") ?? sorted[0];
@@ -48,11 +58,11 @@ function useAsset(id: () => string) {
   }));
 }
 
-function MediaRow(props: {
+function MediaTile(props: {
   media: ProductMedia;
   index: number;
   count: number;
-  skus: string[];
+  variants: VariantName[];
   aiLocales: string[];
   marketLocales: string[];
   onChange: (m: ProductMedia) => void;
@@ -60,7 +70,10 @@ function MediaRow(props: {
   onRemove: () => void;
 }) {
   const asset = useAsset(() => props.media.asset_id);
+  const [open, setOpen] = createSignal(false);
   const label = () => t("editor.image", { n: props.index + 1 });
+  const locales = () => altTextLocales(props.marketLocales, props.media.alt_i18n ?? {});
+  const described = () => locales().filter((l) => props.media.alt_i18n?.[l]?.trim());
   const statusLabel = (s: Asset["status"]) =>
     ({
       pending: t("editor.assetPending"),
@@ -70,13 +83,24 @@ function MediaRow(props: {
     })[s];
   return (
     <li
-      class="flex flex-wrap items-start gap-4 border-b border-border py-4 last:border-b-0"
+      class="flex min-w-0 flex-col gap-1"
+      classList={{ "col-span-full rounded-md border border-border p-3": open() }}
       aria-label={label()}
     >
-      <div class="grid size-24 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-subtle">
+      <div
+        class="relative grid aspect-square w-full place-items-center overflow-hidden rounded-md border border-border bg-subtle"
+        classList={{ "max-w-40": open() }}
+      >
         <Show
           when={asset.data?.status === "ready" && asset.data}
-          fallback={<span class="text-xs text-muted-foreground">{label()}</span>}
+          fallback={
+            <Show
+              when={asset.data}
+              fallback={<span class="text-xs text-muted-foreground">{label()}</span>}
+            >
+              {(a) => <Badge tone={statusTone[a().status]}>{statusLabel(a().status)}</Badge>}
+            </Show>
+          }
         >
           {(a) => (
             <img
@@ -87,79 +111,95 @@ function MediaRow(props: {
             />
           )}
         </Show>
-      </div>
-      <div class="flex min-w-0 flex-1 flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-sm font-semibold text-heading">{label()}</span>
-          <Show when={asset.data}>
-            {(a) => (
-              <>
-                <Badge tone={statusTone[a().status]}>{statusLabel(a().status)}</Badge>
-                <span class="truncate font-mono text-xs text-muted-foreground">{a().filename}</span>
-              </>
-            )}
-          </Show>
-          <Show when={asset.data?.error}>
-            <span class="text-xs text-error-700">{asset.data?.error}</span>
-          </Show>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-3">
-          <For each={altTextLocales(props.marketLocales, props.media.alt_i18n ?? {})}>
-            {(l) => (
-              <TextField
-                label={`${t("editor.altText")} (${l})`}
-                description={
-                  props.aiLocales.includes(l) && props.media.alt_i18n?.[l]
-                    ? t("ai.aiLabel")
-                    : undefined
-                }
-                value={props.media.alt_i18n?.[l] ?? ""}
-                maxLength={500}
-                onChange={(v) =>
-                  props.onChange({ ...props.media, alt_i18n: { ...props.media.alt_i18n, [l]: v } })
-                }
-              />
-            )}
-          </For>
-        </div>
-        <Show when={props.skus.length > 1}>
-          <SelectField
-            class="max-w-xs"
-            label={t("editor.appliesTo")}
-            value={props.media.variant_sku ?? ""}
-            options={[
-              { value: "", label: t("editor.wholeProduct") },
-              ...props.skus.map((s) => ({ value: s, label: s })),
-            ]}
-            onChange={(v) => props.onChange({ ...props.media, variant_sku: v || null })}
-          />
+        <Show when={props.index === 0}>
+          <span class="absolute bottom-1.5 left-1.5">
+            <Badge tone="neutral">{t("editor.mainImage")}</Badge>
+          </span>
         </Show>
+        <div class="absolute top-1.5 right-1.5">
+          <Menu
+            triggerLabel={`${t("common.actions")}: ${label()}`}
+            trigger={<Icon name="ellipsis_v" />}
+            triggerClass={buttonClass({ size: "small", iconOnly: true })}
+            items={[
+              {
+                label: t("editor.makeMain"),
+                disabled: props.index === 0,
+                onSelect: () => props.onMove(-props.index),
+              },
+              {
+                label: t("editor.moveEarlier"),
+                disabled: props.index === 0,
+                onSelect: () => props.onMove(-1),
+              },
+              {
+                label: t("editor.moveLater"),
+                disabled: props.index === props.count - 1,
+                onSelect: () => props.onMove(1),
+              },
+              {
+                label: t("common.remove"),
+                danger: true,
+                separatorBefore: true,
+                onSelect: () => props.onRemove(),
+              },
+            ]}
+          />
+        </div>
       </div>
-      <div class="flex gap-1">
-        <Button
-          category="tertiary"
-          iconOnly
-          icon="chevron-up"
-          aria-label={`${t("common.moveUp")}: ${label()}`}
-          disabled={props.index === 0}
-          onClick={() => props.onMove(-1)}
-        />
-        <Button
-          category="tertiary"
-          iconOnly
-          icon="chevron-down"
-          aria-label={`${t("common.moveDown")}: ${label()}`}
-          disabled={props.index === props.count - 1}
-          onClick={() => props.onMove(1)}
-        />
-        <Button
-          category="tertiary"
-          iconOnly
-          icon="remove"
-          aria-label={`${t("common.remove")}: ${label()}`}
-          onClick={props.onRemove}
-        />
-      </div>
+      <Show when={asset.data?.error}>
+        <span class="text-xs text-error-700">{asset.data?.error}</span>
+      </Show>
+      <Collapse
+        open={open()}
+        onToggle={setOpen}
+        summary={
+          <span class="min-w-0 truncate font-normal">
+            {t("editor.altTexts")}
+            <span class="text-muted-foreground">
+              {": "}
+              {described().length > 0 ? described().join(", ") : t("editor.altTextsNone")}
+            </span>
+          </span>
+        }
+      >
+        <div class="-ml-5 flex flex-col gap-4">
+          <div class="grid gap-4 @xl:grid-cols-3">
+            <For each={locales()}>
+              {(l) => (
+                <TextField
+                  label={`${t("editor.altText")} (${l})`}
+                  description={
+                    props.aiLocales.includes(l) && props.media.alt_i18n?.[l]
+                      ? t("ai.aiLabel")
+                      : undefined
+                  }
+                  value={props.media.alt_i18n?.[l] ?? ""}
+                  maxLength={500}
+                  onChange={(v) =>
+                    props.onChange({
+                      ...props.media,
+                      alt_i18n: { ...props.media.alt_i18n, [l]: v },
+                    })
+                  }
+                />
+              )}
+            </For>
+          </div>
+          <Show when={props.variants.length > 1}>
+            <SelectField
+              class="max-w-xs"
+              label={t("editor.appliesTo")}
+              value={props.media.variant_sku ?? ""}
+              options={[
+                { value: "", label: t("editor.wholeProduct") },
+                ...props.variants.map((v) => ({ value: v.sku, label: v.label })),
+              ]}
+              onChange={(v) => props.onChange({ ...props.media, variant_sku: v || null })}
+            />
+          </Show>
+        </div>
+      </Collapse>
     </li>
   );
 }
@@ -173,7 +213,7 @@ interface Uploading {
 /** Product images: presigned upload with progress, processing status, alt texts, ordering. */
 export function MediaManager(props: {
   media: ProductMedia[];
-  skus: string[];
+  variants: VariantName[];
   aiMarksFor?: string;
   onChange: (media: ProductMedia[]) => void;
 }) {
@@ -229,7 +269,26 @@ export function MediaManager(props: {
   };
 
   return (
-    <div class="flex flex-col gap-3">
+    <div class="@container flex flex-col gap-4">
+      <Show when={props.media.length > 0}>
+        <ol class="grid grid-cols-2 gap-3 @md:grid-cols-3 @xl:grid-cols-4">
+          <Index each={props.media}>
+            {(m, i) => (
+              <MediaTile
+                media={m()}
+                index={i}
+                count={props.media.length}
+                variants={props.variants}
+                aiLocales={aiLocales(m().asset_id)}
+                marketLocales={marketLocales()}
+                onChange={(next) => props.onChange(props.media.map((x, j) => (j === i ? next : x)))}
+                onMove={(d) => props.onChange(move(props.media, i, d))}
+                onRemove={() => props.onChange(props.media.filter((_, j) => j !== i))}
+              />
+            )}
+          </Index>
+        </ol>
+      </Show>
       <div class="flex flex-wrap items-center gap-3">
         <input
           ref={input}
@@ -259,28 +318,6 @@ export function MediaManager(props: {
           </div>
         )}
       </For>
-      <Show
-        when={props.media.length > 0}
-        fallback={<p class="text-sm text-muted-foreground">{t("editor.noImages")}</p>}
-      >
-        <ol class="border-t border-border">
-          <Index each={props.media}>
-            {(m, i) => (
-              <MediaRow
-                media={m()}
-                index={i}
-                count={props.media.length}
-                skus={props.skus}
-                aiLocales={aiLocales(m().asset_id)}
-                marketLocales={marketLocales()}
-                onChange={(next) => props.onChange(props.media.map((x, j) => (j === i ? next : x)))}
-                onMove={(d) => props.onChange(move(props.media, i, d))}
-                onRemove={() => props.onChange(props.media.filter((_, j) => j !== i))}
-              />
-            )}
-          </Index>
-        </ol>
-      </Show>
     </div>
   );
 }

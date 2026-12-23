@@ -2,11 +2,14 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  Icon,
   labelClass,
+  Menu,
   SelectField,
   showToast,
   TextField,
@@ -190,6 +193,11 @@ export default function Collections() {
     const scheduled = f.kind === "manual" || (f.startsAt !== "" && f.endsAt !== "");
     return f.name.trim() !== "" && scheduled && f.productIds.length > 0;
   };
+  const state = (c: Collection) => (
+    <Badge tone={stateTone[collectionState(c)]}>
+      {t(`collections.state_${collectionState(c)}`)}
+    </Badge>
+  );
   const schedule = (c: Collection) =>
     c.starts_at || c.ends_at
       ? `${c.starts_at ? formatDateTime(c.starts_at) : "…"} – ${c.ends_at ? formatDateTime(c.ends_at) : "…"}`
@@ -221,10 +229,9 @@ export default function Collections() {
                   <thead>
                     <tr>
                       <Th>{t("collections.name")}</Th>
-                      <Th>{t("collections.kind")}</Th>
-                      <Th>{t("collections.schedule")}</Th>
+                      <Th class="hidden @2xl:table-cell">{t("collections.state")}</Th>
+                      <Th class="hidden @3xl:table-cell">{t("collections.schedule")}</Th>
                       <Th class="text-right">{t("collections.products")}</Th>
-                      <Th>{t("collections.state")}</Th>
                       <Th srOnly>{t("common.actions")}</Th>
                     </tr>
                   </thead>
@@ -232,40 +239,57 @@ export default function Collections() {
                     <For each={rows()}>
                       {(c) => (
                         <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{c.name}</td>
-                          <td class={tdClass}>{t(`collections.kind_${c.kind}`)}</td>
+                          <td class={tdClass}>
+                            <button
+                              type="button"
+                              class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
+                              onClick={() => open(c)}
+                            >
+                              {c.name}
+                            </button>
+                            <span class="hidden text-sm text-muted-foreground @2xl:block">
+                              {t(`collections.kind_${c.kind}`)}
+                            </span>
+                            <span class="mt-1 block @2xl:hidden">{state(c)}</span>
+                            <span class="figures block text-xs text-muted-foreground @3xl:hidden">
+                              {schedule(c)}
+                            </span>
+                          </td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>{state(c)}</td>
                           <td
-                            class={`${tdClass} figures text-xs whitespace-nowrap text-muted-foreground`}
+                            class={`${tdClass} figures hidden text-muted-foreground @3xl:table-cell`}
                           >
                             {schedule(c)}
                           </td>
                           <td class={`${tdClass} figures text-right`}>{c.product_ids.length}</td>
-                          <td class={tdClass}>
-                            <Badge tone={stateTone[collectionState(c)]}>
-                              {t(`collections.state_${collectionState(c)}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              onClick={() => setPreviewing(c)}
-                            >
-                              {t("collections.preview")}
-                              <span class="sr-only">: {c.name}</span>
-                            </Button>
-                            <Button category="tertiary" size="small" onClick={() => open(c)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {c.name}</span>
-                            </Button>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              iconOnly
-                              icon="remove"
-                              aria-label={`${t("common.delete")}: ${c.name}`}
-                              title={t("common.delete")}
-                              onClick={() => setDeleting(c)}
+                          <td class={`${tdClass} w-10 pl-0 text-right`}>
+                            <Menu
+                              triggerLabel={`${t("common.actions")}: ${c.name}`}
+                              trigger={<Icon name="ellipsis_v" />}
+                              triggerClass={buttonClass({
+                                category: "tertiary",
+                                size: "small",
+                                iconOnly: true,
+                              })}
+                              items={[
+                                {
+                                  label: t("collections.preview"),
+                                  icon: "search",
+                                  onSelect: () => setPreviewing(c),
+                                },
+                                {
+                                  label: t("common.edit"),
+                                  icon: "pencil",
+                                  onSelect: () => open(c),
+                                },
+                                {
+                                  label: t("common.delete"),
+                                  icon: "remove",
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => setDeleting(c),
+                                },
+                              ]}
                             />
                           </td>
                         </tr>
@@ -314,7 +338,7 @@ export default function Collections() {
             required
             maxLength={200}
           />
-          <fieldset class="grid grid-cols-3 gap-4">
+          <fieldset class="grid gap-4 sm:grid-cols-3">
             <legend class={`${labelClass} mb-2`}>{t("collections.heading")}</legend>
             <For each={LOCALES}>
               {(l) => (
@@ -337,7 +361,7 @@ export default function Collections() {
             description={t(`collections.kindHint_${form().kind}`)}
             onChange={(v) => set({ kind: v as Kind })}
           />
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid gap-4 sm:grid-cols-2">
             <DateTimeField
               label={t("collections.startsAt")}
               value={form().startsAt}
