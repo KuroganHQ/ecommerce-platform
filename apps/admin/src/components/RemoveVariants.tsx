@@ -53,7 +53,7 @@ export function RemoveVariants(props: {
                 <li>
                   <span class="font-semibold text-heading">
                     {v.name}
-                    <Show when={v.holdings}>{(h) => `: ${holdingsText(h())}`}</Show>
+                    {v.holdings && `: ${holdingsText(v.holdings)}`}
                   </span>
                   <For each={more(v)}>
                     {(line) => <span class="block text-muted-foreground">{line}</span>}

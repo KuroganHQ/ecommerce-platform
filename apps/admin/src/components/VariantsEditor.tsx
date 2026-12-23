@@ -330,8 +330,7 @@ export function VariantsEditor(props: {
               when={choice()}
               fallback={
                 <p>
-                  {t("editor.outOfStep")}{" "}
-                  <Show when={moves()}>{(m) => t("editor.moves", { moves: m() })}</Show>
+                  {t("editor.outOfStep")} {moves() && t("editor.moves", { moves: moves() })}
                 </p>
               }
             >
