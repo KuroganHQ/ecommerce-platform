@@ -13,6 +13,8 @@ export const en = {
     preview: "Refund preview",
     previewHint: "Choose quantities or charges to preview the refund.",
     fullRefund: "Full refund",
+    limitedRefund:
+      "What you chose costs {{chosen}}, but the bank transfer came in short: only {{amount}} is left to refund.",
     refundResult: "Refund submitted: {{amount}}",
     creditNote: "Credit note",
     missingLineIds: "Line refunds are unavailable: the order response is missing line IDs.",
@@ -637,7 +639,7 @@ export const en = {
         "If the amount matches, an order waiting for payment becomes paid. If not, you decide about the difference next.",
       dismiss: "The payment leaves this list and pays no order. The shop returns no money.",
       short:
-        "The order will count as fully paid ({{total}}). The missing {{difference}} is not recorded anywhere: collect it yourself or let it go.",
+        "The order will count as fully paid ({{total}}). The missing {{difference}} is written off, the order shows it. A refund can return at most the money that came in.",
       over: "The order will count as paid ({{total}}). The extra {{difference}} stays in your account: the shop does not return it, send it back yourself.",
       full: "With the {{received}} that came earlier, the order is paid in full ({{total}}).",
       to_return:

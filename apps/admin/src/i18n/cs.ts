@@ -13,6 +13,8 @@ export const cs: Dictionary = {
     preview: "Náhled vrácení platby",
     previewHint: "Pro náhled vyberte množství nebo poplatky.",
     fullRefund: "Úplné vrácení platby",
+    limitedRefund:
+      "Vybrané položky stojí {{chosen}}, ale převodem přišlo méně: vrátit lze už jen {{amount}}.",
     refundResult: "Vrácení platby zadáno: {{amount}}",
     creditNote: "Dobropis",
     missingLineIds: "Vrácení položek není dostupné: v odpovědi objednávky chybí ID položek.",
@@ -638,7 +640,7 @@ export const cs: Dictionary = {
       dismiss:
         "Platba zmizí z tohoto seznamu a nezaplatí žádnou objednávku. Obchod žádné peníze nevrací.",
       short:
-        "Objednávka se bude považovat za celou zaplacenou ({{total}}). Chybějících {{difference}} se nikde neeviduje: vyberte je sami, nebo je odpusťte.",
+        "Objednávka se bude považovat za celou zaplacenou ({{total}}). Chybějících {{difference}} se odepíše, v objednávce to uvidíte. Vrátit půjde nejvýš to, co opravdu přišlo.",
       over: "Objednávka se bude považovat za zaplacenou ({{total}}). Přebytek {{difference}} zůstane na vašem účtu: obchod ho nevrátí, pošlete ho zpět sami.",
       full: "S dříve přijatými {{received}} je objednávka zaplacená celá ({{total}}).",
       to_return:

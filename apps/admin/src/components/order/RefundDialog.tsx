@@ -238,6 +238,16 @@ export function RefundDialog(props: {
                     <p class="figures font-semibold text-heading">
                       {t("orders.total")}: {plan().amount.formatted}
                     </p>
+                    <Show when={plan().limited_from}>
+                      {(chosen) => (
+                        <p>
+                          {t("fulfillment.limitedRefund", {
+                            chosen: chosen().formatted,
+                            amount: plan().amount.formatted,
+                          })}
+                        </p>
+                      )}
+                    </Show>
                     <Show when={plan().full}>
                       <p>{t("fulfillment.fullRefund")}</p>
                     </Show>
