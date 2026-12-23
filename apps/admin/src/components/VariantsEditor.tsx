@@ -321,14 +321,13 @@ export function VariantsEditor(props: {
   const moves = () => {
     const next = preview();
     if (!next || only()) return "";
-    return props.variants
-      .flatMap((before) => {
-        const after = next.variants.find((v) => v.id !== undefined && v.id === before.id);
-        const h = held(before);
-        const name = after && labelIn(next.options, after);
-        return h && name && name !== h.label ? [`${h.label} → ${name}`] : [];
-      })
-      .join(", ");
+    const named = props.variants.flatMap((before) => {
+      const after = next.variants.find((v) => v.id !== undefined && v.id === before.id);
+      const h = held(before);
+      const name = after && labelIn(next.options, after);
+      return h && name && name !== h.label ? [`${h.label} → ${name}`] : [];
+    });
+    return named.slice(0, 4).join(", ") + (named.length > 4 ? ", …" : "");
   };
 
   const replace = (next: VariantDraft[], options?: ProductOption[]) => {
