@@ -9,7 +9,15 @@ import {
 import { checkoutOf, submitStart } from "../checkout/support";
 import { tabTo } from "../keyboard";
 import { rateHeaders, testContext } from "../rate-client";
-import { createTenant, env, expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  env,
+  expectAccessible,
+  magicLink,
+  openPage,
+  run,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -138,10 +146,7 @@ test.afterAll(async () => {
 });
 
 test("owner records the platform history; an attestation on a platform hostname is refused", async () => {
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Checkout domains", exact: true })
-    .click();
+  await openPage(page, "Settings", "Shop", "Checkout domains");
   await expect(page.getByRole("heading", { name: "Checkout domains", level: 1 })).toBeVisible();
   await expect(row()).toContainText("Isolated");
   await expect(row()).toContainText("Unknown");

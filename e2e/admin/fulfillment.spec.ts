@@ -27,6 +27,7 @@ import {
   eventually,
   expectAccessible,
   mailWithAttachments,
+  openPage,
   run,
   signInOwner,
   sql,
@@ -45,13 +46,10 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
-const nav = (p: Page, name: string) =>
-  p.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
-
 async function openOrder(number: string) {
   // A dialog left open by the previous test (e.g. a refund result) keeps the page inert.
   if (await admin.getByRole("dialog").count()) await admin.keyboard.press("Escape");
-  await nav(admin, "Orders").click();
+  await openPage(admin, "Orders");
   await admin.getByRole("link", { name: number, exact: true }).click();
   await expect(admin.getByRole("heading", { name: new RegExp(number) }).first()).toBeVisible();
 }

@@ -4,7 +4,9 @@
 import adminSvg from "@gitlab/svgs/dist/sprite_icons/admin.svg?raw";
 import archiveSvg from "@gitlab/svgs/dist/sprite_icons/archive.svg?raw";
 import arrowLeftSvg from "@gitlab/svgs/dist/sprite_icons/arrow-left.svg?raw";
+import buildingSvg from "@gitlab/svgs/dist/sprite_icons/building.svg?raw";
 import bullhornSvg from "@gitlab/svgs/dist/sprite_icons/bullhorn.svg?raw";
+import chartSvg from "@gitlab/svgs/dist/sprite_icons/chart.svg?raw";
 import checkSvg from "@gitlab/svgs/dist/sprite_icons/check.svg?raw";
 import checkCircleSvg from "@gitlab/svgs/dist/sprite_icons/check-circle.svg?raw";
 import chevronDownSvg from "@gitlab/svgs/dist/sprite_icons/chevron-down.svg?raw";
@@ -13,6 +15,8 @@ import chevronRightSvg from "@gitlab/svgs/dist/sprite_icons/chevron-right.svg?ra
 import chevronUpSvg from "@gitlab/svgs/dist/sprite_icons/chevron-up.svg?raw";
 import clearSvg from "@gitlab/svgs/dist/sprite_icons/clear.svg?raw";
 import closeSvg from "@gitlab/svgs/dist/sprite_icons/close.svg?raw";
+import connectedSvg from "@gitlab/svgs/dist/sprite_icons/connected.svg?raw";
+import creditCardSvg from "@gitlab/svgs/dist/sprite_icons/credit-card.svg?raw";
 import documentSvg from "@gitlab/svgs/dist/sprite_icons/document.svg?raw";
 import downloadSvg from "@gitlab/svgs/dist/sprite_icons/download.svg?raw";
 import earthSvg from "@gitlab/svgs/dist/sprite_icons/earth.svg?raw";
@@ -21,11 +25,14 @@ import errorSvg from "@gitlab/svgs/dist/sprite_icons/error.svg?raw";
 import exportSvg from "@gitlab/svgs/dist/sprite_icons/export.svg?raw";
 import externalLinkSvg from "@gitlab/svgs/dist/sprite_icons/external-link.svg?raw";
 import filterSvg from "@gitlab/svgs/dist/sprite_icons/filter.svg?raw";
+import flowAiSvg from "@gitlab/svgs/dist/sprite_icons/flow-ai.svg?raw";
 import hamburgerSvg from "@gitlab/svgs/dist/sprite_icons/hamburger.svg?raw";
 import homeSvg from "@gitlab/svgs/dist/sprite_icons/home.svg?raw";
+import importSvg from "@gitlab/svgs/dist/sprite_icons/import.svg?raw";
 import informationOSvg from "@gitlab/svgs/dist/sprite_icons/information-o.svg?raw";
 import listTaskSvg from "@gitlab/svgs/dist/sprite_icons/list-task.svg?raw";
 import lockSvg from "@gitlab/svgs/dist/sprite_icons/lock.svg?raw";
+import mailSvg from "@gitlab/svgs/dist/sprite_icons/mail.svg?raw";
 import moonSvg from "@gitlab/svgs/dist/sprite_icons/moon.svg?raw";
 import packageSvg from "@gitlab/svgs/dist/sprite_icons/package.svg?raw";
 import pencilSvg from "@gitlab/svgs/dist/sprite_icons/pencil.svg?raw";
@@ -38,8 +45,10 @@ import settingsSvg from "@gitlab/svgs/dist/sprite_icons/settings.svg?raw";
 import sidebarSvg from "@gitlab/svgs/dist/sprite_icons/sidebar.svg?raw";
 import sunSvg from "@gitlab/svgs/dist/sprite_icons/sun.svg?raw";
 import tagSvg from "@gitlab/svgs/dist/sprite_icons/tag.svg?raw";
+import templateSvg from "@gitlab/svgs/dist/sprite_icons/template.svg?raw";
 import uploadSvg from "@gitlab/svgs/dist/sprite_icons/upload.svg?raw";
 import userSvg from "@gitlab/svgs/dist/sprite_icons/user.svg?raw";
+import usersSvg from "@gitlab/svgs/dist/sprite_icons/users.svg?raw";
 import warningSvg from "@gitlab/svgs/dist/sprite_icons/warning.svg?raw";
 import { splitProps } from "solid-js";
 
@@ -84,6 +93,15 @@ const sources = {
   download: downloadSvg,
   upload: uploadSvg,
   filter: filterSvg,
+  building: buildingSvg,
+  chart: chartSvg,
+  connected: connectedSvg,
+  "credit-card": creditCardSvg,
+  "flow-ai": flowAiSvg,
+  import: importSvg,
+  mail: mailSvg,
+  template: templateSvg,
+  users: usersSvg,
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof sources;

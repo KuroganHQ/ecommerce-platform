@@ -12,7 +12,7 @@ import {
   test,
 } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import { createTenant, expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -55,10 +55,7 @@ async function createProduct(name: string) {
 }
 
 async function openWebhooks() {
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Webhooks", exact: true })
-    .click();
+  await openPage(page, "Settings", "Integrations", "Webhooks");
   await expect(page.getByRole("heading", { name: "Webhooks", level: 1 })).toBeVisible();
 }
 

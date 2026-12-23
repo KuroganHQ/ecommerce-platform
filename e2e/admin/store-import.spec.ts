@@ -1,6 +1,14 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, run, sql, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  run,
+  sql,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = `store-owner-${run}@example.test`;
@@ -8,10 +16,6 @@ const slug = `store-${run}`;
 let tenant: string;
 let context: BrowserContext;
 let page: Page;
-const nav = (name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 const findings = () => page.getByRole("region", { name: "Your current shop", exact: true });
 const count = (term: string) =>
   findings()
@@ -40,7 +44,7 @@ test.afterAll(async () => {
 });
 
 test("refuses a plain http shop address", async () => {
-  await nav("Imports").click();
+  await openPage(page, "Settings", "Import", "Import from another shop");
   await expect(
     page.getByRole("heading", { name: "Import from your current shop", exact: true }),
   ).toBeVisible();

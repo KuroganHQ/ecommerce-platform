@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { CZ, mail, newPage } from "../checkout/support";
 import { rateHeaders } from "../rate-client";
-import { expectAccessible, magicLink, run, sql, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, openPage, run, sql, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -22,11 +22,6 @@ async function signIn(page: Page, email: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 }
 
-const nav = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
-
 /** Uploads `csv` as `kind`, checks the dry run and applies it; returns the run page. */
 async function importCsv(
   page: Page,
@@ -34,7 +29,7 @@ async function importCsv(
   csv: string,
   mapping: Record<string, string> = {},
 ): Promise<void> {
-  await nav(page, "CSV import").click();
+  await openPage(page, "Settings", "Import", "CSV import");
   await expect(page.getByRole("heading", { name: "CSV import", level: 1 })).toBeVisible();
   await page.getByLabel("What to import").selectOption({ label: kind });
   await page.getByLabel("CSV file (UTF-8, at most 20 MB)").setInputFiles({
@@ -82,7 +77,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await apply(page);
 
   // The imported account is listed and found by name under Customers.
-  await nav(page, "Customers").click();
+  await openPage(page, "Customers");
   await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
   await page.getByLabel("Search by email or name").fill("Anna Nová");
   await expect(page.getByRole("row", { name: new RegExp(anna) })).toBeVisible();
@@ -97,7 +92,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
     `order_number,placed_at,email,currency,total,status,item_name,quantity,unit_price\nOLD-${run},2023-02-01,${anna},CZK,249.00,Vyřízeno,Tričko,1,249.00\n`,
   );
   await apply(page);
-  await nav(page, "Order archive").click();
+  await openPage(page, "Orders", "Archive");
   await page.getByLabel("Order number or email").fill(`OLD-${run}`);
   await expect(page.getByRole("row", { name: new RegExp(`OLD-${run}.*Vyřízeno`) })).toBeVisible();
   await expectAccessible(page, "order archive");
@@ -114,7 +109,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await expect(outcome.getByText("Pending, no marketing")).toBeVisible();
 
   // Full export: prepared in the background, then downloaded through a short-lived link.
-  await nav(page, "Export and privacy").click();
+  await openPage(page, "Settings", "Team and security", "Export and privacy");
   await expect(page.getByRole("heading", { name: "Export and privacy", level: 1 })).toBeVisible();
   await expectAccessible(page, "export and privacy");
   const creation = page.waitForResponse(
@@ -156,7 +151,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   expect((await zip).suggestedFilename()).toMatch(/\.zip$/);
 
   // GDPR: the person's data as JSON, then erasure with a typed confirmation.
-  await nav(page, "Export and privacy").click();
+  await openPage(page, "Settings", "Team and security", "Export and privacy");
   await page.getByLabel("Person's email").fill(anna);
   const json = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download their data" }).click();
@@ -177,11 +172,11 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await expect(page.getByText(/^Erased: 1 orders anonymized, 0 invoices kept\.$/)).toBeVisible();
 
   // Nothing of Anna is left in the archive; the subscribers of this run are erased too.
-  await nav(page, "Order archive").click();
+  await openPage(page, "Orders", "Archive");
   await page.getByLabel("Order number or email").fill(`OLD-${run}`);
   await expect(page.getByRole("row", { name: /erased@erased\.invalid/ })).toBeVisible();
   for (const email of [news, cold]) {
-    await nav(page, "Export and privacy").click();
+    await openPage(page, "Settings", "Team and security", "Export and privacy");
     await page.getByLabel("Person's email").fill(email);
     await page.getByRole("button", { name: "Erase their data" }).click();
     await page.getByRole("dialog").getByLabel("Email again").fill(email);
@@ -219,7 +214,7 @@ test("GDPR access and erasure include an M2 product watch", async ({ page, brows
     await expect(shopper.getByRole("status")).toContainText("potvrzené");
 
     await signIn(page, "owner@lnen.example");
-    await nav(page, "Export and privacy").click();
+    await openPage(page, "Settings", "Team and security", "Export and privacy");
     await page.getByLabel("Person's email").fill(email);
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download their data" }).click();

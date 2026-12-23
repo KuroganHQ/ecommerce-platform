@@ -17,7 +17,7 @@ import {
 } from "@playwright/test";
 import { checkoutReady } from "../checkout/support";
 import { testContext } from "../rate-client";
-import { expectAccessible, magicLink, run, sql, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, openPage, run, sql, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -135,10 +135,7 @@ const platformRow = (name: RegExp) =>
   page.getByRole("table", { name: "Ad platforms" }).getByRole("row", { name });
 
 async function openAdTracking() {
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Ad tracking", exact: true })
-    .click();
+  await openPage(page, "Settings", "Integrations", "Ad tracking");
   await expect(page.getByRole("heading", { name: "Ad tracking", level: 1 })).toBeVisible();
 }
 

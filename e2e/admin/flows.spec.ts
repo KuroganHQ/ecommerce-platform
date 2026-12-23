@@ -5,7 +5,7 @@
  * only changed in ways that keep their schedules, and restored at the end.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, run, signInOwner, sql } from "./support.ts";
+import { expectAccessible, openPage, run, signInOwner, sql } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -34,10 +34,7 @@ const card = (name: string) => page.getByRole("form", { name });
 
 test("flow settings validate, save and persist", async () => {
   await page.goto("/");
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Automated emails", exact: true })
-    .click();
+  await openPage(page, "Marketing", "Automated emails");
   await expect(page.getByRole("heading", { name: "Automated emails", level: 1 })).toBeVisible();
   for (const name of ["Abandoned cart", "Stock and price alerts", "Review invitation"])
     await expect(card(name)).toBeVisible();

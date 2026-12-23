@@ -10,6 +10,8 @@ import {
   createTenant,
   expectAccessible,
   magicLink,
+  mainMenu,
+  openPage,
   pngFixture,
   resetLink,
   run,
@@ -28,9 +30,6 @@ const productName = `Tričko E2E ${run}`;
 let context: BrowserContext;
 let page: Page;
 let productUrl = "";
-
-const nav = (p: Page, name: string) =>
-  p.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
 
 async function signInWithLink(p: Page, email: string): Promise<void> {
   await p.goto("/login");
@@ -60,16 +59,12 @@ test("owner signs in with a magic link from Mailpit", async () => {
   await screenshot(page, "01-login");
   await signInWithLink(page, owner);
   await expect(page.getByText(`You are working in ${shop} as Owner.`)).toBeVisible();
-  // Owners see the settings group, including staff and the audit log.
-  const menu = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(menu.getByRole("link", { name: "Staff" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Audit log" })).toBeVisible();
   await expectAccessible(page, "dashboard");
   await screenshot(page, "02-dashboard");
 });
 
 test("creates a category", async () => {
-  await nav(page, "Categories").click();
+  await openPage(page, "Products", "Categories");
   await expect(page.getByText("No categories yet")).toBeVisible();
   await page.getByRole("button", { name: "New category" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -99,7 +94,7 @@ test("creates a category", async () => {
 });
 
 test("creates a product with variants and an uploaded image", async () => {
-  await nav(page, "Products").click();
+  await openPage(page, "Products");
   await expect(page.getByText("No products yet")).toBeVisible();
   await expectAccessible(page, "products-empty");
   await page.getByRole("link", { name: "New product" }).first().click();
@@ -165,7 +160,7 @@ test("creates a product with variants and an uploaded image", async () => {
 
   // Tablet width: the layout keeps the navigation and the table usable.
   await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(nav(page, "Products")).toBeVisible();
+  await expect(mainMenu(page).getByRole("link", { name: "Products", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
   await screenshot(page, "05b-products-tablet");
   await page.setViewportSize({ width: 1280, height: 860 });
@@ -191,7 +186,7 @@ test("keyboard only: edits and saves a product", async () => {
 
 test("sets up tax, a price list, variant prices, a sale, a coupon and stock", async () => {
   // Tax settings (owner/admin, fresh sign-in).
-  await nav(page, "Tax settings").click();
+  await openPage(page, "Settings", "Payments and tax", "Tax");
   await expect(page.getByText("Tax settings are not configured yet")).toBeVisible();
   await page.getByLabel("VAT ID (DIČ)").fill("CZ12345678");
   await expectAccessible(page, "tax-settings");
@@ -201,7 +196,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await screenshot(page, "10-tax-settings");
 
   // A CZK price list for the Czech market.
-  await nav(page, "Price lists").click();
+  await openPage(page, "Discounts", "Price lists");
   await expect(page.getByText("No price lists yet")).toBeVisible();
   await page.getByRole("button", { name: "New price list" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -223,7 +218,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await expect(prices.getByRole("row", { name: /^S/ })).toContainText("499.00");
 
   // A running 10 % sale shows up in the prices and the Omnibus figures.
-  await nav(page, "Sales").click();
+  await openPage(page, "Discounts", "Sale prices");
   await page.getByRole("button", { name: "New sale" }).first().click();
   await dialog.getByLabel("Name").fill("Autumn");
   await dialog.getByLabel("Discount (%)").fill("10");
@@ -241,7 +236,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await screenshot(page, "13-product-prices");
 
   // A coupon.
-  await nav(page, "Coupons").click();
+  await openPage(page, "Discounts", "Coupons");
   await page.getByRole("button", { name: "New coupon" }).first().click();
   await dialog.getByLabel("Code").fill("welcome10");
   await dialog.getByLabel("Discount (%)").fill("10");
@@ -272,7 +267,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
 });
 
 test("invites a staff member by email", async () => {
-  await nav(page, "Staff").click();
+  await openPage(page, "Settings", "Team and security", "Staff");
   await expect(page.getByRole("cell", { name: `${owner} (you)`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Invite member" }).click();
   const dialog = page.getByRole("dialog");
@@ -287,7 +282,7 @@ test("invites a staff member by email", async () => {
   await expectAccessible(page, "staff");
   await screenshot(page, "06-staff");
 
-  await nav(page, "Audit log").click();
+  await openPage(page, "Settings", "Team and security", "Audit log");
   await expect(page.getByRole("cell", { name: "staff.invited" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "product.created" }).first()).toBeVisible();
   await expectAccessible(page, "audit-log");
@@ -300,10 +295,14 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   await useEnglish(p);
   await signInWithLink(p, clerk);
   await expect(p.getByText(`You are working in ${shop} as Staff.`)).toBeVisible();
-  const menu = p.getByRole("navigation", { name: "Main navigation" });
-  await expect(menu.getByRole("link", { name: "Products" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Staff" })).toHaveCount(0);
-  await expect(menu.getByRole("link", { name: "Audit log" })).toHaveCount(0);
+  await openPage(p, "Settings");
+  const menu = mainMenu(p);
+  await expect(menu.getByRole("link", { name: "Shop", exact: true })).toBeVisible();
+  await expect(p.getByRole("link", { name: "Email branding", exact: true })).toBeVisible();
+  for (const hidden of ["Team and security", "Import", "Staff", "Audit log", "Sent emails"])
+    await expect(p.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
+  await expect(p.getByRole("heading", { name: "Team and security" })).toHaveCount(0);
+  await expectAccessible(p, "settings as staff");
 
   await p.goto("/staff");
   await expect(p.getByText("You don't have access")).toBeVisible();

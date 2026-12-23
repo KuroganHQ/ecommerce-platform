@@ -229,6 +229,19 @@ export async function signInOwner(browser: Browser): Promise<Page> {
   return page;
 }
 
+export const mainMenu = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
+
+export async function openPage(page: Page, ...path: string[]): Promise<void> {
+  const menu = mainMenu(page);
+  const back = menu.getByRole("link", { name: "Back to shop", exact: true });
+  await expect(menu).toBeVisible();
+  const inSettings = (await back.count()) > 0;
+  const toSettings = path[0] === "Settings";
+  if (inSettings && !toSettings) await back.click();
+  for (const name of inSettings && toSettings ? path.slice(1) : path)
+    await menu.getByRole("link", { name, exact: true }).click();
+}
+
 /** Polls `probe` until it returns a truthy value (or fails after `ms`). */
 export async function eventually<T>(
   probe: () => T | Promise<T>,

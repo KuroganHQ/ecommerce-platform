@@ -120,12 +120,13 @@ forward; e2e relies on it), destructive action on the right of that footer.
 ## Shell facts
 
 `components/Shell.tsx`: super sidebar (16rem, `bg-subtle`) with app mark, shop switcher
-(`Menu` when the user has several shops), collapsible nav sections (state in localStorage
-`admin.nav.collapsed`; the section of the current page auto-expands), hide/show sidebar
-(`admin.sidebar`), mobile `Drawer`. The top bar has breadcrumbs (derived from the nav),
-language and account menus. Content renders in `main#main`, a white rounded panel. Adding a
-nav destination = one entry in `groups`. Sections default to expanded because e2e clicks nav
-links directly; tab stops before page content are ~50 (keyboard e2e allows 100).
+(`Menu` when the user has several shops), the menu, hide/show sidebar (`admin.sidebar`), mobile
+`Drawer`. The menu, the breadcrumbs and the `/settings` overview read one registry,
+`lib/nav.ts`; adding a nav destination = one page there. Only the section of the current page is
+expanded. Settings pages have their own menu in place of the shop's: the page's registry entry
+decides which one shows, not its URL. The top bar has breadcrumbs, language and account menus.
+Content renders in `main#main`, a white rounded panel. e2e specs reach a page with `openPage` in
+`e2e/admin/support.ts`, which opens its section first.
 
 ## Screenshots
 

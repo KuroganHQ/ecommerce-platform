@@ -1,0 +1,113 @@
+import { expect, type Page, test } from "@playwright/test";
+import { expectAccessible, mainMenu, signInOwner } from "./support.ts";
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await signInOwner(browser);
+});
+
+test.afterAll(async () => {
+  await page.context().close();
+});
+
+const link = (name: string) => mainMenu(page).getByRole("link", { name, exact: true });
+const crumbs = () => page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem");
+const openSections = () => mainMenu(page).locator('[aria-expanded="true"]');
+
+test("only the current section shows its pages", async () => {
+  await link("Orders").click();
+  await expect(page).toHaveURL("/orders");
+  await expect(link("All orders")).toHaveAttribute("aria-current", "page");
+  await expect(openSections()).toHaveText(["Orders"]);
+
+  await link("Discounts").click();
+  await expect(page).toHaveURL("/sales");
+  await expect(openSections()).toHaveText(["Discounts"]);
+  await expect(link("All orders")).toHaveCount(0);
+  await link("Coupons").click();
+  await expect(page.getByRole("heading", { name: "Coupons", level: 1 })).toBeVisible();
+  await expect(crumbs()).toContainText(["Discounts", "Coupons"]);
+  await expectAccessible(page, "shop menu");
+
+  await page.goto("/settings/search");
+  await expect(openSections()).toHaveText(["Online store"]);
+});
+
+test("settings replace the menu and lead back to the shop, by keyboard", async () => {
+  await link("Settings").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(link("All settings")).toBeFocused();
+  await expect(link("Orders")).toHaveCount(0);
+  await expect(openSections()).toHaveCount(0);
+
+  await link("Payments and tax").click();
+  await expect(page).toHaveURL("/settings/payments");
+  await link("Team and security").click();
+  await expect(page).toHaveURL("/staff");
+  await expect(openSections()).toHaveText(["Team and security"]);
+  await expect(crumbs()).toContainText(["Settings", "Team and security", "Staff"]);
+  await expectAccessible(page, "settings topic");
+
+  await link("Back to shop").focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+  await expect(link("Home")).toBeFocused();
+});
+
+test("the overview lists every settings page by topic", async () => {
+  await page.goto("/settings");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+    "Shop",
+    "Payments and tax",
+    "Shipping",
+    "Emails",
+    "Team and security",
+    "Integrations",
+    "Import",
+    "Assistant",
+  ]);
+  await expect(main.getByRole("link")).toHaveCount(18);
+  await expectAccessible(page, "settings overview");
+  await main.getByRole("link", { name: "Markets", exact: true }).click();
+  await expect(page).toHaveURL("/markets");
+  await expect(openSections()).toHaveText(["Shop"]);
+});
+
+test("the phone drawer has the same menus", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const menuButton = page.getByRole("button", { name: "Menu", exact: true });
+  const drawer = page.getByRole("dialog");
+  await menuButton.click();
+  await link("Products").click();
+  await expect(page).toHaveURL("/products");
+  await expect(openSections()).toHaveText(["Products"]);
+  await expectAccessible(page, "phone menu");
+  await link("Categories").click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL("/categories");
+  await menuButton.click();
+  await link("Settings").click();
+  await expect(link("All settings")).toBeFocused();
+  await link("Emails").click();
+  await link("Email branding").click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL("/settings/email-branding");
+  await menuButton.click();
+  await link("Back to shop").click();
+  await expect(link("Home")).toHaveAttribute("aria-current", "page");
+  await link("Home").click();
+  await expect(drawer).toHaveCount(0);
+  await page.goto("/products");
+  await menuButton.click();
+  await link("Customers").click();
+  await expect(page).toHaveURL("/customers");
+  await page.goBack();
+  await expect(page).toHaveURL("/products");
+  await expect(drawer).toHaveCount(0);
+});

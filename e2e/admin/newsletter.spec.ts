@@ -6,7 +6,7 @@
  * and everything created here is removed again.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, mailpit, run, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, mailpit, openPage, run, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -19,11 +19,6 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.goto(await magicLink(email, since));
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 }
-
-const nav = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 
 async function addBlock(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "Add block", exact: true }).click();
@@ -49,13 +44,13 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   const tester = "owner@lnen.example";
   await signIn(page, "owner@lnen.example");
 
-  await nav(page, "Subscribers").click();
+  await openPage(page, "Customers", "Subscribers");
   await expect(page.getByRole("heading", { name: "Subscribers", level: 1 })).toBeVisible();
   await expect(page.getByLabel("Search by email")).toBeVisible();
   await expectAccessible(page, "subscribers");
 
   // A segment of Czech-speaking subscribers, previewed before it is saved.
-  await nav(page, "Segments").click();
+  await openPage(page, "Customers", "Segments");
   await expect(page.getByRole("heading", { name: "Segments", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "New segment" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New segment" });
@@ -73,7 +68,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(page.getByRole("row", { name: new RegExp(segment) })).toBeVisible();
 
   // A campaign with a heading, a text and personalized products, sent to the segment.
-  await nav(page, "Campaigns").click();
+  await openPage(page, "Marketing", "Campaigns");
   await expect(page.getByRole("heading", { name: "Campaigns", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "New campaign" }).first().click();
   await expect(page.getByRole("heading", { name: "New campaign", level: 1 })).toBeVisible();
@@ -111,7 +106,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
     .toContainEqual(`[TEST] Podzimní novinky ${run}`);
 
   // The email log shows the test message.
-  await nav(page, "Emails").click();
+  await openPage(page, "Settings", "Emails", "Sent emails");
   await expect(page.getByRole("heading", { name: "Emails", level: 1 })).toBeVisible();
   await page.getByLabel("Recipient").fill(tester);
   const log = page.getByRole("table", { name: "Sent emails" });
@@ -125,14 +120,14 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(detail).toBeHidden();
 
   // Clean up: the draft campaign, then its segment.
-  await nav(page, "Campaigns").click();
+  await openPage(page, "Marketing", "Campaigns");
   await page
     .getByRole("row", { name: new RegExp(campaign) })
     .getByRole("button", { name: new RegExp(`^Delete.*${campaign}`) })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(campaign) })).toHaveCount(0);
-  await nav(page, "Segments").click();
+  await openPage(page, "Customers", "Segments");
   await page
     .getByRole("row", { name: new RegExp(segment) })
     .getByRole("button", { name: new RegExp(`^Delete.*${segment}`) })
@@ -145,7 +140,7 @@ test("owners block an address and edit an email text", async ({ page }) => {
   const blocked = `blocked-${run}@example.com`;
   await signIn(page, "owner@lnen.example");
 
-  await nav(page, "Emails").click();
+  await openPage(page, "Settings", "Emails", "Sent emails");
   await page.getByRole("tab", { name: "Suppressions" }).click();
   await page.getByRole("button", { name: "Block address", exact: true }).click();
   const add = page.getByRole("dialog", { name: "Block address" });
@@ -162,7 +157,7 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await expect(table.getByRole("row", { name: new RegExp(blocked) })).toHaveCount(0);
 
   // A Czech subject for the newsletter confirmation, then back to the platform default.
-  await nav(page, "Email branding").click();
+  await openPage(page, "Settings", "Emails", "Email branding");
   await expect(page.getByRole("heading", { name: "Email branding", level: 1 })).toBeVisible();
   await expectAccessible(page, "email branding");
   const texts = page.getByRole("region", { name: "Email texts" });
