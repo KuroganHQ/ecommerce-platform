@@ -11297,7 +11297,7 @@ export interface components {
             refund_due_at: string;
             /**
              * Format: int32
-             * @description The part of `refunded_elsewhere` whose payout failed and was not tried again.
+             * @description The part of `refunded_elsewhere` whose latest payout failed.
              */
             refund_failed: number;
             /**
