@@ -1146,8 +1146,39 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
         ),
         "{refused:?}"
     );
-    assert_eq!(refund_state().await, ("already_refunded".into(), false));
+    let set_refund = async |status: &'static str| {
+        run(&runtime, t, async |tx| {
+            sqlx::query("UPDATE refunds SET status = $2 WHERE order_id = $1")
+                .bind(order)
+                .bind(status)
+                .execute(&mut **tx)
+                .await?;
+            Ok(serde_json::to_value(withdrawals::list(tx, true).await?.remove(0)).unwrap())
+        })
+        .await
+        .unwrap()
+    };
+    let pending = set_refund("pending").await;
+    assert_eq!(pending["refunded_elsewhere"], 1, "the limit counts it");
+    assert_eq!(pending["refund_on_its_way"], 1, "nobody confirmed it");
+    let partly = set_refund("succeeded").await;
+    assert_eq!(refund_state().await, ("already_refunded".into(), true));
     assert_eq!(taken().await, 1, "one of the two pieces");
+    assert_eq!(partly["refund_on_its_way"], 0);
+    let rest: RefundInput = serde_json::from_value(partly["rest"].clone()).unwrap();
+    assert_eq!(
+        (rest.lines[0].order_line_id, rest.lines[0].quantity),
+        (line, 1)
+    );
+    let plan = run(&runtime, t, async |tx| {
+        refunds::plan(tx, order, &rest).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        partly["amount"]["amount_minor"], plan.amount.amount_minor,
+        "refunding the rest returns the amount the list names"
+    );
     run(&runtime, t, async |tx| {
         sqlx::query("UPDATE orders SET payment_status = 'refunded' WHERE id = $1")
             .bind(order)
@@ -1158,6 +1189,7 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     .await
     .unwrap();
     assert_eq!(taken().await, 2, "all money of the order went back");
+    assert_eq!(refund_state().await, ("already_refunded".into(), false));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

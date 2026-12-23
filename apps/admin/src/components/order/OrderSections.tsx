@@ -21,6 +21,7 @@ import {
   type CashStep,
   isErased,
   paymentState,
+  refundAction,
   refundReason,
   type TimelineEntry,
   timeline,
@@ -287,13 +288,8 @@ export function Refunds(props: Data) {
                   </p>
                 </Show>
               </div>
-              <Show
-                when={
-                  refund.status === "pending" ||
-                  (refund.status === "failed" && refund.credit_note_id)
-                }
-              >
-                <RetryRefund id={refund.id} />
+              <Show when={refundAction(refund)}>
+                {(action) => <RefundAgain id={refund.id} action={action()} />}
               </Show>
             </li>
           )}
@@ -303,7 +299,7 @@ export function Refunds(props: Data) {
   );
 }
 
-function RetryRefund(props: { id: string }) {
+function RefundAgain(props: { id: string; action: "check" | "retry" }) {
   const refresh = useFulfillmentRefresh();
   const { can } = useMembership();
   const retry = createMutation(() => ({
@@ -313,15 +309,19 @@ function RetryRefund(props: { id: string }) {
           params: { header: tenantHeader(), path: { id: props.id } },
         }),
       ),
-    onSuccess: () => {
-      showToast({ title: t("common.saved"), closeLabel: t("common.close") });
+    onSuccess: ({ status }) => {
+      showToast({
+        title: status === "pending" ? t("orders.onItsWay") : t(`fulfillment.states.${status}`),
+        tone: status === "failed" ? "error" : undefined,
+        closeLabel: t("common.close"),
+      });
       void refresh();
     },
   }));
   return (
     <Show when={can("admin")}>
       <Button size="small" icon="retry" loading={retry.isPending} onClick={() => retry.mutate()}>
-        {t("common.retry")}
+        {props.action === "check" ? t("orders.checkRefund") : t("common.retry")}
       </Button>
       <ApiProblem error={retry.error} />
     </Show>
@@ -399,7 +399,7 @@ export function Timeline(props: Data) {
   const actorName = useActorName();
   const title = (entry: TimelineEntry) =>
     t(`orderEvents.${entry.key}`, {
-      amount: entry.amount ? orderMoney(props.data.order, entry.amount.minor) : "",
+      amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
       method: entry.method ? t(`paymentKinds.${entry.method}`) : "",
       number: entry.number ?? "",
     });
@@ -428,7 +428,7 @@ export function Timeline(props: Data) {
               <For each={entry.transfers}>
                 {(transfer) => (
                   <p class="text-xs text-muted-foreground">
-                    <Show when={!entry.amount}>
+                    <Show when={entry.amount === undefined}>
                       {orderMoney(props.data.order, transfer.amount_minor)} ·{" "}
                     </Show>
                     {t("orders.booked", { date: formatDate(transfer.booked_on) })}

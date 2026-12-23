@@ -22,7 +22,7 @@ import { formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { acceptEffect, type ProblemState, paymentState, problemState } from "../lib/orders.ts";
-import { TxOrigin } from "./BankTransactions.tsx";
+import { orderSide, TxOrigin } from "./BankTransactions.tsx";
 
 type Money = Schemas["MoneyView"];
 
@@ -69,7 +69,7 @@ function txProblem(tx: Schemas["BankTransaction"]): string {
 }
 
 const viewTx = (tx: Schemas["BankTransaction"]) => adminMoney(tx.amount_minor, tx.currency);
-const received = (tx: Schemas["BankTransaction"]) => adminMoney(tx.received_minor, tx.currency);
+const received = (tx: Schemas["BankTransaction"]) => orderSide(tx, tx.received_minor);
 
 const known = (rows: readonly unknown[]) => (rows.length < 100 ? rows.length : undefined);
 
@@ -136,7 +136,16 @@ export default function PaymentExceptions() {
                                 </span>
                               </p>
                               <Show when={o.exception_money}>
-                                {(money) => <p>{problemText(o.exception, money(), viewMoney)}</p>}
+                                {(money) => (
+                                  <p>
+                                    {problemText(o.exception, money(), viewMoney)}{" "}
+                                    <Show when={problemState(money()) === "by_hand"}>
+                                      <A class={linkClass} href={`/payments/bank?q=${o.number}`}>
+                                        {t("pay.seeTransfer")}
+                                      </A>
+                                    </Show>
+                                  </p>
+                                )}
                               </Show>
                               <p class="text-muted-foreground">
                                 {t("orders.placedOn", { date: formatDateTime(o.placed_at) })}
@@ -219,7 +228,7 @@ export default function PaymentExceptions() {
                               <Show when={tx.expected_minor != null}>
                                 <p class="figures text-xs text-muted-foreground">
                                   {t("pay.expected", {
-                                    amount: adminMoney(tx.expected_minor ?? 0, tx.currency),
+                                    amount: orderSide(tx, tx.expected_minor ?? 0),
                                   })}
                                 </p>
                               </Show>
@@ -304,9 +313,13 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
       total: adminMoney(props.tx.expected_minor ?? 0, props.tx.currency),
     });
   };
+  const orderNumber = () =>
+    number()
+      .trim()
+      .replace(/^0+(?=\d)/, "");
   const [wanted, setWanted] = createSignal("");
   createEffect(() => {
-    const typed = asked() === "assign" ? number().trim() : "";
+    const typed = asked() === "assign" ? orderNumber() : "";
     const timer = setTimeout(() => setWanted(typed), 300);
     onCleanup(() => clearTimeout(timer));
   });
@@ -320,7 +333,7 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
         }),
       ),
   }));
-  const target = () => search.data?.items.find((order) => order.number === number().trim());
+  const target = () => search.data?.items.find((order) => order.number === orderNumber());
   const formId = createUniqueId();
   return (
     <Show when={can("admin")}>
@@ -382,7 +395,7 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
               <Show
                 when={target()}
                 fallback={
-                  <Show when={search.isSuccess && wanted() === number().trim()}>
+                  <Show when={search.isSuccess && wanted() === orderNumber()}>
                     <p>{t("pay.problem.unknown_variable_symbol", { order: wanted() })}</p>
                   </Show>
                 }

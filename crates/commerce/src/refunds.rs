@@ -38,7 +38,7 @@ use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus};
 use crate::pricing::cart::ChargeKind;
 use crate::storefront::PublicUrls;
 
-#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RefundInput {
     /// Goods to refund: more units of order lines.
@@ -691,6 +691,8 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
 pub(crate) struct WithdrawalDue {
     pub amount: i64,
     pub refunded_elsewhere: i32,
+    pub on_its_way: i32,
+    pub rest: RefundInput,
 }
 
 pub(crate) async fn withdrawals_due(
@@ -711,7 +713,10 @@ pub(crate) async fn withdrawals_due(
     .fetch_all(&mut **tx)
     .await?;
     let ledgers = sqlx::query!(
-        r#"SELECT order_id, lines AS "lines!" FROM refunds
+        r#"SELECT order_id, lines AS "lines!",
+                  (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
+                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!"
+           FROM refunds r
            WHERE order_id = ANY($1) AND lines IS NOT NULL
              AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
         &orders
@@ -721,14 +726,20 @@ pub(crate) async fn withdrawals_due(
     Ok(withdrawals
         .iter()
         .map(|(order, wanted)| {
-            let of_order: Vec<Value> = ledgers
-                .iter()
-                .filter(|r| r.order_id == *order)
-                .map(|r| r.lines.clone())
-                .collect();
-            let (done, charges_done) = tally(&of_order);
+            let of_order = |all: bool| {
+                let lines: Vec<Value> = ledgers
+                    .iter()
+                    .filter(|r| r.order_id == *order && (all || r.succeeded))
+                    .map(|r| r.lines.clone())
+                    .collect();
+                tally(&lines)
+            };
+            let (done, charges_done) = of_order(true);
+            let (succeeded, _) = of_order(false);
             let mut amount = 0;
             let mut refunded_elsewhere = 0;
+            let mut on_its_way = 0;
+            let mut rest = RefundInput::default();
             let mut nothing_left = true;
             for l in lines.iter().filter(|l| l.order_id == *order) {
                 let done = done.get(&l.id).copied().unwrap_or_default();
@@ -737,21 +748,35 @@ pub(crate) async fn withdrawals_due(
                     .find(|w| w.order_line_id == l.id)
                     .map_or(0, |w| w.quantity);
                 let left = l.quantity - done.quantity;
-                refunded_elsewhere += (now - left).max(0);
+                let elsewhere = (now - left).max(0);
+                let confirmed = succeeded.get(&l.id).map_or(0, |d| d.quantity);
+                refunded_elsewhere += elsewhere;
+                on_its_way += elsewhere - (now - (l.quantity - confirmed)).max(0);
                 let now = now.min(left);
+                if now > 0 {
+                    rest.lines.push(RefundLine {
+                        order_line_id: l.id,
+                        quantity: now,
+                    });
+                }
                 amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
                 nothing_left &= done.quantity + now >= l.quantity;
             }
             if nothing_left {
-                amount += charges
+                for c in charges
                     .iter()
                     .filter(|c| c.order_id == *order && !charges_done.contains(&c.kind))
-                    .map(|c| c.total_minor)
-                    .sum::<i64>();
+                {
+                    amount += c.total_minor;
+                    rest.shipping |= c.kind == "shipping";
+                    rest.payment_fee |= c.kind == "payment_fee";
+                }
             }
             WithdrawalDue {
                 amount,
                 refunded_elsewhere,
+                on_its_way,
+                rest,
             }
         })
         .collect())

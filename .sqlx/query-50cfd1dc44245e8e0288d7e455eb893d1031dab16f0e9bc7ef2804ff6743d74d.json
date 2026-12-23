@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT order_id, lines AS \"lines!\" FROM refunds\n           WHERE order_id = ANY($1) AND lines IS NOT NULL\n             AND (status <> 'failed' OR credit_note_id IS NOT NULL)",
+  "query": "SELECT order_id, lines AS \"lines!\",\n                  (status = 'succeeded' OR EXISTS (SELECT FROM refunds p\n                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS \"succeeded!\"\n           FROM refunds r\n           WHERE order_id = ANY($1) AND lines IS NOT NULL\n             AND (status <> 'failed' OR credit_note_id IS NOT NULL)",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "lines"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "succeeded!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +39,9 @@
     },
     "nullable": [
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "bfea476e7cb2473472a852dae9ba1e9d7e40f46f0ddf575d667cb92ae386c05c"
+  "hash": "50cfd1dc44245e8e0288d7e455eb893d1031dab16f0e9bc7ef2804ff6743d74d"
 }

@@ -656,7 +656,7 @@ export const cs: Dictionary = {
       short: "Uznat a odepsat {{amount}}",
       over: "Uznat s přeplatkem {{amount}}",
       full: "Uznat jako zaplaceno",
-      to_return: "Přijmout k vrácení",
+      to_return: "Zařadit {{amount}} k vrácení",
     },
     short: "Chybí {{amount}}",
     over: "O {{amount}} víc",
@@ -672,6 +672,8 @@ export const cs: Dictionary = {
       duplicate_payment:
         "Zákazník zaplatil dvakrát, {{amount}} přišlo navíc. Pošlete peníze zpět ze své banky a pak to označte jako vyřízené.",
     },
+    seeTransfer: "Zobrazit převod",
+    toBeReturned: "K vrácení",
   },
   codStates: {
     pending: "Zatím nezaplaceno",
@@ -870,6 +872,7 @@ export const cs: Dictionary = {
     shortAccepted: "Nedoplatek {{amount}} uznán",
     overAccepted: "Přeplatek {{amount}}",
     booked: "Banka zaúčtovala {{date}}",
+    checkRefund: "Zjistit stav",
   },
   orderEvents: {
     placed: "Objednávka vytvořena",
@@ -960,7 +963,12 @@ export const cs: Dictionary = {
     seeRefunds: "Zobrazit vrácené platby",
     partlyRefunded: "Za {{done}} z {{total}} kusů už byly peníze vráceny.",
     refundRest: "Zbytek vraťte v objednávce",
-    refundRestHere: "Zbytek vraťte tady: {{menu}}, {{action}}.",
+    partlyOnItsWay: "Peníze za {{done}} z {{total}} kusů jsou na cestě zpět.",
+    refundRemaining: {
+      one: "Vrátit peníze za zbývající kus",
+      few: "Vrátit peníze za zbývající {{count}} kusy",
+      other: "Vrátit peníze za zbývajících {{count}} kusů",
+    },
   },
   orderStatuses: {
     pending: "Čeká na potvrzení",
