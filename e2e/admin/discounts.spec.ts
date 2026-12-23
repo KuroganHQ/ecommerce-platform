@@ -88,15 +88,50 @@ test("the bar leads to the field that cannot be saved, wherever it is", async ()
   await henley.fill("4x9");
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
-  await page.getByRole("button", { name: "Show it" }).click();
+  await page.getByRole("button", { name: "Show the first one" }).click();
   await expect(henley).toBeFocused();
   await expect(henley).toHaveValue("4x9");
+  await page.getByRole("button", { name: "Discard" }).click();
+});
+
+const wrongVariants = async () => {
+  await search().fill("Ledvinka");
+  const product = row("Ledvinka").first();
+  await product.getByRole("button", { name: /^Show variants/ }).click();
+  const fields = page.getByLabel(/^Price: Ledvinka, /);
+  await fields.nth(1).fill("1y");
+  await fields.nth(0).fill("2x");
+  await product.getByRole("button", { name: /^Hide variants/ }).click();
+  return fields.first();
+};
+
+test("two different wrong prices of one product: the way leads to the first of them", async () => {
+  await page.reload();
+  const first = await wrongVariants();
+  await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
+  await expect(first).toBeFocused();
+  await expect(main()).toContainText(
+    "2 prices cannot be saved. Ledvinka: Enter an amount like 129.90.",
+  );
+  await page.getByRole("button", { name: "Discard" }).click();
+});
+
+test("typed prices wait while the person looks at the product", async () => {
+  await page.reload();
+  const first = await wrongVariants();
+  await row("Ledvinka").first().getByRole("link", { name: "Ledvinka" }).click();
+  await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(main()).toContainText("2 prices cannot be saved");
+  await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
+  await expect(first).toHaveValue("2x");
   await page.getByRole("button", { name: "Discard" }).click();
 });
 
 test("saving an amount leaves the price before the discount alone", async () => {
   const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   await page.reload();
+  await search().fill("Henley");
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await expect(henley).toHaveValue("499.90");
   sql(
@@ -130,10 +165,74 @@ test("a retyped equal amount is forgotten and never overwrites a colleague's cha
   sql(`UPDATE variant_prices SET amount_minor = 45000 WHERE ${ofList} AND amount_minor = 49990`);
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
-  await search().fill("Henley");
+  await search().fill("Tričko Henley");
   await expect(henley).toHaveValue("450.00");
   await expect(bar()).toHaveCount(0);
   sql(`UPDATE variant_prices SET amount_minor = 49990 WHERE ${ofList} AND amount_minor = 45000`);
+  await page.reload();
+});
+
+test("a price typed while another one for the same field is being saved stays", async () => {
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/price-lists/*/prices", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await henley.fill("520");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await henley.fill("499.90");
+  await henley.blur();
+  answer();
+  await expect(page.getByText("Prices saved")).toBeVisible();
+  await expect(bar()).toBeVisible();
+  await expect(henley).toHaveValue("499.90");
+  await page.unroute("**/admin/v1/price-lists/*/prices");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(bar()).toHaveCount(0);
+  await expect.poll(prices).toContain("49990|");
+  expect(prices()).not.toContain("52000|");
+});
+
+test("a typed price somebody else stored meanwhile is no draft any more", async () => {
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const store = (from: number, to: number) =>
+    sql(
+      `UPDATE variant_prices SET amount_minor = ${to} WHERE ${ofList} AND amount_minor = ${from}`,
+    );
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  const awayAndBack = async () => {
+    await row("Tričko Henley").getByRole("link", { name: "Tričko Henley" }).click();
+    await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+    await page.goBack();
+  };
+  await page.reload();
+  await expect(henley).toHaveValue("499.90");
+  await henley.fill("520");
+  await expect(bar()).toBeVisible();
+  store(49_990, 52_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("520.00");
+  await expect(bar()).toHaveCount(0);
+
+  store(52_000, 53_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("530.00");
+  await expect(bar()).toHaveCount(0);
+
+  await henley.fill("520");
+  store(53_000, 52_000);
+  await awayAndBack();
+  await expect(henley).toHaveValue("520.00");
+  await henley.fill("530");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(bar()).toHaveCount(0);
+  expect(prices()).toContain("53000|");
+  store(53_000, 49_990);
   await page.reload();
 });
 
@@ -251,12 +350,24 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   await page.setViewportSize({ width: 390, height: 844 });
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await expect(save).toBeInViewport();
-  const nothingShowsBelow = await save.evaluate((el) =>
-    el.parentElement?.contains(
-      document.elementFromPoint(el.getBoundingClientRect().left, innerHeight - 1),
-    ),
-  );
-  expect(nothingShowsBelow).toBe(true);
+  const covered: string[] = [];
+  await dialog.getByLabel("Name").focus();
+  do {
+    await page.keyboard.press("Tab");
+    const hidden = await dialog.evaluate((root) => {
+      const field = document.activeElement;
+      const drawn = field && field.clientHeight < 4 ? field.parentElement : field;
+      if (!field || !drawn) return "nothing is focused";
+      const { left, width, top, bottom } = drawn.getBoundingClientRect();
+      const seen = [top + 1, bottom - 1].every((y) => {
+        const hit = document.elementFromPoint(left + width / 2, y);
+        return hit !== null && root.contains(hit) && (drawn.contains(hit) || hit.contains(drawn));
+      });
+      return seen ? "" : field.outerHTML.slice(0, 120);
+    });
+    if (hidden) covered.push(hidden);
+  } while (!(await save.evaluate((el) => el === document.activeElement)));
+  expect(covered).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 860 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   sql(`DELETE FROM sales WHERE name = '${name}'`);

@@ -5,7 +5,16 @@
  * only changed in ways that keep their schedules, and restored at the end.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, openPage, run, signInOwner, sql } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  openPage,
+  run,
+  signInByMail,
+  signInOwner,
+  sql,
+  switchShop,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -156,6 +165,38 @@ test("changing the times never switches an automation on, and no press is lost",
   expect(enabled()).toBe("f");
   await page.unroute("**/admin/v1/flows/abandoned_cart");
   resetDefaults();
+});
+
+test("a press that waits for its turn stays in the shop it was made in", async ({ browser }) => {
+  const email = `flows-${run}@example.test`;
+  const shops = ["Fifth", "Sixth"].map(
+    (name, i) => createTenant(`flows-${i}-${run}`, `${name} ${run}`, email).tenant_id,
+  );
+  const own = await signInByMail(browser, email);
+  await own.goto("/marketing/flows");
+  const toggle = own.getByRole("switch", { name: "Abandoned cart" });
+  const asked: string[] = [];
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await own.route("**/admin/v1/flows/abandoned_cart", async (route) => {
+    asked.push(route.request().headers()["x-tenant-id"] ?? "");
+    if (asked.length === 1) await held;
+    await route.continue();
+  });
+  await toggle.press("Space");
+  await toggle.press("Space");
+  await expect.poll(() => asked.length).toBe(1);
+  await switchShop(own, "Fifth", "Sixth");
+  await openPage(own, "Marketing", "Automated emails");
+  await expect(toggle).toBeVisible();
+  answer();
+  await toggle.press("Space");
+  await expect(own.getByRole("button", { name: /^Change.*Abandoned cart/ })).toBeEnabled();
+  const [pressedIn] = asked;
+  expect(asked).toEqual([pressedIn, shops.find((shop) => shop !== pressedIn)]);
+  await own.context().close();
 });
 
 test("without the address, the activity still says who it is about", async () => {

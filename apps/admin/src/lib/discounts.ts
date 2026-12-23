@@ -23,7 +23,7 @@ export function discountState(d: Facts, now = new Date()): DiscountState {
   return d.usage_limit != null && (d.used_count ?? 0) >= d.usage_limit ? "used_up" : "running";
 }
 
-export type DiscountWhen =
+type DiscountWhen =
   | { key: "startsOn" | "endsOn" | "endedOn"; date: string }
   | { key: "endsIn"; days: number }
   | { key: "endsToday" | "noEnd" };

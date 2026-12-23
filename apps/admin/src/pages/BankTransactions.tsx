@@ -229,14 +229,14 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
                   <Show when={tx.expected_minor != null && tx.expected_minor !== tx.amount_minor}>
                     <p class="whitespace-normal text-xs text-muted-foreground">
                       {t("pay.expected", {
-                        amount: adminMoney(tx.expected_minor ?? 0, tx.currency),
+                        amount: orderSide(tx, tx.expected_minor ?? 0),
                       })}
                     </p>
                   </Show>
                   <Show when={tx.received_minor > 0}>
                     <p class="whitespace-normal text-xs text-muted-foreground">
                       {t("pay.otherTransfers", {
-                        amount: adminMoney(tx.received_minor, tx.currency),
+                        amount: orderSide(tx, tx.received_minor),
                       })}
                     </p>
                   </Show>
@@ -249,6 +249,9 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
     </table>
   );
 }
+
+export const orderSide = (tx: Schemas["BankTransaction"], minor: number) =>
+  adminMoney(minor, tx.order_currency ?? tx.currency);
 
 export function TxOrigin(props: { tx: Schemas["BankTransaction"] }) {
   return (
@@ -266,6 +269,7 @@ export function TxOrigin(props: { tx: Schemas["BankTransaction"] }) {
 function State(props: { tx: Schemas["BankTransaction"] }) {
   const difference = () => {
     const { tx } = props;
+    if (tx.to_return) return t("pay.toBeReturned");
     if (tx.status === "matched") {
       const gap =
         tx.order_status !== "cancelled" &&
@@ -281,12 +285,8 @@ function State(props: { tx: Schemas["BankTransaction"] }) {
   return (
     <div>
       <Badge tone={txTone[props.tx.status]}>{t(`txStatuses.${props.tx.status}`)}</Badge>
-      <Show when={props.tx.reason}>
-        {(reason) => (
-          <p class="mt-1 text-xs text-muted-foreground">
-            {difference() ?? t(`txReasons.${reason()}`)}
-          </p>
-        )}
+      <Show when={difference() ?? (props.tx.reason && t(`txReasons.${props.tx.reason}`))}>
+        {(said) => <p class="mt-1 text-xs text-muted-foreground">{said()}</p>}
       </Show>
       <Show when={props.tx.note}>
         <p class="mt-1 wrap-anywhere text-xs">{props.tx.note}</p>

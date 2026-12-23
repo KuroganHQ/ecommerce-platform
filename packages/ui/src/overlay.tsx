@@ -44,7 +44,11 @@ export function Dialog(props: DialogProps) {
         >
           <KDialog.Content
             class="flex w-full flex-col rounded-xl bg-card shadow-overlay"
-            classList={{ "max-w-lg": props.size === "sm", "max-w-2xl": props.size !== "sm" }}
+            classList={{
+              "max-w-lg": props.size === "sm",
+              "max-w-2xl": props.size !== "sm",
+              "max-h-[calc(100dvh-2rem)]": !!props.footer,
+            }}
           >
             <div class={props.hideTitle ? "sr-only" : "flex items-start gap-2 px-4 pt-4 pb-2"}>
               <div class="flex min-w-0 flex-1 flex-col gap-1 pt-1">
@@ -63,11 +67,16 @@ export function Dialog(props: DialogProps) {
                 </KDialog.CloseButton>
               </Show>
             </div>
-            <div class="flex flex-col gap-4 px-4 py-2 last:pb-4 empty:hidden">{props.children}</div>
-            <Show when={props.footer}>
-              <div class="sticky -bottom-4 flex flex-wrap justify-end gap-2 rounded-b-xl bg-card px-4 pt-2 pb-4">
-                {props.footer}
+            <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
+              <div
+                class="flex flex-col gap-4 px-4 py-2 empty:hidden"
+                classList={{ "pb-4": !props.footer }}
+              >
+                {props.children}
               </div>
+            </div>
+            <Show when={props.footer}>
+              <div class="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">{props.footer}</div>
             </Show>
           </KDialog.Content>
         </div>

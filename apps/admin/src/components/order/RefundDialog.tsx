@@ -26,14 +26,25 @@ export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
   );
 }
 
-export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () => void }) {
+export function RefundDialog(props: {
+  order: Schemas["OrderView"];
+  chosen?: Schemas["RefundInput"];
+  onClose: () => void;
+}) {
   const refresh = useFulfillmentRefresh();
+  const rows = createMemo(() =>
+    props.order.lines.flatMap((line) => {
+      if (!props.chosen) return [line];
+      const left = props.chosen.lines?.find((l) => l.order_line_id === line.id)?.quantity;
+      return left ? [{ ...line, quantity: left }] : [];
+    }),
+  );
   const [form, setForm] = createSignal<RefundForm>({
-    quantities: props.order.lines.map(() => "0"),
-    shipping: false,
-    paymentFee: false,
+    quantities: rows().map((line) => String(props.chosen ? line.quantity : 0)),
+    shipping: props.chosen?.shipping ?? false,
+    paymentFee: props.chosen?.payment_fee ?? false,
     reason: "",
-    iban: "",
+    iban: props.chosen?.iban ?? "",
   });
   const set = (patch: Partial<RefundForm>) => setForm({ ...form(), ...patch });
   const everything = () =>
@@ -47,7 +58,7 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
   const [previewPending, setPreviewPending] = createSignal(false);
   const [result, setResult] = createSignal<Schemas["RefundOutcome"]>();
   const requireIban = () => needsRefundIban(props.order.payment.method);
-  const lines = () => props.order.lines.map((line) => ({ id: line.id, quantity: line.quantity }));
+  const lines = () => rows().map((line) => ({ id: line.id, quantity: line.quantity }));
   const input = createMemo(() => refundInput(lines(), form(), requireIban()));
   // IBAN is required on submit, but staff can preview quantities before typing bank details.
   const previewInput = createMemo(() => refundInput(lines(), form(), false));
@@ -145,14 +156,14 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
               <Show when={lines().some((line) => !line.id)}>
                 <Alert tone="warning">{t("fulfillment.missingLineIds")}</Alert>
               </Show>
-              <Show when={props.order.payment.status === "paid"}>
+              <Show when={!props.chosen && props.order.payment.status === "paid"}>
                 <div>
                   <Button size="small" onClick={everything}>
                     {t("orders.refundEverything")}
                   </Button>
                 </div>
               </Show>
-              <For each={props.order.lines}>
+              <For each={rows()}>
                 {(line, index) => (
                   <TextField
                     label={[line.name, line.options_label, line.sku].filter(Boolean).join(" · ")}
@@ -173,18 +184,22 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
                   />
                 )}
               </For>
-              <Checkbox
-                label={t("orderTotals.shipping_total")}
-                checked={form().shipping}
-                onChange={(shipping) => set({ shipping })}
-                disabled={props.order.shipping_total.amount_minor === 0}
-              />
-              <Checkbox
-                label={t("orderTotals.payment_fee")}
-                checked={form().paymentFee}
-                onChange={(paymentFee) => set({ paymentFee })}
-                disabled={props.order.payment_fee.amount_minor === 0}
-              />
+              <Show when={!props.chosen || props.chosen.shipping}>
+                <Checkbox
+                  label={t("orderTotals.shipping_total")}
+                  checked={form().shipping}
+                  onChange={(shipping) => set({ shipping })}
+                  disabled={props.order.shipping_total.amount_minor === 0}
+                />
+              </Show>
+              <Show when={!props.chosen || props.chosen.payment_fee}>
+                <Checkbox
+                  label={t("orderTotals.payment_fee")}
+                  checked={form().paymentFee}
+                  onChange={(paymentFee) => set({ paymentFee })}
+                  disabled={props.order.payment_fee.amount_minor === 0}
+                />
+              </Show>
               <TextField
                 label={t("fulfillment.reason")}
                 multiline

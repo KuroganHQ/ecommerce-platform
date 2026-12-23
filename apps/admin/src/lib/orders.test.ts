@@ -4,11 +4,13 @@ import {
   acceptEffect,
   archivedLines,
   archivedStatus,
+  cancelledOutcome,
   daysLeft,
   isErased,
   orderSteps,
   paymentState,
   problemState,
+  refundAction,
   refundReason,
   shippingState,
   timeline,
@@ -270,6 +272,29 @@ describe("accepting a transfer", () => {
   });
 });
 
+describe("assigning a transfer to a cancelled order", () => {
+  const order = (payment_status: Schemas["PaymentStatus"]) => ({
+    payment_status,
+    total: { amount_minor: 158_000, currency: "CZK" as const, formatted: "" },
+  });
+  it("is recorded to be returned only when the amount matches and nothing was paid", () => {
+    const whole = { amount_minor: 158_000 };
+    expect(cancelledOutcome(whole, order("expired"))).toBe("to_return");
+    expect(cancelledOutcome(whole, order("paid"))).toBe("paid");
+    expect(cancelledOutcome({ amount_minor: 80_000 }, order("expired"))).toBe("decide");
+  });
+});
+
+describe("refund action", () => {
+  const credited = "n1";
+  it("only a failed refund is tried again, a pending one is asked about", () => {
+    expect(refundAction({ status: "pending" })).toBe("check");
+    expect(refundAction({ status: "failed", credit_note_id: credited })).toBe("retry");
+    expect(refundAction({ status: "failed" })).toBeUndefined();
+    expect(refundAction({ status: "succeeded", credit_note_id: credited })).toBeUndefined();
+  });
+});
+
 describe("accepted difference", () => {
   it("is named as a shortfall or an overpayment", () => {
     expect(transferGap(148_000, 158_000)).toEqual({ key: "orders.shortAccepted", minor: 10_000 });
@@ -285,7 +310,7 @@ describe("timeline", () => {
     actor: "system",
     at,
   });
-  const order = { currency: "CZK" } as const;
+  const order = {};
   const keys = (events: Schemas["OrderEventView"][], attempts: Schemas["Attempt"][] = []) =>
     timeline({ order, events, attempts, transfers: [] }).map((e) => e.key);
 
@@ -326,7 +351,7 @@ describe("timeline", () => {
     expect(entry).toMatchObject({
       key: "payment_succeeded",
       method: "stripe",
-      amount: { minor: 51_900, currency: "CZK" },
+      amount: 51_900,
       detail: "pi_123",
       warning: false,
     });
@@ -378,7 +403,7 @@ describe("timeline", () => {
       timeline({ order: { ...order, exception }, events: [paid], attempts: [], transfers })[0];
     expect(read(came(80_900))).toMatchObject({
       key: "payment_succeeded",
-      amount: { minor: 80_900 },
+      amount: 80_900,
       gap: { key: "orders.shortAccepted", minor: 10_000 },
       transfers: [{ booked_on: "2026-09-01", amount_minor: 80_900 }],
     });
@@ -420,7 +445,7 @@ describe("timeline", () => {
       attempts: [],
       transfers: [],
     });
-    expect(entry).toMatchObject({ key: "exception_refunded", amount: { minor: 158_000 } });
+    expect(entry).toMatchObject({ key: "exception_refunded", amount: 158_000 });
     expect(entry?.detail).toBeUndefined();
   });
   it("shows the address before a change", () => {

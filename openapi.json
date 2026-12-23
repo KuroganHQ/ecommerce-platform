@@ -12161,6 +12161,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "description": "Only ask the provider what became of the refund: never sends money.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -28085,6 +28094,7 @@
           "source",
           "status",
           "received_minor",
+          "to_return",
           "created_at"
         ],
         "properties": {
@@ -28146,6 +28156,13 @@
               "null"
             ]
           },
+          "order_currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The currency of `expected_minor` and `received_minor`."
+          },
           "order_id": {
             "type": [
               "string",
@@ -28203,6 +28220,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/TxStatus"
+          },
+          "to_return": {
+            "type": "boolean",
+            "description": "The order cannot keep the money and no refund covers it yet."
           },
           "variable_symbol": {
             "type": [
@@ -38490,7 +38511,7 @@
           "count": {
             "type": "integer",
             "format": "int64",
-            "description": "Subscribed members right now."
+            "description": "Members a campaign would reach right now: subscribed, with consent and not suppressed."
           },
           "sample": {
             "type": "array",
@@ -44189,6 +44210,8 @@
           "channel",
           "refund",
           "refunded_elsewhere",
+          "refund_on_its_way",
+          "refund_failed",
           "status",
           "declaration",
           "declared_at",
@@ -44202,7 +44225,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MoneyView",
-                "description": "Only when `refund` is `due` or `refunded`."
+                "description": "What was refunded, or what is still due."
               },
               {
                 "type": "null"
@@ -44287,6 +44310,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "refund_failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part of `refunded_elsewhere` whose latest payout failed."
+          },
+          "refund_on_its_way": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part of `refunded_elsewhere` the provider has not confirmed yet."
+          },
           "refunded_at": {
             "type": [
               "string",
@@ -44298,6 +44331,17 @@
             "type": "integer",
             "format": "int32",
             "description": "Pieces of it that were refunded in another way."
+          },
+          "rest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefundInput",
+                "description": "After a refund in another way: what of it the order's refund can still return (`amount`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "return_proof_at": {
             "type": [

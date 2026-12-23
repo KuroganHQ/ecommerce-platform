@@ -13,7 +13,6 @@ import {
 } from "@platform/ui";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
-import { CopyButton } from "../components/CopyButton.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -101,6 +100,31 @@ function isLocked(c: Coupon | "new" | null): boolean {
     c !== "new" &&
     c.published &&
     (!c.starts_at || new Date(c.starts_at).getTime() <= Date.now())
+  );
+}
+
+function CopyButton(props: { text: string }) {
+  const copy = async () => {
+    const done = await navigator.clipboard.writeText(props.text).then(
+      () => true,
+      () => false,
+    );
+    showToast({
+      title: done ? t("common.copied") : t("common.copyFailed"),
+      tone: done ? "success" : "error",
+      closeLabel: t("common.close"),
+    });
+  };
+  return (
+    <Button
+      class="relative z-10"
+      category="tertiary"
+      size="small"
+      iconOnly
+      icon="copy"
+      aria-label={t("common.copy", { name: props.text })}
+      onClick={() => void copy()}
+    />
   );
 }
 

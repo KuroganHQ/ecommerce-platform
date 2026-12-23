@@ -163,10 +163,12 @@ export default function Campaigns() {
                                 </p>
                                 <p class="figures">
                                   {finished
-                                    ? t("marketing.sentClicked", {
-                                        sent: c.stats.sent,
-                                        clicked: c.stats.clicked,
-                                      })
+                                    ? t(
+                                        resultsKnown(c.stats)
+                                          ? "marketing.sentClicked"
+                                          : "marketing.sentWaiting",
+                                        { sent: c.stats.sent, clicked: c.stats.clicked },
+                                      )
                                     : t("marketing.notSentYet")}
                                 </p>
                               </div>

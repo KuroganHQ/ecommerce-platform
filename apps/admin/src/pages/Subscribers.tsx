@@ -69,6 +69,7 @@ export default function Subscribers() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
   const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = () => list.data?.pages[0]?.total;
   const marketName = (id: string) => markets.data?.items.find((m) => m.id === id)?.name ?? "";
   const filtered = () => Object.values(filters()).some(Boolean);
   const clear = () => {
@@ -76,6 +77,12 @@ export default function Subscribers() {
     setStatus("");
     setLocale("");
     setMarket("");
+  };
+
+  const exportWho = () => {
+    const count = total();
+    if (count !== undefined) return plural("marketing.exportWho", count);
+    return t(list.isError ? "marketing.countFailed" : "common.loading");
   };
 
   const unsubscribe = createMutation(() => ({
@@ -180,7 +187,7 @@ export default function Subscribers() {
         </Show>
       </div>
       <QueryState query={list}>
-        {(data) => (
+        {() => (
           <Show
             when={rows().length > 0}
             fallback={
@@ -220,7 +227,7 @@ export default function Subscribers() {
                 role="status"
                 class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
               >
-                {plural("marketing.count", data.pages[0]?.total ?? 0)}
+                {plural("marketing.count", total() ?? 0)}
               </p>
               <table class={tableClass}>
                 <thead>
@@ -312,11 +319,16 @@ export default function Subscribers() {
         onOpenChange={setAskingExport}
         size="sm"
         title={t("marketing.exportTitle")}
-        description={plural("marketing.exportWho", list.data?.pages[0]?.total ?? 0)}
+        description={exportWho()}
         footer={
           <>
             <Button onClick={() => setAskingExport(false)}>{t("common.cancel")}</Button>
-            <Button variant="confirm" loading={exporting()} onClick={() => void exportCsv()}>
+            <Button
+              variant="confirm"
+              loading={exporting()}
+              disabled={total() === undefined && !list.isError}
+              onClick={() => void exportCsv()}
+            >
               {t("marketing.exportDownload")}
             </Button>
           </>
@@ -350,6 +362,10 @@ export default function Subscribers() {
                   </>
                 )}
               </Show>
+              <dt>{t("marketing.language")}</dt>
+              <dd>{languageName(s.locale)}</dd>
+              <dt>{t("marketing.market")}</dt>
+              <dd>{marketName(s.market_id)}</dd>
               <dt>{t("marketing.consentHow")}</dt>
               <dd>{sourceName(s.source)}</dd>
               <dt>{t("marketing.consentVersion")}</dt>

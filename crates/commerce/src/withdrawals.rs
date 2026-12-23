@@ -648,10 +648,16 @@ pub struct Withdrawal {
     pub email: String,
     pub channel: String,
     pub refund: WithdrawalRefund,
-    /// Only when `refund` is `due` or `refunded`.
+    /// What was refunded, or what is still due.
     pub amount: Option<MoneyView>,
     /// Pieces of it that were refunded in another way.
     pub refunded_elsewhere: i32,
+    /// The part of `refunded_elsewhere` the provider has not confirmed yet.
+    pub refund_on_its_way: i32,
+    /// The part of `refunded_elsewhere` whose latest payout failed.
+    pub refund_failed: i32,
+    /// After a refund in another way: what of it the order's refund can still return (`amount`).
+    pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
     pub status: String,
     pub declaration: String,
@@ -777,20 +783,33 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
             let lines = lines.remove(&w.id).unwrap_or_default();
-            let elsewhere = match (w.status.as_str(), w.payment_status.as_str()) {
-                (s, _) if s != OPEN => 0,
-                (_, "refunded") => lines.iter().map(|l| l.quantity).sum(),
-                _ => due.refunded_elsewhere,
-            };
+            let (elsewhere, on_its_way, failed) =
+                match (w.status.as_str(), w.payment_status.as_str()) {
+                    (s, _) if s != OPEN => (0, 0, 0),
+                    (_, "refunded") => (lines.iter().map(|l| l.quantity).sum(), 0, 0),
+                    _ => (due.refunded_elsewhere, due.on_its_way, due.failed),
+                };
+            let rest =
+                (elsewhere > 0 && w.payment_status != "refunded" && !due.rest.lines.is_empty())
+                    .then(|| RefundInput {
+                        iban: w.iban.clone(),
+                        ..due.rest
+                    });
             let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str()) {
                 (s, _) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
-                _ if elsewhere > 0 => (WithdrawalRefund::AlreadyRefunded, None),
+                _ if elsewhere > 0 => (
+                    WithdrawalRefund::AlreadyRefunded,
+                    rest.is_some().then_some(due.amount),
+                ),
                 (_, "paid" | "partially_refunded") => (WithdrawalRefund::Due, Some(due.amount)),
                 _ => (WithdrawalRefund::NotPaid, None),
             };
             Ok(Withdrawal {
                 lines,
                 refunded_elsewhere: elsewhere,
+                refund_on_its_way: on_its_way,
+                refund_failed: failed,
+                rest,
                 id: w.id,
                 order_id: w.order_id,
                 order_number: w.number.to_string(),

@@ -111,12 +111,15 @@ async function mailedLink(to: string, since: Date, pattern: RegExp): Promise<str
   throw new Error(`no link matching ${pattern} for ${to}`);
 }
 
-const frameWithoutScripts = "iframe[sandbox='']";
-
 /** WCAG 2.0-2.2 A/AA automated checks: no violations of any impact. */
-export async function expectAccessible(page: Page, name: string): Promise<void> {
-  const result = await new AxeBuilder({ page })
-    .exclude(frameWithoutScripts)
+export async function expectAccessible(
+  page: Page,
+  name: string,
+  { withoutFrame }: { withoutFrame?: string } = {},
+): Promise<void> {
+  const scan = new AxeBuilder({ page });
+  if (withoutFrame) scan.exclude(`iframe[title="${withoutFrame}"]`);
+  const result = await scan
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const bad = result.violations.map(
@@ -311,4 +314,28 @@ export async function mailWithAttachments(
       Attachments: { FileName: string; ContentType: string }[];
     };
   });
+}
+
+export async function switchShop(of: Page, one: string, another: string): Promise<void> {
+  const shops = mainMenu(of)
+    .locator("xpath=..")
+    .getByRole("button", { name: /^Shop: / });
+  const other = ((await shops.getAttribute("aria-label")) ?? "").includes(one)
+    ? `${another} ${run}`
+    : `${one} ${run}`;
+  await shops.click();
+  await of.getByRole("menuitem", { name: other }).click();
+  await expect(shops).toHaveAccessibleName(`Shop: ${other}`);
+}
+
+export async function signInByMail(browser: Browser, email: string): Promise<Page> {
+  const own = await (await testContext(browser)).newPage();
+  await useEnglish(own);
+  await own.goto("/login");
+  const since = new Date(Date.now() - 1000);
+  await own.getByLabel("Email").fill(email);
+  await own.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await own.goto(await magicLink(email, since));
+  await expect(mainMenu(own)).toBeVisible();
+  return own;
 }

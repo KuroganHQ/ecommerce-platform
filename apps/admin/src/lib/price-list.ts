@@ -1,7 +1,7 @@
 import type { Schemas } from "./api.ts";
 import { parseMoney } from "./money.ts";
 
-export type KnownPrice = Pick<Schemas["VariantPrice"], "amount_minor" | "compare_at_minor">;
+type KnownPrice = Pick<Schemas["VariantPrice"], "amount_minor" | "compare_at_minor">;
 export type KnownPrices = Record<string, KnownPrice | undefined>;
 export type TypedAmounts = Record<string, string>;
 export type PriceProblem = "unreadable" | "not_below_before";
@@ -28,12 +28,12 @@ export function priceChanges(
 
 export function withoutUnchanged(
   typed: TypedAmounts,
-  variants: readonly string[],
   known: KnownPrices,
+  isBeingEdited: (variant: string) => boolean = () => false,
 ): TypedAmounts {
   return Object.fromEntries(
     Object.entries(typed).filter(
-      ([id, text]) => !variants.includes(id) || !isUnchanged(text, known[id]),
+      ([id, text]) => isBeingEdited(id) || !isUnchanged(text, known[id]),
     ),
   );
 }

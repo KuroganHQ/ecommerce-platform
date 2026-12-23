@@ -1111,11 +1111,38 @@ pub async fn retry_refund(
     submit_refund(db, payments, tenant_id, refund_id).await
 }
 
+/// Asks Stripe what became of a `pending` refund. Never sends one, not even a refund Stripe
+/// does not know.
+pub(crate) async fn check_refund(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    refund_id: Uuid,
+) -> Result<Refund, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let r = refund_row(&mut tx, refund_id).await?;
+    tx.commit().await?;
+    if r.status != RefundStatus::Pending {
+        return Ok(r);
+    }
+    settle_with_stripe(db, payments, tenant_id, refund_id, false).await
+}
+
 pub(crate) async fn submit_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
     tenant_id: Uuid,
     refund_id: Uuid,
+) -> Result<Refund, Error> {
+    settle_with_stripe(db, payments, tenant_id, refund_id, true).await
+}
+
+async fn settle_with_stripe(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    refund_id: Uuid,
+    send_unknown: bool,
 ) -> Result<Refund, Error> {
     let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
@@ -1135,6 +1162,7 @@ pub(crate) async fn submit_refund(
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
         Some(found) => Ok(found),
+        None if !send_unknown => return Ok(r),
         None => s.refund(&account, &pi, r.amount_minor, refund_id).await,
     };
     let (status, provider_ref, outcome) = match result {

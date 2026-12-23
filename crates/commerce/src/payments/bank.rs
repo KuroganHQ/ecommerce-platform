@@ -534,6 +534,10 @@ pub struct BankTransaction {
     pub expected_minor: Option<i64>,
     /// What other transfers already paid of `expected_minor`.
     pub received_minor: i64,
+    /// The currency of `expected_minor` and `received_minor`.
+    pub order_currency: Option<String>,
+    /// The order cannot keep the money and no refund covers it yet.
+    pub to_return: bool,
     pub note: Option<String>,
     pub resolved_by: Option<String>,
     pub resolved_at: Option<DateTime<Utc>>,
@@ -906,6 +910,8 @@ struct TxRow {
     number: Option<i64>,
     order_status: Option<String>,
     expected_minor: Option<i64>,
+    order_currency: Option<String>,
+    to_return: Option<bool>,
 }
 
 impl TxRow {
@@ -944,6 +950,8 @@ impl TxRow {
                 .transpose()?,
             expected_minor: r.expected_minor,
             received_minor: of_attempt - own,
+            order_currency: r.order_currency,
+            to_return: r.to_return.unwrap_or(false),
             note: r.note,
             resolved_by: r.resolved_by,
             resolved_at: r.resolved_at,
@@ -1007,7 +1015,14 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
                 t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,
                 t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,
                 t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",
-                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\"
+                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
+                a.currency AS \"order_currency?\",
+                (t.status = 'matched' AND a.status = 'succeeded'
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
+                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
+                    AS \"to_return?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
@@ -1060,7 +1075,14 @@ pub async fn transactions(
                 t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,
                 t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,
                 t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",
-                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\"
+                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
+                a.currency AS \"order_currency?\",
+                (t.status = 'matched' AND a.status = 'succeeded'
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
+                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
+                    AS \"to_return?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id

@@ -3,12 +3,17 @@
 //! (`STRIPE_MOCK_URL`), bank accounts with fresh-auth rules, statement upload, the
 //! exceptions queue and cash-on-delivery actions with roles.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::Json;
+use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::Utc;
-use commerce::payments::{MethodKind, PaymentMethodInput};
+use commerce::payments::stripe::Stripe;
+use commerce::payments::{MethodKind, PaymentMethodInput, Payments};
 use commerce::shipping::{Carrier, ShippingMethodInput};
+use platform::config::{StripeConfig, StripeMode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
@@ -485,6 +490,149 @@ async fn bank_accounts_statements_and_the_exceptions_queue(db: PgPool) {
     assert_eq!(bank["variable_symbol"], placed["number"]);
     assert_eq!(bank["qr_kind"], "spayd");
     assert!(bank["qr_svg"].as_str().unwrap().starts_with("<svg"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn checking_a_refund_never_sends_money_and_trying_again_sends_it_once(db: PgPool) {
+    #[derive(Clone, Default)]
+    struct Processor {
+        known: Arc<Mutex<Value>>,
+        payouts: Arc<Mutex<usize>>,
+    }
+    async fn list(State(p): State<Processor>) -> Json<Value> {
+        Json(json!({ "data": p.known.lock().unwrap().clone(), "has_more": false }))
+    }
+    async fn pay_out(State(p): State<Processor>) -> Json<Value> {
+        *p.payouts.lock().unwrap() += 1;
+        Json(json!({ "id": "re_2", "status": "succeeded" }))
+    }
+    let processor = Processor::default();
+    let app = axum::Router::new()
+        .route("/v1/refunds", axum::routing::get(list).post(pay_out))
+        .with_state(processor.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let mut c = setup(db).await;
+    c.s.checkout = Arc::new(commerce::checkout::Settings {
+        payments: Payments {
+            stripe: Some(Stripe::new(
+                &StripeConfig {
+                    mode: StripeMode::Simulator,
+                    api_url: api_url.parse().unwrap(),
+                    secret_key: "sk_test_x".into(),
+                    publishable_key: None,
+                    webhook_secret: "whsec_test_0123456789".into(),
+                },
+                reqwest::Client::new(),
+            )),
+            ..Payments::default()
+        },
+        packeta: None,
+    });
+    let order =
+        testkit::storefront::raw_order(&c.runtime, &c.shop, c.shop.cz, "CZK", 100, 1, "confirmed")
+            .await;
+    let refund = Uuid::now_v7();
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    for statement in [
+        "INSERT INTO stripe_accounts (tenant_id, account_id, livemode)
+         VALUES ('{tenant}', 'acct_check', false)",
+        "INSERT INTO invoice_series (id, tenant_id, kind, year, prefix)
+         SELECT gen_random_uuid(), '{tenant}', kind, 2026, 'X'
+         FROM unnest(ARRAY['invoice', 'credit_note']) kind",
+        "INSERT INTO invoices (tenant_id, series_id, kind, number, order_id, issued_on,
+             taxable_supply_date, due_on, currency, vat_payer, document, total_minor, created_by)
+         SELECT '{tenant}', id, 'invoice', 'X202600001', '{order}', now(), now(), now(), 'CZK',
+             true, '{}', 100, 'test' FROM invoice_series WHERE kind = 'invoice'",
+        "INSERT INTO invoices (tenant_id, series_id, kind, number, order_id, original_id,
+             issued_on, taxable_supply_date, due_on, currency, vat_payer, document, total_minor,
+             created_by)
+         SELECT '{tenant}', s.id, 'credit_note', 'X202600002', '{order}', i.id, now(), now(),
+             now(), 'CZK', true, '{}', -100, 'test'
+         FROM invoice_series s, invoices i WHERE s.kind = 'credit_note'",
+        "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor,
+             currency, provider_ref, completed_at)
+         VALUES ('{tenant}', '{order}', 'stripe', 'succeeded', 100, 'CZK', 'pi_check', now())",
+        "UPDATE orders SET payment_status = 'paid',
+             paid_attempt_id = (SELECT id FROM payment_attempts WHERE order_id = '{order}')
+         WHERE id = '{order}'",
+        "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency, status,
+             created_by, credit_note_id)
+         SELECT '{refund}', '{tenant}', '{order}', a.id, 100, 'CZK', 'pending', 'test', i.id
+         FROM payment_attempts a, invoices i WHERE i.kind = 'credit_note'",
+    ] {
+        let statement = statement
+            .replace("{tenant}", &c.shop.tenant.to_string())
+            .replace("{order}", &order.to_string())
+            .replace("{refund}", &refund.to_string());
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let ask = async |refund: Uuid, query: &str| {
+        let uri = format!("/admin/v1/refunds/{refund}/retry{query}");
+        let (status, body) = c.admin(Call::post(&uri, json!({})), &c.owner).await;
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let refunds: i64 = sqlx::query_scalar("SELECT count(*) FROM refunds")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let payouts = *processor.payouts.lock().unwrap();
+        (status, body["status"].clone(), refunds, payouts)
+    };
+    let at_processor = |status: &str| {
+        *processor.known.lock().unwrap() =
+            json!([{ "id": "re_1", "status": status, "metadata": { "refund_id": refund } }]);
+    };
+
+    at_processor("pending");
+    assert_eq!(
+        ask(refund, "?check=true").await,
+        (StatusCode::OK, "pending".into(), 1, 0)
+    );
+    at_processor("failed");
+    assert_eq!(
+        ask(refund, "?check=true").await,
+        (StatusCode::OK, "failed".into(), 1, 0)
+    );
+    assert_eq!(
+        ask(refund, "?check=true").await,
+        (StatusCode::OK, "failed".into(), 1, 0),
+        "it failed before the page knew"
+    );
+    assert_eq!(
+        ask(refund, "").await,
+        (StatusCode::OK, "succeeded".into(), 2, 1)
+    );
+    let (status, _, refunds, payouts) = ask(refund, "").await;
+    assert_eq!((status, refunds, payouts), (StatusCode::CONFLICT, 2, 1));
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let lost: Uuid = sqlx::query_scalar(
+        "UPDATE refunds SET status = 'pending', provider_ref = NULL, finalized_at = NULL
+         WHERE retry_of = $1 RETURNING id",
+    )
+    .bind(refund)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let (status, _, refunds, payouts) = ask(lost, "?check=true").await;
+    assert_eq!(
+        (status, refunds, payouts),
+        (StatusCode::SERVICE_UNAVAILABLE, 2, 1),
+        "the processor never got it: checking does not submit it"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
