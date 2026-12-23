@@ -293,10 +293,16 @@ export default function Inventory() {
                                           <Badge tone="warning">{t("inventory.soldOut")}</Badge>
                                         }
                                       >
-                                        {t("inventory.availableShort", { n: String(r.available) })}
+                                        <span>
+                                          {t("inventory.availableShort", {
+                                            n: String(r.available),
+                                          })}
+                                        </span>
                                       </Show>
                                       <Show when={r.reserved > 0}>
-                                        {t("inventory.reservedShort", { n: String(r.reserved) })}
+                                        <span>
+                                          {t("inventory.reservedShort", { n: String(r.reserved) })}
+                                        </span>
                                       </Show>
                                     </span>
                                   </Show>
