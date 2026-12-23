@@ -103,4 +103,11 @@ test("the phone drawer has the same menus", async () => {
   await expect(link("Home")).toHaveAttribute("aria-current", "page");
   await link("Home").click();
   await expect(drawer).toHaveCount(0);
+  await page.goto("/products");
+  await menuButton.click();
+  await link("Customers").click();
+  await expect(page).toHaveURL("/customers");
+  await page.goBack();
+  await expect(page).toHaveURL("/products");
+  await expect(drawer).toHaveCount(0);
 });

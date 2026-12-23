@@ -21,6 +21,7 @@ import {
   type JSX,
   Match,
   on,
+  onCleanup,
   Show,
   Switch,
 } from "solid-js";
@@ -163,13 +164,17 @@ export function Shell(props: { children: JSX.Element }) {
     localStorage.getItem(SIDEBAR_KEY) !== "hidden",
   );
 
+  const closeDrawer = () => setDrawerOpen(false);
+  window.addEventListener("popstate", closeDrawer);
+  onCleanup(() => window.removeEventListener("popstate", closeDrawer));
+
   const toggleSidebar = (open: boolean) => {
     localStorage.setItem(SIDEBAR_KEY, open ? "shown" : "hidden");
     setSidebarOpen(open);
   };
 
   const switchTenant = (id: string) => {
-    setDrawerOpen(false);
+    closeDrawer();
     setTenantId(id);
     queryClient.removeQueries({ queryKey: ["t"] });
     navigate("/");
@@ -211,7 +216,7 @@ export function Shell(props: { children: JSX.Element }) {
                     <A
                       href="/"
                       class="flex min-w-0 items-center gap-2 rounded-md font-semibold text-heading"
-                      onClick={() => setDrawerOpen(false)}
+                      onClick={closeDrawer}
                     >
                       <span class="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
                         <Icon name="package" size={14} />
@@ -252,7 +257,7 @@ export function Shell(props: { children: JSX.Element }) {
                       />
                     </Show>
                   </div>
-                  <SidebarNav onPick={() => setDrawerOpen(false)} />
+                  <SidebarNav onPick={closeDrawer} />
                 </div>
               );
               const crumbs = (): BreadcrumbItem[] => {
