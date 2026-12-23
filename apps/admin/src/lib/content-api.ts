@@ -8,7 +8,6 @@ import { CONTENT_LOCALES } from "./product-form.ts";
 export function contentError(error: unknown): string {
   return error instanceof ApiError && error.detail ? error.detail : errorMessage(error);
 }
-/** The translated reason of a refusal, or the server's own words when there is none. */
 export function refusal(error: unknown): string {
   const text = errorMessage(error);
   return error instanceof ApiError && text === t("errors.generic", { code: error.code })
@@ -21,7 +20,6 @@ export function firstContent(map: Record<string, string>): string {
 export function menuName(handle: string): string {
   return handle === "main" || handle === "footer" ? t(`content.${handle}`) : handle;
 }
-/** Where a published page is in the shop of the default market. */
 export function pageShopUrl(
   page: Pick<Schemas["PageSummary"], "kind" | "status" | "published_at" | "slug">,
   markets: Schemas["MarketList"] | undefined,

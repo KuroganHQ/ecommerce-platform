@@ -104,7 +104,6 @@ export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat
 export const formatPercent = (n: number, locale: string) =>
   new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(n);
 
-/** The change as a share of the earlier number; `null` when there is none to compare with. */
 export const changeFrom = (now: number, before: number | undefined): number | null =>
   before !== undefined && before > 0 ? now / before - 1 : null;
 

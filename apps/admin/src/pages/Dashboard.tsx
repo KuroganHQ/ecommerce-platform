@@ -278,12 +278,10 @@ function Panel(props: {
 }
 
 interface Before {
-  /** The earlier number as the reader sees it, and as it is compared. */
   text: string;
   value: number;
 }
 
-/** Single-stat tile: caption, big figure, change against the period before, optional hint. */
 function Stat(props: {
   label: string;
   value: string;
@@ -342,8 +340,7 @@ function Overview(props: { data: Dashboard }) {
   );
   const funnelTop = () => d().traffic.funnel[0]?.sessions ?? 0;
   const previous = () => (nothingBefore(d().previous) ? undefined : d().previous);
-  /** A currency that sold only in the period before is listed too, with zeros. */
-  const sales = () => [
+  const salesNowOrBefore = () => [
     ...d().sales,
     ...(previous()?.sales ?? [])
       .filter((s) => !d().sales.some((now) => now.currency === s.currency))
@@ -384,10 +381,10 @@ function Overview(props: { data: Dashboard }) {
         <Panel
           id="sales"
           title={t("dashboard.sales")}
-          description={sales().length > 1 ? t("dashboard.perCurrency") : undefined}
+          description={salesNowOrBefore().length > 1 ? t("dashboard.perCurrency") : undefined}
         >
           <Show
-            when={sales().length > 0}
+            when={salesNowOrBefore().length > 0}
             fallback={
               <dl class={statGrid}>
                 <Stat label={t("dashboard.revenue")} value="—" />
@@ -397,10 +394,10 @@ function Overview(props: { data: Dashboard }) {
             }
           >
             <div class="flex flex-col divide-y divide-border">
-              <For each={sales()}>
+              <For each={salesNowOrBefore()}>
                 {(s) => (
                   <div class="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
-                    <Show when={sales().length > 1}>
+                    <Show when={salesNowOrBefore().length > 1}>
                       <p class="col-label">{s.currency}</p>
                     </Show>
                     <dl class={statGrid}>

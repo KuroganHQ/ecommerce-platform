@@ -41,7 +41,6 @@ export function removeItem<T>(items: readonly T[], index: number): T[] {
 const MAX_WORDS = 20;
 const MAX_WORD_LENGTH = 50;
 
-/** Adds typed words ("boty, obuv") to a group; a word that is already there is skipped. */
 export function addWords(group: readonly string[], typed: string): string[] {
   const words = [...group];
   for (const word of typed.split(/[,\p{Cc}]/u).map((w) => w.trim()))
@@ -83,7 +82,6 @@ interface TreeNode {
   children: readonly { id: string }[];
 }
 
-/** What the shop shows without a menu of its own: the two top levels of the categories. */
 export const menuFromCategories = (tree: readonly TreeNode[]): MenuEntry[] =>
   tree.map((c) => ({
     ...categoryEntry(c.id),

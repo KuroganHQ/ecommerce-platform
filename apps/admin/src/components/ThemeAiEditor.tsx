@@ -24,7 +24,6 @@ type Run = Schemas["AiThemeRunSummary"];
 
 const DAY_MS = 86_400_000;
 
-/** The last request stays open while the owner has something to see or to decide about it. */
 const unsettled = (r: Run) =>
   RUN_ACTIVE.has(r.status) ||
   r.status === "succeeded" ||
@@ -60,7 +59,6 @@ export function DiffView(props: { diff: string; label: string }) {
   );
 }
 
-/** The changes of a version against the one it was made from, loaded when opened. */
 export function VersionChanges(props: { id: string }) {
   const [open, setOpen] = createSignal(false);
   const diff = createQuery(() => ({
@@ -94,7 +92,6 @@ export function VersionChanges(props: { id: string }) {
 export function ThemeAiEditor(props: {
   canEdit: boolean;
   onPreview: (version: { id: string; number: number }) => void;
-  /** Asks to publish a version; undefined when that version cannot be published now. */
   publish: (id: string) => (() => void) | undefined;
   initialPrompt?: string;
   insightId?: string;

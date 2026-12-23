@@ -127,7 +127,6 @@ export default function ContentMenus() {
     enabled: productIds().length > 0,
     queryFn: () => productNames(productIds()),
   }));
-  /** Name of what an entry leads to; `null` when that no longer exists, undefined while loading. */
   const targetName = ({ link }: MenuEntry): string | null | undefined => {
     switch (link.type) {
       case "url":

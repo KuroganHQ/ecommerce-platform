@@ -125,7 +125,6 @@ async function openHistory(): Promise<void> {
     .click();
 }
 
-/** An action of a version in the history. */
 async function versionAction(number: number | string, action: string): Promise<void> {
   await page.getByRole("button", { name: `Actions: Version ${number}`, exact: true }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();

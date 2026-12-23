@@ -90,17 +90,12 @@ type AiRun = { revision_id?: string | null; status: string };
 
 const DAY_MS = 86_400_000;
 
-/** The state of the AI edit behind a checked version that cannot be published because of it. */
 export function aiReview(version: Revision, runs: readonly AiRun[]): string | undefined {
   if (version.change !== "ai" || version.status !== "ready") return undefined;
   const run = runs.find((r) => r.revision_id === version.id);
   return run && run.status !== "accepted" ? run.status : undefined;
 }
 
-/**
- * The version the owner still has to deal with: the newest one made after the last published
- * one. AI versions count once their edit is accepted, a failed one is reported for a day.
- */
 export function waitingVersion(
   items: readonly Revision[],
   runs: readonly AiRun[],
@@ -195,7 +190,6 @@ export function tokenErrors(t: TokenGroups): Record<string, "color" | "font" | "
   return out;
 }
 
-/** The first font of a CSS list, without quotes. */
 export const fontName = (stack: string) => (stack.split(",")[0] ?? "").replace(/["']/g, "").trim();
 
 /** `#rrggbb` for the native colour picker, when the value is one. */

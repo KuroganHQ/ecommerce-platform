@@ -191,7 +191,6 @@ test("a search without results becomes a synonym", async () => {
   );
 });
 
-/** Pages with a list, on the shop with the most data. */
 const LISTS = [
   "/themes",
   "/content/pages",
