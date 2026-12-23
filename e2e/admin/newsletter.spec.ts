@@ -6,7 +6,15 @@
  * and everything created here is removed again.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, mailpit, openPage, run, useEnglish } from "./support.ts";
+import {
+  expectAccessible,
+  magicLink,
+  mailpit,
+  openPage,
+  rowAction,
+  run,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -65,7 +73,9 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expectAccessible(page, "segment dialog");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row", { name: new RegExp(segment) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(segment) })).toContainText(
+    "Language: Czech",
+  );
 
   // A campaign with a heading, a text and personalized products, sent to the segment.
   await openPage(page, "Marketing", "Campaigns");
@@ -75,13 +85,15 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(campaign);
   await page.getByLabel("Recipients").selectOption({ label: segment });
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill(`Podzimní novinky ${run}`);
-  await addBlock(page, "Heading");
+  // A new campaign starts with a heading, a text and products; more blocks can be added.
   await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Podzim je tu");
-  await addBlock(page, "Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Vybrali jsme pro vás teplé kousky na chladné dny.");
-  await addBlock(page, "Personalized products");
+  await expect(page.getByText("3. Personalized products")).toBeVisible();
+  await addBlock(page, "Heading");
+  await page.getByRole("button", { name: "Remove: 4", exact: true }).click();
+  await expect(page.getByText("Save the campaign to see how the email will look.")).toBeVisible();
   await expectAccessible(page, "campaign editor");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
@@ -127,17 +139,11 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   // Clean up: the draft campaign, then its segment.
   await openPage(page, "Marketing", "Campaigns");
-  await page
-    .getByRole("row", { name: new RegExp(campaign) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${campaign}`) })
-    .click();
+  await rowAction(page, campaign, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(campaign) })).toHaveCount(0);
   await openPage(page, "Customers", "Segments");
-  await page
-    .getByRole("row", { name: new RegExp(segment) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${segment}`) })
-    .click();
+  await rowAction(page, segment, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(segment) })).toHaveCount(0);
 });

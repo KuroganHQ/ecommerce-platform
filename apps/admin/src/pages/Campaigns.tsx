@@ -3,7 +3,8 @@ import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { RowMenu, rowTitleClass } from "../components/Row.tsx";
+import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { campaignTone } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -11,7 +12,6 @@ import { useSegments } from "../lib/queries.ts";
 
 type Campaign = Schemas["Campaign"];
 
-/** The time that matters for the campaign's status. */
 function campaignWhen(c: Campaign): string {
   const at =
     c.status === "scheduled"
@@ -19,10 +19,14 @@ function campaignWhen(c: Campaign): string {
       : c.status === "sent" || c.status === "cancelled"
         ? (c.finished_at ?? c.started_at)
         : c.started_at;
-  return at ? formatDateTime(at) : "—";
+  return at ? formatDateTime(at) : "";
 }
 
-/** Campaigns (WP18): newsletters to a segment (or everyone) with delivery numbers. */
+export const share = (part: number, whole: number) =>
+  whole > 0
+    ? new Intl.NumberFormat(locale(), { style: "percent" }).format(part / whole)
+    : undefined;
+
 export default function Campaigns() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -85,68 +89,87 @@ export default function Campaigns() {
             }
           >
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("marketing.name")}</Th>
-                      <Th>{t("marketing.status")}</Th>
-                      <Th>{t("marketing.segment")}</Th>
-                      <Th>{t("marketing.when")}</Th>
-                      <Th class="text-right">{t("marketing.stat_sent")}</Th>
-                      <Th class="text-right">{t("marketing.stat_accepted")}</Th>
-                      <Th class="text-right">{t("marketing.stat_clicked")}</Th>
-                      <Th class="text-right">{t("marketing.stat_unsubscribed")}</Th>
-                      <Th class="text-right">{t("marketing.stat_bounced")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(c) => (
-                        <tr class="hover:bg-subtle">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("marketing.campaign")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("marketing.status")}</Th>
+                    <Th class="hidden text-right @2xl:table-cell">{t("marketing.stat_sent")}</Th>
+                    <Th class="hidden text-right @2xl:table-cell">{t("marketing.stat_clicked")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(c) => {
+                      const went = () => c.stats.recipients > 0;
+                      const badge = () => (
+                        <Badge tone={campaignTone[c.status]}>
+                          {t(`marketing.cstatus_${c.status}`)}
+                        </Badge>
+                      );
+                      return (
+                        <tr class="relative hover:bg-subtle">
                           <td class={tdClass}>
-                            <A
-                              href={`/marketing/campaigns/${c.id}`}
-                              class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                            >
+                            <A href={`/marketing/campaigns/${c.id}`} class={rowTitleClass}>
                               {c.name}
                             </A>
+                            <p class="wrap-anywhere text-xs text-muted-foreground">
+                              {t("marketing.to", { name: segmentName(c.segment_id) })}
+                            </p>
+                            <div class="mt-1 grid gap-1 text-xs text-muted-foreground @2xl:hidden">
+                              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                {badge()} {campaignWhen(c)}
+                              </p>
+                              <Show when={went()}>
+                                <p class="figures">
+                                  {t("marketing.sentClicked", {
+                                    sent: c.stats.sent,
+                                    clicked: c.stats.clicked,
+                                  })}
+                                </p>
+                              </Show>
+                            </div>
                           </td>
-                          <td class={tdClass}>
-                            <Badge tone={campaignTone[c.status]}>
-                              {t(`marketing.cstatus_${c.status}`)}
-                            </Badge>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>
+                            {badge()}
+                            <p class="figures mt-0.5 text-xs text-muted-foreground empty:hidden">
+                              {campaignWhen(c)}
+                            </p>
                           </td>
-                          <td class={`${tdClass} text-muted-foreground`}>
-                            {segmentName(c.segment_id)}
+                          <td
+                            class={`${tdClass} figures hidden text-right font-semibold text-heading @2xl:table-cell`}
+                          >
+                            {went() ? c.stats.sent : "—"}
                           </td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {campaignWhen(c)}
+                          <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
+                            <Show when={went()} fallback="—">
+                              <span class="font-semibold text-heading">{c.stats.clicked}</span>
+                              <p class="text-xs text-muted-foreground">
+                                {share(c.stats.clicked, c.stats.sent)}
+                              </p>
+                            </Show>
                           </td>
-                          <td class={`${tdClass} figures text-right`}>{c.stats.sent}</td>
-                          <td class={`${tdClass} figures text-right`}>{c.stats.accepted}</td>
-                          <td class={`${tdClass} figures text-right`}>{c.stats.clicked}</td>
-                          <td class={`${tdClass} figures text-right`}>{c.stats.unsubscribed}</td>
-                          <td class={`${tdClass} figures text-right`}>{c.stats.bounced}</td>
-                          <td class={`${tdClass} text-right`}>
+                          <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
                             <Show when={c.status === "draft"}>
-                              <Button
-                                category="tertiary"
-                                size="small"
-                                onClick={() => setDeleting(c)}
-                              >
-                                {t("common.delete")}
-                                <span class="sr-only">: {c.name}</span>
-                              </Button>
+                              <RowMenu
+                                name={c.name}
+                                items={[
+                                  {
+                                    label: t("common.delete"),
+                                    danger: true,
+                                    onSelect: () => setDeleting(c),
+                                  },
+                                ]}
+                              />
                             </Show>
                           </td>
                         </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                      );
+                    }}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

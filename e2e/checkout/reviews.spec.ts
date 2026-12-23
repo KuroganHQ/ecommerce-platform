@@ -134,6 +134,7 @@ test("review link → form → moderation → product page with rating JSON-LD",
   const card = admin.getByRole("listitem").filter({ hasText: name });
   await expect(card).toBeVisible();
   await expect(card.getByText("Verified purchase")).toBeVisible();
+  await card.getByRole("button", { name: /^Reply/ }).click();
   await card.getByLabel("Public reply").fill(`Děkujeme, ${name}!`);
   await card.getByRole("button", { name: "Save reply" }).click();
   await expect(admin.getByText("Reply saved")).toBeVisible();

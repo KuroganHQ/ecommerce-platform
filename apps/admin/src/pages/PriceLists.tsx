@@ -1,101 +1,42 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Dialog,
-  EmptyState,
-  labelClass,
-  SelectField,
-  showToast,
-  TextField,
-} from "@platform/ui";
-import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { Button, Card, EmptyState } from "@platform/ui";
+import { A, useNavigate } from "@solidjs/router";
+import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, t } from "../i18n/index.ts";
-import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
-import { CURRENCIES, type Currency } from "../lib/money.ts";
+import { PriceListDialog } from "../components/PriceListDialog.tsx";
+import { RowMenu, rowTitleClass } from "../components/Row.tsx";
+import { t } from "../i18n/index.ts";
+import type { Schemas } from "../lib/api.ts";
+import { useMembership } from "../lib/me.ts";
 import { useMarkets, usePriceLists } from "../lib/queries.ts";
 
 type PriceList = Schemas["PriceList"];
 
 export default function PriceLists() {
-  const qc = useQueryClient();
   const { can } = useMembership();
+  const navigate = useNavigate();
   const lists = usePriceLists();
   const markets = useMarkets();
-  const [editing, setEditing] = createSignal<PriceList | "new" | null>(null);
-  const [name, setName] = createSignal("");
-  const [code, setCode] = createSignal("");
-  const [currency, setCurrency] = createSignal<Currency>("CZK");
-  const [marketIds, setMarketIds] = createSignal<string[]>([]);
-  const [error, setError] = createSignal<string>();
-
-  const open = (l: PriceList | "new") => {
-    setName(l === "new" ? "" : l.name);
-    setCode(l === "new" ? "" : l.code);
-    setCurrency(l === "new" ? "CZK" : l.currency);
-    setMarketIds(l === "new" ? [] : l.market_ids);
-    setError(undefined);
-    setEditing(l);
-  };
-  const sameCurrency = () => (markets.data?.items ?? []).filter((m) => m.currency === currency());
-  const marketName = (id: string) => markets.data?.items.find((m) => m.id === id)?.name ?? id;
-
-  const create = submission();
-  const save = createMutation(() => ({
-    mutationFn: (current: PriceList | "new") => {
-      if (current === "new") {
-        const body = {
-          name: name().trim(),
-          code: code().trim(),
-          currency: currency(),
-          market_ids: marketIds(),
-        };
-        return unwrap(
-          api.POST("/admin/v1/price-lists", {
-            params: { header: create.header(body) },
-            body,
-          }),
-        );
-      }
-      return unwrap(
-        api.PUT("/admin/v1/price-lists/{id}", {
-          params: { header: tenantHeader(), path: { id: current.id } },
-          body: { name: name().trim(), market_ids: marketIds() },
-        }),
-      );
-    },
-    onSuccess: async (_, current) => {
-      const created = current === "new";
-      if (created) create.done();
-      if (editing() === current) setEditing(null);
-      await qc.invalidateQueries({ queryKey: tenantKey("price-lists") });
-      await qc.invalidateQueries({ queryKey: tenantKey("markets") });
-      showToast({
-        title: created ? t("common.created") : t("common.saved"),
-        closeLabel: t("common.close"),
-      });
-    },
-    onError: (err, current) => {
-      if (editing() === current) setError(errorMessage(err));
-    },
-  }));
-
-  const formId = createUniqueId();
+  const [editing, setEditing] = createSignal<PriceList | "new">();
+  const used = (l: PriceList) =>
+    l.market_ids.length === 0
+      ? t("priceLists.notUsed")
+      : (markets.data?.items ?? [])
+          .filter((m) => l.market_ids.includes(m.id))
+          .map((m) => m.name)
+          .join(", ");
   const newButton = () => (
-    <Button variant="confirm" disabled={!can("admin")} onClick={() => open("new")}>
-      {t("priceLists.new")}
-    </Button>
+    <Show when={can("admin")}>
+      <Button variant="confirm" onClick={() => setEditing("new")}>
+        {t("priceLists.new")}
+      </Button>
+    </Show>
   );
 
   return (
     <>
       <PageHeader
         title={t("priceLists.title")}
-        description={can("admin") ? undefined : t("priceLists.adminOnly")}
+        description={t("priceLists.desc")}
         actions={newButton()}
       />
       <QueryState query={lists}>
@@ -107,136 +48,65 @@ export default function PriceLists() {
                 icon="tag"
                 title={t("priceLists.emptyTitle")}
                 description={t("priceLists.emptyDesc")}
-                action={can("admin") ? newButton() : undefined}
+                action={newButton()}
               />
             }
           >
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("priceLists.name")}</Th>
-                      <Th>{t("priceLists.code")}</Th>
-                      <Th>{t("priceLists.currency")}</Th>
-                      <Th>{t("priceLists.markets")}</Th>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("priceLists.name")}</Th>
+                    <Th class="hidden @xl:table-cell">{t("priceLists.usedIn")}</Th>
+                    <Th>{t("priceLists.currency")}</Th>
+                    <Show when={can("admin")}>
                       <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(l) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{l.name}</td>
-                          <td class={`${tdClass} font-mono text-xs text-muted-foreground`}>
-                            {l.code}
+                    </Show>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(l) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A class={rowTitleClass} href={`/price-lists/${l.id}`}>
+                            {l.name}
+                          </A>
+                          <p class="text-xs text-muted-foreground @xl:hidden">{used(l)}</p>
+                        </td>
+                        <td class={`${tdClass} hidden @xl:table-cell`}>{used(l)}</td>
+                        <td class={tdClass}>{l.currency}</td>
+                        <Show when={can("admin")}>
+                          <td class={`${tdClass} w-10 text-right`}>
+                            <RowMenu
+                              name={l.name}
+                              items={[
+                                {
+                                  label: t("priceLists.settings"),
+                                  onSelect: () => setEditing(l),
+                                },
+                              ]}
+                            />
                           </td>
-                          <td class={`${tdClass} font-mono text-xs`}>{l.currency}</td>
-                          <td class={tdClass}>{l.market_ids.map(marketName).join(", ") || "—"}</td>
-                          <td class={`${tdClass} text-right`}>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              disabled={!can("admin")}
-                              onClick={() => open(l)}
-                            >
-                              {t("common.edit")}
-                              <span class="sr-only">: {l.name}</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                        </Show>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
       </QueryState>
-
-      <Dialog
-        open={editing() !== null}
-        onOpenChange={(o) => !o && setEditing(null)}
-        title={editing() === "new" ? t("priceLists.new") : t("priceLists.editTitle")}
-        footer={
-          <>
-            <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
-            <Button
-              type="submit"
-              form={formId}
-              variant="confirm"
-              loading={save.isPending}
-              disabled={!name().trim()}
-            >
-              {editing() === "new" ? t("common.create") : t("common.save")}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id={formId}
-          class="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const current = editing();
-            if (current) save.mutate(current);
-          }}
-        >
-          <TextField
-            label={t("priceLists.name")}
-            value={name()}
-            onChange={setName}
-            required
-            maxLength={200}
+      <Show keyed when={editing()}>
+        {(list) => (
+          <PriceListDialog
+            list={list}
+            onClose={() => setEditing(undefined)}
+            onCreated={(created) => navigate(`/price-lists/${created.id}`)}
           />
-          <div class="grid grid-cols-2 gap-4">
-            <TextField
-              label={t("priceLists.code")}
-              description={t("priceLists.codeHint")}
-              value={code()}
-              onChange={setCode}
-              inputClass="figures"
-              required
-              maxLength={64}
-              disabled={editing() !== "new"}
-            />
-            <SelectField
-              label={t("priceLists.currency")}
-              value={currency()}
-              options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-              onChange={(c) => {
-                setCurrency(c as Currency);
-                setMarketIds([]);
-              }}
-              disabled={editing() !== "new"}
-            />
-          </div>
-          <fieldset class="flex flex-col gap-2">
-            <legend class={`${labelClass} mb-1`}>{t("priceLists.markets")}</legend>
-            <p class="text-sm text-muted-foreground">{t("priceLists.marketsHint")}</p>
-            <Show when={markets.isError}>
-              <Alert tone="error">{errorMessage(markets.error)}</Alert>
-            </Show>
-            <For each={sameCurrency()}>
-              {(m) => (
-                <Checkbox
-                  label={`${m.name} (${m.code})`}
-                  checked={marketIds().includes(m.id)}
-                  onChange={(on) =>
-                    setMarketIds(
-                      on ? [...marketIds(), m.id] : marketIds().filter((x) => x !== m.id),
-                    )
-                  }
-                />
-              )}
-            </For>
-          </fieldset>
-          <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
-          </Show>
-        </form>
-      </Dialog>
+        )}
+      </Show>
     </>
   );
 }

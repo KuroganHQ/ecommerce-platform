@@ -1,18 +1,21 @@
-import { Avatar, Badge, Button, Card, EmptyState, linkClass, SearchBox } from "@platform/ui";
+import { Avatar, Button, Card, EmptyState, linkClass, SearchBox } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { formatDate, plural, t } from "../i18n/index.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
-/**
- * Customer accounts (read-only): search by email or name, newest first. A customer's orders
- * open in the orders list filtered by the account; access/erasure requests stay in Data →
- * Privacy (owner/admin).
- */
+export function Spent(props: { amounts: Schemas["MoneyView"][] }) {
+  return (
+    <For each={props.amounts} fallback="—">
+      {(amount) => <span class="block whitespace-nowrap">{amount.formatted}</span>}
+    </For>
+  );
+}
+
 export default function Customers() {
   const { q, text, setText } = useSearchText();
   const list = createInfiniteQuery(() => ({
@@ -30,6 +33,12 @@ export default function Customers() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
   const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
+  const wide = "hidden @2xl:table-cell";
+  const toOrders = () => (
+    <A class={linkClass} href="/orders">
+      {t("customers.allOrders")}
+    </A>
+  );
 
   return (
     <>
@@ -51,8 +60,9 @@ export default function Customers() {
             fallback={
               <EmptyState
                 icon={q() ? "search" : "user"}
-                title={t("customers.empty")}
-                description={t("customers.emptyDesc")}
+                title={q() ? t("customers.noMatch") : t("customers.none")}
+                description={q() ? t("customers.noMatchDesc") : t("customers.noneDesc")}
+                action={toOrders()}
               />
             }
           >
@@ -73,62 +83,56 @@ export default function Customers() {
                 role="status"
                 class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
               >
-                {t("customers.total", { n: String(data.pages[0]?.total ?? 0) })}
+                {plural("customers.count", data.pages[0]?.total ?? 0)}
               </p>
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("customers.email")}</Th>
-                      <Th>{t("customers.name")}</Th>
-                      <Th>{t("customers.phone")}</Th>
-                      <Th>{t("customers.account")}</Th>
-                      <Th class="text-right">{t("customers.orders")}</Th>
-                      <Th class="text-right">{t("customers.since")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(c) => (
-                        <tr>
-                          <td class={tdClass}>
-                            <span class="flex items-center gap-2">
-                              <Avatar name={c.name ?? c.email} size={24} />
-                              <span class="font-semibold text-heading">{c.email}</span>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("customers.customer")}</Th>
+                    <Th class={`text-right ${wide}`}>{t("customers.orders")}</Th>
+                    <Th class="text-right">{t("customers.spent")}</Th>
+                    <Th class={`text-right ${wide}`}>{t("customers.lastOrder")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(c) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <div class="flex items-center gap-3">
+                            <span class="@max-2xl:hidden">
+                              <Avatar name={c.name ?? c.email} size={32} />
                             </span>
-                          </td>
-                          <td class={tdClass}>{c.name ?? "—"}</td>
-                          <td class={`${tdClass} figures whitespace-nowrap`}>{c.phone ?? "—"}</td>
-                          <td class={tdClass}>
-                            <Badge tone={c.has_password ? "success" : "neutral"}>
-                              {c.has_password ? t("customers.password") : t("customers.linkOnly")}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            <Show when={c.orders > 0} fallback="0">
+                            <div class="min-w-0">
                               <A
-                                class={`font-semibold ${linkClass}`}
-                                href={`/orders?customer_id=${c.id}`}
+                                class="wrap-anywhere font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                                href={`/customers/${c.id}`}
                               >
-                                {c.orders}
-                                <span class="sr-only">
-                                  {" "}
-                                  {t("customers.ordersOf", { email: c.email })}
-                                </span>
+                                {c.name ?? c.email}
                               </A>
-                            </Show>
-                          </td>
-                          <td
-                            class={`${tdClass} figures text-right whitespace-nowrap text-muted-foreground`}
-                          >
-                            {formatDateTime(c.created_at)}
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                              <Show when={c.name}>
+                                <p class="wrap-anywhere text-xs text-muted-foreground">{c.email}</p>
+                              </Show>
+                            </div>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} figures text-right ${wide}`}>{c.orders}</td>
+                        <td class={`${tdClass} figures text-right font-semibold text-heading`}>
+                          <Spent amounts={c.spent} />
+                          <p class="text-xs font-normal text-muted-foreground @2xl:hidden">
+                            {plural("orders.count", c.orders)}
+                          </p>
+                        </td>
+                        <td
+                          class={`${tdClass} figures whitespace-nowrap text-right text-muted-foreground ${wide}`}
+                        >
+                          {c.last_order_at ? formatDate(c.last_order_at) : t("customers.noOrder")}
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

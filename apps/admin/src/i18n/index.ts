@@ -63,6 +63,11 @@ export function contentLocales(): string[] {
   return [locale(), ...LOCALES.filter((l) => l !== locale())];
 }
 
+export function languageName(code: string): string {
+  const known = LOCALES.find((l) => l === code.slice(0, 2));
+  return known ? t(`common.locale_${known}`) : code;
+}
+
 export function productName(name: Record<string, string>): string {
   for (const l of contentLocales()) if (name[l]) return name[l];
   return Object.values(name)[0] ?? t("products.untitled");

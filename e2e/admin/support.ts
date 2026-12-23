@@ -234,6 +234,23 @@ export async function moreAction(page: Page, name: string): Promise<void> {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+export async function rowAction(page: Page, row: string, name: string): Promise<void> {
+  await page.getByRole("button", { name: `More actions: ${row}`, exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+export const tooWide = (page: Page): Promise<string[]> =>
+  page.getByRole("main").evaluate((root) =>
+    Array.from(root.querySelectorAll("table, ul, dl, form"))
+      .filter((el) => el.getClientRects().length > 0)
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        const frame = (el.closest("section") ?? root).getBoundingClientRect();
+        return box.right > frame.right + 1 || el.scrollWidth > el.clientWidth + 1;
+      })
+      .map((el) => `${el.tagName} ${el.scrollWidth} px`),
+  );
+
 export const mainMenu = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
 
 export async function openPage(page: Page, ...path: string[]): Promise<void> {

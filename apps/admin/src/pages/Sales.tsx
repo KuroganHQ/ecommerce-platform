@@ -1,6 +1,5 @@
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
@@ -11,15 +10,18 @@ import {
   SelectField,
   showToast,
   TextField,
-  type Tone,
 } from "@platform/ui";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
+import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { contentLocales, errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
+import { RowButton, RowMenu } from "../components/Row.tsx";
+import { contentLocales, errorMessage, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { categoryName, flatten } from "../lib/category-tree.ts";
+import { discountState } from "../lib/discounts.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
   CURRENCIES,
@@ -79,17 +81,7 @@ function fromSale(s: Sale): Form {
   };
 }
 
-export function saleState(s: Sale, now = Date.now()): "scheduled" | "running" | "ended" {
-  if (new Date(s.starts_at).getTime() > now) return "scheduled";
-  if (s.ends_at && new Date(s.ends_at).getTime() <= now) return "ended";
-  return "running";
-}
-
-const stateTone: Record<ReturnType<typeof saleState>, Tone> = {
-  scheduled: "info",
-  running: "success",
-  ended: "neutral",
-};
+const NAMED_TARGETS = 3;
 
 export default function Sales() {
   const qc = useQueryClient();
@@ -118,21 +110,30 @@ export default function Sales() {
     s.discount.type === "percent"
       ? `−${s.discount.basis_points / 100} %`
       : `−${formatMoney(s.discount.amount_minor, s.discount.currency, locale())}`;
-  const targetText = (s: Sale) =>
-    s.targets.all
-      ? t("sales.targetAll")
-      : [
-          (s.targets.category_ids?.length ?? 0) > 0 &&
-            t("sales.nCategories", { n: String(s.targets.category_ids?.length ?? 0) }),
-          (s.targets.product_ids?.length ?? 0) > 0 &&
-            t("sales.nProducts", { n: String(s.targets.product_ids?.length ?? 0) }),
-        ]
-          .filter(Boolean)
-          .join(", ");
+  const targetText = (s: Sale) => {
+    if (s.targets.all) return t("sales.targetAll");
+    const products = Object.assign({}, ...(sales.data?.pages.map((p) => p.product_names) ?? []));
+    const names = [
+      ...flatten(categories.data?.items ?? [])
+        .filter((r) => s.targets.category_ids?.includes(r.node.id))
+        .map((r) => categoryName(r.node, contentLocales())),
+      ...(s.targets.product_ids ?? []).flatMap((id) =>
+        products[id] ? [productName(products[id])] : [],
+      ),
+    ];
+    const more = names.length - NAMED_TARGETS;
+    return [
+      names.slice(0, NAMED_TARGETS).join(", ") ||
+        (categories.isPending ? "" : t("sales.deletedTargets")),
+      more > 0 && t("sales.andMore", { n: String(more) }),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
   /** A running sale keeps its start and discount (WP4 rule), so those fields are locked. */
   const locked = () => {
     const e = editing();
-    return e !== null && e !== "new" && saleState(e) === "running";
+    return e !== null && e !== "new" && discountState(e) === "running";
   };
 
   const create = submission();
@@ -220,7 +221,7 @@ export default function Sales() {
 
   return (
     <>
-      <PageHeader title={t("sales.title")} actions={newButton()} />
+      <PageHeader title={t("sales.title")} description={t("sales.desc")} actions={newButton()} />
       <QueryState query={sales}>
         {() => (
           <Show
@@ -247,57 +248,56 @@ export default function Sales() {
                 ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("sales.name")}</Th>
-                      <Th class="text-right">{t("sales.discount")}</Th>
-                      <Th>{t("sales.targets")}</Th>
-                      <Th>{t("sales.schedule")}</Th>
-                      <Th>{t("sales.state")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(s) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{s.name}</td>
-                          <td class={`${tdClass} figures text-right`}>{discountText(s)}</td>
-                          <td class={tdClass}>{targetText(s)}</td>
-                          <td
-                            class={`${tdClass} figures text-xs whitespace-nowrap text-muted-foreground`}
-                          >
-                            {formatDateTime(s.starts_at)} –{" "}
-                            {s.ends_at ? formatDateTime(s.ends_at) : t("sales.untilStopped")}
-                          </td>
-                          <td class={tdClass}>
-                            <Badge tone={stateTone[saleState(s)]}>
-                              {t(`sales.state_${saleState(s)}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button category="tertiary" size="small" onClick={() => open(s)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {s.name}</span>
-                            </Button>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              iconOnly
-                              icon="remove"
-                              aria-label={`${t("common.delete")}: ${s.name}`}
-                              title={t("common.delete")}
-                              onClick={() => setDeleting(s)}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("sales.name")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("sales.targets")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
+                    <Th class="text-right">{t("sales.discount")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(s) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <RowButton onClick={() => open(s)}>{s.name}</RowButton>
+                          <div class="mt-0.5 grid gap-1 @2xl:hidden">
+                            <p class="wrap-anywhere text-muted-foreground">{targetText(s)}</p>
+                            <DiscountStatus of={s} />
+                          </div>
+                        </td>
+                        <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
+                          {targetText(s)}
+                        </td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>
+                          <DiscountStatus of={s} />
+                        </td>
+                        <td
+                          class={`${tdClass} figures whitespace-nowrap text-right font-semibold text-heading`}
+                        >
+                          {discountText(s)}
+                        </td>
+                        <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                          <RowMenu
+                            name={s.name}
+                            items={[
+                              { label: t("common.edit"), onSelect: () => open(s) },
+                              {
+                                label: t("common.delete"),
+                                danger: true,
+                                onSelect: () => setDeleting(s),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
@@ -306,7 +306,7 @@ export default function Sales() {
       <Dialog
         open={editing() !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing() === "new" ? t("sales.new") : t("sales.editTitle")}
+        title={editing() === "new" ? t("sales.new") : form().name || t("sales.editTitle")}
         footer={
           <>
             <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
@@ -383,7 +383,7 @@ export default function Sales() {
               </div>
             </Show>
           </div>
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid gap-4 sm:grid-cols-2">
             <DateTimeField
               label={t("sales.startsAt")}
               disabled={locked()}

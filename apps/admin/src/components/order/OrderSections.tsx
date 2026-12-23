@@ -453,7 +453,7 @@ function Detail(props: { entry: TimelineEntry; text: string }) {
 const countryName = (code: string) =>
   new Intl.DisplayNames(locale(), { type: "region" }).of(code) ?? code;
 
-function Address(props: { address: Omit<Schemas["OrderAddress"], "phone"> }) {
+export function Address(props: { address: Omit<Schemas["OrderAddress"], "phone"> }) {
   return (
     <address class="break-words not-italic">
       <p>{props.address.name}</p>
@@ -484,13 +484,24 @@ export function Customer(props: Data) {
   const market = () => markets.data?.items.find((m) => m.id === props.data.market_id)?.name;
   const phone = () =>
     order().phone ?? order().shipping_address?.phone ?? order().billing_address?.phone;
+  const name = () =>
+    (order().billing_address ?? order().shipping_address)?.name ?? t("customers.open");
   return (
     <Card title={t("orders.customer")}>
       <div class="grid gap-3 break-words text-sm">
         <div>
-          <p class="font-semibold text-heading">
-            {(order().billing_address ?? order().shipping_address)?.name}
-          </p>
+          <Show
+            when={props.data.customer_id}
+            fallback={<p class="font-semibold text-heading">{name()}</p>}
+          >
+            {(id) => (
+              <p class="font-semibold">
+                <A class={linkClass} href={`/customers/${id()}`}>
+                  {name()}
+                </A>
+              </p>
+            )}
+          </Show>
           <p>
             <a class={linkClass} href={`mailto:${order().email}`}>
               {order().email}
@@ -505,17 +516,8 @@ export function Customer(props: Data) {
               </p>
             )}
           </Show>
-          <Show
-            when={props.data.customer_id}
-            fallback={<p class="text-muted-foreground">{t("orders.guest")}</p>}
-          >
-            {(id) => (
-              <p class="mt-1">
-                <A class={linkClass} href={`/orders?customer_id=${id()}`}>
-                  {t("orders.ofCustomer")}
-                </A>
-              </p>
-            )}
+          <Show when={!props.data.customer_id}>
+            <p class="text-muted-foreground">{t("orders.guest")}</p>
           </Show>
         </div>
         <Show when={order().billing_address}>

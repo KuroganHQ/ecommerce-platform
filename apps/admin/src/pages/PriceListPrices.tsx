@@ -1,0 +1,467 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  Icon,
+  linkClass,
+  SearchBox,
+  showToast,
+  Tabs,
+  TextField,
+} from "@platform/ui";
+import { A, useParams } from "@solidjs/router";
+import {
+  createInfiniteQuery,
+  createMutation,
+  createQuery,
+  useQueryClient,
+} from "@tanstack/solid-query";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { Picture } from "../components/order/shared.tsx";
+import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PriceListDialog } from "../components/PriceListDialog.tsx";
+import { RowMenu } from "../components/Row.tsx";
+import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { formatMoney, minorToInput, parseMoney } from "../lib/money.ts";
+import { type KnownPrice, priceChanges, sharedText, type TypedAmounts } from "../lib/price-list.ts";
+import { useMarkets } from "../lib/queries.ts";
+import { useSearchText } from "../lib/search-text.ts";
+
+type Product = Schemas["PriceListProduct"];
+type Variant = Schemas["PriceListVariant"];
+
+const VIEWS = ["all", "unpriced"] as const;
+type View = (typeof VIEWS)[number];
+
+interface Goods {
+  id: string;
+  name: string;
+}
+
+export default function PriceListPrices() {
+  const params = useParams();
+  const id = () => params.id ?? "";
+  const list = createQuery(() => ({
+    queryKey: tenantKey("price-lists", id()),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/price-lists/{id}", {
+          params: { header: tenantHeader(), path: { id: id() } },
+        }),
+      ),
+  }));
+  return (
+    <Show
+      when={!list.isError && list.data}
+      fallback={<QueryState query={list}>{() => null}</QueryState>}
+    >
+      {(l) => (
+        <Show keyed when={JSON.stringify(tenantKey("price-list-view", l().id))}>
+          {(_identity) => <Prices list={l()} />}
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+function Prices(props: { list: Schemas["PriceList"] }) {
+  const qc = useQueryClient();
+  const { can } = useMembership();
+  const markets = useMarkets();
+  const { q, text, setText } = useSearchText();
+  const [view, setView] = createSignal<View>("all");
+  const [settings, setSettings] = createSignal(false);
+  const [stopping, setStopping] = createSignal<Goods>();
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
+  const [known, setKnown] = createSignal<Record<string, KnownPrice | undefined>>({});
+  const [typed, setTyped] = createSignal<TypedAmounts>({});
+  const key = () => tenantKey("price-list-prices", props.list.id);
+
+  const pages = createInfiniteQuery(() => ({
+    queryKey: [...key(), view(), q()],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/admin/v1/price-lists/{id}/prices", {
+          params: {
+            header: tenantHeader(),
+            path: { id: props.list.id },
+            query: {
+              products: true,
+              unpriced: view() === "unpriced" || undefined,
+              q: q() || undefined,
+              limit: 25,
+              cursor: pageParam,
+            },
+          },
+        }),
+      ),
+    refetchOnMount: "always",
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  }));
+  const products = () => pages.data?.pages.flatMap((p) => p.products ?? []) ?? [];
+  createEffect(
+    on(
+      () => pages.data,
+      (data) => {
+        const next = { ...known() };
+        for (const page of data?.pages ?? []) {
+          for (const p of page.products ?? []) for (const v of p.variants) next[v.id] = undefined;
+          for (const price of page.items) next[price.variant_id] = price;
+        }
+        setKnown(next);
+      },
+    ),
+  );
+
+  const changes = createMemo(() => priceChanges(typed(), known()));
+  const changed = () => changes().items.length + changes().invalid.length;
+  const priceText = (variant: string) =>
+    typed()[variant] ?? minorToInput(known()[variant]?.amount_minor);
+  const type = (variants: readonly Variant[], value: string) =>
+    setTyped({ ...typed(), ...Object.fromEntries(variants.map((v) => [v.id, value])) });
+  const forget = (variants: readonly string[]) =>
+    setTyped(Object.fromEntries(Object.entries(typed()).filter(([v]) => !variants.includes(v))));
+
+  const reload = () => {
+    void qc.invalidateQueries({ queryKey: tenantKey("price-history") });
+    return qc.invalidateQueries({ queryKey: key() });
+  };
+  const save = createMutation(() => ({
+    mutationFn: (items: Schemas["PriceItem"][]) =>
+      unwrap(
+        api.PUT("/admin/v1/price-lists/{id}/prices", {
+          params: { header: tenantHeader(), path: { id: props.list.id } },
+          body: { items },
+        }),
+      ),
+    onSuccess: async (saved, items) => {
+      setKnown({ ...known(), ...Object.fromEntries(saved.items.map((p) => [p.variant_id, p])) });
+      const sent = new Map(items.map((i) => [i.variant_id, i.amount_minor]));
+      forget(Object.keys(typed()).filter((v) => parseMoney(typed()[v] ?? "") === sent.get(v)));
+      showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
+      await reload();
+    },
+  }));
+  const stop = createMutation(() => ({
+    mutationFn: (variant: string) =>
+      unwrap(
+        api.DELETE("/admin/v1/price-lists/{id}/prices/{variant_id}", {
+          params: { header: tenantHeader(), path: { id: props.list.id, variant_id: variant } },
+        }),
+      ),
+    onSuccess: async (_, variant) => {
+      setKnown({ ...known(), [variant]: undefined });
+      forget([variant]);
+      setStopping(undefined);
+      showToast({ title: t("priceLists.stopped"), closeLabel: t("common.close") });
+      await reload();
+    },
+    onError: (err) => {
+      setStopping(undefined);
+      showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
+    },
+  }));
+
+  const about = () => {
+    const names = (markets.data?.items ?? [])
+      .filter((m) => props.list.market_ids.includes(m.id))
+      .map((m) => m.name);
+    return t("priceLists.about", {
+      currency: props.list.currency,
+      markets: names.length ? t("priceLists.forMarkets", { markets: names.join(", ") }) : "",
+    });
+  };
+
+  const field = (label: string, variants: readonly Variant[]) => {
+    const shared = () => sharedText(variants.map((v) => priceText(v.id)));
+    const bad = () => variants.some((v) => changes().invalid.includes(v.id));
+    // An emptied field changes nothing, so it shows the price again once it is left.
+    const restore = () => {
+      if (shared()?.trim() === "") forget(variants.map((v) => v.id));
+    };
+    return (
+      <div class="ml-auto w-28" onFocusOut={restore}>
+        <TextField
+          hideLabel
+          label={label}
+          placeholder={shared() === undefined ? t("priceLists.varies") : t("priceLists.notSold")}
+          value={shared() ?? ""}
+          onChange={(value) => type(variants, value)}
+          error={bad() && t("errors.invalid_price")}
+          inputMode="decimal"
+          inputClass="figures text-right"
+        />
+      </div>
+    );
+  };
+  const before = (variants: readonly Variant[]) => {
+    const minor = [...new Set(variants.map((v) => known()[v.id]?.compare_at_minor))];
+    return minor.length === 1 && minor[0] != null
+      ? t("priceLists.before", { amount: formatMoney(minor[0], props.list.currency, locale()) })
+      : undefined;
+  };
+  const Before = (p: { variants: readonly Variant[] }) => (
+    <Show when={before(p.variants)}>
+      {(note) => <p class="figures mt-0.5 text-right text-xs text-muted-foreground">{note()}</p>}
+    </Show>
+  );
+  const stopMenu = (goods: Goods) => (
+    <Show when={known()[goods.id]}>
+      <RowMenu
+        name={goods.name}
+        items={[{ label: t("priceLists.stop"), onSelect: () => setStopping(goods) }]}
+      />
+    </Show>
+  );
+  const variantName = (v: Variant) => v.name.map(productName).join(" / ") || v.sku;
+  const toggle = (product: string) => {
+    const next = new Set(opened());
+    if (!next.delete(product)) next.add(product);
+    setOpened(next);
+  };
+
+  const row = (p: Product) => {
+    const name = productName(p.name);
+    const single = p.variants.length === 1 ? p.variants[0] : undefined;
+    const open = () => !single && opened().has(p.id);
+    return (
+      <>
+        <tr>
+          <td class={`${tdClass} @max-2xl:pr-0`}>
+            <div class="flex items-center gap-3">
+              <Picture image={p.image} />
+              <div class="min-w-0">
+                <span class="flex flex-wrap items-center gap-x-2">
+                  <A
+                    class="wrap-anywhere py-0.5 font-semibold text-heading hover:text-accent-700 hover:underline"
+                    href={`/products/${p.id}`}
+                  >
+                    {name}
+                  </A>
+                  <Show when={p.status === "draft"}>
+                    <Badge>{t("priceLists.draft")}</Badge>
+                  </Show>
+                </span>
+                <Show
+                  when={!single}
+                  fallback={
+                    <p class="wrap-anywhere text-xs text-muted-foreground">{single?.sku}</p>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="flex min-h-control-sm items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-heading"
+                    aria-expanded={open()}
+                    onClick={() => toggle(p.id)}
+                  >
+                    <Icon name={open() ? "chevron-down" : "chevron-right"} />
+                    {plural("priceLists.variants", p.variants.length)}
+                    <span class="sr-only">: {name}</span>
+                  </button>
+                </Show>
+              </div>
+            </div>
+          </td>
+          <td class={`${tdClass}`}>
+            {field(
+              t(single ? "priceLists.priceOf" : "priceLists.priceOfAll", { name }),
+              p.variants,
+            )}
+            <Before variants={p.variants} />
+          </td>
+          <td class={`${tdClass} w-10 @max-2xl:pl-0`}>
+            <Show when={single}>{(v) => stopMenu({ id: v().id, name })}</Show>
+          </td>
+        </tr>
+        <Show when={open()}>
+          <For each={p.variants}>
+            {(v) => {
+              const full = `${name}, ${variantName(v)}`;
+              return (
+                <tr class="bg-subtle">
+                  <td class={`${tdClass} pl-16`}>
+                    {variantName(v)}
+                    <p class="wrap-anywhere text-xs text-muted-foreground">{v.sku}</p>
+                  </td>
+                  <td class={`${tdClass}`}>
+                    {field(t("priceLists.priceOf", { name: full }), [v])}
+                    <Before variants={[v]} />
+                  </td>
+                  <td class={`${tdClass} w-10 @max-2xl:pl-0`}>
+                    {stopMenu({ id: v.id, name: full })}
+                  </td>
+                </tr>
+              );
+            }}
+          </For>
+        </Show>
+      </>
+    );
+  };
+
+  const empty = () => {
+    if (q())
+      return (
+        <EmptyState
+          icon="search"
+          title={t("priceLists.noMatch")}
+          description={t("priceLists.noMatchDesc")}
+          action={<Button onClick={() => setText("")}>{t("common.clearSearch")}</Button>}
+        />
+      );
+    return view() === "unpriced" ? (
+      <EmptyState
+        icon="check-circle"
+        title={t("priceLists.allPriced")}
+        description={t("priceLists.allPricedDesc")}
+      />
+    ) : (
+      <EmptyState
+        icon="package"
+        title={t("priceLists.none")}
+        description={t("priceLists.noneDesc")}
+        action={
+          <A class={linkClass} href="/products/new">
+            {t("products.new")}
+          </A>
+        }
+      />
+    );
+  };
+
+  const table = () => (
+    <>
+      <SearchBox
+        class="mb-4"
+        label={t("priceLists.search")}
+        placeholder={t("priceLists.search")}
+        clearLabel={t("common.clearSearch")}
+        value={text()}
+        onChange={setText}
+      />
+      <QueryState query={pages}>
+        {(data) => (
+          <Show when={products().length > 0} fallback={empty()}>
+            <Card
+              padding="none"
+              footer={
+                pages.hasNextPage ? (
+                  <Button
+                    loading={pages.isFetchingNextPage}
+                    onClick={() => void pages.fetchNextPage()}
+                  >
+                    {t("common.loadMore")}
+                  </Button>
+                ) : undefined
+              }
+            >
+              <p
+                role="status"
+                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
+              >
+                {plural("priceLists.products", data.pages[0]?.total ?? 0)}
+              </p>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("priceLists.product")}</Th>
+                    <Th class="text-right">
+                      {t("prices.price", { currency: props.list.currency })}
+                    </Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={products()}>{row}</For>
+                </tbody>
+              </table>
+            </Card>
+          </Show>
+        )}
+      </QueryState>
+    </>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={props.list.name}
+        description={about()}
+        back={{ href: "/price-lists", label: t("priceLists.title") }}
+        actions={
+          <Show when={can("admin")}>
+            <button type="button" class={buttonClass({})} onClick={() => setSettings(true)}>
+              {t("priceLists.settings")}
+            </button>
+          </Show>
+        }
+      />
+      <Tabs
+        label={t("priceLists.views.label")}
+        value={view()}
+        onChange={(v) => setView(VIEWS.find((x) => x === v) ?? "all")}
+        items={VIEWS.map((value) => ({
+          value,
+          label: t(`priceLists.views.${value}`),
+          content: table,
+        }))}
+      />
+      <Show when={changed() > 0}>
+        <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
+          <div class="flex flex-wrap items-center gap-2">
+            <span role="status" class="figures mr-auto text-sm font-semibold text-heading">
+              {plural("priceLists.changed", changed())}
+            </span>
+            <Button
+              disabled={save.isPending}
+              onClick={() => {
+                save.reset();
+                setTyped({});
+              }}
+            >
+              {t("priceLists.discard")}
+            </Button>
+            <Button
+              variant="confirm"
+              loading={save.isPending}
+              disabled={changes().invalid.length > 0}
+              onClick={() => save.mutate(changes().items)}
+            >
+              {t("prices.save")}
+            </Button>
+          </div>
+          <Show when={changes().invalid.length > 0}>
+            <p class="text-sm text-error-700">{t("priceLists.unreadable")}</p>
+          </Show>
+          <Show when={save.isError}>
+            <Alert tone="error">{errorMessage(save.error)}</Alert>
+          </Show>
+        </div>
+      </Show>
+      <ConfirmDialog
+        open={stopping() !== undefined}
+        onOpenChange={(open) => !open && setStopping(undefined)}
+        title={t("priceLists.stopTitle", { name: stopping()?.name ?? "" })}
+        description={t("priceLists.stopDesc")}
+        confirmLabel={t("priceLists.stop")}
+        cancelLabel={t("common.cancel")}
+        danger
+        pending={stop.isPending}
+        onConfirm={() => {
+          const goods = stopping();
+          if (goods) stop.mutate(goods.id);
+        }}
+      />
+      <Show when={settings()}>
+        <PriceListDialog list={props.list} onClose={() => setSettings(false)} />
+      </Show>
+    </>
+  );
+}

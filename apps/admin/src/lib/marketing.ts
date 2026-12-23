@@ -215,10 +215,18 @@ export function toRules(
 // ---------------------------------------------------------------------------------------------
 // Campaign content
 
+export const subscriberTone: Record<Schemas["Status"], Tone> = {
+  subscribed: "success",
+  pending: "info",
+  unsubscribed: "neutral",
+  bounced: "error",
+  complained: "warning",
+};
+
 export const campaignTone: Record<Schemas["CampaignStatus"], Tone> = {
   draft: "neutral",
   scheduled: "info",
-  sending: "warning",
+  sending: "info",
   sent: "success",
   cancelled: "neutral",
 };
@@ -251,6 +259,17 @@ export function blankEmailBlock(type: EmailBlockType): EmailBlock {
 
 export function blankContent(): LocaleContent {
   return { subject: "", preheader: "", blocks: [] };
+}
+
+export function starterContent(): LocaleContent {
+  return {
+    ...blankContent(),
+    blocks: [
+      blankEmailBlock("heading"),
+      blankEmailBlock("text"),
+      blankEmailBlock("personalized_products"),
+    ],
+  };
 }
 
 const len = (s: string | undefined) => [...(s ?? "").trim()].length;
@@ -333,4 +352,12 @@ export function parseEmails(text: string): string[] | null {
   const list = [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
   if (list.length < 1 || list.length > MAX_TEST_RECIPIENTS) return null;
   return list.every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254) ? list : null;
+}
+
+/**
+ * The email's pictures load from the shop's address, which the admin's content security policy
+ * does not allow; the same files are in the public bucket.
+ */
+export function picturesFrom(base: string, html: string): string {
+  return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + base);
 }

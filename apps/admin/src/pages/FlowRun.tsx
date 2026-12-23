@@ -1,34 +1,17 @@
-import {
-  Badge,
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  linkClass,
-  showToast,
-  type Tone,
-} from "@platform/ui";
+import { Badge, Button, Card, ConfirmDialog, linkClass, showToast, type Tone } from "@platform/ui";
 import { A, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import {
-  asRunStatus,
-  kindLabel,
-  reasonLabel,
-  runTone,
-  sourceLabel,
-  statusLabel,
-} from "./Flows.tsx";
+import { kindLabel, RunState, reasonLabel } from "./Flows.tsx";
 
 const stepTone: Record<string, Tone> = { sent: "success", skipped: "neutral", failed: "error" };
 const stepLabel = (s: string) =>
   s === "sent" || s === "skipped" || s === "failed" ? t(`flows.stepStatus_${s}`) : s;
 
-/** One flow run (WP19): its state, every processed email and, for admins, cancellation. */
 export default function FlowRun() {
   const params = useParams();
   const qc = useQueryClient();
@@ -63,105 +46,54 @@ export default function FlowRun() {
   return (
     <>
       <PageHeader
-        title={t("flows.runTitle")}
+        title={run.data ? (run.data.run.email ?? t("flows.unknownPerson")) : t("flows.title")}
+        description={
+          <Show when={run.data?.run}>
+            {(r) => (
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <RunState status={r().status} />
+                <span>{kindLabel(r().kind)}</span>
+              </span>
+            )}
+          </Show>
+        }
         back={{ href: "/marketing/flows", label: t("flows.title") }}
         actions={
           <Show when={can("admin") && run.data?.run.status === "active"}>
-            <Button variant="danger" onClick={() => setConfirming(true)}>
+            <Button variant="danger" category="secondary" onClick={() => setConfirming(true)}>
               {t("flows.cancel")}
             </Button>
           </Show>
         }
       />
       <QueryState query={run}>
-        {(data) => {
-          const r = data.run;
-          const status = asRunStatus(r.status);
-          return (
-            <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_22rem]">
-              <aside class="min-w-0 @4xl:order-last">
-                <Card title={t("flows.flow")}>
-                  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm [&_dt]:text-muted-foreground">
-                    <Row label={t("flows.flow")}>{kindLabel(r.kind)}</Row>
-                    <Row label={t("flows.status")}>
-                      <Badge tone={status ? runTone[status] : "neutral"}>
-                        {statusLabel(r.status)}
-                      </Badge>
-                    </Row>
-                    <Row label={t("flows.source")}>
-                      {sourceLabel(r.source_kind)}{" "}
-                      <Show when={r.source_kind === "order"}>
-                        <A href={`/orders/${r.source_id}`} class={linkClass}>
-                          {t("flows.viewOrder")}
-                        </A>
-                      </Show>
-                    </Row>
-                    <Show when={r.status === "active"}>
-                      <Row label={t("flows.nextStep")}>
-                        {t("flows.step", { n: String(r.next_step + 1) })}
-                      </Row>
-                      <Row label={t("flows.due")}>{formatDateTime(r.due_at)}</Row>
-                    </Show>
-                    <Show when={r.exit_reason}>
-                      <Row label={t("flows.outcome")}>{reasonLabel(r.exit_reason)}</Row>
-                    </Show>
-                    <Show when={r.attempts > 0}>
-                      <Row label={t("flows.attempts")}>{String(r.attempts)}</Row>
-                    </Show>
-                    <Show when={r.last_error}>
-                      <Row label={t("flows.lastError")}>
-                        <code class="font-mono text-xs break-all text-error-700">
-                          {r.last_error}
-                        </code>
-                      </Row>
-                    </Show>
-                  </dl>
-                </Card>
-              </aside>
-              <Card labelledBy="run-steps" class="min-w-0" padding="none" title={t("flows.steps")}>
-                <Show
-                  when={data.steps.length > 0}
-                  fallback={<EmptyState icon="document" title={t("flows.noSteps")} />}
-                >
-                  <div class="overflow-x-auto">
-                    <table class={tableClass}>
-                      <thead>
-                        <tr>
-                          <Th>{t("flows.steps")}</Th>
-                          <Th>{t("flows.status")}</Th>
-                          <Th>{t("flows.outcome")}</Th>
-                          <Th>{t("flows.executed")}</Th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={data.steps}>
-                          {(s) => (
-                            <tr>
-                              <td class={`${tdClass} font-semibold text-heading`}>
-                                {t("flows.step", { n: String(s.step_number + 1) })}
-                              </td>
-                              <td class={tdClass}>
-                                <Badge tone={stepTone[s.status] ?? "neutral"}>
-                                  {stepLabel(s.status)}
-                                </Badge>
-                              </td>
-                              <td class={tdClass}>{reasonLabel(s.reason) || "—"}</td>
-                              <td
-                                class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                              >
-                                {formatDateTime(s.executed_at)}
-                              </td>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
+        {(data) => (
+          <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <Card labelledBy="run-steps" title={t("flows.emails")} padding="none">
+              <Emails detail={data} />
+            </Card>
+            <Card title={t("flows.about")}>
+              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+                <Row label={t("flows.startedBy")}>
+                  <Source run={data.run} />
+                </Row>
+                <Show when={data.run.exit_reason}>
+                  {(reason) => <Row label={t("flows.result")}>{reasonLabel(reason())}</Row>}
                 </Show>
-              </Card>
-            </div>
-          );
-        }}
+                <Show when={data.run.attempts > 0}>
+                  <Row label={t("flows.attempts")}>{String(data.run.attempts)}</Row>
+                </Show>
+                <Show when={data.run.last_error}>
+                  {(error) => (
+                    <Row label={t("flows.lastError")}>
+                      <span class="text-error-700">{error()}</span>
+                    </Row>
+                  )}
+                </Show>
+              </dl>
+            </Card>
+          </div>
+        )}
       </QueryState>
       <ConfirmDialog
         open={confirming()}
@@ -175,6 +107,61 @@ export default function FlowRun() {
         onConfirm={() => cancel.mutate()}
       />
     </>
+  );
+}
+
+function Source(props: { run: Schemas["FlowRun"] }) {
+  return (
+    <Show
+      when={props.run.source_kind === "order"}
+      fallback={props.run.source_kind === "cart" ? t("flows.source_cart") : t("flows.source_watch")}
+    >
+      <A href={`/orders/${props.run.source_id}`} class={linkClass}>
+        {t("flows.source_orderOf")}
+      </A>
+    </Show>
+  );
+}
+
+function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
+  const email = (n: number, badge: JSX.Element, text: string) => (
+    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+      <span class="font-semibold text-heading">{t("flows.step", { n: String(n + 1) })}</span>
+      <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="figures text-muted-foreground">{text}</span>
+        {badge}
+      </span>
+    </li>
+  );
+  const waiting = () => props.detail.run.status === "active";
+  return (
+    <Show
+      when={props.detail.steps.length > 0 || waiting()}
+      fallback={<p class="p-4 text-sm text-muted-foreground">{t("flows.noSteps")}</p>}
+    >
+      <ul class="divide-y divide-border text-sm">
+        <For each={props.detail.steps}>
+          {(s) =>
+            email(
+              s.step_number,
+              <Badge tone={stepTone[s.status] ?? "neutral"}>{stepLabel(s.status)}</Badge>,
+              s.status === "sent"
+                ? formatDateTime(s.executed_at)
+                : [reasonLabel(s.reason), formatDateTime(s.executed_at)]
+                    .filter(Boolean)
+                    .join(" · "),
+            )
+          }
+        </For>
+        <Show when={waiting()}>
+          {email(
+            props.detail.run.next_step,
+            <Badge tone="info">{t("flows.stepStatus_waiting")}</Badge>,
+            t("flows.goesOut", { date: formatDateTime(props.detail.run.due_at) }),
+          )}
+        </Show>
+      </ul>
+    </Show>
   );
 }
 

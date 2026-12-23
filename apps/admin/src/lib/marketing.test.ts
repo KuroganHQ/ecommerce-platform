@@ -10,7 +10,9 @@ import {
   EMAIL_BLOCK_TYPES,
   fromCondition,
   parseEmails,
+  picturesFrom,
   splitList,
+  starterContent,
   toCondition,
   toRules,
 } from "./marketing.ts";
@@ -140,5 +142,24 @@ describe("campaign content", () => {
     expect(parseEmails("")).toBeNull();
     expect(parseEmails("not-an-email")).toBeNull();
     expect(parseEmails("1@x.cz 2@x.cz 3@x.cz 4@x.cz 5@x.cz 6@x.cz")).toBeNull();
+  });
+});
+
+describe("a new campaign", () => {
+  it("starts with a heading, a text and products, and only the first two are left to write", () => {
+    const start = starterContent();
+    expect(start.blocks.map((b) => b.type)).toEqual(["heading", "text", "personalized_products"]);
+    expect(start.blocks.map(blockValid)).toEqual([false, false, true]);
+    expect(starterContent().blocks).not.toBe(start.blocks);
+  });
+});
+
+describe("email preview", () => {
+  it("loads the shop's pictures from the bucket and leaves other addresses alone", () => {
+    const html =
+      '<a href="http://shop.test/media/x"><img alt="a" src="http://shop.test/media/t/1.jpg" /></a><img src="https://other.test/logo.png">';
+    expect(picturesFrom("http://s3.test/public/", html)).toBe(
+      '<a href="http://shop.test/media/x"><img alt="a" src="http://s3.test/public/media/t/1.jpg" /></a><img src="https://other.test/logo.png">',
+    );
   });
 });
