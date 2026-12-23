@@ -22,6 +22,7 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton } from "../components/Row.tsx";
 import {
@@ -35,6 +36,7 @@ import {
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { emailName } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { isErased } from "../lib/orders.ts";
 
 type Message = Schemas["MessageSummary"];
 type Suppression = Schemas["Suppression"];
@@ -55,6 +57,9 @@ function statusLabel(s: string): string {
   const k = known(STATUSES, s);
   return k ? t(`emails.status_${k}`) : s;
 }
+
+const title = (m: Message | null) =>
+  m === null ? "" : isErased(m.to_email) ? emailName(m.template) : m.subject;
 
 const reason = (s: Suppression) => {
   const why = known(["bounce", "complaint", "manual"], s.reason);
@@ -83,9 +88,9 @@ function MessageDetail(props: { id: string }) {
         <div class="flex flex-col gap-3">
           <dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr] [&_dt]:text-muted-foreground">
             <dt class="text-muted-foreground">{t("emails.to")}</dt>
-            <dd>{m.to_email}</dd>
+            <dd class="wrap-anywhere">{customerName(null, m.to_email)}</dd>
             <dt class="text-muted-foreground">{t("emails.subject")}</dt>
-            <dd>{m.subject}</dd>
+            <dd>{title(m)}</dd>
             <dt class="text-muted-foreground">{t("emails.template")}</dt>
             <dd>
               {emailName(m.template)} · {languageInText(m.locale)}
@@ -239,9 +244,11 @@ function MessageLog() {
                     {(m) => (
                       <tr class="relative hover:bg-subtle">
                         <td class={tdClass}>
-                          <RowButton onClick={() => setOpen(m)}>{m.subject}</RowButton>
+                          <RowButton onClick={() => setOpen(m)}>{title(m)}</RowButton>
                           <p class="text-xs wrap-anywhere text-muted-foreground">
-                            {t("emails.toPerson", { email: m.to_email })}
+                            {isErased(m.to_email)
+                              ? t("orders.removedCustomer")
+                              : t("emails.toPerson", { email: m.to_email })}
                           </p>
                           <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <StatusBadge status={m.status} />
@@ -271,7 +278,7 @@ function MessageLog() {
       <Dialog
         open={open() !== null}
         onOpenChange={(o) => !o && setOpen(null)}
-        title={open()?.subject ?? ""}
+        title={title(open())}
         closeLabel={t("common.close")}
         size="md"
       >
