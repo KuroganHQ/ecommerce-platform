@@ -269,6 +269,19 @@ test("on a phone no page of the orders scrolls sideways", async () => {
   await page.setViewportSize({ width: 1280, height: 860 });
 });
 
+test("the views fit a phone in every language", async () => {
+  for (const locale of ["cs", "sk", "en"]) {
+    const phone = await page.context().newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
+    await phone.goto("/orders");
+    const views = phone.getByRole("tablist");
+    await expect(views).toBeVisible();
+    expect(await views.evaluate((el) => el.scrollWidth - el.clientWidth), locale).toBe(0);
+    await phone.close();
+  }
+});
+
 test("the pages fit beside the open assistant", async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const url of [...PAGES, `/orders/${id}`]) {

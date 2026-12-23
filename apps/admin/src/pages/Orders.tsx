@@ -248,7 +248,7 @@ function OrderTable(props: {
           <Th class="hidden text-right @4xl:table-cell">{t("orders.items")}</Th>
           <Th class={state}>{t("orders.payment")}</Th>
           <Th class={state}>{t("orders.shipping")}</Th>
-          <Th class="text-right">{t("orders.total")}</Th>
+          <Th class="text-right @max-3xl:pl-1">{t("orders.total")}</Th>
         </tr>
       </thead>
       <tbody>
@@ -296,7 +296,7 @@ function OrderTable(props: {
                   </p>
                   <div class="mt-1 grid gap-1.5 @3xl:hidden">
                     <p class="wrap-anywhere">{order.customer_name ?? order.email}</p>
-                    <p class="flex flex-wrap gap-1.5 @2xl:hidden">
+                    <p class="flex flex-wrap gap-1 @2xl:hidden">
                       {paymentBadge()}
                       {shippingBadge()}
                     </p>
@@ -319,7 +319,7 @@ function OrderTable(props: {
                 </td>
                 <td class={`${tdClass} ${state}`}>{shippingBadge()}</td>
                 <td
-                  class={`${tdClass} figures whitespace-nowrap text-right align-top @3xl:align-middle`}
+                  class={`${tdClass} figures whitespace-nowrap text-right align-top @max-3xl:pl-1 @3xl:align-middle`}
                 >
                   <span class="font-semibold text-heading">{order.total.formatted}</span>
                   <p class="text-xs text-muted-foreground @4xl:hidden">

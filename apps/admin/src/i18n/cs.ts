@@ -704,7 +704,7 @@ export const cs: Dictionary = {
     search: "Hledat číslo objednávky, e-mail nebo jméno",
     views: {
       label: "Zobrazit",
-      all: "Všechny",
+      all: "Vše",
       to_ship: "K odeslání",
       unpaid: "Nezaplacené",
       exception: "Problémy",

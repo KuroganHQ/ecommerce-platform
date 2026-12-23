@@ -707,8 +707,8 @@ export const sk: Dictionary = {
     search: "Hľadať číslo objednávky, e-mail alebo meno",
     views: {
       label: "Zobraziť",
-      all: "Všetky",
-      to_ship: "Na odoslanie",
+      all: "Všetko",
+      to_ship: "Odoslať",
       unpaid: "Nezaplatené",
       exception: "Problémy",
     },
