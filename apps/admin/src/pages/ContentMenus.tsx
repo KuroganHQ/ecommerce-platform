@@ -404,9 +404,7 @@ export default function ContentMenus() {
             <Show
               when={!ordering()}
               fallback={
-                <Button variant="confirm" onClick={() => setOrdering(false)}>
-                  {t("content.orderDone")}
-                </Button>
+                <Button onClick={() => setOrdering(false)}>{t("content.orderDone")}</Button>
               }
             >
               {addButton()}
