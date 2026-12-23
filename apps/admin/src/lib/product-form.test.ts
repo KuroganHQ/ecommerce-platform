@@ -8,7 +8,7 @@ import {
   eanValid,
   emptyDraft,
   fillAltTextsLeftBlank,
-  keepOtherChanges,
+  keepBulkChanges,
   move,
   type Product,
   type ProductMedia,
@@ -264,7 +264,7 @@ describe("settleOptions", () => {
   });
 });
 
-describe("keepOtherChanges", () => {
+describe("keepBulkChanges", () => {
   const loaded = () => {
     const d = emptyDraft();
     d.brand = "Lnen";
@@ -277,18 +277,18 @@ describe("keepOtherChanges", () => {
     return d;
   };
 
-  it("takes over what changed elsewhere in fields the person left alone", () => {
+  it("takes over what a bulk change wrote into fields the person left alone", () => {
     const stored = loaded();
     stored.brand = "Nová značka";
     stored.status = "archived";
     stored.translations.cs.seo_title = "Nové SEO";
-    stored.translations.sk.name = "Tričko SK";
+    stored.translations.sk.seo_description = "Popis SK";
     const mine = loaded();
     mine.translations.cs.name = "Tričko Basic";
-    const saved = keepOtherChanges(loaded(), mine, stored);
+    const saved = keepBulkChanges(loaded(), mine, stored);
     expect(saved.brand).toBe("Nová značka");
     expect(saved.status).toBe("archived");
-    expect(saved.translations.sk.name).toBe("Tričko SK");
+    expect(saved.translations.sk.seo_description).toBe("Popis SK");
     expect(saved.translations.cs).toMatchObject({ name: "Tričko Basic", seo_title: "Nové SEO" });
   });
 
@@ -297,7 +297,7 @@ describe("keepOtherChanges", () => {
     stored.brand = "Nová značka";
     const mine = loaded();
     mine.brand = "";
-    expect(keepOtherChanges(loaded(), mine, stored).brand).toBe("");
+    expect(keepBulkChanges(loaded(), mine, stored).brand).toBe("");
   });
 
   it("combines added and removed categories and parameters", () => {
@@ -311,7 +311,7 @@ describe("keepOtherChanges", () => {
     const mine = loaded();
     mine.category_ids = ["sale", "gifts"];
     mine.parameters = [{ parameter_id: "material", value: "cotton" }];
-    const saved = keepOtherChanges(loaded(), mine, stored);
+    const saved = keepBulkChanges(loaded(), mine, stored);
     expect(saved.category_ids).toEqual(["gifts", "new"]);
     expect(saved.parameters).toEqual([
       { parameter_id: "material", value: "linen" },
@@ -319,15 +319,34 @@ describe("keepOtherChanges", () => {
     ]);
   });
 
-  it("never mixes the person's options with somebody else's variants", () => {
+  it("combines two languages of one parameter", () => {
+    const text = (value: Record<string, string>) => {
+      const d = loaded();
+      d.parameters = [{ parameter_id: "care", value }];
+      return d;
+    };
+    const saved = keepBulkChanges(
+      text({ cs: "Prát", sk: "Prať" }),
+      text({ cs: "Prát na 30", sk: "Prať" }),
+      text({ cs: "Prát", sk: "Prať na 40" }),
+    );
+    expect(saved.parameters[0]?.value).toEqual({ cs: "Prát na 30", sk: "Prať na 40" });
+  });
+
+  it("leaves what a bulk change never writes as the person has it", () => {
     const stored = loaded();
+    stored.translations.cs.name = "Jiný název";
+    stored.unit_measure = "pcs" as never;
     stored.variants = variantMatrix([], [], "OTHER");
+    stored.parameters.push({ parameter_id: "fit", value: "wide", variant_sku: "OTHER" });
     const mine = loaded();
-    mine.options = [color];
-    mine.variants = variantMatrix([color], [], "T");
-    const saved = keepOtherChanges(loaded(), mine, stored);
-    expect(saved.options).toEqual(mine.options);
+    mine.unit_quantity = "0.75";
+    const saved = keepBulkChanges(loaded(), mine, stored);
+    expect(saved.translations.cs.name).toBe("Tričko");
+    expect(saved.unit_measure).toBe("");
+    expect(saved.unit_quantity).toBe("0.75");
     expect(saved.variants).toEqual(mine.variants);
+    expect(saved.parameters).toEqual(mine.parameters);
   });
 });
 

@@ -388,23 +388,30 @@ function keepItems<T>(loaded: T[], mine: T[], stored: T[], id: (item: T) => stri
   return [...kept, ...added];
 }
 
-/** What to save: the person's own edits on top of everything that changed since `loaded`. */
-export function keepOtherChanges(
+/** The person's draft with what a bulk change wrote since `loaded` into fields they left alone. */
+export function keepBulkChanges(
   loaded: ProductDraft,
   mine: ProductDraft,
   stored: ProductDraft,
 ): ProductDraft {
-  const matrix = (d: ProductDraft) => ({ options: d.options, variants: d.variants });
+  const texts = (d: ProductDraft, l: ContentLocale) => {
+    const { short_description, seo_title, seo_description } = d.translations[l];
+    return { short_description, seo_title, seo_description };
+  };
+  const ofProduct = (d: ProductDraft) => d.parameters.filter((p) => !p.variant_sku);
   return {
-    ...keep(loaded, mine, stored),
-    ...(same(matrix(mine), matrix(loaded)) ? matrix(stored) : matrix(mine)),
+    ...mine,
+    status: keep(loaded.status, mine.status, stored.status),
+    brand: keep(loaded.brand, mine.brand, stored.brand),
+    translations: perLocale((l) => ({
+      ...mine.translations[l],
+      ...keep(texts(loaded, l), texts(mine, l), texts(stored, l)),
+    })),
     category_ids: keepItems(loaded.category_ids, mine.category_ids, stored.category_ids, (c) => c),
-    parameters: keepItems(
-      loaded.parameters,
-      mine.parameters,
-      stored.parameters,
-      (p) => `${p.parameter_id}/${p.variant_sku ?? ""}`,
-    ),
+    parameters: [
+      ...keepItems(ofProduct(loaded), ofProduct(mine), ofProduct(stored), (p) => p.parameter_id),
+      ...mine.parameters.filter((p) => p.variant_sku),
+    ],
   };
 }
 

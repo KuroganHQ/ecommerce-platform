@@ -16,7 +16,6 @@ export interface OpenRecord {
   id: string;
   label: string;
   onSaved?: () => void;
-  onOutdated?: () => void;
 }
 
 const [openRecord, setOpenRecord] = createSignal<OpenRecord>();
@@ -86,6 +85,7 @@ const [draft, setDraft] = createSignal<Draft>({ text: "" });
 const [request, setRequest] = createSignal<Request>();
 const [designRequest, setDesignRequest] = createSignal<string>();
 const [runningPlans, setRunningPlans] = createSignal<readonly string[]>([]);
+const [endedPlans, setEndedPlans] = createSignal(0);
 const [announcement, announce] = createSignal("");
 
 export {
@@ -94,6 +94,7 @@ export {
   chat,
   designRequest,
   draft,
+  endedPlans,
   panelOpen,
   request,
   runningPlans,
@@ -122,6 +123,11 @@ export const watchPlan = (id: string): void =>
 
 export const unwatchPlan = (id: string): void =>
   untrack(() => followPlans(runningPlans().filter((other) => other !== id)));
+
+export function planEnded(id: string): void {
+  setEndedPlans((n) => n + 1);
+  unwatchPlan(id);
+}
 
 export const messageSubmission = submission();
 

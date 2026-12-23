@@ -425,16 +425,20 @@ test("a bulk change that ends with the panel closed is announced on the open pro
 });
 
 test("a bulk change is still followed after the page is loaded again", async () => {
-  await openProduct();
+  const id = await openProduct();
   const finish = await applyHeldPlan("Raise prices of T-shirts by 1 % in SK");
+  const announced = page
+    .getByRole("status")
+    .filter({ hasText: /Done: \d+ products changed, 0 skipped\./ });
+  await page.route(`**/admin/v1/products/${id}`, async (route) => {
+    await expect(announced).toBeVisible();
+    await route.fallback();
+  });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
-  await expect(price()).not.toHaveValue("");
-  await expect(assistant(page)).toHaveCount(0);
   finish();
-  await expect(
-    page.getByRole("status").filter({ hasText: /Done: \d+ products changed, 0 skipped\./ }),
-  ).toBeVisible();
+  await expect(announced).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(assistant(page)).toHaveCount(0);
   await expect(changedNotice()).toContainText("may have changed this product");
   await page.unrouteAll();
 });

@@ -26,7 +26,7 @@ import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { useOpenRecord } from "../lib/assistant.ts";
+import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -36,7 +36,7 @@ import {
   draftToInput,
   emptyDraft,
   fillAltTextsLeftBlank,
-  keepOtherChanges,
+  keepBulkChanges,
   type PartyDraft,
   type Product,
   type ProductDraft,
@@ -156,7 +156,8 @@ function Editor() {
   });
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
   const [loaded, setLoaded] = createSignal<string | null>(null);
-  const [outdated, setOutdated] = createSignal(false);
+  const [seenPlans, setSeenPlans] = createSignal(endedPlans());
+  const outdated = () => !isNew() && endedPlans() > seenPlans();
   const [saveError, setSaveError] = createSignal<string>();
   const [optionsError, setOptionsError] = createSignal<string>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
@@ -197,12 +198,13 @@ function Editor() {
   });
 
   const reloadProduct = async () => {
+    const seen = endedPlans();
     void qc.invalidateQueries({ queryKey: tenantKey("price-history", params.id) });
     const r = await product.refetch();
     if (!r.isSuccess || !alive) return;
     load(r.data);
     setTypedPrices(reconcile({}));
-    setOutdated(false);
+    setSeenPlans(seen);
   };
   useOpenRecord(() => {
     const p = product.data;
@@ -212,7 +214,6 @@ function Editor() {
           id: p.id,
           label: categoryName(p, contentLocales()),
           onSaved: () => void reloadProduct(),
-          onOutdated: () => setOutdated(true),
         }
       : undefined;
   });
@@ -233,7 +234,7 @@ function Editor() {
       let body = draftToInput(draft);
       const mine = snapshot<ProductDraft>(draft);
       const loadedAt = loadedProduct;
-      const seenOutdated = outdated();
+      const seen = endedPlans();
       const base = tenantKey();
       const route = params.id;
       const created = isNew();
@@ -243,7 +244,7 @@ function Editor() {
           api.GET("/admin/v1/products/{id}", { params: { header, path: { id: route as string } } }),
         );
         body = draftToInput(
-          keepOtherChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
+          keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
         );
         body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
       }
@@ -255,9 +256,9 @@ function Editor() {
               body,
             }),
           ));
-      return { product, base, created, route, seenOutdated };
+      return { product, base, created, route, seen };
     },
-    onSuccess: ({ product: p, base, created, route, seenOutdated }) => {
+    onSuccess: ({ product: p, base, created, route, seen }) => {
       if (created) creation.done();
       qc.setQueryData([...base, "product", p.id], p);
       void qc.invalidateQueries({ queryKey: [...base, "products"] });
@@ -268,7 +269,7 @@ function Editor() {
       setSaveError(undefined);
       setOptionsError(undefined);
       load(p);
-      if (seenOutdated) setOutdated(false);
+      setSeenPlans(seen);
       showToast({
         title: created ? t("editor.created") : t("common.saved"),
         closeLabel: t("common.close"),
