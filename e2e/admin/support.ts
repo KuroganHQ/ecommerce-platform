@@ -229,6 +229,11 @@ export async function signInOwner(browser: Browser): Promise<Page> {
   return page;
 }
 
+export async function moreAction(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 export const mainMenu = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
 
 export async function openPage(page: Page, ...path: string[]): Promise<void> {

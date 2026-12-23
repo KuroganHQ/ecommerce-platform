@@ -12,6 +12,8 @@
 //! Also here: cancelling an order (release stock, refund what was paid) and returning money
 //! the order cannot keep (A10 late/duplicate payments).
 
+use std::collections::HashMap;
+
 use chrono::{Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -36,7 +38,7 @@ use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus};
 use crate::pricing::cart::ChargeKind;
 use crate::storefront::PublicUrls;
 
-#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RefundInput {
     /// Goods to refund: more units of order lines.
@@ -90,7 +92,7 @@ pub struct RefundOutcome {
 async fn reversed(
     tx: &mut TenantTx,
     order_id: Uuid,
-) -> Result<(std::collections::HashMap<Uuid, Reversed>, Vec<String>), Error> {
+) -> Result<(HashMap<Uuid, Reversed>, Vec<String>), Error> {
     let rows = sqlx::query_scalar!(
         r#"SELECT lines AS "lines!" FROM refunds
            WHERE order_id = $1 AND lines IS NOT NULL
@@ -99,9 +101,13 @@ async fn reversed(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut lines: std::collections::HashMap<Uuid, Reversed> = Default::default();
+    Ok(tally(&rows))
+}
+
+fn tally(ledgers: &[Value]) -> (HashMap<Uuid, Reversed>, Vec<String>) {
+    let mut lines: HashMap<Uuid, Reversed> = HashMap::new();
     let mut charges = Vec::new();
-    for entry in rows.iter().filter_map(Value::as_array).flatten() {
+    for entry in ledgers.iter().filter_map(Value::as_array).flatten() {
         if let Some(charge) = entry.get("charge").and_then(Value::as_str) {
             charges.push(charge.to_owned());
             continue;
@@ -119,7 +125,7 @@ async fn reversed(
         r.gross_minor += n("gross_minor");
         r.vat_minor += n("vat_minor");
     }
-    Ok((lines, charges))
+    (lines, charges)
 }
 
 /// Plans a refund (A15) without writing anything.
@@ -521,6 +527,19 @@ pub async fn refund_order(
     complete(db, payments_cfg, urls, tenant_id, actor, prepared).await
 }
 
+pub async fn check(
+    db: &sqlx::PgPool,
+    payments_cfg: &Payments,
+    urls: &PublicUrls,
+    tenant_id: Uuid,
+    actor: &str,
+    refund_id: Uuid,
+) -> Result<Refund, Error> {
+    let out = payments::check_refund(db, payments_cfg, tenant_id, refund_id).await?;
+    finalize(db, urls, tenant_id, refund_id, actor).await?;
+    Ok(out)
+}
+
 /// Retries a refund: a `pending` Stripe refund is resubmitted with the same idempotency key and
 /// then finalized; a refund whose payout `failed` after its credit note was issued is paid out
 /// again against that credit note (no second accounting correction). Every payout of such a
@@ -682,6 +701,112 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
     })
 }
 
+pub(crate) struct WithdrawalDue {
+    pub amount: i64,
+    pub refunded_elsewhere: i32,
+    pub on_its_way: i32,
+    pub failed: i32,
+    pub rest: RefundInput,
+}
+
+pub(crate) async fn withdrawals_due(
+    tx: &mut TenantTx,
+    withdrawals: &[(Uuid, Vec<RefundLine>)],
+) -> Result<Vec<WithdrawalDue>, Error> {
+    let orders: Vec<Uuid> = withdrawals.iter().map(|w| w.0).collect();
+    let lines = sqlx::query!(
+        "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let charges = sqlx::query!(
+        "SELECT order_id, kind, total_minor FROM order_charges WHERE order_id = ANY($1)",
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let ledgers = sqlx::query!(
+        r#"SELECT order_id, lines AS "lines!",
+                  (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
+                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
+                  (status <> 'failed' OR EXISTS (SELECT FROM refunds p
+                      WHERE p.retry_of = r.id AND p.status <> 'failed')) AS "live!"
+           FROM refunds r
+           WHERE order_id = ANY($1) AND lines IS NOT NULL
+             AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
+        &orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(withdrawals
+        .iter()
+        .map(|(order, wanted)| {
+            let of_order = |only: fn(bool, bool) -> bool| {
+                let lines: Vec<Value> = ledgers
+                    .iter()
+                    .filter(|r| r.order_id == *order && only(r.live, r.succeeded))
+                    .map(|r| r.lines.clone())
+                    .collect();
+                tally(&lines)
+            };
+            let (done, charges_done) = of_order(|_, _| true);
+            let (live, _) = of_order(|live, _| live);
+            let (succeeded, _) = of_order(|_, succeeded| succeeded);
+            let mut amount = 0;
+            let mut refunded_elsewhere = 0;
+            let mut on_its_way = 0;
+            let mut failed = 0;
+            let mut rest = RefundInput::default();
+            let mut nothing_left = true;
+            for l in lines.iter().filter(|l| l.order_id == *order) {
+                let done = done.get(&l.id).copied().unwrap_or_default();
+                let now = wanted
+                    .iter()
+                    .find(|w| w.order_line_id == l.id)
+                    .map_or(0, |w| w.quantity);
+                let left = l.quantity - done.quantity;
+                let taken = |by: i32| (now - (l.quantity - by)).max(0);
+                let of_line = |t: &HashMap<Uuid, Reversed>| t.get(&l.id).map_or(0, |d| d.quantity);
+                let (all, live, returned) = (
+                    taken(done.quantity),
+                    taken(of_line(&live)),
+                    taken(of_line(&succeeded)),
+                );
+                refunded_elsewhere += all;
+                on_its_way += live - returned;
+                failed += all - live;
+                let now = now.min(left);
+                if now > 0 {
+                    rest.lines.push(RefundLine {
+                        order_line_id: l.id,
+                        quantity: now,
+                    });
+                }
+                amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
+                nothing_left &= done.quantity + now >= l.quantity;
+            }
+            if nothing_left {
+                for c in charges
+                    .iter()
+                    .filter(|c| c.order_id == *order && !charges_done.contains(&c.kind))
+                {
+                    amount += c.total_minor;
+                    rest.shipping |= c.kind == "shipping";
+                    rest.payment_fee |= c.kind == "payment_fee";
+                }
+            }
+            WithdrawalDue {
+                amount,
+                refunded_elsewhere,
+                on_its_way,
+                failed,
+                rest,
+            }
+        })
+        .collect())
+}
+
 // ---------------------------------------------------------------------------------------
 // Cancellation
 
@@ -815,6 +940,54 @@ pub async fn cancel(
 
 // ---------------------------------------------------------------------------------------
 // A10 exceptions: money the order cannot keep
+
+pub(crate) async fn exception_money(
+    tx: &mut TenantTx,
+    orders: &[Uuid],
+) -> Result<HashMap<Uuid, orders::ExceptionMoney>, Error> {
+    let payments = sqlx::query!(
+        r#"SELECT o.id, o.currency, o.locale, a.id AS "attempt_id?",
+                  coalesce(a.amount_minor, 0) AS "amount!",
+                  coalesce(sum(r.amount_minor), 0)::bigint AS "refunded!",
+                  coalesce(sum(r.amount_minor) FILTER (WHERE r.status = 'pending'), 0)::bigint
+                      AS "pending!"
+           FROM orders o
+           LEFT JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
+                AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
+           LEFT JOIN refunds r ON r.attempt_id = a.id AND r.status <> 'failed'
+           WHERE o.id = ANY($1) AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
+           GROUP BY o.id, a.id"#,
+        orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let attempts: Vec<Uuid> = payments.iter().filter_map(|p| p.attempt_id).collect();
+    let received = payments::bank::received(tx, &attempts).await?;
+    let mut money: HashMap<Uuid, orders::ExceptionMoney> = HashMap::new();
+    for p in payments {
+        let currency = Currency::parse(&p.currency)
+            .ok_or_else(|| Error::Internal(format!("stored currency {}", p.currency)))?;
+        let add = |to: &mut MoneyView, minor| {
+            *to = Money::new(to.amount_minor + minor, currency).view(Locale::from_tag(&p.locale));
+        };
+        let zero = Money::new(0, currency).view(Locale::from_tag(&p.locale));
+        let came = received
+            .iter()
+            .find(|r| Some(r.attempt_id) == p.attempt_id)
+            .map_or(p.amount, |r| r.amount_minor);
+        let of_order = money.entry(p.id).or_insert_with(|| orders::ExceptionMoney {
+            amount: zero.clone(),
+            to_return: zero.clone(),
+            on_its_way: zero,
+            by_hand: false,
+        });
+        add(&mut of_order.amount, came);
+        add(&mut of_order.to_return, (came - p.refunded).max(0));
+        add(&mut of_order.on_its_way, p.pending);
+        of_order.by_hand |= came != p.amount;
+    }
+    Ok(money)
+}
 
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of
 /// that money was invoiced) and resolves its exception once every such payment is fully

@@ -12,6 +12,8 @@
 //! (bank refunds to the IBAN from the form); the standard outbound shipping (and the payment
 //! fee) is refunded once everything is withdrawn.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -26,7 +28,7 @@ use crate::inventory::{self, MovementRef};
 use crate::invoicing::document::RefundLine;
 use crate::link_access::{self, Scope};
 use crate::markets::invalid;
-use crate::money::Locale;
+use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::{self, Brand, Email, Template};
 use crate::orders::{
     self,
@@ -614,9 +616,26 @@ pub struct ReturnLineView {
     pub id: Uuid,
     pub order_line_id: Uuid,
     pub name: String,
+    pub options_label: String,
     pub sku: String,
     pub quantity: i32,
     pub status: ReturnLineStatus,
+    /// Public-bucket key of a small picture.
+    pub image: Option<String>,
+}
+
+/// What a withdrawal's refund looks like now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WithdrawalRefund {
+    /// `amount` goes back once the goods (or a proof of dispatch) are here.
+    Due,
+    /// The order is not paid: there is nothing to return.
+    NotPaid,
+    /// Units of it were refunded in another way: refunding it would be refused.
+    AlreadyRefunded,
+    /// `amount` was refunded.
+    Refunded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -624,8 +643,21 @@ pub struct Withdrawal {
     pub id: Uuid,
     pub order_id: Uuid,
     pub order_number: String,
+    /// Who placed the order.
+    pub customer_name: Option<String>,
     pub email: String,
     pub channel: String,
+    pub refund: WithdrawalRefund,
+    /// What was refunded, or what is still due.
+    pub amount: Option<MoneyView>,
+    /// Pieces of it that were refunded in another way.
+    pub refunded_elsewhere: i32,
+    /// The part of `refunded_elsewhere` the provider has not confirmed yet.
+    pub refund_on_its_way: i32,
+    /// The part of `refunded_elsewhere` whose latest payout failed.
+    pub refund_failed: i32,
+    /// After a refund in another way: what of it the order's refund can still return (`amount`).
+    pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
     pub status: String,
     pub declaration: String,
@@ -642,32 +674,6 @@ pub struct Withdrawal {
     /// The refund deadline has passed without a refund.
     pub overdue: bool,
     pub lines: Vec<ReturnLineView>,
-}
-
-async fn lines_of(tx: &mut TenantTx, id: Uuid) -> Result<Vec<ReturnLineView>, Error> {
-    sqlx::query!(
-        "SELECT r.id, r.order_line_id, l.name, l.sku, r.quantity, r.status
-         FROM return_lines r JOIN order_lines l ON l.id = r.order_line_id
-         WHERE r.withdrawal_id = $1 ORDER BY l.position",
-        id
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|r| {
-        Ok(ReturnLineView {
-            id: r.id,
-            order_line_id: r.order_line_id,
-            name: r.name,
-            sku: r.sku,
-            quantity: r.quantity,
-            status: r
-                .status
-                .parse()
-                .map_err(|()| Error::Internal(format!("return line status {}", r.status)))?,
-        })
-    })
-    .collect()
 }
 
 const OPEN: &str = "open";
@@ -693,47 +699,11 @@ pub async fn list(tx: &mut TenantTx, open_only: bool) -> Result<Vec<Withdrawal>,
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        out.push(get(tx, id).await?);
-    }
-    Ok(out)
+    load(tx, &ids).await
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Withdrawal, Error> {
-    let w = sqlx::query!(
-        "SELECT w.id, w.order_id, o.number, w.email, w.channel, w.status, w.declaration, w.iban,
-                w.note, w.delivered_at, w.declared_at, w.goods_received_at, w.return_proof_at,
-                w.refund_due_at, w.refunded_at
-         FROM withdrawals w JOIN orders o ON o.id = w.order_id WHERE w.id = $1",
-        id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
-    let lines = lines_of(tx, id).await?;
-    Ok(Withdrawal {
-        id: w.id,
-        order_id: w.order_id,
-        order_number: w.number.to_string(),
-        email: w.email,
-        channel: w.channel,
-        overdue: w.status == "open" && Utc::now() > w.refund_due_at,
-        status: w.status,
-        declaration: w.declaration,
-        iban: w.iban,
-        note: w.note,
-        late: w
-            .delivered_at
-            .is_some_and(|d| w.declared_at > d + Duration::days(PERIOD_DAYS)),
-        delivered_at: w.delivered_at,
-        declared_at: w.declared_at,
-        goods_received_at: w.goods_received_at,
-        return_proof_at: w.return_proof_at,
-        refund_due_at: w.refund_due_at,
-        refunded_at: w.refunded_at,
-        lines,
-    })
+    load(tx, &[id]).await?.pop().ok_or(Error::NotFound)
 }
 
 /// Withdrawals of one order.
@@ -744,11 +714,135 @@ pub async fn for_order(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Withdraw
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        out.push(get(tx, id).await?);
+    load(tx, &ids).await
+}
+
+async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT w.id, w.order_id, o.number, o.currency, o.locale, w.email, w.channel, w.status,
+                  w.declaration, w.iban, w.note, w.delivered_at, w.declared_at,
+                  w.goods_received_at, w.return_proof_at, w.refund_due_at, w.refunded_at,
+                  o.payment_status,
+                  (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
+                   ORDER BY a.kind LIMIT 1) AS customer_name,
+                  (SELECT r.amount_minor FROM refunds r
+                   WHERE r.withdrawal_id = w.id AND r.lines IS NOT NULL
+                     AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)
+                   LIMIT 1) AS refunded_minor
+           FROM withdrawals w JOIN orders o ON o.id = w.order_id
+           WHERE w.id = ANY($1) ORDER BY array_position($1, w.id)"#,
+        ids
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let returned = sqlx::query!(
+        "SELECT r.id, r.withdrawal_id, r.order_line_id, l.name, l.options_label, l.sku, r.quantity,
+                r.status
+         FROM return_lines r JOIN order_lines l ON l.id = r.order_line_id
+         WHERE r.withdrawal_id = ANY($1) ORDER BY l.position",
+        ids
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let line_ids: Vec<Uuid> = returned.iter().map(|r| r.order_line_id).collect();
+    let pictures: HashMap<Uuid, Option<String>> = orders::line_products(tx, &line_ids)
+        .await?
+        .into_iter()
+        .map(|p| (p.order_line_id, p.image))
+        .collect();
+    let mut lines: HashMap<Uuid, Vec<ReturnLineView>> = HashMap::new();
+    for r in returned {
+        lines
+            .entry(r.withdrawal_id)
+            .or_default()
+            .push(ReturnLineView {
+                id: r.id,
+                order_line_id: r.order_line_id,
+                name: r.name,
+                options_label: r.options_label,
+                sku: r.sku,
+                quantity: r.quantity,
+                status: r
+                    .status
+                    .parse()
+                    .map_err(|()| Error::Internal(format!("return line status {}", r.status)))?,
+                image: pictures.get(&r.order_line_id).cloned().flatten(),
+            });
     }
-    Ok(out)
+    let due: Vec<(Uuid, Vec<RefundLine>)> = rows
+        .iter()
+        .map(|w| {
+            let wanted = lines.get(&w.id).map_or(&[][..], Vec::as_slice);
+            (w.order_id, wanted.iter().map(refund_line).collect())
+        })
+        .collect();
+    let due = refunds::withdrawals_due(tx, &due).await?;
+    rows.into_iter()
+        .zip(due)
+        .map(|(w, due)| {
+            let currency = Currency::parse(&w.currency)
+                .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
+            let lines = lines.remove(&w.id).unwrap_or_default();
+            let (elsewhere, on_its_way, failed) =
+                match (w.status.as_str(), w.payment_status.as_str()) {
+                    (s, _) if s != OPEN => (0, 0, 0),
+                    (_, "refunded") => (lines.iter().map(|l| l.quantity).sum(), 0, 0),
+                    _ => (due.refunded_elsewhere, due.on_its_way, due.failed),
+                };
+            let rest =
+                (elsewhere > 0 && w.payment_status != "refunded" && !due.rest.lines.is_empty())
+                    .then(|| RefundInput {
+                        iban: w.iban.clone(),
+                        ..due.rest
+                    });
+            let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str()) {
+                (s, _) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
+                _ if elsewhere > 0 => (
+                    WithdrawalRefund::AlreadyRefunded,
+                    rest.is_some().then_some(due.amount),
+                ),
+                (_, "paid" | "partially_refunded") => (WithdrawalRefund::Due, Some(due.amount)),
+                _ => (WithdrawalRefund::NotPaid, None),
+            };
+            Ok(Withdrawal {
+                lines,
+                refunded_elsewhere: elsewhere,
+                refund_on_its_way: on_its_way,
+                refund_failed: failed,
+                rest,
+                id: w.id,
+                order_id: w.order_id,
+                order_number: w.number.to_string(),
+                customer_name: w.customer_name,
+                email: w.email,
+                channel: w.channel,
+                refund,
+                amount: amount
+                    .map(|minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale))),
+                overdue: w.status == OPEN && Utc::now() > w.refund_due_at,
+                status: w.status,
+                declaration: w.declaration,
+                iban: w.iban,
+                note: w.note,
+                late: w
+                    .delivered_at
+                    .is_some_and(|d| w.declared_at > d + Duration::days(PERIOD_DAYS)),
+                delivered_at: w.delivered_at,
+                declared_at: w.declared_at,
+                goods_received_at: w.goods_received_at,
+                return_proof_at: w.return_proof_at,
+                refund_due_at: w.refund_due_at,
+                refunded_at: w.refunded_at,
+            })
+        })
+        .collect()
+}
+
+fn refund_line(l: &ReturnLineView) -> RefundLine {
+    RefundLine {
+        order_line_id: l.order_line_id,
+        quantity: l.quantity,
+    }
 }
 
 async fn set_line(
@@ -967,14 +1061,7 @@ pub async fn refund(
         });
     }
     let mut input = RefundInput {
-        lines: w
-            .lines
-            .iter()
-            .map(|l| RefundLine {
-                order_line_id: l.order_line_id,
-                quantity: l.quantity,
-            })
-            .collect(),
+        lines: w.lines.iter().map(refund_line).collect(),
         reason: Some("withdrawal".into()),
         iban: w.iban.clone(),
         ..RefundInput::default()

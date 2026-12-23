@@ -63,8 +63,8 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   await openPage(admin, "Orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   await adminAction("Create label", true);
-  await adminAction("Mark shipped");
-  await adminAction("Mark delivered");
+  await adminAction("Mark as shipped");
+  await adminAction("Mark as delivered");
   await eventually(async () => (await order(page, CZ, token)).status === "delivered");
 
   // Step 1: order number + email (the same neutral answer for any input).
@@ -114,11 +114,12 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
     sql(`SELECT count(*) FROM stock_movements WHERE kind = 'restock' AND ref_type = 'return_line'`),
   );
   await openPage(admin, "Orders", "Withdrawals");
-  const row = admin.getByRole("row").filter({ hasText: o.number }).first();
-  await expect(row).toBeVisible();
+  const row = admin.getByRole("article").filter({ hasText: o.number });
+  await expect(row).toContainText("Tričko Henley");
+  await expect(row).toContainText("14 days left to refund");
   await expectAccessible(admin, "withdrawals queue");
-  await row.getByRole("button", { name: "Receive goods" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Receive goods" }).click();
+  await row.getByRole("button", { name: "Confirm goods received" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Confirm goods received" }).click();
   await expect(admin.getByRole("dialog")).toHaveCount(0);
   await eventually(
     () =>
@@ -128,8 +129,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
         ),
       ) > restocksBefore,
   );
-  await row.getByRole("button", { name: "Refund withdrawal" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Refund withdrawal" }).click();
+  await row.getByRole("button", { name: `Refund ${o.total.formatted}` }).click();
+  await admin
+    .getByRole("dialog")
+    .getByRole("button", { name: `Refund ${o.total.formatted}` })
+    .click();
   await eventually(async () => (await order(page, CZ, token)).status === "returned");
   // Return state commits before the refund job settles the payment; assert that transition too.
   await eventually(async () => (await order(page, CZ, token)).payment.status === "refunded");

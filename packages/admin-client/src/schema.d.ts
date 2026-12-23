@@ -5678,6 +5678,7 @@ export interface components {
             /** Format: uuid */
             customer_id?: string | null;
             events: components["schemas"]["OrderEventView"][];
+            exception_money?: components["schemas"]["ExceptionMoney"] | null;
             exception_note?: string | null;
             /**
              * Format: date-time
@@ -5685,6 +5686,7 @@ export interface components {
              */
             exception_resolved_at?: string | null;
             invoices: components["schemas"]["InvoiceSummary"][];
+            line_products: components["schemas"]["LineProduct"][];
             /** Format: uuid */
             market_id: string;
             order: components["schemas"]["OrderView"];
@@ -5695,7 +5697,32 @@ export interface components {
              *     what an admin can do now.
              */
             shipments: components["schemas"]["ShipmentView"][];
+            transfers: components["schemas"]["AttemptTransfers"][];
             withdrawals: components["schemas"]["Withdrawal"][];
+        };
+        AdminOrderPage: {
+            items: components["schemas"]["AdminOrderSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as `cursor` for the next page; `null` on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching orders; only on the first page.
+             */
+            total?: number | null;
+        };
+        /** @description One row of the admin's order lists. */
+        AdminOrderSummary: components["schemas"]["OrderSummary"] & {
+            /** @description The name on the billing address. */
+            customer_name?: string | null;
+            exception_money?: components["schemas"]["ExceptionMoney"] | null;
+            /**
+             * Format: int64
+             * @description Pieces, not lines.
+             */
+            item_count: number;
         };
         /** @description A visitor's interests (only ever loaded with `personalization` consent, A20). */
         Affinity: {
@@ -6088,6 +6115,18 @@ export interface components {
         };
         /** @enum {string} */
         AttemptStatus: "pending" | "succeeded" | "failed" | "expired";
+        /** @description The bank transfers that count as one payment attempt. */
+        AttemptTransfers: {
+            /**
+             * Format: int64
+             * @description What really came in: it differs from the attempt's amount when staff accepted the
+             *     difference.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            attempt_id: string;
+            transfers: components["schemas"]["BookedTransfer"][];
+        };
         AttemptView: {
             /** Format: date-time */
             created_at: string;
@@ -6187,18 +6226,28 @@ export interface components {
             id: string;
             message?: string | null;
             note?: string | null;
+            /** @description The currency of `expected_minor` and `received_minor`. */
+            order_currency?: string | null;
             /**
              * Format: uuid
              * @description The order the money went to (matched, or the candidate of a partial/over payment).
              */
             order_id?: string | null;
             order_number?: string | null;
+            order_status?: components["schemas"]["OrderStatus"] | null;
             reason?: components["schemas"]["TxReason"] | null;
+            /**
+             * Format: int64
+             * @description What other transfers already paid of `expected_minor`.
+             */
+            received_minor: number;
             /** Format: date-time */
             resolved_at?: string | null;
             resolved_by?: string | null;
             source: string;
             status: components["schemas"]["TxStatus"];
+            /** @description The order cannot keep the money and no refund covers it yet. */
+            to_return: boolean;
             variable_symbol?: string | null;
         };
         BankTransactionPage: {
@@ -6314,6 +6363,13 @@ export interface components {
             /** Format: date-time */
             published_at: string;
             title: string;
+        };
+        /** @description One matched bank transfer. */
+        BookedTransfer: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
         };
         BuildSpec: {
             /** @description The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds. */
@@ -7479,6 +7535,20 @@ export interface components {
             confirm_email: string;
             email: string;
         };
+        /** @description Money of an open exception (A10) in the order's currency. */
+        ExceptionMoney: {
+            /** @description What really came in late or once too often. */
+            amount: components["schemas"]["MoneyView"];
+            /**
+             * @description A bank transfer brought another amount than `exception/refund` would return: send it
+             *     back at the bank.
+             */
+            by_hand: boolean;
+            /** @description The part in refunds the card processor has not confirmed yet. */
+            on_its_way: components["schemas"]["MoneyView"];
+            /** @description The part no refund covers yet. */
+            to_return: components["schemas"]["MoneyView"];
+        };
         ExchangeInput: {
             link: components["schemas"]["LinkInput"];
             /** @description The grant the browser held before; it is revoked. */
@@ -8324,6 +8394,18 @@ export interface components {
         LevelSettings: {
             allow_backorder: boolean;
             track: boolean;
+        };
+        /** @description The product behind an order line, for the admin. */
+        LineProduct: {
+            /** @description Public-bucket key of a small picture. */
+            image?: string | null;
+            /** Format: uuid */
+            order_line_id: string;
+            /**
+             * Format: uuid
+             * @description `null` once the product is deleted.
+             */
+            product_id?: string | null;
         };
         LineUpdate: {
             /**
@@ -9209,7 +9291,7 @@ export interface components {
          */
         PaymentExceptions: {
             bank_transactions: components["schemas"]["BankTransaction"][];
-            orders: components["schemas"]["OrderSummary"][];
+            orders: components["schemas"]["AdminOrderSummary"][];
         };
         PaymentInput: {
             method: components["schemas"]["MethodKind"];
@@ -10036,7 +10118,10 @@ export interface components {
         ReturnLineView: {
             /** Format: uuid */
             id: string;
+            /** @description Public-bucket key of a small picture. */
+            image?: string | null;
             name: string;
+            options_label: string;
             /** Format: uuid */
             order_line_id: string;
             /** Format: int32 */
@@ -11263,7 +11348,10 @@ export interface components {
             withdrawable: number;
         };
         Withdrawal: {
+            amount?: components["schemas"]["MoneyView"] | null;
             channel: string;
+            /** @description Who placed the order. */
+            customer_name?: string | null;
             declaration: string;
             /** Format: date-time */
             declared_at: string;
@@ -11284,10 +11372,27 @@ export interface components {
             order_number: string;
             /** @description The refund deadline has passed without a refund. */
             overdue: boolean;
+            refund: components["schemas"]["WithdrawalRefund"];
             /** Format: date-time */
             refund_due_at: string;
+            /**
+             * Format: int32
+             * @description The part of `refunded_elsewhere` whose latest payout failed.
+             */
+            refund_failed: number;
+            /**
+             * Format: int32
+             * @description The part of `refunded_elsewhere` the provider has not confirmed yet.
+             */
+            refund_on_its_way: number;
             /** Format: date-time */
             refunded_at?: string | null;
+            /**
+             * Format: int32
+             * @description Pieces of it that were refunded in another way.
+             */
+            refunded_elsewhere: number;
+            rest?: components["schemas"]["RefundInput"] | null;
             /** Format: date-time */
             return_proof_at?: string | null;
             /** @description `open` or `refunded`. */
@@ -11327,6 +11432,11 @@ export interface components {
             /** @description `open` or `refunded`. */
             status: string;
         };
+        /**
+         * @description What a withdrawal's refund looks like now.
+         * @enum {string}
+         */
+        WithdrawalRefund: "due" | "not_paid" | "already_refunded" | "refunded";
     };
     responses: never;
     parameters: never;
@@ -12296,7 +12406,7 @@ export interface operations {
     list_archived_orders: {
         parameters: {
             query?: {
-                /** @description Exact order number or part of the email address (case-insensitive). */
+                /** @description Exact order number, or part of the email address or the name (case-insensitive). */
                 q?: string;
                 /** @description `next_cursor` of the previous page. */
                 cursor?: string;
@@ -12641,6 +12751,11 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["TxStatus"];
                 bank_account_id?: string;
+                /**
+                 * @description Part of the payer's name or account, or the start of an order number or variable symbol
+                 *     (case-insensitive), at most 100 characters.
+                 */
+                q?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -16283,8 +16398,13 @@ export interface operations {
                  */
                 to_ship?: boolean;
                 /**
-                 * @description The start of an order number or part of the customer's email (case-insensitive), at
-                 *     most 100 characters.
+                 * @description Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+                 *     returned. Cash on delivery counts from the delivery on.
+                 */
+                unpaid?: boolean;
+                /**
+                 * @description The start of an order number, or part of the customer's email or name
+                 *     (case-insensitive), at most 100 characters.
                  */
                 q?: string;
                 /** @description `next_cursor` from the previous page. */
@@ -16306,7 +16426,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderPage"];
+                    "application/json": components["schemas"]["AdminOrderPage"];
                 };
             };
         };
@@ -17445,7 +17565,10 @@ export interface operations {
     };
     list_exceptions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A bank transaction that must be in the answer while it waits, however old it is. */
+                transaction?: string;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
@@ -18675,7 +18798,10 @@ export interface operations {
     };
     retry_refund: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only ask the provider what became of the refund: never sends money. */
+                check?: boolean;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;

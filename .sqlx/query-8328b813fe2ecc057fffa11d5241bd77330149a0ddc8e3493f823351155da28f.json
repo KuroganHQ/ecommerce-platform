@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.order_line_id, l.name, l.sku, r.quantity, r.status\n         FROM return_lines r JOIN order_lines l ON l.id = r.order_line_id\n         WHERE r.withdrawal_id = $1 ORDER BY l.position",
+  "query": "SELECT r.id, r.withdrawal_id, r.order_line_id, l.name, l.options_label, l.sku, r.quantity,\n                r.status\n         FROM return_lines r JOIN order_lines l ON l.id = r.order_line_id\n         WHERE r.withdrawal_id = ANY($1) ORDER BY l.position",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "withdrawal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "return_lines",
+            "name": "withdrawal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "order_line_id",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,18 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
+        "name": "options_label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "options_label"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "sku",
         "type_info": "Text",
         "origin": {
@@ -48,7 +70,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "quantity",
         "type_info": "Int4",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -72,7 +94,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -81,8 +103,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "7aaeb3e3ccd1a4dae2cf65f60b9fc61cd27f4305445d549467be31118b72d654"
+  "hash": "8328b813fe2ecc057fffa11d5241bd77330149a0ddc8e3493f823351155da28f"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                a.order_id AS \"order_id?\", o.number AS \"number?\",\n                a.amount_minor AS \"expected_minor?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE t.id = $1",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL\n                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)\n                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r\n                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))\n                    AS \"to_return?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE ($1::text IS NULL OR t.status = $1)\n           AND (NOT $2 OR t.status = ANY($6))\n           AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n           AND ($4::uuid IS NULL OR t.id < $4)\n           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7\n                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8\n                OR o.number::text LIKE $8)\n         ORDER BY t.id DESC LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -192,6 +192,17 @@
       },
       {
         "ordinal": 17,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "attempt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "order_id?",
         "type_info": "Uuid",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "number?",
         "type_info": "Int8",
         "origin": {
@@ -213,7 +224,18 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
+        "name": "order_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "expected_minor?",
         "type_info": "Int8",
         "origin": {
@@ -222,11 +244,35 @@
             "name": "amount_minor"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "order_currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "to_return?",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -247,10 +293,14 @@
       true,
       true,
       false,
+      true,
       false,
       false,
-      false
+      false,
+      false,
+      false,
+      null
     ]
   },
-  "hash": "ea3955aa084744a5f35cf830d42cbaa70aca00516a204421d88b624534e1b7e5"
+  "hash": "24111e0d29400780ea1e3b30df765dafd3d906493a3aec2ed6a7a1e5b5063eef"
 }

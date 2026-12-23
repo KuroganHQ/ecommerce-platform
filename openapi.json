@@ -1594,7 +1594,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Exact order number or part of the email address (case-insensitive).",
+            "description": "Exact order number, or part of the email address or the name (case-insensitive).",
             "required": false,
             "schema": {
               "type": "string"
@@ -2215,6 +2215,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the payer's name or account, or the start of an order number or variable symbol\n(case-insensitive), at most 100 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -8193,9 +8202,18 @@
             }
           },
           {
+            "name": "unpaid",
+            "in": "query",
+            "description": "Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor\nreturned. Cash on delivery counts from the delivery on.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
-            "description": "The start of an order number or part of the customer's email (case-insensitive), at\nmost 100 characters.",
+            "description": "The start of an order number, or part of the customer's email or name\n(case-insensitive), at most 100 characters.",
             "required": false,
             "schema": {
               "type": "string"
@@ -8227,7 +8245,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderPage"
+                  "$ref": "#/components/schemas/AdminOrderPage"
                 }
               }
             }
@@ -10083,6 +10101,16 @@
             "in": "header",
             "description": "The tenant to act in; the caller must be a member.",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transaction",
+            "in": "query",
+            "description": "A bank transaction that must be in the answer while it waits, however old it is.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12124,6 +12152,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "description": "Only ask the provider what became of the refund: never sends money.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -26092,9 +26129,11 @@
         "description": "The admin's order detail.",
         "required": [
           "order",
+          "line_products",
           "market_id",
           "ship_to_country",
           "attempts",
+          "transfers",
           "events",
           "shipments",
           "invoices",
@@ -26125,6 +26164,17 @@
               "$ref": "#/components/schemas/OrderEventView"
             }
           },
+          "exception_money": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExceptionMoney",
+                "description": "Only while nobody settled the exception."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exception_note": {
             "type": [
               "string",
@@ -26143,6 +26193,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InvoiceSummary"
+            }
+          },
+          "line_products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineProduct"
             }
           },
           "market_id": {
@@ -26168,6 +26224,12 @@
             },
             "description": "WP12: shipments (labels, tracking), invoices and credit notes, refunds, withdrawals and\nwhat an admin can do now."
           },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttemptTransfers"
+            }
+          },
           "withdrawals": {
             "type": "array",
             "items": {
@@ -26175,6 +26237,75 @@
             }
           }
         }
+      },
+      "AdminOrderPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderSummary"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching orders; only on the first page."
+          }
+        }
+      },
+      "AdminOrderSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "item_count"
+            ],
+            "properties": {
+              "customer_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The name on the billing address."
+              },
+              "exception_money": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExceptionMoney",
+                    "description": "Only while nobody settled the exception."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "item_count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Pieces, not lines."
+              }
+            }
+          }
+        ],
+        "description": "One row of the admin's order lists."
       },
       "Affinity": {
         "type": "object",
@@ -27478,6 +27609,32 @@
           "expired"
         ]
       },
+      "AttemptTransfers": {
+        "type": "object",
+        "description": "The bank transfers that count as one payment attempt.",
+        "required": [
+          "attempt_id",
+          "amount_minor",
+          "transfers"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What really came in: it differs from the attempt's amount when staff accepted the\ndifference."
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookedTransfer"
+            }
+          }
+        }
+      },
       "AttemptView": {
         "type": "object",
         "required": [
@@ -27723,6 +27880,8 @@
           "currency",
           "source",
           "status",
+          "received_minor",
+          "to_return",
           "created_at"
         ],
         "properties": {
@@ -27784,6 +27943,13 @@
               "null"
             ]
           },
+          "order_currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The currency of `expected_minor` and `received_minor`."
+          },
           "order_id": {
             "type": [
               "string",
@@ -27798,6 +27964,16 @@
               "null"
             ]
           },
+          "order_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
             "oneOf": [
               {
@@ -27807,6 +27983,11 @@
                 "type": "null"
               }
             ]
+          },
+          "received_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What other transfers already paid of `expected_minor`."
           },
           "resolved_at": {
             "type": [
@@ -27826,6 +28007,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/TxStatus"
+          },
+          "to_return": {
+            "type": "boolean",
+            "description": "The order cannot keep the money and no refund covers it yet."
           },
           "variable_symbol": {
             "type": [
@@ -28308,6 +28493,24 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "BookedTransfer": {
+        "type": "object",
+        "description": "One matched bank transfer.",
+        "required": [
+          "booked_on",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -32022,6 +32225,34 @@
         },
         "additionalProperties": false
       },
+      "ExceptionMoney": {
+        "type": "object",
+        "description": "Money of an open exception (A10) in the order's currency.",
+        "required": [
+          "amount",
+          "to_return",
+          "on_its_way",
+          "by_hand"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "What really came in late or once too often."
+          },
+          "by_hand": {
+            "type": "boolean",
+            "description": "A bank transfer brought another amount than `exception/refund` would return: send it\nback at the bank."
+          },
+          "on_its_way": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "The part in refunds the card processor has not confirmed yet."
+          },
+          "to_return": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "The part no refund covers yet."
+          }
+        }
+      },
       "ExchangeInput": {
         "type": "object",
         "required": [
@@ -34636,6 +34867,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "LineProduct": {
+        "type": "object",
+        "description": "The product behind an order line, for the admin.",
+        "required": [
+          "order_line_id"
+        ],
+        "properties": {
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small picture."
+          },
+          "order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` once the product is deleted."
+          }
+        }
       },
       "LineUpdate": {
         "type": "object",
@@ -37496,7 +37755,7 @@
           "orders": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OrderSummary"
+              "$ref": "#/components/schemas/AdminOrderSummary"
             }
           }
         }
@@ -40103,6 +40362,7 @@
           "id",
           "order_line_id",
           "name",
+          "options_label",
           "sku",
           "quantity",
           "status"
@@ -40112,7 +40372,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small picture."
+          },
           "name": {
+            "type": "string"
+          },
+          "options_label": {
             "type": "string"
           },
           "order_line_id": {
@@ -43660,6 +43930,10 @@
           "order_number",
           "email",
           "channel",
+          "refund",
+          "refunded_elsewhere",
+          "refund_on_its_way",
+          "refund_failed",
           "status",
           "declaration",
           "declared_at",
@@ -43669,8 +43943,26 @@
           "lines"
         ],
         "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What was refunded, or what is still due."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "channel": {
             "type": "string"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who placed the order."
           },
           "declaration": {
             "type": "string"
@@ -43733,9 +44025,22 @@
             "type": "boolean",
             "description": "The refund deadline has passed without a refund."
           },
+          "refund": {
+            "$ref": "#/components/schemas/WithdrawalRefund"
+          },
           "refund_due_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "refund_failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part of `refunded_elsewhere` whose latest payout failed."
+          },
+          "refund_on_its_way": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part of `refunded_elsewhere` the provider has not confirmed yet."
           },
           "refunded_at": {
             "type": [
@@ -43743,6 +44048,22 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "refunded_elsewhere": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pieces of it that were refunded in another way."
+          },
+          "rest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefundInput",
+                "description": "After a refund in another way: what of it the order's refund can still return (`amount`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "return_proof_at": {
             "type": [
@@ -43858,6 +44179,16 @@
             "description": "`open` or `refunded`."
           }
         }
+      },
+      "WithdrawalRefund": {
+        "type": "string",
+        "description": "What a withdrawal's refund looks like now.",
+        "enum": [
+          "due",
+          "not_paid",
+          "already_refunded",
+          "refunded"
+        ]
       }
     },
     "securitySchemes": {

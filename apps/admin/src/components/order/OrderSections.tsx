@@ -1,242 +1,342 @@
-import { Button, Dialog, linkClass, showToast, TextField } from "@platform/ui";
-import { createMutation } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
-import { formatDateTime, t } from "../../i18n/index.ts";
+import {
+  Badge,
+  Button,
+  Card,
+  Collapse,
+  Dialog,
+  linkClass,
+  showToast,
+  TextField,
+  type Tone,
+} from "@platform/ui";
+import { A } from "@solidjs/router";
+import { createMutation, createQuery } from "@tanstack/solid-query";
+import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import { formatDate, formatDateTime, locale, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
-import { eventContent, safeDownloadUrl } from "../../lib/fulfillment.ts";
-import { useMembership } from "../../lib/me.ts";
+import { safeDownloadUrl } from "../../lib/fulfillment.ts";
+import { tenantKey, useMembership } from "../../lib/me.ts";
+import { formatMoney } from "../../lib/money.ts";
+import {
+  type CashStep,
+  isErased,
+  paymentState,
+  refundAction,
+  refundReason,
+  type TimelineEntry,
+  timeline,
+  transferGap,
+} from "../../lib/orders.ts";
+import { useMarkets } from "../../lib/queries.ts";
+import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
-import { DownloadButton, FulfillmentState, Section, useFulfillmentRefresh } from "./shared.tsx";
-import { WithdrawalTable } from "./WithdrawalTable.tsx";
+import { CashAction } from "./CashAction.tsx";
+import {
+  customerName,
+  DownloadButton,
+  FulfillmentState,
+  LabelDownload,
+  labelReady,
+  Picture,
+  useFulfillmentRefresh,
+} from "./shared.tsx";
 
-export function OrderSections(props: { data: Schemas["AdminOrder"] }) {
-  return (
+type Data = { data: Schemas["AdminOrder"] };
+
+const figureCell = `${tdClass} figures whitespace-nowrap text-right`;
+
+export function Items(props: Data) {
+  const order = () => props.data.order;
+  const product = (line: Schemas["OrderLineView"]) =>
+    props.data.line_products.find((p) => p.order_line_id === line.id);
+  const price = (line: Schemas["OrderLineView"]) => (
     <>
-      <Section
-        title={t("fulfillment.shipments")}
-        count={props.data.shipments.length}
-        padding="none"
-      >
-        <Show when={props.data.shipments.length} fallback={<Empty />}>
-          <div class="overflow-x-auto">
-            <table class={tableClass}>
-              <thead>
-                <tr>
-                  <Th>{t("shipping.carrier")}</Th>
-                  <Th>{t("orders.status")}</Th>
-                  <Th>{t("fulfillment.tracking")}</Th>
-                  <Th>{t("fulfillment.carrierStatus")}</Th>
-                  <Th>{t("common.actions")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={props.data.shipments}>
-                  {(shipment) => (
-                    <tr>
-                      <td class={tdClass}>{t(`carriers.${shipment.carrier}`)}</td>
-                      <td class={tdClass}>
-                        <FulfillmentState value={shipment.status} />
-                      </td>
-                      <td class={tdClass}>
-                        <Show
-                          when={shipment.tracking_url && safeDownloadUrl(shipment.tracking_url)}
-                          fallback={shipment.tracking_number ?? t("common.none")}
-                        >
-                          {(url) => (
-                            <a
-                              href={url()}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class={linkClass}
-                            >
-                              {shipment.tracking_number ?? t("fulfillment.tracking")}
-                            </a>
-                          )}
-                        </Show>
-                      </td>
-                      <td class={tdClass}>{shipment.carrier_status ?? t("common.none")}</td>
-                      <td class={tdClass}>
-                        <Show when={shipment.has_label && shipment.status !== "cancelled"}>
-                          <DownloadButton
-                            size="small"
-                            label={t("fulfillment.downloadLabel")}
-                            read={(signal) =>
-                              unwrap(
-                                api.GET("/admin/v1/orders/{id}/shipment/label", {
-                                  params: {
-                                    header: tenantHeader(),
-                                    path: { id: props.data.order.id },
-                                  },
-                                  signal,
-                                }),
-                              )
-                            }
-                          />
-                        </Show>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
-        </Show>
-      </Section>
-      <Section
-        title={t("fulfillment.documents")}
-        count={props.data.invoices.length}
-        description={t("fulfillment.accountantHint")}
-        padding="none"
-      >
-        <Show when={props.data.invoices.length} fallback={<Empty />}>
-          <div class="overflow-x-auto">
-            <table class={tableClass}>
-              <thead>
-                <tr>
-                  <Th>{t("orders.kind")}</Th>
-                  <Th>{t("orders.number")}</Th>
-                  <Th>{t("fulfillment.issuedOn")}</Th>
-                  <Th>{t("fulfillment.taxableSupply")}</Th>
-                  <Th class="text-right">{t("orders.total")}</Th>
-                  <Th>{t("common.actions")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={props.data.invoices}>
-                  {(invoice) => (
-                    <tr>
-                      <td class={tdClass}>
-                        {invoice.kind === "credit_note"
-                          ? t("fulfillment.creditNote")
-                          : t("fulfillment.invoice")}
-                      </td>
-                      <td class={`${tdClass} font-mono text-xs`}>{invoice.number}</td>
-                      <td class={`${tdClass} figures`}>{invoice.issued_on}</td>
-                      <td class={`${tdClass} figures`}>{invoice.taxable_supply_date}</td>
-                      <td class={`${tdClass} figures text-right`}>{invoice.total.formatted}</td>
-                      <td class={tdClass}>
-                        <DownloadButton
-                          size="small"
-                          label={t("fulfillment.downloadPdf")}
-                          disabled={!invoice.pdf_ready}
-                          read={(signal) =>
-                            unwrap(
-                              api.GET("/admin/v1/invoices/{id}/pdf", {
-                                params: { header: tenantHeader(), path: { id: invoice.id } },
-                                signal,
-                              }),
-                            )
-                          }
-                        />
-                        <Show when={!invoice.pdf_ready}>
-                          <p class="mt-1 max-w-xs text-xs text-muted-foreground">
-                            {t("fulfillment.pdfPending")}
-                          </p>
-                        </Show>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
-        </Show>
-      </Section>
-      <Section title={t("fulfillment.refunds")} count={props.data.refunds.length} padding="none">
-        <Show when={props.data.refunds.length} fallback={<Empty />}>
-          <div class="overflow-x-auto">
-            <table class={tableClass}>
-              <thead>
-                <tr>
-                  <Th class="text-right">{t("orders.total")}</Th>
-                  <Th>{t("orders.status")}</Th>
-                  <Th>{t("fulfillment.reason")}</Th>
-                  <Th>{t("fulfillment.iban")}</Th>
-                  <Th>{t("fulfillment.creditNote")}</Th>
-                  <Th>{t("fulfillment.withdrawals")}</Th>
-                  <Th>{t("orders.date")}</Th>
-                  <Th>{t("common.actions")}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={props.data.refunds}>
-                  {(refund) => (
-                    <tr>
-                      <td class={`${tdClass} figures text-right`}>{refund.amount.formatted}</td>
-                      <td class={tdClass}>
-                        <FulfillmentState value={refund.status} />
-                      </td>
-                      <td class={tdClass}>{refund.reason}</td>
-                      <td class={`${tdClass} font-mono text-xs`}>{refund.iban}</td>
-                      <td class={tdClass}>
-                        {props.data.invoices.find((i) => i.id === refund.credit_note_id)?.number ??
-                          refund.credit_note_id ??
-                          t("common.none")}
-                      </td>
-                      <td class={`${tdClass} font-mono text-xs break-all`}>
-                        {refund.withdrawal_id ?? t("common.none")}
-                      </td>
-                      <td class={`${tdClass} figures`}>{formatDateTime(refund.created_at)}</td>
-                      <td class={tdClass}>
-                        <Show
-                          when={
-                            refund.status === "pending" ||
-                            (refund.status === "failed" && refund.credit_note_id)
-                          }
-                        >
-                          <RetryRefund id={refund.id} />
-                        </Show>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
-        </Show>
-      </Section>
-      <Section
-        title={t("fulfillment.withdrawals")}
-        count={props.data.withdrawals.length}
-        padding="none"
-      >
-        <WithdrawalTable items={props.data.withdrawals} />
-      </Section>
+      <span classList={{ "font-semibold text-heading": line.quantity > 1 }}>{line.quantity}</span> ×{" "}
+      {line.unit_price.formatted}
     </>
+  );
+  return (
+    <Card
+      title={t("orders.lines")}
+      count={order().lines.reduce((sum, line) => sum + line.quantity, 0)}
+      padding="none"
+    >
+      <table class={tableClass}>
+        <thead class="sr-only @xl:not-sr-only @xl:table-header-group">
+          <tr>
+            <Th class="pl-4">{t("orders.product")}</Th>
+            <Th class="hidden text-right @xl:table-cell">{t("orders.unitPrice")}</Th>
+            <Th class="pr-4 text-right">{t("orders.total")}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={order().lines}>
+            {(line) => (
+              <tr>
+                <td class={`${tdClass} pl-4`}>
+                  <div class="flex items-center gap-3">
+                    <Picture image={product(line)?.image} />
+                    <div class="min-w-0">
+                      <Show
+                        when={product(line)?.product_id}
+                        fallback={<span class="font-semibold text-heading">{line.name}</span>}
+                      >
+                        <A
+                          class="font-semibold text-heading hover:text-accent-700 hover:underline"
+                          href={`/products/${product(line)?.product_id}`}
+                        >
+                          {line.name}
+                        </A>
+                      </Show>
+                      <p class="wrap-anywhere text-xs text-muted-foreground">
+                        {line.options_label ? `${line.options_label} · ` : ""}
+                        {line.sku}
+                      </p>
+                      <p class="figures text-sm @xl:hidden">{price(line)}</p>
+                      <Show when={line.discount.amount_minor !== 0}>
+                        <p class="figures text-xs text-muted-foreground">
+                          {t("orders.discount")}: {line.discount.formatted}
+                        </p>
+                      </Show>
+                    </div>
+                  </div>
+                </td>
+                <td class={`${figureCell} hidden @xl:table-cell`}>{price(line)}</td>
+                <td class={`${figureCell} pr-4 font-semibold text-heading`}>
+                  {line.total.formatted}
+                </td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+      <div class="border-t border-border">
+        <Totals order={order()} />
+      </div>
+      <Collapse class="border-t border-border px-4 py-1.5" summary={t("orders.vatRecap")}>
+        <VatRecap order={order()} />
+      </Collapse>
+    </Card>
   );
 }
 
-function Empty() {
-  return <p class="p-4 text-sm text-muted-foreground">{t("common.none")}</p>;
+function Totals(props: { order: Schemas["OrderView"] }) {
+  const parts = () =>
+    (["subtotal", "discount", "shipping_total", "payment_fee", "rounding"] as const).filter(
+      (key) =>
+        key === "subtotal" || key === "shipping_total" || props.order[key].amount_minor !== 0,
+    );
+  return (
+    <dl class="ml-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 px-4 py-3 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">
+      <For each={parts()}>
+        {(key) => (
+          <>
+            <dt>
+              {t(`orderTotals.${key}`)}
+              <Show when={key === "discount" && props.order.coupon_code}>
+                {(code) => <> ({code()})</>}
+              </Show>
+            </dt>
+            <dd class="figures">{props.order[key].formatted}</dd>
+          </>
+        )}
+      </For>
+      <dt class="text-base font-semibold text-heading!">{t("orderTotals.total")}</dt>
+      <dd class="figures text-base font-semibold text-heading">{props.order.total.formatted}</dd>
+      <dt>{t("orders.includesVat")}</dt>
+      <dd class="figures text-muted-foreground">{props.order.vat_total.formatted}</dd>
+    </dl>
+  );
 }
 
-function RetryRefund(props: { id: string }) {
+function VatRecap(props: { order: Schemas["OrderView"] }) {
+  return (
+    <div class="grid gap-2 pb-2">
+      <table class={tableClass}>
+        <thead>
+          <tr>
+            <Th>{t("orders.taxRate")}</Th>
+            <Th class="text-right">{t("orders.net")}</Th>
+            <Th class="text-right">{t("orders.vat")}</Th>
+            <Th class="hidden text-right @xl:table-cell">{t("orders.gross")}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.order.vat}>
+            {(row) => (
+              <tr>
+                <td class={tdClass}>{row.rate} %</td>
+                <td class={figureCell}>{row.net.formatted}</td>
+                <td class={figureCell}>{row.vat.formatted}</td>
+                <td class={`${figureCell} hidden @xl:table-cell`}>{row.gross.formatted}</td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+      <For each={props.order.charges.filter((charge) => charge.tax.amount_minor !== 0)}>
+        {(charge) => (
+          <p class="px-3 text-sm text-muted-foreground">
+            {t("orders.chargeVat", {
+              charge: t(`chargeKinds.${charge.kind}`),
+              total: charge.total.formatted,
+              vat: charge.tax.formatted,
+            })}
+          </p>
+        )}
+      </For>
+    </div>
+  );
+}
+
+const rowClass = "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 text-sm";
+
+export function Shipments(props: Data) {
+  return (
+    <Card title={t("fulfillment.shipments")} padding="none">
+      <ul class="divide-y divide-border">
+        <For each={props.data.shipments}>
+          {(shipment) => (
+            <li class={rowClass}>
+              <div class="grid min-w-0 gap-0.5">
+                <p class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-heading">
+                    {t(`carriers.${shipment.carrier}`)}
+                  </span>
+                  <FulfillmentState value={shipment.status} />
+                </p>
+                <Show when={shipment.tracking_number}>
+                  {(number) => (
+                    <p>
+                      {t("fulfillment.tracking")}:{" "}
+                      <Show
+                        when={shipment.tracking_url && safeDownloadUrl(shipment.tracking_url)}
+                        fallback={<span class="figures">{number()}</span>}
+                      >
+                        {(url) => (
+                          <a
+                            href={url()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class={`figures ${linkClass}`}
+                          >
+                            {number()}
+                          </a>
+                        )}
+                      </Show>
+                    </p>
+                  )}
+                </Show>
+                <Show when={shipment.carrier_status}>
+                  <p class="text-muted-foreground">
+                    {t("fulfillment.carrierStatus")}: {shipment.carrier_status}
+                  </p>
+                </Show>
+                <p class="text-muted-foreground">
+                  {shipment.delivered_at
+                    ? t("orders.deliveredOn", { date: formatDateTime(shipment.delivered_at) })
+                    : shipment.shipped_at
+                      ? t("orders.shippedOn", { date: formatDateTime(shipment.shipped_at) })
+                      : t("orders.labelOn", { date: formatDateTime(shipment.created_at) })}
+                </p>
+              </div>
+              <Show when={labelReady(shipment)}>
+                <LabelDownload size="small" orderId={props.data.order.id} />
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Card>
+  );
+}
+
+const reasonText = (reason: NonNullable<ReturnType<typeof refundReason>>) =>
+  "key" in reason ? t(reason.key) : reason.text;
+
+export function Refunds(props: Data) {
+  const note = (id: string) => props.data.invoices.find((i) => i.id === id)?.number;
+  return (
+    <Card id="refunds" title={t("fulfillment.refunds")} padding="none">
+      <ul class="divide-y divide-border">
+        <For each={props.data.refunds}>
+          {(refund) => (
+            <li class={rowClass}>
+              <div class="grid min-w-0 gap-0.5">
+                <p class="flex flex-wrap items-center gap-2">
+                  <span class="figures font-semibold text-heading">{refund.amount.formatted}</span>
+                  <FulfillmentState value={refund.status} />
+                </p>
+                <Show when={refundReason(refund)}>
+                  {(reason) => <p class="break-words">{reasonText(reason())}</p>}
+                </Show>
+                <p class="text-muted-foreground">
+                  {formatDateTime(refund.created_at)}
+                  <Show when={refund.credit_note_id && note(refund.credit_note_id)}>
+                    {(number) => (
+                      <>
+                        {" · "}
+                        {t("fulfillment.creditNote")} {number()}
+                      </>
+                    )}
+                  </Show>
+                </p>
+                <Show when={refund.iban}>
+                  <p class="figures break-words text-muted-foreground">
+                    {t("orders.refundTo", { iban: refund.iban ?? "" })}
+                  </p>
+                </Show>
+              </div>
+              <Show when={refundAction(refund)}>
+                {(action) => <RefundAgain id={refund.id} action={action()} />}
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Card>
+  );
+}
+
+function RefundAgain(props: { id: string; action: "check" | "retry" }) {
   const refresh = useFulfillmentRefresh();
   const { can } = useMembership();
   const retry = createMutation(() => ({
     mutationFn: () =>
       unwrap(
         api.POST("/admin/v1/refunds/{id}/retry", {
-          params: { header: tenantHeader(), path: { id: props.id } },
+          params: {
+            header: tenantHeader(),
+            path: { id: props.id },
+            query: { check: props.action === "check" },
+          },
         }),
       ),
-    onSuccess: () => {
-      showToast({ title: t("common.saved"), closeLabel: t("common.close") });
+    onSuccess: ({ status }) => {
+      showToast({
+        title: {
+          pending: t("orders.onItsWay"),
+          succeeded: t("orders.moneyReturned"),
+          failed: t("orders.refundFailed"),
+        }[status],
+        tone: status === "failed" ? "error" : undefined,
+        closeLabel: t("common.close"),
+      });
       void refresh();
     },
   }));
   return (
     <Show when={can("admin")}>
       <Button size="small" icon="retry" loading={retry.isPending} onClick={() => retry.mutate()}>
-        {t("common.retry")}
+        {props.action === "check" ? t("orders.checkRefund") : t("common.retry")}
       </Button>
       <ApiProblem error={retry.error} />
     </Show>
   );
 }
 
-export function OrderNote(props: { orderId: string }) {
+function OrderNote(props: { orderId: string }) {
   const [note, setNote] = createSignal("");
   const refresh = useFulfillmentRefresh();
   const save = createMutation(() => ({
@@ -255,16 +355,16 @@ export function OrderNote(props: { orderId: string }) {
   }));
   return (
     <form
-      class="mt-3 grid gap-2"
+      class="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (note().trim() && !save.isPending) save.mutate();
       }}
     >
       <TextField
-        label={t("orders.notes")}
+        label={t("orders.note")}
+        description={t("orders.noteHint")}
         multiline
-        required
         maxLength={2000}
         value={note()}
         onChange={setNote}
@@ -279,33 +379,381 @@ export function OrderNote(props: { orderId: string }) {
   );
 }
 
-export function TimelineEvent(props: { event: Schemas["OrderEventView"] }) {
-  const content = () => eventContent(props.event.kind, props.event.data);
-  const title = () => {
-    const key = content().key;
-    return key ? t(`fulfillment.events.${key}`) : props.event.kind;
+const actors = ["customer", "system", "carrier"] as const;
+
+function useActorName() {
+  const { can } = useMembership();
+  const staff = createQuery(() => ({
+    queryKey: tenantKey("staff"),
+    queryFn: () => unwrap(api.GET("/admin/v1/staff", { params: { header: tenantHeader() } })),
+    enabled: can("admin"),
+  }));
+  return (entry: TimelineEntry) => {
+    const known = actors.find((actor) => actor === entry.actor);
+    if (known) return t(`orders.actors.${known}`);
+    if (entry.actor === claims()?.sub) return t("orders.actors.you");
+    if (/^[a-z_:]+$/.test(entry.actor)) return t("orders.actors.system");
+    return (
+      staff.data?.items.find((member) => member.user_id === entry.actor)?.email ??
+      t("orders.actors.staff")
+    );
+  };
+}
+
+const orderMoney = (order: Schemas["OrderView"], minor: number) =>
+  formatMoney(minor, order.currency, order.locale);
+
+export function Timeline(props: Data) {
+  const actorName = useActorName();
+  const title = (entry: TimelineEntry) =>
+    t(`orderEvents.${entry.key}`, {
+      amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
+      method: entry.method ? t(`paymentKinds.${entry.method}`) : "",
+      number: entry.number ?? "",
+    });
+  return (
+    <Card title={t("orders.events")}>
+      <OrderNote orderId={props.data.order.id} />
+      <ol class="mt-5 flex flex-col">
+        <For each={timeline(props.data)}>
+          {(entry) => (
+            <li class="relative border-l-2 border-border pb-4 pl-4 text-sm last:border-transparent last:pb-0">
+              <span
+                aria-hidden="true"
+                class="absolute top-1.5 -left-[5px] size-2 rounded-full"
+                classList={{
+                  "bg-warning-600": entry.warning,
+                  "bg-info-600": entry.key === "note",
+                  "bg-border-strong": !entry.warning && entry.key !== "note",
+                }}
+              />
+              <p
+                class="font-semibold"
+                classList={{ "text-warning-700": entry.warning, "text-heading": !entry.warning }}
+              >
+                {title(entry)}
+              </p>
+              <For each={entry.transfers}>
+                {(transfer) => (
+                  <p class="text-xs text-muted-foreground">
+                    <Show when={entry.amount === undefined}>
+                      {orderMoney(props.data.order, transfer.amount_minor)} ·{" "}
+                    </Show>
+                    {t("orders.booked", { date: formatDate(transfer.booked_on) })}
+                  </p>
+                )}
+              </For>
+              <Show when={entry.gap}>
+                {(gap) => (
+                  <p class="text-xs text-muted-foreground">
+                    {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
+                  </p>
+                )}
+              </Show>
+              <Show when={entry.detail}>
+                {(detail) => <Detail entry={entry} text={detail()} />}
+              </Show>
+              <p class="text-xs text-muted-foreground">
+                {actorName(entry)} · <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
+              </p>
+            </li>
+          )}
+        </For>
+      </ol>
+    </Card>
+  );
+}
+
+function Detail(props: { entry: TimelineEntry; text: string }) {
+  const said = () => {
+    switch (props.entry.key) {
+      case "address_changed":
+        return t("orders.addressBefore", { address: props.text });
+      case "label_created":
+        return `${t("fulfillment.tracking")}: ${props.text}`;
+      case "payment_succeeded":
+      case "payment_failed":
+        return t("orders.reference", { reference: props.text });
+      default:
+        return undefined;
+    }
   };
   return (
-    <li class="relative border-l-2 border-border pl-4 text-sm">
-      <span
-        aria-hidden="true"
-        class="absolute top-1.5 -left-[5px] size-2 rounded-full"
-        classList={{ "bg-warning-600": content().warning, "bg-border-strong": !content().warning }}
-      />
-      <p
-        class="font-semibold"
-        classList={{ "text-warning-700": content().warning, "text-heading": !content().warning }}
-      >
-        {title()}
-      </p>
-      <Show when={content().detail}>
-        <p class="whitespace-pre-wrap break-words">{content().detail}</p>
+    <Show when={said()} fallback={<p class="whitespace-pre-wrap break-words">{props.text}</p>}>
+      {(text) => <p class="wrap-anywhere text-xs text-muted-foreground">{text()}</p>}
+    </Show>
+  );
+}
+
+const countryName = (code: string) =>
+  new Intl.DisplayNames(locale(), { type: "region" }).of(code) ?? code;
+
+function Address(props: { address: Omit<Schemas["OrderAddress"], "phone"> }) {
+  return (
+    <address class="break-words not-italic">
+      <p>{props.address.name}</p>
+      <Show when={props.address.company}>
+        <p>{props.address.company}</p>
       </Show>
-      <p class="text-xs text-muted-foreground">
-        {t("orders.actor")}: {props.event.actor} ·{" "}
-        <time dateTime={props.event.at}>{formatDateTime(props.event.at)}</time>
+      <p>{props.address.street}</p>
+      <p>
+        {props.address.postal_code} {props.address.city}
       </p>
-    </li>
+      <p>{countryName(props.address.country)}</p>
+    </address>
+  );
+}
+
+function Block(props: { title: string; children: JSX.Element }) {
+  return (
+    <div>
+      <h3 class="font-semibold text-heading">{props.title}</h3>
+      {props.children}
+    </div>
+  );
+}
+
+export function Customer(props: Data) {
+  const order = () => props.data.order;
+  const markets = useMarkets();
+  const market = () => markets.data?.items.find((m) => m.id === props.data.market_id)?.name;
+  const phone = () =>
+    order().phone ?? order().shipping_address?.phone ?? order().billing_address?.phone;
+  return (
+    <Card title={t("orders.customer")}>
+      <div class="grid gap-3 break-words text-sm">
+        <div>
+          <p class="font-semibold text-heading">
+            {customerName(
+              (order().billing_address ?? order().shipping_address)?.name,
+              order().email,
+            )}
+          </p>
+          <Show when={!isErased(order().email)}>
+            <p>
+              <a class={linkClass} href={`mailto:${order().email}`}>
+                {order().email}
+              </a>
+            </p>
+          </Show>
+          <Show when={phone()}>
+            {(number) => (
+              <p>
+                <a class={linkClass} href={`tel:${number().replace(/\s/g, "")}`}>
+                  {number()}
+                </a>
+              </p>
+            )}
+          </Show>
+          <Show
+            when={props.data.customer_id}
+            fallback={<p class="text-muted-foreground">{t("orders.guest")}</p>}
+          >
+            {(id) => (
+              <p class="mt-1">
+                <A class={linkClass} href={`/orders?customer_id=${id()}`}>
+                  {t("orders.ofCustomer")}
+                </A>
+              </p>
+            )}
+          </Show>
+        </div>
+        <Show when={!isErased(order().email) && order().billing_address}>
+          {(address) => (
+            <Block title={t("orders.billingAddress")}>
+              <Show
+                when={order().shipping_address}
+                fallback={<p class="text-muted-foreground">{t("orders.sameAddress")}</p>}
+              >
+                <Address address={address()} />
+              </Show>
+            </Block>
+          )}
+        </Show>
+        <Show when={market()}>
+          {(name) => (
+            <p class="text-muted-foreground">
+              {t("checkout.market")}: {name()}
+            </p>
+          )}
+        </Show>
+      </div>
+    </Card>
+  );
+}
+
+export function Delivery(props: Data) {
+  const shipping = () => props.data.order.shipping;
+  const carrier = () => t(`carriers.${shipping().carrier}`);
+  const address = () =>
+    isErased(props.data.order.email)
+      ? undefined
+      : (props.data.order.shipping_address ?? props.data.order.billing_address);
+  return (
+    <Card title={t("orders.delivery")} actions={<EditShippingAddress data={props.data} />}>
+      <div class="grid gap-3 text-sm">
+        <div>
+          <p class="font-semibold text-heading">{shipping().name}</p>
+          <Show when={carrier() !== shipping().name}>
+            <p class="text-muted-foreground">{carrier()}</p>
+          </Show>
+        </div>
+        <Show when={shipping().pickup_point}>
+          {(point) => (
+            <Block title={t("orders.pickupPoint")}>
+              <Address address={{ ...point(), postal_code: point().zip }} />
+            </Block>
+          )}
+        </Show>
+        <Show when={address()}>
+          {(address) => (
+            <Block title={t("orders.recipient")}>
+              <Address address={address()} />
+              <Show when={address().phone ?? props.data.order.phone}>
+                {(phone) => <p class="figures">{phone()}</p>}
+              </Show>
+            </Block>
+          )}
+        </Show>
+      </div>
+    </Card>
+  );
+}
+
+const cashTones: Record<Schemas["CodStatus"], Tone> = {
+  pending: "neutral",
+  delivered: "warning",
+  collected: "info",
+  remitted: "success",
+};
+
+const cashState = (attempt: Schemas["Attempt"]) =>
+  attempt.cod_status === "collected" && attempt.collector === "merchant"
+    ? t("codStates.ours")
+    : t(`codStates.${attempt.cod_status ?? "pending"}`);
+
+export function Payment(props: Data & { cash?: CashStep }) {
+  const payment = () => props.data.order.payment;
+  const state = () =>
+    paymentState({
+      status: props.data.order.status,
+      payment_status: payment().status,
+      payment_method: payment().method,
+    });
+  const last = () => props.data.attempts.at(-1);
+  const cash = () => props.data.attempts.findLast((a) => a.method === "cod");
+  const transferred = () => props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
+  const gap = () => {
+    const [came, due] = [transferred(), last()];
+    return came && due && props.data.order.exception !== "late_payment"
+      ? transferGap(came.amount_minor, due.amount_minor)
+      : undefined;
+  };
+  return (
+    <Card title={t("orders.payment")}>
+      <div class="grid gap-2 text-sm">
+        <p class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold text-heading">{t(`paymentKinds.${payment().method}`)}</span>
+          <Badge tone={state().tone}>{t(`paymentStatuses.${state().key}`)}</Badge>
+        </p>
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 empty:hidden [&_dd]:text-right [&_dd]:break-words [&_dt]:text-muted-foreground">
+          <Show when={last()?.variable_symbol}>
+            <dt>{t("pay.vs")}</dt>
+            <dd class="figures">{last()?.variable_symbol}</dd>
+          </Show>
+          <Show when={transferred()}>
+            {(came) => (
+              <>
+                <dt>{t("orders.received")}</dt>
+                <dd class="figures">{orderMoney(props.data.order, came().amount_minor)}</dd>
+                <Show when={gap()}>
+                  {(gap) => (
+                    <dd class="figures col-span-2 text-xs text-muted-foreground">
+                      {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
+                    </dd>
+                  )}
+                </Show>
+              </>
+            )}
+          </Show>
+          <Show when={cash()}>
+            {(attempt) => (
+              <>
+                <Show when={attempt().cod_status !== "pending"}>
+                  <dt>{t("pay.codState")}</dt>
+                  <dd>
+                    <Badge tone={cashTones[attempt().cod_status ?? "pending"]}>
+                      <span data-testid="cod-state">{cashState(attempt())}</span>
+                    </Badge>
+                  </dd>
+                </Show>
+                <Show when={attempt().tender !== "unknown" && attempt().tender}>
+                  {(tender) => (
+                    <>
+                      <dt>{t("pay.tender")}</dt>
+                      <dd>{t(`tenders.${tender()}`)}</dd>
+                    </>
+                  )}
+                </Show>
+              </>
+            )}
+          </Show>
+        </dl>
+        <Show keyed when={props.cash}>
+          {(step) => (
+            <div>
+              <CashAction orderId={props.data.order.id} step={step} />
+            </div>
+          )}
+        </Show>
+      </div>
+    </Card>
+  );
+}
+
+export function Documents(props: Data) {
+  return (
+    <Card title={t("fulfillment.documents")} padding="none">
+      <ul class="divide-y divide-border">
+        <For each={props.data.invoices}>
+          {(invoice) => (
+            <li class={rowClass}>
+              <div class="grid gap-0.5">
+                <p>
+                  {invoice.kind === "credit_note"
+                    ? t("fulfillment.creditNote")
+                    : t("fulfillment.invoice")}{" "}
+                  <span class="figures font-semibold text-heading">{invoice.number}</span>
+                </p>
+                <p class="figures text-muted-foreground">
+                  {formatDate(invoice.issued_on)} · {invoice.total.formatted}
+                </p>
+                <Show when={!invoice.pdf_ready}>
+                  <p class="text-xs text-muted-foreground">{t("fulfillment.pdfPending")}</p>
+                </Show>
+              </div>
+              <Show when={invoice.pdf_ready}>
+                <DownloadButton
+                  size="small"
+                  label={t("orders.pdf")}
+                  read={(signal) =>
+                    unwrap(
+                      api.GET("/admin/v1/invoices/{id}/pdf", {
+                        params: { header: tenantHeader(), path: { id: invoice.id } },
+                        signal,
+                      }),
+                    )
+                  }
+                />
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+      <p class="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+        {t("fulfillment.accountantHint")}
+      </p>
+    </Card>
   );
 }
 
@@ -337,9 +785,7 @@ export function EditShippingAddress(props: { data: Schemas["AdminOrder"] }) {
   return (
     <Show when={props.data.actions.edit_address}>
       <Button
-        class="mt-3"
         size="small"
-        icon="pencil"
         onClick={() => {
           const current = props.data.order.shipping_address;
           setAddress({
@@ -355,7 +801,7 @@ export function EditShippingAddress(props: { data: Schemas["AdminOrder"] }) {
           setOpen(true);
         }}
       >
-        {t("fulfillment.edit_address")}
+        {t("orders.editAddress")}
       </Button>
       <Dialog
         open={open()}

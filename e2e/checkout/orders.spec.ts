@@ -493,7 +493,7 @@ test("the admin lists the order and shows its detail; shipping and payment setti
   await openPage(page, "Orders");
   await page.getByRole("link", { name: number, exact: true }).click();
   await expect(page.getByRole("heading", { name: number })).toBeVisible();
-  await expect(page.getByText("placed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Order placed", { exact: true })).toBeVisible();
   await expectAccessible(page, "admin order detail");
   await openPage(page, "Settings", "Shipping", "Shipping methods");
   await expect(page.getByText("Packeta pickup point").first()).toBeVisible();

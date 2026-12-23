@@ -210,7 +210,7 @@ test("a late answer to an older text is not shown", async () => {
 
 test("the order list is searched by number or email and keeps the text in the address", async () => {
   await page.goto("/orders");
-  const box = page.getByRole("searchbox", { name: "Search by order number or email" });
+  const box = page.getByRole("searchbox", { name: "Search by order number, email or name" });
   const rows = page.getByRole("main").locator("tbody tr");
   await box.fill(order.number);
   await expect(page).toHaveURL(`/orders?q=${order.number}`);
