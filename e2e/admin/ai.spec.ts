@@ -250,16 +250,17 @@ test("a text changed in the meantime is reported and not overwritten", async () 
 test("translates the product into two languages and keeps glossary terms", async () => {
   await page.goto("/settings/ai");
   await expect(page.getByRole("heading", { name: "AI", exact: true })).toBeVisible();
-  await expect(page.getByText(/of 2,000,000 tokens/)).toBeVisible();
+  await page.getByText("Show what used it").click();
+  await expect(page.getByText(/of 2,000,000/)).toBeVisible();
   const glossary = page.getByRole("region", { name: "Glossary" });
-  const existing = await glossary.getByLabel(/^Term \d+$/).count();
+  const existing = await glossary.getByLabel(/^Word \d+$/).count();
   let found = false;
   for (let i = 1; i <= existing; i++)
-    if ((await glossary.getByLabel(`Term ${i}`, { exact: true }).inputValue()) === "Lnen & Co.")
+    if ((await glossary.getByLabel(`Word ${i}`, { exact: true }).inputValue()) === "Lnen & Co.")
       found = true;
   if (!found) {
-    await glossary.getByRole("button", { name: "Add term" }).click();
-    await glossary.getByLabel(`Term ${existing + 1}`, { exact: true }).fill("Lnen & Co.");
+    await glossary.getByRole("button", { name: "Add a word" }).click();
+    await glossary.getByLabel(`Word ${existing + 1}`, { exact: true }).fill("Lnen & Co.");
     await glossary.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Changes saved").last()).toBeVisible();
   }

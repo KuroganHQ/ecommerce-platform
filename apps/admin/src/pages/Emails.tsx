@@ -23,8 +23,17 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { RowButton } from "../components/Row.tsx";
+import {
+  errorMessage,
+  formatDate,
+  formatDateTime,
+  languageName,
+  plural,
+  t,
+} from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { emailName } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Message = Schemas["MessageSummary"];
@@ -47,10 +56,16 @@ function statusLabel(s: string): string {
   return k ? t(`emails.status_${k}`) : s;
 }
 
-function streamLabel(s: string): string {
-  const k = known(STREAMS, s);
-  return k ? t(`emails.stream_${k}`) : s;
-}
+const reason = (s: Suppression) => {
+  const why = known(["bounce", "complaint", "manual"], s.reason);
+  return why ? t(`emails.reason_${why}`) : s.reason;
+};
+
+const StatusBadge = (props: { status: string }) => (
+  <Badge tone={statusTone[props.status] ?? "neutral"}>{statusLabel(props.status)}</Badge>
+);
+
+const wide = "hidden @2xl:table-cell";
 
 function MessageDetail(props: { id: string }) {
   const detail = createQuery(() => ({
@@ -73,11 +88,12 @@ function MessageDetail(props: { id: string }) {
             <dd>{m.subject}</dd>
             <dt class="text-muted-foreground">{t("emails.template")}</dt>
             <dd>
-              {m.template} · {streamLabel(m.stream)} · {m.locale.toUpperCase()}
+              {emailName(m.template)} · {languageName(m.locale)}
             </dd>
             <dt class="text-muted-foreground">{t("emails.status")}</dt>
             <dd>
-              {statusLabel(m.status)} ({t("emails.attempts", { n: String(m.attempts) })})
+              {statusLabel(m.status)}
+              <Show when={m.attempts > 1}> ({plural("webhooks.attempts", m.attempts)})</Show>
             </dd>
             <dt class="text-muted-foreground">{t("emails.created")}</dt>
             <dd class="figures">{formatDateTime(m.created_at)}</dd>
@@ -94,14 +110,6 @@ function MessageDetail(props: { id: string }) {
                 <>
                   <dt class="text-muted-foreground">{t("emails.lastError")}</dt>
                   <dd class="text-error-700">{e()}</dd>
-                </>
-              )}
-            </Show>
-            <Show when={m.list_unsubscribe}>
-              {(u) => (
-                <>
-                  <dt class="text-muted-foreground">{t("emails.listUnsubscribe")}</dt>
-                  <dd class="break-all font-mono text-xs">{u()}</dd>
                 </>
               )}
             </Show>
@@ -148,6 +156,7 @@ function MessageLog() {
     stream: stream() || undefined,
     to: to().trim() || undefined,
   });
+  const filtered = () => Object.values(filters()).some(Boolean);
   const log = createInfiniteQuery(() => ({
     queryKey: tenantKey("emails", filters()),
     queryFn: ({ pageParam }) =>
@@ -162,8 +171,9 @@ function MessageLog() {
   const rows = () => log.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div class="flex flex-col gap-4 pt-4">
-      <div class="grid items-end gap-x-2 gap-y-3 sm:grid-cols-[minmax(15rem,1fr)_12rem_12rem]">
+      <div class="flex flex-wrap items-center gap-2">
         <SearchBox
+          class="min-w-60 flex-1"
           label={t("emails.searchTo")}
           placeholder={t("emails.searchTo")}
           clearLabel={t("common.clearSearch")}
@@ -171,19 +181,23 @@ function MessageLog() {
           onChange={setTo}
         />
         <SelectField
+          hideLabel
+          class="min-w-36 max-sm:flex-1"
           label={t("emails.status")}
           value={status()}
           options={[
-            { value: "", label: t("marketing.all") },
+            { value: "", label: t("emails.allStates") },
             ...STATUSES.map((s) => ({ value: s, label: t(`emails.status_${s}`) })),
           ]}
           onChange={setStatus}
         />
         <SelectField
+          hideLabel
+          class="min-w-36 max-sm:flex-1"
           label={t("emails.stream")}
           value={stream()}
           options={[
-            { value: "", label: t("marketing.all") },
+            { value: "", label: t("emails.allKinds") },
             ...STREAMS.map((s) => ({ value: s, label: t(`emails.stream_${s}`) })),
           ]}
           onChange={setStream}
@@ -195,9 +209,9 @@ function MessageLog() {
             when={rows().length > 0}
             fallback={
               <EmptyState
-                icon="document"
-                title={t("emails.empty")}
-                description={t("emails.emptyDesc")}
+                icon={filtered() ? "search" : "mail"}
+                title={t(filtered() ? "emails.noMatches" : "emails.empty")}
+                description={filtered() ? undefined : t("emails.emptyDesc")}
               />
             }
           >
@@ -211,52 +225,45 @@ function MessageLog() {
                 ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("emails.log")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("emails.created")}</Th>
-                      <Th>{t("emails.to")}</Th>
-                      <Th>{t("emails.subject")}</Th>
-                      <Th>{t("emails.template")}</Th>
-                      <Th>{t("emails.status")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(m) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
+              <table class={tableClass} aria-label={t("emails.log")}>
+                <thead>
+                  <tr>
+                    <Th>{t("emails.email")}</Th>
+                    <Th class="hidden @3xl:table-cell">{t("emails.template")}</Th>
+                    <Th class={wide}>{t("emails.status")}</Th>
+                    <Th class={wide}>{t("emails.created")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(m) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <RowButton onClick={() => setOpen(m)}>{m.subject}</RowButton>
+                          <p class="text-xs wrap-anywhere text-muted-foreground">
+                            {t("emails.toPerson", { email: m.to_email })}
+                          </p>
+                          <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
+                            <StatusBadge status={m.status} />
                             {formatDateTime(m.created_at)}
-                          </td>
-                          <td class={`${tdClass} max-w-56 truncate`} title={m.to_email}>
-                            {m.to_email}
-                          </td>
-                          <td class={`${tdClass} max-w-72 truncate`} title={m.subject}>
-                            {m.subject}
-                          </td>
-                          <td class={`${tdClass} text-muted-foreground`}>
-                            <span class="block font-mono text-xs">{m.template}</span>
-                            <span class="block text-xs">{streamLabel(m.stream)}</span>
-                          </td>
-                          <td class={tdClass}>
-                            <Badge tone={statusTone[m.status] ?? "neutral"}>
-                              {statusLabel(m.status)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} text-right`}>
-                            <Button category="tertiary" size="small" onClick={() => setOpen(m)}>
-                              {t("emails.details")}
-                              <span class="sr-only">: {m.subject}</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} hidden text-muted-foreground @3xl:table-cell`}>
+                          {emailName(m.template)}
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>
+                          <StatusBadge status={m.status} />
+                        </td>
+                        <td
+                          class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
+                        >
+                          {formatDateTime(m.created_at)}
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
@@ -377,45 +384,45 @@ function Suppressions() {
                 ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("emails.suppressions")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("emails.address")}</Th>
-                      <Th>{t("emails.reason")}</Th>
-                      <Th>{t("emails.note")}</Th>
-                      <Th>{t("emails.created")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(s) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{s.email}</td>
-                          <td class={tdClass}>
-                            {s.reason === "bounce" ||
-                            s.reason === "complaint" ||
-                            s.reason === "manual"
-                              ? t(`emails.reason_${s.reason}`)
-                              : s.reason}
-                          </td>
-                          <td class={`${tdClass} text-muted-foreground`}>{s.note ?? ""}</td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {formatDateTime(s.created_at)}
-                          </td>
-                          <td class={`${tdClass} text-right`}>
-                            <Button category="tertiary" size="small" onClick={() => setRemoving(s)}>
-                              {t("common.remove")}
-                              <span class="sr-only">: {s.email}</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+              <table class={tableClass} aria-label={t("emails.suppressions")}>
+                <thead>
+                  <tr>
+                    <Th>{t("emails.address")}</Th>
+                    <Th class={wide}>{t("emails.reason")}</Th>
+                    <Th class={wide}>{t("emails.blockedSince")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(s) => (
+                      <tr>
+                        <td class={tdClass}>
+                          <p class="font-semibold wrap-anywhere text-heading">{s.email}</p>
+                          <p class="text-xs text-muted-foreground @2xl:hidden">
+                            {reason(s)} · {formatDate(s.created_at)}
+                          </p>
+                          <Show when={s.note}>
+                            <p class="text-xs wrap-anywhere text-muted-foreground">{s.note}</p>
+                          </Show>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>{reason(s)}</td>
+                        <td
+                          class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
+                        >
+                          {formatDate(s.created_at)}
+                        </td>
+                        <td class={`${tdClass} text-right`}>
+                          <Button category="tertiary" size="small" onClick={() => setRemoving(s)}>
+                            {t("emails.unblock")}
+                            <span class="sr-only">: {s.email}</span>
+                          </Button>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
@@ -450,7 +457,7 @@ function Suppressions() {
           <div class="flex justify-end gap-2">
             <Button onClick={() => setAdding(false)}>{t("common.cancel")}</Button>
             <Button type="submit" variant="confirm" loading={add.isPending}>
-              {t("common.add")}
+              {t("emails.block")}
             </Button>
           </div>
         </form>
@@ -461,7 +468,7 @@ function Suppressions() {
         onOpenChange={(o) => !o && setRemoving(null)}
         title={t("emails.removeTitle", { email: removing()?.email ?? "" })}
         description={t("emails.removeDesc")}
-        confirmLabel={t("common.remove")}
+        confirmLabel={t("emails.unblock")}
         cancelLabel={t("common.cancel")}
         danger
         pending={remove.isPending}

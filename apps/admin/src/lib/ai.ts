@@ -247,3 +247,12 @@ export function minorToMajor(minor: number): string {
   const abs = Math.abs(minor);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
+
+/** How many more requests fit this month, at the average size so far; two leading digits. */
+export function requestsLeft(u: Schemas["UsageSummary"]): number | undefined {
+  const calls = u.by_feature.reduce((n, f) => n + f.calls, 0);
+  if (calls === 0 || u.tokens_used === 0) return undefined;
+  const left = Math.floor(((u.tokens_quota - u.tokens_used) * calls) / u.tokens_used);
+  const step = 10 ** Math.max(0, String(Math.max(left, 0)).length - 2);
+  return Math.max(0, Math.floor(left / step) * step);
+}

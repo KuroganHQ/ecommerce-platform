@@ -90,7 +90,9 @@ async fn invitation_calls_auth_and_audits_then_rejects_duplicate(db: PgPool) {
         member["id"].as_str().unwrap()
     );
     let mut tx = platform::db::tenant_tx(&s.db, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, None, 10).await.unwrap();
+    let audit = commerce::audit::list(&mut tx, &commerce::audit::AuditFilter::default())
+        .await
+        .unwrap();
     assert_eq!(audit.items[0].action, "staff.invited");
     assert_eq!(audit.items[0].actor, "owner");
     assert_eq!(audit.items[0].entity, "staff_member");
@@ -167,7 +169,7 @@ async fn invitation_validation_freshness_and_auth_failures(db: PgPool) {
             1
         );
         assert!(
-            commerce::audit::list(&mut tx, None, 10)
+            commerce::audit::list(&mut tx, &commerce::audit::AuditFilter::default())
                 .await
                 .unwrap()
                 .items
@@ -273,7 +275,9 @@ async fn role_changes_last_owner_and_removal(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "not_a_member");
     let mut tx = platform::db::tenant_tx(&s.db, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, None, 10).await.unwrap();
+    let audit = commerce::audit::list(&mut tx, &commerce::audit::AuditFilter::default())
+        .await
+        .unwrap();
     assert_eq!(audit.items[0].action, "staff.removed");
     assert_eq!(
         audit.items[0].diff,

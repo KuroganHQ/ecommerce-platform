@@ -82,10 +82,17 @@ export function updateMenu(
 export function countMenu(items: MenuEntry[]): number {
   return items.reduce((sum, e) => sum + 1 + (e.children?.length ?? 0), 0);
 }
-export function missingLabel(value: string, labels: Record<string, string>): string {
-  const [type, locale] = value.split(":");
-  if (type && locale && labels[type]) return `${labels[type]} (${locale})`;
-  return labels[value] ?? value;
+/** `company_name`, `terms:cs`, `terms:cs (unfinished)` or a product name, as words. */
+export function missingLabel(
+  value: string,
+  labels: Record<string, string>,
+  language: (code: string) => string,
+  unfinished: string,
+): string {
+  const [, type = "", locale = "", open] = /^(\w+):([\w-]+)( \(unfinished\))?$/.exec(value) ?? [];
+  if (!labels[type]) return labels[value] ?? value;
+  const page = `${labels[type]} (${language(locale)})`;
+  return open ? `${page}: ${unfinished}` : page;
 }
 export function validContentHref(value: string): boolean {
   return (

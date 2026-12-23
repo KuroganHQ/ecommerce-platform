@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altField, displayValue, isHtml, minorToMajor } from "./ai.ts";
+import { altField, displayValue, isHtml, minorToMajor, requestsLeft } from "./ai.ts";
 
 describe("AI preview helpers", () => {
   it("renders text, block lists and menu labels", () => {
@@ -28,5 +28,27 @@ describe("AI preview helpers", () => {
     expect(altField("0192f0c3-6a5e-7c3d-9a41-1f2e3d4c5b6a")).toBe(
       "alt_0192f0c36a5e7c3d9a411f2e3d4c5b6a",
     );
+  });
+});
+
+describe("how many AI requests are left this month", () => {
+  const used = (tokens_used: number, calls: number) => ({
+    provider: "anthropic",
+    model: "m",
+    month_start: "2026-12-01T00:00:00Z",
+    tokens_quota: 2_000_000,
+    tokens_used,
+    cost_micros: 0,
+    by_feature: calls ? [{ feature: "seo", calls, tokens: tokens_used, cost_micros: 0 }] : [],
+  });
+
+  it("goes by the average size of this month's requests and does not pretend to be exact", () => {
+    expect(requestsLeft(used(47_000, 10))).toBe(410);
+    expect(requestsLeft(used(1_000_000, 7))).toBe(7);
+  });
+
+  it("knows nothing before the first request and never goes below zero", () => {
+    expect(requestsLeft(used(0, 0))).toBeUndefined();
+    expect(requestsLeft(used(2_100_000, 10))).toBe(0);
   });
 });

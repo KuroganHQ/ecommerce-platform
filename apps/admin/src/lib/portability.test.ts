@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fullMapping, guessMapping, headerRow, missingRequired } from "./portability.ts";
+import {
+  fullMapping,
+  guessMapping,
+  headerRow,
+  IMPORT_FIELDS,
+  missingRequired,
+  sampleCsv,
+} from "./portability.ts";
 
 describe("headerRow", () => {
   it("reads comma and semicolon headers with quotes and a BOM", () => {
@@ -32,5 +39,19 @@ describe("guessMapping", () => {
       consent_ip: "",
       consent_text_version: "",
     });
+  });
+});
+
+describe("sampleCsv", () => {
+  it("has every field as a column that maps itself, and one filled-in row", () => {
+    for (const kind of ["customers", "orders", "subscribers"] as const) {
+      const csv = sampleCsv(kind);
+      const headers = headerRow(csv);
+      expect(headers).toEqual(IMPORT_FIELDS[kind].map((f) => f.name));
+      expect(missingRequired(kind, guessMapping(kind, headers))).toEqual([]);
+      const row = csv.trimEnd().split("\r\n")[1]?.split(",") ?? [];
+      expect(row).toHaveLength(headers.length);
+      expect(row.every(Boolean)).toBe(true);
+    }
   });
 });

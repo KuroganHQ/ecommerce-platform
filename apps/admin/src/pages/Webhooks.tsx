@@ -2,7 +2,6 @@ import {
   Alert,
   Badge,
   Button,
-  buttonClass,
   Card,
   Checkbox,
   ConfirmDialog,
@@ -10,8 +9,6 @@ import {
   EmptyState,
   ErrorState,
   FieldGroup,
-  Icon,
-  Menu,
   PermissionDenied,
   SelectField,
   showToast,
@@ -27,7 +24,8 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { RowButton, RowMenu } from "../components/Row.tsx";
+import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { groupEvents } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -61,6 +59,39 @@ function StatusBadge(props: { status: string }) {
     </Badge>
   );
 }
+
+const ActiveBadge = (props: { active: boolean }) => (
+  <Badge tone={props.active ? "success" : "neutral"}>
+    {props.active ? t("webhooks.active") : t("webhooks.inactive")}
+  </Badge>
+);
+
+function Result(props: { of: Delivery }) {
+  const waits = () => props.of.status === "retrying" || props.of.status === "pending";
+  const facts = () =>
+    [
+      props.of.response_code && t("webhooks.answered", { code: String(props.of.response_code) }),
+      props.of.attempts > 1 && plural("webhooks.attempts", props.of.attempts),
+      waits() &&
+        props.of.next_at &&
+        t("webhooks.nextTry", { at: formatDateTime(props.of.next_at) }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <>
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusBadge status={props.of.status} />
+        <span class="figures text-xs text-muted-foreground">{facts()}</span>
+      </span>
+      <Show when={props.of.status !== "succeeded" && props.of.last_error}>
+        {(error) => <p class="mt-1 text-xs wrap-anywhere text-muted-foreground">{error()}</p>}
+      </Show>
+    </>
+  );
+}
+
+const wide = "hidden @2xl:table-cell";
 
 export default function Webhooks() {
   const qc = useQueryClient();
@@ -275,96 +306,82 @@ export default function Webhooks() {
                 }
               >
                 <Card padding="none">
-                  <div class="overflow-x-auto">
-                    <table class={tableClass}>
-                      <thead>
-                        <tr>
-                          <Th>{t("webhooks.url")}</Th>
-                          <Th>{t("webhooks.events")}</Th>
-                          <Th>{t("webhooks.status")}</Th>
-                          <Th>{t("webhooks.secret")}</Th>
-                          <Th srOnly>{t("common.actions")}</Th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={data.items}>
-                          {(s) => (
-                            <tr class="align-top">
-                              <td class={`${tdClass} py-2`}>
-                                <span class="block max-w-80 font-mono text-xs font-semibold break-all text-heading">
-                                  {s.url}
-                                </span>
-                                <Show when={s.description}>
-                                  <span class="block text-sm text-muted-foreground">
-                                    {s.description}
-                                  </span>
-                                </Show>
-                              </td>
-                              <td class={`${tdClass} py-2`}>
-                                <ul class="flex max-w-80 flex-wrap gap-1">
-                                  <For each={s.events}>
-                                    {(e) => (
-                                      <li class="rounded-sm bg-subtle px-1.5 font-mono text-xs">
-                                        {e}
-                                      </li>
-                                    )}
-                                  </For>
-                                </ul>
-                              </td>
-                              <td class={`${tdClass} py-2`}>
-                                <Badge tone={s.active ? "success" : "neutral"}>
-                                  {s.active ? t("webhooks.active") : t("webhooks.inactive")}
-                                </Badge>
-                              </td>
-                              <td class={`${tdClass} py-2 whitespace-nowrap text-muted-foreground`}>
+                  <table class={tableClass}>
+                    <thead>
+                      <tr>
+                        <Th>{t("webhooks.url")}</Th>
+                        <Th class="hidden @3xl:table-cell">{t("webhooks.events")}</Th>
+                        <Th class={wide}>{t("webhooks.status")}</Th>
+                        <Th srOnly>{t("common.actions")}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={data.items}>
+                        {(s) => (
+                          <tr class="align-top">
+                            <td class={tdClass}>
+                              <span class="block font-mono text-xs font-semibold break-all text-heading">
+                                {s.url}
+                              </span>
+                              <Show when={s.description}>
+                                <span class="block">{s.description}</span>
+                              </Show>
+                              <span class="block text-xs text-muted-foreground">
                                 {t("webhooks.secretEnding", { hint: s.secret_hint })}
-                              </td>
-                              <td class={`${tdClass} py-1 text-right whitespace-nowrap`}>
-                                <span class="inline-flex items-center gap-1">
-                                  <Button
-                                    category="tertiary"
-                                    size="small"
-                                    onClick={() => setParams({ subscription: s.id })}
-                                  >
-                                    {t("webhooks.showDeliveries")}
-                                    <span class="sr-only">: {s.url}</span>
-                                  </Button>
-                                  <Menu
-                                    triggerLabel={`${t("common.actions")}: ${s.url}`}
-                                    triggerClass={buttonClass({
-                                      category: "tertiary",
-                                      size: "small",
-                                      iconOnly: true,
-                                    })}
-                                    trigger={<Icon name="ellipsis_v" />}
-                                    items={[
-                                      {
-                                        label: t("common.edit"),
-                                        icon: "pencil",
-                                        onSelect: () => openForm(s),
-                                      },
-                                      {
-                                        label: t("webhooks.rotate"),
-                                        icon: "retry",
-                                        onSelect: () => setRotating(s),
-                                      },
-                                      {
-                                        label: t("common.delete"),
-                                        icon: "remove",
-                                        danger: true,
-                                        separatorBefore: true,
-                                        onSelect: () => setRemoving(s),
-                                      },
-                                    ]}
-                                  />
-                                </span>
-                              </td>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
+                              </span>
+                              <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @2xl:hidden">
+                                <ActiveBadge active={s.active} />
+                                {plural("webhooks.eventCount", s.events.length)}
+                              </div>
+                            </td>
+                            <td class={`${tdClass} hidden @3xl:table-cell`}>
+                              <ul class="flex flex-wrap gap-1">
+                                <For each={s.events}>
+                                  {(e) => (
+                                    <li class="rounded-sm bg-subtle px-1.5 font-mono text-xs">
+                                      {e}
+                                    </li>
+                                  )}
+                                </For>
+                              </ul>
+                            </td>
+                            <td class={`${tdClass} ${wide}`}>
+                              <ActiveBadge active={s.active} />
+                            </td>
+                            <td class={`${tdClass} text-right`}>
+                              <RowMenu
+                                name={s.url}
+                                items={[
+                                  {
+                                    label: t("common.edit"),
+                                    icon: "pencil",
+                                    onSelect: () => openForm(s),
+                                  },
+                                  {
+                                    label: t("webhooks.showDeliveries"),
+                                    icon: "list-task",
+                                    onSelect: () => setParams({ subscription: s.id }),
+                                  },
+                                  {
+                                    label: t("webhooks.rotate"),
+                                    icon: "retry",
+                                    onSelect: () => setRotating(s),
+                                  },
+                                  {
+                                    label: t("common.delete"),
+                                    icon: "remove",
+                                    danger: true,
+                                    separatorBefore: true,
+                                    onSelect: () => setRemoving(s),
+                                  },
+                                ]}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
                 </Card>
               </Show>
 
@@ -376,7 +393,7 @@ export default function Webhooks() {
                 actions={
                   <>
                     <SelectField
-                      class="w-72 max-w-full"
+                      class="min-w-0 flex-1 sm:w-72"
                       hideLabel
                       label={t("webhooks.subscription")}
                       value={filter() ?? ""}
@@ -418,100 +435,59 @@ export default function Webhooks() {
                         />
                       }
                     >
-                      <div class="overflow-x-auto">
-                        <table class={tableClass} aria-labelledby="deliveries">
-                          <thead>
-                            <tr>
-                              <Th>{t("webhooks.time")}</Th>
-                              <Th>{t("webhooks.event")}</Th>
-                              <Show when={!filter()}>
-                                <Th>{t("webhooks.subscription")}</Th>
-                              </Show>
-                              <Th>{t("webhooks.status")}</Th>
-                              <Th class="text-right">{t("webhooks.attempts")}</Th>
-                              <Th class="text-right">{t("webhooks.response")}</Th>
-                              <Th>{t("webhooks.lastError")}</Th>
-                              <Th>{t("webhooks.nextRetry")}</Th>
-                              <Th srOnly>{t("common.actions")}</Th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <For each={rows()}>
-                              {(d) => (
-                                <tr>
-                                  <td
-                                    class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                                  >
+                      <table class={tableClass} aria-labelledby="deliveries">
+                        <thead>
+                          <tr>
+                            <Th>{t("webhooks.event")}</Th>
+                            <Th class={wide}>{t("webhooks.result")}</Th>
+                            <Th srOnly>{t("common.actions")}</Th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For each={rows()}>
+                            {(d) => (
+                              <tr class="relative hover:bg-subtle">
+                                <td class={tdClass}>
+                                  <span class="font-mono text-xs">
+                                    <RowButton onClick={() => setPayload(d)}>
+                                      {d.event_type}
+                                    </RowButton>
+                                  </span>
+                                  <p class="figures text-xs text-muted-foreground">
                                     {formatDateTime(d.created_at)}
-                                  </td>
-                                  <td
-                                    class={`${tdClass} font-mono text-xs font-semibold text-heading`}
-                                  >
-                                    {d.event_type}
-                                  </td>
-                                  <Show when={!filter()}>
-                                    <td
-                                      class={`${tdClass} max-w-48 truncate font-mono text-xs`}
-                                      title={urlOf(d.subscription_id)}
-                                    >
-                                      {urlOf(d.subscription_id)}
-                                    </td>
-                                  </Show>
-                                  <td class={tdClass}>
-                                    <StatusBadge status={d.status} />
-                                  </td>
-                                  <td class={`${tdClass} figures text-right`}>{d.attempts}</td>
-                                  <td class={`${tdClass} figures text-right`}>
-                                    {d.response_code ?? "—"}
-                                  </td>
-                                  <td
-                                    class={`${tdClass} max-w-56 truncate text-muted-foreground`}
-                                    title={d.last_error ?? ""}
-                                  >
-                                    {d.last_error ?? "—"}
-                                  </td>
-                                  <td
-                                    class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                                  >
-                                    {d.next_at &&
-                                    (d.status === "retrying" || d.status === "pending")
-                                      ? formatDateTime(d.next_at)
-                                      : "—"}
-                                  </td>
-                                  <td class={`${tdClass} text-right whitespace-nowrap`}>
+                                    <Show when={!filter() && data.items.length > 1}>
+                                      {" "}
+                                      · <span class="break-all">{urlOf(d.subscription_id)}</span>
+                                    </Show>
+                                  </p>
+                                  <div class="mt-1 @2xl:hidden">
+                                    <Result of={d} />
+                                  </div>
+                                </td>
+                                <td class={`${tdClass} ${wide}`}>
+                                  <Result of={d} />
+                                </td>
+                                <td class={`${tdClass} text-right`}>
+                                  <Show when={d.status === "succeeded" || d.status === "dead"}>
                                     <Button
                                       category="tertiary"
                                       size="small"
-                                      onClick={() => setPayload(d)}
+                                      class="relative z-10 whitespace-nowrap"
+                                      loading={redeliver.isPending && redeliver.variables === d.id}
+                                      onClick={() => redeliver.mutate(d.id)}
                                     >
-                                      {t("webhooks.payload")}
+                                      {t("webhooks.redeliver")}
                                       <span class="sr-only">
                                         : {d.event_type}, {formatDateTime(d.created_at)}
                                       </span>
                                     </Button>
-                                    <Show when={d.status === "succeeded" || d.status === "dead"}>
-                                      <Button
-                                        category="tertiary"
-                                        size="small"
-                                        class="ml-1"
-                                        loading={
-                                          redeliver.isPending && redeliver.variables === d.id
-                                        }
-                                        onClick={() => redeliver.mutate(d.id)}
-                                      >
-                                        {t("webhooks.redeliver")}
-                                        <span class="sr-only">
-                                          : {d.event_type}, {formatDateTime(d.created_at)}
-                                        </span>
-                                      </Button>
-                                    </Show>
-                                  </td>
-                                </tr>
-                              )}
-                            </For>
-                          </tbody>
-                        </table>
-                      </div>
+                                  </Show>
+                                </td>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                      </table>
                     </Show>
                   )}
                 </QueryState>

@@ -311,9 +311,23 @@ test("invites a staff member by email", async () => {
   await expectAccessible(page, "staff");
   await screenshot(page, "06-staff");
 
-  await openPage(page, "Settings", "Team and security", "Audit log");
-  await expect(page.getByRole("cell", { name: "staff.invited" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "product.created" }).first()).toBeVisible();
+  await openPage(page, "Settings", "Team and security", "Activity log");
+  const log = page.getByRole("table", { name: "Activity log" });
+  await expect(log.getByRole("row", { name: `Invited team member ${clerk}` })).toContainText("You");
+  await page.getByLabel("Area").selectOption("products");
+  await expect(log.getByRole("row", { name: "Invited team member" })).toHaveCount(0);
+  await log
+    .getByRole("row", { name: `Created product ${productName}` })
+    .getByRole("button", { name: /^Details/ })
+    .click();
+  const details = page.getByRole("dialog", { name: "Details" });
+  await details.getByText("Technical data").click();
+  await expect(details.getByText("product.created", { exact: true })).toBeVisible();
+  await expectAccessible(page, "audit-log-details");
+  await details.getByRole("button", { name: "Close" }).click();
+  await log.getByRole("link", { name: productName }).first().click();
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
+  await page.goBack();
   await expectAccessible(page, "audit-log");
   await screenshot(page, "07-audit-log");
 });
@@ -329,7 +343,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   const menu = mainMenu(p);
   await expect(menu.getByRole("link", { name: "Shop", exact: true })).toBeVisible();
   await expect(p.getByRole("link", { name: "Email branding", exact: true })).toBeVisible();
-  for (const hidden of ["Team and security", "Import", "Staff", "Audit log", "Sent emails"])
+  for (const hidden of ["Team and security", "Import", "Staff", "Activity log", "Sent emails"])
     await expect(p.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   await expect(p.getByRole("heading", { name: "Team and security" })).toHaveCount(0);
   await expectAccessible(p, "settings as staff");

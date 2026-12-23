@@ -14,13 +14,18 @@ import {
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { RowMenu } from "../components/Row.tsx";
+import { errorMessage, formatDate, t } from "../i18n/index.ts";
 import { api, type Role, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { claims } from "../lib/session.ts";
 
 type Member = Schemas["StaffMember"];
 const ROLES: Role[] = ["staff", "admin", "owner"];
+
+const RoleBadge = (props: { role: Role }) => (
+  <Badge tone={props.role === "owner" ? "info" : "neutral"}>{t(`roles.${props.role}`)}</Badge>
+);
 
 export default function Staff() {
   const qc = useQueryClient();
@@ -38,6 +43,7 @@ export default function Staff() {
     enabled: can("admin"),
   }));
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("staff") });
+  const wide = "hidden @2xl:table-cell";
   const roleOptions = () =>
     ROLES.filter((r) => r !== "owner" || can("owner")).map((r) => ({
       value: r,
@@ -109,6 +115,7 @@ export default function Staff() {
     >
       <PageHeader
         title={t("staff.title")}
+        description={t("staff.lead")}
         actions={
           <Button
             variant="confirm"
@@ -126,79 +133,79 @@ export default function Staff() {
       <QueryState query={staff}>
         {(data) => (
           <div class="flex flex-col gap-3">
-            <Card
-              title={t("staff.title")}
-              count={data.items.length}
-              countIcon="user"
-              padding="none"
-            >
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("staff.email")}</Th>
-                      <Th>{t("staff.role")}</Th>
-                      <Th class="text-right">{t("staff.added")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(m) => (
-                        <tr>
-                          <td class={tdClass}>
-                            <span class="flex items-center gap-2">
-                              <Avatar name={m.email} size={24} />
+            <Card padding="none">
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("staff.person")}</Th>
+                    <Th class={wide}>{t("staff.role")}</Th>
+                    <Th class={wide}>{t("staff.added")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(m) => (
+                      <tr>
+                        <td class={tdClass}>
+                          <span class="flex items-center gap-2">
+                            <Avatar name={m.email} size={24} />
+                            <span class="wrap-anywhere">
                               <span class="font-semibold text-heading">{m.email}</span>
                               <Show when={m.user_id === claims()?.sub}>
                                 <span class="text-sm text-muted-foreground">
+                                  {" "}
                                   ({t("staff.you")})
                                 </span>
                               </Show>
                             </span>
-                          </td>
-                          <td class={tdClass}>
-                            <Badge tone={m.role === "owner" ? "info" : "neutral"}>
-                              {t(`roles.${m.role}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} figures text-right text-muted-foreground`}>
-                            {formatDateTime(m.created_at)}
-                          </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              disabled={!editable(m)}
-                              title={editable(m) ? undefined : t("staff.ownerOnly")}
-                              onClick={() => {
-                                setError(undefined);
-                                setRole(m.role);
-                                setChanging(m);
-                              }}
-                            >
-                              {t("staff.changeRoleAction")}
-                              <span class="sr-only">: {m.email}</span>
-                            </Button>
-                            <Button
-                              variant="danger"
-                              category="tertiary"
-                              size="small"
-                              class="ml-1"
-                              disabled={!editable(m)}
-                              title={editable(m) ? undefined : t("staff.ownerOnly")}
-                              onClick={() => setRemoving(m)}
-                            >
-                              {t("common.remove")}
-                              <span class="sr-only">: {m.email}</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                          <p class="mt-1 pl-8 text-xs text-muted-foreground @2xl:hidden">
+                            <RoleBadge role={m.role} />{" "}
+                            {t("staff.since", { date: formatDate(m.created_at) })}
+                          </p>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>
+                          <RoleBadge role={m.role} />
+                          <p class="mt-0.5 text-xs text-muted-foreground">
+                            {t(`roles.${m.role}Desc`)}
+                          </p>
+                        </td>
+                        <td
+                          class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
+                        >
+                          {formatDate(m.created_at)}
+                        </td>
+                        <td class={`${tdClass} text-right`}>
+                          <Show when={editable(m)}>
+                            <RowMenu
+                              name={m.email}
+                              items={[
+                                {
+                                  label: t("staff.changeRoleAction"),
+                                  icon: "pencil",
+                                  onSelect: () => {
+                                    setError(undefined);
+                                    setRole(m.role);
+                                    setChanging(m);
+                                  },
+                                },
+                                {
+                                  label: t("common.remove"),
+                                  icon: "remove",
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => setRemoving(m),
+                                },
+                              ]}
+                            />
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
             <Show when={!can("owner")}>
               <p class="text-sm text-muted-foreground">{t("staff.ownerOnly")}</p>

@@ -7,13 +7,13 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use commerce::audit::{self, AuditPage};
+use commerce::audit::{self, AuditFilter, AuditPage};
 use commerce::idempotency::{self, Stored};
 use commerce::markets::{self, Market, NewMarket};
 use commerce::tenancy::{self, Membership, Role};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -129,22 +129,13 @@ async fn create_market(
     .await
 }
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct AuditQuery {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
-}
-
 /// The tenant's audit log, newest first (owner/admin).
 #[utoipa::path(
     get,
     path = "/admin/v1/audit-log",
     tag = "admin",
     security(("staff_jwt" = [])),
-    params(TenantHeader, AuditQuery),
+    params(TenantHeader, AuditFilter),
     responses(
         (status = 200, body = AuditPage),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
@@ -154,14 +145,11 @@ pub struct AuditQuery {
 async fn audit_log(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<AuditQuery>, QueryRejection>,
+    query: Result<Query<AuditFilter>, QueryRejection>,
 ) -> Result<Json<AuditPage>, Error> {
     staff.require(Role::Admin)?;
     let q = query_params(query)?;
-    let page = in_tx(&s, staff.tenant_id, async |tx| {
-        audit::list(tx, q.cursor, q.limit.unwrap_or(50)).await
-    })
-    .await?;
+    let page = in_tx(&s, staff.tenant_id, async |tx| audit::list(tx, &q).await).await?;
     Ok(Json(page))
 }
 

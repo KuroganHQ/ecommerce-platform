@@ -5,6 +5,8 @@ mod adtracking;
 mod ai;
 mod alt_texts;
 mod analytics;
+mod audit_actions;
+
 mod catalog;
 mod checkout;
 mod checkout_access;

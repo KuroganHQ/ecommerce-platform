@@ -79,48 +79,54 @@ function Exports() {
         {(data) => (
           <Show
             when={data.items.length}
-            fallback={<EmptyState icon="download" title={t("data.exportEmpty")} />}
+            fallback={
+              <EmptyState
+                icon="download"
+                title={t("data.exportEmpty")}
+                description={t("data.exportEmptyDesc")}
+              />
+            }
           >
-            <div class="overflow-x-auto">
-              <table class={tableClass} aria-labelledby="export-title">
-                <thead>
-                  <tr>
-                    <Th>{t("data.created")}</Th>
-                    <Th>{t("data.status")}</Th>
-                    <Th class="text-right">{t("data.size")}</Th>
-                    <Th srOnly>{t("data.download")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={data.items}>
-                    {(e) => (
-                      <tr>
-                        <td class={`${tdClass} figures`}>{formatDateTime(e.created_at)}</td>
-                        <td class={tdClass}>
-                          <Badge tone={tone[e.status]}>{t(`data.export_${e.status}`)}</Badge>
-                          <Show when={e.error}>
-                            <span class="ml-2 text-sm text-error-700">{e.error}</span>
-                          </Show>
-                        </td>
-                        <td class={`${tdClass} figures text-right`}>{size(e.size_bytes)}</td>
-                        <td class={`${tdClass} text-right`}>
-                          <Show when={e.status === "ready"}>
-                            <Button
-                              size="small"
-                              icon="download"
-                              loading={download.isPending && download.variables === e.id}
-                              onClick={() => download.mutate(e.id)}
-                            >
-                              {t("data.download")}
-                            </Button>
-                          </Show>
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
+            <table class={tableClass} aria-labelledby="export-title">
+              <thead>
+                <tr>
+                  <Th>{t("data.created")}</Th>
+                  <Th>{t("data.status")}</Th>
+                  <Th class="hidden text-right @2xl:table-cell">{t("data.size")}</Th>
+                  <Th srOnly>{t("data.download")}</Th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={data.items}>
+                  {(e) => (
+                    <tr>
+                      <td class={`${tdClass} figures`}>{formatDateTime(e.created_at)}</td>
+                      <td class={tdClass}>
+                        <Badge tone={tone[e.status]}>{t(`data.export_${e.status}`)}</Badge>
+                        <Show when={e.error}>
+                          <span class="ml-2 text-sm text-error-700">{e.error}</span>
+                        </Show>
+                      </td>
+                      <td class={`${tdClass} hidden figures text-right @2xl:table-cell`}>
+                        {size(e.size_bytes)}
+                      </td>
+                      <td class={`${tdClass} text-right`}>
+                        <Show when={e.status === "ready"}>
+                          <Button
+                            size="small"
+                            icon="download"
+                            loading={download.isPending && download.variables === e.id}
+                            onClick={() => download.mutate(e.id)}
+                          >
+                            {t("data.download")}
+                          </Button>
+                        </Show>
+                      </td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
           </Show>
         )}
       </QueryState>
@@ -265,7 +271,7 @@ export default function DataPrivacy() {
             />
           }
         >
-          <PageHeader title={t("data.privacy")} />
+          <PageHeader title={t("data.privacy")} description={t("data.privacyLead")} />
           <Exports />
           <PrivacyRequests />
         </Show>

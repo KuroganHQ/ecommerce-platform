@@ -5,6 +5,7 @@ import {
   Card,
   Checkbox,
   linkClass,
+  SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
@@ -12,12 +13,13 @@ import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { t } from "../i18n/index.ts";
+import { languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { legalInput, missingLabel } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
+import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
 
 const FIELDS = [
   "company_name",
@@ -109,11 +111,12 @@ export default function ContentLegal() {
     },
     onError: (e: unknown) => setError(contentError(e)),
   }));
+  const countries = () => [...new Set([draft().country, ...EU_COUNTRIES])];
   const labels = () =>
     Object.fromEntries([...FIELDS, ...TYPES].map((key) => [key, t(`content.${key}`)]));
   return (
     <>
-      <PageHeader title={t("content.legal")} />
+      <PageHeader title={t("content.legal")} description={t("content.legalDesc")} />
       <div class="flex max-w-4xl flex-col gap-4">
         <QueryState query={report}>
           {(data) => (
@@ -126,7 +129,6 @@ export default function ContentLegal() {
                   {t(data.ready ? "content.ready" : "content.notReady")}
                 </Badge>
               }
-              footer={<p class="text-sm text-muted-foreground">{data.notice}</p>}
             >
               <ul class="divide-y divide-border">
                 <For each={data.checks}>
@@ -139,14 +141,20 @@ export default function ContentLegal() {
                         <Badge tone={check.ok ? "success" : "warning"}>
                           {t(check.ok ? "content.ok" : "content.missing")}
                         </Badge>
-                        <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
-                          {t("content.fix")}
-                          <span class="sr-only">: {t(`content.${check.code}`)}</span>
-                        </A>
+                        <Show when={!check.ok}>
+                          <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
+                            {t("content.fix")}
+                            <span class="sr-only">: {t(`content.${check.code}`)}</span>
+                          </A>
+                        </Show>
                       </div>
                       <ul class="mt-1 list-inside list-disc text-sm text-muted-foreground">
                         <For each={check.missing}>
-                          {(value) => <li>{missingLabel(value, labels())}</li>}
+                          {(value) => (
+                            <li>
+                              {missingLabel(value, labels(), languageName, t("content.unfinished"))}
+                            </li>
+                          )}
                         </For>
                       </ul>
                       <Show when={check.missing_count > check.missing.length}>
@@ -185,21 +193,28 @@ export default function ContentLegal() {
               >
                 <div class="grid gap-5 sm:grid-cols-2">
                   <For each={FIELDS}>
-                    {(field) => (
-                      <TextField
-                        label={t(`content.${field}`)}
-                        value={draft()[field]}
-                        readOnly={!can("admin")}
-                        type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                        maxLength={field === "country" ? 2 : undefined}
-                        onChange={(value) =>
-                          setDraft((d) => ({
-                            ...d,
-                            [field]: field === "country" ? value.toUpperCase() : value,
-                          }))
-                        }
-                      />
-                    )}
+                    {(field) =>
+                      field === "country" ? (
+                        <SelectField
+                          label={t("content.country")}
+                          value={draft().country}
+                          disabled={!can("admin")}
+                          options={countries().map((c) => ({
+                            value: c,
+                            label: c ? countryName(c) : t("content.chooseCountry"),
+                          }))}
+                          onChange={(country) => setDraft((d) => ({ ...d, country }))}
+                        />
+                      ) : (
+                        <TextField
+                          label={t(`content.${field}`)}
+                          value={draft()[field]}
+                          readOnly={!can("admin")}
+                          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+                          onChange={(value) => setDraft((d) => ({ ...d, [field]: value }))}
+                        />
+                      )
+                    }
                   </For>
                 </div>
                 <Show when={can("admin")}>
@@ -216,9 +231,10 @@ export default function ContentLegal() {
         <Card
           aria-label={t("content.install")}
           title={t("content.install")}
+          description={t("content.installDesc")}
           footer={
             <A href="/content/pages" class={`text-sm ${linkClass}`}>
-              {t("content.pages")} →
+              {t("content.openPages")}
             </A>
           }
         >
@@ -229,7 +245,7 @@ export default function ContentLegal() {
                 <For each={CONTENT_LOCALES}>
                   {(l) => (
                     <Checkbox
-                      label={l.toUpperCase()}
+                      label={languageName(l)}
                       checked={locales().includes(l)}
                       onChange={(on) =>
                         setLocales((ls) => (on ? [...ls, l] : ls.filter((x) => x !== l)))
@@ -249,15 +265,11 @@ export default function ContentLegal() {
             </Show>
             <Show when={installed()}>
               {(result) => (
-                <Alert
-                  live
-                  tone="success"
-                  title={t("content.installed", {
+                <Alert live tone="success">
+                  {t("content.installed", {
                     created: result().created.length,
                     skipped: result().skipped.length,
                   })}
-                >
-                  {result().notice}
                 </Alert>
               )}
             </Show>

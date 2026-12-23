@@ -93,6 +93,12 @@ of fields (grids `gap-5`), radios in a `fieldset` with `legend class={labelClass
 `Alert tone="error"`, footer `div.border-t.border-border.pt-5` with one confirm Save.
 Long settings: one `FieldGroup` (or `Card`) per topic.
 
+**Settings rows** (reference: `pages/PaymentMethods.tsx`): one `Card padding="none"` with a
+`ul.divide-y` when a page holds several things that are each on, off or connected. Each row has the
+name, a state `Badge`, a `Toggle` that saves at once (or the one button that is the next step) and
+one plain sentence; its form sits below in a `Collapse` whose summary says what it does ("Change the
+account"). Read the rows with a keyed `For` outside `QueryState`, so a save does not close them.
+
 **Editor page** (product/content editors): `PageHeader back`; same two-column grid as the
 detail page with the form `Card`s in the main column and status/visibility/media cards in the
 aside; one Save in a sticky form footer after the fields (keyboard users reach it by tabbing

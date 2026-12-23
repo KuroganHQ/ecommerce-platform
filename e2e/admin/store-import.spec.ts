@@ -45,9 +45,7 @@ test.afterAll(async () => {
 
 test("refuses a plain http shop address", async () => {
   await openPage(page, "Settings", "Import", "Import from another shop");
-  await expect(
-    page.getByRole("heading", { name: "Import from your current shop", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Web address of my shop/ })).toBeVisible();
   await page
     .getByRole("textbox", { name: "Shop address", exact: true })
     .fill("http://shop.example/");
@@ -66,9 +64,10 @@ test("reads the old shop and shows its brand, feed and problems", async () => {
   await expect(page.getByText("Your shop links to what looks like a product feed")).toBeVisible();
   await expect(count("Product pages in the sitemap")).toHaveText("5");
   await expect(count("Pages read")).toHaveText("5");
+  await page.getByText(/^Show problems/).click();
   const problems = page.getByRole("table", { name: "Problems", exact: true });
-  await expect(problems).toContainText("invalid_json_ld");
-  await expect(problems).toContainText("currency_mismatch");
+  await expect(problems).toContainText("The page's product data cannot be read");
+  await expect(problems).toContainText("Price in another currency than the market");
   expect(sql(`SELECT count(*) FROM products WHERE tenant_id = '${tenant}'`)).toBe("0");
   await expect(findings().getByRole("button", { name: "Use as email logo" })).toBeEnabled({
     timeout: 60_000,

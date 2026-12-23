@@ -1,9 +1,9 @@
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Checkbox,
+  Collapse,
   Dialog,
   EmptyState,
   PermissionDenied,
@@ -11,7 +11,7 @@ import {
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -24,6 +24,7 @@ type Action = { kind: "history"; origin: Origin } | { kind: "mode"; origin: Orig
 const ATTESTATION_VERSION = 1;
 
 const otherMode = (m: Mode): Mode => (m === "isolated" ? "same_origin" : "isolated");
+const checkoutHost = (origin: string) => `checkout.${new URL(origin).host}`;
 
 export default function CheckoutOrigins() {
   const qc = useQueryClient();
@@ -85,6 +86,8 @@ export default function CheckoutOrigins() {
     if (a?.kind === "mode") mode.mutate({ origin: a.origin.origin, mode: a.to });
   };
 
+  const needsHistory = (o: Origin) => o.mode === "isolated" && o.history === "unknown_or_used";
+
   const switching = () => {
     const a = action();
     return a?.kind === "mode" ? a : undefined;
@@ -95,7 +98,10 @@ export default function CheckoutOrigins() {
     if (!a) return "";
     return a.kind === "history"
       ? t("checkoutOrigins.historyTitle", { origin: a.origin.origin })
-      : t(`checkoutOrigins.switchTitle.${a.to}`, { origin: a.origin.origin });
+      : t(`checkoutOrigins.switchTitle.${a.to}`, {
+          origin: a.origin.origin,
+          host: checkoutHost(a.origin.origin),
+        });
   };
 
   return (
@@ -115,87 +121,98 @@ export default function CheckoutOrigins() {
       <QueryState query={origins}>
         {(data) => (
           <>
-            <Card title={t("checkoutOrigins.title")} count={data.items.length} padding="none">
-              <Show
-                when={data.items.length > 0}
-                fallback={
-                  <EmptyState
-                    title={t("checkoutOrigins.empty")}
-                    description={t("checkoutOrigins.emptyDesc")}
-                  />
-                }
-              >
-                <div class="relative overflow-x-auto">
-                  <table class={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>{t("checkoutOrigins.origin")}</Th>
-                        <Th>{t("checkoutOrigins.mode")}</Th>
-                        <Th class="text-right">{t("checkoutOrigins.generation")}</Th>
-                        <Th>{t("checkoutOrigins.history")}</Th>
-                        <Th>{t("checkoutOrigins.attestation")}</Th>
-                        <Th srOnly>{t("common.actions")}</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={data.items}>
-                        {(o) => (
-                          <tr>
-                            <td class={`${tdClass} font-semibold whitespace-nowrap text-heading`}>
+            <Show
+              when={data.items.length > 0}
+              fallback={
+                <EmptyState
+                  icon="earth"
+                  title={t("checkoutOrigins.empty")}
+                  description={t("checkoutOrigins.emptyDesc")}
+                />
+              }
+            >
+              <Card padding="none">
+                <ul class="divide-y divide-border">
+                  <For each={data.items}>
+                    {(o) => (
+                      <li class="flex flex-col gap-1 px-4 py-3">
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                          <div class="min-w-0">
+                            <h2 class="text-sm font-semibold wrap-anywhere text-heading">
                               {o.origin}
-                            </td>
-                            <td class={tdClass}>
-                              <Badge tone={o.mode === "same_origin" ? "info" : "neutral"}>
-                                {t(`checkoutOrigins.${o.mode}`)}
-                              </Badge>
-                            </td>
-                            <td class={`${tdClass} figures text-right`}>{o.mode_generation}</td>
-                            <td class={tdClass}>
-                              <Badge tone={o.history === "unknown_or_used" ? "warning" : "success"}>
-                                {t(`checkoutOrigins.histories.${o.history}`)}
-                              </Badge>
-                            </td>
-                            <td class={`${tdClass} text-muted-foreground`}>
-                              <Show when={o.attestation} fallback="—">
-                                {(a) =>
-                                  t("checkoutOrigins.attestedAt", {
-                                    version: a().version,
-                                    at: formatDateTime(a().at),
-                                  })
-                                }
-                              </Show>
-                            </td>
-                            <td class={`${tdClass} text-right whitespace-nowrap`}>
+                            </h2>
+                            <p class="text-sm wrap-anywhere">
+                              {t(`checkoutOrigins.sentence.${o.mode}`, {
+                                host: checkoutHost(o.origin),
+                              })}
+                            </p>
+                          </div>
+                          <Show when={can("owner")}>
+                            <Show
+                              when={needsHistory(o)}
+                              fallback={
+                                <Button
+                                  size="small"
+                                  onClick={() =>
+                                    open({ kind: "mode", origin: o, to: otherMode(o.mode) })
+                                  }
+                                >
+                                  {t(`checkoutOrigins.switchTo.${otherMode(o.mode)}`)}
+                                  <span class="sr-only">: {o.origin}</span>
+                                </Button>
+                              }
+                            >
                               <Button
-                                category="tertiary"
                                 size="small"
-                                disabled={!can("owner")}
                                 onClick={() => open({ kind: "history", origin: o })}
                               >
                                 {t("checkoutOrigins.recordHistory")}
                                 <span class="sr-only">: {o.origin}</span>
                               </Button>
-                              <Button
-                                category="secondary"
-                                size="small"
-                                class="ml-1"
-                                disabled={!can("owner")}
-                                onClick={() =>
-                                  open({ kind: "mode", origin: o, to: otherMode(o.mode) })
-                                }
-                              >
-                                {t(`checkoutOrigins.switchTo.${otherMode(o.mode)}`)}
-                                <span class="sr-only">: {o.origin}</span>
-                              </Button>
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </div>
-              </Show>
-            </Card>
+                            </Show>
+                          </Show>
+                        </div>
+                        <Show when={needsHistory(o)}>
+                          <p class="text-sm text-muted-foreground">
+                            {t("checkoutOrigins.historyNeeded")}
+                          </p>
+                        </Show>
+                        <Collapse
+                          summary={
+                            <span class="font-normal text-muted-foreground">
+                              {t("checkoutOrigins.showDetails")}
+                              <span class="sr-only">: {o.origin}</span>
+                            </span>
+                          }
+                        >
+                          <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 pb-1 text-sm [&_dt]:text-muted-foreground">
+                            <dt>{t("checkoutOrigins.mode")}</dt>
+                            <dd>{t(`checkoutOrigins.${o.mode}`)}</dd>
+                            <dt>{t("checkoutOrigins.generation")}</dt>
+                            <dd class="figures">{o.mode_generation}</dd>
+                            <dt>{t("checkoutOrigins.history")}</dt>
+                            <dd>{t(`checkoutOrigins.histories.${o.history}`)}</dd>
+                            <Show when={o.attestation}>
+                              {(a) => (
+                                <>
+                                  <dt>{t("checkoutOrigins.attestation")}</dt>
+                                  <dd class="figures">
+                                    {t("checkoutOrigins.attestedAt", {
+                                      version: a().version,
+                                      at: formatDateTime(a().at),
+                                    })}
+                                  </dd>
+                                </>
+                              )}
+                            </Show>
+                          </dl>
+                        </Collapse>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Card>
+            </Show>
             <Show when={!can("owner")}>
               <p class="mt-3 text-sm text-muted-foreground">{t("checkoutOrigins.ownerOnly")}</p>
             </Show>
@@ -222,7 +239,7 @@ export default function CheckoutOrigins() {
                   <Show when={a().to === "isolated"}>
                     <Alert tone="warning">
                       {t("checkoutOrigins.rollbackDns", {
-                        host: `checkout.${new URL(a().origin.origin).host}`,
+                        host: checkoutHost(a().origin.origin),
                       })}
                     </Alert>
                   </Show>

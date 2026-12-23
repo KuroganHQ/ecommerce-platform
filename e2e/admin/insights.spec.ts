@@ -90,7 +90,7 @@ function productViews(product: string, views: number, adds: number, date = RECEN
 async function setInsightsSwitch(admin: Page): Promise<void> {
   await admin.goto("/settings/ai");
   const card = admin.getByRole("region", { name: "AI on the shop" });
-  const box = card.getByRole("checkbox", { name: "Insight hypotheses" });
+  const box = card.getByRole("switch", { name: "Insight hypotheses" });
   await expect(box).not.toBeChecked();
   await expect(
     card.getByText(/They appear after the next nightly run, not right away\./),

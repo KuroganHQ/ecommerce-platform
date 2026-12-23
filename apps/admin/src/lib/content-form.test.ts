@@ -131,8 +131,10 @@ describe("content forms", () => {
   });
   it("maps legal field and type labels and preserves product names", () => {
     const labels = { terms: "Terms", company_name: "Company name" };
-    expect(missingLabel("terms:cs", labels)).toBe("Terms (cs)");
-    expect(missingLabel("company_name", labels)).toBe("Company name");
-    expect(missingLabel("Blue shirt", labels)).toBe("Blue shirt");
+    const say = (value: string) => missingLabel(value, labels, () => "Czech", "not finished");
+    expect(say("terms:cs")).toBe("Terms (Czech)");
+    expect(say("terms:cs (unfinished)")).toBe("Terms (Czech): not finished");
+    expect(say("company_name")).toBe("Company name");
+    expect(say("Blue shirt")).toBe("Blue shirt");
   });
 });

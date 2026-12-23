@@ -23,7 +23,8 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { RowMenu } from "../components/Row.tsx";
+import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -138,6 +139,29 @@ function StateBadge(props: { config: Config }) {
     </span>
   );
 }
+
+function Result(props: { of: Schemas["AdDelivery"] }) {
+  const facts = () =>
+    [
+      props.of.response_code && t("webhooks.answered", { code: String(props.of.response_code) }),
+      props.of.attempts > 1 && plural("webhooks.attempts", props.of.attempts),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <>
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusBadge status={props.of.status} />
+        <span class="figures text-xs text-muted-foreground">{facts()}</span>
+      </span>
+      <Show when={props.of.status !== "succeeded" && props.of.last_error}>
+        {(error) => <p class="mt-1 text-xs wrap-anywhere text-muted-foreground">{error()}</p>}
+      </Show>
+    </>
+  );
+}
+
+const wide = "hidden @2xl:table-cell";
 
 export default function AdTracking() {
   const qc = useQueryClient();
@@ -312,77 +336,78 @@ export default function AdTracking() {
                 padding="none"
                 footer={<p class="text-sm text-muted-foreground">{t("adTracking.consentNote")}</p>}
               >
-                <div class="overflow-x-auto">
-                  <table class={tableClass} aria-label={t("adTracking.platformsLabel")}>
-                    <thead>
-                      <tr>
-                        <Th>{t("adTracking.platform")}</Th>
-                        <Th>{t("adTracking.status")}</Th>
-                        <Th>{t("adTracking.markets")}</Th>
-                        <Th>{t("adTracking.forwards")}</Th>
-                        <Th>{t("adTracking.credentials")}</Th>
-                        <Th srOnly>{t("common.actions")}</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={data.items}>
-                        {(c) => (
-                          <tr class="align-top hover:bg-subtle" data-platform={c.platform}>
-                            <td class={`${tdClass} font-semibold text-heading`}>
-                              {platformName(c.platform)}
-                            </td>
-                            <td class={tdClass}>
+                <table class={tableClass} aria-label={t("adTracking.platformsLabel")}>
+                  <thead>
+                    <tr>
+                      <Th>{t("adTracking.platform")}</Th>
+                      <Th class={wide}>{t("adTracking.status")}</Th>
+                      <Th class={wide}>{t("adTracking.markets")}</Th>
+                      <Th srOnly>{t("common.actions")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={data.items}>
+                      {(c) => (
+                        <tr class="align-top" data-platform={c.platform}>
+                          <td class={tdClass}>
+                            <p class="font-semibold text-heading">{platformName(c.platform)}</p>
+                            <p class="text-xs text-muted-foreground @max-2xl:hidden">
+                              {t("adTracking.sends", {
+                                events: c.events.map(eventName).join(", "),
+                              })}
+                            </p>
+                            <Show when={c.credentials_hint}>
+                              {(hint) => (
+                                <p class="text-xs text-muted-foreground">
+                                  {t("adTracking.credentialsEnding", { hint: hint() })}
+                                </p>
+                              )}
+                            </Show>
+                            <div class="mt-1 text-xs text-muted-foreground @2xl:hidden">
                               <StateBadge config={c} />
-                            </td>
-                            <td class={tdClass}>{marketNames(c.market_ids)}</td>
-                            <td class={`${tdClass} max-w-64 text-muted-foreground`}>
-                              {c.events.map(eventName).join(", ")}
-                            </td>
-                            <td class={`${tdClass} whitespace-nowrap text-muted-foreground`}>
-                              <Show
-                                when={c.credential_fields.length > 0}
-                                fallback={t("adTracking.noCredentialsNeeded")}
-                              >
-                                {c.credentials_hint
-                                  ? t("adTracking.credentialsEnding", { hint: c.credentials_hint })
-                                  : t("adTracking.credentialsMissing")}
+                              <Show when={c.market_ids.length}>
+                                <p class="mt-1">{marketNames(c.market_ids)}</p>
                               </Show>
-                            </td>
-                            <td class={`${tdClass} text-right whitespace-nowrap`}>
-                              <Button size="small" onClick={() => openForm(c)}>
-                                {t("adTracking.configure")}
-                                <span class="sr-only">: {platformName(c.platform)}</span>
-                              </Button>
-                              <Button
-                                category="tertiary"
-                                size="small"
-                                disabled={!c.complete}
-                                loading={test.isPending && test.variables === c.platform}
-                                onClick={() => test.mutate(c.platform)}
-                              >
-                                {t("adTracking.test")}
-                                <span class="sr-only">: {platformName(c.platform)}</span>
-                              </Button>
-                              <Show when={c.enabled}>
-                                <Button
-                                  category="tertiary"
-                                  size="small"
-                                  loading={
-                                    pause.isPending && pause.variables?.platform === c.platform
-                                  }
-                                  onClick={() => pause.mutate(c)}
-                                >
-                                  {c.paused ? t("adTracking.resume") : t("adTracking.pause")}
-                                  <span class="sr-only">: {platformName(c.platform)}</span>
-                                </Button>
-                              </Show>
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </div>
+                            </div>
+                          </td>
+                          <td class={`${tdClass} ${wide}`}>
+                            <StateBadge config={c} />
+                          </td>
+                          <td class={`${tdClass} ${wide}`}>{marketNames(c.market_ids)}</td>
+                          <td class={`${tdClass} text-right whitespace-nowrap`}>
+                            <Button size="small" onClick={() => openForm(c)}>
+                              {t(c.complete ? "adTracking.change" : "adTracking.setUp")}
+                              <span class="sr-only">: {platformName(c.platform)}</span>
+                            </Button>
+                            <Show when={c.complete}>
+                              <RowMenu
+                                name={platformName(c.platform)}
+                                items={[
+                                  {
+                                    label: t("adTracking.test"),
+                                    icon: "connected",
+                                    onSelect: () => test.mutate(c.platform),
+                                  },
+                                  ...(c.enabled
+                                    ? [
+                                        {
+                                          label: t(
+                                            c.paused ? "adTracking.resume" : "adTracking.pause",
+                                          ),
+                                          icon: "power" as const,
+                                          onSelect: () => pause.mutate(c),
+                                        },
+                                      ]
+                                    : []),
+                                ]}
+                              />
+                            </Show>
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
               </Card>
 
               <section aria-labelledby="ad-deliveries" class="flex min-w-0 flex-col gap-3 pt-4">
@@ -446,49 +471,39 @@ export default function AdTracking() {
                           ) : undefined
                         }
                       >
-                        <div class="overflow-x-auto">
-                          <table class={tableClass} aria-labelledby="ad-deliveries">
-                            <thead>
-                              <tr>
-                                <Th>{t("adTracking.time")}</Th>
-                                <Th>{t("adTracking.platform")}</Th>
-                                <Th>{t("adTracking.event")}</Th>
-                                <Th>{t("adTracking.status")}</Th>
-                                <Th class="text-right">{t("adTracking.attempts")}</Th>
-                                <Th class="text-right">{t("adTracking.response")}</Th>
-                                <Th>{t("adTracking.lastError")}</Th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <For each={rows()}>
-                                {(d) => (
-                                  <tr class="hover:bg-subtle" data-status={d.status}>
-                                    <td
-                                      class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                                    >
+                        <table class={tableClass} aria-labelledby="ad-deliveries">
+                          <thead>
+                            <tr>
+                              <Th>{t("adTracking.event")}</Th>
+                              <Th class={wide}>{t("adTracking.result")}</Th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <For each={rows()}>
+                              {(d) => (
+                                <tr data-status={d.status}>
+                                  <td class={tdClass}>
+                                    <p>
+                                      <span class="font-semibold text-heading">
+                                        {platformName(d.platform)}
+                                      </span>
+                                      : {eventName(d.event_name)}
+                                    </p>
+                                    <p class="figures text-xs text-muted-foreground">
                                       {formatDateTime(d.occurred_at)}
-                                    </td>
-                                    <td class={tdClass}>{platformName(d.platform)}</td>
-                                    <td class={tdClass}>{eventName(d.event_name)}</td>
-                                    <td class={tdClass}>
-                                      <StatusBadge status={d.status} />
-                                    </td>
-                                    <td class={`${tdClass} figures text-right`}>{d.attempts}</td>
-                                    <td class={`${tdClass} figures text-right`}>
-                                      {d.response_code ?? "—"}
-                                    </td>
-                                    <td
-                                      class={`${tdClass} max-w-72 truncate font-mono text-xs text-muted-foreground`}
-                                      title={d.last_error ?? ""}
-                                    >
-                                      {d.last_error ?? "—"}
-                                    </td>
-                                  </tr>
-                                )}
-                              </For>
-                            </tbody>
-                          </table>
-                        </div>
+                                    </p>
+                                    <div class="mt-1 @2xl:hidden">
+                                      <Result of={d} />
+                                    </div>
+                                  </td>
+                                  <td class={`${tdClass} ${wide}`}>
+                                    <Result of={d} />
+                                  </td>
+                                </tr>
+                              )}
+                            </For>
+                          </tbody>
+                        </table>
                       </Card>
                     </Show>
                   )}

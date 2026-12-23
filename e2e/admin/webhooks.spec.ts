@@ -93,7 +93,7 @@ test("an owner adds a webhook and sees the signing secret once", async () => {
 
   await page.getByRole("button", { name: "Add webhook" }).first().click();
   const form = page.getByRole("dialog", { name: "Add webhook" });
-  await form.getByLabel("Endpoint URL").fill(endpoint);
+  await form.getByLabel("Address").fill(endpoint);
   await form.getByLabel("Description (optional)").fill("E2E receiver");
   // Click the label like a user; the visually hidden input sits under the control.
   await form.getByText("product.created", { exact: true }).click();
@@ -135,7 +135,7 @@ test("a product event is delivered with a valid signature and logged as succeede
   await openWebhooks();
   await expectDelivery(/product\.created.*Succeeded.*200/);
   const row = page.getByRole("row", { name: /product\.created.*Succeeded/ }).first();
-  await row.getByRole("button", { name: /^Payload/ }).click();
+  await row.getByRole("button", { name: "product.created", exact: true }).click();
   const payload = page.getByRole("dialog", { name: "Payload of product.created" });
   await expect(payload).toContainText("product.created");
   await payload.getByRole("button", { name: "Close" }).first().click();
@@ -156,7 +156,7 @@ test("a failing receiver shows a retrying delivery; a succeeded one can be redel
   await openWebhooks();
   await expectDelivery(/product\.created.*Retrying.*500/);
   const retrying = page.getByRole("row", { name: /Retrying/ }).first();
-  await expect(retrying.getByRole("button", { name: /^Redeliver/ })).toHaveCount(0);
+  await expect(retrying.getByRole("button", { name: /^Send again/ })).toHaveCount(0);
 
   await configure(request, { status: 200 });
   const first = (await received(request)).find(
@@ -168,7 +168,7 @@ test("a failing receiver shows a retrying delivery; a succeeded one can be redel
   expect(await copies()).toBe(1);
 
   const succeeded = page.getByRole("row", { name: /Succeeded/ }).last();
-  await succeeded.getByRole("button", { name: /^Redeliver/ }).click();
-  await expect(page.getByText("Redelivery queued")).toBeVisible();
+  await succeeded.getByRole("button", { name: /^Send again/ }).click();
+  await expect(page.getByText("It will be sent again in a moment")).toBeVisible();
   await expect.poll(copies, { timeout: 60_000, intervals: [1_000] }).toBe(2);
 });
