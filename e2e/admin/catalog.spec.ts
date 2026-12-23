@@ -290,6 +290,8 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   await page.reload();
   await expect(small).toHaveValue(/^510/);
   await expect(large).toHaveValue(/^610/);
+  await small.fill("510");
+  await expect(save, "the same amount is not a change").toBeDisabled();
 });
 
 test("invites a staff member by email", async () => {
