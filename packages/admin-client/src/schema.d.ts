@@ -5676,7 +5676,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;

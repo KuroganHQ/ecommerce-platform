@@ -12,11 +12,13 @@ import {
 } from "solid-js";
 import { productName, type TextKey, t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { ask } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { findPages } from "../lib/nav.ts";
 
 const LIMIT = 5;
 const MIN_RECORD_QUERY = 2;
+const ASK = "ask";
 
 interface Hit {
   href: string;
@@ -128,17 +130,18 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
     return all.filter((g) => g.hits.length > 0);
   });
   const hits = () => groups().flatMap((g) => g.hits);
-  const active = () => hits().find((h) => h.href === picked()) ?? hits()[0];
-  const optionId = (hit: Hit | undefined) => hit && `${listId}-${hit.href}`;
+  const options = () => [...hits().map((h) => h.href), ...(query() ? [ASK] : [])];
+  const active = () => options().find((key) => key === picked()) ?? hits()[0]?.href;
+  const optionId = (key: string | undefined) => key && `${listId}-${key}`;
   const loading = () => sources.some((s) => s.loading());
   const failed = () => sources.filter((s) => s.failed());
 
   const activeOption = () => document.getElementById(optionId(active()) ?? "");
   const move = (step: number) => {
-    const all = hits();
-    const from = all.findIndex((h) => h.href === active()?.href);
-    const next = all[(from + step + all.length) % all.length];
-    setPicked(next?.href);
+    const all = options();
+    const from = all.indexOf(active() ?? "");
+    const start = from < 0 && step < 0 ? 0 : from;
+    setPicked(all[(start + step + all.length) % all.length]);
     activeOption()?.scrollIntoView({ block: "nearest" });
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -158,7 +161,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
           role="combobox"
           aria-label={t("search.title")}
           aria-autocomplete="list"
-          aria-expanded={hits().length > 0}
+          aria-expanded={options().length > 0}
           aria-controls={listId}
           aria-activedescendant={optionId(active())}
           placeholder={t("search.title")}
@@ -199,10 +202,10 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
                   {(hit) => (
                     <a
                       href={hit.href}
-                      id={optionId(hit)}
+                      id={optionId(hit.href)}
                       role="option"
                       tabindex="-1"
-                      aria-selected={hit === active()}
+                      aria-selected={hit.href === active()}
                       class="flex min-h-9 items-center gap-4 rounded-md px-2 text-sm text-foreground aria-selected:bg-muted"
                       onMouseMove={() => setPicked(hit.href)}
                       onMouseDown={(e) => e.preventDefault()}
@@ -218,6 +221,27 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
               </fieldset>
             )}
           </For>
+          <Show when={query()}>
+            {(text) => (
+              <button
+                type="button"
+                id={optionId(ASK)}
+                role="option"
+                tabindex="-1"
+                aria-selected={active() === ASK}
+                class="flex min-h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-foreground aria-selected:bg-muted"
+                onMouseMove={() => setPicked(ASK)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  props.onPick();
+                  ask(text());
+                }}
+              >
+                <Icon name="flow-ai" class="text-muted-foreground" />
+                <span class="min-w-0 truncate">{t("search.ask", { text: text() })}</span>
+              </button>
+            )}
+          </Show>
         </div>
         <div role="status" class="text-sm text-muted-foreground">
           <For each={failed()}>

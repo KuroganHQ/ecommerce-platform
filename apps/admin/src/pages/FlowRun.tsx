@@ -78,8 +78,8 @@ export default function FlowRun() {
           const r = data.run;
           const status = asRunStatus(r.status);
           return (
-            <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-              <aside class="min-w-0 xl:order-last">
+            <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <aside class="min-w-0 @4xl:order-last">
                 <Card title={t("flows.flow")}>
                   <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm [&_dt]:text-muted-foreground">
                     <Row label={t("flows.flow")}>{kindLabel(r.kind)}</Row>

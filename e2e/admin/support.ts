@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { type Browser, expect, type Page } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
 import { testContext } from "../rate-client";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -240,6 +240,21 @@ export async function openPage(page: Page, ...path: string[]): Promise<void> {
   if (inSettings && !toSettings) await back.click();
   for (const name of inSettings && toSettings ? path.slice(1) : path)
     await menu.getByRole("link", { name, exact: true }).click();
+}
+
+export const assistant = (page: Page) =>
+  page
+    .getByRole("region", { name: "Assistant", exact: true })
+    .or(page.getByRole("dialog", { name: "Assistant", exact: true }));
+
+export async function newChat(page: Page): Promise<Locator> {
+  const panel = assistant(page);
+  const toggle = page.getByRole("button", { name: "Assistant", exact: true });
+  await expect(toggle.or(panel).first()).toBeVisible();
+  if (!(await panel.isVisible())) await toggle.click();
+  await panel.getByRole("button", { name: "New chat" }).click();
+  await expect(panel.getByText("What do you need?")).toBeVisible();
+  return panel;
 }
 
 /** Polls `probe` until it returns a truthy value (or fails after `ms`). */

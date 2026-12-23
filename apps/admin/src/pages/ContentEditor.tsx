@@ -11,13 +11,15 @@ import {
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { AiPanel } from "../components/AiPanel.tsx";
+import { AiMarks } from "../components/AiMarks.tsx";
+import { AssistantLink } from "../components/AssistantLink.tsx";
 import { BlockEditor } from "../components/BlockEditor.tsx";
 import { ContentAsset } from "../components/ContentAsset.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { t } from "../i18n/index.ts";
+import { contentLocales, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
 import { contentError } from "../lib/content-api.ts";
 import { pageInput, slugify } from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -75,6 +77,23 @@ export default function ContentEditor() {
     }
     setError(undefined);
   });
+  const reload = async () => {
+    await page.refetch();
+    setLoaded("");
+  };
+  useOpenRecord(() => {
+    const p = page.data;
+    if (!p || p.id !== params.id) return undefined;
+    const titles = contentLocales().map((l) => p.translations.find((tr) => tr.locale === l)?.title);
+    return {
+      page: blog() ? "blog" : "content_pages",
+      id: p.id,
+      label: titles.find(Boolean) ?? t("content.title"),
+      onSaved: () => void reload(),
+    };
+  });
+  const translatable = (l: string) =>
+    !!params.id && draft().translations.some((tr) => tr.locale !== l && tr.title.trim());
   const translation = (l: string): Translation =>
     draft().translations.find((tr) => tr.locale === l) ?? {
       locale: l,
@@ -121,13 +140,13 @@ export default function ContentEditor() {
   const editor = () => (
     <form
       id="content-form"
-      class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]"
+      class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
     >
-      <aside class="flex min-w-0 flex-col gap-4 xl:order-last">
+      <aside class="flex min-w-0 flex-col gap-4 @4xl:order-last">
         <Card>
           <div class="flex flex-col gap-5">
             <SelectField
@@ -186,6 +205,17 @@ export default function ContentEditor() {
               label: l.toUpperCase(),
               content: () => (
                 <div class="flex flex-col gap-5 pt-4">
+                  <Show when={translatable(l)}>
+                    <AssistantLink
+                      class="-my-3 self-end"
+                      verb="translate"
+                      name={t(`common.locale_${l}`)}
+                      request={t(
+                        blog() ? "assistant.ask.articleTranslate" : "assistant.ask.pageTranslate",
+                        { language: t(`assistant.into_${l}`) },
+                      )}
+                    />
+                  </Show>
                   <TextField
                     label={t("content.title")}
                     value={translation(l).title}
@@ -211,11 +241,23 @@ export default function ContentEditor() {
                     onChange={(excerpt) => update(l, { excerpt })}
                   />
                   <div class="grid gap-5 sm:grid-cols-2">
-                    <TextField
-                      label={t("content.seoTitle")}
-                      value={translation(l).seo_title ?? ""}
-                      onChange={(seo_title) => update(l, { seo_title })}
-                    />
+                    <div class="relative">
+                      <Show when={params.id}>
+                        <AssistantLink
+                          class="absolute -top-1 right-0"
+                          name={t("assistant.seoTexts")}
+                          request={t(
+                            blog() ? "assistant.ask.articleSeo" : "assistant.ask.pageSeo",
+                            { language: t(`assistant.in_${l}`) },
+                          )}
+                        />
+                      </Show>
+                      <TextField
+                        label={t("content.seoTitle")}
+                        value={translation(l).seo_title ?? ""}
+                        onChange={(seo_title) => update(l, { seo_title })}
+                      />
+                    </div>
                     <TextField
                       label={t("content.seoDescription")}
                       multiline
@@ -232,20 +274,7 @@ export default function ContentEditor() {
             }))}
           />
         </Card>
-        <Show when={params.id}>
-          {(id) => (
-            <AiPanel
-              entityType="page"
-              entityId={id()}
-              locale={locale()}
-              onAccepted={() => {
-                setLoaded("");
-                void page.refetch();
-              }}
-              acceptHint={t("ai.unsavedHint")}
-            />
-          )}
-        </Show>
+        <Show when={params.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
       </div>
     </form>
   );

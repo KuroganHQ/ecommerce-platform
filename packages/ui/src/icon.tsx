@@ -27,6 +27,7 @@ import externalLinkSvg from "@gitlab/svgs/dist/sprite_icons/external-link.svg?ra
 import filterSvg from "@gitlab/svgs/dist/sprite_icons/filter.svg?raw";
 import flowAiSvg from "@gitlab/svgs/dist/sprite_icons/flow-ai.svg?raw";
 import hamburgerSvg from "@gitlab/svgs/dist/sprite_icons/hamburger.svg?raw";
+import historySvg from "@gitlab/svgs/dist/sprite_icons/history.svg?raw";
 import homeSvg from "@gitlab/svgs/dist/sprite_icons/home.svg?raw";
 import importSvg from "@gitlab/svgs/dist/sprite_icons/import.svg?raw";
 import informationOSvg from "@gitlab/svgs/dist/sprite_icons/information-o.svg?raw";
@@ -76,6 +77,7 @@ const sources = {
   error: errorSvg,
   sidebar: sidebarSvg,
   hamburger: hamburgerSvg,
+  history: historySvg,
   ellipsis_v: ellipsisVSvg,
   "arrow-left": arrowLeftSvg,
   plus: plusSvg,

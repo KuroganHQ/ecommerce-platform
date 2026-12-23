@@ -99,7 +99,7 @@ pub fn agent(messages: &[Value]) -> Value {
     }
     let text = if has(&["seo"]) {
         Some("seo")
-    } else if has(&["translat", "přelož", "překlad"]) {
+    } else if has(&["translat", "přelož", "prelož", "překlad"]) {
         Some("translate")
     } else if has(&["description", "popis"]) {
         Some("product_description")

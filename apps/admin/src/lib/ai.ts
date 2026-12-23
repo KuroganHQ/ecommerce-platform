@@ -1,14 +1,26 @@
-/** AI helpers (WP22): proposal polling, value rendering and labels shared by the AI screens. */
-import { createQuery } from "@tanstack/solid-query";
+import { createQuery, type QueryClient } from "@tanstack/solid-query";
 import { api, type Schemas, tenantHeader, unwrap } from "./api.ts";
+import { flatten } from "./category-tree.ts";
 import { tenantKey } from "./me.ts";
 
 export type Proposal = Schemas["Proposal"];
-export type ProposalKind = Schemas["ProposalKind"];
 export type EntityType = Schemas["EntityType"];
 export type Change = Schemas["Change"];
 export type BulkPlan = Schemas["BulkPlan"];
 export type Operation = Schemas["Operation"];
+export type Conversation = Schemas["AiChatConversation"];
+export type ChatMessage = Schemas["AiChatMessage"];
+export type AssistantMessage = Extract<ChatMessage, { role: "assistant" }>;
+export type ChatContext = Schemas["AiChatNewContext"];
+
+type SnakeCase<S extends string> = S extends `${infer Head}${infer Tail}`
+  ? `${Head extends Lowercase<Head> ? Head : `_${Lowercase<Head>}`}${SnakeCase<Tail>}`
+  : S;
+export type ChatPage = SnakeCase<Uncapitalize<Schemas["AiAdminPage"]>>;
+
+export function chatContext(page: ChatPage, id?: string): ChatContext {
+  return { page: page as unknown as ChatContext["page"], id };
+}
 
 /** Polling interval while a job runs. */
 const POLL_MS = 1000;
@@ -21,15 +33,45 @@ export function useAiUsage() {
   }));
 }
 
+export function useConversations(enabled: () => boolean) {
+  return createQuery(() => ({
+    queryKey: tenantKey("ai-conversations"),
+    enabled: enabled(),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/ai/conversations", { params: { header: tenantHeader() } })),
+  }));
+}
+
+export function replyPending(c: Conversation | undefined): boolean {
+  const last = c?.messages.at(-1);
+  return last?.role === "assistant" && last.reply.status === "pending";
+}
+
+export function useConversation(id: () => string | null) {
+  return createQuery(() => ({
+    queryKey: tenantKey("ai-conversation", id()),
+    enabled: id() !== null,
+    reconcile: "id",
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/ai/conversations/{id}", {
+          params: { header: tenantHeader(), path: { id: id() ?? "" } },
+        }),
+      ),
+    refetchInterval: (q: { state: { data?: Conversation } }) =>
+      replyPending(q.state.data) ? POLL_MS : false,
+  }));
+}
+
 /** A proposal, polled until it is no longer `pending`. */
-export function useProposal(id: () => string | null) {
+export function useProposal(id: () => string) {
   return createQuery(() => ({
     queryKey: tenantKey("ai-proposal", id()),
-    enabled: id() !== null,
+    reconcile: "id",
     queryFn: () =>
       unwrap(
         api.GET("/admin/v1/ai/proposals/{id}", {
-          params: { header: tenantHeader(), path: { id: id() ?? "" } },
+          params: { header: tenantHeader(), path: { id: id() } },
         }),
       ),
     refetchInterval: (q: { state: { data?: Proposal } }) =>
@@ -38,19 +80,83 @@ export function useProposal(id: () => string | null) {
 }
 
 /** A bulk plan, polled while the model plans or the job applies it. */
-export function useBulkPlan(id: () => string | null) {
+export function useBulkPlan(id: () => string) {
   return createQuery(() => ({
     queryKey: tenantKey("ai-plan", id()),
-    enabled: id() !== null,
+    reconcile: "id",
     queryFn: () =>
       unwrap(
         api.GET("/admin/v1/ai/bulk-plans/{id}", {
-          params: { header: tenantHeader(), path: { id: id() ?? "" } },
+          params: { header: tenantHeader(), path: { id: id() } },
         }),
       ),
     refetchInterval: (q: { state: { data?: BulkPlan } }) =>
       q.state.data?.status === "pending" || q.state.data?.status === "applying" ? POLL_MS : false,
   }));
+}
+
+interface EntityLink {
+  href: string;
+  names: Record<string, string>;
+}
+
+async function loadEntity(type: EntityType, id: string): Promise<EntityLink> {
+  const params = { header: tenantHeader(), path: { id } };
+  const names = <T extends { locale: string }>(list: readonly T[], name: (tr: T) => string) =>
+    Object.fromEntries(list.map((tr) => [tr.locale, name(tr)]));
+  switch (type) {
+    case "product": {
+      const p = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
+      return { href: `/products/${id}`, names: names(p.translations, (tr) => tr.name) };
+    }
+    case "category": {
+      const tree = await unwrap(
+        api.GET("/admin/v1/categories", { params: { header: tenantHeader() } }),
+      );
+      const node = flatten(tree.items).find((row) => row.node.id === id)?.node;
+      return { href: "/categories", names: names(node?.translations ?? [], (tr) => tr.name) };
+    }
+    case "page": {
+      const p = await unwrap(api.GET("/admin/v1/pages/{id}", { params }));
+      const list = p.kind === "blog_post" ? "/content/blog" : "/content/pages";
+      return { href: `${list}/${id}`, names: names(p.translations, (tr) => tr.title) };
+    }
+    case "menu":
+      return { href: "/content/menus", names: {} };
+  }
+}
+
+export function useEntityLink(entity: () => { type: EntityType; id: string } | undefined) {
+  return createQuery(() => ({
+    queryKey: tenantKey("ai-entity", entity()?.type, entity()?.id),
+    enabled: entity() !== undefined,
+    queryFn: () => {
+      const e = entity();
+      if (!e) throw new Error("no entity");
+      return loadEntity(e.type, e.id);
+    },
+  }));
+}
+
+const STORED: Record<EntityType, readonly string[]> = {
+  product: ["product", "products", "price-history", "inventory"],
+  category: ["categories"],
+  page: ["content-page", "content-pages"],
+  menu: ["menus"],
+};
+
+export function dropCachedRecords(
+  qc: QueryClient,
+  type: EntityType,
+  shownRecords: "refetch" | "leave to form",
+): void {
+  const drop = (key: string, refetchType: "active" | "none") => {
+    const queryKey = tenantKey(key);
+    qc.removeQueries({ queryKey, type: "inactive" });
+    void qc.invalidateQueries({ queryKey, refetchType });
+  };
+  for (const key of STORED[type]) drop(key, shownRecords === "refetch" ? "active" : "none");
+  for (const key of ["ai-marks", "ai-entity"]) drop(key, "active");
 }
 
 /** Fields of an entity whose current text was written by AI. */
@@ -133,20 +239,6 @@ export function escapeHtml(s: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-}
-
-/** Which helpers apply to an entity type. */
-export function kindsFor(entity: EntityType): ProposalKind[] {
-  switch (entity) {
-    case "product":
-      return ["product_description", "seo", "translate"];
-    case "category":
-      return ["category_description", "seo", "translate"];
-    case "page":
-      return ["seo", "translate"];
-    case "menu":
-      return ["translate"];
-  }
 }
 
 /** Minor units as "12.90". */

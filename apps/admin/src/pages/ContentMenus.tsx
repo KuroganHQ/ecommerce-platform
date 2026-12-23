@@ -1,12 +1,14 @@
 import { Alert, Button, SelectField, showToast, TextField } from "@platform/ui";
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Index, Show } from "solid-js";
-import { AiPanel } from "../components/AiPanel.tsx";
+import { AiMarks } from "../components/AiMarks.tsx";
+import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
-import { contentError, firstContent, useContentPages } from "../lib/content-api.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
+import { contentError, firstContent, menuName, useContentPages } from "../lib/content-api.ts";
 import {
   countMenu,
   type MenuEntry,
@@ -43,6 +45,21 @@ export default function ContentMenus() {
       setError(undefined);
     }
   });
+  const stored = () => menus.data?.items.some((m) => m.handle === handle());
+  const reload = async () => {
+    await menus.refetch();
+    setLoaded("");
+  };
+  useOpenRecord(() =>
+    stored()
+      ? {
+          page: "menus",
+          id: handle(),
+          label: menuName(handle()),
+          onSaved: () => void reload(),
+        }
+      : undefined,
+  );
   const clean = (e: MenuEntry): MenuEntry => ({
     ...e,
     label_i18n: compactI18n(e.label_i18n ?? {}),
@@ -219,21 +236,30 @@ export default function ContentMenus() {
                 disabled={save.isPending}
                 onChange={setHandle}
                 options={[...new Set(["main", "footer", ...data.items.map((m) => m.handle)])].map(
-                  (value) => ({
-                    value,
-                    label:
-                      value === "main"
-                        ? t("content.main")
-                        : value === "footer"
-                          ? t("content.footer")
-                          : value,
-                  }),
+                  (value) => ({ value, label: menuName(value) }),
                 )}
               />
               <p role="status" class="figures pb-1.5 text-sm text-muted-foreground">
                 {t("content.entryCount", { count: countMenu(items()) })}
               </p>
             </div>
+            <Show when={stored()}>
+              <div class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="text-muted-foreground">{t("assistant.translate")}:</span>
+                <For each={CONTENT_LOCALES}>
+                  {(l) => (
+                    <AssistantLink
+                      verb="translate"
+                      nameOnly
+                      name={t(`common.locale_${l}`)}
+                      request={t("assistant.ask.menuTranslate", {
+                        language: t(`assistant.into_${l}`),
+                      })}
+                    />
+                  )}
+                </For>
+              </div>
+            </Show>
             <Show when={error()}>
               <Alert tone="error">{error()}</Alert>
             </Show>
@@ -307,16 +333,8 @@ export default function ContentMenus() {
                 {t("content.addEntry")}
               </Button>
             </div>
-            <Show when={data.items.some((m) => m.handle === handle())}>
-              <AiPanel
-                entityType="menu"
-                entityId={handle()}
-                onAccepted={() => {
-                  setLoaded("");
-                  void menus.refetch();
-                }}
-                acceptHint={t("ai.unsavedHint")}
-              />
+            <Show when={stored()}>
+              <AiMarks entityType="menu" entityId={handle()} />
             </Show>
           </form>
         )}

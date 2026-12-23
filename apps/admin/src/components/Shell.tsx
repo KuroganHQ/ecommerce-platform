@@ -32,6 +32,8 @@ import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { claims, signOut } from "../lib/session.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
+import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
+import { PlanWatch } from "./assistant/PlanWatch.tsx";
 import { QueryState } from "./Page.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
@@ -343,6 +345,7 @@ export function Shell(props: { children: JSX.Element }) {
                       <div class="min-w-0 flex-1">
                         <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
                       </div>
+                      <AssistantToggle />
                       <Menu
                         triggerLabel={t("app.language")}
                         trigger={
@@ -396,12 +399,14 @@ export function Shell(props: { children: JSX.Element }) {
                     <main
                       id="main"
                       tabindex="-1"
-                      class="mx-0 mb-0 flex-1 border-border bg-background px-4 py-4 outline-none md:mr-2 md:mb-2 md:rounded-lg md:border md:px-6 md:py-5"
+                      class="@container mx-0 mb-0 flex-1 border-border bg-background px-4 py-4 outline-none md:mr-2 md:mb-2 md:rounded-lg md:border md:px-6 md:py-5"
                       classList={{ "md:ml-2": !sidebarOpen() }}
                     >
                       {props.children}
                     </main>
                   </div>
+                  <AssistantPanel />
+                  <PlanWatch />
                 </div>
               );
             }}
