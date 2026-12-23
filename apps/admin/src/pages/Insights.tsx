@@ -1,11 +1,12 @@
 import { Badge, Button, Card, EmptyState, linkClass, showToast } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { For, type JSX, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
 import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
 import { detectionParams, measureText } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -20,32 +21,37 @@ const day = (iso: string) =>
 const visits = (score: number) =>
   new Intl.NumberFormat(locale()).format(Math.max(1, Math.round(score)));
 
+function headingText(insight: Insight): string {
+  const d = insight.detection;
+  switch (d.kind) {
+    case "funnel_drop":
+      return t(`insights.transitions.${d.transition}`);
+    case "slow_page":
+      return t("insights.slowHeading", {
+        template: templateLabel(d.template, t),
+        metric: d.metric,
+      });
+    case "low_add_to_cart":
+      return insight.product_name ?? t("insights.deletedProduct");
+    case "zero_result_search":
+      return t("insights.searchHeading", { query: d.query });
+  }
+}
+
 function Heading(props: { insight: Insight }) {
-  const content = (): JSX.Element => {
+  const product = () => {
     const d = props.insight.detection;
-    switch (d.kind) {
-      case "funnel_drop":
-        return t(`insights.transitions.${d.transition}`);
-      case "slow_page":
-        return t("insights.slowHeading", {
-          template: templateLabel(d.template, t),
-          metric: d.metric,
-        });
-      case "low_add_to_cart": {
-        const name = props.insight.product_name;
-        return name ? (
-          <A href={`/products/${d.product_id}`} class={linkClass}>
-            {name}
-          </A>
-        ) : (
-          t("insights.deletedProduct")
-        );
-      }
-      case "zero_result_search":
-        return t("insights.searchHeading", { query: d.query });
-    }
+    return d.kind === "low_add_to_cart" && props.insight.product_name ? d.product_id : undefined;
   };
-  return <>{content()}</>;
+  return (
+    <Show when={product()} fallback={headingText(props.insight)}>
+      {(id) => (
+        <A href={`/products/${id()}`} class={linkClass}>
+          {headingText(props.insight)}
+        </A>
+      )}
+    </Show>
+  );
 }
 
 function InsightExperiment(props: { id: string; labelId: string }) {
@@ -101,6 +107,7 @@ function InsightCard(props: {
 }) {
   const headingId = () => `insight-${props.insight.id}`;
   const d = () => props.insight.detection;
+  const summary = () => t(`insights.${d().kind}`, detectionParams(d(), locale()));
   return (
     <Card
       labelledBy={headingId()}
@@ -120,6 +127,20 @@ function InsightCard(props: {
           </Show>
           <Button
             size="small"
+            icon="flow-ai"
+            aria-describedby={headingId()}
+            onClick={() =>
+              prepareRequest(
+                t("assistant.ask.insight", {
+                  insight: `${headingText(props.insight)}. ${summary()}`,
+                }),
+              )
+            }
+          >
+            {t("assistant.askInsight")}
+          </Button>
+          <Button
+            size="small"
             category="tertiary"
             aria-describedby={headingId()}
             loading={props.dismissing}
@@ -131,9 +152,7 @@ function InsightCard(props: {
       }
     >
       <div class="flex flex-col gap-3">
-        <p class="text-sm text-foreground">
-          {t(`insights.${d().kind}`, detectionParams(d(), locale()))}
-        </p>
+        <p class="text-sm text-foreground">{summary()}</p>
         <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span class="figures">{t("insights.affected", { n: visits(props.insight.score) })}</span>
           <Show

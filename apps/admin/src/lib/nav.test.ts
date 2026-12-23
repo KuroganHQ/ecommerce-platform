@@ -57,14 +57,7 @@ describe("the menu a role sees", () => {
         "/payments/bank",
         "/data/archived-orders",
       ],
-      products: [
-        "/products",
-        "/categories",
-        "/collections",
-        "/inventory",
-        "/parameters",
-        "/ai/bulk-edit",
-      ],
+      products: ["/products", "/categories", "/collections", "/inventory", "/parameters"],
       customers: ["/customers", "/marketing/segments", "/marketing/subscribers"],
       marketing: ["/marketing/campaigns", "/marketing/flows", "/marketing/reviews"],
       discounts: ["/sales", "/coupons", "/price-lists"],
@@ -118,10 +111,10 @@ describe("the menu a role sees", () => {
   });
 });
 
-it("keeps every page of the old menu, with its role", () => {
+it("keeps every page of the old menu but AI bulk edit, with its role", () => {
   const old = {
     staff: `/ /analytics /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
-      /categories /parameters /inventory /collections /ai/bulk-edit /price-lists /sales /coupons
+      /categories /parameters /inventory /collections /price-lists /sales /coupons
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /feeds /data/archived-orders /settings/search

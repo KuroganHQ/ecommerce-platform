@@ -26053,6 +26053,7 @@
       "AiAdminPage": {
         "type": "string",
         "enum": [
+          "Home",
           "Dashboard",
           "Insights",
           "Orders",

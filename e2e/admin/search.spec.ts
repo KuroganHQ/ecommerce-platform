@@ -233,6 +233,28 @@ test("the order list is searched by number or email and keeps the text in the ad
   await expect(page.getByLabel("Status")).toHaveValue("");
 });
 
+test("the last row asks the assistant, and only when it is chosen", async () => {
+  await page.goto("/orders");
+  const chat = page.getByRole("region", { name: "Assistant" });
+  await search("Which orders should I ship");
+  await expect(dialog().getByRole("status")).toHaveText("Nothing found.");
+  const row = dialog().getByRole("option");
+  await expect(row).toHaveText("Ask the assistant: Which orders should I ship");
+  await page.keyboard.press("Enter");
+  await expect(dialog()).toBeVisible();
+  await expect(chat).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await expectAccessible(page, "search with the assistant row");
+  await page.keyboard.press("Enter");
+  await expect(dialog()).toHaveCount(0);
+  const log = chat.getByRole("region", { name: "Conversation" });
+  await expect(log.getByText("Which orders should I ship")).toBeVisible();
+  await expect(log.getByText(/^Orders to ship/)).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await chat.getByRole("button", { name: "Close assistant" }).click();
+});
+
 test("on a phone the menu opens the search", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -265,4 +287,18 @@ test("on a phone the menu opens the search", async () => {
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(dialog()).toHaveCount(0);
+
+  await menu.click();
+  await button.click();
+  await field().fill("How are sales");
+  await dialog()
+    .getByRole("option", { name: /^Ask the assistant/ })
+    .click();
+  const chat = page.getByRole("dialog", { name: "Assistant" });
+  await expect(chat.getByText("How are sales")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await chat.getByRole("button", { name: "Close assistant" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await menu.click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
 });

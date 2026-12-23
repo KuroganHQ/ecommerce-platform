@@ -32,7 +32,8 @@ macro_rules! admin_pages {
 }
 
 admin_pages! {
-    Dashboard "dashboard" "/" Staff "sales, traffic and top products report",
+    Home "home" "/" Staff "what waits for staff today (orders, payments, withdrawals, reviews) and the last 30 days",
+    Dashboard "dashboard" "/analytics" Staff "sales, traffic and top products report",
     Insights "insights" "/insights" Staff "problems found in the shop's statistics",
     Orders "orders" "/orders" Staff "all orders; open one to ship, cancel or refund it or to get its documents",
     Withdrawals "withdrawals" "/withdrawals" Staff "customers' withdrawals and returns",

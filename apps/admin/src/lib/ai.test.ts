@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altField, displayValue, isHtml, kindsFor, minorToMajor } from "./ai.ts";
+import { altField, displayValue, isHtml, minorToMajor } from "./ai.ts";
 
 describe("AI preview helpers", () => {
   it("renders text, block lists and menu labels", () => {
@@ -17,11 +17,9 @@ describe("AI preview helpers", () => {
     );
   });
 
-  it("knows which helpers and renderings apply", () => {
+  it("knows which fields render as HTML and formats amounts", () => {
     expect(isHtml("description_html")).toBe(true);
     expect(isHtml("seo_title")).toBe(false);
-    expect(kindsFor("menu")).toEqual(["translate"]);
-    expect(kindsFor("category")).toContain("category_description");
     expect(minorToMajor(546)).toBe("5.46");
     expect(minorToMajor(-5)).toBe("-0.05");
   });

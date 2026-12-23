@@ -8,6 +8,7 @@ import {
   EmptyState,
   Icon,
   type IconName,
+  labelClass,
   Menu,
   SelectField,
   showToast,
@@ -15,10 +16,12 @@ import {
 } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
-import { AiPanel } from "../components/AiPanel.tsx";
+import { AiMarks } from "../components/AiMarks.tsx";
+import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
 import {
   type CategoryMove,
   type CategoryNode,
@@ -107,17 +110,23 @@ export default function Categories() {
   const [names, setNames] = createSignal<Names>(emptyNames());
   const [parent, setParent] = createSignal("");
   const [formError, setFormError] = createSignal<string>();
+  const [askedAbout, setAskedAbout] = createSignal<CategoryNode>();
 
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("categories") });
-  const editedId = () => {
-    const ed = editing();
-    return ed?.kind === "edit" ? ed.node.id : undefined;
-  };
   const close = () => {
     setEditing(null);
     setFormError(undefined);
   };
   const name = (n: CategoryNode) => categoryName(n, contentLocales());
+  const edited = () => {
+    const ed = editing();
+    return ed?.kind === "edit" ? ed.node : undefined;
+  };
+  const unsaved = () => JSON.stringify(names()) !== JSON.stringify(namesOf(edited()));
+  useOpenRecord(() => {
+    const node = edited() ?? askedAbout();
+    return node && { page: "categories", id: node.id, label: name(node) };
+  });
   const toastError = (err: unknown) =>
     showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
 
@@ -189,6 +198,7 @@ export default function Categories() {
       ),
     onSuccess: async () => {
       close();
+      setAskedAbout(undefined);
       await refresh();
       showToast({ title: t("common.deleted"), closeLabel: t("common.close") });
     },
@@ -402,18 +412,49 @@ export default function Categories() {
             />
           </Show>
           <NamesFields names={names()} onChange={setNames} />
-          <Show when={editedId()}>
-            {(id) => (
-              <AiPanel
-                entityType="category"
-                entityId={id()}
-                onAccepted={() => {
-                  void refresh();
-                  close();
-                }}
-                acceptHint={t("ai.dialogHint")}
-              />
-            )}
+          <Show when={edited()}>
+            {(node) => {
+              const link = (name: string, request: string, verb?: "translate") => (
+                <AssistantLink
+                  nameOnly
+                  verb={verb}
+                  name={name}
+                  request={request}
+                  disabled={unsaved()}
+                  onAsk={() => {
+                    setAskedAbout(node());
+                    close();
+                  }}
+                />
+              );
+              return (
+                <div class="flex flex-col gap-2 border-t border-border pt-4 text-sm">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class={labelClass}>{t("assistant.write")}:</span>
+                    {link(t("ai.field_description_html"), t("assistant.ask.categoryDescription"))}
+                    {link(t("assistant.seoTexts"), t("assistant.ask.categorySeo"))}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class={labelClass}>{t("assistant.translate")}:</span>
+                    <For each={CONTENT_LOCALES}>
+                      {(l) =>
+                        link(
+                          t(`common.locale_${l}`),
+                          t("assistant.ask.categoryTranslate", {
+                            language: t(`assistant.into_${l}`),
+                          }),
+                          "translate",
+                        )
+                      }
+                    </For>
+                  </div>
+                  <p class="text-muted-foreground">
+                    {unsaved() ? t("assistant.unsavedFirst") : t("assistant.closesDialog")}
+                  </p>
+                  <AiMarks entityType="category" entityId={node().id} />
+                </div>
+              );
+            }}
           </Show>
           <Show when={formError()}>
             <Alert tone="error">{formError()}</Alert>

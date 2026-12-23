@@ -79,7 +79,7 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
 1. `PageHeader title description back actions`, then a badge row and the action buttons.
-2. `div.grid.items-start.gap-4.xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
+2. `div.grid.items-start.gap-4.@4xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
    (tables `padding="none"`), right `<aside>` of attribute cards (contact, addresses, meta).
 3. Wide tables and activity (attempts, timeline, notes) go full width below the grid, so a
    1280px viewport never scrolls a table sideways (axe `scrollable-region-focusable`).
@@ -125,8 +125,11 @@ forward; e2e relies on it), destructive action on the right of that footer.
 `lib/nav.ts`; adding a nav destination = one page there. Only the section of the current page is
 expanded. Settings pages have their own menu in place of the shop's: the page's registry entry
 decides which one shows, not its URL. The search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K)
-finds pages from the same registry and orders, products and customers through their `q`. The top bar has breadcrumbs, language and account menus.
-Content renders in `main#main`, a white rounded panel. e2e specs reach a page with `openPage` in
+finds pages from the same registry and orders, products and customers through their `q`. The top bar
+has breadcrumbs, the assistant button, language and account menus. The assistant
+(`components/assistant/Panel.tsx`) docks beside the content from `xl`, so content is narrower than
+the window: page columns use container variants (`@4xl:`), not `xl:`. Content renders in
+`main#main`, a white rounded panel and the container. e2e specs reach a page with `openPage` in
 `e2e/admin/support.ts`, which opens its section first.
 
 ## Screenshots
