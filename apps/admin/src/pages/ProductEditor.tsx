@@ -467,6 +467,7 @@ function Editor(props: { id: string }) {
       setSaveError({ message: errorMessage(err), part });
     },
   }));
+  let formElement!: HTMLFormElement;
   let focusBack: HTMLElement | null = null;
   createEffect(
     on(
@@ -479,8 +480,8 @@ function Editor(props: { id: string }) {
           : refused
             ? priceField(refused)
             : focusBack;
-        const elsewhere = document.activeElement;
-        if (!elsewhere || elsewhere === document.body || elsewhere === focusBack) next?.focus();
+        const at = document.activeElement;
+        if (!at || at.contains(formElement) || formElement.contains(at)) next?.focus();
         if (reloadWaits && save.isSuccess) void reloadProduct(true);
         else if (reloadWaits) setSeenPlans(-1);
         reloadWaits = false;
@@ -488,7 +489,7 @@ function Editor(props: { id: string }) {
       { defer: true },
     ),
   );
-  const submit = (e: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+  const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const problems = pendingPrices().problems.map((p) => ({
       ...p,
@@ -497,7 +498,7 @@ function Editor(props: { id: string }) {
     showRefused(problems);
     if (problems[0]) return priceField(problems[0])?.focus();
     const at = document.activeElement;
-    focusBack = (e.currentTarget.contains(at) ? at : e.submitter) as HTMLElement | null;
+    focusBack = (formElement.contains(at) ? at : e.submitter) as HTMLElement | null;
     save.mutate();
   };
 
@@ -752,7 +753,13 @@ function Editor(props: { id: string }) {
   };
 
   const form = () => (
-    <form id="product-form" onSubmit={submit} class="flex flex-col gap-4" novalidate>
+    <form
+      ref={formElement}
+      id="product-form"
+      onSubmit={submit}
+      class="flex flex-col gap-4"
+      novalidate
+    >
       {failure()}
       <For each={[leftover()?.priceError, leftover()?.stockError].filter((m) => m !== undefined)}>
         {(message) => (
