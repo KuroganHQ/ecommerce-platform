@@ -423,6 +423,7 @@ test("the end of a bulk change keeps unsaved edits and says the product may have
 
   await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(price(), "saving the texts keeps the typed price").toHaveValue("77.70");
   await expect(notice).toBeVisible();
 
   await notice.getByRole("button", { name: "Load the saved version" }).click();
