@@ -773,6 +773,7 @@ export const en = {
     addressLast: "From the last order; the customer has not saved any address.",
     privacy: "Export or erase personal data",
     open: "Open customer",
+    lastOn: "last {{date}}",
   },
   orders: {
     title: "Orders",
@@ -2072,7 +2073,11 @@ export const en = {
       few: "{{count}} prices cannot be saved",
       other: "{{count}} prices cannot be saved",
     },
-    showProblem: "Show it",
+    showProblem: {
+      one: "Show it",
+      few: "Show the first one",
+      other: "Show the first one",
+    },
     changeCode: "Set the code yourself",
   },
   prices: {
@@ -2131,7 +2136,7 @@ export const en = {
       "Lower the prices of all products or just some for a while. The shop shows the sale price and the lowest price of the last 30 days, as the law requires.",
     deleteTitle: "Delete the sale {{name}}?",
     deleteDesc: "If it is active, it ends now and the prices go back.",
-    desc: "Discounts that lower the prices in the shop by themselves for as long as they run.",
+    desc: "Discounts that lower the prices in the shop by themselves for as long as they run. When two sales cover the same product, the lower price applies.",
     state_used_up: "Used up",
     startsOn: "Starts {{date}}",
     endsOn: "Ends {{date}}",
@@ -2773,6 +2778,9 @@ export const en = {
       few: "{{count}} people will get it.",
       other: "{{count}} people will get it.",
     },
+    clickers: "Recipients who clicked",
+    countFailed: "The number could not be loaded.",
+    sentWaiting: "{{sent}} sent, waiting for results",
   },
   emails: {
     title: "Emails",

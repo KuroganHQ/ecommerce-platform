@@ -26,7 +26,7 @@ import {
 } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, locale, plural, t } from "../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { type Delay, flowConfig, fromHours, stepCount, toHours } from "../lib/flows.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
@@ -107,21 +107,30 @@ interface Editing {
   definition: Definition;
 }
 
+interface FlowChange {
+  shop: string | null;
+  change: Schemas["FlowDefinitionChange"];
+}
+
 function useFlowChange(
   kind: () => Kind,
   onSaved: (change: Schemas["FlowDefinitionChange"]) => void,
 ) {
   const qc = useQueryClient();
   return createMutation(() => ({
-    mutationFn: (body: Schemas["FlowDefinitionChange"]) =>
-      unwrap(
-        api.PUT("/admin/v1/flows/{kind}", {
-          params: { header: tenantHeader(), path: { kind: kind() } },
-          body,
-        }),
-      ),
+    mutationFn: async ({ shop, change }: FlowChange) =>
+      shop === tenantId()
+        ? unwrap(
+            api.PUT("/admin/v1/flows/{kind}", {
+              params: { header: tenantHeader(), path: { kind: kind() } },
+              body: change,
+            }),
+          )
+        : undefined,
     scope: { id: `flow-${kind()}` },
-    onSuccess: (_, change) => onSaved(change),
+    onSuccess: (_, { shop, change }) => {
+      if (shop === tenantId()) onSaved(change);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: tenantKey("flows") }),
     onError: toastError,
   }));
@@ -283,7 +292,7 @@ function FlowCard(props: Editing & { editable: boolean; onEdit: () => void }) {
       ),
   );
   const enabled = () =>
-    (save.isPending ? save.variables?.enabled : undefined) ?? props.definition.enabled;
+    (save.isPending ? save.variables?.change.enabled : undefined) ?? props.definition.enabled;
   const percent = () => props.definition.config.coupon_percent;
 
   return (
@@ -300,7 +309,7 @@ function FlowCard(props: Editing & { editable: boolean; onEdit: () => void }) {
             label={kindLabel(props.kind)}
             checked={enabled()}
             disabled={!props.editable}
-            onChange={(on) => save.mutate({ enabled: on })}
+            onChange={(on) => save.mutate({ shop: tenantId(), change: { enabled: on } })}
           />
         </>
       }
@@ -374,7 +383,7 @@ function FlowDialog(props: Editing & { onClose: () => void }) {
     if (typeof config === "string") setError(config);
     else {
       setError(undefined);
-      save.mutate({ config });
+      save.mutate({ shop: tenantId(), change: { config } });
     }
   };
   return (

@@ -88,9 +88,43 @@ test("the bar leads to the field that cannot be saved, wherever it is", async ()
   await henley.fill("4x9");
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
-  await page.getByRole("button", { name: "Show it" }).click();
+  await page.getByRole("button", { name: "Show the first one" }).click();
   await expect(henley).toBeFocused();
   await expect(henley).toHaveValue("4x9");
+  await page.getByRole("button", { name: "Discard" }).click();
+});
+
+const wrongVariants = async () => {
+  await search().fill("Ledvinka");
+  const product = row("Ledvinka").first();
+  await product.getByRole("button", { name: /^Show variants/ }).click();
+  const fields = page.getByLabel(/^Price: Ledvinka, /);
+  await fields.nth(1).fill("1y");
+  await fields.nth(0).fill("2x");
+  await product.getByRole("button", { name: /^Hide variants/ }).click();
+  return fields.first();
+};
+
+test("two different wrong prices of one product: the way leads to the first of them", async () => {
+  await page.reload();
+  const first = await wrongVariants();
+  await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
+  await expect(first).toBeFocused();
+  await expect(main()).toContainText(
+    "2 prices cannot be saved. Ledvinka: Enter an amount like 129.90.",
+  );
+  await page.getByRole("button", { name: "Discard" }).click();
+});
+
+test("typed prices wait while the person looks at the product", async () => {
+  await page.reload();
+  const first = await wrongVariants();
+  await row("Ledvinka").first().getByRole("link", { name: "Ledvinka" }).click();
+  await expect(page.getByRole("heading", { name: "Ledvinka", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(main()).toContainText("2 prices cannot be saved");
+  await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
+  await expect(first).toHaveValue("2x");
   await page.getByRole("button", { name: "Discard" }).click();
 });
 
@@ -251,12 +285,24 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   await page.setViewportSize({ width: 390, height: 844 });
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await expect(save).toBeInViewport();
-  const nothingShowsBelow = await save.evaluate((el) =>
-    el.parentElement?.contains(
-      document.elementFromPoint(el.getBoundingClientRect().left, innerHeight - 1),
-    ),
-  );
-  expect(nothingShowsBelow).toBe(true);
+  const covered: string[] = [];
+  await dialog.getByLabel("Name").focus();
+  do {
+    await page.keyboard.press("Tab");
+    const hidden = await dialog.evaluate((root) => {
+      const field = document.activeElement;
+      const drawn = field && field.clientHeight < 4 ? field.parentElement : field;
+      if (!field || !drawn) return "nothing is focused";
+      const { left, width, top, bottom } = drawn.getBoundingClientRect();
+      const seen = [top + 1, bottom - 1].every((y) => {
+        const hit = document.elementFromPoint(left + width / 2, y);
+        return hit !== null && root.contains(hit) && (drawn.contains(hit) || hit.contains(drawn));
+      });
+      return seen ? "" : field.outerHTML.slice(0, 120);
+    });
+    if (hidden) covered.push(hidden);
+  } while (!(await save.evaluate((el) => el === document.activeElement)));
+  expect(covered).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 860 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   sql(`DELETE FROM sales WHERE name = '${name}'`);

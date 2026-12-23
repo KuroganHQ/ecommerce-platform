@@ -34,6 +34,7 @@ import {
   priceChanges,
   sharedText,
   type TypedAmounts,
+  typeAmount,
   withoutUnchanged,
 } from "../lib/price-list.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -48,6 +49,21 @@ type View = (typeof VIEWS)[number];
 interface Goods {
   id: string;
   name: string;
+}
+
+function createSheet() {
+  const [known, setKnown] = createSignal<KnownPrices>({});
+  const [owners, setOwners] = createSignal<Record<string, Product>>({});
+  const [typed, setTyped] = createSignal<TypedAmounts>({});
+  return { known, setKnown, owners, setOwners, typed, setTyped };
+}
+type Sheet = ReturnType<typeof createSheet>;
+
+const sheetsKeptWhileAway = new Map<string, Sheet>();
+function sheetOf(identity: string): Sheet {
+  const sheet = sheetsKeptWhileAway.get(identity) ?? createSheet();
+  sheetsKeptWhileAway.set(identity, sheet);
+  return sheet;
 }
 
 export default function PriceListPrices() {
@@ -69,14 +85,15 @@ export default function PriceListPrices() {
     >
       {(l) => (
         <Show keyed when={JSON.stringify(tenantKey("price-list-view", l().id))}>
-          {(_identity) => <Prices list={l()} />}
+          {(identity) => <Prices list={l()} sheet={sheetOf(identity)} />}
         </Show>
       )}
     </Show>
   );
 }
 
-function Prices(props: { list: Schemas["PriceList"] }) {
+function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
+  const { known, setKnown, owners, setOwners, typed, setTyped } = props.sheet;
   const qc = useQueryClient();
   const { can } = useMembership();
   const markets = useMarkets();
@@ -85,10 +102,7 @@ function Prices(props: { list: Schemas["PriceList"] }) {
   const [settings, setSettings] = createSignal(false);
   const [stopping, setStopping] = createSignal<Goods>();
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
-  const [known, setKnown] = createSignal<KnownPrices>({});
-  const [owners, setOwners] = createSignal<Record<string, Product>>({});
   const [target, setTarget] = createSignal<string>();
-  const [typed, setTyped] = createSignal<TypedAmounts>({});
   const key = () => tenantKey("price-list-prices", props.list.id);
 
   const pages = createInfiniteQuery(() => ({
@@ -138,24 +152,38 @@ function Prices(props: { list: Schemas["PriceList"] }) {
   const problems = () => Object.keys(changes().problems);
   const changed = () => changes().items.length + problems().length;
   const priceText = (variant: string) =>
-    typed()[variant] ?? minorToInput(known()[variant]?.amount_minor);
+    typed()[variant]?.text ?? minorToInput(known()[variant]?.amount_minor);
   const type = (variants: readonly Variant[], value: string) =>
-    setTyped({ ...typed(), ...Object.fromEntries(variants.map((v) => [v.id, value])) });
+    setTyped(
+      typeAmount(
+        typed(),
+        variants.map((v) => v.id),
+        value,
+        known(),
+      ),
+    );
   const settle = (variants: readonly string[]) =>
     setTyped(withoutUnchanged(typed(), variants, known()));
 
   const fieldId = (id: string) => `price-${id}`;
+  const firstProblem = createMemo(() => {
+    const owner = owners()[problems()[0] ?? ""];
+    const variant = owner?.variants.find((v) => changes().problems[v.id]);
+    return owner && variant ? { owner, variant } : undefined;
+  });
   const showProblem = () => {
-    const variant = problems()[0];
-    const owner = variant && owners()[variant];
-    if (!owner) return;
+    const first = firstProblem();
+    if (!first) return;
+    const { owner, variant } = first;
     const together =
-      owner.variants.length > 1 && owner.variants.every((v) => changes().problems[v.id]);
-    const id = together ? owner.id : variant;
+      owner.variants.length > 1 &&
+      owner.variants.every((v) => changes().problems[v.id]) &&
+      sharedText(owner.variants.map((v) => priceText(v.id))) !== undefined;
+    const id = together ? owner.id : variant.id;
     if (!together) setOpened(new Set([...opened(), owner.id]));
     if (!products().some((p) => p.id === owner.id)) {
       setView("all");
-      setText(owner.variants.find((v) => v.id === variant)?.sku ?? "");
+      setText(variant.sku);
     }
     setTarget(id);
   };
@@ -499,9 +527,19 @@ function Prices(props: { list: Schemas["PriceList"] }) {
           </div>
           <Show when={problems().length > 0}>
             <p class="flex flex-wrap items-center gap-x-3 text-sm text-error-700">
-              {plural("priceLists.problems", problems().length)}
+              <span>
+                {plural("priceLists.problems", problems().length)}
+                <Show when={firstProblem()}>
+                  {(first) => (
+                    <>
+                      {". "}
+                      {productName(first().owner.name)}: {problemText([first().variant])}
+                    </>
+                  )}
+                </Show>
+              </span>
               <Button size="small" onClick={showProblem}>
-                {t("priceLists.showProblem")}
+                {plural("priceLists.showProblem", problems().length)}
               </Button>
             </p>
           </Show>

@@ -776,6 +776,7 @@ export const sk: Dictionary = {
     addressLast: "Z poslednej objednávky; zákazník si žiadnu adresu neuložil.",
     privacy: "Exportovať alebo vymazať osobné údaje",
     open: "Otvoriť zákazníka",
+    lastOn: "posledná {{date}}",
   },
   orders: {
     title: "Objednávky",
@@ -2071,7 +2072,11 @@ export const sk: Dictionary = {
       few: "{{count}} ceny nemožno uložiť",
       other: "{{count}} cien nemožno uložiť",
     },
-    showProblem: "Ukázať",
+    showProblem: {
+      one: "Ukázať",
+      few: "Ukázať prvú",
+      other: "Ukázať prvú",
+    },
     changeCode: "Zadať vlastný kód",
   },
   prices: {
@@ -2130,7 +2135,7 @@ export const sk: Dictionary = {
       "Znížte na čas ceny všetkých produktov alebo len niektorých. Obchod ukáže akciovú cenu aj najnižšiu cenu za posledných 30 dní, ako to vyžaduje zákon.",
     deleteTitle: "Zmazať akciu {{name}}?",
     deleteDesc: "Ak prebieha, skončí sa hneď a ceny sa vrátia späť.",
-    desc: "Zľavy, ktoré samy znížia ceny v obchode po čas, keď platia.",
+    desc: "Zľavy, ktoré samy znížia ceny v obchode po čas, keď platia. Keď sa na produkt vzťahujú dve akcie, platí nižšia cena.",
     state_used_up: "Vyčerpané",
     startsOn: "Začne {{date}}",
     endsOn: "Skončí {{date}}",
@@ -2774,6 +2779,9 @@ export const sk: Dictionary = {
       few: "Dostanú ju {{count}} ľudia.",
       other: "Dostane ju {{count}} ľudí.",
     },
+    clickers: "Príjemcovia, ktorí klikli",
+    countFailed: "Počet sa nepodarilo načítať.",
+    sentWaiting: "Odoslané {{sent}}, čaká sa na výsledky",
   },
   emails: {
     title: "E-maily",

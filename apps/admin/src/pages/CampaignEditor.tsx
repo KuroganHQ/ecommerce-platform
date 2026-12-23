@@ -345,6 +345,8 @@ export default function CampaignEditor() {
       },
     () => scheduling() && segments.data !== undefined,
   );
+  const countFailed = () => segments.isError || audience.isError;
+  const counting = () => !countFailed() && (audience.isFetching || !audience.data);
   const segmentName = (sid: string | null | undefined) =>
     sid
       ? (segments.data?.items.find((s) => s.id === sid)?.name ?? "—")
@@ -451,7 +453,9 @@ export default function CampaignEditor() {
               <For each={RESULTS}>
                 {(k) => (
                   <div class="flex min-w-0 flex-col gap-0.5">
-                    <dt class="text-sm text-muted-foreground">{t(`marketing.stat_${k}`)}</dt>
+                    <dt class="text-sm text-muted-foreground">
+                      {t(k === "clicked" ? "marketing.clickers" : `marketing.stat_${k}`)}
+                    </dt>
                     <Show
                       when={k === "sent" || resultsKnown(c.stats)}
                       fallback={
@@ -697,16 +701,18 @@ export default function CampaignEditor() {
             ]}
             onChange={(v) => setWhen(v === "later" ? "later" : "now")}
           />
-          <Show
-            when={!audience.isError && audience.data}
-            fallback={<QueryState query={audience}>{() => null}</QueryState>}
-          >
-            {(data) => (
-              <Alert tone={data().count > 0 ? "info" : "warning"}>
-                {plural("marketing.audience", data().count)}
-              </Alert>
-            )}
-          </Show>
+          <Switch fallback={<LoadingState label={t("common.loading")} />}>
+            <Match when={countFailed()}>
+              <Alert tone="warning">{t("marketing.countFailed")}</Alert>
+            </Match>
+            <Match when={!counting() && audience.data}>
+              {(data) => (
+                <Alert tone={data().count > 0 ? "info" : "warning"}>
+                  {plural("marketing.audience", data().count)}
+                </Alert>
+              )}
+            </Match>
+          </Switch>
           <Show when={when() === "later"}>
             <DateTimeField label={t("marketing.sendAt")} value={at()} onChange={setAt} />
           </Show>
@@ -715,7 +721,12 @@ export default function CampaignEditor() {
           </Show>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setScheduling(false)}>{t("common.cancel")}</Button>
-            <Button type="submit" variant="confirm" loading={schedule.isPending}>
+            <Button
+              type="submit"
+              variant="confirm"
+              loading={schedule.isPending}
+              disabled={counting()}
+            >
               {when() === "now" ? t("marketing.sendNow") : t("marketing.scheduleSet")}
             </Button>
           </div>

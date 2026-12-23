@@ -773,6 +773,7 @@ export const cs: Dictionary = {
     addressLast: "Z poslední objednávky; zákazník si žádnou adresu neuložil.",
     privacy: "Exportovat nebo vymazat osobní údaje",
     open: "Otevřít zákazníka",
+    lastOn: "poslední {{date}}",
   },
   orders: {
     title: "Objednávky",
@@ -2068,7 +2069,11 @@ export const cs: Dictionary = {
       few: "{{count}} ceny nelze uložit",
       other: "{{count}} cen nelze uložit",
     },
-    showProblem: "Ukázat",
+    showProblem: {
+      one: "Ukázat",
+      few: "Ukázat první",
+      other: "Ukázat první",
+    },
     changeCode: "Zadat vlastní kód",
   },
   prices: {
@@ -2127,7 +2132,7 @@ export const cs: Dictionary = {
       "Snižte na čas ceny všech produktů nebo jen některých. Obchod ukáže akční cenu i nejnižší cenu za posledních 30 dní, jak to vyžaduje zákon.",
     deleteTitle: "Smazat akci {{name}}?",
     deleteDesc: "Pokud běží, skončí hned a ceny se vrátí zpět.",
-    desc: "Slevy, které samy sníží ceny v obchodě po dobu, kdy platí.",
+    desc: "Slevy, které samy sníží ceny v obchodě po dobu, kdy platí. Když se na produkt vztahují dvě akce, platí nižší cena.",
     state_used_up: "Vyčerpáno",
     startsOn: "Začne {{date}}",
     endsOn: "Skončí {{date}}",
@@ -2769,6 +2774,9 @@ export const cs: Dictionary = {
       few: "Dostanou ji {{count}} lidé.",
       other: "Dostane ji {{count}} lidí.",
     },
+    clickers: "Příjemci, kteří klikli",
+    countFailed: "Počet se nepodařilo načíst.",
+    sentWaiting: "Odesláno {{sent}}, čeká se na výsledky",
   },
   emails: {
     title: "E-maily",

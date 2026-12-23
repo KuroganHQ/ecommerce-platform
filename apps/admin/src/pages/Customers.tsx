@@ -131,6 +131,13 @@ export default function Customers() {
                           <p class="text-xs font-normal text-muted-foreground @2xl:hidden">
                             {plural("orders.count", c.orders)}
                           </p>
+                          <Show when={c.last_order_at}>
+                            {(at) => (
+                              <p class="text-xs font-normal text-muted-foreground @2xl:hidden">
+                                {t("customers.lastOn", { date: formatDate(at()) })}
+                              </p>
+                            )}
+                          </Show>
                         </td>
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-right text-muted-foreground ${wide}`}
