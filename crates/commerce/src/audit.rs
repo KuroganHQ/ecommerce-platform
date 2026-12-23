@@ -277,8 +277,19 @@ pub struct AuditEntry {
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AuditPerson {
+    pub actor: String,
+    /// Absent as in [`AuditEntry`].
+    pub actor_email: Option<String>,
+    pub last_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AuditPage {
     pub items: Vec<AuditEntry>,
+    /// Everyone with entries in the log, whatever the other filters (`with_people` only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<AuditPerson>>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
 }
@@ -290,6 +301,9 @@ pub struct AuditFilter {
     pub actor: Option<String>,
     #[param(inline)]
     pub area: Option<AuditArea>,
+    /// Also return `people`.
+    #[serde(default)]
+    pub with_people: bool,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -360,7 +374,27 @@ pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error
             at: r.at,
         })
         .collect();
-    Ok(AuditPage { items, next_cursor })
+    let people = if f.with_people {
+        Some(people(tx).await?)
+    } else {
+        None
+    };
+    Ok(AuditPage {
+        items,
+        people,
+        next_cursor,
+    })
+}
+
+async fn people(tx: &mut TenantTx) -> Result<Vec<AuditPerson>, sqlx::Error> {
+    sqlx::query_as!(
+        AuditPerson,
+        r#"SELECT a.actor, s.email AS "actor_email?", max(a.at) AS "last_at!"
+         FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor
+         GROUP BY a.actor, s.email ORDER BY s.email NULLS LAST, max(a.at) DESC"#
+    )
+    .fetch_all(&mut **tx)
+    .await
 }
 
 /// Names of the records whose entries do not carry one, in the shop's default language.
@@ -380,6 +414,11 @@ async fn records(
                UNION ALL SELECT id, name, NULL FROM experiments WHERE id = ANY($1)
                UNION ALL SELECT id, email, NULL FROM staff_members WHERE id = ANY($1)
                UNION ALL SELECT id, url, NULL FROM webhook_subscriptions WHERE id = ANY($1)
+               UNION ALL
+               SELECT g.id, n.title, NULL FROM pages g CROSS JOIN LATERAL (
+                   SELECT title FROM page_translations WHERE page_id = g.id
+                   ORDER BY locale = (SELECT locale FROM shop) DESC, locale LIMIT 1) n
+               WHERE g.id = ANY($1)
                UNION ALL
                SELECT c.id, n.name, NULL FROM categories c CROSS JOIN LATERAL (
                    SELECT name FROM category_translations WHERE category_id = c.id

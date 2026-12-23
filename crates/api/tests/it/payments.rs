@@ -68,10 +68,9 @@ async fn setup(db: PgPool) -> Ctx {
             shop.cz,
             kind,
             &PaymentMethodInput {
-                enabled: true,
-                name_i18n: Default::default(),
-                timeout_minutes: None,
-                position: 0,
+                enabled: Some(true),
+                position: Some(0),
+                ..Default::default()
             },
         )
         .await
@@ -621,5 +620,88 @@ async fn cod_actions_need_an_admin(db: PgPool) {
         (status, report["skipped"].as_u64()),
         (StatusCode::OK, Some(1)),
         "{report}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_field_left_out_of_a_payment_setting_keeps_its_stored_value(db: PgPool) {
+    let c = setup(db).await;
+    let put = async |path: &str, body: Value| {
+        let url = format!("/admin/v1/markets/{}/{path}", c.shop.cz);
+        c.admin(Call::put(&url, body), &c.owner).await
+    };
+
+    let method = "payment-methods/bank_transfer";
+    let (status, _) = put(
+        method,
+        json!({"enabled": true, "name_i18n": {"cs": "Převod"}, "timeout_minutes": 4320, "position": 5}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, m) = put(method, json!({"enabled": false})).await;
+    assert_eq!(status, StatusCode::OK, "{m}");
+    assert_eq!(
+        (
+            &m["enabled"],
+            &m["name_i18n"],
+            &m["timeout_minutes"],
+            &m["position"]
+        ),
+        (
+            &json!(false),
+            &json!({"cs": "Převod"}),
+            &json!(4320),
+            &json!(5)
+        )
+    );
+    let (_, m) = put(method, json!({"timeout_minutes": null})).await;
+    assert_eq!(
+        (
+            &m["enabled"],
+            &m["name_i18n"],
+            &m["timeout_minutes"],
+            &m["position"]
+        ),
+        (
+            &json!(false),
+            &json!({"cs": "Převod"}),
+            &Value::Null,
+            &json!(5)
+        )
+    );
+
+    let account = "bank-account";
+    let (status, bad) = put(account, json!({"account_name": "Demo s.r.o."})).await;
+    assert_eq!(
+        (status, bad["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("invalid_bank_account")
+        )
+    );
+    put(
+        account,
+        json!({"iban": CZ_IBAN, "bic": "GIBACZPX", "account_name": "Demo s.r.o."}),
+    )
+    .await;
+    let (status, a) = put(account, json!({"account_name": "Nový s.r.o."})).await;
+    assert_eq!(status, StatusCode::OK, "{a}");
+    assert_eq!(
+        (
+            a["iban"].as_str(),
+            a["bic"].as_str(),
+            a["account_name"].as_str()
+        ),
+        (Some(CZ_IBAN), Some("GIBACZPX"), Some("Nový s.r.o."))
+    );
+    let (_, a) = put(account, json!({"bic": null})).await;
+    assert_eq!(
+        (a["iban"].as_str(), &a["bic"]),
+        (Some(CZ_IBAN), &Value::Null)
+    );
+    let (_, a) = put(account, json!({"iban": "SK3112000000198742637541"})).await;
+    assert_eq!(
+        (a["iban"].as_str(), a["account_name"].as_str()),
+        (Some("SK3112000000198742637541"), Some("Nový s.r.o."))
     );
 }

@@ -60,10 +60,9 @@ async fn setup(db: PgPool) -> Ctx {
         shop.cz,
         MethodKind::Fake,
         &PaymentMethodInput {
-            enabled: true,
-            name_i18n: Default::default(),
-            timeout_minutes: None,
-            position: 0,
+            enabled: Some(true),
+            position: Some(0),
+            ..Default::default()
         },
     )
     .await
@@ -1619,10 +1618,10 @@ async fn the_shop_model_names_only_the_methods_checkout_offers(db: PgPool) {
         c.shop.cz,
         MethodKind::Cod,
         &PaymentMethodInput {
-            enabled: true,
-            name_i18n: [("cs".to_owned(), "Dobírka Zásilkovnou".to_owned())].into(),
-            timeout_minutes: None,
-            position: 1,
+            enabled: Some(true),
+            name_i18n: Some([("cs".to_owned(), "Dobírka Zásilkovnou".to_owned())].into()),
+            position: Some(1),
+            ..Default::default()
         },
     )
     .await

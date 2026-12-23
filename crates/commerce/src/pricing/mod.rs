@@ -279,15 +279,11 @@ pub struct PriceItem {
     /// Left out: the stored one stays; `null`: it is taken away.
     #[serde(
         default,
-        deserialize_with = "sent",
+        deserialize_with = "crate::sent",
         skip_serializing_if = "Option::is_none"
     )]
     #[schema(value_type = Option<i64>)]
     pub compare_at_minor: Option<Option<i64>>,
-}
-
-fn sent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
-    Option::deserialize(d).map(Some)
 }
 
 /// Why the base prices change (recorded on the price intervals).

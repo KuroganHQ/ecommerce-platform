@@ -6165,6 +6165,15 @@ export interface components {
              * @description Pass as `cursor` for the next (older) page; absent on the last page.
              */
             next_cursor?: string | null;
+            /** @description Everyone with entries in the log, whatever the other filters (`with_people` only). */
+            people?: components["schemas"]["AuditPerson"][] | null;
+        };
+        AuditPerson: {
+            actor: string;
+            /** @description Absent as in [`AuditEntry`]. */
+            actor_email?: string | null;
+            /** Format: date-time */
+            last_at: string;
         };
         /** @description The record an entry is about, as it is now. */
         AuditRecord: {
@@ -6200,16 +6209,20 @@ export interface components {
             /** Format: uuid */
             market_id: string;
         };
+        /** @description A field left out keeps the value of the market's current account. */
         BankAccountInput: {
-            /** @description The account holder (shown to customers, PAY by square beneficiary), 1-70 characters. */
-            account_name: string;
+            /**
+             * @description The account holder (shown to customers, PAY by square beneficiary), 1-70 characters.
+             *     Needed for the first account.
+             */
+            account_name?: string | null;
             bic?: string | null;
             /** @description Removes the stored Fio API token. */
             clear_fio_token?: boolean;
             /** @description Sets the Fio API token (write-only, stored encrypted); omit to keep the current one. */
             fio_token?: string | null;
-            /** @description Spaces are ignored; the check digits are verified. */
-            iban: string;
+            /** @description Spaces are ignored; the check digits are verified. Needed for the first account. */
+            iban?: string | null;
         };
         BankAccountList: {
             items: components["schemas"]["BankAccount"][];
@@ -9342,11 +9355,12 @@ export interface components {
              */
             unavailable_reason?: string | null;
         };
+        /** @description A field left out keeps its stored value. */
         PaymentMethodInput: {
-            enabled: boolean;
-            name_i18n?: components["schemas"]["BTreeMap"];
+            enabled?: boolean | null;
+            name_i18n?: components["schemas"]["BTreeMap"] | null;
             /** Format: int32 */
-            position?: number;
+            position?: number | null;
             /**
              * Format: int32
              * @description 5-43200 minutes; `null` = the method's default (Stripe/fake 60, bank transfer 7 days).
@@ -12638,6 +12652,8 @@ export interface operations {
                 /** @description Only changes by this `actor`. */
                 actor?: string;
                 area?: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
+                /** @description Also return `people`. */
+                with_people?: boolean;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */

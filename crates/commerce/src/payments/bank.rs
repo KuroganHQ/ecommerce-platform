@@ -47,15 +47,20 @@ pub struct BankAccount {
     pub fio_synced_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+/// A field left out keeps the value of the market's current account.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BankAccountInput {
-    /// Spaces are ignored; the check digits are verified.
-    pub iban: String,
+    /// Spaces are ignored; the check digits are verified. Needed for the first account.
     #[serde(default)]
-    pub bic: Option<String>,
+    pub iban: Option<String>,
+    #[serde(default, deserialize_with = "crate::sent")]
+    #[schema(value_type = Option<String>)]
+    pub bic: Option<Option<String>>,
     /// The account holder (shown to customers, PAY by square beneficiary), 1-70 characters.
-    pub account_name: String,
+    /// Needed for the first account.
+    #[serde(default)]
+    pub account_name: Option<String>,
     /// Sets the Fio API token (write-only, stored encrypted); omit to keep the current one.
     #[serde(default)]
     pub fio_token: Option<String>,
@@ -174,21 +179,6 @@ pub async fn configure_account(
     input: &BankAccountInput,
 ) -> Result<BankAccount, Error> {
     const CODE: &str = "invalid_bank_account";
-    let iban = normalize_iban(&input.iban)
-        .ok_or_else(|| invalid(CODE, "the IBAN is not valid (check digits)"))?;
-    let bic = match input
-        .bic
-        .as_deref()
-        .map(str::trim)
-        .filter(|b| !b.is_empty())
-    {
-        Some(b) => Some(normalize_bic(b).ok_or_else(|| invalid(CODE, "the BIC is not valid"))?),
-        None => None,
-    };
-    let name = input.account_name.trim();
-    if !(1..=70).contains(&name.chars().count()) || name.chars().any(char::is_control) {
-        return Err(invalid(CODE, "account_name must be 1-70 characters"));
-    }
     if input.fio_token.is_some() && input.clear_fio_token {
         return Err(invalid(CODE, "set or clear the Fio token, not both"));
     }
@@ -200,6 +190,30 @@ pub async fn configure_account(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    let current = account(tx, market_id).await?;
+    let iban = input
+        .iban
+        .as_deref()
+        .or(current.as_ref().map(|c| c.iban.as_str()))
+        .and_then(normalize_iban)
+        .ok_or_else(|| invalid(CODE, "the IBAN is not valid (check digits)"))?;
+    let bic = match &input.bic {
+        Some(bic) => bic.as_deref(),
+        None => current.as_ref().and_then(|c| c.bic.as_deref()),
+    };
+    let bic = match bic.map(str::trim).filter(|b| !b.is_empty()) {
+        Some(b) => Some(normalize_bic(b).ok_or_else(|| invalid(CODE, "the BIC is not valid"))?),
+        None => None,
+    };
+    let name = input
+        .account_name
+        .as_deref()
+        .or(current.as_ref().map(|c| c.account_name.as_str()))
+        .unwrap_or_default()
+        .trim();
+    if !(1..=70).contains(&name.chars().count()) || name.chars().any(char::is_control) {
+        return Err(invalid(CODE, "account_name must be 1-70 characters"));
+    }
     let existing = sqlx::query!(
         "SELECT id, active FROM bank_accounts WHERE market_id = $1 AND iban = $2",
         market_id,

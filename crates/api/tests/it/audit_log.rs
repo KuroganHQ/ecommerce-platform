@@ -162,3 +162,44 @@ async fn the_log_names_people_and_records_of_its_own_shop_only(db: PgPool) {
     assert_eq!(foreign["record"], Value::Null);
     assert_eq!(domain["record"], Value::Null);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_log_names_pages_and_offers_everyone_who_has_entries(db: PgPool) {
+    let log = Log::new(&db, "log").await;
+    let other = Log::new(&db, "other").await;
+    let mut tx = platform::db::tenant_tx(&log.s.db, log.shop.tenant)
+        .await
+        .unwrap();
+    let page: Uuid = sqlx::query_scalar(
+        "WITH p AS (INSERT INTO pages (tenant_id, kind) VALUES ($1, 'blog_post') RETURNING id)
+         INSERT INTO page_translations (tenant_id, page_id, locale, title, slug)
+         SELECT $1, id, 'cs', 'Jak vybrat mikinu', 'jak-vybrat-mikinu' FROM p RETURNING page_id",
+    )
+    .bind(log.shop.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    log.write("petr", "page.updated", "page", Some(page.to_string()))
+        .await;
+    log.write("gone", "sale.created", "sale", None).await;
+    other.write("stranger", "sale.created", "sale", None).await;
+
+    let (_, body) = log.get("anna", "limit=2").await;
+    assert_eq!(body["items"][1]["record"]["label"], "Jak vybrat mikinu");
+    assert_eq!(body["people"], Value::Null, "only when asked");
+
+    let (_, body) = log.get("anna", "with_people=true&actor=petr").await;
+    let people: Vec<(&str, Option<&str>)> = body["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["actor"] != testkit::catalog::ACTOR)
+        .map(|p| (p["actor"].as_str().unwrap(), p["actor_email"].as_str()))
+        .collect();
+    assert_eq!(
+        people,
+        [("petr", Some("petr@example.test")), ("gone", None)]
+    );
+    assert!(body["people"][0]["last_at"].is_string());
+}

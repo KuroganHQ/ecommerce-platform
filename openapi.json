@@ -2017,6 +2017,15 @@
             }
           },
           {
+            "name": "with_people",
+            "in": "query",
+            "description": "Also return `people`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -27875,6 +27884,39 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "people": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuditPerson"
+            },
+            "description": "Everyone with entries in the log, whatever the other filters (`with_people` only)."
+          }
+        }
+      },
+      "AuditPerson": {
+        "type": "object",
+        "required": [
+          "actor",
+          "last_at"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "actor_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent as in [`AuditEntry`]."
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -27981,14 +28023,14 @@
       },
       "BankAccountInput": {
         "type": "object",
-        "required": [
-          "iban",
-          "account_name"
-        ],
+        "description": "A field left out keeps the value of the market's current account.",
         "properties": {
           "account_name": {
-            "type": "string",
-            "description": "The account holder (shown to customers, PAY by square beneficiary), 1-70 characters."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account holder (shown to customers, PAY by square beneficiary), 1-70 characters.\nNeeded for the first account."
           },
           "bic": {
             "type": [
@@ -28008,8 +28050,11 @@
             "description": "Sets the Fio API token (write-only, stored encrypted); omit to keep the current one."
           },
           "iban": {
-            "type": "string",
-            "description": "Spaces are ignored; the check digits are verified."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Spaces are ignored; the check digits are verified. Needed for the first account."
           }
         },
         "additionalProperties": false
@@ -38044,18 +38089,29 @@
       },
       "PaymentMethodInput": {
         "type": "object",
-        "required": [
-          "enabled"
-        ],
+        "description": "A field left out keeps its stored value.",
         "properties": {
           "enabled": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "name_i18n": {
-            "$ref": "#/components/schemas/BTreeMap"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BTreeMap"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
           },
           "timeout_minutes": {
