@@ -203,8 +203,14 @@ test("on a phone the menu opens the search", async () => {
   await group("Products").getByRole("option").first().click();
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]+$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await menu.click();
   await button.click();
   await dialog().getByRole("button", { name: "Close" }).click();
+  await expect(dialog()).toHaveCount(0);
+  await menu.click();
+  await button.click();
+  await expect(field()).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
   await expect(dialog()).toHaveCount(0);
 });

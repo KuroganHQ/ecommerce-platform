@@ -168,8 +168,12 @@ export function Shell(props: { children: JSX.Element }) {
   );
 
   const closeDrawer = () => setDrawerOpen(false);
-  window.addEventListener("popstate", closeDrawer);
-  onCleanup(() => window.removeEventListener("popstate", closeDrawer));
+  const onBack = () => {
+    closeDrawer();
+    setSearchOpen(false);
+  };
+  window.addEventListener("popstate", onBack);
+  onCleanup(() => window.removeEventListener("popstate", onBack));
 
   const showSearch = (open: boolean) => {
     if (open) closeDrawer();

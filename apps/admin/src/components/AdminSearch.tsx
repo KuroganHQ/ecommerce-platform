@@ -108,44 +108,40 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
     ),
   ];
 
-  const groups = createMemo(() =>
-    [
-      {
-        label: "search.pages" as TextKey,
-        hits: findPages(query(), access())
-          .slice(0, LIMIT)
-          .map(
-            ({ page, section }): Hit => ({
-              href: page.href,
-              label: t(page.label),
-              detail: section && section.label !== page.label ? t(section.label) : undefined,
-            }),
-          ),
-      },
+  const pages = (): Hit[] =>
+    findPages(query(), access())
+      .slice(0, LIMIT)
+      .map(({ page, section }) => ({
+        href: page.href,
+        label: t(page.label),
+        detail: section && section.label !== page.label ? t(section.label) : undefined,
+      }));
+  const groups = createMemo(() => {
+    const all: { label: TextKey; hits: Hit[] }[] = [
+      { label: "search.pages", hits: pages() },
       ...sources.map((s) => ({ label: s.label, hits: s.hits() })),
-    ].filter((g) => g.hits.length > 0),
-  );
+    ];
+    return all.filter((g) => g.hits.length > 0);
+  });
   const hits = () => groups().flatMap((g) => g.hits);
   const active = () => hits().find((h) => h.href === picked()) ?? hits()[0];
-  const optionId = (hit: Hit) => `${listId}-${hit.href}`;
+  const optionId = (hit: Hit | undefined) => hit && `${listId}-${hit.href}`;
   const loading = () => sources.some((s) => s.loading());
   const failed = () => sources.filter((s) => s.failed());
 
+  const activeOption = () => document.getElementById(optionId(active()) ?? "");
   const move = (step: number) => {
     const all = hits();
     const from = all.findIndex((h) => h.href === active()?.href);
     const next = all[(from + step + all.length) % all.length];
-    if (!next) return;
-    setPicked(next.href);
-    document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
+    setPicked(next?.href);
+    activeOption()?.scrollIntoView({ block: "nearest" });
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") move(1);
     else if (e.key === "ArrowUp") move(-1);
-    else if (e.key === "Enter") {
-      const hit = active();
-      if (hit) document.getElementById(optionId(hit))?.click();
-    } else return;
+    else if (e.key === "Enter") activeOption()?.click();
+    else return;
     e.preventDefault();
   };
 
@@ -160,7 +156,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
           aria-autocomplete="list"
           aria-expanded={hits().length > 0}
           aria-controls={listId}
-          aria-activedescendant={active() && optionId(active() as Hit)}
+          aria-activedescendant={optionId(active())}
           placeholder={t("search.title")}
           autocomplete="off"
           spellcheck={false}
