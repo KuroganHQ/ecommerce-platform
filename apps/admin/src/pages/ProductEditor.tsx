@@ -26,10 +26,10 @@ import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues, parameterName } from "../components/ParameterValues.tsx";
 import {
+  ProductPrices,
   priceFieldId,
   priceHistoryQuery,
   priceListLabel,
-  ProductPrices,
   useProductStock,
 } from "../components/ProductPrices.tsx";
 import { RichText } from "../components/RichText.tsx";
