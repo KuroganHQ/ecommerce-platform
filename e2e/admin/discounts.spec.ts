@@ -249,7 +249,14 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   await expect(dialog).toContainText("its discount and start cannot change");
   await expect(dialog.getByLabel("Starts")).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeInViewport();
+  const nothingShowsBelow = await save.evaluate((el) =>
+    el.parentElement?.contains(
+      document.elementFromPoint(el.getBoundingClientRect().left, innerHeight - 1),
+    ),
+  );
+  expect(nothingShowsBelow).toBe(true);
   await page.setViewportSize({ width: 1280, height: 860 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   sql(`DELETE FROM sales WHERE name = '${name}'`);
