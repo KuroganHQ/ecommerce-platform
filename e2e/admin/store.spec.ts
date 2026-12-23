@@ -92,6 +92,13 @@ test("a page says its name and state, opens in the shop and can be scheduled", a
   await expect(page.getByRole("link", { name: "View in shop" })).toHaveCount(0);
   await expect(page.getByLabel("Publish on")).toHaveCount(0);
 
+  const title = page.getByLabel("Title", { exact: true });
+  await title.fill("O nás a o vlně");
+  await save();
+  await expect(page.getByRole("heading", { level: 1, name: "O nás a o vlně" })).toBeVisible();
+  await expect(title).toHaveValue("O nás a o vlně");
+  await title.fill("O nás");
+
   await page.getByLabel("Status", { exact: true }).selectOption("scheduled");
   await expect(page.getByLabel("Publish on")).toHaveValue(/T09:00$/);
   await save();

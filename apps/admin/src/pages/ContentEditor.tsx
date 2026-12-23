@@ -66,6 +66,18 @@ export default function ContentEditor() {
         }),
       ),
   }));
+  const load = (p: Schemas["Page"]) => {
+    setDraft({
+      ...p,
+      translations: [
+        ...p.translations,
+        ...CONTENT_LOCALES.filter((l) => !p.translations.some((tr) => tr.locale === l)).map(
+          (locale) => ({ locale, title: "", slug: "", blocks: [] }),
+        ),
+      ],
+    });
+    setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
+  };
   createEffect(() => {
     const key = JSON.stringify(tenantKey("edit", params.id ?? location.pathname));
     if (loaded() === key) return;
@@ -74,17 +86,7 @@ export default function ContentEditor() {
       setEditedSlugs(new Set<string>());
       setLoaded(key);
     } else if (page.data) {
-      const p = page.data;
-      setDraft({
-        ...p,
-        translations: [
-          ...p.translations,
-          ...CONTENT_LOCALES.filter((l) => !p.translations.some((tr) => tr.locale === l)).map(
-            (locale) => ({ locale, title: "", slug: "", blocks: [] }),
-          ),
-        ],
-      });
-      setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
+      load(page.data);
       setLoaded(key);
     }
     setError(undefined);
@@ -141,7 +143,7 @@ export default function ContentEditor() {
     onSuccess: async ({ result, key, detailKey, destination }, sent) => {
       qc.setQueryData([...detailKey, result.id], result);
       creation.done();
-      if (alive && !destination && draft() === sent) setLoaded("");
+      if (alive && !destination && draft() === sent) load(result);
       await qc.invalidateQueries({ queryKey: key });
       if (!alive) return;
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
