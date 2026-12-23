@@ -18,26 +18,40 @@ import {
 } from "@platform/ui";
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues, parameterName } from "../components/ParameterValues.tsx";
-import { ProductPrices, type TypedPrices } from "../components/ProductPrices.tsx";
+import {
+  priceFieldId,
+  priceHistoryQuery,
+  priceListLabel,
+  ProductPrices,
+  useProductStock,
+} from "../components/ProductPrices.tsx";
 import { RichText } from "../components/RichText.tsx";
 import { createStockEdit } from "../components/StockEdit.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
-import { ApiError, api, tenantHeader, unwrap } from "../lib/api.ts";
+import { contentLocales, errorMessage, locale, plural, t } from "../i18n/index.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
+import { formatMoney } from "../lib/money.ts";
 import { leftover, setLeftover } from "../lib/new-product.ts";
+import {
+  type PriceChanges,
+  type PriceProblem,
+  priceChanges,
+  type TypedPrices,
+} from "../lib/prices.ts";
 import {
   CONTENT_LOCALES,
   type ContentLocale,
+  changedParts,
   DraftError,
   draftFromProduct,
   draftToInput,
@@ -55,7 +69,13 @@ import {
   slugify,
   type UnitMeasure,
 } from "../lib/product-form.ts";
-import { useCategoryTree, useMarkets, useParameters, useTaxCategories } from "../lib/queries.ts";
+import {
+  useCategoryTree,
+  useMarkets,
+  useParameters,
+  usePriceLists,
+  useTaxCategories,
+} from "../lib/queries.ts";
 import { STATUSES, statusTone } from "./Products.tsx";
 
 /** "Red / M" from a variant's option values. */
@@ -96,7 +116,10 @@ function Section(props: {
   );
 }
 
-type FoldedPart = "seo" | "parameters" | "pricing" | "compliance" | "feeds";
+const FOLDED_PARTS = ["seo", "parameters", "pricing", "compliance", "feeds"] as const;
+type FoldedPart = (typeof FOLDED_PARTS)[number];
+const isFolded = (part: EditorPart | undefined): part is FoldedPart =>
+  (FOLDED_PARTS as readonly (EditorPart | undefined)[]).includes(part);
 
 function Fold(props: {
   id: FoldedPart;
@@ -202,7 +225,6 @@ function Editor(props: { id: string }) {
   });
   const fromNew = leftover()?.id === props.id ? leftover() : undefined;
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
-  const [loaded, setLoaded] = createSignal(false);
   const [seenPlans, setSeenPlans] = createSignal(endedPlans());
   const outdated = () => endedPlans() > seenPlans();
   const [saveError, setSaveError] = createSignal<{ message: string; part?: EditorPart }>();
@@ -211,7 +233,7 @@ function Editor(props: { id: string }) {
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
   const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({});
   const [typedPrices, setTypedPrices] = createStore<TypedPrices>({ ...fromNew?.prices });
-  const [pricesPending, setPricesPending] = createSignal(false);
+  const [priceProblem, setPriceProblem] = createSignal<PriceProblem>();
   const stock = createStockEdit(fromNew?.stock, () =>
     setLeftover((l) => l && { ...l, stockError: undefined }),
   );
@@ -229,14 +251,39 @@ function Editor(props: { id: string }) {
   const parameters = useParameters();
   const taxCategories = useTaxCategories();
   const markets = useMarkets();
+  const priceLists = usePriceLists();
+  const priceHistory = createQuery(() => priceHistoryQuery(props.id));
+  const levels = useProductStock(() => props.id);
+
+  const lists = () => priceLists.data?.items ?? [];
+  const priceIn = (history: Schemas["PriceHistory"] | undefined, list: string, variant: string) =>
+    history?.items.find((h) => h.price_list_id === list && h.variant_id === variant);
+  const unsavedPrices = (
+    typed: TypedPrices,
+    history: Schemas["PriceHistory"] | undefined,
+    saved: Product | undefined,
+  ): PriceChanges =>
+    priceChanges(
+      typed,
+      lists().map((l) => l.id),
+      (saved?.variants ?? []).map((v) => v.id),
+      (list, variant) => priceIn(history, list, variant)?.price ?? undefined,
+    );
+  const pendingPrices = createMemo(() =>
+    unsavedPrices(typedPrices, priceHistory.data, product.data),
+  );
 
   const snapshot = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-  let loadedProduct: Product | undefined;
+  const [loadedProduct, setLoadedProduct] = createSignal<Product>();
+  const loaded = () => loadedProduct() !== undefined;
   const load = (p: Product) => {
-    loadedProduct = snapshot(p);
+    setLoadedProduct(snapshot(p));
     setDraft(reconcile(draftFromProduct(p)));
-    setLoaded(true);
   };
+  const changes = createMemo(() => {
+    const p = loadedProduct();
+    return p ? changedParts(draftFromProduct(p), draft) : [];
+  });
 
   createEffect(() => {
     if (product.data && !loaded()) load(product.data);
@@ -253,6 +300,7 @@ function Editor(props: { id: string }) {
     }
     load(r.data);
     setTypedPrices(reconcile({}));
+    setPriceProblem(undefined);
     setSeenPlans(seen);
   };
   useOpenRecord(() => {
@@ -274,46 +322,169 @@ function Editor(props: { id: string }) {
       .filter((v) => v.sku.trim() !== "")
       .map((v) => ({ sku: v.sku, label: variantLabel(draft.options, v.option_values) || v.sku }));
 
+  const priceName = (list: string, variants: string[]) => {
+    const found = lists().find((l) => l.id === list);
+    const names = variants.map((v) => holdings(v)?.label ?? "").filter(Boolean);
+    const currency = found ? priceListLabel(found, lists()) : "";
+    return `${t("prices.price", { currency })}: ${names.join(", ")}`;
+  };
+
+  const savePrices = async (
+    typed: TypedPrices,
+    saved: Product,
+    header: { "X-Tenant-Id": string },
+  ) => {
+    const refused: { list: string; name: string; reason: string; problem?: PriceProblem }[] = [];
+    const history = await unwrap(
+      api.GET("/admin/v1/products/{id}/price-history", {
+        params: { header, path: { id: props.id } },
+      }),
+    );
+    const { changes, problems } = unsavedPrices(typed, history, saved);
+    for (const problem of problems)
+      refused.push({
+        list: problem.list,
+        name: priceName(problem.list, [problem.variant]),
+        reason: t(`errors.${problem.code}`),
+        problem,
+      });
+    for (const { list, items } of changes) {
+      try {
+        await unwrap(
+          api.PUT("/admin/v1/price-lists/{id}/prices", {
+            params: { header, path: { id: list } },
+            body: { items },
+          }),
+        );
+      } catch (err) {
+        const variants = items.map((i) => i.variant_id);
+        refused.push({ list, name: priceName(list, variants), reason: errorMessage(err) });
+      }
+    }
+    return refused;
+  };
+
   const save = createMutation(() => ({
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
       const mine = snapshot<ProductDraft>(draft);
+      const typed = snapshot<TypedPrices>(typedPrices);
       const seen = endedPlans();
       const base = tenantKey();
-      const params = { header: tenantHeader(), path: { id: props.id } };
-      const loadedAt = loadedProduct as Product;
-      const stored = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
-      const body = draftToInput(
-        keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
-      );
-      body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
-      const product = await unwrap(api.PUT("/admin/v1/products/{id}", { params, body }));
-      return { product, base, seen };
+      const header = tenantHeader();
+      const params = { header, path: { id: props.id } };
+      const loadedAt = loadedProduct() as Product;
+      const priced = pendingPrices().changes.length > 0;
+      let saved = product.data ?? loadedAt;
+      if (changes().length > 0 || outdated() || !priced) {
+        const stored = await unwrap(api.GET("/admin/v1/products/{id}", { params }));
+        const body = draftToInput(
+          keepBulkChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
+        );
+        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
+        saved = await unwrap(api.PUT("/admin/v1/products/{id}", { params, body }));
+      }
+      const refused = priced
+        ? await savePrices(typed, saved, header).catch((err) =>
+            pendingPrices().changes.map(({ list, items }) => ({
+              list,
+              name: priceName(
+                list,
+                items.map((i) => i.variant_id),
+              ),
+              reason: errorMessage(err),
+              problem: undefined,
+            })),
+          )
+        : [];
+      return { saved, typed, refused, base, seen };
     },
-    onSuccess: ({ product: p, base, seen }) => {
-      qc.setQueryData([...base, "product", p.id], p);
-      for (const key of ["products", "price-history", "inventory", "categories", "parameters"])
+    onSuccess: async ({ saved, typed, refused, base, seen }) => {
+      qc.setQueryData([...base, "product", saved.id], saved);
+      for (const key of ["products", "inventory", "categories", "parameters"])
         void qc.invalidateQueries({ queryKey: [...base, key] });
-      void qc.invalidateQueries({ queryKey: [...base, "ai-marks", "product", p.id] });
+      void qc.invalidateQueries({ queryKey: [...base, "ai-marks", "product", saved.id] });
+      const history = qc.invalidateQueries({ queryKey: [...base, "price-history"] });
       // Only the screen that started the save reacts (same user, shop, product and still open).
-      if (!alive || p.id !== params.id || JSON.stringify(base) !== JSON.stringify(tenantKey()))
-        return;
-      setSaveError(undefined);
-      load(p);
+      const here = () =>
+        alive && saved.id === params.id && JSON.stringify(base) === JSON.stringify(tenantKey());
+      if (!here()) return;
+      load(saved);
       setSeenPlans(seen);
+      await history;
+      if (!here()) return;
+      for (const [key, fields] of Object.entries(typed)) {
+        const still = refused.some((r) => key.startsWith(`${r.list}/`));
+        if (!still && JSON.stringify(typedPrices[key]) === JSON.stringify(fields))
+          setTypedPrices(key, undefined);
+      }
+      const problem = refused.find((r) => r.problem)?.problem;
+      setPriceProblem(problem);
+      if (problem?.field === "compareAt") setOpen("prices", true);
+      if (refused.length > 0) {
+        const names = refused.map((r) => r.name).join("; ");
+        const reason = [...new Set(refused.map((r) => r.reason))].join(" ");
+        setSaveError({ message: t("prices.refused", { names, reason }), part: "prices" });
+        document.getElementById("save-error")?.focus();
+        return;
+      }
+      setSaveError(undefined);
+      setLeftover((l) => l && { ...l, priceError: undefined });
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: (err) => {
       if (!alive) return;
       const part =
         err instanceof ApiError || err instanceof DraftError ? errorPart(err.code) : undefined;
-      if (part && part !== "content" && part !== "media" && part !== "variants")
-        setOpen(part, true);
+      if (isFolded(part)) setOpen(part, true);
       setSaveError({ message: errorMessage(err), part });
       document.getElementById("save-error")?.focus();
     },
   }));
+  const submit = () => {
+    const problem = pendingPrices().problems[0];
+    setPriceProblem(problem);
+    if (!problem) return save.mutate();
+    if (problem.field === "compareAt") setOpen("prices", true);
+    const id = priceFieldId(problem.list, problem.variant, problem.field);
+    document.querySelector<HTMLElement>(`[data-price="${id}"]`)?.focus();
+  };
+
+  const holdings = (variantId: string) => {
+    const saved = product.data;
+    const v = saved?.variants.find((x) => x.id === variantId);
+    if (!saved || !v) return undefined;
+    return {
+      label:
+        variantLabel(saved.options, v.option_values) ||
+        (saved.options.length > 0 ? v.sku : t("editor.wholeProduct")),
+      prices: lists().flatMap((l) => {
+        const p = priceIn(priceHistory.data, l.id, variantId)?.price;
+        return p ? [formatMoney(p.amount_minor, l.currency, locale())] : [];
+      }),
+      stock: levels.data?.find((l) => l.variant_id === variantId)?.on_hand ?? 0,
+    };
+  };
+
+  const market = () => markets.data?.items.find((m) => m.is_default);
+  const variantsSold = () => {
+    const list = lists().find((l) => l.market_ids.includes(market()?.id ?? ""));
+    const variants = product.data?.variants ?? [];
+    return variants.filter(
+      (v) => list && priceIn(priceHistory.data, list.id, v.id)?.omnibus.current_minor != null,
+    ).length;
+  };
+  const statusHint = () => {
+    if (draft.status !== "active") return t(`editor.statusHint_${draft.status}`);
+    if (product.data?.status !== "active") return t("editor.statusHint_activeSoon");
+    if (!priceHistory.data || !priceLists.data || !market()) return undefined;
+    if (variantsSold() === 0)
+      return t("editor.statusHint_unpriced", { market: market()?.name ?? "" });
+    return variantsSold() < product.data.variants.length
+      ? t("editor.statusHint_partly")
+      : t("editor.statusHint_active");
+  };
 
   const remove = createMutation(() => ({
     mutationFn: () =>
@@ -485,12 +656,21 @@ function Editor(props: { id: string }) {
       : t("editor.seoFromName");
   };
 
+  const unsaved = () => {
+    const { changes: priced, problems } = pendingPrices();
+    const prices = priced.reduce((n, c) => n + c.items.length, problems.length);
+    return [
+      ...changes().map((part) => t(`editor.changed_${part}`)),
+      ...(prices > 0 ? [plural("prices.count", prices)] : []),
+    ];
+  };
+
   const form = () => (
     <form
       id="product-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        submit();
       }}
       class="flex flex-col gap-4"
       novalidate
@@ -529,6 +709,7 @@ function Editor(props: { id: string }) {
           </Section>
 
           <Section id="prices" title={t("prices.title")}>
+            {failure("prices")}
             <Show
               when={product.data?.variants.length ? product.data : undefined}
               fallback={<p class="text-sm text-muted-foreground">{t("prices.saveFirst")}</p>}
@@ -537,18 +718,18 @@ function Editor(props: { id: string }) {
                 <ProductPrices
                   productId={p().id}
                   typed={typedPrices}
-                  setTyped={(key, fields) => setTypedPrices(key, fields)}
+                  setTyped={(key, fields) => {
+                    setTypedPrices(key, fields);
+                    setPriceProblem(undefined);
+                  }}
                   stock={stock}
                   detailsOpen={open.prices ?? false}
                   onDetails={(on) => setOpen("prices", on)}
-                  onPending={setPricesPending}
-                  onSaved={() => setLeftover((l) => l && { ...l, priceError: undefined })}
+                  problem={priceProblem()}
                   variants={p().variants.map((v) => ({
                     id: v.id,
                     sku: v.sku,
-                    label:
-                      variantLabel(p().options, v.option_values) ||
-                      (p().options.length > 0 ? v.sku : t("editor.wholeProduct")),
+                    label: holdings(v.id)?.label ?? v.sku,
                   }))}
                 />
               )}
@@ -570,6 +751,17 @@ function Editor(props: { id: string }) {
                     draft.translations.en.name,
                 )}
                 invalid={saveError()?.part === "variants"}
+                holdings={holdings}
+                onDropped={(skus) => {
+                  setDraft("media", (media) =>
+                    media.map((m) =>
+                      skus.includes(m.variant_sku ?? "") ? { ...m, variant_sku: null } : m,
+                    ),
+                  );
+                  setDraft("parameters", (values) =>
+                    values.filter((v) => !skus.includes(v.variant_sku ?? "")),
+                  );
+                }}
                 onOptions={(o) => setDraft("options", reconcile(o))}
                 onVariants={(v) => setDraft("variants", reconcile(v))}
               />
@@ -583,7 +775,7 @@ function Editor(props: { id: string }) {
               label={t("editor.status")}
               value={draft.status}
               options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))}
-              description={t(`editor.statusHint_${draft.status}`)}
+              description={statusHint()}
               onChange={(v) => setDraft("status", v as ProductStatus)}
             />
           </Section>
@@ -826,8 +1018,10 @@ function Editor(props: { id: string }) {
         <Button type="submit" variant="confirm" loading={save.isPending}>
           {t("editor.save")}
         </Button>
-        <Show when={pricesPending()}>
-          <p class="text-sm text-muted-foreground">{t("prices.unsaved")}</p>
+        <Show when={unsaved().length > 0}>
+          <p class="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
+            {t("editor.unsaved", { parts: unsaved().join(", ") })}
+          </p>
         </Show>
       </div>
     </form>
@@ -836,12 +1030,26 @@ function Editor(props: { id: string }) {
   const name = () => (product.data ? categoryName(product.data, contentLocales()) : "");
   const shopHref = () => {
     const p = product.data;
-    const market = markets.data?.items.find((m) => m.is_default);
-    const slug = p?.translations.find((x) => x.locale === market?.default_locale)?.slug;
-    return p?.status === "active" && slug && markets.data?.shop_url
+    const own = p?.translations.find((x) => x.locale === market()?.default_locale);
+    const slug = (own ?? p?.translations[0])?.slug;
+    return p?.status === "active" && variantsSold() > 0 && slug && markets.data?.shop_url
       ? `${markets.data.shop_url}/p/${slug}`
       : undefined;
   };
+  const jump = (id: string) => (
+    <Button
+      size="small"
+      onClick={() => {
+        const part = document.getElementById(id);
+        part?.scrollIntoView();
+        part?.querySelector<HTMLElement>("input, select, textarea, a, button")?.focus({
+          preventScroll: true,
+        });
+      }}
+    >
+      {t(id === "prices" ? "prices.title" : "editor.visibility")}
+    </Button>
+  );
 
   return (
     <>
@@ -884,6 +1092,12 @@ function Editor(props: { id: string }) {
           </Show>
         }
       />
+      <Show when={loaded()}>
+        <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2 @4xl:hidden">
+          {jump("prices")}
+          {jump("general")}
+        </nav>
+      </Show>
       <Show
         when={loaded()}
         fallback={

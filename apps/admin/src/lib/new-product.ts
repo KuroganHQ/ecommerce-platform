@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import type { TypedPrices } from "../components/ProductPrices.tsx";
 import type { TypedStock } from "../components/StockEdit.tsx";
+import type { TypedPrices } from "./prices.ts";
 
 export interface Leftover {
   id: string;

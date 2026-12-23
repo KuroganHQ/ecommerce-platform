@@ -109,6 +109,7 @@ export default function Categories() {
   const [parent, setParent] = createSignal("");
   const [formError, setFormError] = createSignal<string>();
   const [askedAbout, setAskedAbout] = createSignal<CategoryNode>();
+  const [ordering, setOrdering] = createSignal(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("categories") });
   const close = () => {
@@ -164,7 +165,7 @@ export default function Categories() {
   }));
 
   const move = createMutation(() => ({
-    mutationFn: (v: { id: string; body: CategoryMove }) =>
+    mutationFn: (v: { id: string; body: CategoryMove; button?: "up" | "down" }) =>
       unwrap(
         api.POST("/admin/v1/categories/{id}/move", {
           params: { header: tenantHeader(), path: { id: v.id } },
@@ -174,7 +175,9 @@ export default function Categories() {
     onSuccess: async (_, v) => {
       close();
       await refresh();
-      document.getElementById(`category-${v.id}`)?.querySelector("button")?.focus();
+      const buttons = document.getElementById(`category-${v.id}`);
+      const used = buttons?.querySelector<HTMLElement>(`[data-move="${v.button}"]:enabled`);
+      (used ?? buttons?.querySelector<HTMLElement>("button:enabled"))?.focus();
       showToast({ title: t("categories.moved"), closeLabel: t("common.close") });
     },
     onError: toastError,
@@ -199,8 +202,23 @@ export default function Categories() {
     },
   }));
 
-  const doMove = (row: Row, body: CategoryMove | null) => {
-    if (body && !move.isPending) move.mutate({ id: row.node.id, body });
+  const doMove = (row: Row, body: CategoryMove | null, button?: "up" | "down") => {
+    if (body && !move.isPending) move.mutate({ id: row.node.id, body, button });
+  };
+  const moveButton = (row: Row, button: "up" | "down") => {
+    const body = button === "up" ? moveUp(row) : moveDown(row);
+    const label = t(button === "up" ? "common.moveUp" : "common.moveDown");
+    return (
+      <Button
+        iconOnly
+        icon={button === "up" ? "chevron-up" : "chevron-down"}
+        data-move={button}
+        aria-label={`${label}: ${name(row.node)}`}
+        title={label}
+        disabled={!body}
+        onClick={() => doMove(row, body, button)}
+      />
+    );
   };
 
   const openCreate = (parentId = "") => {
@@ -224,9 +242,16 @@ export default function Categories() {
         title={t("categories.title")}
         description={t("categories.lead")}
         actions={
-          <Button variant="confirm" onClick={() => openCreate()}>
-            {t("categories.new")}
-          </Button>
+          <>
+            <Show when={(tree.data?.items.length ?? 0) > 0}>
+              <Button selected={ordering()} onClick={() => setOrdering(!ordering())}>
+                {ordering() ? t("categories.orderDone") : t("categories.order")}
+              </Button>
+            </Show>
+            <Button variant="confirm" onClick={() => openCreate()}>
+              {t("categories.new")}
+            </Button>
+          </>
         }
       />
       <QueryState query={tree}>
@@ -275,25 +300,31 @@ export default function Categories() {
                           {` (${t("categories.level", { n: row.depth + 1 })})`}
                         </span>
                       </span>
-                      <Show
-                        when={row.node.product_count > 0}
-                        fallback={
-                          <span class="text-sm text-muted-foreground">
-                            {row.node.children.length > 0
-                              ? t("categories.onlyBelow")
-                              : plural("products.count", 0)}
-                          </span>
-                        }
-                      >
-                        <A
-                          href={`/products?category=${row.node.id}`}
-                          class="figures text-sm text-muted-foreground hover:text-accent-700 hover:underline"
+                      <Show when={!ordering()}>
+                        <Show
+                          when={row.node.product_count > 0}
+                          fallback={
+                            <span class="text-sm text-muted-foreground">
+                              {row.node.children.length > 0
+                                ? t("categories.noneHere")
+                                : plural("products.count", 0)}
+                            </span>
+                          }
                         >
-                          {plural("products.count", row.node.product_count)}
-                          <span class="sr-only">: {name(row.node)}</span>
-                        </A>
+                          <A
+                            href={`/products?category=${row.node.id}`}
+                            class="figures text-sm text-muted-foreground hover:text-accent-700 hover:underline"
+                          >
+                            {plural("products.count", row.node.product_count)}
+                            <span class="sr-only">: {name(row.node)}</span>
+                          </A>
+                        </Show>
                       </Show>
-                      <div id={`category-${row.node.id}`} class="shrink-0">
+                      <div id={`category-${row.node.id}`} class="flex shrink-0 gap-1">
+                        <Show when={ordering()}>
+                          {moveButton(row, "up")}
+                          {moveButton(row, "down")}
+                        </Show>
                         <Menu
                           triggerLabel={`${t("common.actions")}: ${name(row.node)}`}
                           trigger={<Icon name="ellipsis_v" />}

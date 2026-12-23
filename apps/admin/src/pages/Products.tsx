@@ -43,20 +43,34 @@ function price(p: Product): string {
 }
 
 function Stock(props: { product: Product }) {
+  const stock = () => props.product.stock;
   return (
-    <Show
-      when={props.product.stock != null}
-      fallback={<span class="text-muted-foreground">{t("inventory.untracked")}</span>}
+    <A
+      href={`/inventory?product=${props.product.id}`}
+      class="figures hover:text-accent-700 hover:underline"
+      classList={{ "text-muted-foreground": stock() == null }}
     >
-      <Show
-        when={(props.product.stock ?? 0) > 0}
-        fallback={<Badge tone="warning">{t("inventory.soldOut")}</Badge>}
-      >
-        {props.product.stock}
+      <Show when={stock() != null} fallback={t("inventory.untracked")}>
+        <Show
+          when={(stock() ?? 0) > 0}
+          fallback={<Badge tone="warning">{t("inventory.soldOut")}</Badge>}
+        >
+          {stock()}
+          <Show when={props.product.variant_count > 1}>
+            <span class="hidden @2xl:inline">
+              {" "}
+              {plural("products.inVariants", props.product.variant_count)}
+            </span>
+          </Show>
+        </Show>
       </Show>
-    </Show>
+      <span class="sr-only">: {productName(props.product.name)}</span>
+    </A>
   );
 }
+
+const secondLine = (p: Product) =>
+  p.variant_count === 1 ? p.default_sku : plural("products.variants", p.variant_count);
 
 export default function Products() {
   const qc = useQueryClient();
@@ -290,6 +304,9 @@ export default function Products() {
                     </p>
                   }
                 >
+                  <p class="mr-2 text-sm text-muted-foreground">
+                    {t("products.shown", { n: String(rows().length) })}
+                  </p>
                   <Button
                     loading={products.isFetchingNextPage}
                     onClick={() => void products.fetchNextPage()}
@@ -299,27 +316,33 @@ export default function Products() {
                 </Show>
               }
             >
+              <div class="border-b border-border bg-subtle px-3 py-2.5">
+                <Checkbox
+                  label={
+                    products.hasNextPage
+                      ? t("products.selectShown", { n: String(rows().length) })
+                      : t("products.selectAll", { n: String(rows().length) })
+                  }
+                  checked={selectedRows().length === rows().length}
+                  onChange={(on) =>
+                    select(
+                      rows().map((p) => p.id),
+                      on,
+                    )
+                  }
+                />
+              </div>
               <div class="overflow-x-auto">
                 <table class={tableClass}>
                   <thead>
                     <tr>
-                      <Th class="w-10 pr-0">
-                        <Checkbox
-                          label={<span class="sr-only">{t("products.selectAll")}</span>}
-                          checked={selectedRows().length === rows().length}
-                          onChange={(on) =>
-                            select(
-                              rows().map((p) => p.id),
-                              on,
-                            )
-                          }
-                        />
+                      <Th class="w-10 pr-0" srOnly>
+                        {t("products.selection")}
                       </Th>
                       <Th>{t("products.colName")}</Th>
                       <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
                       <Th class="hidden text-right @2xl:table-cell">{t("products.colPrice")}</Th>
                       <Th class="text-right">{t("products.colStock")}</Th>
-                      <Th class="hidden text-right @3xl:table-cell">{t("products.colVariants")}</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -347,17 +370,21 @@ export default function Products() {
                                 >
                                   {productName(p.name)}
                                 </A>
+                                <span
+                                  class="block text-muted-foreground"
+                                  classList={{
+                                    "font-mono text-xs": p.variant_count === 1,
+                                    "text-sm": p.variant_count !== 1,
+                                  }}
+                                >
+                                  {secondLine(p)}
+                                </span>
                                 <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground @2xl:hidden">
                                   <Badge tone={statusTone[p.status]}>
                                     {t(`status.${p.status}`)}
                                   </Badge>
                                   <span class="figures">{price(p)}</span>
                                 </div>
-                                <Show when={p.brand}>
-                                  <span class="hidden text-sm text-muted-foreground @2xl:block">
-                                    {p.brand}
-                                  </span>
-                                </Show>
                               </div>
                             </div>
                           </td>
@@ -372,9 +399,6 @@ export default function Products() {
                           </td>
                           <td class={`${tdClass} figures text-right`}>
                             <Stock product={p} />
-                          </td>
-                          <td class={`${tdClass} figures hidden text-right @3xl:table-cell`}>
-                            {p.variant_count}
                           </td>
                         </tr>
                       )}

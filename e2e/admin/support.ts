@@ -287,3 +287,44 @@ export async function mailWithAttachments(
     };
   });
 }
+
+export async function adminApi<T = { id: string }>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const url = `http://api.localhost:${env("HTTP_PORT", "8080")}/admin/v1${path}`;
+  const answer = await page.evaluate(
+    async ([url, verb, payload]) => {
+      const { token } = await (await fetch("/api/auth/token")).json();
+      const res = await fetch(url, {
+        method: verb,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
+        },
+        body: payload,
+      });
+      return { ok: res.ok, status: res.status, text: await res.text() };
+    },
+    [url, method, body === undefined ? undefined : JSON.stringify(body)] as const,
+  );
+  expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
+  return JSON.parse(answer.text);
+}
+
+export async function newShop(browser: Browser, slug: string): Promise<Page> {
+  const owner = `${slug}@example.test`;
+  createTenant(slug, slug, owner);
+  const page = await (await testContext(browser)).newPage();
+  await useEnglish(page);
+  await page.goto("/login");
+  const since = new Date(Date.now() - 1000);
+  await page.getByLabel("Email").fill(owner);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await magicLink(owner, since));
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  return page;
+}

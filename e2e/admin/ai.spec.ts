@@ -183,7 +183,7 @@ test("writes a description that is approved per field and shown in the open form
   const own = `Own short text ${run}`;
   await field("Short description").fill(own);
   await field("Description").fill(`Own description ${run}`);
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   const saves: string[] = [];
@@ -233,7 +233,7 @@ test("a text changed in the meantime is reported and not overwritten", async () 
     timeout: 30_000,
   });
   await field("SEO title").fill(`Own title ${run}`);
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   await card().getByRole("button", { name: "Approve selected (2)" }).click();
@@ -420,12 +420,12 @@ test("a bulk change that ends with the panel closed is announced on the open pro
   await expect(changedNotice()).toContainText("may have changed this product");
   await expect(price()).toHaveValue(shown);
 
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     price(),
     "a typed compare-at price does not hold on to the old price",
   ).not.toHaveValue(shown);
-  await expect(compareAt()).toHaveValue("999");
+  await expect(compareAt()).toHaveValue("999.00");
   await page.unrouteAll();
 });
 
@@ -482,9 +482,9 @@ test("the end of a bulk change keeps unsaved edits and says the product may have
   await expect(price()).toHaveValue("77.70");
   await expectAccessible(page, "product that may have changed");
 
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
-  await expect(price(), "saving the texts keeps the typed price").toHaveValue("77.70");
+  await expect(price(), "saving keeps the typed price").toHaveValue("77.70");
   await expect(brand).toHaveValue(`Changed elsewhere ${run}`);
   await expect(notice).toHaveCount(0);
 

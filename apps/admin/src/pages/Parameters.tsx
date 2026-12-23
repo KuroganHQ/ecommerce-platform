@@ -41,6 +41,9 @@ const blank = (): Input => ({
 const kindName = (p: Parameter) =>
   t(`parameters.kind_${p.kind}`) + (p.kind === "number" && p.unit ? ` (${p.unit})` : "");
 
+const shownWhere = (p: Parameter) =>
+  p.filterable ? t("parameters.onProductAndFilter") : t("parameters.onProduct");
+
 export default function Parameters() {
   const qc = useQueryClient();
   const list = useParameters();
@@ -174,21 +177,16 @@ export default function Parameters() {
                               {parameterName(p)}
                             </button>
                             <span class="block text-sm text-muted-foreground @2xl:hidden">
-                              {kindName(p)}
-                              <Show when={p.filterable}> · {t("parameters.filter")}</Show>
+                              {kindName(p)} · {shownWhere(p)}
                             </span>
                           </td>
                           <td class={`${tdClass} hidden @2xl:table-cell`}>{kindName(p)}</td>
                           <td class={`${tdClass} hidden @2xl:table-cell`}>
                             <Show
                               when={p.filterable}
-                              fallback={
-                                <span class="text-muted-foreground">
-                                  {t("parameters.onProduct")}
-                                </span>
-                              }
+                              fallback={<span class="text-muted-foreground">{shownWhere(p)}</span>}
                             >
-                              <Badge tone="info">{t("parameters.filter")}</Badge>
+                              <Badge tone="info">{shownWhere(p)}</Badge>
                             </Show>
                           </td>
                           <td class={`${tdClass} figures text-right`}>{p.product_count}</td>

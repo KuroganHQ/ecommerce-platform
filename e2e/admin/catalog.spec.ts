@@ -103,6 +103,12 @@ test("creates a category", async () => {
   await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
   await expect(page.getByRole("menuitem", { name: "Move down" })).toBeEnabled();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Change order" }).click();
+  await page.getByRole("button", { name: "Move down: Basic" }).click();
+  await expect(tree.getByRole("listitem").first()).toContainText("T-shirts");
+  await expect(page.getByRole("button", { name: "Move up: Basic" })).toBeFocused();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Move up: Basic" })).toHaveCount(0);
   await expectAccessible(page, "categories");
   await screenshot(page, "03-categories");
 });
@@ -154,10 +160,10 @@ test("creates a product with variants and an uploaded image", async () => {
   });
   const image = page.getByRole("listitem", { name: "Image 1" });
   await expect(image.getByRole("img")).toBeVisible({ timeout: 30_000 });
-  await image.getByText("Alt texts").click();
+  await image.getByText("Edit alt texts").click();
   await image.getByLabel("Alt text (en)").fill("Red T-shirt");
 
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(image.getByLabel("Alt text (en)")).toBeVisible();
   await expectAccessible(page, "product-editor");
@@ -166,7 +172,7 @@ test("creates a product with variants and an uploaded image", async () => {
   await page.getByRole("link", { name: "← Products" }).click();
   const row = page.getByRole("row", { name: new RegExp(productName) });
   await expect(row).toBeVisible();
-  await expect(row.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  await expect(row).toContainText("2 variants");
   // Search by SKU substring (trigram-indexed on the server).
   await page.getByLabel("Search by name or SKU").fill(`-M`);
   await expect(page).toHaveURL(/q=-M/);
@@ -192,7 +198,7 @@ test("keyboard only: edits and saves a product", async () => {
   await tabTo(page, brand);
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Acme Keyboard");
-  const save = page.getByRole("button", { name: "Save product" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
   await tabTo(page, save);
   const saved = page.waitForResponse(
     (response) =>
@@ -233,8 +239,9 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   const prices = page.getByRole("region", { name: "Price and stock" });
   await prices.getByLabel("Price (CZK): S", { exact: true }).fill("499");
   await prices.getByLabel("Price (CZK): M", { exact: true }).fill("549,90");
-  await prices.getByRole("button", { name: /Save prices/ }).click();
-  await expect(page.getByText("Prices saved")).toBeVisible();
+  await expect(page.getByText("Unsaved changes: 2 prices")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
   await prices.getByText("Compare-at prices and price history").click();
   const details = prices.getByRole("region", { name: "Retail CZ" });
   await expect(details.getByRole("row", { name: /^S/ })).toContainText("499.00");
@@ -272,10 +279,11 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   // Stock: adjust with a reason, then read it in the movement log.
   await page.goto(productUrl);
   await page.getByRole("link", { name: "Stock history and settings" }).click();
-  await expect(page.getByText("Showing one product.")).toBeVisible();
+  await expect(page.getByText(`Showing only ${productName}.`)).toBeVisible();
   const stock = page.getByLabel(/^In stock: .*, S$/);
   await stock.fill("+10");
-  await page.getByLabel("Reason").fill("Initial stock");
+  await page.getByLabel("Reason", { exact: true }).selectOption({ label: "Other" });
+  await page.getByLabel("Your reason").fill("Initial stock");
   await page.getByRole("button", { name: "Save stock" }).click();
   await expect(page.getByText("Stock updated")).toBeVisible();
   await expect(stock).toHaveValue("10");
@@ -301,25 +309,23 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   await expect(page.getByText("The variants below do not match the options yet.")).toBeVisible();
   await values.getByLabel("Size: Values 3 (en)").fill("L");
   await page.getByRole("button", { name: "Update variants from options" }).click();
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   const large = prices.getByLabel("Price (CZK): L", { exact: true });
   await expect(large).toBeVisible();
-  await expect(small).toHaveValue("510");
-  const unsaved = page.getByText("The prices you typed are not saved yet.");
-  await expect(unsaved).toBeVisible();
+  await expect(small).toHaveValue("510.00");
 
-  const save = prices.getByRole("button", { name: /Save prices/ });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const unsaved = page.getByText(/^Unsaved changes/);
   await large.fill("610");
+  await expect(unsaved).toHaveText("Unsaved changes: 1 price");
   await save.click();
-  await expect(page.getByText("Prices saved").last()).toBeVisible();
-  await expect(save).toBeDisabled();
   await expect(unsaved).toHaveCount(0);
   await page.reload();
-  await expect(small).toHaveValue(/^510/);
-  await expect(large).toHaveValue(/^610/);
+  await expect(small).toHaveValue("510.00");
+  await expect(large).toHaveValue("610.00");
   await small.fill("510");
-  await expect(save, "the same amount is not a change").toBeDisabled();
+  await expect(unsaved, "the same amount is not a change").toHaveCount(0);
 });
 
 test("invites a staff member by email", async () => {

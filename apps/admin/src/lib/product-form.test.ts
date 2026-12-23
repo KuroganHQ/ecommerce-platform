@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   altTextLocales,
+  changedParts,
   codify,
   DraftError,
   draftFromProduct,
@@ -71,6 +72,69 @@ describe("variantMatrix", () => {
     const blue = variantMatrix([color], edited, "TS").find((x) => x.option_values.color === "blue");
     expect(blue?.id).toBe("id-1");
     expect(blue?.ean).toBe("4006381333931");
+  });
+
+  const saved = (option_values: Record<string, string>, id: string, is_default = false) => ({
+    id,
+    sku: `SKU-${id}`,
+    ean: "4006381333931",
+    weight_g: "250",
+    option_values,
+    is_default,
+  });
+  const ids = (list: { id?: string; option_values: Record<string, string> }[]) =>
+    list.map((v) => [Object.values(v.option_values).join("/"), v.id]);
+
+  it("the only variant becomes the first size, with its id, SKU, EAN and weight", () => {
+    const next = variantMatrix([size], [saved({}, "one", true)], "TS");
+    expect(next).toEqual([
+      saved({ size: "s" }, "one", true),
+      expect.objectContaining({ sku: "TS-M", is_default: false }),
+    ]);
+    expect(next[1]).not.toHaveProperty("id");
+  });
+
+  it("the only variant becomes the size the person picked", () => {
+    const next = variantMatrix([size], [saved({}, "one", true)], "TS", 1);
+    expect(ids(next)).toEqual([
+      ["s", undefined],
+      ["m", "one"],
+    ]);
+    expect(next.filter((v) => v.is_default).map((v) => v.id)).toEqual(["one"]);
+  });
+
+  it("a second option keeps every variant as its first combination", () => {
+    const sizes = [saved({ size: "s" }, "s", true), saved({ size: "m" }, "m")];
+    expect(ids(variantMatrix([size, color], sizes, "TS"))).toEqual([
+      ["s/red", "s"],
+      ["s/blue", undefined],
+      ["m/red", "m"],
+      ["m/blue", undefined],
+    ]);
+  });
+
+  it("removing an option keeps one variant per combination, the default first", () => {
+    const four = [
+      saved({ color: "red", size: "s" }, "red-s"),
+      saved({ color: "red", size: "m" }, "red-m", true),
+      saved({ color: "blue", size: "s" }, "blue-s"),
+      saved({ color: "blue", size: "m" }, "blue-m"),
+    ];
+    expect(ids(variantMatrix([color], four, "TS"))).toEqual([
+      ["red", "red-m"],
+      ["blue", "blue-s"],
+    ]);
+    expect(ids(variantMatrix([], four, "TS"))).toEqual([["", "red-m"]]);
+  });
+
+  it("a removed value never hands its variant to another value", () => {
+    const sizes = [saved({ size: "s" }, "s", true), saved({ size: "m" }, "m")];
+    const large = { code: "l", name_i18n: { cs: "L" } };
+    const smallAndLarge = { ...size, values: [...size.values.slice(0, 1), large] };
+    expect(ids(variantMatrix([smallAndLarge], sizes, "TS"))).toEqual([
+      ["s", "s"],
+      ["l", undefined],
+    ]);
   });
 
   it("gives a product without options exactly one variant", () => {
@@ -231,6 +295,24 @@ describe("move", () => {
 });
 
 describe("settleOptions", () => {
+  it("leaves the code of a value a variant uses", () => {
+    const options: ProductOption[] = [
+      {
+        code: "size",
+        name_i18n: { cs: "Velikost" },
+        values: [
+          { code: "v1", name_i18n: { cs: "Malá" } },
+          { code: "v2", name_i18n: { cs: "Velká" } },
+        ],
+      },
+    ];
+    const used = [
+      { sku: "A", ean: "", weight_g: "", option_values: { size: "v1" }, is_default: true },
+    ];
+    const settled = settleOptions(options, () => "renamed", used);
+    expect(settled[0]?.values.map((v) => v.code)).toEqual(["v1", "renamed"]);
+  });
+
   it("renames placeholder value codes and keeps every other value field", () => {
     const options: ProductOption[] = [
       {
@@ -514,5 +596,50 @@ describe("newProduct", () => {
     const other = newProduct({ ...fields, name: "日本" }, 1);
     expect(other.translations[0]?.slug).toBe("product");
     expect(other.variants?.[0]?.sku).toBe("PRODUCT");
+  });
+});
+
+describe("changedParts", () => {
+  const saved = () => {
+    const d = emptyDraft();
+    d.translations.cs.name = "Taška";
+    d.media = [{ asset_id: "a", alt_i18n: { cs: "Taška" } }];
+    d.variants = variantMatrix([], [], "T");
+    return d;
+  };
+
+  it("is empty for the same content, whatever the order of keys and blank entries", () => {
+    const draft = saved();
+    draft.media = [{ alt_i18n: { sk: "", cs: "Taška" }, asset_id: "a", variant_sku: null }];
+    draft.tax_categories = {};
+    expect(changedParts(saved(), draft)).toEqual([]);
+  });
+
+  it("names each part that differs once, in the order of the page", () => {
+    const draft = saved();
+    draft.brand = "Lnen";
+    draft.translations.en.name = "Bag";
+    draft.translations.cs.seo_title = "Taška na jógu";
+    draft.media = [];
+    draft.status = "active";
+    draft.warnings.cs = "Pozor";
+    draft.manufacturer.name = "Lnen";
+    draft.unit_measure = "kg";
+    draft.google_category = "Bags";
+    draft.category_ids = ["c1"];
+    draft.parameters = [{ parameter_id: "p", value: true }];
+    draft.variants = variantMatrix([size], draft.variants, "T");
+    expect(changedParts(saved(), draft)).toEqual([
+      "texts",
+      "media",
+      "variants",
+      "status",
+      "categories",
+      "brand",
+      "parameters",
+      "pricing",
+      "compliance",
+      "feeds",
+    ]);
   });
 });

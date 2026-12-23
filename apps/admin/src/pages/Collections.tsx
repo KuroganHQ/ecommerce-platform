@@ -9,12 +9,14 @@ import {
   EmptyState,
   Icon,
   labelClass,
+  linkClass,
   Menu,
   SelectField,
   showToast,
   TextField,
   type Tone,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
@@ -23,11 +25,11 @@ import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/P
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { errorMessage, formatDateTime, LOCALES, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { type Collection, collectionState, onHomePage } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
 import { instant, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
 
-type Collection = Schemas["Collection"];
 type Kind = Schemas["CollectionKind"];
 
 interface Form {
@@ -56,13 +58,6 @@ const fromCollection = (c: Collection): Form => ({
   endsAt: toLocalInput(c.ends_at),
   productIds: [...c.product_ids],
 });
-
-/** Open now, not yet open, or closed for good. */
-export function collectionState(c: Collection, now = Date.now()): "open" | "scheduled" | "ended" {
-  if (c.ends_at && new Date(c.ends_at).getTime() <= now) return "ended";
-  if (c.starts_at && new Date(c.starts_at).getTime() > now) return "scheduled";
-  return "open";
-}
 
 const stateTone: Record<ReturnType<typeof collectionState>, Tone> = {
   open: "success",
@@ -193,15 +188,43 @@ export default function Collections() {
     const scheduled = f.kind === "manual" || (f.startsAt !== "" && f.endsAt !== "");
     return f.name.trim() !== "" && scheduled && f.productIds.length > 0;
   };
+  const recommendations = createQuery(() => ({
+    queryKey: tenantKey("recommendation-settings"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/recommendations/settings", { params: { header: tenantHeader() } })),
+  }));
+  const switchedOff = () => recommendations.data?.seasonal === false;
+  const home = () => (switchedOff() ? [] : onHomePage(rows()));
+  const homeNote = (c: Collection) => {
+    const place = home().findIndex((x) => x.id === c.id);
+    if (place > 0) return t("collections.homeAfter");
+    if (place < 0) return undefined;
+    return home().length > 1 ? t("collections.homeFirst") : t("collections.home");
+  };
   const state = (c: Collection) => (
-    <Badge tone={stateTone[collectionState(c)]}>
-      {t(`collections.state_${collectionState(c)}`)}
-    </Badge>
+    <>
+      <Badge tone={stateTone[collectionState(c)]}>
+        {t(`collections.state_${collectionState(c)}`)}
+      </Badge>
+      <Show when={homeNote(c)}>
+        <span class="mt-1 block text-xs text-foreground">{homeNote(c)}</span>
+      </Show>
+    </>
   );
-  const schedule = (c: Collection) =>
-    c.starts_at || c.ends_at
-      ? `${c.starts_at ? formatDateTime(c.starts_at) : "…"} – ${c.ends_at ? formatDateTime(c.ends_at) : "…"}`
-      : t("collections.always");
+  const schedule = (c: Collection) => (
+    <Show when={c.starts_at || c.ends_at} fallback={t("collections.always")}>
+      <Show when={c.starts_at}>
+        {(from) => (
+          <span class="block">{t("collections.from", { date: formatDateTime(from()) })}</span>
+        )}
+      </Show>
+      <Show when={c.ends_at}>
+        {(to) => (
+          <span class="block">{t("collections.until", { date: formatDateTime(to()) })}</span>
+        )}
+      </Show>
+    </Show>
+  );
 
   return (
     <>
@@ -223,6 +246,26 @@ export default function Collections() {
               />
             }
           >
+            <Show
+              when={!switchedOff()}
+              fallback={
+                <Alert tone="warning" class="mb-4">
+                  {t("collections.off")}{" "}
+                  <A href="/settings/recommendations" class={linkClass}>
+                    {t("nav.recommendations")}
+                  </A>
+                </Alert>
+              }
+            >
+              <p class="mb-4 max-w-3xl text-sm text-muted-foreground">
+                <strong class="font-semibold text-heading">
+                  {home()[0]
+                    ? t("collections.homeNow", { name: home()[0]?.name ?? "" })
+                    : t("collections.homeNone")}
+                </strong>{" "}
+                {t("collections.overlap")}
+              </p>
+            </Show>
             <Card padding="none">
               <div class="overflow-x-auto">
                 <table class={tableClass}>
@@ -247,7 +290,7 @@ export default function Collections() {
                             >
                               {c.name}
                             </button>
-                            <span class="hidden text-sm text-muted-foreground @2xl:block">
+                            <span class="block text-sm font-normal text-muted-foreground">
                               {t(`collections.kind_${c.kind}`)}
                             </span>
                             <span class="mt-1 block @2xl:hidden">{state(c)}</span>

@@ -13,3 +13,12 @@ export function stockChange(text: string, onHand: number): StockChange | undefin
     ? { body: { delta: n }, after: onHand + n }
     : { body: { on_hand: n }, after: n };
 }
+
+export const STOCK_REASONS = ["count", "delivery", "loss", "other"] as const;
+export type StockReason = (typeof STOCK_REASONS)[number];
+
+export function usualReason(text: string): StockReason {
+  const sign = text.trim().charAt(0);
+  if (sign === "+") return "delivery";
+  return sign === "-" || sign === "−" ? "loss" : "count";
+}

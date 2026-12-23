@@ -1,14 +1,33 @@
-import { Alert, Button, showToast, TextField, tdClass } from "@platform/ui";
+import { Alert, Button, SelectField, showToast, TextField, tdClass } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { errorMessage, t } from "../i18n/index.ts";
-import { api, type Schemas, submission, unwrap } from "../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import { stockChange } from "../lib/stock.ts";
+import { STOCK_REASONS, type StockReason, stockChange, usualReason } from "../lib/stock.ts";
 
-export type StockLevel = Schemas["Level"];
-export type TypedStock = Record<string, { count: string; note: string } | undefined>;
+export type StockLevel = Schemas["LevelRow"];
+interface TypedChange {
+  count: string;
+  reason?: StockReason;
+  other?: string;
+}
+export type TypedStock = Record<string, TypedChange | undefined>;
+
+const reasonOf = (typed: TypedChange) => typed.reason ?? usualReason(typed.count);
+
+async function levelNow(level: StockLevel): Promise<StockLevel | undefined> {
+  const page = await unwrap(
+    api.GET("/admin/v1/inventory", {
+      params: {
+        header: tenantHeader(),
+        query: { product_id: level.product_id, q: level.sku, limit: 100 },
+      },
+    }),
+  );
+  return page.items.find((l) => l.variant_id === level.variant_id);
+}
 
 export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) {
   const qc = useQueryClient();
@@ -19,8 +38,11 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
     mutationFn: (level: StockLevel) => {
       const entry = typed[level.variant_id];
       const change = stockChange(entry?.count ?? "", level.on_hand);
-      if (!change || change.after < 0) throw new Error("invalid_quantity");
-      const body = { ...change.body, note: entry?.note.trim() || null };
+      if (!entry || !change) throw new Error("invalid_quantity");
+      const reason = reasonOf(entry);
+      const note = reason === "other" ? entry.other?.trim() : t(`inventory.reason_${reason}`);
+      if (!note) throw new Error("reason_missing");
+      const body = { ...change.body, note };
       return unwrap(
         api.POST("/admin/v1/inventory/{variant_id}/adjustments", {
           params: {
@@ -42,24 +64,24 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
       document.querySelector<HTMLElement>(`[data-stock="${level.variant_id}"]`)?.focus();
       showToast({ title: t("inventory.adjusted"), closeLabel: t("common.close") });
     },
-    onError: (err, level) =>
-      setError({
-        variant: level.variant_id,
-        message:
-          err instanceof Error && err.message === "invalid_quantity"
-            ? t("errors.invalid_quantity")
-            : errorMessage(err),
-      }),
+    onError: async (err, level) => {
+      const fail = (message: string) => setError({ variant: level.variant_id, message });
+      if (err.message === "invalid_quantity") fail(t("errors.invalid_quantity"));
+      else if (err.message === "reason_missing") fail(t("inventory.reasonMissing"));
+      else fail(errorMessage(err));
+      if (!(err instanceof ApiError && err.code === "below_reserved")) return;
+      void qc.invalidateQueries({ queryKey: tenantKey("inventory") });
+      const now = await levelNow(level).catch(() => undefined);
+      if (now)
+        fail(t("inventory.tooLow", { stock: String(now.on_hand), reserved: String(now.reserved) }));
+    },
   }));
   return {
     typed,
     save,
     error: (variant: string) => (error()?.variant === variant ? error()?.message : undefined),
-    set: (level: StockLevel, patch: Partial<{ count: string; note: string }>) => {
-      const next = {
-        ...(typed[level.variant_id] ?? { count: String(level.on_hand), note: "" }),
-        ...patch,
-      };
+    set: (level: StockLevel, patch: Partial<TypedChange>) => {
+      const next = { count: String(level.on_hand), ...typed[level.variant_id], ...patch };
       setTyped(level.variant_id, next.count === String(level.on_hand) ? undefined : next);
       setError(undefined);
     },
@@ -83,10 +105,7 @@ function shortcuts(input: HTMLInputElement, stock: StockEdit, level: () => Stock
 
 export function StockInput(props: { stock: StockEdit; level: StockLevel; name: string }) {
   return (
-    <Show
-      when={props.level.track}
-      fallback={<span class="text-sm text-muted-foreground">{t("inventory.untracked")}</span>}
-    >
+    <>
       <TextField
         class="ml-auto w-20"
         hideLabel
@@ -99,7 +118,10 @@ export function StockInput(props: { stock: StockEdit; level: StockLevel; name: s
           shortcuts(input, props.stock, () => props.level);
         }}
       />
-    </Show>
+      <Show when={!props.level.track}>
+        <span class="block text-xs text-muted-foreground">{t("inventory.untracked")}</span>
+      </Show>
+    </>
   );
 }
 
@@ -115,27 +137,44 @@ export function StockChangeRow(props: {
     <Show when={entry()}>
       {(typed) => (
         <tr class="bg-subtle">
-          <td colspan={props.columns} class={tdClass}>
+          <td colspan={props.columns} class={`${tdClass} text-left`}>
             <div class="flex flex-wrap items-end gap-2">
               <p class="figures basis-full text-sm text-muted-foreground" aria-live="polite">
-                <Show when={change()}>
+                <Show when={change()} fallback={t("inventory.typeHint")}>
                   {(c) => (
-                    <strong class="mr-3 font-semibold text-heading">
-                      {props.level.on_hand} → {c().after}
+                    <strong class="font-semibold text-heading">
+                      {props.level.track
+                        ? t("inventory.afterSaving", {
+                            stock: String(c().after),
+                            available: String(c().after - props.level.reserved),
+                          })
+                        : t("inventory.afterSavingUntracked", { stock: String(c().after) })}
                     </strong>
                   )}
                 </Show>
-                {t("inventory.typeHint")}
               </p>
-              <TextField
+              <SelectField
                 class="min-w-40 flex-1"
                 label={t("inventory.note")}
-                placeholder={t("inventory.noteHint")}
-                value={typed().note}
-                onChange={(note) => props.stock.set(props.level, { note })}
-                maxLength={500}
-                ref={(input) => shortcuts(input, props.stock, () => props.level)}
+                value={reasonOf(typed())}
+                options={STOCK_REASONS.map((r) => ({
+                  value: r,
+                  label: t(`inventory.reason_${r}`),
+                }))}
+                onChange={(reason) =>
+                  props.stock.set(props.level, { reason: reason as StockReason })
+                }
               />
+              <Show when={reasonOf(typed()) === "other"}>
+                <TextField
+                  class="min-w-40 flex-1"
+                  label={t("inventory.reasonText")}
+                  value={typed().other ?? ""}
+                  onChange={(other) => props.stock.set(props.level, { other })}
+                  maxLength={500}
+                  ref={(input) => shortcuts(input, props.stock, () => props.level)}
+                />
+              </Show>
               <Button
                 variant="confirm"
                 loading={props.stock.save.isPending}
@@ -145,6 +184,7 @@ export function StockChangeRow(props: {
                 <span class="sr-only">: {props.name}</span>
               </Button>
               <Button onClick={() => props.stock.cancel(props.level)}>{t("common.cancel")}</Button>
+              <p class="basis-full text-sm text-muted-foreground">{t("inventory.atOnce")}</p>
               <Show when={props.stock.error(props.level.variant_id)}>
                 {(message) => (
                   <Alert tone="error" class="basis-full">

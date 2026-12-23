@@ -161,7 +161,10 @@ export default function Inventory() {
   }));
 
   const available = (r: Row) => (
-    <Show when={r.track} fallback="—">
+    <Show
+      when={r.track}
+      fallback={<span class="font-normal text-muted-foreground">{t("inventory.untracked")}</span>}
+    >
       <Show
         when={r.available > 0}
         fallback={<Badge tone="warning">{t("inventory.soldOut")}</Badge>}
@@ -174,7 +177,7 @@ export default function Inventory() {
   return (
     <>
       <PageHeader title={t("inventory.title")} />
-      <div class="mb-4 flex flex-wrap items-center gap-2">
+      <div class="mb-2 flex flex-wrap items-center gap-2">
         <SearchBox
           class="min-w-60 flex-1 basis-full @2xl:basis-0"
           label={t("products.search")}
@@ -195,9 +198,10 @@ export default function Inventory() {
           onChange={(v) => setParams({ state: v === "all" ? undefined : v })}
         />
       </div>
+      <p class="mb-4 text-sm text-muted-foreground">{t("inventory.filterHint")}</p>
       <Show when={productId()}>
         <p class="mb-4 text-sm text-muted-foreground">
-          {t("inventory.filtered")}{" "}
+          {t("inventory.filtered", { name: rows()[0] ? productName(rows()[0]?.name ?? {}) : "…" })}{" "}
           <button type="button" class={linkClass} onClick={() => setParams({ product: undefined })}>
             {t("inventory.showAll")}
           </button>
@@ -280,7 +284,7 @@ export default function Inventory() {
                                     </Show>
                                     <span class="block font-mono text-xs @2xl:inline">{r.sku}</span>
                                   </span>
-                                  <Show when={r.track && r.allow_backorder}>
+                                  <Show when={r.allow_backorder}>
                                     <span class="block text-sm text-muted-foreground">
                                       {t("inventory.backorderOn")}
                                     </span>
@@ -310,7 +314,7 @@ export default function Inventory() {
                               </div>
                             </th>
                             <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
-                              {r.track ? r.reserved : "—"}
+                              {r.reserved}
                             </td>
                             <td
                               class={`${tdClass} figures hidden text-right font-semibold @2xl:table-cell`}
@@ -356,7 +360,6 @@ export default function Inventory() {
                                     label: r.allow_backorder
                                       ? t("inventory.backorderDisable")
                                       : t("inventory.backorderEnable"),
-                                    disabled: !r.track,
                                     onSelect: () =>
                                       settings.mutate({
                                         row: r,

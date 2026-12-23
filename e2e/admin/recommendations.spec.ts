@@ -49,6 +49,7 @@ test("staff curate a seasonal collection, preview it and see why products are re
 
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row.getByRole("cell", { name: "Scheduled", exact: true })).toBeVisible();
+  await expect(row.getByText(/^Starts /).filter({ visible: true })).toBeVisible();
   await row.getByRole("button", { name: `Actions: ${name}` }).click();
   await page.getByRole("menuitem", { name: "Preview" }).click();
   const preview = page.getByRole("dialog", { name: `Preview: ${name}` });

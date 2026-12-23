@@ -226,14 +226,16 @@ function compactOptions(options: readonly ProductOption[]): ProductOption[] {
 export function settleOptions(
   options: readonly ProductOption[],
   codeFor: (value: ProductOption["values"][number], taken: readonly string[]) => string,
+  variants: readonly VariantDraft[] = [],
 ): ProductOption[] {
   return options.map((o) => {
     const taken: string[] = [];
+    const used = new Set(variants.map((v) => v.option_values[o.code]));
     return {
       ...o,
       name_i18n: compactI18n(o.name_i18n),
       values: o.values.map((v) => {
-        const code = codeFor(v, taken);
+        const code = used.has(v.code) ? v.code : codeFor(v, taken);
         taken.push(code);
         return { ...v, code, name_i18n: compactI18n(v.name_i18n) };
       }),
@@ -340,18 +342,17 @@ export function codify(text: string): string {
 /** The API's limit per product. */
 export const MAX_VARIANTS = 500;
 
-const comboKey = (values: Record<string, string>, codes: readonly string[]) =>
-  codes.map((c) => `${c}=${values[c] ?? ""}`).join("&");
-
 /**
- * Every combination of option values as a variant, in option order. Existing variants whose
- * combination still exists keep their id, SKU, EAN and weight; new combinations get a SKU
- * derived from `skuBase`. Without options there is exactly one variant.
+ * Every combination of option values as a variant, in option order. An existing variant stays
+ * the combination it is; when options were added or removed it becomes the first free one that
+ * agrees with the values it still has, the default variant first. A product's only variant
+ * becomes the combination at `heir`. New combinations get a SKU derived from `skuBase`.
  */
 export function variantMatrix(
   options: readonly ProductOption[],
   existing: readonly VariantDraft[],
   skuBase: string,
+  heir = 0,
 ): VariantDraft[] {
   // Count before materialising: a few options with many values explode combinatorially.
   const count = options.reduce((n, o) => n * o.values.length, 1);
@@ -361,11 +362,29 @@ export function variantMatrix(
   for (const o of options) {
     combos = combos.flatMap((c) => o.values.map((v) => ({ ...c, [o.code]: v.code })));
   }
-  const byKey = new Map(existing.map((v) => [comboKey(v.option_values, codes), v]));
+  const kept = new Map<Record<string, string>, VariantDraft>();
+  const same = (combo: Record<string, string>, v: VariantDraft) =>
+    Object.keys(v.option_values).length === codes.length &&
+    codes.every((c) => v.option_values[c] === combo[c]);
+  const moved = existing.filter((v) => {
+    const combo = combos.find((c) => same(c, v));
+    if (!combo || kept.has(combo)) return true;
+    kept.set(combo, v);
+    return false;
+  });
+  for (const v of moved.sort((a, b) => Number(b.is_default) - Number(a.is_default))) {
+    const free = combos.filter(
+      (combo) =>
+        !kept.has(combo) &&
+        codes.every((c) => !(c in v.option_values) || v.option_values[c] === combo[c]),
+    );
+    const combo = (existing.length === 1 ? free[heir] : undefined) ?? free[0];
+    if (combo) kept.set(combo, v);
+  }
   const base = skuBase.trim().toUpperCase().replace(/\s+/g, "-") || "SKU";
   const out = combos.map((values) => {
-    const kept = byKey.get(comboKey(values, codes));
-    if (kept) return { ...kept, option_values: values };
+    const variant = kept.get(values);
+    if (variant) return { ...variant, option_values: values };
     const suffix = codes.map((c) => values[c]?.toUpperCase()).join("-");
     return {
       sku: suffix ? `${base}-${suffix}` : base,
@@ -398,7 +417,37 @@ export function variantsMatchOptions(
   );
 }
 
+const CHANGE_PARTS = {
+  texts: ["translations"],
+  media: ["media"],
+  variants: ["options", "variants"],
+  status: ["status"],
+  categories: ["category_ids"],
+  brand: ["brand"],
+  parameters: ["parameters"],
+  pricing: ["unit_measure", "unit_quantity", "tax_categories"],
+  compliance: ["manufacturer", "eu_responsible_person", "safety_info", "warnings"],
+  feeds: ["google_category", "heureka_category"],
+} as const satisfies Record<string, readonly (keyof ProductDraft)[]>;
+export type ChangedPart = keyof typeof CHANGE_PARTS;
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!isRecord(value)) return value;
+  return Object.entries(value)
+    .filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, v]) => [k, canonical(v)]);
+}
+
+export function changedParts(saved: ProductDraft, draft: ProductDraft): ChangedPart[] {
+  return (Object.keys(CHANGE_PARTS) as ChangedPart[]).filter((part) =>
+    CHANGE_PARTS[part].some((key) => !same(canonical(saved[key]), canonical(draft[key]))),
+  );
+}
+
 export type EditorPart =
+  | "prices"
   | "content"
   | "media"
   | "variants"

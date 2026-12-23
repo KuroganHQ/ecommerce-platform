@@ -5,12 +5,13 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { NoPriceLists, priceKey, priceListLabel } from "../components/ProductPrices.tsx";
+import { NoPriceLists, priceListLabel } from "../components/ProductPrices.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { parseMoney } from "../lib/money.ts";
 import { type Leftover, setLeftover } from "../lib/new-product.ts";
+import { priceKey } from "../lib/prices.ts";
 import {
   CONTENT_LOCALES,
   type NewProductFields,
@@ -112,7 +113,7 @@ export default function NewProduct() {
         }
       }
       if (onHand > 0) {
-        const body = { on_hand: onHand };
+        const body = { on_hand: onHand, note: t("inventory.reason_opening") };
         try {
           await unwrap(
             api.POST("/admin/v1/inventory/{variant_id}/adjustments", {
@@ -124,7 +125,7 @@ export default function NewProduct() {
             }),
           );
         } catch (err) {
-          left.stock[variant] = { count: String(onHand), note: "" };
+          left.stock[variant] = { count: String(onHand) };
           left.stockError = t("editor.stockNotSaved", { reason: errorMessage(err) });
         }
       }
@@ -189,7 +190,7 @@ export default function NewProduct() {
                   <Show when={lists().length === 0}>
                     <div class="flex flex-col gap-2 @lg:col-span-2">
                       <p class="text-sm font-semibold text-heading">{t("products.colPrice")}</p>
-                      <NoPriceLists />
+                      <NoPriceLists canWait />
                     </div>
                   </Show>
                   <For each={lists()}>

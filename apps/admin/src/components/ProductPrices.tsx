@@ -1,5 +1,4 @@
 import {
-  Alert,
   Badge,
   Button,
   Collapse,
@@ -11,17 +10,12 @@ import {
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
+import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import {
-  formatMoney,
-  fromLocalInput,
-  minorToInput,
-  parseMoney,
-  toLocalInput,
-} from "../lib/money.ts";
+import { formatMoney, fromLocalInput, minorToInput, toLocalInput } from "../lib/money.ts";
+import { type PriceFields, type PriceProblem, priceKey, type TypedPrices } from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
 import { StockChangeRow, type StockEdit, StockInput } from "./StockEdit.tsx";
@@ -35,21 +29,11 @@ export interface PricedVariant {
   label: string;
 }
 
-interface Row {
-  price: string;
-  compareAt: string;
-}
-
-/** Fields typed but not saved, by price list and variant. */
-export type TypedPrices = Record<string, Partial<Row> | undefined>;
-
-export const priceKey = (listId: string, variantId: string) => `${listId}/${variantId}`;
-
 export function priceListLabel(list: PriceList, lists: readonly PriceList[]): string {
   return lists.filter((l) => l.currency === list.currency).length > 1 ? list.name : list.currency;
 }
 
-function useProductStock(productId: () => string) {
+export function useProductStock(productId: () => string) {
   return createQuery(() => ({
     queryKey: tenantKey("inventory", "product", productId()),
     queryFn: async () => {
@@ -68,6 +52,18 @@ function useProductStock(productId: () => string) {
       return items;
     },
   }));
+}
+
+export function priceHistoryQuery(productId: string, at?: string) {
+  return {
+    queryKey: tenantKey("price-history", productId, at ?? ""),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/products/{id}/price-history", {
+          params: { header: tenantHeader(), path: { id: productId }, query: { at } },
+        }),
+      ),
+  };
 }
 
 function VariantName(props: { variant: PricedVariant }) {
@@ -134,41 +130,34 @@ interface PricesProps {
   productId: string;
   variants: PricedVariant[];
   typed: TypedPrices;
-  setTyped: (key: string, fields: Partial<Row> | undefined) => void;
+  setTyped: (key: string, fields: Partial<PriceFields> | undefined) => void;
   stock: StockEdit;
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
-  onPending: (pending: boolean) => void;
-  onSaved?: () => void;
+  problem: PriceProblem | undefined;
 }
+
+export const priceFieldId = (list: string, variant: string, field: keyof PriceFields) =>
+  `${priceKey(list, variant)}/${field}`;
 
 function PriceTable(props: PricesProps & { lists: PriceList[] }) {
   const qc = useQueryClient();
   const [asOf, setAsOf] = createSignal("");
   const asOfId = createUniqueId();
-  const history = createQuery(() => ({
-    queryKey: tenantKey("price-history", props.productId, asOf()),
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/products/{id}/price-history", {
-          params: {
-            header: tenantHeader(),
-            path: { id: props.productId },
-            query: { at: fromLocalInput(asOf()) ?? undefined },
-          },
-        }),
-      ),
-    placeholderData: (previous) => previous,
+  const today = createQuery(() => priceHistoryQuery(props.productId));
+  const onDate = createQuery(() => ({
+    ...priceHistoryQuery(props.productId, fromLocalInput(asOf()) ?? undefined),
+    placeholderData: (previous: Schemas["PriceHistory"] | undefined) => previous,
   }));
   const levels = useProductStock(() => props.productId);
   const level = (variantId: string) => levels.data?.find((l) => l.variant_id === variantId);
-  const [error, setError] = createSignal<string>();
 
   const label = (list: PriceList) => priceListLabel(list, props.lists);
   const money = (list: PriceList, minor: number) => formatMoney(minor, list.currency, locale());
-  const entry = (list: PriceList, variantId: string) =>
-    history.data?.items.find((h) => h.variant_id === variantId && h.price_list_id === list.id);
-  const row = (list: PriceList, variantId: string): Row => {
+  const find = (history: Schemas["PriceHistory"] | undefined, list: PriceList, id: string) =>
+    history?.items.find((h) => h.variant_id === id && h.price_list_id === list.id);
+  const entry = (list: PriceList, variantId: string) => find(today.data, list, variantId);
+  const row = (list: PriceList, variantId: string): PriceFields => {
     const p = entry(list, variantId)?.price;
     return {
       price: minorToInput(p?.amount_minor),
@@ -176,68 +165,32 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
       ...props.typed[priceKey(list.id, variantId)],
     };
   };
+  const field = (list: PriceList, variant: PricedVariant, name: keyof PriceFields) => {
+    const wrong = () => {
+      const p = props.problem;
+      return p?.list === list.id && p.variant === variant.id && p.field === name ? p : undefined;
+    };
+    return (
+      <TextField
+        class={name === "price" && !wrong() ? "w-21 @lg:w-28" : "w-28"}
+        hideLabel
+        label={`${t(`prices.${name}`, { currency: label(list) })}: ${variant.label}`}
+        placeholder={name === "price" ? t("prices.notSold") : undefined}
+        value={row(list, variant.id)[name]}
+        onChange={(text) => props.setTyped(priceKey(list.id, variant.id), { [name]: text })}
+        inputMode="decimal"
+        inputClass="figures text-right @max-lg:px-2"
+        error={wrong() && t(`errors.${wrong()?.code ?? "invalid_price"}`)}
+        ref={(input) => {
+          input.dataset.price = priceFieldId(list.id, variant.id, name);
+        }}
+      />
+    );
+  };
   const refresh = async () => {
     void qc.invalidateQueries({ queryKey: tenantKey("products") });
     await qc.invalidateQueries({ queryKey: tenantKey("price-history", props.productId) });
   };
-
-  /** Only changed rows are sent (the API needs 1-1000 items). `NaN` marks an invalid price. */
-  const changes = (list: PriceList) =>
-    props.variants.flatMap((v) => {
-      const r = row(list, v.id);
-      if (r.price.trim() === "") return [];
-      const amount = parseMoney(r.price) ?? Number.NaN;
-      const compare = r.compareAt.trim() === "" ? null : (parseMoney(r.compareAt) ?? Number.NaN);
-      const current = entry(list, v.id)?.price;
-      const same =
-        current?.amount_minor === amount && (current?.compare_at_minor ?? null) === compare;
-      return same ? [] : [{ variant_id: v.id, amount_minor: amount, compare_at_minor: compare }];
-    });
-  const pending = () =>
-    history.data !== undefined && props.lists.some((list) => changes(list).length > 0);
-  createEffect(() => props.onPending(pending()));
-  onCleanup(() => props.onPending(false));
-
-  const save = createMutation(() => ({
-    mutationFn: async () => {
-      const work = props.lists
-        .map((list) => ({ list, items: changes(list) }))
-        .filter((w) => w.items.length > 0);
-      if (
-        work.some((w) =>
-          w.items.some((i) => Number.isNaN(i.amount_minor) || Number.isNaN(i.compare_at_minor)),
-        )
-      )
-        throw new Error("invalid_price");
-      const saved: PriceList[] = [];
-      try {
-        for (const { list, items } of work) {
-          await unwrap(
-            api.PUT("/admin/v1/price-lists/{id}/prices", {
-              params: { header: tenantHeader(), path: { id: list.id } },
-              body: { items },
-            }),
-          );
-          saved.push(list);
-        }
-      } finally {
-        if (saved.length > 0) await refresh();
-        for (const list of saved)
-          for (const v of props.variants) props.setTyped(priceKey(list.id, v.id), undefined);
-      }
-    },
-    onSuccess: () => {
-      setError(undefined);
-      props.onSaved?.();
-      showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
-    },
-    onError: (err) =>
-      setError(
-        err instanceof Error && err.message === "invalid_price"
-          ? t("errors.invalid_price")
-          : errorMessage(err),
-      ),
-  }));
 
   const stop = createMutation(() => ({
     mutationFn: ({ list, variant }: { list: PriceList; variant: PricedVariant }) =>
@@ -273,7 +226,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
     h?.omnibus.current_minor != null ? money(list, h.omnibus.current_minor) : t("prices.notSold");
 
   return (
-    <QueryState query={history}>
+    <QueryState query={today}>
       {() => (
         <div class="@container flex flex-col gap-4">
           <div class="overflow-x-auto rounded-md border border-border">
@@ -305,18 +258,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                 {(list) => (
                                   <div class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
                                     <div class="flex items-center gap-1.5">
-                                      <TextField
-                                        class="w-21 @lg:w-28"
-                                        hideLabel
-                                        label={`${t("prices.price", { currency: label(list) })}: ${v.label}`}
-                                        placeholder={t("prices.notSold")}
-                                        value={row(list, v.id).price}
-                                        onChange={(price) =>
-                                          props.setTyped(priceKey(list.id, v.id), { price })
-                                        }
-                                        inputMode="decimal"
-                                        inputClass="figures text-right @max-lg:px-2"
-                                      />
+                                      {field(list, v, "price")}
                                       <span
                                         aria-hidden="true"
                                         class="text-xs text-muted-foreground"
@@ -362,25 +304,9 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
               </tbody>
             </table>
           </div>
-          <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
-          </Show>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <A href={`/inventory?product=${props.productId}`} class={`${linkClass} text-sm`}>
-              {t("inventory.openInventory")}
-            </A>
-            <Show when={props.lists.length > 0}>
-              <Button
-                variant={pending() ? "confirm" : "default"}
-                category={pending() ? "secondary" : "primary"}
-                onClick={() => save.mutate()}
-                loading={save.isPending}
-                disabled={!pending()}
-              >
-                {t("prices.save")}
-              </Button>
-            </Show>
-          </div>
+          <A href={`/inventory?product=${props.productId}`} class={`${linkClass} w-fit text-sm`}>
+            {t("inventory.openInventory")}
+          </A>
           <Show when={props.lists.length > 0}>
             <Collapse
               class="border-t border-border pt-2"
@@ -414,7 +340,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                           <tbody>
                             <For each={props.variants}>
                               {(v) => {
-                                const h = () => entry(list, v.id);
+                                const h = () => find(onDate.data, list, v.id);
                                 return (
                                   <tr>
                                     <th
@@ -428,18 +354,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                         {t("prices.omnibus")}: {lowest(list, h())}
                                       </span>
                                     </th>
-                                    <td class={`${tdClass} w-28`}>
-                                      <TextField
-                                        hideLabel
-                                        label={`${t("prices.compareAt", { currency: label(list) })}: ${v.label}`}
-                                        value={row(list, v.id).compareAt}
-                                        onChange={(compareAt) =>
-                                          props.setTyped(priceKey(list.id, v.id), { compareAt })
-                                        }
-                                        inputMode="decimal"
-                                        inputClass="figures text-right"
-                                      />
-                                    </td>
+                                    <td class={`${tdClass} w-28`}>{field(list, v, "compareAt")}</td>
                                     <td
                                       class={`${tdClass} figures hidden text-right @xl:table-cell`}
                                     >
@@ -451,7 +366,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                       {lowest(list, h())}
                                     </td>
                                     <td class={`${tdClass} text-right`}>
-                                      <Show when={h()?.price}>
+                                      <Show when={entry(list, v.id)?.price}>
                                         <Button
                                           category="tertiary"
                                           size="small"
@@ -479,7 +394,11 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                       <div class="flex flex-col">
                         <For each={props.variants}>
                           {(v) => (
-                            <PriceHistory list={list} label={v.label} entry={entry(list, v.id)} />
+                            <PriceHistory
+                              list={list}
+                              label={v.label}
+                              entry={find(onDate.data, list, v.id)}
+                            />
                           )}
                         </For>
                       </div>
@@ -527,10 +446,10 @@ export function ProductPrices(props: PricesProps) {
   );
 }
 
-export function NoPriceLists() {
+export function NoPriceLists(props: { canWait?: boolean }) {
   return (
     <p class="text-sm text-muted-foreground">
-      {t("prices.noLists")}{" "}
+      {t("prices.noLists")} <Show when={props.canWait}>{t("prices.draftFirst")} </Show>
       <A href="/price-lists" class={linkClass}>
         {t("prices.createList")}
       </A>

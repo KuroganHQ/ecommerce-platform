@@ -153,11 +153,11 @@ function MediaTile(props: {
         open={open()}
         onToggle={setOpen}
         summary={
-          <span class="min-w-0 truncate font-normal">
+          <span class="min-w-0 font-normal">
             {t("editor.altTexts")}
             <span class="text-muted-foreground">
-              {": "}
-              {described().length > 0 ? described().join(", ") : t("editor.altTextsNone")}
+              {" "}
+              ({described().length > 0 ? described().join(", ") : t("editor.altTextsNone")})
             </span>
           </span>
         }

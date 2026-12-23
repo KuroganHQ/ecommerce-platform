@@ -1,6 +1,15 @@
-import { Alert, Button, Checkbox, Collapse, radioClass, TextField } from "@platform/ui";
-import { createSignal, For, Index, type JSX, Show } from "solid-js";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Collapse,
+  Dialog,
+  radioClass,
+  SelectField,
+  TextField,
+} from "@platform/ui";
+import { createMemo, createSignal, For, Index, type JSX, Show } from "solid-js";
+import { contentLocales, errorMessage, plural, t } from "../i18n/index.ts";
 import {
   CONTENT_LOCALES,
   codify,
@@ -216,6 +225,7 @@ function OptionEditor(props: {
           description={t("editor.optionCodeHint")}
           value={props.option.code}
           onChange={(v) => props.onChange({ ...props.option, code: v })}
+          disabled={props.locked}
           inputClass="figures"
           maxLength={64}
         />
@@ -224,47 +234,126 @@ function OptionEditor(props: {
   );
 }
 
+export interface Holdings {
+  label: string;
+  prices: string[];
+  stock: number;
+}
+
+function holdingsText(h: Holdings): string {
+  const parts = [...h.prices, ...(h.stock ? [plural("inventory.pieces", h.stock)] : [])];
+  return parts.join(", ") || t("editor.holdsNothing");
+}
+
 /** Options (with translated names and values) and the variant matrix (SKU, EAN, weight). */
 export function VariantsEditor(props: {
   options: ProductOption[];
   variants: VariantDraft[];
   skuBase: string;
   invalid: boolean;
+  holdings: (variantId: string) => Holdings | undefined;
   onOptions: (o: ProductOption[]) => void;
   onVariants: (v: VariantDraft[]) => void;
+  onDropped: (skus: string[]) => void;
 }) {
   const usedCodes = () => new Set(props.variants.flatMap((v) => Object.keys(v.option_values)));
 
-  const optionLabel = (v: VariantDraft) =>
-    props.options.length === 0
+  const labelIn = (options: readonly ProductOption[], v: VariantDraft) =>
+    options.length === 0
       ? t("editor.wholeProduct")
-      : props.options
+      : options
           .map((o) => {
             const val = o.values.find((x) => x.code === v.option_values[o.code]);
-            return val ? label(val.name_i18n) || val.code : "?";
+            return val ? label(val.name_i18n) || "…" : "?";
           })
           .join(" / ");
+  const optionLabel = (v: VariantDraft) => labelIn(props.options, v);
 
+  const [heir, setHeir] = createSignal(0);
   const [matrixError, setMatrixError] = createSignal<string>();
+  const [dropping, setDropping] = createSignal<{ lost: VariantDraft[]; commit: () => void }>();
   const outOfStep = () =>
     props.variants.length > 0 && !variantsMatchOptions(props.options, props.variants);
 
-  const regenerate = () => {
+  const plan = () => {
     // Settle value codes from names first, so generated variants reference final codes.
-    const options = settleOptions(props.options, (v, taken) =>
-      /^v\d+(-\d+)?$/.test(v.code) && label(v.name_i18n)
-        ? freshCode(v.name_i18n, taken, v.code)
-        : v.code,
+    const options = settleOptions(
+      props.options,
+      (v, taken) =>
+        /^v\d+(-\d+)?$/.test(v.code) && label(v.name_i18n)
+          ? freshCode(v.name_i18n, taken, v.code)
+          : v.code,
+      props.variants,
     );
-    props.onOptions(options);
+    return {
+      options,
+      variants: variantMatrix(options, props.variants, props.skuBase, heir()),
+    };
+  };
+  const preview = createMemo(() => {
+    if (!outOfStep()) return undefined;
     try {
-      props.onVariants(variantMatrix(options, props.variants, props.skuBase));
+      return plan();
+    } catch {
+      return undefined;
+    }
+  });
+  const held = (v: VariantDraft) => {
+    const h = v.id ? props.holdings(v.id) : undefined;
+    return h && (h.prices.length > 0 || h.stock !== 0) ? h : undefined;
+  };
+  const only = () => {
+    const [v] = props.variants;
+    return props.variants.length === 1 && v && Object.keys(v.option_values).length === 0
+      ? held(v)
+      : undefined;
+  };
+  const heirName = () => {
+    const next = preview();
+    const v = next?.variants[heir()] ?? next?.variants[0];
+    return next && v ? labelIn(next.options, v) : "…";
+  };
+  const onlyMoves = (h: Holdings) => {
+    const values = { name: heirName(), stock: plural("inventory.pieces", h.stock) };
+    if (h.prices.length === 0) return t("editor.stockMoves", values);
+    return h.stock === 0 ? t("editor.priceMoves", values) : t("editor.bothMove", values);
+  };
+  const moves = () => {
+    const next = preview();
+    if (!next || only()) return "";
+    return props.variants
+      .flatMap((before) => {
+        const after = next.variants.find((v) => v.id !== undefined && v.id === before.id);
+        const h = held(before);
+        const name = after && labelIn(next.options, after);
+        return h && name && name !== h.label ? [`${h.label} → ${name}`] : [];
+      })
+      .join(", ");
+  };
+
+  const replace = (next: VariantDraft[], options?: ProductOption[]) => {
+    const lost = props.variants.filter((v) => v.id && !next.some((n) => n.id === v.id));
+    const commit = () => {
+      if (options) props.onOptions(options);
+      props.onVariants(next);
+      props.onDropped(lost.map((v) => v.sku));
+      setHeir(0);
+      setDropping(undefined);
+    };
+    if (lost.length > 0) setDropping({ lost, commit });
+    else commit();
+  };
+  const regenerate = () => {
+    try {
+      const { options, variants } = plan();
       setMatrixError(undefined);
+      replace(variants, options);
     } catch (err) {
       setMatrixError(errorMessage(err));
     }
   };
 
+  const mixed = () => props.variants.some((v) => v.id) && props.variants.some((v) => !v.id);
   const setVariant = (i: number, patch: Partial<VariantDraft>) =>
     props.onVariants(props.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)));
 
@@ -288,6 +377,32 @@ export function VariantsEditor(props: {
       <Show when={outOfStep()}>
         <Alert tone="warning" live>
           {t("editor.outOfStep")}
+        </Alert>
+      </Show>
+      <Show when={props.options.length > 0 && preview() && only()}>
+        {(h) => (
+          <Alert tone="info" live>
+            <div class="flex flex-col gap-3">
+              <p>{onlyMoves(h())}</p>
+              <Show when={(preview()?.variants.length ?? 0) > 1}>
+                <SelectField
+                  class="max-w-60"
+                  label={t("editor.moveTo")}
+                  value={String(heir())}
+                  options={(preview()?.variants ?? []).map((v, i) => ({
+                    value: String(i),
+                    label: labelIn(preview()?.options ?? [], v),
+                  }))}
+                  onChange={(i) => setHeir(Number(i))}
+                />
+              </Show>
+            </div>
+          </Alert>
+        )}
+      </Show>
+      <Show when={moves()}>
+        <Alert tone="info" live>
+          {t("editor.moves", { moves: moves() })}
         </Alert>
       </Show>
       <Show when={matrixError()}>{(message) => <Alert tone="error">{message()}</Alert>}</Show>
@@ -354,6 +469,15 @@ export function VariantsEditor(props: {
                         class="block pr-10 pb-1 text-left font-semibold text-heading @xl:table-cell @xl:px-3 @xl:py-2"
                       >
                         {name()}
+                        <Show when={mixed()}>
+                          <span class="block text-xs font-normal text-muted-foreground">
+                            {(() => {
+                              const h = held(v());
+                              if (h) return holdingsText(h);
+                              return v().id ? t("editor.holdsNothing") : t("editor.newVariant");
+                            })()}
+                          </span>
+                        </Show>
                       </th>
                       <Cell name={t("editor.sku")}>
                         <TextField
@@ -409,7 +533,7 @@ export function VariantsEditor(props: {
                           iconOnly
                           icon="remove"
                           aria-label={`${t("common.remove")}: ${name()}`}
-                          onClick={() => props.onVariants(props.variants.filter((_, j) => j !== i))}
+                          onClick={() => replace(props.variants.filter((_, j) => j !== i))}
                         />
                       </td>
                     </tr>
@@ -420,6 +544,35 @@ export function VariantsEditor(props: {
           </table>
         </div>
       </Show>
+      <Dialog
+        open={dropping() !== undefined}
+        onOpenChange={(open) => !open && setDropping(undefined)}
+        title={plural("editor.dropTitle", dropping()?.lost.length ?? 0)}
+        description={t("editor.dropDesc")}
+        size="sm"
+        footer={
+          <>
+            <Button onClick={() => setDropping(undefined)}>{t("common.cancel")}</Button>
+            <Button variant="danger" onClick={() => dropping()?.commit()}>
+              {plural("editor.drop", dropping()?.lost.length ?? 0)}
+            </Button>
+          </>
+        }
+      >
+        <ul class="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
+          <For each={dropping()?.lost}>
+            {(v) => {
+              const h = props.holdings(v.id ?? "");
+              return (
+                <li>
+                  <strong class="font-semibold text-heading">{h?.label ?? v.sku}</strong>
+                  {h ? `: ${holdingsText(h)}` : ""}
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </Dialog>
     </div>
   );
 }

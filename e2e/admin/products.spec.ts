@@ -1,88 +1,46 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { testContext } from "../rate-client";
+import { expect, type Page, test } from "@playwright/test";
 import {
+  adminApi,
   assistant,
-  createTenant,
-  env,
   expectAccessible,
-  magicLink,
+  newShop,
   pngFixture,
   run,
   signInOwner,
-  useEnglish,
 } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
-const API = `http://api.localhost:${env("HTTP_PORT", "8080")}`;
-const owner = `products-${run}@example.test`;
 const bag = `Taška na jógu ${run}`;
 const mat = `Podložka ${run}`;
-let context: BrowserContext;
 let page: Page;
 
-async function api(method: string, path: string, body: unknown): Promise<{ id: string }> {
-  const answer = await page.evaluate(
-    async ([url, verb, payload]) => {
-      const { token } = await (await fetch("/api/auth/token")).json();
-      const res = await fetch(url, {
-        method: verb,
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
-        },
-        body: payload,
-      });
-      return { ok: res.ok, status: res.status, text: await res.text() };
-    },
-    [`${API}/admin/v1${path}`, method, JSON.stringify(body)] as const,
-  );
-  expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
-  return JSON.parse(answer.text);
-}
-
 const row = (name: string | RegExp) => page.getByRole("row", { name });
+const saveButton = () => page.getByRole("button", { name: "Save", exact: true });
 
 test.beforeAll(async ({ browser }) => {
-  createTenant(`products-${run}`, `Products ${run}`, owner);
-  context = await testContext(browser);
-  page = await context.newPage();
-  await useEnglish(page);
-  await page.goto("/login");
-  const since = new Date(Date.now() - 1000);
-  await page.getByLabel("Email").fill(owner);
-  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  page = await newShop(browser, `products-${run}`);
 });
 
 test.afterAll(async () => {
-  await context?.close();
+  await page?.context().close();
 });
 
 test("without a price list the form says where prices come from", async () => {
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create a price list" })).toBeVisible();
+  await expect(page.getByText("You can save a draft now and add prices later.")).toBeVisible();
   await expect(page.getByLabel(/^Price/)).toHaveCount(0);
 
-  const markets = await page.evaluate(
-    async ([url]) => {
-      const { token } = await (await fetch("/api/auth/token")).json();
-      const tenant = localStorage.getItem("admin.tenant") ?? "";
-      const headers = { authorization: `Bearer ${token}`, "x-tenant-id": tenant };
-      return (await (await fetch(url, { headers })).json()).items as { id: string }[];
-    },
-    [`${API}/admin/v1/markets`] as const,
-  );
-  await api("POST", "/price-lists", {
+  const markets = await adminApi<{ items: { id: string }[] }>(page, "GET", "/markets");
+  await adminApi(page, "POST", "/price-lists", {
     code: "retail",
     name: "Retail",
     currency: "CZK",
-    market_ids: markets.map((m) => m.id),
+    market_ids: markets.items.map((m) => m.id),
   });
-  await api("POST", "/categories", {
+  await adminApi(page, "POST", "/categories", {
     parent_id: null,
     translations: [{ locale: "en", name: "Bags", slug: "bags" }],
   });
@@ -125,7 +83,8 @@ test("a new product gets its picture, price, stock and category in one go", asyn
   await page.goto("/products");
   await expect(row(bag)).toContainText("Active");
   await expect(row(bag)).toContainText("CZK 1,090.00");
-  await expect(row(bag).getByRole("cell", { name: "12", exact: true })).toBeVisible();
+  await expect(row(bag)).toContainText("TASKA-NA-JOGU");
+  await expect(row(bag).getByRole("link", { name: `12: ${bag}` })).toBeVisible();
   await expect(row(bag).locator("img")).toHaveJSProperty("complete", true);
 });
 
@@ -145,14 +104,17 @@ test("a taken name is numbered, and a step that fails is named on the product", 
   await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500");
   await expect(prices.getByLabel(/^In stock/)).toHaveValue("3");
   await page.unroute("**/admin/v1/price-lists/*/prices");
-  await prices.getByRole("button", { name: "Save prices" }).click();
-  await expect(page.getByText("Prices saved")).toBeVisible();
+  await expect(page.getByText("Unsaved changes: 1 price")).toBeVisible();
+  await saveButton().click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(notice).toHaveCount(0);
+  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500.00");
+  await expect(page.getByText(/^Unsaved changes/)).toHaveCount(0);
 
   const variants = page.getByRole("table", { name: "Options and variants" });
   await expect(variants.getByLabel(/^SKU/)).toHaveValue(/-2$/);
   await page.getByLabel("Name *").fill(mat);
-  await page.getByRole("button", { name: "Save product" }).click();
+  await saveButton().click();
   await expect(page.getByRole("heading", { name: mat, level: 1 })).toBeVisible();
 });
 
@@ -164,23 +126,26 @@ test("a refused save opens the folded part that holds the mistake", async () => 
   await safety.getByLabel("Name", { exact: true }).first().fill("Maker");
   await safety.getByText("Product safety").first().click();
   await expect(safety.getByLabel("Postal address").first()).toBeHidden();
-  await page.getByRole("button", { name: "Save product" }).click();
+  await saveButton().click();
   await expect(safety.getByRole("alert")).toContainText("needs a name, an address and an email");
   await expect(safety.getByLabel("Postal address").first()).toBeVisible();
   await expectAccessible(page, "product with a refused part");
 
   await safety.getByLabel("Postal address").first().fill("Brno");
   await safety.getByLabel("Email", { exact: true }).first().fill("maker@example.test");
-  await page.getByRole("button", { name: "Save product" }).click();
+  await saveButton().click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(safety.getByRole("alert")).toHaveCount(0);
   await page.reload();
   await expect(safety.locator("summary")).toContainText("Maker");
 });
 
+const ids = async () =>
+  (await adminApi<{ items: { id: string }[] }>(page, "GET", "/products")).items.map((p) => p.id);
+
 test("several products change status, and a refused one is named", async () => {
   const empty = `Prázdný ${run}`;
-  await api("POST", "/products", {
+  await adminApi(page, "POST", "/products", {
     translations: [{ locale: "cs", name: empty, slug: `prazdny-${run}` }],
   });
   await page.goto("/products");
@@ -198,12 +163,13 @@ test("several products change status, and a refused one is named", async () => {
   await expect(row(empty)).toContainText("Draft");
   await expect(selected, "the refused product stays selected").toContainText("1 selected");
 
-  await page.getByRole("checkbox", { name: "Select all" }).press("Space");
+  await page.getByRole("checkbox", { name: "Select all 3" }).press("Space");
   await expect(selected).toContainText("3 selected");
   await selected.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText("3 products changed")).toBeVisible();
   await expect(selected).toHaveCount(0);
   await expect(page.getByRole("cell", { name: "Archived" })).toHaveCount(3);
+  await adminApi(page, "POST", "/products/status", { ids: await ids(), status: "draft" });
 });
 
 test("stock is found by name and changed in the row with a reason", async () => {
@@ -214,18 +180,36 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await expect(page).toHaveURL(/q=j/);
 
   const count = row(bag).getByLabel(`In stock: ${bag}`);
+  const reason = page.getByLabel("Reason", { exact: true });
+  await count.fill("7");
+  await expect(reason.locator("option:checked")).toHaveText("New count");
+  await count.fill("-2");
+  await expect(reason.locator("option:checked")).toHaveText("Damaged or lost");
   await count.fill("+x");
-  await page.getByLabel(/^Reason/).fill("Delivery");
+  await expect(reason.locator("option:checked")).toHaveText("Delivery");
   await page.getByRole("button", { name: "Save stock" }).click();
   await expect(page.getByText("Enter a whole number.")).toBeVisible();
   await count.fill("+5");
-  await expect(page.getByText("12 → 17")).toBeVisible();
+  await expect(page.getByText("In stock after saving 17, available 17")).toBeVisible();
+  await expect(page.getByText("Changes the stock at once.")).toBeVisible();
   await expectAccessible(page, "inventory change");
-  await page.keyboard.press("Enter");
+  await count.press("Enter");
   await expect(page.getByText("Stock updated")).toBeVisible();
   await expect(count).toHaveValue("17");
   await expect(count).toBeFocused();
-  await expect(page.getByLabel(/^Reason/)).toHaveCount(0);
+  await expect(reason).toHaveCount(0);
+
+  await count.fill("-40");
+  await count.press("Enter");
+  await expect(page.getByText("There are 17 in stock now and 0 of them reserved")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await count.fill("16");
+  await reason.selectOption({ label: "Other" });
+  await count.press("Enter");
+  await expect(page.getByText("Write the reason.")).toBeVisible();
+  await page.getByLabel("Your reason").fill("Gift for the staff");
+  await page.getByLabel("Your reason").press("Enter");
+  await expect(count).toHaveValue("16");
 
   await count.fill("0");
   await page.getByRole("button", { name: "Save stock" }).click();
@@ -239,6 +223,8 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await page.getByRole("menuitem", { name: "Stock history" }).click();
   const history = page.getByRole("dialog");
   await expect(history.getByRole("row", { name: /Delivery/ })).toContainText("+5");
+  await expect(history.getByRole("row", { name: /Gift for the staff/ })).toContainText("-1");
+  await expect(history.getByRole("row", { name: /Opening stock/ })).toContainText("+12");
   await page.keyboard.press("Escape");
   await menu.click();
   await page.getByRole("menuitem", { name: "Stop tracking stock" }).click();
@@ -246,6 +232,17 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await expect(row(bag), "untracked stock is never out").toHaveCount(0);
   await page.getByText("All", { exact: true }).click();
   await expect(row(bag)).toContainText("Not tracked");
+  await count.fill("4");
+  await expect(page.getByText("In stock after saving 4", { exact: true })).toBeVisible();
+  await count.press("Enter");
+  await expect(count).toHaveValue("4");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Sell even when out of stock" }).click();
+  await expect(row(bag)).toContainText("Sold even when out of stock");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Track stock" }).click();
+  await expect(row(bag)).not.toContainText("Not tracked");
+  await expect(row(bag)).toContainText("Sold even when out of stock");
 });
 
 test("no catalogue table is wider than its frame, on a phone and beside the assistant", async ({
@@ -270,6 +267,8 @@ test("no catalogue table is wider than its frame, on a phone and beside the assi
       await demo.goto(path);
       await expect(demo.getByRole("heading", { level: 1 })).toBeVisible();
       await demo.waitForLoadState("networkidle");
+      const order = demo.getByRole("button", { name: "Change order" });
+      if (await order.count()) await order.click();
       if (at === "assistant") {
         await demo.getByRole("button", { name: "Assistant", exact: true }).click();
         await expect(assistant(demo)).toBeVisible();
