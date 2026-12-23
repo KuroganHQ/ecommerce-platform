@@ -14,7 +14,7 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
-const slug = `store-${run}`;
+const slug = `online-store-${run}`;
 const owner = `store-owner-${run}@example.test`;
 const TENANT = `(SELECT id FROM platform.tenants WHERE slug = '${slug}')`;
 let page: Page;
