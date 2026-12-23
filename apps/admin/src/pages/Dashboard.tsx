@@ -335,7 +335,7 @@ function Overview(props: { data: Dashboard }) {
 
   return (
     <div class="flex flex-col gap-4">
-      <div class="grid items-start gap-4 xl:grid-cols-2">
+      <div class="grid items-start gap-4 @4xl:grid-cols-2">
         <Panel
           id="sales"
           title={t("dashboard.sales")}

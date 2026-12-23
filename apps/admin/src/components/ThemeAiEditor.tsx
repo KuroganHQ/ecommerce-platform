@@ -101,6 +101,20 @@ export function ThemeAiEditor(props: {
   const [insightId, setInsightId] = createSignal(props.insightId);
   const [selected, setSelected] = createSignal<string>();
   const [error, setError] = createSignal<unknown>();
+  let form: HTMLFormElement | undefined;
+  const focusPrompt = () => requestAnimationFrame(() => form?.querySelector("textarea")?.focus());
+  createEffect(
+    on(
+      () => props.initialPrompt,
+      (handedOver) => {
+        if (!handedOver) return;
+        setPrompt(handedOver);
+        setInsightId(props.insightId);
+        focusPrompt();
+      },
+      { defer: true },
+    ),
+  );
 
   const runs = createQuery(() => ({
     queryKey: tenantKey("theme-ai-runs"),
@@ -210,8 +224,9 @@ export function ThemeAiEditor(props: {
       <Show when={props.canEdit && runs.data?.provider !== "disabled"}>
         <form
           class="mb-4 flex flex-col gap-4"
-          ref={(form) => {
-            if (initialPrompt) requestAnimationFrame(() => form.querySelector("textarea")?.focus());
+          ref={(el) => {
+            form = el;
+            if (initialPrompt) focusPrompt();
           }}
           onSubmit={(e) => {
             e.preventDefault();

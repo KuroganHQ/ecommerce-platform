@@ -6,6 +6,7 @@ import { ReauthDialog } from "./components/ReauthDialog.tsx";
 import { Shell } from "./components/Shell.tsx";
 import { t } from "./i18n/index.ts";
 import { queryClient } from "./lib/api.ts";
+import { openAssistant } from "./lib/assistant.ts";
 import { bootstrapSession, status } from "./lib/session.ts";
 import { Login } from "./pages/Login.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
@@ -45,7 +46,6 @@ const Orders = lazy(() => import("./pages/Orders.tsx"));
 const Withdrawals = lazy(() => import("./pages/Withdrawals.tsx"));
 const Carriers = lazy(() => import("./pages/Carriers.tsx"));
 const OrderDetail = lazy(() => import("./pages/OrderDetail.tsx"));
-const AiBulkEdit = lazy(() => import("./pages/AiBulkEdit.tsx"));
 const AiSettings = lazy(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazy(() => import("./pages/Webhooks.tsx"));
 const AdTracking = lazy(() => import("./pages/AdTracking.tsx"));
@@ -96,6 +96,11 @@ function Protected(props: RouteSectionProps) {
   );
 }
 
+function BulkEditMoved() {
+  onMount(openAssistant);
+  return <Navigate href="/products" />;
+}
+
 export function App() {
   onMount(() => void bootstrapSession());
   return (
@@ -112,7 +117,7 @@ export function App() {
           <Route path="/categories" component={Categories} />
           <Route path="/parameters" component={Parameters} />
           <Route path="/inventory" component={Inventory} />
-          <Route path="/ai/bulk-edit" component={AiBulkEdit} />
+          <Route path="/ai/bulk-edit" component={BulkEditMoved} />
           <Route path="/price-lists" component={PriceLists} />
           <Route path="/sales" component={Sales} />
           <Route path="/coupons" component={Coupons} />

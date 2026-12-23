@@ -134,7 +134,7 @@ function ListPrices(props: {
           <span class="sr-only">: {props.list.name}</span>
         </Button>
       </div>
-      <div class="overflow-x-auto rounded-md border border-border">
+      <div class="relative overflow-x-auto rounded-md border border-border">
         <table class={tableClass}>
           <thead>
             <tr>

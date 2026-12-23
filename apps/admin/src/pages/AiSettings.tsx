@@ -29,6 +29,7 @@ const FEATURES = [
   "review_summary",
   "alt_text",
   "insight_hypothesis",
+  "assistant_chat",
 ] as const;
 
 function featureLabel(f: string): string {

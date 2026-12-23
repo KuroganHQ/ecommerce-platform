@@ -1,19 +1,24 @@
 /**
- * WP22: AI helpers against the seeded demo shop (`make seed`) with the fake provider (no
- * ANTHROPIC_API_KEY): description proposal accepted per field with an AI label, translation
- * cs → sk/en with the glossary, bulk edit "raise T-shirt prices by 5 % in SK" (plan, preview,
- * confirm, prices + price history + audit), and the used-up allowance.
- *
  * Note: every run raises the demo shop's SK T-shirt prices by 5 %.
  */
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { dockerExec, expectAccessible, magicLink, sql as querySql, useEnglish } from "./support.ts";
+import {
+  assistant,
+  dockerExec,
+  expectAccessible,
+  magicLink,
+  newChat,
+  sql as querySql,
+  run,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = "owner@lnen.example";
 const productName = "Tričko s dlouhým rukávem";
+const API = `http://api.localhost:${process.env.HTTP_PORT ?? "8080"}`;
 let context: BrowserContext;
 let page: Page;
 
@@ -51,17 +56,58 @@ function prices(): Map<string, number> {
   );
 }
 
-const panel = () => page.getByRole("region", { name: "AI assistant" });
+const card = () => assistant(page).getByRole("region", { name: /./ }).last();
+const field = (name: string) => page.getByRole("main").getByRole("textbox", { name, exact: true });
 
-async function openProduct(): Promise<void> {
-  await page.goto("/products");
-  await page.getByLabel("Search by name or SKU").fill(productName);
-  // The list shows the English name once a previous run translated the product.
-  await page
-    .getByRole("link", { name: new RegExp(`^${productName}( \\[en\\])?$`) })
-    .first()
-    .click();
-  await expect(panel()).toBeVisible();
+async function api(method: string, path: string, body?: unknown): Promise<unknown> {
+  const answer = await page.evaluate(
+    async ([url, verb, payload]) => {
+      const { token } = await (await fetch("/api/auth/token")).json();
+      const res = await fetch(url, {
+        method: verb,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
+        },
+        body: payload,
+      });
+      return { ok: res.ok, status: res.status, text: await res.text() };
+    },
+    [`${API}${path}`, method, body === undefined ? undefined : JSON.stringify(body)] as const,
+  );
+  expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
+  return answer.text ? JSON.parse(answer.text) : null;
+}
+
+async function openProduct(): Promise<string> {
+  const id = sql(`SELECT p.id FROM products p JOIN product_translations t ON t.product_id = p.id
+    WHERE p.tenant_id = ${DEMO} AND t.locale = 'cs' AND t.name = '${productName}' LIMIT 1`)[0];
+  await page.goto(`/products/${id}`);
+  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await newChat(page);
+  return id ?? "";
+}
+
+async function replyWithProposal(entity: { type: string; id: string }): Promise<void> {
+  const proposal = (await api("POST", "/admin/v1/ai/proposals", {
+    kind: "translate",
+    entity_type: entity.type,
+    entity_id: entity.id,
+    locale: "cs",
+    target_locales: ["en"],
+    tone: "neutral",
+    length: "medium",
+  })) as { id: string };
+  await page.route(/\/admin\/v1\/ai\/conversations(\/|$)/, async (route) => {
+    if (route.request().method() === "OPTIONS") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const m of body.messages ?? [])
+      if (m.role === "assistant" && m.reply.status === "done")
+        m.prepared = [{ kind: "proposal", id: proposal.id }];
+    return route.fulfill({ response, json: body });
+  });
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -83,42 +129,80 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test("generates a description, previews it and accepts it with an AI label", async () => {
+test("writes a description that is approved per field and shown in the open form", async () => {
   await openProduct();
-  const ai = panel();
-  await expect(ai.getByText("Demo AI")).toBeVisible();
-  await ai.getByLabel("Task").selectOption({ label: "Write the description" });
-  await ai.getByLabel("Language", { exact: true }).selectOption("cs");
-  await ai.getByLabel("Tone").selectOption("premium");
-  await ai.getByLabel("Length").selectOption("short");
-  // Generating must not submit the surrounding product form.
+  const panel = assistant(page);
+  await expect(panel.getByText("Demo AI")).toBeVisible();
+  const own = `Own short text ${run}`;
+  await field("Short description").fill(own);
+  await field("Description").fill(`Own description ${run}`);
+  await page.getByRole("button", { name: "Save product" }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+
   const saves: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "PUT" && r.url().includes("/admin/v1/products/")) saves.push(r.url());
   });
-  await ai.getByRole("button", { name: "Generate proposal" }).click();
-  const changes = ai.getByRole("list", { name: "Proposed changes" });
+  await page.getByRole("button", { name: "Write with assistant: Description" }).click();
+  await expect(panel.getByText("Write the description of this product in Czech.")).toBeVisible();
+  const changes = panel.getByRole("list", { name: "Proposed changes" });
   await expect(changes).toBeVisible({ timeout: 30_000 });
-  await expect(
-    changes.getByText(/ukázkový popis od demo AI \(premium, short\)/).last(),
-  ).toBeVisible();
+  await expect(card()).toContainText("Needs approval");
+  await expect(card()).toContainText("Nothing has changed yet.");
+  await expect(card().getByRole("link", { name: productName })).toBeVisible();
+  await expect(changes.getByText(`Own description ${run}`)).toBeVisible();
+  await expect(changes.getByText(/ukázkový popis od demo AI \(neutral, medium\)/)).toBeVisible();
   expect(saves).toEqual([]);
-  await expectAccessible(page, "ai-proposal");
-  // Accept the description only.
+  await expectAccessible(page, "text card");
+
   // Kobalte checkboxes: the visually hidden input is toggled through its label.
-  await ai.locator("label").filter({ hasText: "Short description (CS)" }).click();
-  await expect(ai.getByRole("checkbox", { name: "Short description (CS)" })).not.toBeChecked();
-  await ai.getByRole("button", { name: "Accept selected" }).click();
-  await expect(page.getByText("AI proposal saved")).toBeVisible();
-  await expect(ai.getByText("AI-generated: Description (CS)")).toBeVisible();
-  await expect(ai.getByText("AI-generated: Short description (CS)")).toBeHidden();
+  await card().locator("label").filter({ hasText: "Short description (CS)" }).click();
+  await expect(card().getByRole("checkbox", { name: "Short description (CS)" })).not.toBeChecked();
+  await card().getByRole("button", { name: "Approve selected (1)" }).click();
+  await expect(page.getByText("Texts saved")).toBeVisible();
+  await expect(card()).toContainText("The approved texts are saved.");
+  await expect(field("Description")).toContainText("ukázkový popis od demo AI (neutral, medium)");
+  await expect(field("Short description")).toHaveValue(own);
+  const marks = page.getByRole("list", { name: "AI-generated fields" });
+  await expect(marks.getByText("AI-generated: Description (CS)")).toBeVisible();
+  await expect(marks.getByText("AI-generated: Short description (CS)")).toBeHidden();
   const audit = sql(
     `SELECT count(*) FROM audit_log WHERE tenant_id = ${DEMO} AND action = 'ai.proposal.accepted'`,
   );
   expect(Number(audit[0])).toBeGreaterThan(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(card()).toContainText("Saved");
 });
 
-test("translates the product cs → sk/en and keeps glossary terms", async () => {
+test("a text changed in the meantime is reported and not overwritten", async () => {
+  await openProduct();
+  await page
+    .getByRole("button", { name: "Write with assistant: SEO title and meta description" })
+    .click();
+  await expect(card().getByRole("checkbox", { name: "SEO title (CS)" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await field("SEO title").fill(`Own title ${run}`);
+  await page.getByRole("button", { name: "Save product" }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+
+  await card().getByRole("button", { name: "Approve selected (2)" }).click();
+  await expect(card()).toContainText("Out of date");
+  await expect(card().getByRole("alert")).toContainText("so nothing was saved");
+  await expect(field("SEO title")).toHaveValue(`Own title ${run}`);
+  await expectAccessible(page, "out-of-date card");
+
+  await card().getByRole("button", { name: "Ask again" }).click();
+  await expect(card()).toContainText(`Own title ${run}`, { timeout: 30_000 });
+  await card().getByRole("button", { name: "Approve selected (2)" }).click();
+  await expect(card()).toContainText("The approved texts are saved.");
+  await expect(field("SEO title")).not.toHaveValue(`Own title ${run}`);
+  await expect(page.getByText("AI-generated: SEO title (CS)")).toBeVisible();
+});
+
+test("translates the product into two languages and keeps glossary terms", async () => {
   await page.goto("/settings/ai");
   await expect(page.getByRole("heading", { name: "AI", exact: true })).toBeVisible();
   await expect(page.getByText(/of 2,000,000 tokens/)).toBeVisible();
@@ -137,46 +221,93 @@ test("translates the product cs → sk/en and keeps glossary terms", async () =>
   await expectAccessible(page, "ai-settings");
 
   await openProduct();
-  const ai = panel();
-  await ai.getByLabel("Task").selectOption({ label: "Translate" });
-  await ai.getByLabel("Translate from").selectOption("cs");
-  await expect(ai.getByRole("checkbox", { name: "Slovak" })).toBeChecked();
-  await expect(ai.getByRole("checkbox", { name: "English" })).toBeChecked();
-  await ai.getByRole("button", { name: "Generate proposal" }).click();
-  const changes = ai.getByRole("list", { name: "Proposed changes" });
-  await expect(changes).toBeVisible({ timeout: 30_000 });
-  await expect(ai.getByRole("checkbox", { name: "Name (SK)" })).toBeVisible();
-  await expect(ai.getByRole("checkbox", { name: "Name (EN)" })).toBeVisible();
-  // The accepted description names the brand; the glossary keeps it in both languages.
-  const enDescription = changes.getByRole("listitem").filter({ hasText: /^Description \(EN\)/ });
-  await expect(enDescription).toContainText("Lnen & Co.");
-  await expect(ai.getByText("Check before accepting")).toBeHidden();
-  // Accept the English fields only (the demo's Slovak texts stay as seeded).
-  for (const label of await ai
-    .locator("label")
-    .filter({ hasText: /\(SK\)$/ })
-    .all())
-    await label.click();
-  for (const box of await ai.getByRole("checkbox", { name: /\(SK\)$/ }).all())
-    await expect(box).not.toBeChecked();
-  await ai.getByRole("button", { name: "Accept selected" }).click();
-  await expect(page.getByText("AI proposal saved")).toBeVisible();
+  const panel = assistant(page);
+  await panel.getByRole("button", { name: "Translate this product into Slovak" }).click();
+  await expect(card().getByRole("checkbox", { name: "Name (SK)" })).toBeVisible({
+    timeout: 30_000,
+  });
+  const text = (locale: string) =>
+    card()
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp(`^Description \\(${locale}\\)`) });
+  await expect(text("SK")).toContainText("Lnen & Co.");
+  await expect(card().getByText("Check before approving")).toBeHidden();
+  await card().getByRole("button", { name: "Discard" }).click();
+  await expect(card()).toContainText("Nothing was changed.");
+  await expect(card()).toContainText("Discarded");
+
   await page.getByRole("tab", { name: /English/ }).click();
+  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
+  await expect(card().getByRole("checkbox", { name: "Name (EN)" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(text("EN")).toContainText("Lnen & Co.");
+  await expect(card().getByText("Check before approving")).toBeHidden();
+  await card()
+    .getByRole("button", { name: /^Approve selected/ })
+    .click();
+  await expect(page.getByText("Texts saved")).toBeVisible();
   await expect(
     page.getByRole("tabpanel", { name: "English" }).getByRole("textbox", { name: "Name" }),
   ).toHaveValue(`${productName} [en]`);
-  await expect(ai.getByText("AI-generated: Name (EN)")).toBeVisible();
+  await expect(page.getByText("AI-generated: Name (EN)")).toBeVisible();
+});
+
+test("an open content page and an open menu show their approved translation", async () => {
+  const title = `Stránka asistenta ${run}`;
+  const created = (await api("POST", "/admin/v1/pages", {
+    kind: "page",
+    status: "draft",
+    translations: [{ locale: "cs", title, slug: `asistent-${run}`, blocks: [] }],
+  })) as { id: string };
+  await page.goto(`/content/pages/${created.id}`);
+  await expect(field("Title")).toHaveValue(title);
+  await page.getByRole("tab", { name: "EN" }).click();
+  await newChat(page);
+  await replyWithProposal({ type: "page", id: created.id });
+  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
+  await expect(assistant(page).getByText("Translate this page into English.")).toBeVisible();
+  await card()
+    .getByRole("button", { name: /^Approve selected/ })
+    .click({ timeout: 30_000 });
+  await expect(field("Title")).toHaveValue(`${title} [en]`);
+  await expect(page.getByText("AI-generated: Title (EN)")).toBeVisible();
+  await page.unrouteAll();
+  await api("DELETE", `/admin/v1/pages/${created.id}`);
+
+  const handle = "e2e-assistant";
+  await api("PUT", `/admin/v1/menus/${handle}`, {
+    items: [{ link: { type: "url", url: "/" }, label_i18n: { cs: `Domů ${run}` }, children: [] }],
+  });
+  await page.goto("/content/menus");
+  await page.getByLabel("Menu handle").selectOption(handle);
+  await expect(field("Label (cs)")).toHaveValue(`Domů ${run}`);
+  await newChat(page);
+  await replyWithProposal({ type: "menu", id: handle });
+  await page.getByRole("button", { name: "Translate with assistant: English" }).click();
+  await expect(assistant(page).getByText("Translate this menu into English.")).toBeVisible();
+  await card()
+    .getByRole("button", { name: /^Approve selected/ })
+    .click({ timeout: 30_000 });
+  await expect(field("Label (en)")).toHaveValue(`Domů ${run} [en]`);
+  await page.unrouteAll();
 });
 
 test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmation", async () => {
   const before = prices();
   expect(before.size).toBeGreaterThan(0);
-  await page.goto("/ai/bulk-edit");
-  await expect(page.getByRole("heading", { name: "AI bulk edit" })).toBeVisible();
-  await expectAccessible(page, "ai-bulk-edit");
-  await page.getByLabel("What should change?").fill("Raise prices of T-shirts by 5 % in SK");
-  await page.getByRole("button", { name: "Create plan" }).click();
-  const matching = page.getByText(/^\d+ matching products$/);
+  await openProduct();
+  const price = page
+    .getByRole("main")
+    .getByRole("textbox", { name: /^Price \(EUR\)/ })
+    .first();
+  const shown = await price.inputValue();
+  const panel = assistant(page);
+  await panel
+    .getByRole("textbox", { name: "Message" })
+    .fill("Raise prices of T-shirts by 5 % in SK");
+  await panel.getByRole("button", { name: "Send" }).click();
+  const matching = card().getByText(/^\d+ matching products$/);
   await expect(matching).toBeVisible({ timeout: 30_000 });
   const count = Number((await matching.textContent())?.split(" ")[0]);
   const products = Number(
@@ -185,19 +316,24 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
          WHERE pc.tenant_id = ${DEMO} AND ct.locale = 'cs' AND ct.slug = 'trika'`)[0],
   );
   expect(count).toBe(products);
-  await expect(page.getByText("Change prices in SK by +5 %")).toBeVisible();
-  const preview = page.getByRole("table", { name: "Preview (first products)" });
+  await expect(card().getByText("Change prices in SK by +5 %")).toBeVisible();
+  await expect(card()).toContainText("Nothing has changed yet.");
+  await expect(card()).toContainText("Price changes ask you to confirm your sign-in first.");
+  const preview = card().getByRole("table", { name: "Preview (first products)" });
   await expect(preview.getByRole("cell", { name: /EUR/ }).first()).toBeVisible();
   await expectAccessible(page, "ai-bulk-preview");
   // The preview is a dry run.
   expect(prices()).toEqual(before);
 
-  await page.getByRole("button", { name: `Apply to ${count} products` }).click();
+  await card()
+    .getByRole("button", { name: `Apply to ${count} products` })
+    .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: `Apply to ${count} products` }).click();
-  await expect(page.getByText(`Done: ${count} products changed, 0 skipped.`)).toBeVisible({
+  await expect(card().getByText(`Done: ${count} products changed, 0 skipped.`)).toBeVisible({
     timeout: 60_000,
   });
+  await expect(price, "the open product shows its new price").not.toHaveValue(shown);
 
   const after = prices();
   for (const [variant, amount] of before)
@@ -216,18 +352,24 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(audit.filter((a) => a === "variant_prices.upserted").length).toBeGreaterThanOrEqual(count);
 });
 
-test("a used-up allowance stops new AI requests", async () => {
+test("a used-up allowance is explained, and the request can be sent again", async () => {
   setQuota(1);
   await openProduct();
-  const ai = panel();
-  await ai.getByLabel("Task").selectOption({ label: "Write the SEO title and meta description" });
-  await ai.getByRole("button", { name: "Generate proposal" }).click();
-  await expect(ai.getByRole("alert")).toContainText("monthly AI allowance is used up");
-  await page.goto("/ai/bulk-edit");
-  await page.getByLabel("What should change?").fill("Raise prices of T-shirts by 5 % in SK");
-  await page.getByRole("button", { name: "Create plan" }).click();
+  const panel = assistant(page);
+  await page
+    .getByRole("button", { name: "Write with assistant: SEO title and meta description" })
+    .click();
+  await expect(panel.getByRole("region", { name: "Conversation" })).toContainText(
+    "has used up its AI allowance for this month",
+    { timeout: 30_000 },
+  );
+  await expectAccessible(page, "failed reply");
+  await panel.getByRole("link", { name: "See AI usage" }).click();
   await expect(page.getByRole("alert")).toContainText("monthly AI allowance is used up");
-  await page.goto("/settings/ai");
-  await expect(page.getByRole("alert")).toContainText("monthly AI allowance is used up");
+
   setQuota();
+  await panel.getByRole("button", { name: "Send again" }).click();
+  await expect(card()).toContainText("Needs approval", { timeout: 30_000 });
+  await card().getByRole("button", { name: "Discard" }).click();
+  await expect(card()).toContainText("Discarded");
 });

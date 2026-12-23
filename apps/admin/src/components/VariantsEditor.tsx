@@ -84,7 +84,7 @@ function OptionEditor(props: {
           maxLength={64}
         />
       </div>
-      <div class="overflow-x-auto rounded-md border border-border">
+      <div class="relative overflow-x-auto rounded-md border border-border">
         <table class={tableClass}>
           <thead>
             <tr>
@@ -269,7 +269,7 @@ export function VariantsEditor(props: {
         when={props.variants.length > 0}
         fallback={<p class="text-sm text-muted-foreground">{t("editor.noVariants")}</p>}
       >
-        <div class="overflow-x-auto rounded-md border border-border">
+        <div class="relative overflow-x-auto rounded-md border border-border">
           <table class={tableClass}>
             <caption class="sr-only">{t("editor.variants")}</caption>
             <thead>

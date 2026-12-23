@@ -16,7 +16,8 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { AiPanel } from "../components/AiPanel.tsx";
+import { AiMarks } from "../components/AiMarks.tsx";
+import { AssistantLink } from "../components/AssistantLink.tsx";
 import { MediaManager } from "../components/MediaManager.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues } from "../components/ParameterValues.tsx";
@@ -25,6 +26,7 @@ import { RichText } from "../components/RichText.tsx";
 import { VariantsEditor } from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -149,6 +151,7 @@ export default function ProductEditor() {
   const [optionsError, setOptionsError] = createSignal<string>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
+  const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
 
   const product = createQuery(() => ({
     queryKey: tenantKey("product", params.id),
@@ -181,11 +184,23 @@ export default function ProductEditor() {
     }
   });
 
-  /** After AI fields were saved: the stored product replaces the working copy. */
   const reloadProduct = async () => {
     const r = await product.refetch();
     if (r.data && alive) load(r.data);
   };
+  useOpenRecord(() => {
+    const p = product.data;
+    return p && p.id === params.id
+      ? {
+          page: "products",
+          id: p.id,
+          label: categoryName(p, contentLocales()),
+          onSaved: () => void reloadProduct(),
+        }
+      : undefined;
+  });
+  const translatable = (l: ContentLocale) =>
+    !isNew() && CONTENT_LOCALES.some((o) => o !== l && draft.translations[o].name.trim());
 
   const skus = () => draft.variants.map((v) => v.sku).filter((s) => s.trim() !== "");
   const skuBase = () =>
@@ -281,7 +296,7 @@ export default function ProductEditor() {
         </div>
       </Show>
 
-      <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="flex min-w-0 flex-col gap-4">
           <Section
             id="content"
@@ -290,6 +305,8 @@ export default function ProductEditor() {
           >
             <Tabs
               label={t("editor.languages")}
+              value={language()}
+              onChange={setLanguage}
               items={CONTENT_LOCALES.map((l: ContentLocale) => ({
                 value: l,
                 label: (
@@ -304,6 +321,16 @@ export default function ProductEditor() {
                 ),
                 content: () => (
                   <div class="flex flex-col gap-4">
+                    <Show when={translatable(l)}>
+                      <AssistantLink
+                        class="-my-2 self-end"
+                        verb="translate"
+                        name={t(`common.locale_${l}`)}
+                        request={t("assistant.ask.productTranslate", {
+                          language: t(`assistant.into_${l}`),
+                        })}
+                      />
+                    </Show>
                     <div class="grid gap-4 sm:grid-cols-2">
                       <TextField
                         label={t("editor.name")}
@@ -342,18 +369,40 @@ export default function ProductEditor() {
                       rows={2}
                       maxLength={1000}
                     />
-                    <RichText
-                      label={t("editor.description")}
-                      value={draft.translations[l].description_html}
-                      onChange={(v) => setDraft("translations", l, "description_html", v)}
-                    />
-                    <div class="grid gap-4 sm:grid-cols-2">
-                      <TextField
-                        label={t("editor.seoTitle")}
-                        value={draft.translations[l].seo_title}
-                        onChange={(v) => setDraft("translations", l, "seo_title", v)}
-                        maxLength={200}
+                    <div class="relative">
+                      <Show when={!isNew()}>
+                        <AssistantLink
+                          class="absolute -top-1 right-0"
+                          name={t("editor.description")}
+                          request={t("assistant.ask.productDescription", {
+                            language: t(`assistant.in_${l}`),
+                          })}
+                        />
+                      </Show>
+                      <RichText
+                        label={t("editor.description")}
+                        value={draft.translations[l].description_html}
+                        onChange={(v) => setDraft("translations", l, "description_html", v)}
                       />
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                      <div class="relative">
+                        <Show when={!isNew()}>
+                          <AssistantLink
+                            class="absolute -top-1 right-0"
+                            name={t("assistant.seoTexts")}
+                            request={t("assistant.ask.productSeo", {
+                              language: t(`assistant.in_${l}`),
+                            })}
+                          />
+                        </Show>
+                        <TextField
+                          label={t("editor.seoTitle")}
+                          value={draft.translations[l].seo_title}
+                          onChange={(v) => setDraft("translations", l, "seo_title", v)}
+                          maxLength={200}
+                        />
+                      </div>
                       <TextField
                         label={t("editor.seoDescription")}
                         value={draft.translations[l].seo_description}
@@ -365,20 +414,14 @@ export default function ProductEditor() {
                 ),
               }))}
             />
+            <Show when={params.id}>
+              {(id) => (
+                <div class="mt-4 empty:hidden">
+                  <AiMarks entityType="product" entityId={id()} />
+                </div>
+              )}
+            </Show>
           </Section>
-
-          <Show when={params.id}>
-            {(id) => (
-              <div id="ai" class="scroll-mt-16">
-                <AiPanel
-                  entityType="product"
-                  entityId={id()}
-                  onAccepted={() => void reloadProduct()}
-                  acceptHint={t("ai.unsavedHint")}
-                />
-              </div>
-            )}
-          </Show>
 
           <Section id="media" title={t("editor.media")}>
             <MediaManager

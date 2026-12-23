@@ -15,6 +15,7 @@ import { Section } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { useOpenRecord } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
 import { OrderException } from "./Orders.tsx";
@@ -53,6 +54,16 @@ export default function OrderDetail() {
         }),
       ),
   }));
+  useOpenRecord(() => {
+    const order = query.data?.order;
+    return (
+      order && {
+        page: "orders",
+        id: order.id,
+        label: t("assistant.order", { number: order.number }),
+      }
+    );
+  });
   return (
     <Show
       when={!query.isError && query.data}
@@ -98,7 +109,7 @@ export default function OrderDetail() {
               </div>
               <OrderActions data={data()} />
               <div class="flex flex-col gap-4">
-                <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+                <div class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
                   <div class="flex min-w-0 flex-col gap-4">
                     <OrderSections data={data()} />
                     <Section title={t("orders.lines")} padding="none">
@@ -228,7 +239,7 @@ export default function OrderDetail() {
                     </Show>
                   </div>
                   <aside class="flex min-w-0 flex-col gap-4">
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+                    <div class="grid gap-4 md:grid-cols-2 @4xl:grid-cols-1">
                       <Section title={t("orders.customer")}>
                         <div class="break-words text-sm">
                           <p>{data().order.email}</p>
@@ -254,7 +265,7 @@ export default function OrderDetail() {
                         <EditShippingAddress data={data()} />
                       </Section>
                     </div>
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
+                    <div class="grid gap-4 md:grid-cols-2 @4xl:grid-cols-1">
                       <Section title={t("shipping.title")}>
                         <div class="text-sm">
                           <p>{data().order.shipping.name}</p>

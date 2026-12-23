@@ -251,6 +251,24 @@ they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, 
 Residual risk: a staff member can type a customer's details into a message themselves; they are
 sent as written.
 
+### The panel (SHOP-158)
+
+The admin's only place for AI-assisted store work; theme editing and A/B tests keep their pages.
+
+- **Where.** `components/assistant/Panel.tsx` mounts in `Shell`, outside the routes: beside the page
+  from 80rem, a dialog over it below that. Its state (`lib/assistant.ts`) is in memory only and is
+  dropped when the shop or the signed-in person changes. After a reload the panel opens on the
+  person's last conversation, read from the API.
+- **What it sees.** Every page of `lib/nav.ts` names the API's page key. A page that shows one record
+  registers it with `useOpenRecord` (id, label, and what to do after an approved change).
+- **Prepared changes** are cards under the reply: `ProposalCard` (before and after, choice per field)
+  and `PlanCard` (plan, preview, confirmation, progress). They call the proposal and plan endpoints;
+  the chat itself saves nothing. After approval the cached records are dropped and an open form of
+  the record reloads.
+- **From a page.** `AssistantLink` by a field, or `ask(message)`, opens the panel and sends a request
+  about the open page. A request made while a reply is pending waits in the message box.
+- **Theme.** A link to Theme carries the person's message into the AI theme editor.
+
 ## Fake provider
 
 With no key (dev, tests, e2e) the fake renders minijinja fixtures per feature
@@ -267,8 +285,8 @@ make up && make seed
 make admin args="set-ai-quota --tenant demo --tokens 200000"
 ```
 
-Then in the admin (owner@lnen.example): open a product → AI assistant → "Write the
-description" → accept; "Translate" cs → sk; `/ai/bulk-edit` → "Zdraž trička o 5 % na
+Then in the admin (owner@lnen.example): open a product → "Write with assistant" by the
+description → approve; ask for a translation to Slovak; then "Zdraž trička o 5 % na
 Slovensku" → check the plan and preview (do not apply on a shared shop). `/settings/ai`
 shows the provider `anthropic`, tokens and cost. The worker logs one `ai call` line per call
 with the token counts; `cache_read` stays 0 while the cached prefix is below the model's
