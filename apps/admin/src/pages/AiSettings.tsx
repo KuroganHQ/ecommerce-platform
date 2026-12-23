@@ -83,13 +83,13 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
             value={share()}
             tone={share() >= 0.95 ? "error" : share() >= 0.8 ? "warning" : "neutral"}
           />
-          <p class="figures text-sm text-muted-foreground">
+          <p class="figures text-sm text-muted-foreground" classList={{ hidden: calls() === 0 }}>
             {t("ai.shareUsed", { share: percent(share()), requests: number(calls()) })}
           </p>
         </div>
-        <Collapse summary={t("ai.showDetails")}>
-          <div class="flex flex-col gap-4">
-            <Show when={props.u.by_feature.length > 0}>
+        <Show when={props.u.by_feature.length > 0}>
+          <Collapse summary={t("ai.showDetails")}>
+            <div class="flex flex-col gap-4">
               <table class={tableClass} aria-label={t("ai.byFeature")}>
                 <thead>
                   <tr>
@@ -114,24 +114,24 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
                   </For>
                 </tbody>
               </table>
-            </Show>
-            <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm [&_dt]:text-muted-foreground">
-              <dt>{t("ai.tokensCol")}</dt>
-              <dd class="figures">
-                {t("ai.tokens", {
-                  used: number(props.u.tokens_used),
-                  quota: number(props.u.tokens_quota),
-                })}
-              </dd>
-              <dt>{t("ai.cost")}</dt>
-              <dd class="figures">{usd(props.u.cost_micros)}</dd>
-              <dt>{t("ai.model")}</dt>
-              <dd class="font-mono text-xs break-all">
-                {props.u.provider === "fake" ? t("ai.demo") : props.u.model}
-              </dd>
-            </dl>
-          </div>
-        </Collapse>
+              <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm [&_dt]:text-muted-foreground">
+                <dt>{t("ai.tokensCol")}</dt>
+                <dd class="figures">
+                  {t("ai.tokens", {
+                    used: number(props.u.tokens_used),
+                    quota: number(props.u.tokens_quota),
+                  })}
+                </dd>
+                <dt>{t("ai.cost")}</dt>
+                <dd class="figures">{usd(props.u.cost_micros)}</dd>
+                <dt>{t("ai.model")}</dt>
+                <dd class="font-mono text-xs break-all">
+                  {props.u.provider === "fake" ? t("ai.demo") : props.u.model}
+                </dd>
+              </dl>
+            </div>
+          </Collapse>
+        </Show>
       </div>
     </Card>
   );

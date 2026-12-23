@@ -5,8 +5,7 @@ export interface TimeToPay {
   unit: keyof typeof UNITS;
 }
 
-export function fromMinutes(minutes: number | null | undefined): TimeToPay {
-  if (minutes == null) return { count: "", unit: "hours" };
+export function fromMinutes(minutes: number): TimeToPay {
   const unit = minutes % 1440 === 0 ? "days" : minutes % 60 === 0 ? "hours" : "minutes";
   return { count: String(minutes / UNITS[unit]), unit };
 }

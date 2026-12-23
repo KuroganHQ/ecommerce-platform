@@ -14,7 +14,7 @@ import {
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Index, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, LOCALES, languageName, locale, t } from "../i18n/index.ts";
+import { errorMessage, LOCALES, languageInText, languageName, locale, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CURRENCIES } from "../lib/money.ts";
@@ -39,7 +39,7 @@ const blank = () => ({
 
 const countries = (m: Market) => m.country_codes.map(countryName).join(", ");
 const languages = (m: Market) =>
-  new Intl.ListFormat(locale(), { type: "conjunction" }).format(m.locales.map(languageName));
+  new Intl.ListFormat(locale(), { type: "conjunction" }).format(m.locales.map(languageInText));
 
 export default function Markets() {
   const qc = useQueryClient();
@@ -143,7 +143,9 @@ export default function Markets() {
                           <p class="text-xs text-muted-foreground @2xl:hidden">
                             {t("markets.sellsTo")}: {countries(m)}
                           </p>
-                          <p class="text-xs text-muted-foreground @2xl:hidden">{languages(m)}</p>
+                          <p class="text-xs text-muted-foreground @2xl:hidden">
+                            {t("markets.locales")}: {languages(m)}
+                          </p>
                         </td>
                         <td class={`${tdClass} ${wide}`}>{countries(m)}</td>
                         <td class={`${tdClass} ${wide}`}>
@@ -151,7 +153,7 @@ export default function Markets() {
                           <Show when={m.locales.length > 1}>
                             <p class="text-xs text-muted-foreground">
                               {t("markets.mainLanguage", {
-                                language: languageName(m.default_locale),
+                                language: languageInText(m.default_locale),
                               })}
                             </p>
                           </Show>

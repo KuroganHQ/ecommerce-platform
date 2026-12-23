@@ -156,15 +156,15 @@ test("owner records the platform history; an attestation on a platform hostname 
   await expect(row()).toContainText(SEPARATE);
   await expect(row().getByRole("button", { name: "Move to this address" })).toHaveCount(0);
   await details().click();
-  await expect(fact("Past of the address")).toHaveText("Unknown");
+  await expect(fact("History of the address")).toHaveText("Unknown");
   await expectAccessible(page, "checkout-origins");
 
-  await row().getByRole("button", { name: "Confirm the past" }).click();
+  await row().getByRole("button", { name: "Confirm the history" }).click();
   const box = dialog().getByRole("checkbox", { name: ATTESTATION });
   await tabTo(page, box);
   await page.keyboard.press("Space");
   await expect(box).toBeChecked();
-  await tabTo(page, dialog().getByRole("button", { name: "Confirm the past" }));
+  await tabTo(page, dialog().getByRole("button", { name: "Confirm the history" }));
   await page.keyboard.press("Enter");
   await expect(dialog().getByRole("alert")).toHaveText(
     "The platform gave you this address. Confirm it without the statement.",
@@ -174,9 +174,9 @@ test("owner records the platform history; an attestation on a platform hostname 
   await tabTo(page, box);
   await page.keyboard.press("Space");
   await expect(box).not.toBeChecked();
-  await dialog().getByRole("button", { name: "Confirm the past" }).click();
+  await dialog().getByRole("button", { name: "Confirm the history" }).click();
   await expect(dialog()).toBeHidden();
-  await expect(fact("Past of the address")).toHaveText("Address from the platform");
+  await expect(fact("History of the address")).toHaveText("Address from the platform");
   await expect(row()).toContainText(SEPARATE);
 });
 

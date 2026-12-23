@@ -20,7 +20,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { fromMinutes, spacedIban, toMinutes } from "../lib/payment-form.ts";
+import { fromMinutes, spacedIban, type TimeToPay, toMinutes } from "../lib/payment-form.ts";
 import { cleanTranslations } from "../lib/shipping-form.ts";
 
 type Market = Schemas["Market"];
@@ -86,7 +86,7 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
   <Collapse
     open={props.open}
     summary={
-      <span>
+      <span class="font-normal text-muted-foreground">
         {props.label}
         <span class="sr-only">: {props.of}</span>
       </span>
@@ -241,7 +241,15 @@ function MethodForm(props: {
   onSave: (input: Details) => void;
 }) {
   const [names, setNames] = createSignal({ ...props.method.name_i18n });
-  const [time, setTime] = createSignal(fromMinutes(props.method.timeout_minutes));
+  const usual: TimeToPay =
+    props.method.kind === "bank_transfer"
+      ? { count: "7", unit: "days" }
+      : { count: "1", unit: "hours" };
+  const [time, setTime] = createSignal<TimeToPay>(
+    props.method.timeout_minutes == null
+      ? { count: "", unit: usual.unit }
+      : fromMinutes(props.method.timeout_minutes),
+  );
   const [position, setPosition] = createSignal(String(props.method.position));
   const [invalid, setInvalid] = createSignal<"time" | "position">();
   const timed = props.method.kind !== "cod";
@@ -278,6 +286,7 @@ function MethodForm(props: {
                 class="w-32"
                 label={t("payments.timeout")}
                 value={time().count}
+                placeholder={usual.count}
                 inputMode="numeric"
                 inputClass="figures"
                 maxLength={5}

@@ -96,6 +96,8 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
   const [deleting, setDeleting] = createSignal<Method>();
   const money = (n: number) => formatMoney(n, props.market.currency, locale());
   const fee = (n: number) => (n === 0 ? t("shipping.free") : money(n));
+  const codFee = (m: Method) =>
+    m.cod_fee_minor === 0 ? t("shipping.noFee") : `+${money(m.cod_fee_minor)}`;
   const cod = (m: Method) =>
     m.cod_fee_minor === 0
       ? t("shipping.codFree")
@@ -168,7 +170,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                           <State active={m.active} />
                         </td>
                         <td class={`${tdClass} figures text-right ${wide}`}>
-                          {m.cod_allowed ? cod(m) : t("shipping.noCod")}
+                          {m.cod_allowed ? codFee(m) : t("shipping.noCod")}
                         </td>
                         <td class={`${tdClass} figures text-right`}>
                           <Show

@@ -63,7 +63,7 @@ export function Dialog(props: DialogProps) {
                 </KDialog.CloseButton>
               </Show>
             </div>
-            <div class="flex flex-col gap-4 px-4 py-2 empty:hidden">{props.children}</div>
+            <div class="flex flex-col gap-4 px-4 py-2 last:pb-4 empty:hidden">{props.children}</div>
             <Show when={props.footer}>
               <div class="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">{props.footer}</div>
             </Show>

@@ -1,4 +1,4 @@
-import { contentLocales, formatDateTime, languageName, plural, t } from "../i18n/index.ts";
+import { contentLocales, formatDateTime, languageInText, plural, t } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
 import { emailName } from "./emails.ts";
 
@@ -112,7 +112,7 @@ function nameInChange(e: Entry): string | undefined {
     }
     case "email_template_text": {
       const [name = "", locale = ""] = id.split(":");
-      return `${emailName(name)} (${languageName(locale)})`;
+      return `${emailName(name)} (${languageInText(locale)})`;
     }
     case "data_import": {
       const kind = pick(["customers", "orders", "subscribers"], diff.kind);

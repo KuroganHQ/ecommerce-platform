@@ -252,7 +252,7 @@ export const cs: Dictionary = {
     feature_bulk_plan: "Hromadné změny",
     feature_review_summary: "Shrnutí recenzí",
     feature_alt_text: "Popisy obrázků",
-    feature_insight_hypothesis: "Příčiny zjištění",
+    feature_insight_hypothesis: "Příčiny postřehů",
     feature_assistant_chat: "Asistent",
     glossary: "Glosář",
     glossaryDesc:
@@ -268,14 +268,14 @@ export const cs: Dictionary = {
       "Krátké shrnutí na stránce produktů s 5 a více ověřenými recenzemi, označené jako vytvořené AI.",
     insights: "Hypotézy k postřehům",
     insightsDesc:
-      "Každou noc možná příčina a návrh změny až pro 3 zjištění, označené jako vytvořené AI. Objeví se po příštím nočním běhu, ne hned.",
+      "Každou noc možná příčina a návrh změny až pro 3 postřehy, označené jako vytvořené AI. Objeví se po příštím nočním běhu, ne hned.",
     adminOnly: "Tato nastavení mohou měnit jen vlastníci a správci.",
     altTexts: "Popisy nových obrázků produktů",
     altTextsDesc:
       "Popisy nových obrázků pro nevidomé a vyhledávače, v každém jazyce, kde chybí. Vaše texty zůstanou.",
-    altTextsBackfill: "Doplnit chybějící alternativní texty",
-    altTextsBackfillDesc: "Doplní chybějící alternativní texty i u dříve nahraných obrázků.",
-    altTextsQueued: "Produkty ve frontě na alternativní texty: {{n}}",
+    altTextsBackfill: "Doplnit chybějící popisy",
+    altTextsBackfillDesc: "Doplní popisy i u dříve nahraných obrázků.",
+    altTextsQueued: "Produkty čekající na popisy obrázků: {{n}}",
     planHint: "Zatím se nic nezměnilo.",
     saved: "Schválené texty jsou uložené.",
     discarded: "Nic se nezměnilo.",
@@ -447,7 +447,7 @@ export const cs: Dictionary = {
     rerun: "Zkontrolovat znovu",
     progress: "Průběh importu",
     finalCounts: "Co se importovalo",
-    done: "Hotové produkty",
+    done: "Hotové produkty a varianty",
     images_downloaded: "Stažené obrázky",
     images_failed: "Neúspěšné obrázky",
     redirects_created: "Vytvořená přesměrování",
@@ -479,7 +479,7 @@ export const cs: Dictionary = {
     crawlTimedOut:
       "Načítání skončilo po vypršení časového limitu; počty zahrnují stránky načtené do té doby.",
     noProductPages: "Nenašli jsme žádné stránky produktů. Zkontrolujte, že e-shop má sitemap.xml.",
-    channel: "Pro",
+    channel: "Služba",
     generated: "Aktualizováno",
     notGenerated: "Zatím nevytvořeno",
     noDomain: "Trh zatím nemá webovou adresu",
@@ -544,6 +544,7 @@ export const cs: Dictionary = {
     seeProducts: "Prohlédnout produkty",
     showProblems: "Zobrazit problémy ({{count}})",
     showCollisions: "Zobrazit střety ({{count}})",
+    showReport: "Zobrazit, co zjistila kontrola před importem",
   },
   checkout: {
     market: "Trh",
@@ -588,6 +589,7 @@ export const cs: Dictionary = {
     priceByWeight: "Místo ní platí ceny podle hmotnosti níže.",
     weight: "Do (kg)",
     more: "Přidat popis a změnit pořadí",
+    noFee: "Bez poplatku",
   },
   carriers: {
     packeta_pickup: "Zásilkovna – výdejní místo",
@@ -609,11 +611,11 @@ export const cs: Dictionary = {
     accountsDesc: "Převody potřebují bankovní účet, karty potřebují Stripe.",
     on: "Zapnuto",
     off: "Vypnuto",
-    notOffered: "Zákazníci ji zatím nevidí",
+    notOffered: "Zatím se nenabízí",
     offer: "Nabízet v pokladně: {{method}}",
     switchedOn: "{{method}}: zapnuto",
     switchedOff: "{{method}}: vypnuto",
-    shownAs: "Zákazníci ji vidí jako „{{name}}“.",
+    shownAs: "Zákazníkům se zobrazuje jako „{{name}}“.",
     about_fake: "Pro vyzkoušení objednávek. Žádné peníze se nepřevádějí.",
     about_stripe: "Karta, Apple Pay a Google Pay, zaplaceno hned.",
     about_bank_transfer: "Zákazník pošle peníze na váš bankovní účet.",
@@ -2208,9 +2210,9 @@ export const cs: Dictionary = {
         deleted: "Smazán kupón",
       },
       sale: {
-        created: "Vytvořena sleva",
-        updated: "Upravena sleva",
-        deleted: "Smazána sleva",
+        created: "Vytvořena akce",
+        updated: "Upravena akce",
+        deleted: "Smazána akce",
       },
       price_list: {
         created: "Vytvořen ceník",
@@ -2259,8 +2261,8 @@ export const cs: Dictionary = {
         promoted: "Převzata testovaná verze z experimentu",
       },
       insight: {
-        dismissed: "Skryto zjištění",
-        reopened: "Znovu zobrazeno skryté zjištění",
+        dismissed: "Skryt postřeh",
+        reopened: "Znovu zobrazen skrytý postřeh",
       },
       tenant: {
         created: "Založen obchod",
@@ -2314,7 +2316,7 @@ export const cs: Dictionary = {
         remove: "Odblokována e-mailová adresa",
       },
       ad_platform: {
-        updated: "Upraveno měření reklam pro",
+        updated: "Upraveno reklamní měření pro",
       },
       webhook: {
         created: "Vytvořen webhook",
@@ -2353,7 +2355,7 @@ export const cs: Dictionary = {
         },
         settings_updated: "Upraveno nastavení AI",
         glossary: {
-          updated: "Upraven slovník pro AI",
+          updated: "Upraven glosář pro AI",
         },
         quota: {
           set: "Změněn měsíční limit AI",
@@ -2659,7 +2661,7 @@ export const cs: Dictionary = {
     emptyDesc: "Adresy se zde objeví, jakmile má obchod ověřenou doménu.",
     mode: "Pokladna",
     generation: "Číslo nastavení",
-    history: "Minulost adresy",
+    history: "Historie adresy",
     attestation: "Potvrzeno",
     isolated: "Na samostatné adrese (izolovaná)",
     same_origin: "Na adrese obchodu (same-origin)",
@@ -2669,13 +2671,13 @@ export const cs: Dictionary = {
       merchant_attested_never_served: "Potvrdili jste ji",
     },
     attestedAt: "{{at}}, prohlášení č. {{version}}",
-    recordHistory: "Potvrdit minulost",
+    recordHistory: "Potvrdit historii",
     switchTo: {
       isolated: "Přesunout na samostatnou adresu",
       same_origin: "Přesunout na tuto adresu",
     },
     ownerOnly: "Pokladnu může přesunout jen majitel obchodu.",
-    historyTitle: "Potvrdit minulost adresy {{origin}}",
+    historyTitle: "Potvrdit historii adresy {{origin}}",
     historyLead:
       "Pokud vám adresu dala platforma, stačí potvrdit. U vlastní domény zaškrtněte i prohlášení:",
     attestationText:
@@ -2689,7 +2691,7 @@ export const cs: Dictionary = {
       "Všichni, kdo právě dokončují objednávku, musí pokladnu začít znovu, a to na všech adresách obchodu. Odkazy na objednávky v e-mailech fungují dál.",
     rollbackDns:
       "Nejdříve ověřte, že {{host}} funguje: bez záznamu DNS a certifikátu nikdo objednávku nedokončí.",
-    historyRecorded: "Minulost adresy {{origin}} je potvrzená.",
+    historyRecorded: "Historie adresy {{origin}} je potvrzená.",
     switched: {
       isolated: "{{origin}}: pokladna teď běží na samostatné adrese.",
       same_origin: "Pokladna teď běží přímo na {{origin}}.",

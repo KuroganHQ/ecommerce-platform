@@ -3,7 +3,6 @@ import { fromMinutes, spacedIban, toMinutes } from "./payment-form.ts";
 
 describe("time a customer has to pay", () => {
   it("is shown in the largest whole unit", () => {
-    expect(fromMinutes(null)).toEqual({ count: "", unit: "hours" });
     expect(fromMinutes(30)).toEqual({ count: "30", unit: "minutes" });
     expect(fromMinutes(90)).toEqual({ count: "90", unit: "minutes" });
     expect(fromMinutes(120)).toEqual({ count: "2", unit: "hours" });

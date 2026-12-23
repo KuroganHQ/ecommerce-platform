@@ -449,7 +449,7 @@ export const en = {
     rerun: "Check again",
     progress: "Import progress",
     finalCounts: "What was imported",
-    done: "Products done",
+    done: "Products and variants done",
     images_downloaded: "Images downloaded",
     images_failed: "Images failed",
     redirects_created: "Redirects created",
@@ -480,7 +480,7 @@ export const en = {
     crawlCapped: "The sitemap lists {{found}} pages; only the first 200 were read.",
     crawlTimedOut: "Reading stopped at the time limit; the counts cover the pages read until then.",
     noProductPages: "No product pages were found. Check that the shop has a sitemap.xml.",
-    channel: "For",
+    channel: "Service",
     generated: "Updated",
     notGenerated: "Not created yet",
     noDomain: "The market has no web address yet",
@@ -546,6 +546,7 @@ export const en = {
     seeProducts: "Look at the products",
     showProblems: "Show problems ({{count}})",
     showCollisions: "Show conflicts ({{count}})",
+    showReport: "Show what the check found before the import",
   },
   checkout: {
     market: "Market",
@@ -590,6 +591,7 @@ export const en = {
     priceByWeight: "The prices by weight below apply instead.",
     weight: "Up to (kg)",
     more: "Add a description and change the order",
+    noFee: "No extra fee",
   },
   carriers: {
     packeta_pickup: "Packeta – pickup point",
@@ -611,7 +613,7 @@ export const en = {
     accountsDesc: "Bank transfers need the bank account, cards need Stripe.",
     on: "On",
     off: "Off",
-    notOffered: "Customers cannot see it yet",
+    notOffered: "Not offered yet",
     offer: "Offer at checkout: {{method}}",
     switchedOn: "{{method}} is on",
     switchedOff: "{{method}} is off",
@@ -2662,7 +2664,7 @@ export const en = {
     emptyDesc: "Addresses appear here once the shop has a verified domain.",
     mode: "Checkout",
     generation: "Number of the setting",
-    history: "Past of the address",
+    history: "History of the address",
     attestation: "Confirmed",
     isolated: "On a separate address (isolated)",
     same_origin: "On the shop's address (same-origin)",
@@ -2672,13 +2674,13 @@ export const en = {
       merchant_attested_never_served: "Confirmed by you",
     },
     attestedAt: "{{at}}, statement no. {{version}}",
-    recordHistory: "Confirm the past",
+    recordHistory: "Confirm the history",
     switchTo: {
       isolated: "Move to a separate address",
       same_origin: "Move to this address",
     },
     ownerOnly: "Only the shop owner can move the checkout.",
-    historyTitle: "Confirm the past of {{origin}}",
+    historyTitle: "Confirm the history of {{origin}}",
     historyLead:
       "If the platform gave you this address, just confirm. If it is your own domain, tick the statement as well:",
     attestationText:
@@ -2692,7 +2694,7 @@ export const en = {
       "Everyone who is just finishing an order has to start the checkout again, on all addresses of the shop. Links to orders in emails keep working.",
     rollbackDns:
       "First make sure {{host}} works: without its DNS record and certificate nobody can finish an order.",
-    historyRecorded: "The past of {{origin}} is confirmed.",
+    historyRecorded: "The history of {{origin}} is confirmed.",
     switched: {
       isolated: "{{origin}}: the checkout now runs on a separate address.",
       same_origin: "The checkout now runs right on {{origin}}.",

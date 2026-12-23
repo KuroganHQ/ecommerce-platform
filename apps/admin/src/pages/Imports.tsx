@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   EmptyState,
   FormGroup,
@@ -168,7 +169,15 @@ function RunDetail() {
             <Show when={run.report?.site}>
               {(site) => <StoreFindings site={site()} runId={run.id} />}
             </Show>
-            <Show when={run.report}>{(report) => <ImportReport report={report()} />}</Show>
+            <Show when={run.report}>
+              {(report) => (
+                <Show when={run.status === "applied"} fallback={<ImportReport report={report()} />}>
+                  <Collapse summary={t("content.showReport")}>
+                    <ImportReport report={report()} />
+                  </Collapse>
+                </Show>
+              )}
+            </Show>
           </div>
         )}
       </QueryState>

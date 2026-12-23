@@ -28,7 +28,7 @@ import {
   errorMessage,
   formatDate,
   formatDateTime,
-  languageName,
+  languageInText,
   plural,
   t,
 } from "../i18n/index.ts";
@@ -88,7 +88,7 @@ function MessageDetail(props: { id: string }) {
             <dd>{m.subject}</dd>
             <dt class="text-muted-foreground">{t("emails.template")}</dt>
             <dd>
-              {emailName(m.template)} · {languageName(m.locale)}
+              {emailName(m.template)} · {languageInText(m.locale)}
             </dd>
             <dt class="text-muted-foreground">{t("emails.status")}</dt>
             <dd>
@@ -272,6 +272,7 @@ function MessageLog() {
         open={open() !== null}
         onOpenChange={(o) => !o && setOpen(null)}
         title={open()?.subject ?? ""}
+        closeLabel={t("common.close")}
         size="md"
       >
         <Show when={open()}>{(m) => <MessageDetail id={m().id} />}</Show>

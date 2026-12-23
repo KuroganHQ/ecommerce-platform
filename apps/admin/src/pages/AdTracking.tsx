@@ -374,34 +374,36 @@ export default function AdTracking() {
                             <StateBadge config={c} />
                           </td>
                           <td class={`${tdClass} ${wide}`}>{marketNames(c.market_ids)}</td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button size="small" onClick={() => openForm(c)}>
-                              {t(c.complete ? "adTracking.change" : "adTracking.setUp")}
-                              <span class="sr-only">: {platformName(c.platform)}</span>
-                            </Button>
-                            <Show when={c.complete}>
-                              <RowMenu
-                                name={platformName(c.platform)}
-                                items={[
-                                  {
-                                    label: t("adTracking.test"),
-                                    icon: "connected",
-                                    onSelect: () => test.mutate(c.platform),
-                                  },
-                                  ...(c.enabled
-                                    ? [
-                                        {
-                                          label: t(
-                                            c.paused ? "adTracking.resume" : "adTracking.pause",
-                                          ),
-                                          icon: "power" as const,
-                                          onSelect: () => pause.mutate(c),
-                                        },
-                                      ]
-                                    : []),
-                                ]}
-                              />
-                            </Show>
+                          <td class={tdClass}>
+                            <div class="flex items-center justify-end gap-1">
+                              <Button size="small" onClick={() => openForm(c)}>
+                                {t(c.complete ? "adTracking.change" : "adTracking.setUp")}
+                                <span class="sr-only">: {platformName(c.platform)}</span>
+                              </Button>
+                              <Show when={c.complete}>
+                                <RowMenu
+                                  name={platformName(c.platform)}
+                                  items={[
+                                    {
+                                      label: t("adTracking.test"),
+                                      icon: "connected",
+                                      onSelect: () => test.mutate(c.platform),
+                                    },
+                                    ...(c.enabled
+                                      ? [
+                                          {
+                                            label: t(
+                                              c.paused ? "adTracking.resume" : "adTracking.pause",
+                                            ),
+                                            icon: "power" as const,
+                                            onSelect: () => pause.mutate(c),
+                                          },
+                                        ]
+                                      : []),
+                                  ]}
+                                />
+                              </Show>
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -417,9 +419,10 @@ export default function AdTracking() {
                   </h2>
                   <p class="text-sm text-muted-foreground">{t("adTracking.deliveriesDesc")}</p>
                 </div>
-                <div class="flex flex-wrap items-end gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <SelectField
-                    class="w-56 max-w-full"
+                    hideLabel
+                    class="min-w-36 max-sm:flex-1 sm:w-56"
                     label={t("adTracking.platform")}
                     value={platformFilter() ?? ""}
                     options={[
@@ -429,7 +432,8 @@ export default function AdTracking() {
                     onChange={(v) => setParams({ platform: v || undefined })}
                   />
                   <SelectField
-                    class="w-48 max-w-full"
+                    hideLabel
+                    class="min-w-36 max-sm:flex-1 sm:w-48"
                     label={t("adTracking.status")}
                     value={statusFilter() ?? ""}
                     options={[

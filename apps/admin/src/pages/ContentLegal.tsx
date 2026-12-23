@@ -13,7 +13,7 @@ import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { languageName, t } from "../i18n/index.ts";
+import { languageInText, languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { legalInput, missingLabel } from "../lib/content-form.ts";
@@ -152,7 +152,12 @@ export default function ContentLegal() {
                         <For each={check.missing}>
                           {(value) => (
                             <li>
-                              {missingLabel(value, labels(), languageName, t("content.unfinished"))}
+                              {missingLabel(
+                                value,
+                                labels(),
+                                languageInText,
+                                t("content.unfinished"),
+                              )}
                             </li>
                           )}
                         </For>
