@@ -120,7 +120,6 @@ test("a sale names what it applies to and when it ends", async () => {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel("Discount (%)").fill("5");
-  // It starts in the future, so the prices other specs read stay as they are.
   const at = (days: number) => {
     const d = new Date(Date.now() + days * 86_400_000);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

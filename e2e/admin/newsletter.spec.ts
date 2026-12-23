@@ -85,7 +85,6 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(campaign);
   await page.getByLabel("Recipients").selectOption({ label: segment });
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill(`Podzimní novinky ${run}`);
-  // A new campaign starts with a heading, a text and products; more blocks can be added.
   await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Podzim je tu");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })

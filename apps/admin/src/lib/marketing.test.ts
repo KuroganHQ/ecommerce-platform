@@ -10,7 +10,7 @@ import {
   EMAIL_BLOCK_TYPES,
   fromCondition,
   parseEmails,
-  picturesFrom,
+  withBucketPictures,
   splitList,
   starterContent,
   toCondition,
@@ -158,7 +158,7 @@ describe("email preview", () => {
   it("loads the shop's pictures from the bucket and leaves other addresses alone", () => {
     const html =
       '<a href="http://shop.test/media/x"><img alt="a" src="http://shop.test/media/t/1.jpg" /></a><img src="https://other.test/logo.png">';
-    expect(picturesFrom("http://s3.test/public/", html)).toBe(
+    expect(withBucketPictures("http://s3.test/public/", html)).toBe(
       '<a href="http://shop.test/media/x"><img alt="a" src="http://s3.test/public/media/t/1.jpg" /></a><img src="https://other.test/logo.png">',
     );
   });

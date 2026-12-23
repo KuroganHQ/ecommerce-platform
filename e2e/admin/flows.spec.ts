@@ -104,8 +104,8 @@ test("a switch saves at once and keeps the schedule", async () => {
   const before = stored();
   await expect(alerts.getByText("On", { exact: true })).toBeVisible();
   const toggle = alerts.getByRole("switch", { name: "Stock and price alerts" });
-  // The input itself is visually hidden: a mouse clicks the drawn switch beside it.
-  await toggle.locator("xpath=following-sibling::div[1]").click();
+  const drawnSwitch = toggle.locator("xpath=following-sibling::div[1]");
+  await drawnSwitch.click();
   await expect(page.getByText("Stock and price alerts is off")).toBeVisible();
   await expect(toggle).not.toBeChecked();
   expect(stored()).toBe(before.replace("true", "false"));

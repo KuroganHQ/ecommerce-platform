@@ -13,8 +13,6 @@ test.beforeAll(async ({ browser }) => {
   id =
     sql(`INSERT INTO customers (tenant_id, email, locale) VALUES (${demo}, '${email}', 'cs')
          RETURNING id`).split("\n")[0] ?? "";
-  // Two old orders of the demo shop become theirs: the first paid and partly refunded, the
-  // second never paid.
   numbers =
     sql(`UPDATE orders SET customer_id = '${id}', email = '${email}', phone = '+420 601 222 333'
     WHERE id IN (SELECT o.id FROM orders o WHERE o.tenant_id = ${demo} AND o.currency = 'CZK'

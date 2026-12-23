@@ -38,7 +38,6 @@ const runTone: Record<RunStatus, Tone> = {
   failed: "error",
 };
 
-/** Flow and state labels; unknown values (a newer API) show their raw code. */
 export function kindLabel(kind: string): string {
   const known = kindOf(kind);
   return known ? t(`flows.kind_${known}`) : kind;
@@ -139,7 +138,6 @@ export default function Flows() {
   return (
     <>
       <PageHeader title={t("flows.title")} description={t("flows.description")} />
-      {/* Not inside QueryState: it would rebuild the cards after a switch and lose the focus. */}
       <Show
         when={!flows.isError && flows.data}
         fallback={<QueryState query={flows}>{() => null}</QueryState>}

@@ -902,7 +902,6 @@ async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
     let jana = customer(c.shop.tenant, "jana@example.test").await;
     let foreign = customer(c.other.tenant, "jana@example.test").await;
 
-    // One order: its total, what was paid (attempt status) and what went back (refund status).
     let order = async |market: Uuid,
                        currency: &str,
                        total: i64,
@@ -966,7 +965,6 @@ async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
         }
         tx.commit().await.unwrap();
     };
-    // 1 000 Kč paid at the second try, 250 Kč of it returned (a rejected refund returned nothing).
     order(
         c.shop.cz,
         "CZK",
@@ -984,7 +982,6 @@ async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
         ],
     )
     .await;
-    // Never paid.
     order(c.shop.cz, "CZK", 70_000, &[("expired", &[])]).await;
     order(c.shop.sk, "EUR", 3_000, &[("succeeded", &[])]).await;
 
@@ -1017,19 +1014,17 @@ async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
             .collect()
     };
     let paid = [("CZK".to_owned(), 75_000), ("EUR".to_owned(), 3_000)];
-    assert_eq!(spent(&body), paid);
+    assert_eq!(spent(&body), paid, "paid minus what was really returned");
     assert_eq!(body["addresses"], json!([]));
     assert_eq!(body["last_order_address"]["street"], "Dlouhá 12");
     assert_eq!(body["newsletter"], Value::Null);
     assert_eq!(body["review_invites"], Value::Null);
 
-    // The list names and sums the same way, and finds the person by that name.
     let (_, list, _) = get("/admin/v1/customers?q=nováková").await;
     assert_eq!(list["total"], 1, "{list}");
     assert_eq!(list["items"][0]["name"], "Jana Nováková");
     assert_eq!(spent(&list["items"][0]), paid);
 
-    // Newsletter, consent and saved addresses.
     let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
         .await
         .unwrap();
@@ -1070,9 +1065,8 @@ async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
     assert_eq!(body["review_invites"], true);
     assert_eq!(body["addresses"][0]["street"], "Krátká 3");
 
-    // Another shop's customer does not exist here, whoever asks.
     let (status, _, _) = get(&format!("/admin/v1/customers/{foreign}")).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::NOT_FOUND, "another shop's customer");
     let (status, _, _) = Call::get(&uri)
         .tenant(c.other.tenant)
         .token(&employee)

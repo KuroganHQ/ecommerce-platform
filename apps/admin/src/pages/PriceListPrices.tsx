@@ -182,12 +182,11 @@ function Prices(props: { list: Schemas["PriceList"] }) {
   const field = (label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
     const bad = () => variants.some((v) => changes().invalid.includes(v.id));
-    // An emptied field changes nothing, so it shows the price again once it is left.
-    const restore = () => {
+    const restoreEmptied = () => {
       if (shared()?.trim() === "") forget(variants.map((v) => v.id));
     };
     return (
-      <div class="ml-auto w-28" onFocusOut={restore}>
+      <div class="ml-auto w-28" onFocusOut={restoreEmptied}>
         <TextField
           hideLabel
           label={label}

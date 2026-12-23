@@ -354,10 +354,6 @@ export function parseEmails(text: string): string[] | null {
   return list.every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254) ? list : null;
 }
 
-/**
- * The email's pictures load from the shop's address, which the admin's content security policy
- * does not allow; the same files are in the public bucket.
- */
-export function picturesFrom(base: string, html: string): string {
-  return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + base);
+export function withBucketPictures(bucket: string, html: string): string {
+  return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + bucket);
 }

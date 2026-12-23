@@ -102,7 +102,6 @@ async fn active_run_keeps_its_schedule_after_definition_shrinks(db: PgPool) {
             .unwrap();
     assert_eq!(sent, 2);
 
-    // The admin sees who the run writes to, and how many emails went out lately.
     let runs = flows::runs(&mut tx, 10).await.unwrap();
     assert_eq!(runs[0].email.as_deref(), Some("schedule@example.com"));
     let lately = async |tx: &mut TenantTx| {

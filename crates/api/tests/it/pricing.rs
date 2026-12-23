@@ -313,7 +313,6 @@ async fn a_price_list_shows_its_products_with_and_without_a_price(db: PgPool) {
             .collect()
     };
 
-    // Newest first, archived left out, every variant listed, `items` only what this list prices.
     let (status, page) = c.as_clerk(Call::get(&url)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(ids(&page), [bag.id.to_string(), mug.id.to_string()]);
@@ -338,7 +337,6 @@ async fn a_price_list_shows_its_products_with_and_without_a_price(db: PgPool) {
     priced.sort_unstable();
     assert_eq!(priced, [24_900, 49_900]);
 
-    // Pages by product, searches by name or SKU, and finds what still needs a price.
     let (_, first) = c.as_clerk(Call::get(&format!("{url}&limit=1"))).await;
     assert_eq!(ids(&first), [bag.id.to_string()]);
     let next = first["next_cursor"].as_str().unwrap().to_owned();
@@ -353,7 +351,6 @@ async fn a_price_list_shows_its_products_with_and_without_a_price(db: PgPool) {
     assert_eq!(ids(&missing), [mug.id.to_string()]);
     assert_eq!(missing["total"], 1);
 
-    // Without `products` the answer is what it was.
     let plain = format!("/admin/v1/price-lists/{}/prices", list.id);
     let (_, page) = c.as_clerk(Call::get(&plain)).await;
     assert_eq!(page["items"].as_array().unwrap().len(), 2);

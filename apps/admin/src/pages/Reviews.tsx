@@ -52,8 +52,7 @@ const doneLabel: Record<Status, "reviews.published" | "reviews.rejected" | "revi
 export default function Reviews() {
   const qc = useQueryClient();
   const [view, setView] = createSignal<View>("pending");
-  // Moderating one review reloads the list: a reply being written to another one must survive.
-  const [replies, setReplies] = createSignal<Record<string, string | undefined>>({});
+  const [replyDrafts, setReplyDrafts] = createSignal<Record<string, string | undefined>>({});
   const status = () => {
     const v = view();
     return v === "all" ? undefined : v;
@@ -127,8 +126,8 @@ export default function Reviews() {
                   <ReviewCard
                     review={r}
                     showStatus={view() === "all"}
-                    reply={replies()[r.id]}
-                    onReply={(text) => setReplies({ ...replies(), [r.id]: text })}
+                    reply={replyDrafts()[r.id]}
+                    onReply={(text) => setReplyDrafts({ ...replyDrafts(), [r.id]: text })}
                     busy={moderate.isPending && moderate.variables?.id === r.id}
                     onModerate={(s) => moderate.mutate({ id: r.id, status: s })}
                     onError={toastError}

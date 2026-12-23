@@ -30,7 +30,7 @@ import {
   contentProblem,
   type LocaleContent,
   parseEmails,
-  picturesFrom,
+  withBucketPictures,
   starterContent,
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -153,7 +153,7 @@ function CampaignPreview(props: { campaign: Campaign }) {
             <iframe
               title={t("marketing.previewFrame")}
               sandbox=""
-              srcdoc={picturesFrom(MEDIA_BASE, r.html)}
+              srcdoc={withBucketPictures(MEDIA_BASE, r.html)}
               class="h-[36rem] w-full rounded-md border border-border bg-white"
             />
             <Collapse summary={t("marketing.plainText")}>
