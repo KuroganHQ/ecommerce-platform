@@ -4,6 +4,7 @@ import {
   acceptEffect,
   archivedLines,
   archivedStatus,
+  cancelledOutcome,
   daysLeft,
   isErased,
   orderSteps,
@@ -268,6 +269,19 @@ describe("accepting a transfer", () => {
         key: "to_return",
         minor: 80_000,
       });
+  });
+});
+
+describe("assigning a transfer to a cancelled order", () => {
+  const order = (payment_status: Schemas["PaymentStatus"]) => ({
+    payment_status,
+    total: { amount_minor: 158_000, currency: "CZK" as const, formatted: "" },
+  });
+  it("is recorded to be returned only when the amount matches and nothing was paid", () => {
+    const whole = { amount_minor: 158_000 };
+    expect(cancelledOutcome(whole, order("expired"))).toBe("to_return");
+    expect(cancelledOutcome(whole, order("paid"))).toBe("paid");
+    expect(cancelledOutcome({ amount_minor: 80_000 }, order("expired"))).toBe("decide");
   });
 });
 

@@ -306,12 +306,20 @@ function RefundAgain(props: { id: string; action: "check" | "retry" }) {
     mutationFn: () =>
       unwrap(
         api.POST("/admin/v1/refunds/{id}/retry", {
-          params: { header: tenantHeader(), path: { id: props.id } },
+          params: {
+            header: tenantHeader(),
+            path: { id: props.id },
+            query: { check: props.action === "check" },
+          },
         }),
       ),
     onSuccess: ({ status }) => {
       showToast({
-        title: status === "pending" ? t("orders.onItsWay") : t(`fulfillment.states.${status}`),
+        title: {
+          pending: t("orders.onItsWay"),
+          succeeded: t("orders.moneyReturned"),
+          failed: t("orders.refundFailed"),
+        }[status],
         tone: status === "failed" ? "error" : undefined,
         closeLabel: t("common.close"),
       });

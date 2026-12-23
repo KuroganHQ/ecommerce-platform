@@ -12039,6 +12039,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "description": "Only ask the provider what became of the refund: never sends money.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -43746,6 +43755,7 @@
           "refund",
           "refunded_elsewhere",
           "refund_on_its_way",
+          "refund_failed",
           "status",
           "declaration",
           "declared_at",
@@ -43844,10 +43854,15 @@
             "type": "string",
             "format": "date-time"
           },
+          "refund_failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part of `refunded_elsewhere` whose payout failed and was not tried again."
+          },
           "refund_on_its_way": {
             "type": "integer",
             "format": "int32",
-            "description": "The part of `refunded_elsewhere` whose refund has not succeeded yet."
+            "description": "The part of `refunded_elsewhere` the provider has not confirmed yet."
           },
           "refunded_at": {
             "type": [

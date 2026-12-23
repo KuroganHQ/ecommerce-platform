@@ -652,8 +652,10 @@ pub struct Withdrawal {
     pub amount: Option<MoneyView>,
     /// Pieces of it that were refunded in another way.
     pub refunded_elsewhere: i32,
-    /// The part of `refunded_elsewhere` whose refund has not succeeded yet.
+    /// The part of `refunded_elsewhere` the provider has not confirmed yet.
     pub refund_on_its_way: i32,
+    /// The part of `refunded_elsewhere` whose payout failed and was not tried again.
+    pub refund_failed: i32,
     /// After a refund in another way: what of it the order's refund can still return (`amount`).
     pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
@@ -781,11 +783,12 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
             let lines = lines.remove(&w.id).unwrap_or_default();
-            let (elsewhere, on_its_way) = match (w.status.as_str(), w.payment_status.as_str()) {
-                (s, _) if s != OPEN => (0, 0),
-                (_, "refunded") => (lines.iter().map(|l| l.quantity).sum(), 0),
-                _ => (due.refunded_elsewhere, due.on_its_way),
-            };
+            let (elsewhere, on_its_way, failed) =
+                match (w.status.as_str(), w.payment_status.as_str()) {
+                    (s, _) if s != OPEN => (0, 0, 0),
+                    (_, "refunded") => (lines.iter().map(|l| l.quantity).sum(), 0, 0),
+                    _ => (due.refunded_elsewhere, due.on_its_way, due.failed),
+                };
             let rest =
                 (elsewhere > 0 && w.payment_status != "refunded" && !due.rest.lines.is_empty())
                     .then(|| RefundInput {
@@ -805,6 +808,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 lines,
                 refunded_elsewhere: elsewhere,
                 refund_on_its_way: on_its_way,
+                refund_failed: failed,
                 rest,
                 id: w.id,
                 order_id: w.order_id,

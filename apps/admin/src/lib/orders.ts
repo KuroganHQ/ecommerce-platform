@@ -198,6 +198,16 @@ export function acceptEffect(
   return { key: gap < 0 ? "short" : gap > 0 ? "over" : "full", minor: Math.abs(gap) };
 }
 
+export function cancelledOutcome(
+  tx: Pick<Schemas["BankTransaction"], "amount_minor">,
+  order: Pick<Schemas["OrderSummary"], "payment_status" | "total">,
+): "to_return" | "decide" | "paid" {
+  if (tx.amount_minor !== order.total.amount_minor) return "decide";
+  return ["paid", "partially_refunded", "refunded"].includes(order.payment_status)
+    ? "paid"
+    : "to_return";
+}
+
 export function transferGap(came: number, expected: number) {
   if (came === expected) return undefined;
   const key = came < expected ? "orders.shortAccepted" : "orders.overAccepted";

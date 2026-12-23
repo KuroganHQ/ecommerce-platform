@@ -21,7 +21,13 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { acceptEffect, type ProblemState, paymentState, problemState } from "../lib/orders.ts";
+import {
+  acceptEffect,
+  cancelledOutcome,
+  type ProblemState,
+  paymentState,
+  problemState,
+} from "../lib/orders.ts";
 import { orderSide, TxOrigin } from "./BankTransactions.tsx";
 
 type Money = Schemas["MoneyView"];
@@ -47,6 +53,12 @@ export function problemText(
       return onItsWay ?? t(`pay.returned.${kind}`, { amount: show(money.amount) });
   }
 }
+
+export const TransferLink = (props: { number: string }) => (
+  <A class={linkClass} href={`/payments/bank?q=${props.number}`}>
+    {t("pay.seeTransfer")}
+  </A>
+);
 
 const viewMoney = (money: Money) => adminMoney(money.amount_minor, money.currency);
 
@@ -140,9 +152,7 @@ export default function PaymentExceptions() {
                                   <p>
                                     {problemText(o.exception, money(), viewMoney)}{" "}
                                     <Show when={problemState(money()) === "by_hand"}>
-                                      <A class={linkClass} href={`/payments/bank?q=${o.number}`}>
-                                        {t("pay.seeTransfer")}
-                                      </A>
+                                      <TransferLink number={o.number} />
                                     </Show>
                                   </p>
                                 )}
@@ -435,11 +445,9 @@ function AssignTarget(props: {
   const amount = () => adminMoney(effect().minor, props.tx.currency);
   const said = () => {
     const { key } = effect();
-    const order = props.order.number;
-    if (key === "to_return")
-      return props.order.status === "cancelled"
-        ? t("pay.problem.order_cancelled", { order, amount: amount() })
-        : t("pay.problem.already_paid", { order });
+    if (props.order.status === "cancelled")
+      return t(`pay.cancelled.${cancelledOutcome(props.tx, props.order)}`);
+    if (key === "to_return") return t("pay.problem.already_paid", { order: props.order.number });
     return key === "full" ? undefined : t(`pay.${key}`, { amount: amount() });
   };
   return (

@@ -539,6 +539,13 @@ async fn create_refund(
     Ok((StatusCode::CREATED, Json(out)))
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct RetryQuery {
+    /// Only ask the provider what became of the refund: never sends money.
+    check: Option<bool>,
+}
+
 /// Retries a refund: a pending Stripe refund with the same idempotency key, or the payout of a
 /// documented refund whose provider refund failed (no second credit note). Admin.
 #[utoipa::path(
@@ -546,7 +553,7 @@ async fn create_refund(
     path = "/admin/v1/refunds/{id}/retry",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, IdParam),
+    params(TenantHeader, IdParam, RetryQuery),
     responses(
         (status = 200, body = commerce::payments::Refund),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
@@ -557,20 +564,18 @@ async fn retry_refund(
     staff: TenantStaff,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<RetryQuery>, QueryRejection>,
 ) -> Result<Json<commerce::payments::Refund>, Error> {
     staff.require(Role::Admin)?;
     let id = path_id(id)?;
-    Ok(Json(
-        refunds::retry(
-            &s.db,
-            &s.checkout.payments,
-            &s.public_urls,
-            staff.tenant_id,
-            &staff.user.user_id,
-            id,
-        )
-        .await?,
-    ))
+    let (db, payments, urls) = (&s.db, &s.checkout.payments, &s.public_urls);
+    let actor = &staff.user.user_id;
+    let refund = if query_params(query)?.check.unwrap_or(false) {
+        refunds::check(db, payments, urls, staff.tenant_id, actor, id).await?
+    } else {
+        refunds::retry(db, payments, urls, staff.tenant_id, actor, id).await?
+    };
+    Ok(Json(refund))
 }
 
 /// Returns late or duplicate payments (A10); the exception is resolved once they are all
