@@ -233,7 +233,7 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await expect(add).toBeHidden();
   const table = page.getByRole("table", { name: "Blocked addresses" });
   const row = table.getByRole("row", { name: new RegExp(blocked) });
-  await expect(row.getByText("Blocked by hand")).toBeVisible();
+  await expect(row.getByRole("cell", { name: "Blocked by hand", exact: true })).toBeVisible();
   await expectAccessible(page, "suppressions");
   await row.getByRole("button", { name: new RegExp(`^Unblock.*${blocked}`) }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unblock", exact: true }).click();

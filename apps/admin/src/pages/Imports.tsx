@@ -161,7 +161,11 @@ function RunDetail() {
                 </dl>
                 <Show when={run.status === "applied"}>
                   <A href="/products" class={`mt-4 inline-block text-sm ${linkClass}`}>
-                    {t(run.activate ? "content.seeProducts" : "content.seeDrafts")}
+                    {t(
+                      run.progress.created > 0 && !run.activate
+                        ? "content.seeDrafts"
+                        : "content.seeProducts",
+                    )}
                   </A>
                 </Show>
               </Card>
