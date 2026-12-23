@@ -1,3 +1,5 @@
+import type { Schemas } from "./api.ts";
+
 const DAY_MS = 86_400_000;
 export const PRESETS = [7, 30, 90] as const;
 const DEFAULT_PRESET = 30;
@@ -102,10 +104,29 @@ export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat
 export const formatPercent = (n: number, locale: string) =>
   new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(n);
 
+/** The change as a share of the earlier number; `null` when there is none to compare with. */
+export const changeFrom = (now: number, before: number | undefined): number | null =>
+  before !== undefined && before > 0 ? now / before - 1 : null;
+
+export const formatChange = (change: number, locale: string) =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 0,
+    signDisplay: "exceptZero",
+  }).format(change);
+
+export const nothingBefore = (
+  p: Pick<Schemas["PeriodTotals"], "page_requests" | "consented_sessions"> & {
+    sales: readonly unknown[];
+  },
+) => p.sales.length === 0 && p.page_requests === 0 && p.consented_sessions === 0;
+
 export function formatVital(metric: string, value: number, locale: string): string {
-  return metric === "CLS"
-    ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
-    : `${formatNumber(Math.round(value), locale)} ms`;
+  if (metric === "CLS")
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  if (metric === "LCP")
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value / 1000)} s`;
+  return `${formatNumber(Math.round(value), locale)} ms`;
 }
 
 export type VitalRating = "good" | "needsImprovement" | "poor";

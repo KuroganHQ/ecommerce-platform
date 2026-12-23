@@ -3,6 +3,7 @@
  * The API passes it through as JSON, so it is narrowed here instead of trusted.
  */
 import type { Tone } from "@platform/ui";
+import type { Schemas } from "./api.ts";
 
 export interface StepView {
   name: string;
@@ -77,10 +78,80 @@ export const PENDING = new Set(["draft", "building", "checking"]);
 
 export function statusTone(status: string): Tone {
   if (status === "published") return "success";
-  if (status === "ready") return "info";
+  if (status === "ready") return "warning";
   if (status === "failed") return "error";
-  if (PENDING.has(status)) return "warning";
+  if (PENDING.has(status)) return "info";
   return "neutral";
+}
+
+type Revision = Schemas["RevisionSummary"];
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The version the owner still has to deal with: the newest one made after the last published
+ * one. AI versions count once their edit is accepted, a failed one is reported for a day.
+ */
+export function waitingVersion(
+  items: readonly Revision[],
+  runs: readonly { revision_id?: string | null; status: string }[],
+  now = new Date(),
+): Revision | undefined {
+  const published = Math.max(0, ...items.filter((r) => r.published_at).map((r) => r.number));
+  const accepted = (r: Revision) =>
+    r.change !== "ai" || runs.some((run) => run.revision_id === r.id && run.status === "accepted");
+  const recent = (r: Revision) => now.getTime() - Date.parse(r.status_changed_at) < DAY_MS;
+  return [...items]
+    .sort((a, b) => b.number - a.number)
+    .find(
+      (r) =>
+        r.number > published &&
+        accepted(r) &&
+        (PENDING.has(r.status) || r.status === "ready" || (r.status === "failed" && recent(r))),
+    );
+}
+
+export const COLOR_SECTIONS = {
+  main: ["identity", "buy", "buy-hover", "background", "foreground"],
+  details: [
+    "identity-ink",
+    "muted-foreground",
+    "subtle",
+    "card",
+    "muted",
+    "identity-wash",
+    "border",
+    "input",
+  ],
+  signals: [
+    "sale",
+    "sale-wash",
+    "stock-in",
+    "stock-low",
+    "rating",
+    "review-wash",
+    "guarantee-wash",
+  ],
+  footer: ["panel", "panel-foreground", "panel-raised", "panel-deep"],
+} as const;
+
+export type ColorKey = (typeof COLOR_SECTIONS)[keyof typeof COLOR_SECTIONS][number];
+export type ColorSection = keyof typeof COLOR_SECTIONS | "other";
+
+export const isColorKey = (key: string): key is ColorKey =>
+  Object.values(COLOR_SECTIONS).some((keys) => keys.some((k) => k === key));
+
+export function colorSections(
+  colors: Record<string, string>,
+): { section: ColorSection; keys: string[] }[] {
+  const sections: { section: ColorSection; keys: string[] }[] = [
+    ...(["main", "details", "signals", "footer"] as const).map((section) => ({
+      section,
+      keys: COLOR_SECTIONS[section].filter((k) => k in colors),
+    })),
+    { section: "other", keys: Object.keys(colors).filter((k) => !isColorKey(k)) },
+  ];
+  return sections.filter((s) => s.keys.length > 0);
 }
 
 /** Design tokens as edited in the admin (the same allowlist as `theme.tokens.json`, A6). */
@@ -115,6 +186,9 @@ export function tokenErrors(t: TokenGroups): Record<string, "color" | "font" | "
   return out;
 }
 
+/** The first font of a CSS list, without quotes. */
+export const fontName = (stack: string) => (stack.split(",")[0] ?? "").replace(/["']/g, "").trim();
+
 /** `#rrggbb` for the native colour picker, when the value is one. */
 export const hexOf = (v: string) => (/^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim() : undefined);
 
@@ -122,9 +196,10 @@ export const hexOf = (v: string) => (/^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim
 export const RUN_ACTIVE = new Set(["queued", "running"]);
 
 export function runTone(status: string): Tone {
-  if (status === "succeeded" || status === "accepted") return "success";
+  if (status === "accepted") return "success";
+  if (status === "succeeded") return "warning";
   if (status === "failed") return "error";
-  if (RUN_ACTIVE.has(status)) return "warning";
+  if (RUN_ACTIVE.has(status)) return "info";
   return "neutral";
 }
 

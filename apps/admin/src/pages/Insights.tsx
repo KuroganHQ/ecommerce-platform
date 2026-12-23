@@ -8,7 +8,7 @@ import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
-import { detectionParams, measureText } from "../lib/insights.ts";
+import { detectionParams, measureText, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Insight = Schemas["Insight"];
@@ -27,10 +27,7 @@ function headingText(insight: Insight): string {
     case "funnel_drop":
       return t(`insights.transitions.${d.transition}`);
     case "slow_page":
-      return t("insights.slowHeading", {
-        template: templateLabel(d.template, t),
-        metric: d.metric,
-      });
+      return t(`insights.slowHeadings.${d.metric}`, { template: templateLabel(d.template, t) });
     case "low_add_to_cart":
       return insight.product_name ?? t("insights.deletedProduct");
     case "zero_result_search":
@@ -107,7 +104,7 @@ function InsightCard(props: {
 }) {
   const headingId = () => `insight-${props.insight.id}`;
   const d = () => props.insight.detection;
-  const summary = () => t(`insights.${d().kind}`, detectionParams(d(), locale()));
+  const summary = () => t(sentenceKey(d()), detectionParams(d(), locale()));
   return (
     <Card
       labelledBy={headingId()}
@@ -197,9 +194,11 @@ function InsightCard(props: {
                   {h().theme_prompt}
                 </blockquote>
               </figure>
-              <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>{t("insights.written", { date: day(h().generated_at.slice(0, 10)) })}</span>
-                <span>{t("insights.model", { model: h().model })}</span>
+              <p class="text-xs text-muted-foreground">
+                {t("insights.written", {
+                  date: day(h().generated_at.slice(0, 10)),
+                  model: h().model,
+                })}
               </p>
             </section>
           )}
@@ -288,7 +287,7 @@ export default function Insights() {
           <Show
             when={list.items.length > 0}
             fallback={
-              <Card aria-label={t("insights.list")} class="max-w-5xl">
+              <Card aria-label={t("insights.list")}>
                 <EmptyState
                   icon="check-circle"
                   title={t("insights.empty")}
@@ -297,7 +296,7 @@ export default function Insights() {
               </Card>
             }
           >
-            <ul class="flex max-w-5xl flex-col gap-4" aria-label={t("insights.list")}>
+            <ul class="flex flex-col gap-4" aria-label={t("insights.list")}>
               <For each={list.items}>
                 {(insight) => (
                   <li>

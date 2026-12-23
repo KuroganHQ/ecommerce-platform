@@ -92,9 +92,9 @@ describe("readout sentences", () => {
       { control: arm(87, 0.3), variant: arm(112, 0.7) },
     );
     expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Collecting data. Each version needs at least 100 buyers; so far the current version has 87 and the variant 112.",
-      cs: "Sbírají se data. Každá verze potřebuje alespoň 100 kupujících, zatím jich má současná verze 87 a varianta 112.",
-      sk: "Zbierajú sa údaje. Každá verzia potrebuje aspoň 100 kupujúcich, zatiaľ ich má súčasná verzia 87 a variant 112.",
+      en: "Collecting data. Each version needs at least 100 buyers; so far the current version has 87 and the new one 112.",
+      cs: "Sbírají se data. Každá verze potřebuje alespoň 100 kupujících, zatím jich má současná verze 87 a nová 112.",
+      sk: "Zbierajú sa údaje. Každá verzia potrebuje aspoň 100 kupujúcich, zatiaľ ich má súčasná verzia 87 a nová 112.",
     });
   });
 
@@ -113,9 +113,9 @@ describe("readout sentences", () => {
       { control: arm(140, 0.0029), variant: arm(190, 0.9971) },
     );
     expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "The variant sells better: 99.7% chance it is the better version.",
-      cs: "Varianta prodává lépe: s pravděpodobností 99,7 % je to lepší verze.",
-      sk: "Variant predáva lepšie: s pravdepodobnosťou 99,7 % je to lepšia verzia.",
+      en: "The new version sells better: 99.7% chance it is the better version.",
+      cs: "Nová verze prodává lépe: s pravděpodobností 99,7 % je to lepší verze.",
+      sk: "Nová verzia predáva lepšie: s pravdepodobnosťou 99,7 % je to lepšia verzia.",
     });
   });
 
@@ -210,7 +210,7 @@ describe("readout sentences of a stopped experiment", () => {
       { control: arm(98, 0.4), variant: arm(99, 0.6) },
     );
     expect(say((l) => readoutMessage(d, l), "en")).toBe(
-      "Collecting data. Each version needs at least 100 buyers; so far the current version has 98 and the variant 99.",
+      "Collecting data. Each version needs at least 100 buyers; so far the current version has 98 and the new one 99.",
     );
   });
 
@@ -221,7 +221,7 @@ describe("readout sentences of a stopped experiment", () => {
       { final: true, control: arm(140, 0.003), variant: arm(190, 0.997) },
     );
     expect(say((l) => readoutMessage(d, l), "en")).toBe(
-      "The variant sells better: 99.7% chance it is the better version.",
+      "The new version sells better: 99.7% chance it is the better version.",
     );
   });
 });
@@ -240,19 +240,19 @@ describe("stop sentences", () => {
         sk: "Zastavené ručne 21. 10. 2026.",
       },
       {
-        en: "Stopped on Oct 21, 2026 when the variant was published.",
-        cs: "Zastaveno 21. 10. 2026 při zveřejnění varianty.",
-        sk: "Zastavené 21. 10. 2026 pri zverejnení variantu.",
+        en: "Stopped on Oct 21, 2026 when the new version was published.",
+        cs: "Zastaveno 21. 10. 2026 při zveřejnění nové verze.",
+        sk: "Zastavené 21. 10. 2026 pri zverejnení novej verzie.",
       },
       {
-        en: "Stopped automatically on Oct 21, 2026 because visitors were not assigned in the planned split.",
-        cs: "Automaticky zastaveno 21. 10. 2026, protože přiřazení návštěvníků neodpovídalo plánovanému rozdělení.",
-        sk: "Automaticky zastavené 21. 10. 2026, pretože priradenie návštevníkov nezodpovedalo plánovanému rozdeleniu.",
+        en: "Stopped automatically on Oct 21, 2026 because the two groups of visitors were not equally large.",
+        cs: "Automaticky zastaveno 21. 10. 2026, protože skupiny návštěvníků nebyly stejně velké.",
+        sk: "Automaticky zastavené 21. 10. 2026, pretože skupiny návštevníkov neboli rovnako veľké.",
       },
       {
-        en: "Stopped automatically on Oct 21, 2026 because the variant was very likely reducing purchases.",
-        cs: "Automaticky zastaveno 21. 10. 2026, protože varianta s vysokou pravděpodobností snižovala počet nákupů.",
-        sk: "Automaticky zastavené 21. 10. 2026, pretože variant s vysokou pravdepodobnosťou znižoval počet nákupov.",
+        en: "Stopped automatically on Oct 21, 2026 because the new version was very likely reducing purchases.",
+        cs: "Automaticky zastaveno 21. 10. 2026, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
+        sk: "Automaticky zastavené 21. 10. 2026, pretože nová verzia s vysokou pravdepodobnosťou znižovala počet nákupov.",
       },
       {
         en: "Stopped automatically on Oct 21, 2026 at the 56-day limit.",
@@ -268,10 +268,10 @@ describe("stop sentences", () => {
 });
 
 describe("what the variant changes", () => {
-  it("names hero text, a theme revision by number, or theme code", () => {
+  it("names hero text, a theme version by number, or a part of the theme", () => {
     const of = (change: Schemas["ExperimentChange"]) => () =>
       changeMessage({ ...experiment, change });
-    expect(say(of(experiment.change), "en")).toBe("Hero text");
+    expect(say(of(experiment.change), "en")).toBe("Text on the home page");
     expect(
       sentences(
         of({
@@ -281,11 +281,11 @@ describe("what the variant changes", () => {
         }),
       ),
     ).toEqual({
-      en: "Theme revision #12",
-      cs: "Revize vzhledu #12",
-      sk: "Revízia vzhľadu #12",
+      en: "Theme version 12",
+      cs: "Verze vzhledu 12",
+      sk: "Verzia vzhľadu 12",
     });
-    expect(say(of({ kind: "component" }), "cs")).toBe("Kód vzhledu");
+    expect(say(of({ kind: "component" }), "cs")).toBe("Část vzhledu");
   });
 });
 
@@ -333,7 +333,7 @@ describe("hero copy from the form", () => {
     expect(Object.keys(missing)).toEqual(["sk"]);
     expect(Object.keys(missing.sk ?? {})).toEqual(["title"]);
     expect(sentences(() => missing.sk?.title)).toEqual({
-      en: "Fill this text in too, or leave it empty in every language.",
+      en: "Fill in this text too, or leave it empty in every language.",
       cs: "Vyplňte i tento text, nebo ho nechte prázdný ve všech jazycích.",
       sk: "Vyplňte aj tento text, alebo ho nechajte prázdny vo všetkých jazykoch.",
     });

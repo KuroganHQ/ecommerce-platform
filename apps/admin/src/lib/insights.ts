@@ -3,6 +3,11 @@ import type { Schemas } from "./api.ts";
 
 type Detection = Schemas["Detection"];
 
+export const sentenceKey = (d: Detection) =>
+  d.kind === "slow_page"
+    ? (`insights.slow_page.${d.metric}` as const)
+    : (`insights.${d.kind}` as const);
+
 export function detectionParams(d: Detection, locale: string): Record<string, string> {
   const num = (n: number) => formatNumber(n, locale);
   const rate = (part: number, whole: number) => formatPercent(whole > 0 ? part / whole : 0, locale);
@@ -25,7 +30,6 @@ export function detectionParams(d: Detection, locale: string): Record<string, st
       };
     case "slow_page":
       return {
-        metric: d.metric,
         p75: formatVital(d.metric, d.p75, locale),
         bound: formatVital(d.metric, THRESHOLDS[d.metric]?.[0] ?? 0, locale),
         samples: num(d.samples),

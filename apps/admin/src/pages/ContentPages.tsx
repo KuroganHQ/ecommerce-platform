@@ -1,18 +1,45 @@
-import { Alert, Badge, Button, buttonClass, Card, ConfirmDialog, EmptyState } from "@platform/ui";
-import { A, useLocation } from "@solidjs/router";
+import {
+  Alert,
+  Badge,
+  buttonClass,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  Icon,
+  Menu,
+  type Tone,
+} from "@platform/ui";
+import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import { formatDate, formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { contentError, firstContent, useContentPages } from "../lib/content-api.ts";
+import { firstContent, pageShopUrl, refusal, useContentPages } from "../lib/content-api.ts";
+import { type PageState, pageState } from "../lib/content-form.ts";
+import { useMarkets } from "../lib/queries.ts";
+
+type Page = Schemas["PageSummary"];
+
+export const STATE_TONE: Record<PageState, Tone> = {
+  draft: "neutral",
+  scheduled: "info",
+  published: "success",
+};
+
+const kindName = (p: Page) => {
+  if (p.legal_type) return t(`content.${p.legal_type}`);
+  return t(p.kind === "legal" ? "content.legalKind" : `content.${p.kind}`);
+};
 
 export default function ContentPages() {
   const location = useLocation();
+  const navigate = useNavigate();
   const blog = () => location.pathname.startsWith("/content/blog");
   const base = () => (blog() ? "/content/blog" : "/content/pages");
   const pages = useContentPages();
-  const [deleting, setDeleting] = createSignal<Schemas["PageSummary"]>();
+  const markets = useMarkets();
+  const [deleting, setDeleting] = createSignal<Page>();
   const [error, setError] = createSignal<string>();
   const remove = createMutation(() => ({
     mutationFn: (id: string) =>
@@ -25,7 +52,7 @@ export default function ContentPages() {
     },
     onError: (e: unknown) => {
       setDeleting(undefined);
-      setError(contentError(e));
+      setError(refusal(e));
     },
   }));
   const newLink = () => (
@@ -33,13 +60,18 @@ export default function ContentPages() {
       {t(blog() ? "content.newPost" : "content.newPage")}
     </A>
   );
-  const status = (p: Schemas["PageSummary"]) =>
-    p.status === "published" && p.published_at && new Date(p.published_at).getTime() > Date.now()
-      ? "scheduled"
-      : p.status;
+  const stateText = (p: Page) =>
+    pageState(p) === "scheduled" && p.published_at
+      ? t("content.scheduledFor", { date: formatDateTime(p.published_at) })
+      : undefined;
+  const wide = "hidden @2xl:table-cell";
   return (
     <>
-      <PageHeader title={t(blog() ? "content.blog" : "content.pages")} actions={newLink()} />
+      <PageHeader
+        title={t(blog() ? "content.blog" : "content.pages")}
+        description={t(blog() ? "content.blogLead" : "content.pagesLead")}
+        actions={newLink()}
+      />
       <Show when={error()}>
         <Alert tone="error" class="mb-4">
           {error()}
@@ -55,80 +87,112 @@ export default function ContentPages() {
               fallback={
                 <EmptyState
                   icon="document"
-                  title={t("content.emptyPages")}
-                  description={t("content.emptyPagesDesc")}
+                  title={t(blog() ? "content.emptyPosts" : "content.emptyPages")}
+                  description={t(blog() ? "content.emptyPostsDesc" : "content.emptyPagesDesc")}
                   action={newLink()}
                 />
               }
             >
               <Card padding="none">
-                <div class="overflow-x-auto">
-                  <table
-                    class={tableClass}
-                    aria-label={t(blog() ? "content.blog" : "content.pages")}
-                  >
-                    <thead>
-                      <tr>
-                        <Th>{t("content.title")}</Th>
-                        <Th>{t("content.slug")}</Th>
-                        <Th>{t("content.kind")}</Th>
-                        <Th>{t("content.status")}</Th>
-                        <Th class="text-right">{t("content.updated")}</Th>
-                        <Th srOnly>{t("common.actions")}</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={rows()}>
-                        {(p) => (
-                          <tr class="hover:bg-subtle">
+                <p class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground">
+                  {plural(blog() ? "content.postCount" : "content.pageCount", rows().length)}
+                </p>
+                <table class={tableClass} aria-label={t(blog() ? "content.blog" : "content.pages")}>
+                  <thead>
+                    <tr>
+                      <Th>{t("content.title")}</Th>
+                      <Show when={!blog()}>
+                        <Th class={wide}>{t("content.kind")}</Th>
+                      </Show>
+                      <Th>{t("content.status")}</Th>
+                      <Th class={`${wide} text-right`}>{t("content.updated")}</Th>
+                      <Th srOnly>{t("common.actions")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={rows()}>
+                      {(p) => {
+                        const title = firstContent(p.title);
+                        return (
+                          <tr class="relative hover:bg-subtle">
                             <td class={tdClass}>
                               <A
-                                class="font-semibold text-heading hover:text-accent-700 hover:underline"
+                                class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
                                 href={`${base()}/${p.id}`}
                               >
-                                {firstContent(p.title)}
+                                {title}
                               </A>
+                              <span class="block text-xs text-muted-foreground @2xl:hidden">
+                                <Show when={!blog()}>
+                                  {kindName(p)}
+                                  {" · "}
+                                </Show>
+                                <span class="figures">{formatDate(p.updated_at)}</span>
+                              </span>
                             </td>
-                            <td class={`${tdClass} font-mono text-xs text-muted-foreground`}>
-                              {firstContent(p.slug)}
-                            </td>
+                            <Show when={!blog()}>
+                              <td class={`${tdClass} ${wide}`}>{kindName(p)}</td>
+                            </Show>
                             <td class={tdClass}>
-                              <Badge>
-                                {p.legal_type
-                                  ? t(`content.${p.legal_type}`)
-                                  : t(
-                                      p.kind === "legal"
-                                        ? "content.legalKind"
-                                        : `content.${p.kind}`,
-                                    )}
+                              <Badge tone={STATE_TONE[pageState(p)]}>
+                                {t(`content.${pageState(p)}`)}
                               </Badge>
-                            </td>
-                            <td class={tdClass}>
-                              <Badge tone={status(p) === "published" ? "success" : "neutral"}>
-                                {t(`content.${status(p)}`)}
-                              </Badge>
+                              <Show when={stateText(p)}>
+                                <span class="figures block text-xs text-muted-foreground">
+                                  {stateText(p)}
+                                </span>
+                              </Show>
                             </td>
                             <td
-                              class={`${tdClass} figures text-right whitespace-nowrap text-muted-foreground`}
+                              class={`${tdClass} ${wide} figures text-right whitespace-nowrap text-muted-foreground`}
                             >
                               {formatDateTime(p.updated_at)}
                             </td>
-                            <td class={`${tdClass} text-right`}>
-                              <Button
-                                category="tertiary"
-                                size="small"
-                                aria-label={`${t("common.delete")}: ${firstContent(p.title)}`}
-                                onClick={() => setDeleting(p)}
-                              >
-                                {t("common.delete")}
-                              </Button>
+                            <td class={`${tdClass} relative z-10 w-10 pl-0 text-right`}>
+                              <Menu
+                                triggerLabel={`${t("common.actions")}: ${title}`}
+                                trigger={<Icon name="ellipsis_v" />}
+                                triggerClass={buttonClass({
+                                  category: "tertiary",
+                                  size: "small",
+                                  iconOnly: true,
+                                })}
+                                items={[
+                                  {
+                                    label: t("common.edit"),
+                                    icon: "pencil",
+                                    onSelect: () => navigate(`${base()}/${p.id}`),
+                                  },
+                                  ...(pageShopUrl(p, markets.data)
+                                    ? [
+                                        {
+                                          label: t("content.viewInShop"),
+                                          icon: "external-link" as const,
+                                          onSelect: () =>
+                                            window.open(
+                                              pageShopUrl(p, markets.data),
+                                              "_blank",
+                                              "noopener",
+                                            ),
+                                        },
+                                      ]
+                                    : []),
+                                  {
+                                    label: t("common.delete"),
+                                    icon: "remove",
+                                    danger: true,
+                                    separatorBefore: true,
+                                    onSelect: () => setDeleting(p),
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </div>
+                        );
+                      }}
+                    </For>
+                  </tbody>
+                </table>
               </Card>
             </Show>
           );
@@ -137,7 +201,7 @@ export default function ContentPages() {
       <ConfirmDialog
         open={!!deleting()}
         onOpenChange={(v) => !v && setDeleting(undefined)}
-        title={t("content.deletePage")}
+        title={t("content.deletePage", { title: firstContent(deleting()?.title ?? {}) })}
         description={t("content.deletePageDesc")}
         confirmLabel={t("common.delete")}
         cancelLabel={t("common.cancel")}

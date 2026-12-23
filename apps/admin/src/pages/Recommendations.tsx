@@ -14,7 +14,7 @@ import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { categoryOptions, useCategoryTree, useMarkets } from "../lib/queries.ts";
 
@@ -29,13 +29,16 @@ const TOGGLES: Toggle[] = [
 ];
 
 type Context = "home" | "product" | "category" | "cart" | "collection";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Recommendation settings (WP17): which strategies run and which products are never
- * recommended (admins), plus a "why recommended" view for staff that runs the real engine for
- * a market and context and explains every product it picked or left out.
- */
+async function customerByEmail(email: string): Promise<string | undefined> {
+  const found = await unwrap(
+    api.GET("/admin/v1/customers", {
+      params: { header: tenantHeader(), query: { q: email, limit: 20 } },
+    }),
+  );
+  return found.items.find((c) => c.email.toLowerCase() === email.toLowerCase())?.id;
+}
+
 export default function Recommendations() {
   const qc = useQueryClient();
   const { can } = useMembership();
@@ -99,7 +102,6 @@ export default function Recommendations() {
         return collection() ? `collection:${collection()}` : null;
     }
   };
-  const customerOk = () => customer().trim() === "" || UUID.test(customer().trim());
   const explain = createQuery(() => {
     const q = asked();
     return {
@@ -122,15 +124,25 @@ export default function Recommendations() {
         ),
     };
   });
-  const run = () => {
-    const c = contextValue();
-    if (!c || !marketId()) return;
-    setAsked({
-      market_id: marketId(),
-      context: c,
-      ...(context() === "cart" ? { ids: products().join(",") } : {}),
-      ...(customer().trim() ? { customer_id: customer().trim() } : {}),
-    });
+  const ask = createMutation(() => ({
+    mutationFn: async () => {
+      const email = customer().trim();
+      const customer_id = email ? await customerByEmail(email) : undefined;
+      if (email && !customer_id) throw new Error("unknown customer");
+      return {
+        market_id: marketId(),
+        context: contextValue() ?? "home",
+        ...(context() === "cart" ? { ids: products().join(",") } : {}),
+        ...(customer_id ? { customer_id } : {}),
+      };
+    },
+    onSuccess: (q) => setAsked(q),
+  }));
+  const customerProblem = () => {
+    if (!ask.error) return undefined;
+    return ask.error instanceof ApiError
+      ? errorMessage(ask.error)
+      : t("recommendations.customerUnknown");
   };
 
   return (
@@ -204,7 +216,7 @@ export default function Recommendations() {
 
       <Card
         labelledBy="why"
-        class="mt-8 max-w-3xl"
+        class="mt-8 max-w-2xl"
         title={t("recommendations.whyTitle")}
         description={t("recommendations.whyDesc")}
       >
@@ -213,7 +225,7 @@ export default function Recommendations() {
             class="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              run();
+              if (contextValue() && marketId()) ask.mutate();
             }}
           >
             <div class="grid gap-4 sm:grid-cols-2">
@@ -261,14 +273,17 @@ export default function Recommendations() {
               label={t("recommendations.customer")}
               description={t("recommendations.customerHint")}
               value={customer()}
-              onChange={setCustomer}
-              error={customerOk() ? undefined : t("recommendations.customerInvalid")}
+              onChange={(v) => {
+                ask.reset();
+                setCustomer(v);
+              }}
+              error={customerProblem()}
             />
             <div>
               <Button
                 type="submit"
-                disabled={contextValue() === null || !customerOk()}
-                loading={explain.isFetching}
+                disabled={contextValue() === null}
+                loading={ask.isPending || explain.isFetching}
               >
                 {t("recommendations.explain")}
               </Button>

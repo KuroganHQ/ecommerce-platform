@@ -1,9 +1,3 @@
-/**
- * AI theme editing (WP24, spec §12.3): the merchant describes a change, an agent edits a copy of
- * the live theme, writes a functional check and runs the builder's gates (up to three repairs).
- * The run's progress, the agent's summary, the diff and the last check report are shown here;
- * accepting makes its revision publishable through the normal preview/publish flow above.
- */
 import {
   Alert,
   Badge,
@@ -18,14 +12,23 @@ import {
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
+import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import { diffLines, parseReport, RUN_ACTIVE, runTone } from "../lib/themes.ts";
-import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
+import { QueryState } from "./Page.tsx";
 
 type Run = Schemas["AiThemeRunSummary"];
+
+const DAY_MS = 86_400_000;
+
+/** The last request stays open while the owner has something to see or to decide about it. */
+const unsettled = (r: Run) =>
+  RUN_ACTIVE.has(r.status) ||
+  r.status === "succeeded" ||
+  (r.status === "failed" && Date.now() - Date.parse(r.updated_at) < DAY_MS);
 
 const lineClass = {
   file: "font-semibold text-heading",
@@ -57,8 +60,8 @@ export function DiffView(props: { diff: string; label: string }) {
   );
 }
 
-/** The changes of a revision against its parent, loaded when opened. */
-export function RevisionChanges(props: { id: string }) {
+/** The changes of a version against the one it was made from, loaded when opened. */
+export function VersionChanges(props: { id: string }) {
   const [open, setOpen] = createSignal(false);
   const diff = createQuery(() => ({
     queryKey: tenantKey("theme-revision-diff", props.id),
@@ -90,7 +93,9 @@ export function RevisionChanges(props: { id: string }) {
 
 export function ThemeAiEditor(props: {
   canEdit: boolean;
-  onShowRevision: (id: string) => void;
+  onPreview: (version: { id: string; number: number }) => void;
+  /** Asks to publish a version; undefined when that version cannot be published now. */
+  publish: (id: string) => (() => void) | undefined;
   initialPrompt?: string;
   insightId?: string;
   onStarted: () => void;
@@ -121,7 +126,8 @@ export function ThemeAiEditor(props: {
       q.state.data?.items.some((r) => RUN_ACTIVE.has(r.status)) ? 3000 : false,
   }));
   const items = () => runs.data?.items ?? [];
-  const current = () => selected() ?? items()[0]?.id;
+  const current = () => selected() ?? items().slice(0, 1).find(unsettled)?.id;
+  const earlier = () => items().filter((r) => r.id !== current());
   const detail = createQuery(() => ({
     queryKey: tenantKey("theme-ai-run", current()),
     enabled: Boolean(current()),
@@ -135,8 +141,8 @@ export function ThemeAiEditor(props: {
       RUN_ACTIVE.has(q.state.data?.run.status ?? "") ? 2000 : false,
   }));
   const busy = () => items().some((r) => RUN_ACTIVE.has(r.status));
-  // Each check run creates a revision and a run's end changes the list: keep the table above
-  // (which polls only while one of its own revisions is pending) in step.
+  // Each check run creates a revision and a run's end changes the list: keep the versions
+  // (which poll only while one of their own is pending) in step.
   createEffect(
     on(
       () => [detail.data?.run.checks_run, detail.data?.run.status],
@@ -177,7 +183,10 @@ export function ThemeAiEditor(props: {
         return unwrap(api.POST("/admin/v1/themes/ai-runs/{id}/accept", opts));
       return unwrap(api.POST("/admin/v1/themes/ai-runs/{id}/discard", opts));
     },
-    onMutate: () => setError(undefined),
+    onMutate: (v) => {
+      setError(undefined);
+      setSelected(v.id);
+    },
     onSuccess: refresh,
     onError: (e: unknown) => setError(e),
   }));
@@ -207,7 +216,6 @@ export function ThemeAiEditor(props: {
   return (
     <Card
       labelledBy="ai-edit-h"
-      class="mt-4 max-w-5xl"
       title={
         <span class="flex flex-wrap items-center gap-2">
           {t("themes.ai.title")}
@@ -218,118 +226,103 @@ export function ThemeAiEditor(props: {
       }
       description={t("themes.ai.hint")}
     >
-      <Show when={props.canEdit && runs.data?.provider !== "disabled"}>
-        <form
-          class="mb-4 flex flex-col gap-4"
-          ref={(el) => {
-            form = el;
-            if (initialPrompt) focusPrompt();
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (prompt().trim() && !busy()) start.mutate();
-          }}
-        >
-          <TextField
-            label={t("themes.ai.prompt")}
-            description={t("themes.ai.promptHint")}
-            multiline
-            rows={3}
-            maxLength={4000}
-            value={prompt()}
-            onChange={setPrompt}
-            disabled={start.isPending}
-          />
-          <div>
-            <Button
-              type="submit"
-              variant="confirm"
-              loading={start.isPending}
-              disabled={!prompt().trim() || busy()}
-            >
-              {t("themes.ai.start")}
-            </Button>
-          </div>
-        </form>
-      </Show>
-      <Show when={error()}>
-        <Alert tone="error" class="mb-4">
-          <Show when={quotaExceeded()} fallback={errorMessage(error())}>
-            {t("ai.quotaExceeded")}{" "}
-            <A href="/settings/ai" class={linkClass}>
-              {t("ai.seeUsage")}
-            </A>
-          </Show>
-        </Alert>
-      </Show>
-      <QueryState query={runs}>
-        {() => (
-          <Show when={items().length}>
-            <div class="overflow-x-auto rounded-md border border-border">
-              <table class={tableClass}>
-                <caption class="border-b border-border px-3 py-2 text-left text-sm font-semibold text-heading">
-                  {t("themes.ai.runs")}
-                </caption>
-                <thead>
-                  <tr>
-                    <Th>{t("themes.ai.request")}</Th>
-                    <Th>{t("themes.status")}</Th>
-                    <Th>{t("themes.created")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={items()}>
-                    {(r) => (
-                      <tr
-                        classList={{
-                          "bg-subtle": r.id === current(),
-                          "hover:bg-subtle": r.id !== current(),
-                        }}
-                      >
-                        <td class={`${tdClass} max-w-md`}>
-                          <button
-                            type="button"
-                            class="line-clamp-2 rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline aria-pressed:text-accent-700"
-                            aria-pressed={r.id === current()}
-                            onClick={() => setSelected(r.id)}
-                          >
-                            {r.prompt}
-                          </button>
-                        </td>
-                        <td class={tdClass}>
-                          <Badge tone={runTone(r.status)}>
-                            {t(`themes.ai.statuses.${r.status as "queued"}`)}
-                          </Badge>
-                        </td>
-                        <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                          {formatDateTime(r.created_at)}
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
+      <div class="flex flex-col gap-4">
+        <Show when={props.canEdit && runs.data?.provider !== "disabled"}>
+          <form
+            class="flex flex-col gap-4"
+            ref={(el) => {
+              form = el;
+              if (initialPrompt) focusPrompt();
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (prompt().trim() && !busy()) start.mutate();
+            }}
+          >
+            <TextField
+              label={t("themes.ai.prompt")}
+              description={t(busy() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
+              multiline
+              rows={3}
+              maxLength={4000}
+              value={prompt()}
+              onChange={setPrompt}
+              disabled={start.isPending}
+            />
+            <div>
+              <Button
+                type="submit"
+                variant="confirm"
+                loading={start.isPending}
+                disabled={!prompt().trim() || busy()}
+              >
+                {t("themes.ai.start")}
+              </Button>
             </div>
-          </Show>
-        )}
-      </QueryState>
-      <Show when={current()}>
-        <div class="mt-4 rounded-md border border-border p-4">
-          <QueryState query={detail}>
-            {(d) => (
-              <RunView
-                detail={d}
-                canEdit={props.canEdit}
-                pending={act.isPending}
-                onAction={(action) => act.mutate({ id: d.run.id, action })}
-                onShowRevision={props.onShowRevision}
-                testing={test.isPending}
-                onTest={(insight, revision) => test.mutate({ insight, revision })}
-              />
-            )}
-          </QueryState>
-        </div>
-      </Show>
+          </form>
+        </Show>
+        <Show when={error()}>
+          <Alert tone="error">
+            <Show when={quotaExceeded()} fallback={errorMessage(error())}>
+              {t("ai.quotaExceeded")}{" "}
+              <A href="/settings/ai" class={linkClass}>
+                {t("ai.seeUsage")}
+              </A>
+            </Show>
+          </Alert>
+        </Show>
+        <Show when={!runs.data}>
+          <QueryState query={runs}>{() => null}</QueryState>
+        </Show>
+        <Show when={current()}>
+          <div class="rounded-md border border-border p-4">
+            <Show
+              when={detail.data}
+              fallback={<QueryState query={detail}>{() => null}</QueryState>}
+            >
+              {(d) => (
+                <RunView
+                  detail={d()}
+                  canEdit={props.canEdit}
+                  pending={act.isPending}
+                  onAction={(action) => act.mutate({ id: d().run.id, action })}
+                  onPreview={props.onPreview}
+                  publish={props.publish}
+                  testing={test.isPending}
+                  onTest={(insight, revision) => test.mutate({ insight, revision })}
+                />
+              )}
+            </Show>
+          </div>
+        </Show>
+        <Show when={earlier().length}>
+          <Collapse summary={t("themes.ai.earlier", { count: earlier().length })}>
+            <ul class="-ml-5 divide-y divide-border rounded-md border border-border">
+              <For each={earlier()}>
+                {(r) => (
+                  <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
+                    <button
+                      type="button"
+                      class="line-clamp-2 min-w-48 flex-1 rounded-sm text-left font-semibold text-heading wrap-anywhere hover:text-accent-700 hover:underline"
+                      onClick={() => setSelected(r.id)}
+                    >
+                      {r.prompt}
+                    </button>
+                    <span class="flex items-center gap-3">
+                      <Badge tone={runTone(r.status)}>
+                        {t(`themes.ai.statuses.${r.status as "queued"}`)}
+                      </Badge>
+                      <span class="figures text-xs text-muted-foreground">
+                        {formatDateTime(r.created_at)}
+                      </span>
+                    </span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Collapse>
+        </Show>
+      </div>
     </Card>
   );
 }
@@ -339,153 +332,186 @@ function RunView(props: {
   canEdit: boolean;
   pending: boolean;
   onAction: (a: "cancel" | "accept" | "discard") => void;
-  onShowRevision: (id: string) => void;
+  onPreview: (version: { id: string; number: number }) => void;
+  publish: (id: string) => (() => void) | undefined;
   testing: boolean;
-  onTest: (insightId: string, revisionId: string) => void;
+  onTest: (insightId: string, versionId: string) => void;
 }) {
   const run = () => props.detail.run;
   const report = createMemo(() => parseReport(props.detail.report ?? {}));
   const active = () => RUN_ACTIVE.has(run().status);
+  const version = () => {
+    const { revision_id: id, revision_number: number } = run();
+    return id && number ? { id, number } : undefined;
+  };
   return (
     <article aria-labelledby="ai-run-h" class="flex flex-col gap-4">
       <h3
         id="ai-run-h"
         class="flex flex-wrap items-center gap-2 text-base font-semibold text-heading"
       >
-        <span class="break-words">{run().prompt}</span>
+        <span class="wrap-anywhere">{run().prompt}</span>
         <Badge tone={runTone(run().status)}>
           {t(`themes.ai.statuses.${run().status as "queued"}`)}
         </Badge>
       </h3>
-      <p class="figures -mt-2 text-xs text-muted-foreground" aria-live="polite">
-        {t("themes.ai.progress", {
-          turns: run().turns,
-          maxTurns: props.detail.limits.max_turns,
-          checks: run().checks_run,
-          maxChecks: props.detail.limits.max_checks,
-        })}
-        {" · "}
-        {t("themes.ai.usage", { tokens: run().tokens })}
-      </p>
       <Show when={active()}>
-        <p role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner size="sm" />
-          {t("themes.ai.working")}
-        </p>
+        <div class="text-sm">
+          <p role="status" class="flex items-start gap-2">
+            <span class="mt-1">
+              <Spinner size="sm" />
+            </span>
+            {t("themes.ai.working")}
+          </p>
+          <p class="figures mt-1 text-xs text-muted-foreground" aria-live="polite">
+            {t("themes.ai.progress", {
+              turns: run().turns,
+              maxTurns: props.detail.limits.max_turns,
+              checks: run().checks_run,
+              maxChecks: props.detail.limits.max_checks,
+            })}
+          </p>
+        </div>
       </Show>
       <Show when={run().error}>
         <Alert tone="error">{run().error}</Alert>
       </Show>
       <Show when={props.detail.summary}>
         <div>
-          <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.summary")}</h4>
+          <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.summary")}</h4>
           <p class="text-sm whitespace-pre-wrap break-words">{props.detail.summary}</p>
         </div>
       </Show>
-      <div>
-        <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.steps")}</h4>
-        <Show
-          when={props.detail.steps.length}
-          fallback={<p class="text-sm text-muted-foreground">{t("themes.ai.noSteps")}</p>}
-        >
-          <ol class="flex flex-col gap-1.5 text-sm">
-            <For each={props.detail.steps}>
-              {(s) => (
-                <li class="flex flex-wrap items-baseline gap-2">
-                  <Badge tone={s.ok ? "neutral" : "error"}>
-                    {t(`themes.ai.tools.${s.tool as "read_file"}`)}
-                  </Badge>
-                  <Show when={s.path}>
-                    <code class="font-mono text-xs">{s.path}</code>
-                  </Show>
-                  <Show when={!s.ok || s.tool === "run_checks"}>
-                    <span
-                      class="text-xs break-all"
-                      classList={{ "text-error-700": !s.ok, "text-muted-foreground": s.ok }}
-                    >
-                      {s.detail}
-                    </span>
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ol>
-        </Show>
-      </div>
       <Show when={props.detail.report}>
-        <div>
-          <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.checks")}</h4>
-          <Show
-            when={report().failures.length}
-            fallback={
-              <p class="flex items-center gap-1.5 text-sm text-success-700">
-                <Icon name="check-circle" class="text-success-600" />
-                {t("themes.ai.checksPassed", { number: run().revision_number ?? 0 })}
-              </p>
-            }
-          >
+        <Show
+          when={report().failures.length}
+          fallback={
+            <p class="flex items-center gap-1.5 text-sm text-success-700">
+              <Icon name="check-circle" class="text-success-600" />
+              {t("themes.ai.checksPassed", { number: run().revision_number ?? 0 })}
+            </p>
+          }
+        >
+          <div>
+            <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.checks")}</h4>
             <ul class="list-disc pl-5 text-sm text-error-700">
               <For each={report().failures}>
                 {(f) => <li class="break-words whitespace-pre-wrap">{f}</li>}
               </For>
             </ul>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.detail.diff}>
-        {(diff) => (
-          <div>
-            <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.diff")}</h4>
-            <DiffView diff={diff()} label={t("themes.ai.diff")} />
           </div>
-        )}
+        </Show>
       </Show>
-      <Show when={run().status === "accepted" && run().revision_id}>
-        {(id) => (
+      <Collapse summary={t("themes.ai.details")}>
+        <div class="-ml-5 flex flex-col gap-4">
+          <div>
+            <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.steps")}</h4>
+            <Show
+              when={props.detail.steps.length}
+              fallback={<p class="text-sm text-muted-foreground">{t("themes.ai.noSteps")}</p>}
+            >
+              <ol class="flex flex-col gap-1.5 text-sm">
+                <For each={props.detail.steps}>
+                  {(s) => (
+                    <li class="flex flex-wrap items-baseline gap-2">
+                      <Badge tone={s.ok ? "neutral" : "error"}>
+                        {t(`themes.ai.tools.${s.tool as "read_file"}`)}
+                      </Badge>
+                      <Show when={s.path}>
+                        <code class="font-mono text-xs break-all">{s.path}</code>
+                      </Show>
+                      <Show when={!s.ok || s.tool === "run_checks"}>
+                        <span
+                          class="text-xs break-all"
+                          classList={{ "text-error-700": !s.ok, "text-muted-foreground": s.ok }}
+                        >
+                          {s.detail}
+                        </span>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ol>
+            </Show>
+          </div>
+          <Show when={props.detail.diff}>
+            {(diff) => (
+              <div>
+                <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.diff")}</h4>
+                <DiffView diff={diff()} label={t("themes.ai.diff")} />
+              </div>
+            )}
+          </Show>
+          <p class="figures text-xs text-muted-foreground">
+            {t("themes.ai.usage", { tokens: formatNumber(run().tokens, locale()) })}
+          </p>
+        </div>
+      </Collapse>
+      <Show when={run().status === "accepted" && version()}>
+        {(v) => (
           <Alert
             live
             tone="success"
             actions={
               <>
-                <Button onClick={() => props.onShowRevision(id())}>
-                  {t("themes.ai.showRevision", { number: run().revision_number ?? 0 })}
-                </Button>
+                <Button onClick={() => props.onPreview(v())}>{t("themes.preview")}</Button>
                 <Show when={props.canEdit && run().insight_id}>
                   {(insight) => (
-                    <Button loading={props.testing} onClick={() => props.onTest(insight(), id())}>
+                    <Button loading={props.testing} onClick={() => props.onTest(insight(), v().id)}>
                       {t("themes.ai.testIt")}
+                    </Button>
+                  )}
+                </Show>
+                <Show when={props.publish(v().id)}>
+                  {(publish) => (
+                    <Button variant="confirm" onClick={() => publish()()}>
+                      {t("themes.publish")}
                     </Button>
                   )}
                 </Show>
               </>
             }
           >
-            {t("themes.ai.accepted", { number: run().revision_number ?? 0 })}
+            {t("themes.ai.accepted", { number: v().number })}
           </Alert>
         )}
       </Show>
       <Show when={run().status === "discarded"}>
         <p class="text-sm text-muted-foreground">{t("themes.ai.discarded")}</p>
       </Show>
-      <Show when={props.canEdit}>
-        <div class="flex flex-wrap gap-2 border-t border-border pt-4 empty:hidden">
-          <Show when={active() && !run().cancel_requested}>
-            <Button loading={props.pending} onClick={() => props.onAction("cancel")}>
-              {t("themes.ai.cancel")}
-            </Button>
+      <Show when={props.canEdit && active() && !run().cancel_requested}>
+        <div>
+          <Button loading={props.pending} onClick={() => props.onAction("cancel")}>
+            {t("themes.ai.cancel")}
+          </Button>
+        </div>
+      </Show>
+      <Show when={run().status === "succeeded"}>
+        <div class="flex flex-col gap-3 border-t border-border pt-4">
+          <Show when={props.canEdit}>
+            <p class="text-sm text-muted-foreground">{t("themes.ai.acceptHint")}</p>
           </Show>
-          <Show when={run().status === "succeeded"}>
-            <Button
-              variant="confirm"
-              loading={props.pending}
-              onClick={() => props.onAction("accept")}
-            >
-              {t("themes.ai.accept")}
-            </Button>
-            <Button loading={props.pending} onClick={() => props.onAction("discard")}>
-              {t("themes.ai.discard")}
-            </Button>
-          </Show>
+          <div class="flex flex-wrap gap-2">
+            <Show when={version()}>
+              {(v) => <Button onClick={() => props.onPreview(v())}>{t("themes.preview")}</Button>}
+            </Show>
+            <Show when={props.canEdit}>
+              <Button
+                variant="confirm"
+                loading={props.pending}
+                onClick={() => props.onAction("accept")}
+              >
+                {t("themes.ai.accept")}
+              </Button>
+              <Button
+                category="tertiary"
+                disabled={props.pending}
+                onClick={() => props.onAction("discard")}
+              >
+                {t("themes.ai.discard")}
+              </Button>
+            </Show>
+          </div>
         </div>
       </Show>
     </article>

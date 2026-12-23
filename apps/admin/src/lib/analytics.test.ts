@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeFrom,
   dailySeries,
+  formatChange,
   groupEvents,
   niceMax,
+  nothingBefore,
   presetRange,
   resolveRange,
   validRange,
@@ -100,5 +103,29 @@ describe("groupEvents", () => {
       { group: "product", events: ["product.created"] },
       { group: "ping", events: ["ping"] },
     ]);
+  });
+});
+
+describe("comparison with the period before", () => {
+  it("is a share of the earlier number, or nothing without one", () => {
+    expect(changeFrom(150, 100)).toBeCloseTo(0.5);
+    expect(changeFrom(75, 100)).toBeCloseTo(-0.25);
+    expect(changeFrom(0, 100)).toBe(-1);
+    expect(changeFrom(20, 0)).toBeNull();
+    expect(changeFrom(20, undefined)).toBeNull();
+    expect(changeFrom(20, -5)).toBeNull();
+  });
+
+  it("carries a sign except for no change", () => {
+    const text = (n: number, locale: string) => formatChange(n, locale).replaceAll("\u00a0", " ");
+    expect(text(0.123, "en")).toBe("+12%");
+    expect(text(-0.08, "cs")).toBe("-8 %");
+    expect(text(0.001, "en")).toBe("0%");
+  });
+
+  it("knows a period in which nothing happened", () => {
+    const empty = { sales: [], page_requests: 0, consented_sessions: 0 };
+    expect(nothingBefore(empty)).toBe(true);
+    expect(nothingBefore({ ...empty, page_requests: 1 })).toBe(false);
   });
 });
