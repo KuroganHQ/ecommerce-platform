@@ -1500,6 +1500,59 @@ async fn a_withdrawal_from_a_short_paid_order_returns_what_came_in(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_closes_once_the_order_refunded_all_of_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "withdrawal-closes").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+    let id = run(&runtime, t, async |tx| {
+        let c = ctx(tx, s.shop.cz).await;
+        let input = DeclareInput {
+            lines: vec![refunds::full_input(tx, order).await?.lines.remove(0)],
+            iban: Some("CZ6508000000192000145399".into()),
+            note: None,
+            confirm: true,
+        };
+        withdrawals::declare(tx, &c, order, &input, "account").await
+    })
+    .await
+    .unwrap()
+    .id;
+    let withdrawal = async || {
+        run(&runtime, t, async |tx| withdrawals::get(tx, id).await)
+            .await
+            .unwrap()
+    };
+    let line = withdrawal().await.lines[0].order_line_id;
+    for (still, status) in [(1, "open"), (0, "refunded")] {
+        let one = RefundInput {
+            lines: vec![RefundLine {
+                order_line_id: line,
+                quantity: 1,
+            }],
+            ..RefundInput::default()
+        };
+        refund(&runtime, t, order, one).await.unwrap();
+        assert_eq!(withdrawal().await.status, status, "{still} of 2 left");
+    }
+    let (open, _) = run(&runtime, t, async |tx| withdrawals::count_open(tx).await)
+        .await
+        .unwrap();
+    assert_eq!(open, 0, "nothing to settle");
+    let back = run(&runtime, t, async |tx| {
+        withdrawals::receive(tx, ACTOR, id).await
+    })
+    .await
+    .unwrap();
+    assert!(back.goods_received_at.is_some(), "the goods still count");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_returned_parcel_receives_open_withdrawals_and_payout_retries_are_single(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "wp12-parcel").await;

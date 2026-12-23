@@ -1107,3 +1107,21 @@ pub(crate) async fn complete_refund(tx: &mut TenantTx, id: Uuid, actor: &str) ->
     .await?;
     settle_order(tx, &mut o, actor).await
 }
+
+/// Completes the order's open withdrawals that its other refunds covered in full.
+pub(crate) async fn complete_refunded_elsewhere(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    actor: &str,
+) -> Result<(), Error> {
+    for w in for_order(tx, order_id).await? {
+        if w.status == OPEN
+            && w.refund == WithdrawalRefund::AlreadyRefunded
+            && w.rest.is_none()
+            && w.refund_failed == 0
+        {
+            complete_refund(tx, w.id, actor).await?;
+        }
+    }
+    Ok(())
+}
