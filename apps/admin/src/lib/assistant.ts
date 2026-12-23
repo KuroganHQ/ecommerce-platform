@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createRoot, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { Dictionary } from "../i18n/en.ts";
 import { t } from "../i18n/index.ts";
 import { type ChatContext, type ChatPage, chatContext, type EntityType } from "./ai.ts";
@@ -105,13 +105,23 @@ export {
 export const sameChat = (a: Chat, b: Chat): boolean =>
   a === b || (a.view === "open" && b.view === "open" && a.id === b.id);
 
-export function watchPlan(id: string): void {
-  setRunningPlans((ids) => (ids.includes(id) ? ids : [...ids, id]));
+type Scope = [user: string | undefined, shop: string | null];
+const plansKey = ([user, shop]: Scope) => `admin.running-plans/${user}/${shop}`;
+const storedPlans = (scope: Scope): string[] =>
+  globalThis.sessionStorage?.getItem(plansKey(scope))?.split(",").filter(Boolean) ?? [];
+
+function followPlans(ids: readonly string[]): void {
+  setRunningPlans(ids);
+  globalThis.sessionStorage?.setItem(plansKey([claims()?.sub, tenantId()]), ids.join(","));
 }
 
-export function unwatchPlan(id: string): void {
-  setRunningPlans((ids) => ids.filter((other) => other !== id));
-}
+export const watchPlan = (id: string): void =>
+  untrack(() => {
+    if (!runningPlans().includes(id)) followPlans([...runningPlans(), id]);
+  });
+
+export const unwatchPlan = (id: string): void =>
+  untrack(() => followPlans(runningPlans().filter((other) => other !== id)));
 
 export const messageSubmission = submission();
 
@@ -170,20 +180,20 @@ export function restoreDraft(unsent: Draft): void {
   );
 }
 
-type Scope = [user: string | undefined, shop: string | null];
 const firstShopChosen = (before: Scope, now: Scope) => before[0] === now[0] && before[1] === null;
 const sameScope = (before: Scope, now: Scope) => before[0] === now[0] && before[1] === now[1];
 
 createRoot(() =>
   createEffect(
     on([() => claims()?.sub, tenantId], (now, before) => {
-      if (!before || sameScope(before, now) || firstShopChosen(before, now)) return;
+      if (before && sameScope(before, now)) return;
+      setRunningPlans(storedPlans(now));
+      if (!before || firstShopChosen(before, now)) return;
       setPanelOpen(false);
       setChat({ view: "last" });
       typeDraft("");
       setRequest(undefined);
       setDesignRequest(undefined);
-      setRunningPlans([]);
       announce("");
       setOpenRecord(undefined);
       opener = null;

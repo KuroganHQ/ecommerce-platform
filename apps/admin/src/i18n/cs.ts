@@ -1566,7 +1566,7 @@ export const cs: Dictionary = {
   },
   editor: {
     outdated:
-      "Hromadná změna skončila a mohla upravit i tento produkt. Uložením ji můžete přepsat. Načtením uložené verze přijdete o své úpravy.",
+      "Hromadná změna skončila a mohla upravit i tento produkt. Uložením o ni nepřijdete, jen pole, která jste sami upravili, se uloží podle vás. Načtením uložené verze přijdete o své úpravy.",
     loadSaved: "Načíst uloženou verzi",
     titleNew: "Nový produkt",
     titleEdit: "Úprava produktu",

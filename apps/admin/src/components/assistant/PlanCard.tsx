@@ -13,7 +13,7 @@ import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { errorMessage, t } from "../../i18n/index.ts";
 import { minorToMajor, type Operation, useBulkPlan } from "../../lib/ai.ts";
-import { api, type Schemas, submission, unwrap } from "../../lib/api.ts";
+import { api, type Schemas, submission, tenantHeader, unwrap } from "../../lib/api.ts";
 import { watchPlan } from "../../lib/assistant.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { announceOutcome, ChangeCard, Failure, planFailure, planResult } from "./parts.tsx";
@@ -94,6 +94,21 @@ export function PlanCard(props: { id: string; awaited: boolean; onAgain?: () => 
     },
     onError: (e: unknown) => {
       setConfirming(false);
+      setError(e);
+      void plan.refetch();
+    },
+  }));
+
+  const discard = createMutation(() => ({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/admin/v1/ai/bulk-plans/{id}/discard", {
+          params: { header: tenantHeader(), path: { id: props.id } },
+        }),
+      ),
+    onMutate: () => setError(undefined),
+    onSuccess: (p) => qc.setQueryData(tenantKey("ai-plan", p.id), p),
+    onError: (e: unknown) => {
       setError(e);
       void plan.refetch();
     },
@@ -214,13 +229,19 @@ export function PlanCard(props: { id: string; awaited: boolean; onAgain?: () => 
                 <Show when={error()}>
                   <Alert tone="error">{errorMessage(error())}</Alert>
                 </Show>
-                <div>
+                <div class="flex flex-wrap gap-2">
                   <Button variant="confirm" onClick={() => setConfirming(true)}>
                     {t("ai.apply", { count: p().target_count })}
+                  </Button>
+                  <Button loading={discard.isPending} onClick={() => discard.mutate()}>
+                    {t("ai.discard")}
                   </Button>
                 </div>
               </>
             )}
+          </Match>
+          <Match when={status() === "discarded"}>
+            <p class="text-sm">{t("ai.discarded")}</p>
           </Match>
           <Match when={status() === "applying"}>
             <div class="flex flex-col gap-2">

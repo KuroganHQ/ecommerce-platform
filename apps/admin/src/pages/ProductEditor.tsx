@@ -36,10 +36,10 @@ import {
   draftToInput,
   emptyDraft,
   fillAltTextsLeftBlank,
+  keepOtherChanges,
   type PartyDraft,
   type Product,
   type ProductDraft,
-  type ProductMedia,
   type ProductOption,
   type ProductStatus,
   slugify,
@@ -178,9 +178,10 @@ function Editor() {
   const parameters = useParameters();
   const taxCategories = useTaxCategories();
 
-  let loadedMedia: ProductMedia[] = [];
+  const snapshot = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+  let loadedProduct: Product | undefined;
   const load = (p: Product) => {
-    loadedMedia = p.media;
+    loadedProduct = snapshot(p);
     setDraft(reconcile(draftFromProduct(p)));
     setLoaded(p.id);
   };
@@ -229,17 +230,22 @@ function Editor() {
     // The tenant is captured when the save starts: switching shops mid-request must neither
     // cache the answer under the new shop nor update this (by then unmounted) screen.
     mutationFn: async () => {
-      const body = draftToInput(draft);
+      let body = draftToInput(draft);
+      const mine = snapshot<ProductDraft>(draft);
+      const loadedAt = loadedProduct;
+      const seenOutdated = outdated();
       const base = tenantKey();
       const route = params.id;
       const created = isNew();
       const header = created ? creation.header(body) : tenantHeader();
-      if (!created) {
-        const loadedAt = loadedMedia;
+      if (loadedAt && !created) {
         const stored = await unwrap(
           api.GET("/admin/v1/products/{id}", { params: { header, path: { id: route as string } } }),
         );
-        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt, stored.media);
+        body = draftToInput(
+          keepOtherChanges(draftFromProduct(loadedAt), mine, draftFromProduct(stored)),
+        );
+        body.media = fillAltTextsLeftBlank(body.media ?? [], loadedAt.media, stored.media);
       }
       const product = await (created
         ? unwrap(api.POST("/admin/v1/products", { params: { header }, body }))
@@ -249,9 +255,9 @@ function Editor() {
               body,
             }),
           ));
-      return { product, base, created, route };
+      return { product, base, created, route, seenOutdated };
     },
-    onSuccess: ({ product: p, base, created, route }) => {
+    onSuccess: ({ product: p, base, created, route, seenOutdated }) => {
       if (created) creation.done();
       qc.setQueryData([...base, "product", p.id], p);
       void qc.invalidateQueries({ queryKey: [...base, "products"] });
@@ -262,6 +268,7 @@ function Editor() {
       setSaveError(undefined);
       setOptionsError(undefined);
       load(p);
+      if (seenOutdated) setOutdated(false);
       showToast({
         title: created ? t("editor.created") : t("common.saved"),
         closeLabel: t("common.close"),

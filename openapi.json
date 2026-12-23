@@ -579,6 +579,70 @@
         ]
       }
     },
+    "/admin/v1/ai/bulk-plans/{id}/discard": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Closes a `ready` plan without applying it.",
+        "operationId": "discard_plan",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkPlan"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/ai/conversations": {
       "get": {
         "tags": [
@@ -37676,7 +37740,8 @@
           "rejected",
           "applying",
           "applied",
-          "failed"
+          "failed",
+          "discarded"
         ]
       },
       "PlannedLine": {

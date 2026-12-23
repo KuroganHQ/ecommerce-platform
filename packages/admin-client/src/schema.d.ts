@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/ai/bulk-plans/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Closes a `ready` plan without applying it. */
+        post: operations["discard_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/ai/conversations": {
         parameters: {
             query?: never;
@@ -9294,7 +9311,7 @@ export interface components {
          */
         PlanField: "brand" | "short_description" | "seo_title" | "seo_description";
         /** @enum {string} */
-        PlanStatus: "pending" | "ready" | "rejected" | "applying" | "applied" | "failed";
+        PlanStatus: "pending" | "ready" | "rejected" | "applying" | "applied" | "failed" | "discarded";
         PlannedLine: {
             amount: components["schemas"]["MoneyView"];
             /** @description `goods`, `shipping`, `payment_fee`, `rounding`. */
@@ -11573,6 +11590,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_plan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkPlan"];
                 };
             };
             404: {

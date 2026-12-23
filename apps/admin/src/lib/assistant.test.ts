@@ -19,6 +19,7 @@ import {
   setDesignRequest,
   suggestionsFor,
   typeDraft,
+  unwatchPlan,
   watchPlan,
 } from "./assistant.ts";
 import { locate, sections } from "./nav.ts";
@@ -26,6 +27,11 @@ import { locate, sections } from "./nav.ts";
 vi.hoisted(() => {
   vi.stubGlobal("document", { documentElement: {} });
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  const tab = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => tab.get(key) ?? null,
+    setItem: (key: string, value: string) => tab.set(key, value),
+  });
 });
 
 const apiPages = new Map(
@@ -197,5 +203,29 @@ describe("switching the shop", () => {
     expect(designRequest()).toBeUndefined();
     expect(runningPlans()).toEqual([]);
     expect(sameChat(before, chat())).toBe(false);
+  });
+});
+
+describe("bulk changes that are followed", () => {
+  it("are found again in the shop they belong to, until they end", () => {
+    setTenantId("shop-c");
+    watchPlan("plan-1");
+    watchPlan("plan-2");
+    unwatchPlan("plan-1");
+    setTenantId("shop-d");
+    expect(runningPlans()).toEqual([]);
+    setTenantId("shop-c");
+    expect(runningPlans()).toEqual(["plan-2"]);
+  });
+
+  it("are found again after the page is loaded again", async () => {
+    setTenantId("shop-e");
+    watchPlan("plan-3");
+    vi.resetModules();
+    const { setTenantId: chooseShop } = await import("./api.ts");
+    const reloaded = await import("./assistant.ts");
+    expect(reloaded.runningPlans()).toEqual([]);
+    chooseShop("shop-e");
+    expect(reloaded.runningPlans()).toEqual(["plan-3"]);
   });
 });

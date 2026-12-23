@@ -360,6 +360,54 @@ export function eanValid(ean: string): boolean {
   return (10 - (sum % 10)) % 10 === check;
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function keep<T>(loaded: T, mine: T, stored: T): T {
+  if (same(mine, loaded)) return stored;
+  if (!isRecord(loaded) || !isRecord(mine) || !isRecord(stored)) return mine;
+  const keys = new Set([...Object.keys(mine), ...Object.keys(stored)]);
+  return Object.fromEntries(
+    [...keys]
+      .map((key) => [key, keep(loaded[key], mine[key], stored[key])])
+      .filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
+function keepItems<T>(loaded: T[], mine: T[], stored: T[], id: (item: T) => string): T[] {
+  const find = (items: T[], item: T) => items.find((other) => id(other) === id(item));
+  const kept = mine.flatMap((item) => {
+    const before = find(loaded, item);
+    if (before === undefined) return [item];
+    const now = find(stored, item);
+    if (now === undefined) return same(item, before) ? [] : [item];
+    return [keep(before, item, now)];
+  });
+  const added = stored.filter((item) => !find(loaded, item) && !find(mine, item));
+  return [...kept, ...added];
+}
+
+/** What to save: the person's own edits on top of everything that changed since `loaded`. */
+export function keepOtherChanges(
+  loaded: ProductDraft,
+  mine: ProductDraft,
+  stored: ProductDraft,
+): ProductDraft {
+  const matrix = (d: ProductDraft) => ({ options: d.options, variants: d.variants });
+  return {
+    ...keep(loaded, mine, stored),
+    ...(same(matrix(mine), matrix(loaded)) ? matrix(stored) : matrix(mine)),
+    category_ids: keepItems(loaded.category_ids, mine.category_ids, stored.category_ids, (c) => c),
+    parameters: keepItems(
+      loaded.parameters,
+      mine.parameters,
+      stored.parameters,
+      (p) => `${p.parameter_id}/${p.variant_sku ?? ""}`,
+    ),
+  };
+}
+
 export function fillAltTextsLeftBlank(
   draft: ProductMedia[],
   loaded: ProductMedia[],

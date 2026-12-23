@@ -1566,7 +1566,7 @@ export const en = {
   },
   editor: {
     outdated:
-      "A bulk change has finished and may have changed this product. Saving can overwrite that change. Loading the saved version drops your edits.",
+      "A bulk change has finished and may have changed this product. Saving keeps that change, except in fields you edited yourself. Loading the saved version drops your edits.",
     loadSaved: "Load the saved version",
     titleNew: "New product",
     titleEdit: "Edit product",

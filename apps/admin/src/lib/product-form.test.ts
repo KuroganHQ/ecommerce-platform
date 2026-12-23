@@ -8,6 +8,7 @@ import {
   eanValid,
   emptyDraft,
   fillAltTextsLeftBlank,
+  keepOtherChanges,
   move,
   type Product,
   type ProductMedia,
@@ -260,6 +261,73 @@ describe("settleOptions", () => {
     ];
     const typed = settleOptions(options, (v) => Object.keys(v.name_i18n).join("+"));
     expect(typed[0]?.values).toEqual([{ code: "cs+sk", name_i18n: { sk: "Modrá" } }]);
+  });
+});
+
+describe("keepOtherChanges", () => {
+  const loaded = () => {
+    const d = emptyDraft();
+    d.brand = "Lnen";
+    d.translations.cs = { ...d.translations.cs, name: "Tričko", seo_title: "Staré SEO" };
+    d.category_ids = ["shirts", "sale"];
+    d.parameters = [
+      { parameter_id: "material", value: "cotton" },
+      { parameter_id: "fit", value: "slim" },
+    ];
+    return d;
+  };
+
+  it("takes over what changed elsewhere in fields the person left alone", () => {
+    const stored = loaded();
+    stored.brand = "Nová značka";
+    stored.status = "archived";
+    stored.translations.cs.seo_title = "Nové SEO";
+    stored.translations.sk.name = "Tričko SK";
+    const mine = loaded();
+    mine.translations.cs.name = "Tričko Basic";
+    const saved = keepOtherChanges(loaded(), mine, stored);
+    expect(saved.brand).toBe("Nová značka");
+    expect(saved.status).toBe("archived");
+    expect(saved.translations.sk.name).toBe("Tričko SK");
+    expect(saved.translations.cs).toMatchObject({ name: "Tričko Basic", seo_title: "Nové SEO" });
+  });
+
+  it("saves a field the person edited as they typed it", () => {
+    const stored = loaded();
+    stored.brand = "Nová značka";
+    const mine = loaded();
+    mine.brand = "";
+    expect(keepOtherChanges(loaded(), mine, stored).brand).toBe("");
+  });
+
+  it("combines added and removed categories and parameters", () => {
+    const stored = loaded();
+    stored.category_ids = ["shirts", "new"];
+    stored.parameters = [
+      { parameter_id: "material", value: "linen" },
+      { parameter_id: "fit", value: "slim" },
+      { parameter_id: "season", value: "summer" },
+    ];
+    const mine = loaded();
+    mine.category_ids = ["sale", "gifts"];
+    mine.parameters = [{ parameter_id: "material", value: "cotton" }];
+    const saved = keepOtherChanges(loaded(), mine, stored);
+    expect(saved.category_ids).toEqual(["gifts", "new"]);
+    expect(saved.parameters).toEqual([
+      { parameter_id: "material", value: "linen" },
+      { parameter_id: "season", value: "summer" },
+    ]);
+  });
+
+  it("never mixes the person's options with somebody else's variants", () => {
+    const stored = loaded();
+    stored.variants = variantMatrix([], [], "OTHER");
+    const mine = loaded();
+    mine.options = [color];
+    mine.variants = variantMatrix([color], [], "T");
+    const saved = keepOtherChanges(loaded(), mine, stored);
+    expect(saved.options).toEqual(mine.options);
+    expect(saved.variants).toEqual(mine.variants);
   });
 });
 
