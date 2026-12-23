@@ -102,7 +102,9 @@ test("a page says its name and state, opens in the shop and can be scheduled", a
   await page.getByLabel("Status", { exact: true }).selectOption("scheduled");
   await expect(page.getByLabel("Publish on")).toHaveValue(/T09:00$/);
   await save();
-  await expect(page.getByRole("main").getByText("Scheduled", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("main").locator("header").getByText("Scheduled", { exact: true }),
+  ).toBeVisible();
   expect((await page.request.get(`${shop}/pages/o-nas`)).status()).toBe(404);
 
   await page.getByLabel("Status", { exact: true }).selectOption("published");
