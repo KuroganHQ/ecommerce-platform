@@ -25,6 +25,7 @@ import {
   RUN_ACTIVE,
   runPhase,
   runTone,
+  slowPages,
 } from "../lib/themes.ts";
 import { QueryState } from "./Page.tsx";
 import { PreviewFrame, previewLinkQuery } from "./theme/Preview.tsx";
@@ -37,7 +38,8 @@ const DAY_MS = 86_400_000;
 const unsettled = (r: Run) =>
   RUN_ACTIVE.has(r.status) ||
   r.status === "succeeded" ||
-  (r.status === "failed" && Date.now() - Date.parse(r.updated_at) < DAY_MS);
+  ((r.status === "failed" || r.status === "unchanged") &&
+    Date.now() - Date.parse(r.updated_at) < DAY_MS);
 
 const lineClass = {
   file: "font-semibold text-heading",
@@ -410,7 +412,9 @@ function RunView(props: {
           </Show>
           <Show when={props.detail.summary}>
             <div>
-              <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.summary")}</h4>
+              <h4 class="mb-1 text-sm font-semibold text-heading">
+                {t(run().status === "unchanged" ? "themes.ai.whyUnchanged" : "themes.ai.summary")}
+              </h4>
               <p class="text-sm whitespace-pre-wrap break-words">{props.detail.summary}</p>
             </div>
           </Show>
@@ -435,6 +439,24 @@ function RunView(props: {
                 </ul>
               </div>
             </Show>
+          </Show>
+          <Show when={slowPages(report()).length}>
+            <div>
+              <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.slow.title")}</h4>
+              <p class="text-sm text-muted-foreground">{t("themes.ai.slow.hint")}</p>
+              <ul class="mt-1 list-disc pl-5 text-sm">
+                <For each={slowPages(report())}>
+                  {(p) => (
+                    <li>
+                      {t(`themes.ai.slow.${p.kind as "home"}`, {
+                        seconds: formatNumber(p.seconds, locale()),
+                        target: formatNumber(p.target, locale()),
+                      })}
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
           </Show>
           <Show when={run().status === "accepted" && version()}>
             {(v) => (

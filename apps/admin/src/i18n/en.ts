@@ -1469,6 +1469,7 @@ export const en = {
         cancelled: "Stopped",
         accepted: "Accepted",
         discarded: "Discarded",
+        unchanged: "Nothing to change",
       },
       tools: {
         list_files: "Listed files",
@@ -1476,6 +1477,7 @@ export const en = {
         write_file: "Wrote",
         delete_file: "Deleted",
         run_checks: "Ran the checks",
+        replace_in_file: "Replaced a part",
       },
       waitForRun: "AI is still working on the last request. Wait for it to finish, or stop it.",
       earlier: "Show earlier requests ({{ count }})",
@@ -1495,6 +1497,16 @@ export const en = {
         failed: "Did not pass the checks",
       },
       stopped: "This edit was stopped, so it cannot be accepted.",
+      whyUnchanged: "Why nothing changed",
+      slow: {
+        title: "Could be faster",
+        hint: "These pages passed the checks but load slower than our target.",
+        home: "Home page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",
+        category:
+          "Category page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",
+        product:
+          "Product page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",
+      },
     },
     viewShop: "View shop",
     now: "Your shop now",
