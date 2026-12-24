@@ -3,12 +3,13 @@ use commerce::themes::{self, ArtifactKind, NewLook};
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::Error;
-use platform::db::tenant_tx;
+use platform::db::{TenantTx, tenant_tx};
 use platform::storage::Storage;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::tenancy::wait_until_blocked;
 use crate::theme_arms::revision;
 
 const FIRST: &str = "d0000000000000000000000000000001";
@@ -23,6 +24,7 @@ fn tokens(buy: &str, text: &str) -> Value {
     })
 }
 
+#[derive(Clone)]
 struct Ctx {
     runtime: PgPool,
     storage: Storage,
@@ -105,6 +107,34 @@ impl Ctx {
         let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
         themes::publish(&mut tx, "o", id).await.unwrap();
         tx.commit().await.unwrap();
+    }
+
+    async fn start_test(&self, theme: Option<Uuid>) -> TenantTx {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        sqlx::query(
+            "UPDATE experiments SET status = 'stopped', stop_reason = 'manual'
+             WHERE status = 'running'",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO experiments (tenant_id, name, version, arms, theme_arm,
+                                      theme_revision_id, status, started_at)
+             VALUES ($1, 'exp', (SELECT count(*) + 1 FROM experiments), $2, $3, $4, 'running',
+                     now())",
+        )
+        .bind(self.tenant)
+        .bind(json!([
+            { "key": "control", "weight": 50, "config": {} },
+            { "key": "variant", "weight": 50, "config": {} },
+        ]))
+        .bind(theme.map(|_| "variant"))
+        .bind(theme)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx
     }
 
     async fn source_tokens(&self, revision: Uuid) -> Value {
@@ -193,39 +223,58 @@ async fn a_whole_theme_test_locks_the_look_and_other_tests_do_not(db: PgPool) {
     c.publish("radius", "md", "4px").await.unwrap();
     c.artifact(CUSTOM, &tokens("#005500", "#333333")).await;
     let variant = revision(&c.runtime, c.tenant, 9, "ready", Some(CUSTOM)).await;
-    let start = async |arm: Option<&str>, revision: Option<Uuid>| {
-        let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();
-        sqlx::query(
-            "UPDATE experiments SET status = 'stopped', stop_reason = 'manual'
-             WHERE status = 'running'",
-        )
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO experiments (tenant_id, name, version, arms, theme_arm,
-                                      theme_revision_id, status, started_at)
-             VALUES ($1, 'exp', (SELECT count(*) + 1 FROM experiments), $2, $3, $4, 'running',
-                     now())",
-        )
-        .bind(c.tenant)
-        .bind(json!([
-            { "key": "control", "weight": 50, "config": {} },
-            { "key": "variant", "weight": 50, "config": {} },
-        ]))
-        .bind(arm)
-        .bind(revision)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-    };
-
-    start(None, None).await;
+    c.start_test(None).await.commit().await.unwrap();
     c.publish("radius", "md", "6px").await.unwrap();
 
-    start(Some("variant"), Some(variant)).await;
+    c.start_test(Some(variant)).await.commit().await.unwrap();
     let refused = c.publish("radius", "md", "2px").await.unwrap_err();
     assert_eq!(refused.code(), "theme_test_running");
     assert_eq!(c.restore(1).await.unwrap_err().code(), "theme_test_running");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_look_waits_for_a_theme_test_that_is_starting(db: PgPool) {
+    let c = setup(&db, "look-test-race").await;
+    c.publish("radius", "md", "4px").await.unwrap();
+    let before = c.live().await;
+    c.artifact(CUSTOM, &tokens("#005500", "#333333")).await;
+    let variant = revision(&c.runtime, c.tenant, 9, "ready", Some(CUSTOM)).await;
+
+    let starting = c.start_test(Some(variant)).await;
+    let publish = tokio::spawn({
+        let c = c.clone();
+        async move { c.publish("radius", "md", "2px").await }
+    });
+    wait_until_blocked(&db, &publish, 1).await;
+    starting.commit().await.unwrap();
+
+    let refused = publish.await.unwrap().map_err(|e| e.code());
+    assert_eq!(refused, Err("theme_test_running"));
+    assert_eq!(c.live().await, before);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_buy_label_is_judged_in_the_grey_it_has_near_its_turning_point(db: PgPool) {
+    let c = setup(&db, "look-label").await;
+    for grey in ["#a53ef8", "#bf12ed", "oklch(0.5995 0.1 250)"] {
+        let refused = c.publish("colors", "buy", grey).await.unwrap_err();
+        assert_eq!(refused.code(), "unreadable_look", "{grey}");
+    }
+    for clear in ["oklch(0.45 0.1 250)", "oklch(80% 0.1 90)"] {
+        c.publish("colors", "buy", clear).await.unwrap();
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_colour_no_screen_colour_matches_is_refused(db: PgPool) {
+    let c = setup(&db, "look-gamut").await;
+    for outside in ["oklch(0.45 0.4 150)", "oklch(1.4 0 0)", "oklch(140% 0 0)"] {
+        let refused = c.publish("colors", "buy", outside).await.unwrap_err();
+        assert_eq!(refused.code(), "invalid_look", "{outside}");
+    }
+
+    c.default_theme(SECOND, &tokens("oklch(0.45 0.4 150)", "#575b63"))
+        .await;
+    c.publish("radius", "md", "4px").await.unwrap();
+    c.publish("colors", "card", "oklch(1 0 0)").await.unwrap();
 }
