@@ -32271,7 +32271,7 @@
           },
           "by_hand": {
             "type": "boolean",
-            "description": "A bank transfer brought another amount than `exception/refund` would return: send it\nback at the bank."
+            "description": "A bank transfer brought another amount than the order asked for: send it back at the bank."
           },
           "on_its_way": {
             "$ref": "#/components/schemas/MoneyView",
@@ -40030,6 +40030,17 @@
             "type": "boolean",
             "description": "Everything the customer paid is refunded after this."
           },
+          "limited_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What the chosen lines and charges cost, when a bank transfer that came in short leaves\nless than that to refund."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -44209,6 +44220,7 @@
           "due",
           "not_paid",
           "already_refunded",
+          "nothing_left",
           "refunded"
         ]
       }

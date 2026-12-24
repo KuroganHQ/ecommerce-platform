@@ -186,6 +186,12 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   const count = (done: number) => ({ done, total: pieces() });
   return (
     <Switch>
+      <Match when={props.withdrawal.refund === "nothing_left"}>
+        <span class="text-balance">
+          <Show when={refunded() > 0}>{t("withdrawals.partlyRefunded", count(refunded()))} </Show>
+          {t("withdrawals.nothingLeft")}
+        </span>
+      </Match>
       <Match
         when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() + failed() > 0)}
       >

@@ -897,11 +897,16 @@ struct TxRow {
     order_status: Option<String>,
     expected_minor: Option<i64>,
     order_currency: Option<String>,
-    to_return: Option<bool>,
+    /// Money of an open exception.
+    extra: Option<bool>,
 }
 
 impl TxRow {
-    fn view(self, received: &[AttemptTransfers]) -> Result<BankTransaction, Error> {
+    fn view(
+        self,
+        received: &[AttemptTransfers],
+        payments: &[super::Refundable],
+    ) -> Result<BankTransaction, Error> {
         let r = self;
         let status = TxStatus::parse(&r.status)?;
         let of_attempt = received
@@ -937,7 +942,10 @@ impl TxRow {
             expected_minor: r.expected_minor,
             received_minor: of_attempt - own,
             order_currency: r.order_currency,
-            to_return: r.to_return.unwrap_or(false),
+            to_return: r.extra.unwrap_or(false)
+                && payments
+                    .iter()
+                    .any(|p| Some(p.attempt_id) == r.attempt_id && p.left() > 0),
             note: r.note,
             resolved_by: r.resolved_by,
             resolved_at: r.resolved_at,
@@ -1005,10 +1013,8 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
                 a.currency AS \"order_currency?\",
                 (t.status = 'matched' AND a.status = 'succeeded'
                  AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
-                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
-                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
-                    AS \"to_return?\"
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id))
+                    AS \"extra?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
@@ -1019,7 +1025,9 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
     .await?
     .ok_or(Error::NotFound)?;
     let received = received(tx, row.attempt_id.as_slice()).await?;
-    row.view(&received)
+    let extra = row.order_id.filter(|_| row.extra == Some(true));
+    let payments = super::refundable(tx, extra.as_slice()).await?;
+    row.view(&received, &payments)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1065,10 +1073,8 @@ pub async fn transactions(
                 a.currency AS \"order_currency?\",
                 (t.status = 'matched' AND a.status = 'succeeded'
                  AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)
-                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r
-                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))
-                    AS \"to_return?\"
+                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id))
+                    AS \"extra?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
          LEFT JOIN orders o ON o.id = a.order_id
@@ -1095,10 +1101,16 @@ pub async fn transactions(
     let more = rows.len() > take;
     let attempts: Vec<Uuid> = rows.iter().filter_map(|r| r.attempt_id).collect();
     let received = received(tx, &attempts).await?;
+    let extra: Vec<Uuid> = rows
+        .iter()
+        .filter(|r| r.extra == Some(true))
+        .filter_map(|r| r.order_id)
+        .collect();
+    let payments = super::refundable(tx, &extra).await?;
     let items = rows
         .into_iter()
         .take(take)
-        .map(|r| r.view(&received))
+        .map(|r| r.view(&received, &payments))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(BankTransactionPage {
         next_cursor: if more {

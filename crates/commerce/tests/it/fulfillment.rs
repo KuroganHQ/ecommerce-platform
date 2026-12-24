@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use chrono::Utc;
+use commerce::analytics::{self, DashboardQuery};
 use commerce::carriers::Carriers;
 use commerce::cart::{self, NewLine};
 use commerce::checkout::{
@@ -19,15 +20,17 @@ use commerce::fulfillment::{self, LabelInput, ShipmentStatus};
 use commerce::inventory;
 use commerce::invoicing::{self, Issued, Rates, document::RefundLine};
 use commerce::orders;
-use commerce::payments::bank::{self, BankAccountInput};
+use commerce::payments::bank::{self, BankAccountInput, ResolveAction, ResolveInput};
+use commerce::payments::statements::{Statement, StatementLine};
 use commerce::payments::{self, MethodKind, Outcome, PaymentMethodInput, Payments};
-use commerce::refunds::{self, CancelInput, RefundInput};
+use commerce::refunds::{self, CancelInput, RefundInput, RefundOutcome};
 use commerce::shipping::{self, Carrier, ShippingMethodInput};
 use commerce::storefront::{self, Context, PublicUrls};
 use commerce::withdrawals::{self, DeclareInput, LinkRequest};
 use platform::Error;
 use platform::crypto::SecretBox;
 use platform::db::{TenantTx, tenant_tx};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
@@ -1221,8 +1224,365 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     })
     .await
     .unwrap();
-    assert_eq!(taken().await, 2, "all money of the order went back");
-    assert_eq!(refund_state().await, ("already_refunded".into(), false));
+    assert_eq!(taken().await, 1, "no refund covers the other piece");
+    assert_eq!(refund_state().await, ("nothing_left".into(), false));
+}
+
+/// Places a bank-transfer order, imports a transfer for each of `amounts` (given the order's
+/// total) and accepts their differences. Returns the order and its total.
+async fn paid_by_transfers<const N: usize>(
+    runtime: &PgPool,
+    s: &Setup,
+    expired: bool,
+    amounts: impl FnOnce(i64) -> [i64; N],
+) -> (Uuid, i64) {
+    let t = s.shop.tenant;
+    let (order, _) = place(runtime, s, MethodKind::BankTransfer).await;
+    let total = run(runtime, t, async |tx| {
+        let placed = orders::view(tx, order).await?;
+        let total = placed.total.amount_minor;
+        if expired {
+            sqlx::query(
+                "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1",
+            )
+            .bind(order)
+            .execute(&mut **tx)
+            .await?;
+        }
+        let account = bank::account(tx, s.shop.cz).await?.unwrap().id;
+        let lines = amounts(total)
+            .iter()
+            .enumerate()
+            .map(|(i, amount)| StatementLine {
+                bank_tx_id: format!("{}-{i}", placed.number),
+                booked_on: Utc::now().date_naive(),
+                amount_minor: *amount,
+                currency: "CZK".into(),
+                variable_symbol: Some(placed.number.clone()),
+                counterparty: None,
+                counterparty_name: None,
+                message: None,
+                raw: json!({}),
+            })
+            .collect();
+        let statement = Statement {
+            iban: None,
+            domestic: None,
+            lines,
+        };
+        bank::import(tx, ACTOR, account, "camt053", &statement).await?;
+        let open = bank::TxFilter {
+            open: true,
+            ..Default::default()
+        };
+        let waiting = bank::transactions(tx, &open, None, 10).await?.items;
+        assert_eq!(waiting.len(), N);
+        for transfer in waiting {
+            let accept = ResolveInput {
+                action: ResolveAction::Accept,
+                order_number: None,
+                note: None,
+            };
+            bank::resolve(tx, ACTOR, transfer.id, &accept).await?;
+        }
+        Ok(total)
+    })
+    .await
+    .unwrap();
+    invoicing::issue(runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    (order, total)
+}
+
+async fn refund(
+    runtime: &PgPool,
+    tenant: Uuid,
+    order: Uuid,
+    input: RefundInput,
+) -> Result<RefundOutcome, Error> {
+    let input = RefundInput {
+        iban: Some("CZ6508000000192000145399".into()),
+        ..input
+    };
+    let payments = settings().payments;
+    let urls = PublicUrls::default();
+    refunds::refund_order(runtime, &payments, &urls, tenant, ACTOR, order, &input).await
+}
+
+async fn refund_all(runtime: &PgPool, tenant: Uuid, order: Uuid) -> Result<RefundOutcome, Error> {
+    let all = run(runtime, tenant, async |tx| {
+        refunds::full_input(tx, order).await
+    });
+    refund(runtime, tenant, order, all.await?).await
+}
+
+async fn admin_order(runtime: &PgPool, tenant: Uuid, order: Uuid) -> Value {
+    let detail = run(runtime, tenant, async |tx| {
+        orders::admin_detail(tx, order).await
+    });
+    serde_json::to_value(detail.await.unwrap()).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_full_refund_of_a_short_transfer_returns_what_came_in(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "short-refund").await;
+    let t = s.shop.tenant;
+    let (order, total) = paid_by_transfers(&runtime, &s, false, |total| [total - 2_000]).await;
+    let came = total - 2_000;
+
+    let out = refund_all(&runtime, t, order).await.unwrap();
+    assert_eq!(out.refund.amount_minor, came);
+    assert!(out.plan.full, "nothing of the payment is left");
+    let plan = serde_json::to_value(&out.plan).unwrap();
+    assert_eq!(plan["amount"]["amount_minor"], came);
+    assert_eq!(
+        plan["limited_from"]["amount_minor"], total,
+        "names what the chosen items cost"
+    );
+    let (_, credit_note, _) = run(&runtime, t, async |tx| {
+        invoicing::get(tx, out.credit_note_id.unwrap()).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        credit_note.totals.gross_minor.abs(),
+        total,
+        "all of the order is reversed, so the whole invoice is corrected"
+    );
+    let detail = admin_order(&runtime, t, order).await;
+    assert_eq!(detail["order"]["payment"]["status"], "refunded");
+    assert_eq!(detail["attempts"][0]["amount_minor"], total);
+    assert_eq!(
+        detail["transfers"][0]["amount_minor"], came,
+        "the difference that was written off stays visible"
+    );
+    let again = refund_all(&runtime, t, order).await;
+    assert!(again.is_err(), "{again:?}");
+    let today = Utc::now().date_naive();
+    let query = DashboardQuery {
+        from: today,
+        to: today,
+        market_id: None,
+    };
+    let sales = run(&runtime, t, async |tx| {
+        analytics::dashboard(tx, &query).await
+    })
+    .await
+    .unwrap()
+    .sales;
+    assert_eq!(sales[0].revenue_minor, 0, "a refunded order earned nothing");
+
+    let (order, _) = paid_by_transfers(&runtime, &s, false, |total| [total - 2_000]).await;
+    let cancelled = refunds::cancel(
+        &runtime,
+        &settings().payments,
+        &PublicUrls::default(),
+        t,
+        ACTOR,
+        order,
+        &CancelInput::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(cancelled.refund.unwrap().refund.amount_minor, came);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn earlier_refunds_lower_what_a_short_transfer_can_return(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "short-partly").await;
+    let t = s.shop.tenant;
+    let (order, total) = paid_by_transfers(&runtime, &s, false, |total| [total - 2_000]).await;
+    let shipping = RefundInput {
+        shipping: true,
+        ..RefundInput::default()
+    };
+    let first = refund(&runtime, t, order, shipping).await.unwrap();
+    assert_eq!(first.refund.amount_minor, 5_000, "less than what is left");
+    assert_eq!(
+        admin_order(&runtime, t, order).await["order"]["payment"]["status"],
+        "partially_refunded"
+    );
+    let second = refund_all(&runtime, t, order).await.unwrap();
+    assert_eq!(second.refund.amount_minor, total - 2_000 - 5_000);
+    assert_eq!(
+        admin_order(&runtime, t, order).await["order"]["payment"]["status"],
+        "refunded"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_counts_both_transfers_of_an_order(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "two-short").await;
+    let (order, total) =
+        paid_by_transfers(&runtime, &s, false, |total| [8_000, total - 10_000]).await;
+    let out = refund_all(&runtime, s.shop.tenant, order).await.unwrap();
+    assert_eq!(out.refund.amount_minor, total - 2_000);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn transfers_that_cover_the_order_are_refunded_with_its_total(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "covered").await;
+    let t = s.shop.tenant;
+    let (two, total) = paid_by_transfers(&runtime, &s, false, |total| [8_000, total - 8_000]).await;
+    let (over, _) = paid_by_transfers(&runtime, &s, false, |total| [total + 2_000]).await;
+    for order in [two, over] {
+        let out = refund_all(&runtime, t, order).await.unwrap();
+        assert_eq!(out.refund.amount_minor, total);
+        let plan = serde_json::to_value(&out.plan).unwrap();
+        assert_eq!(plan["limited_from"], Value::Null);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn returning_a_late_transfer_never_exceeds_what_came_in(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "late-refund").await;
+    let t = s.shop.tenant;
+    for (label, difference) in [("too much", 2_000), ("short", -2_000)] {
+        let (order, total) =
+            paid_by_transfers(&runtime, &s, true, |total| [total + difference]).await;
+        let money = admin_order(&runtime, t, order).await["exception_money"].clone();
+        assert_eq!(money["to_return"]["amount_minor"], total + difference);
+        let by_hand = money["by_hand"].clone();
+        let refunds = refunds::refund_exception(
+            &runtime,
+            &settings().payments,
+            &PublicUrls::default(),
+            t,
+            ACTOR,
+            order,
+        )
+        .await
+        .unwrap();
+        let returned: Vec<i64> = refunds.iter().map(|r| r.amount_minor).collect();
+        assert_eq!(returned, [total + difference.min(0)], "{label}");
+        assert_eq!(by_hand, true, "{label}: another amount than the order's");
+        let detail = admin_order(&runtime, t, order).await;
+        assert_eq!(detail["exception_money"], Value::Null, "{label}: settled");
+        assert_eq!(detail["order"]["payment"]["status"], "refunded", "{label}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_from_a_short_paid_order_returns_what_came_in(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "withdrawal-short").await;
+    let t = s.shop.tenant;
+    let (order, total) = paid_by_transfers(&runtime, &s, false, |total| [total - 2_000]).await;
+    ship_and_deliver(&runtime, &s, order).await;
+    let withdrawal = run(&runtime, t, async |tx| {
+        let c = ctx(tx, s.shop.cz).await;
+        let input = DeclareInput {
+            lines: refunds::full_input(tx, order).await?.lines,
+            iban: Some("CZ6508000000192000145399".into()),
+            note: None,
+            confirm: true,
+        };
+        let id = withdrawals::declare(tx, &c, order, &input, "account")
+            .await?
+            .id;
+        withdrawals::receive(tx, ACTOR, id).await
+    })
+    .await
+    .unwrap();
+    let urls = PublicUrls::default();
+    let payments = settings().payments;
+    let out = withdrawals::refund(&runtime, &payments, &urls, t, ACTOR, withdrawal.id)
+        .await
+        .unwrap();
+    assert_eq!(out.refund.amount_minor, total - 2_000);
+    assert_eq!(withdrawal.amount.unwrap().amount_minor, total - 2_000);
+}
+
+/// Refunds every unit of the order's first line, which costs more than the 100 Kč that came in.
+async fn use_up_the_money(runtime: &PgPool, tenant: Uuid, order: Uuid) {
+    let all = run(runtime, tenant, async |tx| {
+        refunds::full_input(tx, order).await
+    });
+    let first_line = RefundInput {
+        lines: all.await.unwrap().lines[..1].to_vec(),
+        ..RefundInput::default()
+    };
+    let out = refund(runtime, tenant, order, first_line).await.unwrap();
+    assert_eq!(out.refund.amount_minor, 10_000);
+    assert_eq!(
+        admin_order(runtime, tenant, order).await["order"]["payment"]["status"],
+        "refunded"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cancelling_credits_the_whole_invoice_when_no_money_is_left(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "cancel-credits").await;
+    let t = s.shop.tenant;
+    let (some, total) = paid_by_transfers(&runtime, &s, false, |_| [10_000]).await;
+    use_up_the_money(&runtime, t, some).await;
+    let (all, _) = paid_by_transfers(&runtime, &s, false, |_| [10_000]).await;
+    refund_all(&runtime, t, all).await.unwrap();
+    for (order, notes) in [(some, 2), (all, 1)] {
+        let out = refunds::cancel(
+            &runtime,
+            &settings().payments,
+            &PublicUrls::default(),
+            t,
+            ACTOR,
+            order,
+            &CancelInput::default(),
+        )
+        .await
+        .unwrap();
+        assert!(out.refund.is_none(), "no money is left to return");
+        let detail = admin_order(&runtime, t, order).await;
+        assert_eq!(detail["refunds"].as_array().unwrap().len(), 1);
+        let credited: Vec<i64> = detail["invoices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["kind"] == "credit_note")
+            .map(|i| i["total"]["amount_minor"].as_i64().unwrap())
+            .collect();
+        assert_eq!(credited.len(), notes);
+        assert_eq!(credited.iter().sum::<i64>(), -total);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "withdrawal-no-money").await;
+    let t = s.shop.tenant;
+    let (order, _) = paid_by_transfers(&runtime, &s, false, |_| [10_000]).await;
+    ship_and_deliver(&runtime, &s, order).await;
+    run(&runtime, t, async |tx| {
+        let c = ctx(tx, s.shop.cz).await;
+        let input = DeclareInput {
+            lines: refunds::full_input(tx, order).await?.lines,
+            iban: Some("CZ6508000000192000145399".into()),
+            note: None,
+            confirm: true,
+        };
+        withdrawals::declare(tx, &c, order, &input, "account").await
+    })
+    .await
+    .unwrap();
+    use_up_the_money(&runtime, t, order).await;
+    let open = run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
+        .await
+        .unwrap();
+    let withdrawal = serde_json::to_value(&open[0]).unwrap();
+    assert_eq!(
+        withdrawal["refunded_elsewhere"], 2,
+        "not the piece of the second line"
+    );
+    assert_eq!(withdrawal["refund"], "nothing_left");
+    assert_eq!(withdrawal["amount"], Value::Null);
+    assert_eq!(withdrawal["rest"], Value::Null);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

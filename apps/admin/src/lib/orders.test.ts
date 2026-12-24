@@ -202,7 +202,7 @@ describe("withdrawal step", () => {
     expect(steps({ goods_received_at: back }, false)).toEqual({ more: [] });
   });
   it("offers no refund the server would refuse", () => {
-    for (const refund of ["not_paid", "already_refunded"] as const) {
+    for (const refund of ["not_paid", "already_refunded", "nothing_left"] as const) {
       expect(steps({ refund, goods_received_at: back })).toEqual({ more: [] });
       expect(steps({ refund, return_proof_at: back }).next).toBe("receive");
     }

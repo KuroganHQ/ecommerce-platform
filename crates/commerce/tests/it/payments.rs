@@ -13,7 +13,9 @@ use commerce::checkout::{
     Placement, Placer, Settings, ShippingInput,
 };
 use commerce::checkout_access::{self, ShopOrigin};
+use commerce::content::legal::{self, LegalEntity};
 use commerce::inventory;
+use commerce::invoicing::{self, Rates};
 use commerce::orders::{self, status::CodStatus};
 use commerce::payments::bank::{
     self, BankAccountInput, ResolveAction, ResolveInput, TxReason, TxStatus,
@@ -23,6 +25,7 @@ use commerce::payments::statements::{Statement, StatementLine};
 use commerce::payments::stripe::{self, Processed, Stripe};
 use commerce::payments::{self, MethodKind, NextAction, Outcome, PaymentMethodInput, Payments};
 use commerce::pricing::cart::Tender;
+use commerce::refunds::{self, CancelInput};
 use commerce::shipping::{self, Carrier, ShippingMethodInput};
 use commerce::storefront::{self, Context, PublicUrls};
 use platform::Error;
@@ -2134,6 +2137,76 @@ async fn a_new_iban_retires_the_account_which_still_matches_its_orders(db: PgPoo
         .bank_transfer
         .unwrap();
     assert_eq!(bt.iban, "CZ5855000000001265098001");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_card_refund_that_fails_after_the_cancellation_is_credited_once(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "card-credit").await;
+    let t = s.shop.tenant;
+    let acct = s.account.as_str();
+    let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let seller = LegalEntity {
+        company_name: "Demo s.r.o.".into(),
+        company_id: "12345678".into(),
+        street: "Dlouhá 1".into(),
+        city: "Praha".into(),
+        postal_code: "110 00".into(),
+        country: "CZ".into(),
+        email: "shop@example.test".into(),
+        ..LegalEntity::default()
+    };
+    legal::put_entity(&mut tx, ACTOR, &seller).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET provider_ref = 'pi_c' WHERE id = $1")
+        .bind(a.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let paid = intent("pi_c", a.attempt_id, amount, "czk");
+    let paid = event("evt_c_paid", "payment_intent.succeeded", acct, false, paid);
+    deliver(&runtime, &paid).await;
+    let rates = Rates {
+        http: reqwest::Client::new(),
+        url: "http://127.0.0.1:1/cnb".into(),
+    };
+    invoicing::issue(&runtime, &rates, t, a.order_id, Utc::now())
+        .await
+        .unwrap();
+    let in_stripe = async |id: &str, status: &str| {
+        let refund = json!({ "id": "re_c", "object": "refund", "payment_intent": "pi_c",
+                             "amount": amount, "currency": "czk", "status": status,
+                             "metadata": {} });
+        deliver(&runtime, &event(id, "refund.updated", acct, false, refund)).await;
+        view(&runtime, t, a.order_id).await.payment.status
+    };
+    let payments = settings().payments;
+    let urls = PublicUrls::default();
+
+    let status = in_stripe("evt_c_refunded", "succeeded").await;
+    assert_eq!(status, orders::status::PaymentStatus::Refunded);
+    let input = CancelInput::default();
+    refunds::cancel(&runtime, &payments, &urls, t, ACTOR, a.order_id, &input)
+        .await
+        .unwrap();
+    let status = in_stripe("evt_c_failed", "failed").await;
+    assert_eq!(status, orders::status::PaymentStatus::Paid);
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let all = refunds::full_input(&mut tx, a.order_id).await.unwrap();
+    tx.commit().await.unwrap();
+    refunds::refund_order(&runtime, &payments, &urls, t, ACTOR, a.order_id, &all)
+        .await
+        .unwrap();
+
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let credited: Vec<i64> =
+        sqlx::query_scalar("SELECT total_minor FROM invoices WHERE kind = 'credit_note'")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(credited, [-amount], "one credit note for the whole invoice");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
