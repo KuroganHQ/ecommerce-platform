@@ -7,10 +7,12 @@ import {
   checkoutReady,
   chooseCashOnDelivery,
   detailsForm,
+  FRESH,
   FRESH_SK,
   fakePay,
   fillAddress,
   fillContactAndAddress,
+  JANA,
   newPage,
   order,
   postDetails,
@@ -179,6 +181,44 @@ for (const [size, viewport] of Object.entries({ phone: PHONE, desktop: DESKTOP }
                   vat_decision->>'treatment', vat_decision->'vies'->>'status')
            FROM orders WHERE number = '${number}' ORDER BY placed_at DESC LIMIT 1`),
     ).toBe(`${agreed}|0|2120123456|intra_eu_exempt|valid`);
+    await context.close();
+  });
+}
+
+for (const [i, { name, shop, vat, reason }] of CASES.entries()) {
+  if (reason === "vat_number_confirmed") continue;
+  test(`the native-form checkout charges VAT to ${name}`, async ({ browser }) => {
+    const text = TEXT[shop] ?? TEXT[SK];
+    const context = await securityContext(browser, {
+      locale: text?.locale ?? "sk-SK",
+      viewport: i % 2 === 0 ? PHONE : DESKTOP,
+    });
+    const page = await context.newPage();
+    const email = `company-native-${i}-${run}@example.test`;
+    await startSameOriginCheckout(page, shop === CZ ? FRESH : FRESH_SK, "tricko-oversize");
+    await saveContact(page, email);
+    const form = detailsForm(page, "addresses");
+    await fillAddress(page, "billing", JANA);
+    if (vat) {
+      await form.getByRole("checkbox", { name: text?.buying }).check();
+      await form.locator('[name="billing_company"]').fill("Vzor s.r.o.");
+      await form.locator('[name="company_registration"]').fill("50123456");
+      if (shop === SK) await form.locator('[name="company_tax"]').fill("2120123456");
+      else await expect(form.locator('[name="company_tax"]')).toBeHidden();
+      await form.locator('[name="company_vat"]').fill(vat);
+    }
+    expect(await postDetails(page, "addresses")).toBe(303);
+    await checkoutReady(page);
+    await chooseCashOnDelivery(page, text?.shipping, /Dobírka|Dobierka/);
+    const agreed = await shownTotal(page);
+    await shot(page, "review");
+    await acceptAndPlace(page, text?.place);
+    await receiptNumber(page, shop === CZ ? "Děkujeme za objednávku!" : "Ďakujeme za objednávku!");
+    expect(
+      sql(`SELECT concat_ws('|', total_minor, tax_minor > 0, vat_decision->>'reason',
+                  coalesce(company->>'vat_number', '-'))
+           FROM orders WHERE email = '${email}'`),
+    ).toBe(`${agreed}|t|${reason}|${vat ?? "-"}`);
     await context.close();
   });
 }

@@ -137,7 +137,7 @@ const fields = (prefix: "billing" | "shipping") => {
             maxlength={30}
             ariaRequired
             problemId={problemId("company_tax")}
-            class="[form:not(:has([name=billing_country]_option[value=SK]:checked))_&]:hidden"
+            class="[form:not(:has([name=billing\_country]_option[value=SK]:checked))_&]:hidden"
           />
           <Field
             name="company_vat"
