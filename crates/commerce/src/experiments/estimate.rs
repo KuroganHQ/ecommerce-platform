@@ -17,11 +17,11 @@ pub struct Estimate {
     /// Different visitors with analytics consent who bought in the last `days` days, without
     /// cancelled and refunded orders.
     pub buyers: u64,
-    /// 56, or the days since the shop's first such purchase, at least 14.
+    /// 56, or the days since the shop's first purchase by such a visitor, at least 14.
     pub days: u64,
     /// Rounded up; null without buyers.
     pub weeks: Option<u64>,
-    /// The result comes before the 56-day limit stops the experiment.
+    /// The result comes by the 56th day, when the limit stops the experiment.
     pub fits: bool,
 }
 

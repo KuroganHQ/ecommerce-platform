@@ -135,7 +135,6 @@ pub enum TestGoal {
     AddToCart,
     ReachCheckout,
     FindProducts,
-    /// Only the request says it.
     Other,
 }
 

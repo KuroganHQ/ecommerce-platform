@@ -58,7 +58,7 @@ async fn list_experiments(
 
 /// Creates a draft that splits visitors 50/50 between the shop as it is (`control`) and the
 /// change (`variant`), as the next version of its name (owner/admin). A change of kind `ai_run`
-/// accepts the AI edit too, and answers with the experiment that already tests its version.
+/// accepts the AI edit too, and answers with the experiment that tests its version if there is one.
 /// Honors `Idempotency-Key`.
 #[utoipa::path(
     post,
