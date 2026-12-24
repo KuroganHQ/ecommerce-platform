@@ -1211,6 +1211,31 @@ export const en = {
     checkRefund: "Check the status",
     refundFailed: "The refund failed",
     readyToClose: "Refunded, ready to close",
+    company: "Company",
+    companyNumbers: {
+      ico: "Company ID (IČO)",
+      dic: "Tax ID (DIČ)",
+      cz_vat: "VAT ID (DIČ)",
+      sk_vat: "VAT ID (IČ DPH)",
+      registration: "Company ID",
+      vat: "VAT ID",
+    },
+    vatReasons: {
+      seller_not_vat_payer: "No VAT was charged because your shop is not a VAT payer.",
+      no_vat_number: "VAT was charged because the company gave no VAT number.",
+      domestic_number: "VAT was charged because the company is from the same country as your shop.",
+      domestic_delivery: "VAT was charged because the goods stay in the country of your shop.",
+      personal_pickup: "VAT was charged because the customer picks up the goods in person.",
+      delivery_country_unconfirmed:
+        "VAT was charged because the carrier did not confirm the country of the pickup point.",
+      vat_number_invalid:
+        "VAT was charged because the EU register VIES says that the VAT number is not valid.",
+      vies_unavailable:
+        "VAT was charged because the VAT number could not be checked in the EU register VIES. This does not mean that the number is wrong.",
+      vat_number_confirmed:
+        "No VAT was charged. The EU register VIES confirmed the VAT number and the goods go to another EU country.",
+    },
+    viesCheck: "VIES check: {{date}}.",
   },
   orderEvents: {
     placed: "Order placed",

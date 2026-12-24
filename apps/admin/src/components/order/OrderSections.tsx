@@ -19,6 +19,7 @@ import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
+  companyNumbers,
   isErased,
   paymentState,
   refundAction,
@@ -26,6 +27,7 @@ import {
   type TimelineEntry,
   timeline,
   transferGap,
+  vatReasonKey,
 } from "../../lib/orders.ts";
 import { download } from "../../lib/portability.ts";
 import { useMarkets } from "../../lib/queries.ts";
@@ -118,6 +120,7 @@ export function Items(props: Data) {
       </table>
       <div class="border-t border-border">
         <Totals order={order()} />
+        <Show when={order().vat_decision}>{(decision) => <VatReason decision={decision()} />}</Show>
       </div>
       <Collapse class="border-t border-border px-4 py-1.5" summary={t("orders.vatRecap")}>
         <VatRecap order={order()} />
@@ -152,6 +155,21 @@ function Totals(props: { order: Schemas["OrderView"] }) {
       <dt>{t("orders.includesVat")}</dt>
       <dd class="figures text-muted-foreground">{viewMoney(props.order.vat_total)}</dd>
     </dl>
+  );
+}
+
+function VatReason(props: { decision: Schemas["VatDecision"] }) {
+  return (
+    <Show when={vatReasonKey(props.decision.reason)}>
+      {(key) => (
+        <p class="ml-auto max-w-sm px-4 pb-3 text-sm text-muted-foreground">
+          {t(key())}
+          <Show when={props.decision.vies}>
+            {(vies) => <> {t("orders.viesCheck", { date: formatDateTime(vies().checked_at) })}</>}
+          </Show>
+        </p>
+      )}
+    </Show>
   );
 }
 
@@ -562,6 +580,23 @@ export function Customer(props: Data) {
             <p class="text-muted-foreground">{t("orders.guest")}</p>
           </Show>
         </div>
+        <Show when={order().company}>
+          {(company) => (
+            <Block title={t("orders.company")}>
+              <p>{company().name}</p>
+              <dl class="grid grid-cols-2 gap-x-4 [&_dt]:text-muted-foreground">
+                <For each={companyNumbers(company())}>
+                  {(number) => (
+                    <>
+                      <dt>{t(number.key)}</dt>
+                      <dd class="figures">{number.value}</dd>
+                    </>
+                  )}
+                </For>
+              </dl>
+            </Block>
+          )}
+        </Show>
         <Show when={!isErased(order().email) && order().billing_address}>
           {(address) => (
             <Block title={t("orders.billingAddress")}>

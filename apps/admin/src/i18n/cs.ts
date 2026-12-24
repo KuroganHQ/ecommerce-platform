@@ -1201,6 +1201,31 @@ export const cs: Dictionary = {
     checkRefund: "Zjistit stav",
     refundFailed: "Vrácení peněz selhalo",
     readyToClose: "Vráceno, lze uzavřít",
+    company: "Firma",
+    companyNumbers: {
+      ico: "IČO",
+      dic: "DIČ",
+      cz_vat: "DIČ",
+      sk_vat: "IČ DPH",
+      registration: "Registrační číslo",
+      vat: "VAT ID",
+    },
+    vatReasons: {
+      seller_not_vat_payer: "DPH se neúčtovala, protože váš obchod není plátce DPH.",
+      no_vat_number: "DPH se účtovala, protože firma neuvedla číslo plátce DPH.",
+      domestic_number: "DPH se účtovala, protože firma je ze stejné země jako váš obchod.",
+      domestic_delivery: "DPH se účtovala, protože zboží zůstává v zemi vašeho obchodu.",
+      personal_pickup: "DPH se účtovala, protože si zákazník zboží vyzvedne osobně.",
+      delivery_country_unconfirmed:
+        "DPH se účtovala, protože dopravce nepotvrdil zemi výdejního místa.",
+      vat_number_invalid:
+        "DPH se účtovala, protože číslo plátce DPH není podle evropského registru VIES platné.",
+      vies_unavailable:
+        "DPH se účtovala, protože se číslo plátce DPH nepodařilo ověřit v evropském registru VIES. Neznamená to, že je číslo chybné.",
+      vat_number_confirmed:
+        "DPH se neúčtovala. Evropský registr VIES potvrdil číslo plátce DPH a zboží jde do jiné země EU.",
+    },
+    viesCheck: "Kontrola ve VIES: {{date}}.",
   },
   orderEvents: {
     placed: "Objednávka vytvořena",
