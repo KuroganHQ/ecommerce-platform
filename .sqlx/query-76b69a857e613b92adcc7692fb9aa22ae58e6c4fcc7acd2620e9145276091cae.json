@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.payment_method, a.completed_at AS \"paid_at?\",\n                  (SELECT min(s.shipped_at) FROM shipments s\n                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS \"shipped_at?\"\n           FROM orders o LEFT JOIN payment_attempts a ON a.id = o.paid_attempt_id\n           WHERE o.id = $1",
+  "query": "SELECT o.payment_method, a.completed_at AS \"paid_at?\",\n                  (SELECT min(s.shipped_at) FROM shipments s\n                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS \"shipped_at?\",\n                  coalesce(o.vat_decision->>'treatment' = 'intra_eu_exempt', false) AS \"exempt!\"\n           FROM orders o LEFT JOIN payment_attempts a ON a.id = o.paid_attempt_id\n           WHERE o.id = $1",
   "describe": {
     "columns": [
       {
@@ -30,6 +30,12 @@
         "name": "shipped_at?",
         "type_info": "Timestamptz",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "exempt!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -40,8 +46,9 @@
     "nullable": [
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "8516785d0dccc1cc66b6f003ffaf3854f0d5690ac1635be37d620ba9c2de31a2"
+  "hash": "76b69a857e613b92adcc7692fb9aa22ae58e6c4fcc7acd2620e9145276091cae"
 }

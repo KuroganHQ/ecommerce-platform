@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET email = $2, phone = NULL, notes = NULL, exception_note = NULL,\n                 customer_id = NULL, company = NULL, updated_at = now()\n             WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ba6ccf0381c0fa02726bc23783b29342603b198e626609c3c505a8bcd1b86bbc"
+}

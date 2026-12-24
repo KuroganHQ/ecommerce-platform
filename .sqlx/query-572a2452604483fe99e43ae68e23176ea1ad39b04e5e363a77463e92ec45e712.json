@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,\n                pickup_point, payment_method\n         FROM carts WHERE id = $1",
+  "query": "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,\n                pickup_point, payment_method, company, vies_check, pickup_country\n         FROM carts WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,39 @@
             "name": "payment_method"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "company",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "company"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "vies_check",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "vies_check"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "pickup_country",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "pickup_country"
+          }
+        }
       }
     ],
     "parameters": {
@@ -105,8 +138,11 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "bb0d9fd4984bc8c3afe522c6187e707ea3e0c43a1a6cd4433c00b3a603c7f428"
+  "hash": "572a2452604483fe99e43ae68e23176ea1ad39b04e5e363a77463e92ec45e712"
 }

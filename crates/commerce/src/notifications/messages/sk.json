@@ -65,6 +65,7 @@
   "order_confirmation.vat_amount": "DPH",
   "order_confirmation.vat_net": "Základ",
   "order_confirmation.vat_rate": "Sadzba DPH",
+  "order_confirmation.vat_exempt": "oslobodené",
   "order_delivered.heading": "Objednávka {number} bola doručená",
   "order_delivered.intro": "Vaša objednávka z {shop} bola doručená. Nech vám robí radosť.",
   "order_delivered.subject": "Objednávka {number} bola doručená",

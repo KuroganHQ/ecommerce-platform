@@ -253,11 +253,34 @@ pub(crate) async fn track(
 struct Validation {
     #[serde(rename = "isValid")]
     is_valid: bool,
+    #[serde(default)]
+    point: Option<ValidPoint>,
 }
 
-/// Whether Packeta knows the pickup point (A: the widget's choice is re-checked server-side).
-/// `Err` only when the service could not answer.
-pub async fn validate_point(c: &Carriers, api_key: &str, point_id: &str) -> Result<bool, Error> {
+#[derive(Deserialize)]
+struct ValidPoint {
+    #[serde(default)]
+    address: Option<ValidAddress>,
+}
+
+#[derive(Deserialize)]
+struct ValidAddress {
+    #[serde(default)]
+    country: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownPoint {
+    pub country: Option<String>,
+}
+
+/// The pickup point as Packeta knows it, `None` when it does not (A: the widget's choice is
+/// re-checked server-side). `Err` only when the service could not answer.
+pub async fn validate_point(
+    c: &Carriers,
+    api_key: &str,
+    point_id: &str,
+) -> Result<Option<KnownPoint>, Error> {
     let res = c
         .http
         .post(&c.packeta_validate_url)
@@ -271,7 +294,14 @@ pub async fn validate_point(c: &Carriers, api_key: &str, point_id: &str) -> Resu
     }
     let body = super::read_capped(NAME, res, 64 * 1024).await?;
     let v: Validation = serde_json::from_slice(&body).map_err(|e| super::unavailable(NAME, e))?;
-    Ok(v.is_valid)
+    Ok(v.is_valid.then(|| KnownPoint {
+        country: v
+            .point
+            .and_then(|p| p.address)
+            .and_then(|a| a.country)
+            .map(|c| c.to_ascii_uppercase())
+            .filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())),
+    }))
 }
 
 #[cfg(test)]

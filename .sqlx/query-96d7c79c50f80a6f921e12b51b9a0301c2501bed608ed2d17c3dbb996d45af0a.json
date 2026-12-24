@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carts SET shipping_method_id = $2, pickup_point = $3,\n             payment_method = CASE WHEN payment_method = 'cod' AND NOT $4 THEN NULL\n                                   ELSE payment_method END,\n             pickup_country = $5, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96d7c79c50f80a6f921e12b51b9a0301c2501bed608ed2d17c3dbb996d45af0a"
+}
