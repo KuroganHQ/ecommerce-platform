@@ -75,7 +75,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "delete_file",
-            "description": "Deletes one theme file.",
+            "description": "Deletes one theme file. Files in src/sections/ cannot be deleted.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -339,6 +339,11 @@ fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     if let Some(refused) = opaque(path, bytes) {
         return refused;
     }
+    if path.starts_with("src/sections/") {
+        return Outcome::err(format!(
+            "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
+        ));
+    }
     files.remove(path);
     Outcome::ok(format!("deleted {path}"))
 }
@@ -530,6 +535,21 @@ mod tests {
         );
         assert!(!r.is_error, "{r:?}");
         assert_eq!(f["src/end.txt"], "è!".as_bytes());
+    }
+
+    #[test]
+    fn a_home_page_section_can_change_its_look_but_not_go() {
+        let mut f = ws();
+        let path = "src/sections/hero.astro";
+        let written = call(
+            &mut f,
+            "write_file",
+            json!({"path": path, "content": "<h1>{title}</h1>"}),
+        );
+        assert!(!written.is_error, "{written:?}");
+        let refused = call(&mut f, "delete_file", json!({ "path": path }));
+        assert!(refused.is_error && refused.content.contains("in the admin"));
+        assert!(f.contains_key(path));
     }
 
     #[test]
