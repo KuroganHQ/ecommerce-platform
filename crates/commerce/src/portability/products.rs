@@ -1454,22 +1454,22 @@ async fn apply_groups(
             if rows.is_empty() && quiet.errors.is_empty() {
                 continue;
             }
+            let brings_pictures = rows.iter().any(|r| !r.pictures.is_empty());
+            let refused = if brings_pictures {
+                check(import, group, &rows).await?.err()
+            } else {
+                None
+            };
             let mut problems = DataImportReport::default();
-            let actor = &format!("import:{}", run.id);
-            if rows.iter().any(|r| !r.pictures.is_empty())
-                && check(import, group, &rows).await?.is_ok()
-            {
+            if let Some(e) = refused {
+                skip(quiet, &rows, &e);
+                problems = std::mem::take(quiet);
+            } else {
+                let actor = &format!("import:{}", run.id);
                 download(import, actor, &rows, pictures, &mut problems).await?;
+                let done = &mut progress;
+                apply_group(import, run.id, group, pictures, done, &mut problems).await?;
             }
-            apply_group(
-                import,
-                run.id,
-                group,
-                pictures,
-                &mut progress,
-                &mut problems,
-            )
-            .await?;
             report.invalid_rows += problems.invalid_rows;
             report.truncated |= problems.truncated;
             for e in problems.errors {

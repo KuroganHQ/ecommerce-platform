@@ -711,3 +711,26 @@ async fn a_picture_nobody_stored_is_not_counted(db: PgPool) {
     assert_eq!(run.progress.done, 0);
     assert_eq!(c.traces().await, before);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_product_asks_for_no_picture_and_says_why_once(db: PgPool) {
+    let c = setup(db).await;
+    let web = Pictures::serve().await;
+    let (a, b) = (web.url("a.jpg"), web.url("b.jpg"));
+    let size = [("Handle", "tee"), ("Option1 Value", "M")];
+    let first = [
+        size[0],
+        size[1],
+        ("Title", "Tričko"),
+        ("Option1 Name", "Velikost"),
+        ("Variant SKU", "TEE-A"),
+        ("Image Src", a.as_str()),
+    ];
+    let twin = [size[0], size[1], ("Variant SKU", "TEE-B")];
+    let picture = [size[0], ("Image Src", b.as_str())];
+    let file = csv(OLD_HEADER, &[&first, &twin, &picture]);
+    let run = c.import(&file).await;
+    assert_eq!(codes(&run), [(2, "invalid_variants")]);
+    assert_eq!(run.report.unwrap().invalid_rows, 2);
+    assert!(web.asked().is_empty());
+}
