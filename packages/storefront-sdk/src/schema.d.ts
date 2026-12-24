@@ -1878,7 +1878,7 @@ export interface components {
             shipping_method_id?: string | null;
             shipping_methods: components["schemas"]["ShippingOption"][];
             totals: components["schemas"]["Totals"];
-            /** @description How this checkout is taxed and why. When exempt, every amount here is without VAT. */
+            /** @description How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT. */
             vat_decision: components["schemas"]["VatDecision"];
         };
         ClickTarget: {
@@ -3014,7 +3014,7 @@ export interface components {
             sku: string;
             stock: components["schemas"]["StockState"];
         };
-        /** @description How an order is taxed and why; stored with the order and never recomputed. */
+        /** @description How a sale is taxed and why. An order keeps the decision it was placed with. */
         VatDecision: {
             reason: components["schemas"]["VatReason"];
             treatment: components["schemas"]["VatTreatment"];

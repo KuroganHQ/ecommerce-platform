@@ -612,7 +612,7 @@ pub struct CheckoutView {
     pub shipping_address: Option<CheckoutAddress>,
     /// The company that buys; `null` for a private buyer.
     pub company: Option<Company>,
-    /// How this checkout is taxed and why. When exempt, every amount here is without VAT.
+    /// How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT.
     pub vat_decision: VatDecision,
     /// A3: where this market delivers.
     pub ship_to_countries: Vec<String>,

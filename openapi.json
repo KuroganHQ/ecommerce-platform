@@ -30239,7 +30239,7 @@
           },
           "vat_decision": {
             "$ref": "#/components/schemas/VatDecision",
-            "description": "How this checkout is taxed and why. When exempt, every amount here is without VAT."
+            "description": "How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT."
           }
         }
       },
@@ -44556,7 +44556,7 @@
       },
       "VatDecision": {
         "type": "object",
-        "description": "How an order is taxed and why; stored with the order and never recomputed.",
+        "description": "How a sale is taxed and why. An order keeps the decision it was placed with.",
         "required": [
           "treatment",
           "reason"

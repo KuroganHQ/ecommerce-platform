@@ -1,6 +1,3 @@
-//! VIES, the European Commission's VAT number check
-//! (<https://ec.europa.eu/taxation_customs/vies/#/technical-information>).
-
 use std::time::Duration;
 
 use reqwest::Url;

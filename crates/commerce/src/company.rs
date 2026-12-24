@@ -142,7 +142,6 @@ fn vat_number_fits(country: &str, number: &str) -> bool {
 pub enum ViesStatus {
     Valid,
     Invalid,
-    /// No usable answer: VIES or the member state was down, slow or answered nonsense.
     Unavailable,
 }
 
@@ -162,11 +161,8 @@ pub struct ViesCheck {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VatTreatment {
-    /// VAT as the tax profile says.
     #[default]
     Standard,
-    /// Goods sent to a company in another EU country, exempt under Article 138 of Directive
-    /// 2006/112/EC.
     IntraEuExempt,
 }
 
@@ -182,19 +178,15 @@ pub enum VatReason {
     PrivateBuyer,
     SellerNotVatPayer,
     NoVatNumber,
-    /// The number belongs to the country the goods leave from.
     DomesticNumber,
-    /// The goods stay in the country they leave from.
     DomesticDelivery,
-    /// The buyer collects the goods, so nothing is sent to another country.
     PersonalPickup,
     VatNumberInvalid,
     ViesUnavailable,
-    /// Every condition of the exemption holds.
     VatNumberConfirmed,
 }
 
-/// How an order is taxed and why; stored with the order and never recomputed.
+/// How a sale is taxed and why. An order keeps the decision it was placed with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct VatDecision {
     pub treatment: VatTreatment,
@@ -225,7 +217,7 @@ impl<'a> Sale<'a> {
         if company.country == origin {
             return Err(VatReason::DomesticNumber);
         }
-        if self.ship_to == origin || !is_eu(self.ship_to) {
+        if self.ship_to == origin {
             return Err(VatReason::DomesticDelivery);
         }
         if self.personal_pickup {

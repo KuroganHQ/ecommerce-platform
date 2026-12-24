@@ -73,7 +73,6 @@ pub struct Customer {
     pub postal_code: String,
     pub country: String,
     pub email: String,
-    /// Present when the buyer bought as a company.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buyer_company: Option<Company>,
 }

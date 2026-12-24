@@ -1041,6 +1041,7 @@ mod tests {
                 "url": "http://x/o/abc"
             },
             "vat": [{"rate": "21", "net": "724,79 Kč", "vat": "152,21 Kč"}],
+            "vat_exempt": false,
             "shipping": {"method": "Zásilkovna", "pickup_point": "Z-BOX, Dlouhá 1, 110 00 Praha", "address": null},
             "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true}
         });
