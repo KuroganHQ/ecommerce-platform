@@ -91,7 +91,6 @@ async fn home(
     .map(Json)
 }
 
-/// Only a signed link to the draft shows the draft; any other token shows the live page.
 fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
     let grant = s
         .themes
@@ -101,7 +100,9 @@ fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
             keys.verify_preview(shopper.tenant_id, token, Utc::now().timestamp())
         });
     match grant {
-        Some(PreviewGrant { draft: true, .. }) => Shown::Draft,
+        Some(PreviewGrant {
+            home_draft: true, ..
+        }) => Shown::DraftOrLive,
         _ => Shown::Live,
     }
 }

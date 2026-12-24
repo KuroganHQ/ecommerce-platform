@@ -1,5 +1,3 @@
-//! Home page Admin API: the hero as a draft that staff publish (SHOP-184).
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;

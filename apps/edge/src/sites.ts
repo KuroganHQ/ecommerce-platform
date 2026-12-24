@@ -45,7 +45,6 @@ export interface Site {
   preview?: {
     revision: number;
     expiresAt: number;
-    /** Set when the link shows the draft of the home page; the API verifies it again. */
     draftToken?: string | undefined;
   };
   experiment?: RunningExperiment | null;
@@ -214,7 +213,6 @@ function toSite(r: Resolved): Site {
 /** `preview-<n>--<shop host>` (WP23). */
 export const PREVIEW_HOST_RE = /^preview-(\d{1,9})--([a-z0-9.-]+)$/;
 
-/** `<revision>.<expiry>.<MAC>`; `draft` before the MAC also shows the draft of the home page. */
 export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.(draft\.)?[0-9a-f]{64}$/;
 
 export interface PreviewResolver {

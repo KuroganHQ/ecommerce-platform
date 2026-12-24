@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max(promoted_at) FROM experiments WHERE theme_revision_id IS NULL",
+  "query": "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "9813ab0d456e017b92dcb0c05bfce29a742d78c599cd74f043a001ad76cd8fae"
+  "hash": "fb35cc60d558ef790c54082f184e6ad3d5b744fd69ef8451b72a7eb9b4d6d81f"
 }

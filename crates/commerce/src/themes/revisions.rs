@@ -756,7 +756,6 @@ pub async fn preview_link(
     })
 }
 
-/// A signed preview URL (1 h) of the home page's draft in the live theme and in `locale`.
 pub async fn home_draft_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,

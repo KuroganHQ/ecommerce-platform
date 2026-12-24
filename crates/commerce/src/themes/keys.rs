@@ -14,12 +14,10 @@ pub const PREVIEW_TTL_SECS: i64 = 3600;
 
 const DRAFT: &str = "draft";
 
-/// What a preview token lets its holder see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreviewGrant {
     pub revision: Uuid,
-    /// The draft of the home page too.
-    pub draft: bool,
+    pub home_draft: bool,
 }
 
 /// Not `Debug`: holds the secret.
@@ -65,8 +63,6 @@ impl ThemeKeys {
         format!("{}.{expires}.{}", revision.simple(), hex::encode(tag))
     }
 
-    /// `<revision uuid>.<expires unix>.draft.<hex HMAC>`: a preview token that also shows the
-    /// draft of the home page.
     pub fn draft_token(&self, tenant: Uuid, revision: Uuid, expires: i64) -> String {
         let tag = self
             .preview_mac(tenant, revision, expires, true)
@@ -103,7 +99,10 @@ impl ThemeKeys {
         self.preview_mac(tenant, revision, expires, draft)
             .verify_slice(&tag)
             .ok()?;
-        Some(PreviewGrant { revision, draft })
+        Some(PreviewGrant {
+            revision,
+            home_draft: draft,
+        })
     }
 
     /// The tenant's 256-bit `ASTRO_KEY` (raw bytes; Astro wants it base64-encoded).
@@ -126,10 +125,10 @@ mod tests {
         let (t1, t2) = (Uuid::now_v7(), Uuid::now_v7());
         let (r1, r2) = (Uuid::now_v7(), Uuid::now_v7());
         let token = keys.preview_token(t1, r1, NOW + 600);
-        let granted = |draft| {
+        let granted = |home_draft| {
             Some(PreviewGrant {
                 revision: r1,
-                draft,
+                home_draft,
             })
         };
         assert_eq!(keys.verify_preview(t1, &token, NOW), granted(false));

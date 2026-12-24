@@ -397,7 +397,6 @@ impl HeroCopy {
     }
 }
 
-/// The built-in hero texts in each of `locales`.
 pub(crate) async fn standard_hero(
     tx: &mut TenantTx,
     locales: &BTreeSet<String>,
@@ -418,7 +417,6 @@ pub(crate) async fn standard_hero(
     })
 }
 
-/// The live texts of the fields and languages `asked` has.
 pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
     let own = home::hero(tx, Shown::Live).await?.unwrap_or_default();
     let locales = [&asked.title, &asked.subtitle, &asked.cta]
@@ -473,7 +471,6 @@ async fn category_image(
     Ok(variants.and_then(|v| image_from(&v, alt)))
 }
 
-/// The picture of asset `id`, if the shop still has it.
 async fn asset_image(tx: &mut TenantTx, id: Uuid, alt: &str) -> Result<Option<Image>, Error> {
     let variants = sqlx::query_scalar!(
         "SELECT variants FROM assets WHERE id = $1 AND status = 'ready'",
@@ -542,7 +539,7 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context, shown: Shown) -> Result<Home
         },
         cache: match shown {
             Shown::Live => CacheHints::public(60, tags),
-            Shown::Draft => CacheHints::private(),
+            Shown::DraftOrLive => CacheHints::private(),
         },
     };
     if let Some(hero) = home::hero(tx, shown).await? {

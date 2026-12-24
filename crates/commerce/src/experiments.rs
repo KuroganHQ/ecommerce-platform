@@ -495,7 +495,6 @@ async fn snapshot(
     )))
 }
 
-/// The running experiment, if it is the hero it changes.
 pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTest>, Error> {
     let Some(id) = sqlx::query_scalar!("SELECT id FROM experiments WHERE status = 'running'")
         .fetch_optional(&mut **tx)
@@ -507,10 +506,9 @@ pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTe
     Ok(matches!(e.change, Change::Hero { .. }).then_some(HeroTest { id, name: e.name }))
 }
 
-/// When a hero arm was last promoted. Besides the hero, only a theme can be.
 pub(crate) async fn hero_promoted_at(tx: &mut TenantTx) -> Result<Option<DateTime<Utc>>, Error> {
     Ok(sqlx::query_scalar!(
-        "SELECT max(promoted_at) FROM experiments WHERE theme_revision_id IS NULL"
+        "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'"
     )
     .fetch_one(&mut **tx)
     .await?)

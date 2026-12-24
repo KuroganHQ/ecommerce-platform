@@ -1,6 +1,3 @@
-//! The sections of the home page, as versions: one draft, and numbered published versions of
-//! which the highest is live. The hero is the only section so far.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -20,7 +17,6 @@ use crate::storefront::pages::{self, HeroCopy};
 
 pub const CHANGED_EVENT: &str = "home.changed";
 const CODE: &str = "invalid_home";
-/// The author of a version nobody wrote: the page as it was before its first change.
 const SYSTEM: &str = "system";
 
 /// The first section of the home page. A field without a text shows the built-in one.
@@ -123,20 +119,17 @@ fn hero_of(sections: Value) -> Result<HomeHero, Error> {
         .unwrap_or_default())
 }
 
-/// Which version of the home page a request sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shown {
     Live,
-    /// The draft, or the live version when there is none.
-    Draft,
+    DraftOrLive,
 }
 
-/// The hero of the `shown` version, or none while the home page was never changed.
 pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<Option<HomeHero>, Error> {
     sqlx::query_scalar!(
         "SELECT sections FROM home_versions WHERE number IS NOT NULL OR $1
          ORDER BY number DESC NULLS FIRST LIMIT 1",
-        shown == Shown::Draft
+        shown == Shown::DraftOrLive
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -144,9 +137,7 @@ pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<Option<HomeH
     .transpose()
 }
 
-/// Serializes the writers of the shop's versions and returns the number of the next one. The
-/// page before its first change becomes version 1, so that change can be undone.
-async fn next_number(tx: &mut TenantTx) -> Result<i32, Error> {
+async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtextextended('home:' || $1::uuid::text, 0))",
@@ -233,7 +224,6 @@ pub struct HomeVersion {
     pub published_at: DateTime<Utc>,
 }
 
-/// The newest 50 published versions.
 pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
     sqlx::query!(
         r#"SELECT v.id, v.number AS "number!", v.sections, v.updated_at, s.email AS "email?"
@@ -255,10 +245,9 @@ pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
     .collect()
 }
 
-/// Puts a published version live again, as a copy with the next number.
 pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     refuse_during_test(tx).await?;
-    let number = next_number(tx).await?;
+    let number = begin_version(tx).await?;
     let from = sqlx::query_scalar!(
         r#"INSERT INTO home_versions (tenant_id, number, sections, created_by)
            SELECT tenant_id, $2, sections, $3 FROM home_versions
@@ -294,10 +283,9 @@ pub async fn save_draft(tx: &mut TenantTx, actor: &str, hero: &HomeHero) -> Resu
     Ok(())
 }
 
-/// The draft becomes the live version.
 pub async fn publish(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
     refuse_during_test(tx).await?;
-    let number = next_number(tx).await?;
+    let number = begin_version(tx).await?;
     let published = sqlx::query!(
         "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
          WHERE number IS NULL",
@@ -318,14 +306,12 @@ pub async fn publish(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Keeps the texts of a promoted experiment arm: they replace the live hero's, field by field.
-/// The draft goes, because publishing it later would undo the promotion.
 pub(crate) async fn merge_hero(
     tx: &mut TenantTx,
     actor: &str,
     copy: &HeroCopy,
 ) -> Result<(), Error> {
-    let number = next_number(tx).await?;
+    let number = begin_version(tx).await?;
     let mut hero = hero(tx, Shown::Live).await?.unwrap_or_default();
     for (field, text) in [
         (&mut hero.title, &copy.title),
@@ -337,6 +323,10 @@ pub(crate) async fn merge_hero(
         }
     }
     insert_version(tx, actor, number, hero).await?;
+    discard_draft(tx).await
+}
+
+async fn discard_draft(tx: &mut TenantTx) -> Result<(), Error> {
     sqlx::query!("DELETE FROM home_versions WHERE number IS NULL")
         .execute(&mut **tx)
         .await?;
