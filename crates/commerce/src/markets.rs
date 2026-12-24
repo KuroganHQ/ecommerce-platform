@@ -81,7 +81,8 @@ pub struct MarketUpdate {
     /// `409 market_has_orders` once the market has an order.
     pub country_codes: Option<Vec<String>>,
     /// `409 market_has_orders` once the market has an order; `409 market_has_amounts` while
-    /// amounts in the old currency are left.
+    /// amounts in the old currency are left, `409 market_has_watches` while a shopper waits
+    /// for a price in it.
     pub currency: Option<String>,
     pub default_locale: Option<String>,
     /// Texts of a language that is left out stay stored.
@@ -336,13 +337,25 @@ pub async fn update(
     .execute(&mut **tx)
     .await?;
     if new_currency {
-        sqlx::query!(
-            "UPDATE bank_accounts SET currency = $2, updated_at = now() WHERE market_id = $1",
+        let accounts = sqlx::query_scalar!(
+            "UPDATE bank_accounts SET currency = $2, updated_at = now() WHERE market_id = $1
+             RETURNING id",
             id,
             after.currency
         )
-        .execute(&mut **tx)
+        .fetch_all(&mut **tx)
         .await?;
+        for account in accounts {
+            audit::record(
+                tx,
+                actor,
+                "bank_account.configured",
+                "bank_account",
+                Some(&account.to_string()),
+                &json!({ "market_id": id, "currency": after.currency }),
+            )
+            .await?;
+        }
     }
     audit::record(
         tx,
@@ -380,18 +393,27 @@ async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     )
     .fetch_one(&mut **tx)
     .await?;
-    let place = if left.prices {
-        "its price list"
+    let (code, detail) = if left.prices {
+        (
+            "market_has_amounts",
+            "the market uses a price list in the old currency",
+        )
     } else if left.shipping {
-        "its shipping prices"
+        (
+            "market_has_amounts",
+            "the market has shipping prices in the old currency",
+        )
     } else if left.watches {
-        "a shopper's price watch"
+        (
+            "market_has_watches",
+            "a shopper waits for a price in the old currency",
+        )
     } else {
         return Ok(());
     };
     Err(Error::Conflict {
-        code: "market_has_amounts",
-        detail: format!("the market still has amounts in the old currency in {place}"),
+        code,
+        detail: detail.into(),
     })
 }
 

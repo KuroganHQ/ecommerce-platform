@@ -1431,18 +1431,21 @@ async fn a_currency_changes_only_when_no_amount_is_left_in_the_old_one(db: PgPoo
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "currency").await;
     let m = methods(&runtime, &shop).await;
-    let place_named = async || {
+    let refusal = async || {
         let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
         let e = change_market(&mut tx, shop.cz, euro()).await.unwrap_err();
-        assert_eq!(code(&e), "market_has_amounts");
-        e.to_string()
+        (code(&e), e.to_string())
     };
-    assert!(place_named().await.contains("price list"));
+    let (reason, detail) = refusal().await;
+    assert_eq!(reason, "market_has_amounts");
+    assert!(detail.contains("price list"), "{detail}");
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     use_list(&mut tx, shop.czk, &[]).await;
     tx.commit().await.unwrap();
-    assert!(place_named().await.contains("shipping"));
+    let (reason, detail) = refusal().await;
+    assert_eq!(reason, "market_has_amounts");
+    assert!(detail.contains("shipping"), "{detail}");
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     for method in [m.pickup, m.home] {
@@ -1461,7 +1464,7 @@ async fn a_currency_changes_only_when_no_amount_is_left_in_the_old_one(db: PgPoo
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    assert!(place_named().await.contains("price watch"));
+    assert_eq!(refusal().await.0, "market_has_watches");
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     sqlx::query("UPDATE flow_watches SET status = 'unsubscribed'")
@@ -1519,6 +1522,15 @@ async fn a_checkout_opened_in_the_old_currency_ends_in_a_fresh_price(db: PgPool)
     shipping::delete(&mut tx, ACTOR, m.home).await.unwrap();
     pickup_costs(&mut tx, &shop, &m, 0).await;
     change_market(&mut tx, shop.cz, euro()).await.unwrap();
+    let log = commerce::audit::list(&mut tx, &Default::default())
+        .await
+        .unwrap();
+    let account_change = log
+        .items
+        .iter()
+        .find(|e| e.action == "bank_account.configured")
+        .unwrap();
+    assert_eq!(account_change.diff["currency"], "EUR");
     use_list(&mut tx, shop.eur, &[shop.sk, shop.cz]).await;
     pickup_costs(&mut tx, &shop, &m, 7900).await;
     tx.commit().await.unwrap();
