@@ -9,10 +9,8 @@
  *   then the page is scrolled to the bottom so `client:visible` islands load, then idle again.
  *   Counted as gzip -9 of each script body (the budget's unit) and as the actual transfer size.
  * - axe (WCAG 2.2 AA) serious/critical violations, CSP violations, third-party origins.
- *   These and the JS sizes are measured on all pages at the same time.
- * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU), after the
- *   browser visits and one run at a time, so nothing else shifts the numbers. One run per page;
- *   a run near or over a limit is repeated to `--runs` and the median counts.
+ * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU). One run
+ *   per page; a run near or over a limit is repeated to `--runs` and the median counts.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";

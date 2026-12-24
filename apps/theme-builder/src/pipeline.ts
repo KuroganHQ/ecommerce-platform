@@ -1,7 +1,4 @@
 /**
- * One revision through the gates (WP23, spec §12.3, A6): static checks and build side by side →
- * artifact → browser checks on the preview → functional checks → `ready` or `failed` with a report.
- *
  * Every step runs in its own disposable sandbox container (`docker.ts`, `sandbox.ts`). What
  * the builder trusts: container exit codes; the static and check steps' reports (no theme
  * code runs there); the artifact only after its content address is recomputed from the files

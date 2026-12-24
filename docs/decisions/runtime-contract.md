@@ -326,7 +326,8 @@ separate cache namespace, never cached (already bypassed by the policy).
    WP6 must externalise handoffs before running more than one edge process.
 5. **Lab numbers use synthetic fixtures and a fast stub API.** Real TTFB (Postgres page models) adds
    directly to LCP. Re-measure in WP8/WP15 against the seeded API. LCP headroom is about 0.25–0.35 s.
-6. **Lantern quantisation:** single runs move in ~75 ms steps. Use 3 runs (median) for decisions.
+6. **Lantern quantisation:** single runs move in ~75 ms steps. `theme-kit measure` repeats a run near a
+   limit and takes the median (`docs/decisions/theme-builder-sandbox.md` §3).
 7. **Theme CSS contract:** `style-src-attr 'unsafe-inline'` and external-only stylesheets are
    deliberate. Revisit if critical-CSS inlining is ever needed; that needs build-time style hashes.
 
