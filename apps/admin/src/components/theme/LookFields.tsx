@@ -25,7 +25,6 @@ const radiusName = (key: string) => {
 const sizes: readonly string[] = RADII;
 const bySize = (a: string, b: string) => sizes.indexOf(a) - sizes.indexOf(b);
 
-/** The name of `group.key` outside its section: the footer has a text and a background too. */
 export function valueName(value: string): string {
   const [group, key = ""] = value.split(".");
   if (group === "fonts") return `${t("themes.typography")}: ${fontUse(key)}`;

@@ -65,7 +65,7 @@ async fn get_look_usage(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<LiveLookUsage>, Error> {
-    let (artifact, look) = in_tx(&s, staff.tenant_id, themes::live_artifact).await?;
+    let (artifact, look) = in_tx(&s, staff.tenant_id, themes::live_artifact_and_look).await?;
     let usage = match artifact {
         Some(artifact) => themes::look_usage(&s.storage, &artifact, &look)
             .await

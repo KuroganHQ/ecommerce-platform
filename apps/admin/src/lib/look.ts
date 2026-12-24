@@ -4,7 +4,6 @@ import type { TokenGroups } from "./themes.ts";
 type Rgb = [number, number, number];
 type Pair = Schemas["ContrastPair"];
 
-/** Typed values by `group.key`, for example `colors.buy`. */
 export type Changes = Record<string, string>;
 
 const GROUPS = ["colors", "fonts", "radius"] as const;
@@ -82,7 +81,7 @@ function luminance(colors: Record<string, string>, key: string): number | undefi
   let value = colors[key];
   if (key === "buy-label") {
     const l = lightness(colors.buy ?? "");
-    value = l === undefined ? undefined : `oklch(${labelLightness(l)} 0 0)`;
+    value = l === undefined ? undefined : `oklch(${buyLabelLightness(l)} 0 0)`;
   }
   const rgb = value === undefined ? undefined : toRgb(value);
   if (!rgb) return undefined;
@@ -90,8 +89,9 @@ function luminance(colors: Record<string, string>, key: string): number | undefi
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** The style sheets' own rule for the text of the buy button, see `ContrastPair`. */
-const labelLightness = (l: number) => Math.min(1, Math.max(0, (0.6 - l) * 1000)).toFixed(6);
+const BUY_LABEL_TURNS = 0.6;
+const buyLabelLightness = (l: number) =>
+  Math.min(1, Math.max(0, (BUY_LABEL_TURNS - l) * 1000)).toFixed(6);
 
 export function contrast(colors: Record<string, string>, { text, on }: Omit<Pair, "min">) {
   const [a, b] = [luminance(colors, text), luminance(colors, on)];
@@ -105,8 +105,7 @@ const colorsOf = ({ text, on }: Pair) => [
 
 export interface HardToRead extends Pair {
   ratio: number;
-  /** The changed colours of the pair. */
-  changed: string[];
+  marked: string[];
 }
 
 export function hardToRead(
@@ -117,18 +116,17 @@ export function hardToRead(
   const edited = new Set(changedKeys(live, shown));
   return pairs.flatMap((pair) => {
     const ratio = contrast(shown.colors, pair);
-    const changed = colorsOf(pair).filter((key) => edited.has(key));
-    return ratio !== undefined && ratio < pair.min && changed.length > 0
-      ? [{ ...pair, ratio, changed }]
+    const marked = colorsOf(pair).filter((key) => edited.has(key));
+    return ratio !== undefined && ratio < pair.min && marked.length > 0
+      ? [{ ...pair, ratio, marked }]
       : [];
   });
 }
 
 const REFUSED = /([a-z0-9-]+) on ([a-z0-9-]+) is ([0-9.]+):1, below ([0-9.]+):1/g;
 
-/** The pairs a refused publish names (`unreadable_look`). */
 export const refusedPairs = (detail: string): HardToRead[] =>
   [...detail.matchAll(REFUSED)].map(([, text = "", on = "", ratio, min]) => {
     const pair = { text, on, min: Number(min) };
-    return { ...pair, ratio: Number(ratio), changed: colorsOf(pair) };
+    return { ...pair, ratio: Number(ratio), marked: colorsOf(pair) };
   });

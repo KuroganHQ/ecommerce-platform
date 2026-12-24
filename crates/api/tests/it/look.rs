@@ -100,7 +100,10 @@ async fn a_look_is_refused_when_it_is_unreadable_unlisted_or_out_of_date(db: PgP
         (status, code.as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, "unreadable_look")
     );
-    assert!(detail.contains("buy-label on buy is 3.70:1"), "{detail}");
+    assert!(
+        detail.contains("buy-label on buy is 3.70:1, below 4.5:1"),
+        "{detail}"
+    );
 
     for (group, key, value) in [
         ("colors", "buy", "red;}</style><script>"),

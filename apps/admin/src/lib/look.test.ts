@@ -38,7 +38,7 @@ describe("a pair of colours that is hard to read", () => {
 
   it("is named with its changed colours", () => {
     const named = (changes: Record<string, string>) =>
-      problems(changes).map((p) => [p.text, p.on, p.changed]);
+      problems(changes).map((p) => [p.text, p.on, p.marked]);
     expect(named({ "colors.buy": "#309900" })).toEqual([["buy-label", "buy", ["colors.buy"]]]);
     expect(named({ "colors.foreground": "#767676" })).toEqual([]);
     expect(named({ "colors.foreground": "#777777" })).toEqual([
@@ -50,13 +50,13 @@ describe("a pair of colours that is hard to read", () => {
     const detail =
       "buy-label on buy is 3.70:1, below 4.5:1; panel-foreground on panel-raised is 6.10:1, below 7.5:1";
     expect(refusedPairs(detail)).toEqual([
-      { text: "buy-label", on: "buy", min: 4.5, ratio: 3.7, changed: ["colors.buy"] },
+      { text: "buy-label", on: "buy", min: 4.5, ratio: 3.7, marked: ["colors.buy"] },
       {
         text: "panel-foreground",
         on: "panel-raised",
         min: 7.5,
         ratio: 6.1,
-        changed: ["colors.panel-foreground", "colors.panel-raised"],
+        marked: ["colors.panel-foreground", "colors.panel-raised"],
       },
     ]);
     expect(refusedPairs("something else")).toEqual([]);

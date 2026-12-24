@@ -7,7 +7,6 @@ const groups = Object.entries(TOKEN_GROUPS).map(
   ([group, { variable, value }]) => `[${JSON.stringify(group)}, "--${variable}-", ${value}]`,
 );
 
-/** Shows unsaved colours, fonts and corners in a preview framed by the admin. It keeps nothing. */
 export const lookPreviewScript = (adminOrigin: string) => `(() => {
   const admin = ${JSON.stringify(adminOrigin)};
   const groups = [${groups.join(", ")}];

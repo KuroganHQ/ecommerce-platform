@@ -305,14 +305,12 @@ pub struct LookUsage {
     pub fixed_buy_label: bool,
 }
 
-/// The artifact and the look of the live theme.
-pub async fn live_artifact(tx: &mut TenantTx) -> Result<(Option<String>, Value), Error> {
+pub async fn live_artifact_and_look(tx: &mut TenantTx) -> Result<(Option<String>, Value), Error> {
     let revision = super::active_id(tx).await?;
     let live = live(tx, revision).await?;
     Ok((live.stored.artifact, live.look))
 }
 
-/// Reads the style sheets and scripts of the artifact.
 pub async fn look_usage(
     storage: &Storage,
     artifact: &str,
@@ -536,7 +534,6 @@ mod tests {
         }
     }
 
-    /// The admin page runs the same cases (`apps/admin/src/lib/look.test.ts`).
     #[test]
     fn contrast_is_the_one_the_admin_page_shows() {
         let cases: Vec<(String, String, String, String)> =

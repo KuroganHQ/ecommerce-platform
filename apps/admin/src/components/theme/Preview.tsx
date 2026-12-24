@@ -37,24 +37,22 @@ export function useWidth() {
   return { width, measure, screen: (): Screen => (width() < 520 ? "phone" : "computer") };
 }
 
-/** Sends `tokens` to the preview script of the edge, again after each page the frame opens. */
 function useLookInFrame(
   frame: () => HTMLIFrameElement | undefined,
   props: { url: string | undefined; tokens?: TokenGroups },
 ) {
-  const [page, setPage] = createSignal<{ origin: string }>();
+  const [page, setPage] = createSignal<string | undefined>(undefined, { equals: false });
   const pageAsks = ({ origin, source, data }: MessageEvent) => {
     if (!props.tokens || !props.url || source !== frame()?.contentWindow) return;
     if (origin === new URL(props.url).origin && data?.type === "look-preview-ready")
-      setPage({ origin });
+      setPage(origin);
   };
   window.addEventListener("message", pageAsks);
   onCleanup(() => window.removeEventListener("message", pageAsks));
   createEffect(() => {
     const to = page();
     const tokens = props.tokens;
-    if (to && tokens)
-      frame()?.contentWindow?.postMessage({ type: "look-preview", tokens }, to.origin);
+    if (to && tokens) frame()?.contentWindow?.postMessage({ type: "look-preview", tokens }, to);
   });
 }
 

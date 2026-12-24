@@ -512,8 +512,6 @@ pub async fn reset(
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
 
-/// A base for an AI run must have passed the gates (ready or published, or
-/// follow the platform's default), and an AI revision must have been accepted by the staff.
 pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let b = fetch(tx, id, false).await?;
     if !(matches!(b.status.as_str(), "ready" | "published" | "superseded") || b.origin == "default")

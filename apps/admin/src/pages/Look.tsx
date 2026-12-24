@@ -130,7 +130,7 @@ export default function Look() {
       });
     const problems = createMemo(() => {
       const found: Record<string, string> = {};
-      for (const p of pairs()) for (const key of p.changed) found[key] ??= pairText(p);
+      for (const p of pairs()) for (const key of p.marked) found[key] ??= pairText(p);
       for (const [k, v] of Object.entries(shown().colors))
         if (v !== saved().colors[k] && !inScreenColours(v))
           found[`colors.${k}`] = t("look.offScreen");

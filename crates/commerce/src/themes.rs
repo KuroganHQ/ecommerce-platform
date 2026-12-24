@@ -20,7 +20,7 @@ mod revisions;
 pub use builder::ThemeBuilder;
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
 pub use look::{
-    ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact,
+    ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact_and_look,
     look_editor, look_usage, look_versions, publish_look, restore_look,
 };
 pub use revisions::*;
@@ -76,7 +76,6 @@ pub fn object_key(id: &str, path: &str) -> Path {
     Path::from(format!("artifacts/{id}/{path}"))
 }
 
-/// Every file of an artifact, `manifest.json` included.
 fn manifest_paths(manifest: &Value) -> std::collections::BTreeSet<String> {
     let mut paths: std::collections::BTreeSet<String> = ["manifest.json".to_owned()].into();
     for m in manifest["runtime"]["modules"]
