@@ -106,9 +106,6 @@ pub struct NewProposal {
     pub length: Length,
 }
 
-const TRANSLATE_SHORT_MODEL: &str = "translate_short";
-const SHORT_TRANSLATION_CHARS: usize = 2_000;
-
 fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
     Error::Validation {
         code,
@@ -687,24 +684,11 @@ impl Gen<'_> {
         data: &Value,
         schema: &Value,
     ) -> Result<(Value, String), CallError> {
-        let model = self.ai.models.get(feature);
-        self.call_model(model, feature, task, data, schema).await
-    }
-
-    async fn call_model(
-        &self,
-        model: &str,
-        feature: &'static str,
-        task: &str,
-        data: &Value,
-        schema: &Value,
-    ) -> Result<(Value, String), CallError> {
-        super::call_model(
+        super::call(
             self.db,
             self.ai,
             self.tenant,
             self.actor,
-            model,
             &Call {
                 feature,
                 system: prompts::HELPER_SYSTEM,
@@ -1038,16 +1022,8 @@ impl Gen<'_> {
             self.p.locale,
             units.len()
         );
-        let chars: usize = units.iter().map(|u| u.plain().chars().count()).sum();
-        let size = if chars <= SHORT_TRANSLATION_CHARS {
-            TRANSLATE_SHORT_MODEL
-        } else {
-            super::TRANSLATE
-        };
-        let model = self.ai.models.get(size);
         let (out, model) = self
-            .call_model(
-                model,
+            .call(
                 super::TRANSLATE,
                 &task,
                 &data,

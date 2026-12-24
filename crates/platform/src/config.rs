@@ -1226,7 +1226,6 @@ mod ai_config_tests {
             ("alt_text", "claude-sonnet-5-6"),
             ("seo", "custom"),
             ("review_summary", "claude-haiku-5-5"),
-            ("translate_short", "claude-haiku-5-5"),
             ("translate", "claude-sonnet-5"),
             ("bulk_plan", "claude-sonnet-5"),
         ] {

@@ -310,24 +310,13 @@ pub(crate) struct Call<'a> {
     pub image: Option<platform::ai::Image<'a>>,
 }
 
+/// Quota check, the call, then the `ai_usage` row (also for failures that consumed tokens).
+/// Returns the untrusted JSON output and the model that produced it.
 pub(crate) async fn call(
     db: &PgPool,
     ai: &Ai,
     tenant: Uuid,
     actor: &str,
-    c: &Call<'_>,
-) -> Result<(Value, String), CallError> {
-    call_model(db, ai, tenant, actor, ai.models.get(c.feature), c).await
-}
-
-/// Quota check, the call, then the `ai_usage` row (also for failures that consumed tokens).
-/// Returns the untrusted JSON output and the model that produced it.
-pub(crate) async fn call_model(
-    db: &PgPool,
-    ai: &Ai,
-    tenant: Uuid,
-    actor: &str,
-    model: &str,
     c: &Call<'_>,
 ) -> Result<(Value, String), CallError> {
     let client = ai.client.as_ref().ok_or(CallError::Unavailable(
@@ -341,6 +330,7 @@ pub(crate) async fn call_model(
             return Err(CallError::Quota);
         }
     }
+    let model = ai.models.get(c.feature);
     let result = client
         .complete(&Request {
             feature: c.feature,
