@@ -515,7 +515,6 @@ pub async fn finalize(
     if let Some(w) = r.withdrawal_id {
         crate::withdrawals::complete_refund(&mut tx, w, actor).await?;
     }
-    crate::withdrawals::complete_refunded_elsewhere(&mut tx, order_id, actor).await?;
     tx.commit().await?;
     Ok(credit_note)
 }
