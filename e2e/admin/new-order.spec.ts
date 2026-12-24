@@ -234,30 +234,45 @@ test("details that arrive after a change of the market are not filled in", async
   await details.done();
 });
 
-test("a shipping method that was taken away meanwhile is dropped after the refusal", async () => {
-  const email = `method-${run}@example.test`;
-  await start();
-  await addItem();
-  await person(email);
-  await page.getByRole("radio", { name: /PPL/ }).check();
-  await page.getByRole("radio", { name: /převod/ }).check();
-  await settled();
-  const offered = (active: boolean) =>
-    sql(`UPDATE shipping_methods SET active = ${active} WHERE ${ofDemo} AND carrier = 'ppl'`);
-  offered(false);
-  try {
+for (const [what, gone, other, switched] of [
+  [
+    "shipping",
+    /PPL/,
+    /na adresu/,
+    (on: boolean) =>
+      `UPDATE shipping_methods SET active = ${on} WHERE ${ofDemo} AND carrier = 'ppl'`,
+  ],
+  [
+    "payment",
+    /převod/,
+    /kart/i,
+    (on: boolean) =>
+      `UPDATE payment_methods SET enabled = ${on} WHERE ${ofDemo} AND kind = 'bank_transfer'
+       AND market_id = (SELECT id FROM markets WHERE ${ofDemo} AND code = 'cz')`,
+  ],
+] as const)
+  test(`a ${what} method that was taken away meanwhile is dropped after the refusal`, async () => {
+    const email = `${what}-gone-${run}@example.test`;
+    await start();
+    await addItem();
+    await person(email);
+    await page.getByRole("radio", { name: /PPL/ }).check();
+    await page.getByRole("radio", { name: /převod/ }).check();
+    await settled();
+    sql(switched(false));
+    try {
+      await create().click();
+      await expect(summary().getByRole("alert")).toContainText("no longer offered");
+      await expect(page.getByRole("radio", { name: gone })).toHaveCount(0);
+    } finally {
+      sql(switched(true));
+    }
+    await page.getByRole("radio", { name: other }).check();
+    await settled();
     await create().click();
-    await expect(summary().getByRole("alert")).toContainText("no longer offered");
-    await expect(page.getByRole("radio", { name: /PPL/ })).toHaveCount(0);
-  } finally {
-    offered(true);
-  }
-  await page.getByRole("radio", { name: /na adresu/ }).check();
-  await settled();
-  await create().click();
-  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toBeVisible();
-  expect(placed(email)).toBe(1);
-});
+    await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toBeVisible();
+    expect(placed(email)).toBe(1);
+  });
 
 test("a change of the delivery country drops the pickup point", async () => {
   await page.route("**/admin/v1/orders/preview", async (route) => {
