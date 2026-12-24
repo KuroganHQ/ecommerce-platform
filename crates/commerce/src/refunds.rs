@@ -497,8 +497,8 @@ pub(crate) async fn complete(
     }
 }
 
-/// The refund's credit note, email and (for a withdrawal) completion, once, unless the payout
-/// failed. Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
+/// The refund's credit note, once, unless the payout failed; and the email and (for a withdrawal)
+/// completion once every payout of the refund is accepted. Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
 /// [`FINALIZE_JOB`]. A credit note reverses only what its invoice carried. Without an invoice there
 /// is none: the invoice issued later leaves the refund out.
 pub async fn finalize(
@@ -515,11 +515,8 @@ pub async fn finalize(
         .ok_or(Error::NotFound)?;
     orders::lock(&mut tx, order_id).await?;
     let r = sqlx::query!(
-        "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,
-                r.reason, r.provider_ref, a.method,
-                r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
-                    WHERE p.part_of = r.id), 0)::bigint AS \"amount_minor!\"
-         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id WHERE r.id = $1",
+        "SELECT status, finalized_at, credit_note_id, lines, reason, provider_ref
+         FROM refunds WHERE id = $1",
         refund_id
     )
     .fetch_one(&mut *tx)
@@ -558,18 +555,64 @@ pub async fn finalize(
                 .into(),
         ));
     }
-    let Some(ledger) = r.lines.filter(|_| r.status != "failed") else {
+    if r.lines.is_none() || r.status == "failed" {
         // A rejected payout (nothing to document) or an amount-only refund.
         finish(&mut tx, None).await?;
+        announce(&mut tx, urls, order_id, refund_id, actor).await?;
         tx.commit().await?;
         return Ok(r.credit_note_id);
+    }
+    let mut kept = invoicing::order_source(&mut tx, order_id).await?;
+    leave_out_refunded(&mut tx, order_id, &mut kept, Some(refund_id)).await?;
+    let (reason, now) = (r.reason.as_deref(), Utc::now());
+    let credit_note =
+        invoicing::issue_credit_notes(&mut tx, order_id, &kept, None, reason, actor, now)
+            .await?
+            .first()
+            .copied();
+    finish(&mut tx, credit_note).await?;
+    announce(&mut tx, urls, order_id, refund_id, actor).await?;
+    tx.commit().await?;
+    Ok(credit_note)
+}
+
+/// Once every payout of a refund is accepted: the history, the email and the withdrawal, once.
+async fn announce(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    order_id: Uuid,
+    payout: Uuid,
+    actor: &str,
+) -> Result<(), Error> {
+    let Some(r) = sqlx::query!(
+        r#"SELECT r.id, r.status, r.credit_note_id, r.lines AS "ledger!", r.withdrawal_id, r.iban,
+                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
+                      WHERE p.part_of = r.id), 0)::bigint AS "amount_minor!"
+           FROM refunds payout
+           JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)
+           JOIN refunds r ON r.id = coalesce(first.part_of, first.id)
+           JOIN payment_attempts a ON a.id = r.attempt_id
+           WHERE payout.id = $1 AND r.lines IS NOT NULL
+             AND NOT EXISTS (SELECT FROM refunds part
+                 WHERE (part.id = r.id OR part.part_of = r.id)
+                   AND NOT EXISTS (SELECT FROM refunds done
+                       WHERE (done.id = part.id OR done.retry_of = part.id)
+                         AND done.status <> 'failed' AND done.finalized_at IS NOT NULL))
+             AND NOT EXISTS (SELECT FROM order_events e WHERE e.order_id = r.order_id
+                 AND e.kind = 'refunded' AND e.data->>'refund_id' = r.id::text)"#,
+        payout
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(());
     };
-    let src = invoicing::order_source(&mut tx, order_id).await?;
+    let src = invoicing::order_source(tx, order_id).await?;
     let loc = Locale::from_tag(&src.locale);
     let currency = src.currency;
     let money = |m: i64| Money::new(m, currency).format(loc);
     let mut email_lines = Vec::new();
-    for entry in ledger.as_array().into_iter().flatten() {
+    for entry in r.ledger.as_array().into_iter().flatten() {
         let n = |k: &str| entry.get(k).and_then(Value::as_i64).unwrap_or(0);
         if let Some(charge) = entry.get("charge").and_then(Value::as_str) {
             if let Some(c) = src.charges.iter().find(|c| {
@@ -594,21 +637,12 @@ pub async fn finalize(
                                      "amount": money(n("gross_minor")) }));
         }
     }
-    let mut kept = src;
-    leave_out_refunded(&mut tx, order_id, &mut kept, Some(refund_id)).await?;
-    let (reason, now) = (r.reason.as_deref(), Utc::now());
-    let credit_note =
-        invoicing::issue_credit_notes(&mut tx, order_id, &kept, None, reason, actor, now)
-            .await?
-            .first()
-            .copied();
-    finish(&mut tx, credit_note).await?;
     orders::event(
-        &mut tx,
+        tx,
         order_id,
         "refunded",
-        &json!({ "refund_id": refund_id, "amount_minor": r.amount_minor, "lines": ledger,
-                 "credit_note_id": credit_note, "status": r.status }),
+        &json!({ "refund_id": r.id, "amount_minor": r.amount_minor, "lines": r.ledger,
+                 "credit_note_id": r.credit_note_id, "status": r.status }),
         actor,
     )
     .await?;
@@ -618,7 +652,7 @@ pub async fn finalize(
         _ => "other",
     };
     orders::mail::send(
-        &mut tx,
+        tx,
         urls,
         order_id,
         Template::OrderRefunded,
@@ -628,15 +662,14 @@ pub async fn finalize(
             "iban": r.iban.clone().unwrap_or_default(),
             "lines": email_lines,
         } }),
-        format!("order_refunded:{refund_id}"),
+        format!("order_refunded:{}", r.id),
         &[],
     )
     .await?;
     if let Some(w) = r.withdrawal_id {
-        crate::withdrawals::complete_refund(&mut tx, w, actor).await?;
+        crate::withdrawals::complete_refund(tx, w, actor).await?;
     }
-    tx.commit().await?;
-    Ok(credit_note)
+    Ok(())
 }
 
 /// Refunds part or all of a paid order (see the module docs).
@@ -864,14 +897,21 @@ pub(crate) async fn withdrawals_due(
     .fetch_all(&mut **tx)
     .await?;
     let ledgers = sqlx::query!(
-        r#"SELECT order_id, amount_minor, lines AS "lines!",
-                  (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
-                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
-                  (status <> 'failed' OR EXISTS (SELECT FROM refunds p
-                      WHERE p.retry_of = r.id AND p.status <> 'failed')) AS "live!"
-           FROM refunds r
-           WHERE order_id = ANY($1) AND lines IS NOT NULL
-             AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
+        r#"SELECT r.order_id, r.lines AS "lines!", bool_and(p.succeeded) AS "succeeded!",
+                  bool_and(p.live) AS "live!",
+                  coalesce(sum(p.amount_minor) FILTER (WHERE NOT p.live), 0)::bigint
+                      AS "failed_minor!"
+           FROM refunds r CROSS JOIN LATERAL (
+               SELECT part.amount_minor,
+                      part.status = 'succeeded' OR EXISTS (SELECT FROM refunds again
+                          WHERE again.retry_of = part.id AND again.status = 'succeeded')
+                          AS succeeded,
+                      part.status <> 'failed' OR EXISTS (SELECT FROM refunds again
+                          WHERE again.retry_of = part.id AND again.status <> 'failed') AS live
+               FROM refunds part WHERE part.id = r.id OR part.part_of = r.id) p
+           WHERE r.order_id = ANY($1) AND r.lines IS NOT NULL
+             AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)
+           GROUP BY r.id"#,
         orders
     )
     .fetch_all(&mut **tx)
@@ -958,8 +998,8 @@ pub(crate) async fn withdrawals_due(
                 failed_minor: failed_minor.min(
                     ledgers
                         .iter()
-                        .filter(|r| r.order_id == *order && !r.live)
-                        .map(|r| r.amount_minor)
+                        .filter(|r| r.order_id == *order)
+                        .map(|r| r.failed_minor)
                         .sum(),
                 ),
                 rest,

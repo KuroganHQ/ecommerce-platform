@@ -21,8 +21,8 @@ use crate::payments;
 pub(crate) struct StripeStub {
     pub(crate) refunds_are: Arc<Mutex<&'static str>>,
     pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
-    /// The payment intent whose refunds fail.
-    pub(crate) keeps_money_of: Arc<Mutex<&'static str>>,
+    /// A payment intent and what its refunds are instead.
+    pub(crate) except: Arc<Mutex<(&'static str, &'static str)>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
     held: Arc<tokio::sync::RwLock<()>>,
@@ -121,8 +121,9 @@ impl StripeStub {
             fields.find(|(k, _)| k.contains(name)).unwrap().1.to_owned()
         };
         let mut status = *self.refunds_are.lock().unwrap();
-        if field("payment_intent") == *self.keeps_money_of.lock().unwrap() {
-            status = "failed";
+        let (intent, instead) = *self.except.lock().unwrap();
+        if field("payment_intent") == intent {
+            status = instead;
         }
         if status.is_empty() {
             return (StatusCode::BAD_GATEWAY, Json(Value::Null));

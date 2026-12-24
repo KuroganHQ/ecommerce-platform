@@ -222,22 +222,47 @@ fn changed(items: &[Item], currency: Currency, locale: Locale) -> Vec<ChangedIte
 
 pub(crate) async fn waiting(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Waiting>, Error> {
     let bad = |e: serde_json::Error| Error::Internal(format!("stored order change: {e}"));
-    sqlx::query!(
+    let Some(e) = sqlx::query!(
         r#"SELECT id, expires_at AS "expires_at!", before, after FROM order_edits
            WHERE order_id = $1 AND status = 'waiting'"#,
         order_id
     )
     .fetch_optional(&mut **tx)
     .await?
-    .map(|e| {
-        Ok(Waiting {
-            id: e.id,
-            expires_at: e.expires_at,
-            before: serde_json::from_value(e.before).map_err(bad)?,
-            after: serde_json::from_value(e.after).map_err(bad)?,
-        })
-    })
-    .transpose()
+    else {
+        return Ok(None);
+    };
+    let mut before: Version = serde_json::from_value(e.before).map_err(bad)?;
+    let mut after: Version = serde_json::from_value(e.after).map_err(bad)?;
+    forget_deleted(tx, before.lines.iter_mut().chain(&mut after.lines)).await?;
+    Ok(Some(Waiting {
+        id: e.id,
+        expires_at: e.expires_at,
+        before,
+        after,
+    }))
+}
+
+/// As the foreign keys of `order_lines` do: a deleted product leaves its items without a link.
+async fn forget_deleted(
+    tx: &mut TenantTx,
+    items: impl Iterator<Item = &mut Item>,
+) -> Result<(), Error> {
+    let items: Vec<&mut Item> = items.collect();
+    let linked = items.iter().flat_map(|i| [i.variant_id, i.product_id]);
+    let linked: Vec<Uuid> = linked.flatten().collect();
+    let left = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM variants WHERE id = ANY($1)
+           UNION ALL SELECT id FROM products WHERE id = ANY($1)"#,
+        &linked
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for i in items {
+        i.variant_id = i.variant_id.filter(|id| left.contains(id));
+        i.product_id = i.product_id.filter(|id| left.contains(id));
+    }
+    Ok(())
 }
 
 pub(crate) async fn ensure_none_waiting(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
@@ -389,8 +414,10 @@ impl Prepared {
         own_invoice.then(|| prague::date(now))
     }
 
-    fn record(&self, id: Uuid, shown: &OrderEditPreview) -> Value {
+    fn summary(&self, id: Uuid, shown: &OrderEditPreview) -> Value {
+        let items = |of: &[Item]| changed(of, self.edit.priced.currency, self.locale);
         json!({ "edit_id": id, "added": shown.added, "removed": shown.removed,
+                "before": items(&self.old), "after": items(&self.edit.items),
                 "old_total_minor": self.order.total_minor, "new_total_minor": self.new_total(),
                 "currency": self.order.currency, "refund": shown.refund,
                 "documents": shown.documents })
@@ -1109,11 +1136,11 @@ async fn write(
     if let (Some(due), Some(expires_at)) = (p.due_minor(), expires_at) {
         move_stock(tx, id, &[], &p.edit.added).await?;
         ask_for_difference(tx, p, ctx, id, due, expires_at).await?;
-        log(
+        record(
             tx,
             p.order.id,
-            "change_waiting",
-            &p.record(id, shown),
+            "order.change_waiting",
+            &p.summary(id, shown),
             actor,
         )
         .await?;
@@ -1135,7 +1162,7 @@ async fn take_effect(
     iban: Option<String>,
     now: DateTime<Utc>,
 ) -> Result<Vec<Uuid>, Error> {
-    let record = p.record(id, shown);
+    let summary = p.summary(id, shown);
     write_items(tx, p).await?;
     write_totals(tx, p).await?;
     let refunds = match p.settlement.take() {
@@ -1145,20 +1172,21 @@ async fn take_effect(
             Vec::new()
         }
     };
-    log(tx, p.order.id, "items_changed", &record, actor).await?;
+    record(tx, p.order.id, "order.items_changed", &summary, actor).await?;
     Ok(refunds)
 }
 
-async fn log(
+async fn record(
     tx: &mut TenantTx,
     order_id: Uuid,
-    what: &str,
+    action: &str,
     data: &Value,
     actor: &str,
 ) -> Result<(), Error> {
-    orders::event(tx, order_id, what, data, actor).await?;
-    let (action, id) = (format!("order.{what}"), order_id.to_string());
-    audit::record(tx, actor, &action, "order", Some(&id), data).await?;
+    let kind = action.trim_start_matches("order.");
+    orders::event(tx, order_id, kind, data, actor).await?;
+    let id = order_id.to_string();
+    audit::record(tx, actor, action, "order", Some(&id), data).await?;
     Ok(())
 }
 
@@ -1230,8 +1258,8 @@ async fn ask_for_difference(
     Ok(())
 }
 
-/// The money for the difference arrived. After the change ended it is money the order cannot
-/// keep.
+/// The money for the difference arrived: the change takes effect. When it ended before, or the
+/// order can no longer take it, the money is one the order cannot keep.
 pub(crate) async fn difference_paid(
     tx: &mut TenantTx,
     order: &mut OrderRow,
@@ -1253,6 +1281,34 @@ pub(crate) async fn difference_paid(
         };
         return orders::flag_exception(tx, order, exception, actor).await;
     };
+    sqlx::query("SAVEPOINT change_paid")
+        .execute(&mut **tx)
+        .await?;
+    let refused = match apply_waiting(tx, order, w, attempt.id, actor).await {
+        Err(e @ (Error::Conflict { .. } | Error::Validation { .. } | Error::NotFound)) => e,
+        other => return other,
+    };
+    tracing::warn!(order = %order.id, error = %refused, "a paid change cannot take effect");
+    sqlx::query("ROLLBACK TO SAVEPOINT change_paid")
+        .execute(&mut **tx)
+        .await?;
+    if let Some(w) = waiting(tx, order.id).await? {
+        let data = close(tx, w, "cancelled").await?;
+        record(tx, order.id, "order.change_dropped", &data, "system").await?;
+    }
+    orders::flag_exception(tx, order, "late_payment", actor).await
+}
+
+async fn apply_waiting(
+    tx: &mut TenantTx,
+    order: &mut OrderRow,
+    w: Waiting,
+    paid_by: Uuid,
+    actor: &str,
+) -> Result<(), Error> {
+    if !is_paid(order) {
+        return Err(conflict("order_refunded", "the money already went back"));
+    }
     let now = Utc::now();
     let agreed = agreed(tx, order.id).await?;
     let (added, removed) = (w.added(), w.removed());
@@ -1279,7 +1335,7 @@ pub(crate) async fn difference_paid(
         edit,
         settlement: Some(settlement),
     };
-    end(tx, w.id, "applied", Some(attempt.id), p.taxed_on(now)).await?;
+    end(tx, w.id, "applied", Some(paid_by), p.taxed_on(now)).await?;
     move_stock(tx, w.id, &p.edit.removed, &[]).await?;
     let shown = p.preview();
     take_effect(tx, &mut p, w.id, &shown, actor, None, now).await?;
@@ -1313,19 +1369,13 @@ async fn end(
     Ok(())
 }
 
-async fn close(
-    tx: &mut TenantTx,
-    order_id: Uuid,
-    w: Waiting,
-    status: &str,
-    what: &str,
-    actor: &str,
-) -> Result<(), Error> {
+async fn close(tx: &mut TenantTx, w: Waiting, status: &str) -> Result<Value, Error> {
     end(tx, w.id, status, None, None).await?;
     move_stock(tx, w.id, &w.added(), &[]).await?;
-    let data = json!({ "edit_id": w.id, "old_total_minor": w.before.total_minor,
-                       "new_total_minor": w.after.total_minor });
-    log(tx, order_id, what, &data, actor).await
+    Ok(
+        json!({ "edit_id": w.id, "old_total_minor": w.before.total_minor,
+               "new_total_minor": w.after.total_minor }),
+    )
 }
 
 /// Ends the waiting change of a locked order once its time to pay ran out.
@@ -1333,7 +1383,8 @@ pub(crate) async fn lapse(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Err
     match waiting(tx, order_id).await?.filter(|w| !w.open()) {
         None => Ok(false),
         Some(w) => {
-            close(tx, order_id, w, "expired", "change_expired", "system").await?;
+            let data = close(tx, w, "expired").await?;
+            record(tx, order_id, "order.change_expired", &data, "system").await?;
             Ok(true)
         }
     }
@@ -1377,7 +1428,8 @@ pub(crate) async fn drop_waiting(
         };
         let intents = payable_intents(&mut tx, order_id, Some(w.id)).await?;
         if intents.iter().all(|i| cancelled.contains(i)) {
-            close(&mut tx, order_id, w, "cancelled", "change_dropped", actor).await?;
+            let data = close(&mut tx, w, "cancelled").await?;
+            record(&mut tx, order_id, "order.change_dropped", &data, actor).await?;
             tx.commit().await?;
             return Ok(());
         }

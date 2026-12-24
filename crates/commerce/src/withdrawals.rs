@@ -744,7 +744,8 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                   o.payment_status,
                   (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
                    ORDER BY a.kind LIMIT 1) AS customer_name,
-                  (SELECT r.amount_minor FROM refunds r
+                  (SELECT r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
+                       WHERE p.part_of = r.id), 0)::bigint FROM refunds r
                    WHERE r.withdrawal_id = w.id AND r.lines IS NOT NULL
                      AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)
                    LIMIT 1) AS refunded_minor
