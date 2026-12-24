@@ -2530,7 +2530,6 @@ async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
     let one = step(&runtime, &storage, &ai, t, &request("Red bar", None)).await;
     let two = step(&runtime, &storage, &ai, t, &request("Blue bar", Some(&one))).await;
     let three = step(&runtime, &storage, &ai, t, &request("Big bar", Some(&two))).await;
-    // Back to the first step and on from there.
     let other = step(
         &runtime,
         &storage,
@@ -2546,7 +2545,6 @@ async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
         assert_eq!(d.run.chain_id, one.run.id);
         let told = format!("Earlier requests seen: {earlier}.");
         assert!(d.summary.as_ref().unwrap().contains(&told), "{d:?}");
-        // Measured from the version the chain began with, not from the step before.
         assert_eq!(d.run.base_revision_id, one.run.base_revision_id);
         let diff = d.diff.as_ref().unwrap();
         assert!(diff.contains(&format!("AI edit: {}", d.run.prompt)));
@@ -2560,7 +2558,6 @@ async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
     assert_eq!(page.matches("data-ai-edit").count(), 1);
 
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
-    // Only a follow-up may start from a step nobody accepted.
     let direct = NewRun {
         prompt: "x".into(),
         base_revision_id: Some(revision(&two)),
@@ -2568,7 +2565,6 @@ async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
     };
     let refused = ai_edit::start(&mut tx, &storage, &ai, "owner", &direct).await;
     assert_eq!(refused.unwrap_err().code(), "ai_run_not_accepted");
-    // Accepting a step frees that step alone.
     ai_edit::accept(&mut tx, "owner", two.run.id).await.unwrap();
     for d in [&one, &three, &other] {
         let refused = themes::publish(&mut tx, "owner", revision(d)).await;
@@ -2623,7 +2619,6 @@ async fn a_failed_step_is_continued_with_its_report_but_never_accepted(db: PgPoo
     assert_eq!(refused.unwrap_err().code(), "invalid_transition");
     drop(tx);
 
-    // A step that was stopped before it had a version hands on the one it started from.
     let stopped = ask(&runtime, &storage, &ai, t, &request("Wait", Some(&failed)))
         .await
         .unwrap();
@@ -2793,7 +2788,6 @@ async fn cleanup_spares_the_steps_of_a_chain_in_use(db: PgPool) {
     const VERSIONS: &str =
         "UPDATE theme_revisions SET status_changed_at = now() - make_interval(days => $1)
          WHERE change = 'ai'";
-    // Seven ready versions are two more than the cleanup keeps.
     assert_eq!(aged(VERSIONS, 8).await.released_revisions, 0);
     assert_eq!(aged(VERSIONS, 31).await.released_revisions, 2);
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
@@ -2801,7 +2795,6 @@ async fn cleanup_spares_the_steps_of_a_chain_in_use(db: PgPool) {
     let gone = |id: &Uuid| kept.iter().any(|r| r.id == *id && r.artifact_id.is_none());
     assert!(gone(&steps[0]) && gone(&steps[1]) && !gone(&steps[2]));
     drop(tx);
-    // The source outlives the build, so the step can still be continued.
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
     assert!(
         themes::source_archive(&mut tx, &storage, steps[0])
