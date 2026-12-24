@@ -24,6 +24,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { EmailBlockEditor } from "../components/EmailBlockEditor.tsx";
@@ -160,7 +161,8 @@ function DraftPreview(props: { content: Content; locale: string }) {
   const [shown, setShown] = createSignal({ locale: props.locale, body: typed() });
   createEffect(() => {
     const next = { locale: props.locale, body: typed() };
-    const timer = setTimeout(() => setShown(next), PREVIEW_PAUSE_MS);
+    const pause = untrack(shown).locale === next.locale ? PREVIEW_PAUSE_MS : 0;
+    const timer = setTimeout(() => setShown(next), pause);
     onCleanup(() => clearTimeout(timer));
   });
   const rendered = createQuery(() => ({

@@ -217,7 +217,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         <Show when={left() > 0 && props.withdrawal.amount}>
           {(minor) => (
             <p class="basis-full text-balance">
-              <span class={figure}>{viewMoney(minor())}</span>
+              <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
               <Deadline withdrawal={props.withdrawal} />{" "}
               {t("withdrawals.stillToRefund", count(left()))}{" "}
               <Show when={!props.inOrder}>
