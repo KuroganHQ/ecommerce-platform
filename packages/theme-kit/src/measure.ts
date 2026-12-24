@@ -199,11 +199,11 @@ const NOT_VISITED: Awaited<ReturnType<typeof measureJs>> = {
 };
 
 const started = Date.now();
-const browser = await chromium.launch({ args: extraArgs });
+const browser = values["only-lighthouse"] ? null : await chromium.launch({ args: extraArgs });
 const visits = await Promise.all(
   pages.map(async (p) => {
     const url = new URL(p, base).href;
-    if (values["only-lighthouse"]) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
+    if (!browser) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
     const [js, rum] = await Promise.all([
       measureJs(browser, url, { withRum: false }),
       measureJs(browser, url, { withRum: true }),
@@ -211,7 +211,7 @@ const visits = await Promise.all(
     return { path: p, url, js, rum };
   }),
 );
-await browser.close();
+await browser?.close();
 const visited = Date.now();
 
 const results: (PageResult & {

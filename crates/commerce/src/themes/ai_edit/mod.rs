@@ -64,6 +64,9 @@ const SPEED_NOTE: &str = "Your version passed every check. `notes` names pages t
 speed target. If a small edit to your own change makes them faster, make it and call `run_checks`; \
 otherwise change nothing. Then reply with the closing message for the merchant and mention the \
 page. You are told this only once, and if the new version does not pass, this one stands.";
+const LAST_SPEED_NOTE: &str = "Your version passed every check and stands. `notes` names pages \
+that are over the speed target. No check run is left, so change nothing. Reply with the closing \
+message for the merchant and mention the page.";
 const MAX_PROMPT_CHARS: usize = 4_000;
 const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
@@ -981,9 +984,14 @@ impl Agent<'_> {
                 checked: full,
                 summary: text.clone(),
             });
-            if first && runs_left && !notes.is_empty() {
+            if first && !notes.is_empty() {
+                let told = if runs_left {
+                    SPEED_NOTE
+                } else {
+                    LAST_SPEED_NOTE
+                };
                 let data = json!({ "notes": notes });
-                return Ok(Continue(platform::ai::user_content(SPEED_NOTE, &data)));
+                return Ok(Continue(platform::ai::user_content(told, &data)));
             }
         } else if first {
             if !runs_left {
@@ -1272,10 +1280,12 @@ impl Agent<'_> {
 
     /// Final status, diff, report and summary.
     async fn finish(mut self, mut end: End) -> Result<(), Error> {
-        if !matches!(end, End::Cancelled)
-            && !self.ready()
-            && let Some(passed) = self.passed.take()
-        {
+        let stands = match &end {
+            End::Cancelled => false,
+            End::Failed(..) => true,
+            End::Stopped(text) => !self.ready() || text.trim().is_empty(),
+        };
+        if stands && let Some(passed) = self.passed.take() {
             end = self.go_back_to(passed);
         }
         let summary = match &end {

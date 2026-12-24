@@ -1728,10 +1728,17 @@ async fn only_the_full_check_makes_an_ai_version_ready(db: PgPool) {
     assert_eq!(passed.unwrap().status, "ready");
 }
 
-fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>) -> Ai {
+type Later = Option<fn() -> Value>;
+
+fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>, after_the_note: Later) -> Ai {
     scripted(move |messages| {
         *seen.lock().unwrap() = messages.to_vec();
         let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
+        if turn > 1
+            && let Some(answer) = after_the_note
+        {
+            return answer();
+        }
         let n = turn / 2 + 1;
         if turn % 2 == 1 {
             return end_turn(&format!("Version {n}."));
@@ -1757,15 +1764,25 @@ struct Edited {
 }
 
 async fn edited(db: &PgPool, max_checks: i32, verdict: Verdict, lcp: fn(usize) -> i64) -> Edited {
-    let (runtime, storage, shop) = setup(db).await;
-    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let ai = editing_agent(seen.clone());
-    let builder = spawn_builder_with(runtime.clone(), storage.clone(), shop.tenant, verdict, lcp);
-    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
     let limits = Limits {
         max_checks,
         ..fast()
     };
+    edited_within(db, limits, verdict, lcp, None).await
+}
+
+async fn edited_within(
+    db: &PgPool,
+    limits: Limits,
+    verdict: Verdict,
+    lcp: fn(usize) -> i64,
+    after_the_note: Later,
+) -> Edited {
+    let (runtime, storage, shop) = setup(db).await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ai = editing_agent(seen.clone(), after_the_note);
+    let builder = spawn_builder_with(runtime.clone(), storage.clone(), shop.tenant, verdict, lcp);
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
     ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits)
         .await
         .unwrap();
@@ -2096,4 +2113,88 @@ async fn the_demo_agent_repairs_a_failed_check_once(db: PgPool) {
         assert!(diff.contains("data-ai-edit>{\"AI edit\"}"), "{diff}");
     }
     builder.abort();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_passed_version_stands_however_the_run_ends_after_its_speed_note(db: PgPool) {
+    let turns = Limits {
+        max_turns: 2,
+        ..fast()
+    };
+    let deadline = Limits {
+        max_turns: 1_000,
+        timeout: Duration::from_secs(3),
+        ..fast()
+    };
+    let refusal: Later = Some(|| json!({ "stop_reason": "refusal", "content": [] }));
+    let overshoot: Later = Some(|| {
+        let mut answer = end_turn("Too much.");
+        answer["usage"] = json!({ "input_tokens": 10_000_000, "output_tokens": 10 });
+        answer
+    });
+    let slow: Later = Some(|| {
+        std::thread::sleep(Duration::from_millis(100));
+        tool_turn(&[("list_files", json!({"prefix": "none"}))])
+    });
+    let answer: Later = Some(|| end_turn("The product page is a little slower."));
+    for (what, limits, later, summary) in [
+        ("turn limit", turns, None, "Version 1."),
+        ("model error", fast(), refusal, "Version 1."),
+        ("budget", fast(), overshoot, "Version 1."),
+        ("deadline", deadline, slow, "Version 1."),
+        (
+            "empty answer",
+            fast(),
+            Some((|| end_turn(" ")) as fn() -> Value),
+            "Version 1.",
+        ),
+        (
+            "answer",
+            fast(),
+            answer,
+            "The product page is a little slower.",
+        ),
+    ] {
+        sqlx::query("TRUNCATE platform.tenants, platform.theme_artifacts CASCADE")
+            .execute(&db)
+            .await
+            .unwrap();
+        let e = edited_within(&db, limits, Arc::new(|_, _| true), |_| 1700, later).await;
+        let run = &e.detail.run;
+        assert_eq!(
+            (run.status.as_str(), &run.error),
+            ("succeeded", &None),
+            "{what}"
+        );
+        assert_eq!(e.detail.summary.as_deref(), Some(summary), "{what}");
+        assert_eq!(e.versions, versions(&[(2, "ready")]), "{what}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_speed_note_after_the_last_check_run_asks_only_for_the_closing_message(db: PgPool) {
+    let e = edited(&db, 1, Arc::new(|_, _| true), |_| 1700).await;
+    assert_eq!(e.told.len(), 1);
+    assert!(e.told[0].contains("/p/x: LCP 1700 ms is over the target of 1500 ms"));
+    assert!(!e.told[0].contains("run_checks"), "{}", e.told[0]);
+    assert_eq!(e.detail.run.status, "succeeded", "{:?}", e.detail.run.error);
+    assert_eq!(e.versions, versions(&[(2, "ready")]));
+    assert_eq!(e.detail.summary.as_deref(), Some("Version 1."));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_full_check_gets_the_report_and_pages_of_the_fast_one(db: PgPool) {
+    let h = half_checked(&db).await;
+    let fast = r#"UPDATE theme_revisions SET check_stage = 'full', checks = '{"failures": [], "steps": [
+        {"name": "lint"}, {"name": "budget", "pages": [{"path": "/"}, {"path": "/p/hidden-since"}]}
+    ]}' WHERE id = $1"#;
+    as_tenant(&h.runtime, h.tenant, fast, h.revision).await;
+    let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+    let spec = themes::build_spec(&mut tx, &keys(), h.revision)
+        .await
+        .unwrap();
+    assert_eq!(
+        spec.full_check.unwrap().report["steps"][1]["pages"],
+        json!([{ "path": "/" }, { "path": "/p/hidden-since" }])
+    );
 }

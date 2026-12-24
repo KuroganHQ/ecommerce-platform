@@ -828,7 +828,7 @@ pub struct BuildSpec {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FullCheck {
     pub preview: CheckSpec,
-    /// The report of the fast check, which the full one completes.
+    /// The report of the fast check, which the full one completes for the same pages.
     #[schema(value_type = Object)]
     pub report: Value,
 }

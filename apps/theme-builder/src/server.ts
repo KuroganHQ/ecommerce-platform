@@ -140,8 +140,9 @@ export function createServer(opts: {
     if (!bearerOk(req.headers.get("authorization"), opts.token))
       return new Response("unauthorized", { status: 401 });
     if (url.pathname === "/quick-checks") {
+      const { signal } = req;
       const source = Buffer.from(await req.arrayBuffer());
-      const turn = lane.then(() => opts.quickCheck(source));
+      const turn = lane.then(() => (signal.aborted ? [] : opts.quickCheck(source)));
       lane = turn.catch(() => {});
       try {
         return Response.json({ failures: await turn });

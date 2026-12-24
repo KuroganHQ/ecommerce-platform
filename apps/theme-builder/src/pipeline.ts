@@ -342,15 +342,18 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
 
   try {
     if (full) {
-      const { c, results, timings } = await browserChecks(full.preview, "only");
       const budget = report.steps.find((s) => s.name === "budget");
       const pages = (budget?.pages ?? []) as { path: string; failures: string[] }[];
+      if (!pages.length) fail("budget: the fast check measured no page");
+      const { c, results, timings } = await browserChecks(
+        { ...full.preview, pages: pages.map((p) => p.path) },
+        "only",
+      );
       for (const r of results) {
         const failures = judge({ ...r, jsGzip: 0, jsGzipWithRum: 0, subrequests: 0 });
         for (const f of failures) fail(`budget ${r.path}: ${f}`);
         const page = pages.find((p) => p.path === r.path);
         if (page) Object.assign(page, speedOf(r), { failures });
-        else fail(`budget: ${r.path} is not a page of the fast check`);
       }
       if (budget)
         Object.assign(budget, {

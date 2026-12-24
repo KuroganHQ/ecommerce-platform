@@ -6,8 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
 import { packArtifact } from "@platform/theme-kit";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { demux, type SandboxSpec, type StepResult } from "../src/docker.ts";
 import {
   type Api,
@@ -128,6 +129,48 @@ test("quick checks run one at a time, beside the build queue", async () => {
   expect(answers.map((a) => a.status)).toEqual([200, 500, 200]);
   expect(await answers[2]?.json()).toEqual({ failures: ["lint: c"] });
   expect(lane).toEqual(["start a", "end a", "start b", "end b", "start c", "end c"]);
+});
+
+test("a quick check whose caller has gone never starts", async () => {
+  const lane: string[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const server = serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: createServer({
+      token: TOKEN,
+      queue: createQueue(async () => {}),
+      ready: async () => true,
+      quickCheck: async (source) => {
+        lane.push(`${source}`);
+        await gate;
+        return [];
+      },
+    }),
+  });
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/quick-checks`;
+  const post = (body: string, signal?: AbortSignal) =>
+    fetch(url, { method: "POST", headers: { authorization: `Bearer ${TOKEN}` }, body, signal });
+  try {
+    const first = post("first");
+    await vi.waitFor(() => expect(lane).toEqual(["first"]));
+    const stop = new AbortController();
+    const gone = post("gone", stop.signal).catch(() => "gone");
+    await new Promise((r) => setTimeout(r, 100));
+    stop.abort();
+    expect(await gone).toBe("gone");
+    await new Promise((r) => setTimeout(r, 100));
+    release();
+    expect((await first).status).toBe(200);
+    expect((await post("next")).status).toBe(200);
+    expect(lane).toEqual(["first", "next"]);
+  } finally {
+    server.close();
+  }
 });
 
 test("POST /builds needs the builder token and UUIDs", async () => {
@@ -520,6 +563,40 @@ describe("pipeline", () => {
       lighthouse: true,
       pages: [{ path: "/", lcp_ms: 1720, missed_lcp_target_ms: 1500, js_gzip: 20_000 }],
     });
+  });
+
+  test("the full check measures the pages of the fast one, whatever the shop shows by now", async () => {
+    const spec = fullCheck();
+    const pages = spec.full_check?.report.steps[1]?.pages as Record<string, unknown>[];
+    pages.push({ path: "/p/old", kind: "product", lcp_ms: null, js_gzip: 9000, failures: [] });
+    for (const [now, measured, status, failures] of [
+      [["/", "/p/new"], ["/", "/p/old"], "ready", []],
+      [["/"], ["/"], "failed", ["budget: /p/old was not measured"]],
+    ] as const) {
+      const h = await harness(
+        {
+          check: async (s, work) => {
+            await checkOutput()(s, work);
+            await writeFile(
+              path.join(work, s.job, "out/check/report.json"),
+              JSON.stringify({ results: measured.map((p) => page(speed({ path: p }))) }),
+            );
+            return {};
+          },
+        },
+        structuredClone({
+          ...spec,
+          full_check: spec.full_check && {
+            ...spec.full_check,
+            preview: { ...spec.full_check.preview, pages: [...now] },
+          },
+        }),
+      );
+      await h.run();
+      expect(h.specs[0]?.env.PAGES).toBe("/,/p/old");
+      expect(h.statuses[0]?.[1].failures).toEqual(failures);
+      expect(h.statuses[0]?.[0]).toBe(status);
+    }
   });
 
   test("a full check that is too slow, incomplete or crashed never yields ready", async () => {

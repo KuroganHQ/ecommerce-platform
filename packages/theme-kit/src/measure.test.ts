@@ -100,3 +100,21 @@ test("Lighthouse runs once on a fast page and three times on one over a limit", 
   expect(report.timings.lighthouse_ms).toBeGreaterThan(0);
   expect(report.timings.browser_ms).toBeGreaterThan(0);
 });
+
+test("Lighthouse alone opens no other browser and gives a page that is gone no numbers", {
+  timeout: 60_000,
+}, async () => {
+  const { code, log, report } = await measure(
+    (req, res) =>
+      res
+        .writeHead(req.url === "/gone" ? 404 : 200, { "content-type": "text/html" })
+        .end(html("<p>Text</p>")),
+    ["--pages", "/,/gone", "--runs", "1", "--only-lighthouse", "--no-fail"],
+  );
+  expect(code, log).toBe(0);
+  expect(report.timings.browser_ms).toBeLessThan(20);
+  expect(report.results.map((r) => [r.path, typeof r.lcpMs, r.jsGzip])).toEqual([
+    ["/", "number", null],
+    ["/gone", "object", null],
+  ]);
+});
