@@ -1463,6 +1463,18 @@ export const sk: Dictionary = {
       details: "Zobraziť kroky a kód",
       acceptHint:
         "Najprv si pozrite náhľad. Prijatím sa obchod ešte nezmení: verziu zverejníte v ďalšom kroku.",
+      phases: {
+        waiting: "Čaká, kým na ňu príde rad.",
+        reading: "AI si číta váš vzhľad.",
+        changing: "AI mení vzhľad.",
+        building: "Zostavujeme novú verziu.",
+        checking: "Kontrolujeme novú verziu: rýchlosť, prístupnosť a nákup.",
+      },
+      marks: {
+        running: "Kontroly ešte bežia",
+        passed: "Prešla všetkými kontrolami",
+        failed: "Neprešla kontrolami",
+      },
     },
     viewShop: "Zobraziť obchod",
     now: "Váš obchod teraz",
@@ -1560,6 +1572,8 @@ export const sk: Dictionary = {
     parts: "Časti stránky",
     pendingShortText:
       "Zostavíme ju, skontrolujeme prístupnosť a veľkosť skriptov a spravíme obrázky. Zvyčajne to trvá asi minútu. Stránku môžete opustiť.",
+    previewWidth: "Šírka náhľadu",
+    widths: { phone: "Telefón", computer: "Počítač" },
   },
   nav: {
     themes: "Vzhľad obchodu",

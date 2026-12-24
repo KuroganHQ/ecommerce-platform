@@ -1,37 +1,19 @@
 import { Card, linkClass } from "@platform/ui";
-import { createQuery } from "@tanstack/solid-query";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
-import { tenantKey } from "../../lib/me.ts";
+import type { Schemas } from "../../lib/api.ts";
 import { shopOfPreview } from "../../lib/themes.ts";
+import { SCREENS, usePreviewLink, useWidth } from "./Preview.tsx";
 
 type Version = Schemas["RevisionSummary"];
 
-/** A preview link lives for an hour. */
-const LINK_FRESH_MS = 50 * 60_000;
-
-export const previewLink = (id: string) =>
-  unwrap(
-    api.POST("/admin/v1/themes/revisions/{id}/preview", {
-      params: { header: tenantHeader(), path: { id } },
-    }),
-  );
-
-const PHONE = { width: 390, height: 844 };
-const COMPUTER = { width: 1280, height: 1100 };
-
 /** The home page scaled down to the box. The frame is taller, which leaves the cookie bar out. */
 function ShopPicture(props: { url: string | undefined }) {
-  const [width, setWidth] = createSignal(0);
-  const screen = () => (width() < 520 ? PHONE : COMPUTER);
+  const { width, measure, screen: fitting } = useWidth();
+  const screen = () => SCREENS[fitting()];
   return (
     <div
-      ref={(el) => {
-        const watch = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
-        watch.observe(el);
-        onCleanup(() => watch.disconnect());
-      }}
+      ref={measure}
       inert
       class="relative aspect-[6/5] overflow-hidden rounded-md bg-subtle after:absolute after:inset-0 after:rounded-md after:border after:border-border @2xl:aspect-[16/9]"
     >
@@ -54,13 +36,7 @@ function ShopPicture(props: { url: string | undefined }) {
 }
 
 export function LiveShop(props: { version: Version; address: string | null | undefined }) {
-  const view = createQuery(() => ({
-    queryKey: tenantKey("theme-live-view", props.version.id),
-    enabled: Boolean(props.version.artifact_id),
-    queryFn: () => previewLink(props.version.id),
-    staleTime: LINK_FRESH_MS,
-    retry: false,
-  }));
+  const view = usePreviewLink(() => props.version);
   const address = () => (view.data ? shopOfPreview(view.data.url) : props.address);
   return (
     <Card labelledBy="live-shop" title={t("themes.now")}>

@@ -17,10 +17,20 @@ import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
-import { diffLines, parseReport, RUN_ACTIVE, runTone } from "../lib/themes.ts";
+import {
+  builtVersion,
+  diffLines,
+  parseReport,
+  previewMark,
+  RUN_ACTIVE,
+  runPhase,
+  runTone,
+} from "../lib/themes.ts";
 import { QueryState } from "./Page.tsx";
+import { PreviewFrame, usePreviewLink } from "./theme/Preview.tsx";
 
 type Run = Schemas["AiThemeRunSummary"];
+type Version = Schemas["RevisionSummary"];
 
 const DAY_MS = 86_400_000;
 
@@ -91,7 +101,7 @@ export function VersionChanges(props: { id: string }) {
 
 export function ThemeAiEditor(props: {
   canEdit: boolean;
-  onPreview: (version: { id: string; number: number }) => void;
+  versions: readonly Version[];
   publish: (id: string) => (() => void) | undefined;
   initialPrompt?: string;
   insightId?: string;
@@ -278,7 +288,7 @@ export function ThemeAiEditor(props: {
                   canEdit={props.canEdit}
                   pending={act.isPending}
                   onAction={(action) => act.mutate({ id: d().run.id, action })}
-                  onPreview={props.onPreview}
+                  versions={props.versions}
                   publish={props.publish}
                   testing={test.isPending}
                   onTest={(insight, revision) => test.mutate({ insight, revision })}
@@ -324,7 +334,7 @@ function RunView(props: {
   canEdit: boolean;
   pending: boolean;
   onAction: (a: "cancel" | "accept" | "discard") => void;
-  onPreview: (version: { id: string; number: number }) => void;
+  versions: readonly Version[];
   publish: (id: string) => (() => void) | undefined;
   testing: boolean;
   onTest: (insightId: string, versionId: string) => void;
@@ -336,6 +346,13 @@ function RunView(props: {
     const { revision_id: id, revision_number: number } = run();
     return id && number ? { id, number } : undefined;
   };
+  const progress = createMemo(() =>
+    active()
+      ? t(`themes.ai.phases.${runPhase(run(), props.detail.steps, props.versions)}`)
+      : t(`themes.ai.statuses.${run().status as "queued"}`),
+  );
+  const built = () =>
+    run().status === "discarded" ? undefined : builtVersion(run(), props.versions);
   return (
     <article aria-labelledby="ai-run-h" class="flex flex-col gap-4">
       <h3
@@ -347,53 +364,130 @@ function RunView(props: {
           {t(`themes.ai.statuses.${run().status as "queued"}`)}
         </Badge>
       </h3>
-      <Show when={active()}>
-        <div class="text-sm">
-          <p role="status" class="flex items-start gap-2">
-            <span class="mt-1">
-              <Spinner size="sm" />
-            </span>
-            {t("themes.ai.working")}
-          </p>
-          <p class="figures mt-1 text-xs text-muted-foreground" aria-live="polite">
-            {t("themes.ai.progress", {
-              turns: run().turns,
-              maxTurns: props.detail.limits.max_turns,
-              checks: run().checks_run,
-              maxChecks: props.detail.limits.max_checks,
-            })}
-          </p>
-        </div>
-      </Show>
-      <Show when={run().error}>
-        <Alert tone="error">{run().error}</Alert>
-      </Show>
-      <Show when={props.detail.summary}>
-        <div>
-          <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.summary")}</h4>
-          <p class="text-sm whitespace-pre-wrap break-words">{props.detail.summary}</p>
-        </div>
-      </Show>
-      <Show when={props.detail.report}>
-        <Show
-          when={report().failures.length}
-          fallback={
-            <p class="flex items-center gap-1.5 text-sm text-success-700">
-              <Icon name="check-circle" class="text-success-600" />
-              {t("themes.ai.checksPassed", { number: run().revision_number ?? 0 })}
+      <div
+        class="grid gap-4"
+        classList={{ "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6": Boolean(built()) }}
+      >
+        <div class="flex min-w-0 flex-col gap-4">
+          <div class="text-sm">
+            <p role="status" class="flex items-start gap-2" classList={{ "sr-only": !active() }}>
+              <Show when={active()}>
+                <span class="mt-1">
+                  <Spinner size="sm" />
+                </span>
+              </Show>
+              {progress()}
             </p>
-          }
-        >
-          <div>
-            <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.checks")}</h4>
-            <ul class="list-disc pl-5 text-sm text-error-700">
-              <For each={report().failures}>
-                {(f) => <li class="break-words whitespace-pre-wrap">{f}</li>}
-              </For>
-            </ul>
+            <Show when={active()}>
+              <p class="mt-1 text-muted-foreground">{t("themes.ai.working")}</p>
+              <p class="figures mt-1 text-xs text-muted-foreground">
+                {t("themes.ai.progress", {
+                  turns: run().turns,
+                  maxTurns: props.detail.limits.max_turns,
+                  checks: run().checks_run,
+                  maxChecks: props.detail.limits.max_checks,
+                })}
+              </p>
+            </Show>
           </div>
+          <Show when={run().error}>
+            <Alert tone="error">{run().error}</Alert>
+          </Show>
+          <Show when={props.detail.summary}>
+            <div>
+              <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.summary")}</h4>
+              <p class="text-sm whitespace-pre-wrap break-words">{props.detail.summary}</p>
+            </div>
+          </Show>
+          <Show when={props.detail.report}>
+            <Show
+              when={report().failures.length}
+              fallback={
+                <Show when={previewMark(run().status) === "passed"}>
+                  <p class="flex items-center gap-1.5 text-sm text-success-700">
+                    <Icon name="check-circle" class="text-success-600" />
+                    {t("themes.ai.checksPassed", { number: run().revision_number ?? 0 })}
+                  </p>
+                </Show>
+              }
+            >
+              <div>
+                <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.checks")}</h4>
+                <ul class="list-disc pl-5 text-sm text-error-700">
+                  <For each={report().failures}>
+                    {(f) => <li class="break-words whitespace-pre-wrap">{f}</li>}
+                  </For>
+                </ul>
+              </div>
+            </Show>
+          </Show>
+          <Show when={run().status === "accepted" && version()}>
+            {(v) => (
+              <Alert
+                live
+                tone="success"
+                actions={
+                  <>
+                    <Show when={props.canEdit && run().insight_id}>
+                      {(insight) => (
+                        <Button
+                          loading={props.testing}
+                          onClick={() => props.onTest(insight(), v().id)}
+                        >
+                          {t("themes.ai.testIt")}
+                        </Button>
+                      )}
+                    </Show>
+                    <Show when={props.publish(v().id)}>
+                      {(publish) => (
+                        <Button variant="confirm" onClick={() => publish()()}>
+                          {t("themes.publish")}
+                        </Button>
+                      )}
+                    </Show>
+                  </>
+                }
+              >
+                {t("themes.ai.accepted", { number: v().number })}
+              </Alert>
+            )}
+          </Show>
+          <Show when={run().status === "discarded"}>
+            <p class="text-sm text-muted-foreground">{t("themes.ai.discarded")}</p>
+          </Show>
+          <Show when={props.canEdit && active() && !run().cancel_requested}>
+            <div>
+              <Button loading={props.pending} onClick={() => props.onAction("cancel")}>
+                {t("themes.ai.cancel")}
+              </Button>
+            </div>
+          </Show>
+          <Show when={props.canEdit && run().status === "succeeded"}>
+            <div class="flex flex-col gap-3 border-t border-border pt-4">
+              <p class="text-sm text-muted-foreground">{t("themes.ai.acceptHint")}</p>
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  variant="confirm"
+                  loading={props.pending}
+                  onClick={() => props.onAction("accept")}
+                >
+                  {t("themes.ai.accept")}
+                </Button>
+                <Button
+                  category="tertiary"
+                  disabled={props.pending}
+                  onClick={() => props.onAction("discard")}
+                >
+                  {t("themes.ai.discard")}
+                </Button>
+              </div>
+            </div>
+          </Show>
+        </div>
+        <Show when={built()}>
+          {(v) => <RunPreview version={v()} mark={previewMark(run().status)} />}
         </Show>
-      </Show>
+      </div>
       <Collapse summary={t("themes.ai.details")}>
         <div class="-ml-5 flex flex-col gap-4">
           <div>
@@ -439,73 +533,40 @@ function RunView(props: {
           </p>
         </div>
       </Collapse>
-      <Show when={run().status === "accepted" && version()}>
-        {(v) => (
-          <Alert
-            live
-            tone="success"
-            actions={
-              <>
-                <Button onClick={() => props.onPreview(v())}>{t("themes.preview")}</Button>
-                <Show when={props.canEdit && run().insight_id}>
-                  {(insight) => (
-                    <Button loading={props.testing} onClick={() => props.onTest(insight(), v().id)}>
-                      {t("themes.ai.testIt")}
-                    </Button>
-                  )}
-                </Show>
-                <Show when={props.publish(v().id)}>
-                  {(publish) => (
-                    <Button variant="confirm" onClick={() => publish()()}>
-                      {t("themes.publish")}
-                    </Button>
-                  )}
-                </Show>
-              </>
-            }
-          >
-            {t("themes.ai.accepted", { number: v().number })}
-          </Alert>
-        )}
-      </Show>
-      <Show when={run().status === "discarded"}>
-        <p class="text-sm text-muted-foreground">{t("themes.ai.discarded")}</p>
-      </Show>
-      <Show when={props.canEdit && active() && !run().cancel_requested}>
-        <div>
-          <Button loading={props.pending} onClick={() => props.onAction("cancel")}>
-            {t("themes.ai.cancel")}
-          </Button>
-        </div>
-      </Show>
-      <Show when={run().status === "succeeded"}>
-        <div class="flex flex-col gap-3 border-t border-border pt-4">
-          <Show when={props.canEdit}>
-            <p class="text-sm text-muted-foreground">{t("themes.ai.acceptHint")}</p>
-          </Show>
-          <div class="flex flex-wrap gap-2">
-            <Show when={version()}>
-              {(v) => <Button onClick={() => props.onPreview(v())}>{t("themes.preview")}</Button>}
-            </Show>
-            <Show when={props.canEdit}>
-              <Button
-                variant="confirm"
-                loading={props.pending}
-                onClick={() => props.onAction("accept")}
-              >
-                {t("themes.ai.accept")}
-              </Button>
-              <Button
-                category="tertiary"
-                disabled={props.pending}
-                onClick={() => props.onAction("discard")}
-              >
-                {t("themes.ai.discard")}
-              </Button>
-            </Show>
-          </div>
-        </div>
-      </Show>
     </article>
+  );
+}
+
+const markTone = { running: "info", passed: "success", failed: "error" } as const;
+
+function RunPreview(props: { version: Version; mark: ReturnType<typeof previewMark> }) {
+  const link = usePreviewLink(() => props.version);
+  const title = () => t("themes.previewOf", { number: props.version.number });
+  return (
+    <section aria-labelledby="ai-preview-h" class="flex min-w-0 flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h4 id="ai-preview-h" class="flex flex-wrap items-center gap-2 font-semibold text-heading">
+          {title()}
+          <Badge tone={markTone[props.mark]}>{t(`themes.ai.marks.${props.mark}`)}</Badge>
+        </h4>
+        <Show when={link.data}>
+          {(l) => (
+            <a
+              class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
+              href={l().url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("themes.openTab")}
+              <Icon name="external-link" />
+            </a>
+          )}
+        </Show>
+      </div>
+      <Show when={!link.isError} fallback={<Alert tone="error">{errorMessage(link.error)}</Alert>}>
+        <PreviewFrame title={title()} url={link.data?.url} />
+      </Show>
+      <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
+    </section>
   );
 }
