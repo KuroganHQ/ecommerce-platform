@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::capability;
 use crate::cart::VatRow;
+use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::payments::{self, Attempt, AttemptStatus, MethodKind};
@@ -506,6 +507,10 @@ pub struct OrderView {
     pub shipping: ShippingSummary,
     pub billing_address: Option<OrderAddress>,
     pub shipping_address: Option<OrderAddress>,
+    /// The company that bought; `null` for a private buyer.
+    pub company: Option<Company>,
+    /// How the order was taxed and why; `null` on orders placed before this was recorded.
+    pub vat_decision: Option<VatDecision>,
     pub payment: PaymentView,
     pub notes: Option<String>,
 }
@@ -529,7 +534,8 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,
                 phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,
                 payment_fee_minor, tax_minor, rounding_minor, total_minor, vat_recap, coupon_code,
-                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at
+                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at,
+                company, vat_decision
          FROM orders WHERE id = $1",
         id
     )
@@ -679,6 +685,16 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         },
         billing_address: billing,
         shipping_address: shipping,
+        company: o
+            .company
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(bad)?,
+        vat_decision: o
+            .vat_decision
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(bad)?,
         payment: PaymentView {
             method,
             status: payment_status,

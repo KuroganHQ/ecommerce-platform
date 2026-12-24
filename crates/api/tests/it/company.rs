@@ -1,6 +1,4 @@
-//! Buying for a company through the checkout API: the identity on the order and the VAT
-//! decision.
-
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -13,8 +11,49 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-/// A Czech VAT payer selling to Slovakia in EUR.
+#[derive(Clone)]
+struct Vies {
+    answer: Arc<Mutex<Value>>,
+    asked: Arc<Mutex<Vec<Value>>>,
+}
+
+impl Vies {
+    async fn start() -> (Self, commerce::vies::Vies) {
+        let vies = Self {
+            answer: Arc::new(Mutex::new(json!({"valid": true}))),
+            asked: Arc::default(),
+        };
+        let stub = vies.clone();
+        let router = axum::Router::new().route(
+            "/check-vat-number",
+            axum::routing::post(move |axum::Json(body): axum::Json<Value>| async move {
+                stub.asked.lock().unwrap().push(body);
+                axum::Json(stub.answer.lock().unwrap().clone())
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let client = commerce::vies::Vies::new(&url.parse().unwrap()).unwrap();
+        (vies, client)
+    }
+
+    fn answers(&self, answer: Value) {
+        *self.answer.lock().unwrap() = answer;
+    }
+
+    fn asked(&self) -> Vec<Value> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+fn down() -> Value {
+    json!({"actionSucceed": false, "errorWrappers": [{"error": "MS_UNAVAILABLE"}]})
+}
+
 struct Ctx {
+    vies: Vies,
+    runtime: PgPool,
     s: api::AppState,
     shop: Shop,
     home: Uuid,
@@ -25,7 +64,11 @@ async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
-    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let (vies, client) = Vies::start().await;
+    let s = api::AppState {
+        vies: client,
+        ..state(runtime.clone(), &jwks, Duration::from_secs(30))
+    };
     let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
         .await
         .unwrap();
@@ -66,6 +109,8 @@ async fn setup(db: PgPool) -> Ctx {
     .unwrap();
     tx.commit().await.unwrap();
     Ctx {
+        vies,
+        runtime,
         s,
         shop,
         home,
@@ -136,7 +181,6 @@ impl Ctx {
         self.step(cart, "addresses", body).await
     }
 
-    /// Every step filled in; returns the final view.
     async fn fill(&self, cart: &str, company: Option<Value>) -> Value {
         let (status, body) = self
             .step(cart, "contact", json!({"email": "eva@example.test"}))
@@ -195,4 +239,271 @@ async fn a_slovak_company_keeps_its_three_numbers_on_the_order(db: PgPool) {
         json!({"country": "SK", "name": "Vzor s.r.o.", "registration_number": "50123456",
                "tax_number": "2120123456", "vat_number": "SK2120123456"})
     );
+}
+
+const TAXED: i64 = 3 * 520 + 390;
+const EXEMPT: i64 = 1_268 + 317;
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_confirmed_company_abroad_sees_and_pays_the_price_without_vat(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, Some(slovak_company())).await;
+    assert_eq!(
+        c.vies.asked(),
+        vec![json!({"countryCode": "SK", "vatNumber": "2120123456"})]
+    );
+    assert_eq!(view["vat_decision"]["treatment"], "intra_eu_exempt");
+    assert_eq!(view["totals"]["total"]["amount_minor"], EXEMPT);
+    assert_eq!(view["totals"]["vat_total"]["amount_minor"], 0);
+    assert_eq!(view["totals"]["shipping"]["amount_minor"], 317);
+    assert_eq!(view["shipping_methods"][0]["price"]["amount_minor"], 317);
+    assert_eq!(view["cart"]["lines"][0]["total"]["amount_minor"], 1_268);
+    assert_eq!(view["cart"]["lines"][0]["unit_price"]["amount_minor"], 423);
+
+    let (status, placed) = c.place(&cart, &view, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let order = c.order(&placed).await;
+    assert_eq!(order["total"]["amount_minor"], EXEMPT);
+    assert_eq!(order["vat_total"]["amount_minor"], 0);
+    assert_eq!(order["vat_decision"]["reason"], "vat_number_confirmed");
+    assert_eq!(order["vat_decision"]["vies"]["status"], "valid");
+    assert!(order["vat_decision"]["vies"]["checked_at"].is_string());
+    let charged: i64 = {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query_scalar("SELECT amount_minor FROM payment_attempts")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
+    };
+    assert_eq!(charged, EXEMPT);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn without_a_confirmed_number_the_order_goes_through_with_vat(db: PgPool) {
+    let c = setup(db).await;
+    for (answer, reason) in [
+        (down(), "vies_unavailable"),
+        (json!("nonsense"), "vies_unavailable"),
+        (json!({"valid": false}), "vat_number_invalid"),
+    ] {
+        c.vies.answers(answer);
+        let cart = c.checkout_cart(3).await;
+        let view = c.fill(&cart, Some(slovak_company())).await;
+        assert_eq!(view["totals"]["total"]["amount_minor"], TAXED, "{reason}");
+        let (status, placed) = c.place(&cart, &view, "k").await;
+        assert_eq!(status, StatusCode::CREATED, "{placed}");
+        let order = c.order(&placed).await;
+        assert_eq!(order["total"]["amount_minor"], TAXED);
+        assert_eq!(order["vat_decision"]["treatment"], "standard");
+        assert_eq!(order["vat_decision"]["reason"], reason);
+        assert_eq!(order["company"]["vat_number"], "SK2120123456");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_number_vies_no_longer_confirms_at_placement_shows_the_price_with_vat_first(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let shown = c.fill(&cart, Some(slovak_company())).await;
+    c.vies.answers(down());
+    let (status, problem) = c.place(&cart, &shown, "k-1").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(problem["code"], "price_changed");
+
+    let (_, fresh, _) = c
+        .call(Call::get("/storefront/v1/checkout").header("x-cart-token", cart.clone()))
+        .await;
+    assert_eq!(fresh["totals"]["total"]["amount_minor"], TAXED);
+    c.vies.answers(json!({"valid": true}));
+    let (status, placed) = c.place(&cart, &fresh, "k-2").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    assert_eq!(c.order(&placed).await["total"]["amount_minor"], TAXED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_private_buyer_checks_out_as_before(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, None).await;
+    assert_eq!(view["totals"]["total"]["amount_minor"], TAXED);
+    let (status, placed) = c.place(&cart, &view, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let order = c.order(&placed).await;
+    assert_eq!(order["company"], Value::Null);
+    assert_eq!(order["vat_decision"]["reason"], "private_buyer");
+    assert_eq!(c.vies.asked(), Vec::<Value>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn numbers_that_do_not_fit_the_country_are_refused_before_vies(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(1).await;
+    for (field, value, code) in [
+        ("registration_number", "123", "invalid_registration_number"),
+        ("tax_number", "SK2120123456", "invalid_tax_number"),
+        ("vat_number", "SK21201/../56", "invalid_vat_number"),
+        ("vat_number", "CZ12345678", "invalid_vat_number"),
+    ] {
+        let mut company = slovak_company();
+        company[field] = json!(value);
+        let (status, body) = c.addresses(&cart, Some(company)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], code);
+    }
+    assert_eq!(c.vies.asked(), Vec::<Value>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn erasing_a_buyer_removes_the_company_and_keeps_the_vat_decision(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(1).await;
+    let view = c.fill(&cart, Some(slovak_company())).await;
+    let (status, placed) = c.place(&cart, &view, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let export = commerce::privacy::access(&mut tx, "t", "eva@example.test")
+        .await
+        .unwrap();
+    assert_eq!(
+        export["orders"][0]["company"]["registration_number"],
+        "50123456"
+    );
+    sqlx::query("UPDATE orders SET status = 'delivered'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    commerce::privacy::erase(
+        &mut tx,
+        "t",
+        &commerce::privacy::ErasureRequest {
+            email: "eva@example.test".into(),
+            confirm_email: "eva@example.test".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let left: (Option<Value>, Option<Value>, Option<Value>, Value) = sqlx::query_as(
+        "SELECT o.company, k.company, k.vies_check, o.vat_decision
+         FROM orders o JOIN carts k ON k.id = o.cart_id",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!((left.0, left.1, left.2), (None, None, None));
+    assert_eq!(left.3["treatment"], "intra_eu_exempt");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_exempt_order_is_invoiced_for_what_was_paid_and_partly_credited(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, Some(slovak_company())).await;
+    let (status, placed) = c.place(&cart, &view, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let id = |v: &Value| v.as_str().unwrap().parse::<Uuid>().unwrap();
+    let (order, attempt) = (
+        id(&placed["order_id"]),
+        id(&placed["payment"]["attempt_id"]),
+    );
+    let now = chrono::Utc::now();
+    let paid_at = now - chrono::Duration::days(3);
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    commerce::content::legal::put_entity(
+        &mut tx,
+        "t",
+        &commerce::content::legal::LegalEntity {
+            company_name: "Demo s.r.o.".into(),
+            company_id: "12345678".into(),
+            street: "Dlouhá 1".into(),
+            city: "Praha".into(),
+            postal_code: "110 00".into(),
+            country: "CZ".into(),
+            email: "shop@example.test".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    commerce::payments::apply_outcome(
+        &mut tx,
+        attempt,
+        commerce::payments::Outcome::Succeeded,
+        "t",
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE payment_attempts SET completed_at = $1")
+        .bind(paid_at)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let today = commerce::invoicing::prague::date(now);
+    commerce::invoicing::cnb::store(
+        &c.runtime,
+        &commerce::invoicing::cnb::Fixing {
+            date: today,
+            rates: vec![("EUR".into(), 1, 24_305)],
+        },
+    )
+    .await
+    .unwrap();
+
+    let rates = commerce::invoicing::Rates {
+        http: reqwest::Client::new(),
+        url: "http://127.0.0.1:1/cnb".into(),
+    };
+    let issued =
+        commerce::invoicing::issue(&c.runtime, &rates, c.shop.tenant, order, chrono::Utc::now())
+            .await
+            .unwrap();
+    let commerce::invoicing::Issued::New(invoice) = issued else {
+        panic!("{issued:?}");
+    };
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let (_, invoice, _) = commerce::invoicing::get(&mut tx, invoice).await.unwrap();
+    assert_eq!(invoice.totals.gross_minor, EXEMPT);
+    assert_eq!(invoice.totals.vat_minor, 0);
+    assert_eq!(invoice.taxable_supply_date, today);
+    let line = invoice.lines[0].order_line_id.unwrap();
+    drop(tx);
+
+    let refund = commerce::refunds::refund_order(
+        &c.runtime,
+        &c.s.checkout.payments,
+        &c.s.public_urls,
+        c.shop.tenant,
+        "t",
+        order,
+        &commerce::refunds::RefundInput {
+            lines: vec![commerce::invoicing::document::RefundLine {
+                order_line_id: line,
+                quantity: 1,
+            }],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let (_, note, _) = commerce::invoicing::get(&mut tx, refund.credit_note_id.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(note.totals.gross_minor, -422);
+    assert_eq!(note.totals.vat_minor, 0);
+    assert_eq!(note.vat_treatment, invoice.vat_treatment);
+    assert_eq!(note.customer, invoice.customer);
 }

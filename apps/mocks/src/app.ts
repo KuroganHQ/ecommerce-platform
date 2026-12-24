@@ -6,6 +6,7 @@ import { fioRoutes } from "./fio.ts";
 import { packetaRoutes } from "./packeta.ts";
 import { packetaApiRoutes } from "./packeta-api.ts";
 import { pplRoutes } from "./ppl.ts";
+import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
 /**
@@ -21,6 +22,7 @@ packetaApiRoutes(app);
 pplRoutes(app);
 cnbRoutes(app);
 fioRoutes(app);
+viesRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
 

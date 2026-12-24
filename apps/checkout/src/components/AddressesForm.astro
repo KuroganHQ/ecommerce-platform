@@ -15,6 +15,7 @@ interface Props {
 }
 const { m, locale, countries, pageToken, values, problem, canCancel } = Astro.props;
 const region = regionName(locale);
+const problemId = (field: string) => (problem?.field === field ? "addresses-problem" : undefined);
 
 const TEXT_FIELDS = [
   { key: "name", label: "address.name", max: 200, token: "name", needed: true, wide: true },
@@ -93,7 +94,7 @@ const fields = (prefix: "billing" | "shipping") => {
           id="addresses-problem"
           role="alert"
           tabindex="-1"
-          autofocus
+          autofocus={problem.field === null}
           class="rounded-md border border-sale p-2 text-sm text-sale"
         >
           {t(m, problem.message)}
@@ -102,6 +103,54 @@ const fields = (prefix: "billing" | "shipping") => {
     }
     <div class="grid gap-3 sm:grid-cols-2">
       {fields("billing").map((f) => <Field {...f} />)}
+    </div>
+    <div class="flex flex-wrap items-center gap-x-2">
+      <input
+        type="checkbox"
+        id="buying_for_company"
+        name="buying_for_company"
+        value="1"
+        checked={values.company.buying}
+        class="peer size-4 accent-[var(--color-identity)]"
+      />
+      <label for="buying_for_company" class="inline-flex min-h-control items-center text-sm">
+        {t(m, "checkout.company_buying")}
+      </label>
+      <fieldset class="hidden w-full border-t border-border pt-4 peer-checked:block">
+        <legend class="sr-only">{t(m, "checkout.company_buying")}</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <Field
+            name="company_registration"
+            label={t(m, "checkout.company_registration")}
+            value={values.company.registration}
+            autocomplete="off"
+            maxlength={30}
+            ariaRequired
+            problemId={problemId("company_registration")}
+          />
+          <Field
+            name="company_tax"
+            label={t(m, "checkout.company_tax")}
+            hint={t(m, "checkout.company_tax_hint")}
+            value={values.company.tax}
+            autocomplete="off"
+            maxlength={30}
+            ariaRequired
+            problemId={problemId("company_tax")}
+            class="[form:not(:has([name=billing_country]_option[value=SK]:checked))_&]:hidden"
+          />
+          <Field
+            name="company_vat"
+            label={t(m, "checkout.company_vat")}
+            hint={t(m, "checkout.company_vat_hint")}
+            value={values.company.vat}
+            autocomplete="off"
+            maxlength={30}
+            problemId={problemId("company_vat")}
+            class="sm:col-span-2"
+          />
+        </div>
+      </fieldset>
     </div>
     <div class="flex flex-wrap items-center gap-x-2">
       <input

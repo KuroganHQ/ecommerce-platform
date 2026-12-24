@@ -249,6 +249,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
         &Details::Addresses(Box::new(AddressesInput {
             billing: address(country),
             shipping: None,
+            company: None,
         })),
     )
     .await

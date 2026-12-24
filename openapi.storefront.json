@@ -883,7 +883,7 @@
             }
           },
           "422": {
-            "description": "invalid_address | ship_to_not_allowed",
+            "description": "invalid_address | ship_to_not_allowed | company_name_required | invalid_registration_number | invalid_tax_number | invalid_vat_number",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8593,6 +8593,17 @@
           "billing": {
             "$ref": "#/components/schemas/CheckoutAddress"
           },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyInput",
+                "description": "Present when a company buys; the billing address then needs its `company` name."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shipping": {
             "oneOf": [
               {
@@ -9421,6 +9432,7 @@
         "description": "Everything the one-page checkout renders. Recomputed on every read.",
         "required": [
           "cart",
+          "vat_decision",
           "ship_to_countries",
           "shipping_methods",
           "payment_methods",
@@ -9441,6 +9453,17 @@
           },
           "cart": {
             "$ref": "#/components/schemas/CartView"
+          },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Company",
+                "description": "The company that buys; `null` for a private buyer."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "email": {
             "type": [
@@ -9532,6 +9555,10 @@
           },
           "totals": {
             "$ref": "#/components/schemas/Totals"
+          },
+          "vat_decision": {
+            "$ref": "#/components/schemas/VatDecision",
+            "description": "How this checkout is taxed and why. When exempt, every amount here is without VAT."
           }
         }
       },
@@ -9579,6 +9606,72 @@
             "type": "string"
           }
         }
+      },
+      "Company": {
+        "type": "object",
+        "description": "The company that buys, as stored on the order and printed on its invoice.",
+        "required": [
+          "country",
+          "name"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2."
+          },
+          "name": {
+            "type": "string"
+          },
+          "registration_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IČO."
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slovak DIČ."
+          },
+          "vat_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Czech DIČ, Slovak IČ DPH, or another EU VAT number, with its country prefix."
+          }
+        }
+      },
+      "CompanyInput": {
+        "type": "object",
+        "description": "The numbers of a company that buys. Its name and country are those of the billing address.",
+        "properties": {
+          "registration_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IČO. Required for Czech and Slovak companies (8 digits)."
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slovak DIČ (10 digits). Required for Slovak companies, refused for others."
+          },
+          "vat_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VAT identification number with its country prefix: Czech DIČ, Slovak IČ DPH, or the\nnumber of another EU country."
+          }
+        },
+        "additionalProperties": false
       },
       "Confirmation": {
         "type": "object",
@@ -11452,6 +11545,17 @@
               "$ref": "#/components/schemas/OrderChargeView"
             }
           },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Company",
+                "description": "The company that bought; `null` for a private buyer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "coupon_code": {
             "type": [
               "string",
@@ -11548,6 +11652,17 @@
             "items": {
               "$ref": "#/components/schemas/VatRow"
             }
+          },
+          "vat_decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VatDecision",
+                "description": "How the order was taxed and why; `null` on orders placed before this was recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vat_total": {
             "$ref": "#/components/schemas/MoneyView"
@@ -13311,6 +13426,47 @@
           }
         ]
       },
+      "VatDecision": {
+        "type": "object",
+        "description": "How an order is taxed and why; stored with the order and never recomputed.",
+        "required": [
+          "treatment",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/VatReason"
+          },
+          "treatment": {
+            "$ref": "#/components/schemas/VatTreatment"
+          },
+          "vies": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ViesAnswer",
+                "description": "The VIES answer the decision used; `null` when VIES was not asked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VatReason": {
+        "type": "string",
+        "enum": [
+          "private_buyer",
+          "seller_not_vat_payer",
+          "no_vat_number",
+          "domestic_number",
+          "domestic_delivery",
+          "personal_pickup",
+          "vat_number_invalid",
+          "vies_unavailable",
+          "vat_number_confirmed"
+        ]
+      },
       "VatRow": {
         "type": "object",
         "required": [
@@ -13334,6 +13490,37 @@
             "$ref": "#/components/schemas/MoneyView"
           }
         }
+      },
+      "VatTreatment": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "intra_eu_exempt"
+        ]
+      },
+      "ViesAnswer": {
+        "type": "object",
+        "required": [
+          "status",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ViesStatus"
+          }
+        }
+      },
+      "ViesStatus": {
+        "type": "string",
+        "enum": [
+          "valid",
+          "invalid",
+          "unavailable"
+        ]
       },
       "WatchInput": {
         "type": "object",

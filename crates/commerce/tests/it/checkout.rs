@@ -165,6 +165,7 @@ async fn fill(
     let addresses = Details::Addresses(Box::new(AddressesInput {
         billing: address("CZ"),
         shipping: None,
+        company: None,
     }));
     let checkout = match mode {
         CheckoutMode::Isolated => {
@@ -660,6 +661,7 @@ async fn ship_to_pickup_and_cod_rules(db: PgPool) {
         &Details::Addresses(Box::new(AddressesInput {
             billing: address("CZ"),
             shipping: Some(address("DE")),
+            company: None,
         })),
     )
     .await

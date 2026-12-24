@@ -15,6 +15,15 @@ const address = (f: URLSearchParams, prefix: "billing" | "shipping") => ({
   phone: field(f, `${prefix}_phone`),
 });
 
+const company = (f: URLSearchParams) =>
+  f.get("buying_for_company") === "1"
+    ? {
+        registration_number: field(f, "company_registration"),
+        tax_number: f.get("billing_country") === "SK" ? field(f, "company_tax") : null,
+        vat_number: field(f, "company_vat"),
+      }
+    : null;
+
 export const PLACE_ORDER_FORM = "/checkout/place-order";
 
 const whole = (f: URLSearchParams, name: string) => {
@@ -50,6 +59,7 @@ export const CHECKOUT_FORMS: ReadonlyMap<string, CheckoutForm> = new Map<string,
         addresses: {
           billing: address(f, "billing"),
           shipping: f.get("ship_elsewhere") === "1" ? address(f, "shipping") : null,
+          company: company(f),
         },
       }),
     },

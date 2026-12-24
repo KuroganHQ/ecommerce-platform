@@ -8,7 +8,16 @@ import type {
   ShippingOption,
 } from "@platform/storefront-sdk/types";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
-import { type ReviewChoices, regionName, reviewFacts } from "../lib/checkout-steps";
+import {
+  type CompanyValues,
+  companyInput,
+  companyValues,
+  type ReviewChoices,
+  regionName,
+  reviewFacts,
+  vatLabel,
+  vatNote,
+} from "../lib/checkout-steps";
 import { call } from "../lib/client";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
@@ -53,6 +62,14 @@ export function checkoutProblem(m: M, code: string | null): string {
     case "ship_to_not_allowed":
     case "pickup_point_country":
       return t(m, "checkout.ship_to_not_allowed");
+    case "company_name_required":
+      return t(m, "checkout.company_name_required");
+    case "invalid_registration_number":
+      return t(m, "checkout.company_registration_invalid");
+    case "invalid_tax_number":
+      return t(m, "checkout.company_tax_invalid");
+    case "invalid_vat_number":
+      return t(m, "checkout.company_vat_invalid");
     case "legal_consent_required":
       return t(m, "checkout.required_legal");
     case "checkout_incomplete":
@@ -106,6 +123,8 @@ export default function CheckoutForm(
   const [delivery, setDelivery] = createSignal<CheckoutAddress>(
     props.initial.shipping_address ?? blank(firstCountry()),
   );
+  const [company, setCompany] = createSignal(companyValues(props.initial.company));
+  const updCompany = (change: Partial<CompanyValues>) => setCompany({ ...company(), ...change });
   const [terms, setTerms] = createSignal(choices?.acceptTerms ?? false);
   const [withdrawal, setWithdrawal] = createSignal(choices?.acceptWithdrawal ?? false);
   const [marketing, setMarketing] = createSignal(choices?.emailMarketing ?? false);
@@ -263,6 +282,7 @@ export default function CheckoutForm(
       (await put("addresses", {
         billing: billing(),
         shipping: elsewhere() ? delivery() : null,
+        company: companyInput(company(), billing().country),
       }));
     if (!ok) return setPlacing(false);
     const now = view();
@@ -430,6 +450,42 @@ export default function CheckoutForm(
                 2. {t(m, "checkout.address")}
               </h2>
               {addressFields(billing, setBilling, "billing")}
+              <Checkbox
+                class="mt-4"
+                label={t(m, "checkout.company_buying")}
+                checked={company().buying}
+                onChange={(buying) => updCompany({ buying })}
+              />
+              <Show when={company().buying}>
+                <fieldset class="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                  <legend class="sr-only">{t(m, "checkout.company_buying")}</legend>
+                  <TextField
+                    label={t(m, "checkout.company_registration")}
+                    name="company_registration"
+                    required={["CZ", "SK"].includes(billing().country)}
+                    value={company().registration}
+                    onChange={(registration) => updCompany({ registration })}
+                  />
+                  <Show when={billing().country === "SK"}>
+                    <TextField
+                      label={t(m, "checkout.company_tax")}
+                      description={t(m, "checkout.company_tax_hint")}
+                      name="company_tax"
+                      required
+                      value={company().tax}
+                      onChange={(tax) => updCompany({ tax })}
+                    />
+                  </Show>
+                  <TextField
+                    class="sm:col-span-2"
+                    label={t(m, "checkout.company_vat")}
+                    description={t(m, "checkout.company_vat_hint")}
+                    name="company_vat"
+                    value={company().vat}
+                    onChange={(vat) => updCompany({ vat })}
+                  />
+                </fieldset>
+              </Show>
               <Checkbox
                 class="mt-4"
                 label={t(m, "checkout.ship_elsewhere")}
@@ -663,7 +719,7 @@ export default function CheckoutForm(
               {(r) => (
                 <Row
                   class="text-muted-foreground"
-                  label={t(m, "checkout.vat", { rate: r.rate })}
+                  label={vatLabel(m, view().vat_decision, r.rate)}
                   value={r.vat.formatted}
                 />
               )}
@@ -675,7 +731,10 @@ export default function CheckoutForm(
               </dd>
             </div>
           </dl>
-          <div aria-live="polite" class="mt-3 text-sm">
+          <div aria-live="polite" class="mt-3 grid gap-2 text-sm">
+            <Show when={vatNote(view())}>
+              {(note) => <p data-testid="vat-note">{t(m, note())}</p>}
+            </Show>
             <Show when={notice()}>
               <p role="status" class="rounded-md bg-identity-wash p-2">
                 {notice()}

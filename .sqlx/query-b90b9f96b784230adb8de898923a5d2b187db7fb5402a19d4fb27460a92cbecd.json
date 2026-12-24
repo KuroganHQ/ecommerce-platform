@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carts SET email = NULL, phone = NULL, billing_address = NULL,\n             shipping_address = NULL, pickup_point = NULL, customer_id = NULL, company = NULL,\n             vies_check = NULL, updated_at = now()\n         WHERE lower(btrim(email)) = $1 OR customer_id = $2\n            OR id IN (SELECT cart_id FROM orders WHERE id = ANY($3))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b90b9f96b784230adb8de898923a5d2b187db7fb5402a19d4fb27460a92cbecd"
+}

@@ -3,6 +3,7 @@
 #let tr(cs, sk, en) = if d.locale == "sk" { sk } else if d.locale == "en" { en } else { cs }
 #let credit = d.kind == "credit_note"
 #let vat = d.vat_payer
+#let exemption = d.at("exemption", default: none)
 #let title = if credit {
   tr("Opravný daňový doklad (dobropis)", "Opravný doklad (dobropis)", "Credit note")
 } else if vat {
@@ -22,6 +23,7 @@
     detail(tr("IČ DPH", "IČ DPH", "VAT ID (SK)"), person.sk_ic_dph)
     if person.registry != none { text(size: 8pt, person.registry); linebreak() }
   }
+  for (key, value) in person.at("numbers", default: ()) { detail(key, value) }
   if person.email != none { [#person.email#linebreak()] }
   if supplier and person.phone != none { [#person.phone#linebreak()] }
 }
@@ -51,7 +53,7 @@
 #grid(columns: (1fr, 1fr), gutter: 12mm,
   [
     #detail(tr("Datum vystavení", "Dátum vystavenia", "Issue date"), d.issued_on)
-    #if vat { detail(tr("Datum uskutečnění zdanitelného plnění", "Dátum dodania tovaru", "Date of taxable supply"), d.taxable_supply_date) }
+    #if vat and exemption == none { detail(tr("Datum uskutečnění zdanitelného plnění", "Dátum dodania tovaru", "Date of taxable supply"), d.taxable_supply_date) }
     #detail(tr("Datum splatnosti", "Dátum splatnosti", "Due date"), d.due_on)
     #detail(tr("Objednávka", "Objednávka", "Order number"), d.order_number)
   ],
@@ -89,7 +91,7 @@
 }
 #text(size: 8pt)[
   #table(
-    columns: if vat { (2.9fr, 0.8fr, 1.2fr, 0.7fr, 1.2fr, 1fr, 1.3fr) } else { (3fr, 1fr, 1.2fr, 1.4fr) },
+    columns: if exemption != none { (2.6fr, 0.8fr, 1.2fr, 1.1fr, 1.2fr, 0.9fr, 1.3fr) } else if vat { (2.9fr, 0.8fr, 1.2fr, 0.7fr, 1.2fr, 1fr, 1.3fr) } else { (3fr, 1fr, 1.2fr, 1.4fr) },
     align: (col, row) => if col == 0 { left } else { right },
     table.header(..(headers + (if vat { vat-headers } else { () }) + (tr("Celkem", "Celkom", "Total"),)).map(h => table.cell(fill: rgb("eeeeee"), strong(h)))),
     ..cells,
@@ -122,6 +124,10 @@
 } else {
   v(8pt)
   tr("Dodavatel není plátcem DPH.", "Dodávateľ nie je platiteľom DPH.", "The supplier is not registered for VAT.")
+}
+#if exemption != none {
+  v(8pt)
+  strong(exemption)
 }
 #block(width: 100%, breakable: false)[
   #v(9pt)

@@ -33,6 +33,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::company::{Company, VatDecision, VatTreatment};
 use crate::content::legal;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::orders;
@@ -98,7 +99,8 @@ pub async fn supplier(tx: &mut TenantTx) -> Result<(Supplier, bool, String), Err
 /// The order as persisted (A15), for documents.
 pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSource, Error> {
     let o = sqlx::query!(
-        "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot
+        "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot, company,
+                vat_decision
          FROM orders WHERE id = $1",
         order_id
     )
@@ -168,6 +170,17 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
     )
     .fetch_optional(&mut **tx)
     .await?;
+    let buyer_company: Option<Company> = o
+        .company
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| bad(e.to_string()))?;
+    let vat_treatment = o
+        .vat_decision
+        .map(serde_json::from_value::<VatDecision>)
+        .transpose()
+        .map_err(|e| bad(e.to_string()))?
+        .map_or(VatTreatment::Standard, |d| d.treatment);
     let customer = match a {
         Some(a) => Customer {
             name: a.name,
@@ -177,6 +190,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
             postal_code: a.postal_code,
             country: a.country,
             email: o.email,
+            buyer_company,
         },
         None => Customer {
             name: o.email.clone(),
@@ -186,6 +200,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
             postal_code: String::new(),
             country: String::new(),
             email: o.email,
+            buyer_company,
         },
     };
     Ok(OrderSource {
@@ -193,6 +208,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
         locale: o.locale,
         currency,
         vat_payer: o.vat_payer,
+        vat_treatment,
         lines,
         charges,
         customer,
@@ -384,6 +400,11 @@ pub async fn issue(
     let (supplier, _, _) = supplier(&mut tx).await?;
     let src = order_source(&mut tx, order_id).await?;
     tx.commit().await?;
+    let duzp = if src.vat_treatment == VatTreatment::IntraEuExempt {
+        prague::date(now)
+    } else {
+        duzp
+    };
 
     let rate = if document::needs_czk_recap(src.vat_payer, &supplier.country, src.currency) {
         match cnb::rate_for(db, &rates.http, &rates.url, src.currency, duzp, now).await {
