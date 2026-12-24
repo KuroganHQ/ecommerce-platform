@@ -3630,6 +3630,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The live colours, fonts and corner radius, and the rules a new look must meet. */
+        get: operations["get_look"];
+        put?: never;
+        /**
+         * Makes a look live without a theme build, then purges the shop's pages (Admin). A pair of
+         *     colours that is too hard to read is refused if one of the two changed.
+         */
+        post: operations["publish_look"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/look/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest 50 looks. None is live while the live theme shows its own values. */
+        get: operations["list_look_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/look/versions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts an earlier look live again, as a new version, then purges the shop's pages (Admin). */
+        post: operations["restore_look_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/revisions": {
         parameters: {
             query?: never;
@@ -6583,7 +6638,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7547,6 +7602,21 @@ export interface components {
         ContactInput: {
             email: string;
             phone?: string | null;
+        };
+        /** @description Two colours that meet on a page. */
+        ContrastPair: {
+            /**
+             * Format: double
+             * @description The least contrast ratio.
+             */
+            min: number;
+            /** @description The colour behind it. */
+            on: string;
+            /**
+             * @description A colour of the look, or `buy-label`: the button's own, `oklch(from <buy> clamp(0, (0.6 - l)
+             *     * 1000, 1) 0 0)`, which is black, white or, where it turns, a grey.
+             */
+            text: string;
         };
         /**
          * @description A choice as posted to `/_p/consent` (the contract in `docs/decisions/consent-contract.md`).
@@ -9193,6 +9263,49 @@ export interface components {
             preheader?: string;
             subject: string;
         };
+        /** @description What an editor of the live look starts from. */
+        LookEditor: {
+            /** @description Pairs with a colour the look does not have are not checked. */
+            contrast: components["schemas"]["ContrastPair"][];
+            /** @description Font lists that can be chosen besides the live ones. */
+            fonts: string[];
+            /**
+             * Format: uuid
+             * @description The live theme revision.
+             */
+            revision_id: string;
+            theme_test?: components["schemas"]["ThemeTest"] | null;
+            /** @description The live `colors`, `fonts` and `radius`. */
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /**
+             * Format: uuid
+             * @description The saved look that is live; absent while the theme's own values are.
+             */
+            version?: string | null;
+        };
+        LookVersion: {
+            /** @description Absent for a look the platform saved and for people who left the team. */
+            author_email?: string | null;
+            /** Format: uuid */
+            id: string;
+            live: boolean;
+            /** Format: int32 */
+            number: number;
+            /** Format: date-time */
+            published_at: string;
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+        };
+        LookVersionList: {
+            items: components["schemas"]["LookVersion"][];
+        };
         LowStockLimit: {
             /**
              * Format: int32
@@ -9486,6 +9599,21 @@ export interface components {
             quantity?: number;
             /** Format: uuid */
             variant_id: string;
+        };
+        NewLook: {
+            /**
+             * Format: uuid
+             * @description `revision_id` and `version` the editor started from; a look published since is not lost.
+             */
+            revision_id: string;
+            /** @description Every value of `colors`, `fonts` and `radius`, changed or not. */
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** Format: uuid */
+            version?: string | null;
         };
         NewMarket: {
             /**
@@ -10909,6 +11037,8 @@ export interface components {
             hostname: string;
             kind: components["schemas"]["HostKind"];
             locales: string[];
+            /** @description Colours, fonts and corners saved for `theme_artifact`; absent while its own values count. */
+            look?: Record<string, never> | null;
             market_code: string;
             /** Format: uuid */
             market_id: string;
@@ -11072,7 +11202,7 @@ export interface components {
             checks: Record<string, never>;
             revision: components["schemas"]["RevisionSummary"];
             screenshots: components["schemas"]["Screenshot"][];
-            /** @description Design tokens of the built artifact (`colors`, `fonts`, `radius`), if built. */
+            /** @description The version's look (`colors`, `fonts`, `radius`), if built. */
             tokens?: {
                 [key: string]: {
                     [key: string]: string;
@@ -11954,6 +12084,14 @@ export interface components {
             arm: string;
             /** @description The revision's artifact, which the edge renders for this arm's visitors. */
             artifact: string;
+            /** @description The look saved for the revision, as `look` of the resolved host is for the live one. */
+            look?: Record<string, never> | null;
+        };
+        /** @description The running A/B test of a whole theme, which locks the look. */
+        ThemeTest: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         Todo: {
             /** @description The shop has no product or no order yet. */
@@ -22420,6 +22558,156 @@ export interface operations {
                 };
             };
             /** @description invalid_transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_look: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookEditor"];
+                };
+            };
+            /** @description no_look */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_look: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLook"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description look_changed, theme_test_running, no_look */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_look, unreadable_look */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_look_versions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookVersionList"];
+                };
+            };
+        };
+    };
+    restore_look_version: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description theme_test_running, no_look */
             409: {
                 headers: {
                     [name: string]: unknown;

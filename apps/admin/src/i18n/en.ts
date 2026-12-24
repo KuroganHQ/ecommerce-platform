@@ -3256,6 +3256,10 @@ export const en = {
         published: "Published the home page",
         restored: "Put back an earlier home page",
       },
+      look: {
+        published: "Published colours, fonts and corners",
+        restored: "Put back earlier colours, fonts and corners",
+      },
     },
     formerUntil: "A former team member (last entry {{at}})",
     scheduledFor: "scheduled for {{at}}",

@@ -3249,6 +3249,10 @@ export const sk: Dictionary = {
         published: "Zverejnená úvodná stránka",
         restored: "Vrátená staršia úvodná stránka",
       },
+      look: {
+        published: "Zverejnené farby, písma a zaoblenie",
+        restored: "Vrátené staršie farby, písma a zaoblenie",
+      },
     },
     formerUntil: "Bývalý člen tímu (posledný záznam {{at}})",
     scheduledFor: "naplánované na {{at}}",

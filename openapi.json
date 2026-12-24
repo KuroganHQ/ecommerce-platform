@@ -16409,6 +16409,222 @@
         ]
       }
     },
+    "/admin/v1/themes/look": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The live colours, fonts and corner radius, and the rules a new look must meet.",
+        "operationId": "get_look",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookEditor"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Makes a look live without a theme build, then purges the shop's pages (Admin). A pair of\ncolours that is too hard to read is refused if one of the two changed.",
+        "operationId": "publish_look",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "look_changed, theme_test_running, no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_look, unreadable_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/look/versions": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The newest 50 looks. None is live while the live theme shows its own values.",
+        "operationId": "list_look_versions",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookVersionList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/look/versions/{id}/restore": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Puts an earlier look live again, as a new version, then purges the shop's pages (Admin).",
+        "operationId": "restore_look_version",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "theme_test_running, no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/revisions": {
       "get": {
         "tags": [
@@ -29381,6 +29597,8 @@
               "theme.published",
               "theme.rolled_back",
               "theme.revision_created",
+              "look.published",
+              "look.restored",
               "theme.ai_run_started",
               "theme.ai_run_accepted",
               "theme.ai_run_cancelled",
@@ -32599,6 +32817,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "ContrastPair": {
+        "type": "object",
+        "description": "Two colours that meet on a page.",
+        "required": [
+          "text",
+          "on",
+          "min"
+        ],
+        "properties": {
+          "min": {
+            "type": "number",
+            "format": "double",
+            "description": "The least contrast ratio."
+          },
+          "on": {
+            "type": "string",
+            "description": "The colour behind it."
+          },
+          "text": {
+            "type": "string",
+            "description": "A colour of the look, or `buy-label`: the button's own, `oklch(from <buy> clamp(0, (0.6 - l)\n* 1000, 1) 0 0)`, which is black, white or, where it turns, a grey."
+          }
+        }
       },
       "CookieChoice": {
         "type": "object",
@@ -37809,6 +38051,134 @@
         },
         "additionalProperties": false
       },
+      "LookEditor": {
+        "type": "object",
+        "description": "What an editor of the live look starts from.",
+        "required": [
+          "revision_id",
+          "tokens",
+          "fonts",
+          "contrast"
+        ],
+        "properties": {
+          "contrast": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContrastPair"
+            },
+            "description": "Pairs with a colour the look does not have are not checked."
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Font lists that can be chosen besides the live ones."
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The live theme revision."
+          },
+          "theme_test": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThemeTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokens": {
+            "type": "object",
+            "description": "The live `colors`, `fonts` and `radius`.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The saved look that is live; absent while the theme's own values are."
+          }
+        }
+      },
+      "LookVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "tokens",
+          "published_at",
+          "live"
+        ],
+        "properties": {
+          "author_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a look the platform saved and for people who left the team."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tokens": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LookVersionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookVersion"
+            }
+          }
+        }
+      },
       "LowStockLimit": {
         "type": "object",
         "properties": {
@@ -38754,6 +39124,44 @@
           },
           "variant_id": {
             "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewLook": {
+        "type": "object",
+        "required": [
+          "revision_id",
+          "tokens"
+        ],
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "`revision_id` and `version` the editor started from; a look published since is not lost."
+          },
+          "tokens": {
+            "type": "object",
+            "description": "Every value of `colors`, `fonts` and `radius`, changed or not.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           }
         },
@@ -43201,6 +43609,13 @@
               "type": "string"
             }
           },
+          "look": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Colours, fonts and corners saved for `theme_artifact`; absent while its own values count."
+          },
           "market_code": {
             "type": "string"
           },
@@ -43667,7 +44082,7 @@
               "object",
               "null"
             ],
-            "description": "Design tokens of the built artifact (`colors`, `fonts`, `radius`), if built.",
+            "description": "The version's look (`colors`, `fonts`, `radius`), if built.",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": {
@@ -46276,6 +46691,30 @@
           "artifact": {
             "type": "string",
             "description": "The revision's artifact, which the edge renders for this arm's visitors."
+          },
+          "look": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The look saved for the revision, as `look` of the resolved host is for the live one."
+          }
+        }
+      },
+      "ThemeTest": {
+        "type": "object",
+        "description": "The running A/B test of a whole theme, which locks the look.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
