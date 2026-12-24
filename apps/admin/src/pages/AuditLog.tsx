@@ -240,8 +240,8 @@ export default function AuditLog() {
                         <tr class="hover:bg-subtle">
                           <td class={tdClass}>
                             <Sentence entry={e} />
-                            <p class="figures mt-0.5 text-xs text-muted-foreground @2xl:hidden">
-                              <span class="wrap-anywhere">{actor(e)}</span> ·{" "}
+                            <p class="figures mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
+                              <span class="wrap-anywhere">{actor(e)}</span>
                               <span class="whitespace-nowrap">{formatDateTime(e.at)}</span>
                             </p>
                           </td>

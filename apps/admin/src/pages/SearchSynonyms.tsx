@@ -103,7 +103,7 @@ export default function SearchSynonyms() {
     <Show
       when={searchState(word, groups(), saved()) === "new"}
       fallback={
-        <span class="flex max-w-36 flex-col items-end gap-0.5 text-right text-xs text-muted-foreground">
+        <span class="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted-foreground">
           <span class="flex items-start gap-1">
             <Icon name="check" size={12} class="mt-0.5 shrink-0" />
             {t(

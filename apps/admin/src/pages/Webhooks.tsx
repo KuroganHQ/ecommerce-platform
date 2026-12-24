@@ -452,7 +452,7 @@ export default function Webhooks() {
                   actions={
                     <>
                       <SelectField
-                        class="min-w-0 flex-1 sm:w-72"
+                        class="w-full sm:w-72"
                         hideLabel
                         label={t("webhooks.subscription")}
                         value={filter() ?? ""}

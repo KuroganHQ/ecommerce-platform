@@ -309,7 +309,7 @@ export const cs: Dictionary = {
     demoSwitchOn:
       "Skutečnou AI zapne provozovatel platformy tím, že na server doplní klíč k Anthropic API (ANTHROPIC_API_KEY). Na této stránce se nic nenastavuje.",
     shopFeaturesDemo:
-      "V ukázkovém režimu je nechte vypnuté: zákazníkům by ukazovaly ukázky. Přepínač platí hned.",
+      "V ukázkovém režimu je nechte vypnuté: zákazníci by viděli jen připravené ukázky. Přepínač platí hned.",
   },
   redirects: {
     title: "Přesměrování",

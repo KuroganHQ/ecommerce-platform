@@ -312,7 +312,7 @@ export const en = {
     demoSwitchOn:
       "To switch on the real AI, the platform operator adds an Anthropic API key to the server (ANTHROPIC_API_KEY). There is nothing to set on this page.",
     shopFeaturesDemo:
-      "Leave these off in demo mode: they would show samples to your customers. A switch applies at once.",
+      "Leave these off in demo mode: customers would see made-up samples. A switch applies at once.",
   },
   redirects: {
     title: "Redirects",
