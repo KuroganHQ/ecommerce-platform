@@ -23,6 +23,7 @@ import {
   leadsTo,
   mainOf,
   needsSetup,
+  pollEvery,
   proven,
   unconnectedBareName,
 } from "../lib/domains.ts";
@@ -31,8 +32,6 @@ import { useMarkets } from "../lib/queries.ts";
 
 type Domain = Schemas["ShopDomain"];
 type Action = { kind: "main" | "remove"; host: string };
-
-const POLL_MS = 10_000;
 
 const STATE: Record<Domain["state"], Tone> = {
   waiting_dns: "warning",
@@ -64,7 +63,7 @@ export default function Domains() {
   const query = createQuery(() => ({
     queryKey: tenantKey("domains"),
     queryFn: () => unwrap(api.GET("/admin/v1/domains", { params: { header: tenantHeader() } })),
-    refetchInterval: ({ state }) => (state.data?.items.some(needsSetup) ? POLL_MS : false),
+    refetchInterval: ({ state }) => pollEvery(state.data?.items ?? [], Date.now()),
   }));
   const items = () => query.data?.items ?? [];
   const domain = (host: string) => items().find((d) => d.hostname === host);
@@ -181,7 +180,8 @@ export default function Domains() {
         t("domains.mainCarts"),
       ];
     if (!d || d.unavailable || !proven(d)) return [t("domains.removeUnproven")];
-    const platform = items().find((o) => o.market_id === d.market_id && o.is_platform);
+    const others = items().filter((o) => o.market_id === d.market_id && o !== d && proven(o));
+    const platform = others.every((o) => o.is_platform) ? others[0] : undefined;
     return [
       t("domains.removeStops", { host: a.host }),
       ...(d.is_main && platform ? [t("domains.removeMain", { host: platform.hostname })] : []),
@@ -264,7 +264,7 @@ export default function Domains() {
               <RowMenu name={props.host} items={menu(d())} />
             </Show>
           </div>
-          <p class="text-sm">
+          <p class="text-sm wrap-anywhere">
             {t(`domains.${explain(d(), items())}`, {
               main: leadsTo(d(), items()) ?? mainOf(d(), items())?.hostname ?? "",
             })}
@@ -274,7 +274,7 @@ export default function Domains() {
             <p class="text-sm text-muted-foreground">{t("domains.shortNames")}</p>
             <Show when={unconnectedBareName(d(), items())}>
               {(bare) => (
-                <p class="text-sm text-muted-foreground">
+                <p class="text-sm wrap-anywhere text-muted-foreground">
                   {t("domains.forward", { bare: bare(), host: props.host })}
                 </p>
               )}
@@ -282,7 +282,7 @@ export default function Domains() {
           </Show>
           <Show when={!d().is_platform && !d().unavailable}>
             <p class="text-sm text-muted-foreground">
-              {t(`domains.${checkProgress(d(), Date.now())}`, {
+              {t(`domains.${checkProgress(d(), query.dataUpdatedAt)}`, {
                 at: d().checked_at ? formatDateTime(d().checked_at ?? "") : "",
                 next: d().next_check_at ? formatDateTime(d().next_check_at ?? "") : "",
               })}
@@ -410,7 +410,11 @@ export default function Domains() {
         }
       >
         <Show when={action()}>
-          {(a) => <For each={confirmText(a())}>{(line) => <p class="text-sm">{line}</p>}</For>}
+          {(a) => (
+            <For each={confirmText(a())}>
+              {(line) => <p class="text-sm wrap-anywhere">{line}</p>}
+            </For>
+          )}
         </Show>
         <Show when={error()}>
           <Alert tone="error">{error()}</Alert>

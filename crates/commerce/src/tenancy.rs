@@ -616,8 +616,7 @@ pub async fn remove_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result
         r#"SELECT hostname, platform.is_platform_hostname(hostname) AS "platform!"
            FROM platform.domains
            WHERE tenant_id = $1 AND market_id = $2 AND hostname <> $3
-             AND (certificate_at IS NOT NULL
-                  OR (verified_at IS NOT NULL AND platform.is_platform_hostname(hostname)))
+             AND verified_at IS NOT NULL
            ORDER BY created_at, hostname"#,
         tx.tenant_id(),
         d.market_id,
@@ -628,7 +627,7 @@ pub async fn remove_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result
     if d.is_main && rest.iter().any(|o| !o.platform) {
         return Err(Error::Conflict {
             code: "main_domain",
-            detail: "make another domain the main one first".into(),
+            detail: "make another domain the main one, or remove the others, first".into(),
         });
     }
     sqlx::query!(

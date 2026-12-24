@@ -10,6 +10,7 @@ const OLD = "http://old.localhost:8280";
 const SAME_ORIGIN = "http://fresh.localhost:8280";
 const PREVIEW = "http://preview-1--old.localhost:8280";
 const TOKEN = `${"a".repeat(32)}.1900000000.${"b".repeat(64)}`;
+const PURGE_TOKEN = "purge-token-0123456789abcdef";
 const MAIN = "http://www.lnen.example:8280";
 const NAVIGATE = {
   "sec-fetch-site": "none",
@@ -19,6 +20,7 @@ const NAVIGATE = {
 
 let gw: Gateway;
 const api = fakeApi();
+const leadsTo: Record<string, string | null | "gone"> = {};
 
 const get = (url: string, headers: Record<string, string> = {}, init: RequestInit = {}) =>
   gw.fetch(new Request(url, { ...init, headers: { host: new URL(url).host, ...headers } }));
@@ -36,7 +38,12 @@ beforeAll(async () => {
   const resolved = (hostname: string) => ({
     hostname,
     shop_hostname: hostname,
-    redirect_hostname: hostname === "www.lnen.example" ? null : "www.lnen.example",
+    redirect_hostname:
+      hostname in leadsTo
+        ? leadsTo[hostname]
+        : hostname === "www.lnen.example"
+          ? null
+          : "www.lnen.example",
     tenant_id: "t-demo",
     market_id: "m-cz",
     default_locale: "cs",
@@ -59,14 +66,17 @@ beforeAll(async () => {
   });
   gw = createGateway({
     artifactRoot: root,
-    resolver: new ApiResolver("http://api.test", "edge-token", async (req) =>
-      Response.json(resolved(new URL(req.url).searchParams.get("host") ?? "")),
-    ),
+    resolver: new ApiResolver("http://api.test", "edge-token", async (req) => {
+      const host = new URL(req.url).searchParams.get("host") ?? "";
+      return leadsTo[host] === "gone"
+        ? Response.json({ code: "not_found" }, { status: 404 })
+        : Response.json(resolved(host));
+    }),
     checkoutArtifact: checkout.id,
     apiOrigin: "http://api.test",
     mediaOrigin: "http://media.test",
     scheme: "http",
-    purgeToken: "purge-token-0123456789abcdef",
+    purgeToken: PURGE_TOKEN,
     pageTokenSecret: "test-page-token-secret-0123456789abcdef",
     upstream: api.fn,
     log: () => {},
@@ -107,4 +117,47 @@ test("writes, platform calls and previews are answered on the domain asked", asy
   expect((await get(`${OLD}/_p/cart`)).status).toBe(200);
   const preview = await get(`${PREVIEW}/`, { cookie: `__Host-preview=${TOKEN}` });
   expect([preview.status, preview.headers.get("location")]).toEqual([200, null]);
+});
+
+test("platform calls under a language prefix stay too, pages keep their prefix", async () => {
+  expect(await location(`${OLD}/en/_p/public/search/suggest?q=mug`)).toBeNull();
+  expect(await location(`${OLD}/en/_p/watch`)).toBeNull();
+  expect(await location(`${OLD}/en/p/mug`)).toBe(`${MAIN}/en/p/mug`);
+});
+
+const purge = () =>
+  gw.admin(
+    new Request("http://edge/_edge/purge", {
+      method: "POST",
+      headers: { authorization: `Bearer ${PURGE_TOKEN}` },
+      body: JSON.stringify({ tenant_id: "t-demo" }),
+    }),
+  );
+const remember = (shop: string) => get(`${shop}/_p/cart`);
+
+test("two domains never lead to each other while the edge remembers an old answer", async () => {
+  const [a, b] = ["http://a.localhost:8280", "http://b.localhost:8280"];
+  leadsTo["a.localhost"] = null;
+  leadsTo["b.localhost"] = "a.localhost";
+  await remember(b);
+
+  leadsTo["a.localhost"] = "b.localhost";
+  leadsTo["b.localhost"] = null;
+  expect((await get(`${a}/`)).status).toBe(200);
+  expect((await get(`${b}/`)).status).toBe(200);
+
+  await purge();
+  expect(await location(`${a}/`)).toBe(`${b}/`);
+  expect((await get(`${b}/`)).status).toBe(200);
+});
+
+test("an address remembered as leading to a removed domain opens the shop itself", async () => {
+  const kept = "http://kept.localhost:8280";
+  leadsTo["kept.localhost"] = "removed.localhost";
+  leadsTo["removed.localhost"] = null;
+  await remember(kept);
+
+  leadsTo["kept.localhost"] = null;
+  leadsTo["removed.localhost"] = "gone";
+  expect((await get(`${kept}/`)).status).toBe(200);
 });

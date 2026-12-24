@@ -2217,7 +2217,8 @@ export const cs: Dictionary = {
     reserved_hostname: "Tato adresa patří platformě. Použijte vlastní doménu.",
     invalid_hostname: "Toto není název domény. Napište ho jako www.example.cz.",
     too_many_domains: "Obchod má 20 domén, víc jich mít nemůže. Nejdřív některou odeberte.",
-    main_domain: "Toto je hlavní adresa. Nejdřív nastavte jako hlavní jinou doménu.",
+    main_domain:
+      "Toto je hlavní adresa. Nejdřív nastavte jako hlavní jinou doménu, nebo odeberte ostatní domény trhu.",
     platform_domain: "Adresu od platformy nelze odebrat.",
     checked_just_now:
       "Doména se právě kontroluje nebo byla zkontrolována před chvílí. Zkuste to znovu za půl minuty.",

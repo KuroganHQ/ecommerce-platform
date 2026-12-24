@@ -819,6 +819,7 @@ pub fn job_for_event(
             | "category.moved"
             | "category.deleted"
             | "asset.ready"
+            | storefront::purge::DOMAIN_CHANGED_EVENT
     );
     affects.then_some(())?;
     Some(job(tenant_id?, now, true))
@@ -852,6 +853,7 @@ mod tests {
         assert!(a.run_at.unwrap() > now);
         assert!(job_for_event(Some(t), "coupon.created", now).is_none());
         assert!(job_for_event(None, "price.changed", now).is_none());
+        assert!(job_for_event(Some(t), "domain.changed", now).is_some());
     }
 
     fn sample() -> Vec<ExportItem> {

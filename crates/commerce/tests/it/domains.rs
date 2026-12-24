@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::{Json, Router, routing::get};
 use commerce::domain_checks::{self, Checker, RecordStatus};
 use commerce::feeds::export;
+use commerce::markets::{self, NewMarket, TaxMode};
 use commerce::storefront::{self, PublicUrls};
 use commerce::tenancy::{self, DomainState, NewTenant, ShopDomain};
 use platform::Error;
@@ -401,6 +402,41 @@ async fn removing_a_domain_never_leaves_the_shop_without_a_main_one(owner: PgPoo
     for action in ["added", "verified", "made_main", "removed"] {
         assert!(actions.contains(&format!("domain.{action}")), "{action}");
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_market_without_a_platform_address_keeps_a_main_domain(owner: PgPool) {
+    let mut shop = Shop::new(&owner).await;
+    let mut tx = tenant_tx(&shop.db, shop.tenant).await.unwrap();
+    let sk = NewMarket {
+        code: "sk".into(),
+        name: "Slovensko".into(),
+        country_codes: vec!["SK".into()],
+        currency: "EUR".into(),
+        default_locale: "sk".into(),
+        locales: vec!["sk".into()],
+        tax_mode: TaxMode::Gross,
+        is_default: false,
+    };
+    shop.market = markets::create(&mut tx, OWNER, &sk).await.unwrap().id;
+    tx.commit().await.unwrap();
+    shop.working(HOST).await;
+    assert!(shop.get(HOST).await.is_main);
+
+    let waiting = "eshop.lnen.example";
+    let d = shop.add(waiting).await;
+    let value = format!("\"{}\"", d.txt_value());
+    shop.net.set(&d.txt_name(), 16, &[(16, &value)]);
+    shop.net.alias(waiting);
+    shop.net.alias(&format!("checkout.{waiting}"));
+    shop.check().await.unwrap();
+    let state = shop.get(waiting).await.state;
+    assert_eq!(state, DomainState::WaitingCertificate);
+
+    assert_eq!(shop.remove(HOST).await, Err("main_domain"));
+    shop.remove(waiting).await.unwrap();
+    shop.add("typed-in.lnen.example").await;
+    shop.remove(HOST).await.unwrap();
 }
 
 #[sqlx::test(migrations = "../../migrations")]

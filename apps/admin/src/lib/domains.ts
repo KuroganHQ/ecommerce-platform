@@ -3,6 +3,8 @@ import type { Schemas } from "./api.ts";
 type Domain = Schemas["ShopDomain"];
 
 const OVERDUE_MS = 2 * 60_000;
+const POLL_MS = 10_000;
+const POLL_OVERDUE_MS = 60_000;
 
 export function hostnameOf(typed: string): string {
   const text = typed.trim();
@@ -48,6 +50,12 @@ export function checkProgress(d: Domain, now: number) {
     return now - next > OVERDUE_MS ? "checkOverdue" : "checkingNow";
   if (next !== undefined) return "checkedNext";
   return d.state === "working" ? "checkedWorking" : "checksEnded";
+}
+
+export function pollEvery(all: readonly Domain[], now: number): number | false {
+  const checks = all.filter((d) => !d.unavailable).map((d) => checkProgress(d, now));
+  if (checks.some((c) => c === "checkingNow" || c === "checkedNext")) return POLL_MS;
+  return checks.includes("checkOverdue") ? POLL_OVERDUE_MS : false;
 }
 
 export function unconnectedBareName(d: Domain, all: readonly Domain[]): string | undefined {

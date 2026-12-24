@@ -2231,7 +2231,8 @@ export const en = {
     reserved_hostname: "This address belongs to the platform. Use your own domain.",
     invalid_hostname: "This is not a domain name. Write it like www.example.cz.",
     too_many_domains: "The shop has 20 domains, which is the most it can have. Remove one first.",
-    main_domain: "This is the main address. Make another domain the main one first.",
+    main_domain:
+      "This is the main address. Make another domain the main one first, or remove the other domains of the market.",
     platform_domain: "The address from the platform cannot be removed.",
     checked_just_now:
       "The domain is being checked or was checked a moment ago. Try again in half a minute.",

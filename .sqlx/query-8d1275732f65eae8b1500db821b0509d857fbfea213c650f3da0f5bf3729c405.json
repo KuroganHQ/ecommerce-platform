@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT hostname, platform.is_platform_hostname(hostname) AS \"platform!\"\n           FROM platform.domains\n           WHERE tenant_id = $1 AND market_id = $2 AND hostname <> $3\n             AND (certificate_at IS NOT NULL\n                  OR (verified_at IS NOT NULL AND platform.is_platform_hostname(hostname)))\n           ORDER BY created_at, hostname",
+  "query": "SELECT hostname, platform.is_platform_hostname(hostname) AS \"platform!\"\n           FROM platform.domains\n           WHERE tenant_id = $1 AND market_id = $2 AND hostname <> $3\n             AND verified_at IS NOT NULL\n           ORDER BY created_at, hostname",
   "describe": {
     "columns": [
       {
@@ -33,5 +33,5 @@
       null
     ]
   },
-  "hash": "16f8ce8b1a68e9952801960d4ba2c2196fd83bb0f1749d8f60fa7f87eef13b88"
+  "hash": "8d1275732f65eae8b1500db821b0509d857fbfea213c650f3da0f5bf3729c405"
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "./api.ts";
-import { checkProgress, explain, hostnameOf, leadsTo, unconnectedBareName } from "./domains.ts";
+import {
+  checkProgress,
+  explain,
+  hostnameOf,
+  leadsTo,
+  pollEvery,
+  unconnectedBareName,
+} from "./domains.ts";
 
 type Domain = Schemas["ShopDomain"];
 const record = (status: Schemas["RecordStatus"]): Schemas["DomainRecord"] => ({
@@ -83,4 +90,22 @@ it("names the address without www only while the shop has not connected it", () 
   expect(unconnectedBareName(www, [www])).toBe("lnen.cz");
   expect(unconnectedBareName(www, [www, own("lnen.cz")])).toBeUndefined();
   expect(unconnectedBareName(own("eshop.lnen.cz"), [])).toBeUndefined();
+});
+
+it("asks again while a check is due or running, slowly when it is late, and else not", () => {
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const every = (...all: Domain[]) => pollEvery(all, now);
+  const running = own("www.lnen.cz", { next_check_at: "2026-12-24T09:59:55Z" });
+  const late = own("www.lnen.cz", { next_check_at: "2026-12-24T09:50:00Z" });
+  const waiting = own("www.lnen.cz", {
+    state: "waiting_dns",
+    next_check_at: "2026-12-24T10:05:00Z",
+  });
+  expect(every(running)).toBe(10_000);
+  expect(every(waiting)).toBe(10_000);
+  expect(every(late)).toBe(60_000);
+  expect(every(late, waiting)).toBe(10_000);
+  expect(every(platform(), own("www.lnen.cz"))).toBe(false);
+  expect(every(own("www.lnen.cz", { state: "waiting_dns" }))).toBe(false);
+  expect(every({ ...waiting, unavailable: true })).toBe(false);
 });
