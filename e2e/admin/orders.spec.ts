@@ -183,11 +183,11 @@ test("a payment problem is said in a sentence and settled from the row", async (
   ).split("\n")[0];
   sql(`UPDATE orders SET exception = 'duplicate_payment' WHERE id = '${id}'`);
   await page.goto(`/orders?exception=true&q=${placed.number}`);
-  await expect(rows().first()).toContainText("500,00 Kč to return");
+  await expect(rows().first()).toContainText("CZK 500.00 to return");
   await page.goto(`/orders/${id}`);
-  const alert = "The customer paid twice. 500,00 Kč is still to be returned.";
+  const alert = "The customer paid twice. CZK 500.00 is still to be returned.";
   await expect(main().getByText(alert)).toBeVisible();
-  await expect(main().getByRole("button", { name: "Return 500,00 Kč" })).toBeVisible();
+  await expect(main().getByRole("button", { name: "Return CZK 500.00" })).toBeVisible();
   await openPage(page, "Orders", "Payment exceptions");
   const row = main().getByRole("article").filter({ hasText: placed.number });
   await expect(row).toContainText("Jana Nováková");
@@ -206,7 +206,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   await expect(rows().first()).toContainText("Money on its way back");
   await page.goto(`/orders/${id}`);
   await expect(
-    main().getByText("500,00 Kč is on its way back, waiting for the card processor."),
+    main().getByText("CZK 500.00 is on its way back, waiting for the card processor."),
   ).toBeVisible();
   await expect(main()).toContainText("For the second payment");
   await expect(main()).not.toContainText(/was sent back|returned/);
@@ -219,7 +219,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
 
   sql(`UPDATE refunds SET status = 'succeeded' WHERE attempt_id = '${second}'`);
   await page.goto(`/orders/${id}`);
-  await expect(main().getByText("The extra 500,00 Kč was sent back.")).toBeVisible();
+  await expect(main().getByText("The extra CZK 500.00 was sent back.")).toBeVisible();
   await expect(main().getByRole("button", { name: "Close" })).toBeVisible();
   await page.goto("/payments/exceptions");
   await expect(row).toContainText("The extra CZK 500.00 was sent back.");
@@ -248,8 +248,7 @@ const changedOrder = (change: (data: AdminOrder) => void) =>
 
 test("a transfer of another amount is told as it came and sent back by hand", async () => {
   const total = placed.total.amount_minor;
-  const kc = (minor: number) =>
-    new Intl.NumberFormat("cs", { style: "currency", currency: "CZK" }).format(minor / 100);
+  const shown = (amount_minor: number) => adminMoney({ amount_minor, currency: "CZK" });
   const attempt_id = sql(
     `SELECT id FROM payment_attempts WHERE order_id = '${id}' ORDER BY id LIMIT 1`,
   );
@@ -260,7 +259,7 @@ test("a transfer of another amount is told as it came and sent back by hand", as
   const czk = (minor: number) => ({
     amount_minor: minor,
     currency: "CZK" as const,
-    formatted: kc(minor),
+    formatted: "",
   });
   await changedOrder((data) => {
     data.attempts = data.attempts.filter((a) => a.id === attempt_id);
@@ -273,14 +272,14 @@ test("a transfer of another amount is told as it came and sent back by hand", as
   });
   await page.goto(`/orders/${id}`);
   const paid = story().filter({ hasText: "Paid: Bank transfer" });
-  await expect(paid).toContainText("800,00 Kč · Booked by the bank on Dec 18, 2026");
-  await expect(paid).toContainText(`${kc(total - 90_000)} · Booked by the bank on Dec 20, 2026`);
-  await expect(paid).toContainText("100,00 Kč shortfall accepted");
+  await expect(paid).toContainText("CZK 800.00 · Booked by the bank on Dec 18, 2026");
+  await expect(paid).toContainText(`${shown(total - 90_000)} · Booked by the bank on Dec 20, 2026`);
+  await expect(paid).toContainText("CZK 100.00 shortfall accepted");
   const payment = main()
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Payment", exact: true }) });
-  await expect(payment).toContainText(kc(total - 10_000));
-  await expect(payment).toContainText("100,00 Kč shortfall accepted");
+  await expect(payment).toContainText(shown(total - 10_000));
+  await expect(payment).toContainText("CZK 100.00 shortfall accepted");
   await page.unrouteAll();
 
   await changedOrder((data) => {
@@ -294,7 +293,7 @@ test("a transfer of another amount is told as it came and sent back by hand", as
   });
   await page.goto(`/orders/${id}`);
   await expect(main()).toContainText(
-    "800,00 Kč came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
+    "CZK 800.00 came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
   );
   await expect(main().getByRole("button", { name: /^Return / })).toHaveCount(0);
   await expect(main().getByRole("button", { name: "Mark as settled" })).toBeVisible();

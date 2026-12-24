@@ -99,24 +99,26 @@ function PriceHistory(props: { list: PriceList; label: string; entry: History | 
           <table class={tableClass}>
             <thead>
               <tr>
-                <Th>{t("prices.from")}</Th>
-                <Th>{t("prices.to")}</Th>
-                <Th class="text-right">{t("prices.amount")}</Th>
-                <Th>{t("prices.cause")}</Th>
+                <Th class="@max-lg:px-2">{t("prices.from")}</Th>
+                <Th class="@max-lg:px-2">{t("prices.to")}</Th>
+                <Th class="text-right @max-lg:px-2">{t("prices.amount")}</Th>
+                <Th class="@max-lg:px-2">{t("prices.cause")}</Th>
               </tr>
             </thead>
             <tbody>
               <For each={props.entry?.intervals ?? []}>
                 {(i) => (
                   <tr>
-                    <td class={`${tdClass} figures text-xs`}>{formatDateTime(i.valid_from)}</td>
-                    <td class={`${tdClass} figures text-xs`}>
+                    <td class={`${tdClass} figures text-xs @max-lg:px-2`}>
+                      {formatDateTime(i.valid_from)}
+                    </td>
+                    <td class={`${tdClass} figures text-xs @max-lg:px-2`}>
                       {i.valid_to ? formatDateTime(i.valid_to) : t("prices.now")}
                     </td>
-                    <td class={`${tdClass} figures text-right`}>
+                    <td class={`${tdClass} figures text-right @max-lg:px-2`}>
                       {formatMoney(i.amount_minor, props.list.currency, locale())}
                     </td>
-                    <td class={tdClass}>{t(`prices.cause_${i.cause}`)}</td>
+                    <td class={`${tdClass} @max-lg:px-2`}>{t(`prices.cause_${i.cause}`)}</td>
                   </tr>
                 )}
               </For>

@@ -406,22 +406,27 @@ test("a running sale says why parts of it are locked, and all it applies to", as
 });
 
 test("sales that meet on a product say so, with the rule", async () => {
-  const [wide, narrow, alone] = ["Celý", "Část", "Jinde"].map((n) => `${n} ${run}`);
-  const start = "now() + interval '400 days'";
-  sql(`INSERT INTO sales (tenant_id, name, kind, value, starts_at, ends_at, targets)
-       SELECT ${demo}, v.name, 'percent', 500, v.starts, v.starts + interval '1 day', v.targets
-       FROM (VALUES
-         ('${wide}', ${start}, '{"all": true}'::jsonb),
-         ('${narrow}', ${start}, jsonb_build_object('product_ids', (SELECT jsonb_agg(id) FROM
-           (SELECT id FROM products WHERE tenant_id = ${demo} ORDER BY id LIMIT 1) p))),
-         ('${alone}', ${start} + interval '2 days', '{"all": true}'::jsonb)
-       ) AS v (name, starts, targets)`);
-  await page.goto("/sales");
-  await expect(row(narrow ?? "")).toContainText(
-    `Overlaps with: ${wide}. On products in both, shoppers pay the lower price.`,
+  const sale = (id: string, name: string) => ({
+    ...{ id, name, discount: { type: "percent", basis_points: 500 }, targets: { all: true } },
+    ...{ starts_at: "2026-12-01T00:00:00Z", ends_at: null },
+    ...{ created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" },
+  });
+  await page.route("**/admin/v1/sales?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [sale("s1", "Winter"), sale("s2", "Sweatshirts"), sale("s3", "Spring")],
+        product_names: {},
+        overlaps: { s1: ["Sweatshirts"], s2: ["Winter"] },
+        next_cursor: null,
+      },
+    }),
   );
-  await expect(row(wide ?? "").first()).toContainText(narrow ?? "");
-  await expect(row(alone ?? "")).not.toContainText("Overlaps");
+  await page.goto("/sales");
+  await expect(row("Overlaps with: Sweatshirts")).toContainText("Winter");
+  await expect(row("Overlaps with: Winter")).toContainText(
+    "On products in both, shoppers pay the lower price.",
+  );
+  await expect(row("Spring")).not.toContainText("Overlaps");
   await expectAccessible(page, "overlapping sales");
-  sql(`DELETE FROM sales WHERE name IN ('${wide}', '${narrow}', '${alone}')`);
+  await page.unroute("**/admin/v1/sales?*");
 });

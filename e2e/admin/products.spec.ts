@@ -33,7 +33,7 @@ test("without a price list the form says where prices come from", async () => {
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create a price list" })).toBeVisible();
   await expect(page.getByText("You can save a draft now and add prices later.")).toBeVisible();
-  await expect(page.getByLabel(/^Price/)).toHaveCount(0);
+  await expect(page.getByLabel(/^Regular price/)).toHaveCount(0);
 
   const markets = await adminApi<{ items: { id: string }[] }>(page, "GET", "/markets");
   await adminApi(page, "POST", "/price-lists", {
@@ -76,7 +76,7 @@ test("a new product gets its picture, price, stock and category in one go", asyn
 
   await expect(page.getByRole("heading", { name: bag, level: 1 })).toBeVisible();
   const prices = page.getByRole("region", { name: "Price and stock" });
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("1090.00");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("1090.00");
   await expect(prices.getByLabel(/^In stock/)).toHaveValue("12");
   await expect(page.getByRole("checkbox", { name: "Bags" })).toBeChecked();
   const shop = page.getByRole("link", { name: "View in shop" });
@@ -103,14 +103,14 @@ test("a taken name is numbered, and a step that fails is named on the product", 
   const notice = page.getByRole("alert").filter({ hasText: "price could not be saved" });
   await expect(notice).toBeVisible();
   const prices = page.getByRole("region", { name: "Price and stock" });
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("500");
   await expect(prices.getByLabel(/^In stock/)).toHaveValue("3");
   await page.unroute("**/admin/v1/price-lists/*/prices");
   await expect(page.getByText("Unsaved changes: 1 price")).toBeVisible();
   await saveButton().click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(notice).toHaveCount(0);
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500.00");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("500.00");
   await expect(page.getByText(/^Unsaved changes/)).toHaveCount(0);
 
   const variants = page.getByRole("table", { name: "Options and variants" });

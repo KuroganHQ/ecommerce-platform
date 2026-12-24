@@ -106,7 +106,7 @@ const compareAt = () =>
 const price = () =>
   page
     .getByRole("main")
-    .getByRole("textbox", { name: /^Price \(EUR\)/ })
+    .getByRole("textbox", { name: /^Regular price \(EUR\)/ })
     .first();
 
 async function sendRequest(link: string, request: string): Promise<void> {

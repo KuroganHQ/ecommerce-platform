@@ -10,6 +10,7 @@
 import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import {
+  adminMoney,
   expectAccessible,
   magicLink,
   moreAction,
@@ -224,12 +225,10 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   await expect(row).toHaveCount(0);
   await openPage(admin, "Orders");
   await admin.getByRole("link", { name: s.number, exact: true }).click();
-  const came = new Intl.NumberFormat("cs", { style: "currency", currency: "CZK" }).format(
-    (s.total.amount_minor - 10_000) / 100,
-  );
+  const came = adminMoney({ ...s.total, amount_minor: s.total.amount_minor - 10_000 });
   const story = admin.getByRole("listitem").filter({ hasText: "Paid" });
   await expect(story).toContainText(`Paid ${came}: Bank transfer`);
-  await expect(story).toContainText("100,00 Kč shortfall accepted");
+  await expect(story).toContainText("CZK 100.00 shortfall accepted");
   await short.context().close();
   await page.context().close();
 });
