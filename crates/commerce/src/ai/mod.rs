@@ -35,7 +35,6 @@ pub const PRODUCT_DESCRIPTION: &str = "product_description";
 pub const CATEGORY_DESCRIPTION: &str = "category_description";
 pub const SEO: &str = "seo";
 pub const TRANSLATE: &str = "translate";
-pub const TRANSLATE_SHORT: &str = "translate_short";
 pub const BULK_PLAN: &str = "bulk_plan";
 pub const INSIGHT_HYPOTHESIS: &str = "insight_hypothesis";
 

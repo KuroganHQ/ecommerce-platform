@@ -597,15 +597,10 @@ impl Fake {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Models
-
 const DEFAULT_HELPER_MODEL: &str = "claude-sonnet-5-6";
 const SMALL_MODEL: &str = "claude-haiku-5-5";
 
-/// The features `AI_MODELS` can name, with their own model if they do not use the default one.
-/// `translate_short` is the part of `translate` with little source text.
-const HELPER_FEATURES: [(&str, Option<&str>); 10] = [
+const MODEL_KEYS: [(&str, Option<&str>); 10] = [
     ("alt_text", Some(SMALL_MODEL)),
     ("review_summary", Some(SMALL_MODEL)),
     ("translate_short", Some(SMALL_MODEL)),
@@ -633,7 +628,7 @@ impl Default for ModelTable {
 
 impl ModelTable {
     pub fn new(default: String) -> Self {
-        let own = HELPER_FEATURES
+        let own = MODEL_KEYS
             .into_iter()
             .filter_map(|(feature, model)| Some((feature, model?.to_owned())));
         Self {
@@ -650,11 +645,11 @@ impl ModelTable {
                 .map(|(f, m)| (f.trim(), m.trim()))
                 .filter(|(_, m)| is_model_id(m))
                 .ok_or_else(|| format!("{entry:?}: expected feature=model"))?;
-            let (feature, _) = HELPER_FEATURES
+            let (feature, _) = MODEL_KEYS
                 .into_iter()
                 .find(|(known, _)| *known == feature)
                 .ok_or_else(|| {
-                    let known = HELPER_FEATURES.map(|(f, _)| f).join(", ");
+                    let known = MODEL_KEYS.map(|(f, _)| f).join(", ");
                     format!("{entry:?}: unknown feature, expected one of {known}")
                 })?;
             self.by_feature.insert(feature, model.to_owned());
@@ -814,8 +809,6 @@ mod tests {
             ..Usage::default()
         };
         assert_eq!(t.cost_micros("claude-sonnet-5", &one), 2);
-        // Haiku 5.5: 100 + 250 + 100 + 250. Sonnet 5.6 and Opus 5.6 read the cache at 0.05x:
-        // 2000 + 5000 + 1000 + 5000 and 4000 + 10000 + 2000 + 10000.
         assert_eq!(t.cost_micros("claude-haiku-5-5", &u), 700);
         assert_eq!(t.cost_micros("claude-sonnet-5-6", &u), 13_000);
         assert_eq!(t.cost_micros("claude-opus-5-6", &u), 26_000);

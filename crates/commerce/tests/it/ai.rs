@@ -28,9 +28,7 @@ async fn setup(db: &PgPool) -> (PgPool, Shop, Ai) {
     (runtime, shop, Ai::fake())
 }
 
-/// The configured AI services against a stub Messages API that answers every call with `reply`
-/// and names the model that was asked for.
-pub async fn anthropic(reply: Value) -> Ai {
+pub async fn stub_ai(reply: Value) -> Ai {
     let app = axum::Router::new().route(
         "/v1/messages",
         axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
@@ -67,7 +65,7 @@ pub async fn models_used(runtime: &PgPool, tenant: Uuid) -> Vec<(String, String)
 #[sqlx::test(migrations = "../../migrations")]
 async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
     let (runtime, shop, _) = setup(&db).await;
-    let ai = anthropic(text_reply("end_turn", &json!({}))).await;
+    let ai = stub_ai(text_reply("end_turn", &json!({}))).await;
     let product = shop.product.to_string();
     let mut translate = request(ProposalKind::Translate, EntityType::Product, &product);
     translate.target_locales = vec!["sk".into()];
@@ -112,7 +110,7 @@ async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
 async fn a_reply_that_never_matched_the_format_is_metered_but_not_kept(db: PgPool) {
     let (runtime, shop, _) = setup(&db).await;
     let seo = json!({ "seo_title": "Tričko", "seo_description": "Bavlněné tričko" });
-    let ai = anthropic(text_reply("schema_enforcement_failed", &seo)).await;
+    let ai = stub_ai(text_reply("schema_enforcement_failed", &seo)).await;
     let product = shop.product.to_string();
     let input = request(ProposalKind::Seo, EntityType::Product, &product);
     let id = propose(&runtime, &shop, &ai, &input).await;
@@ -122,7 +120,6 @@ async fn a_reply_that_never_matched_the_format_is_metered_but_not_kept(db: PgPoo
     assert!(p.changes.is_empty(), "{:?}", p.changes);
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     let usage = ai::usage(&mut tx, &ai).await.unwrap();
-    // Sonnet 5.6: 100 * $2 + 20 * $10 per million tokens.
     assert_eq!((usage.tokens_used, usage.cost_micros), (120, 400));
 }
 

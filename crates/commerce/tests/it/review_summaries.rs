@@ -13,7 +13,7 @@ use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
-use crate::ai::{anthropic, models_used, text_reply};
+use crate::ai::{models_used, stub_ai, text_reply};
 
 const CS: &str = "Ukázkové shrnutí od demo AI: zákazníci hodnotí „Product TEE“ průměrně 4,6 z 5.";
 const SK: &str =
@@ -556,7 +556,7 @@ async fn review_summaries_run_on_the_small_model(db: PgPool) {
         { "locale": "cs", "summary": "Zákazníci chválí střih." },
         { "locale": "sk", "summary": "Zákazníci chvália strih." },
     ]});
-    let ai = anthropic(text_reply("end_turn", &output)).await;
+    let ai = stub_ai(text_reply("end_turn", &output)).await;
     run(&runtime, &ai, &shop).await;
     assert_eq!(summaries(&runtime, &shop).await.len(), 2);
     assert_eq!(

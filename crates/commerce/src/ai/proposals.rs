@@ -106,6 +106,7 @@ pub struct NewProposal {
     pub length: Length,
 }
 
+const TRANSLATE_SHORT_MODEL: &str = "translate_short";
 const SHORT_TRANSLATION_CHARS: usize = 2_000;
 
 fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -1038,7 +1039,7 @@ impl Gen<'_> {
             units.len()
         );
         let size = if all_source.chars().count() <= SHORT_TRANSLATION_CHARS {
-            super::TRANSLATE_SHORT
+            TRANSLATE_SHORT_MODEL
         } else {
             super::TRANSLATE
         };
