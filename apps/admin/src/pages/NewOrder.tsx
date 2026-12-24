@@ -328,7 +328,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
         aria-label={t("newOrder.title")}
         onFocusOut={settle}
       >
-        <Card title={t("newOrder.market")}>
+        <Card title={t("checkout.market")}>
           <div class="flex flex-col gap-2 text-sm">
             <Show
               when={props.markets.length > 1}
@@ -337,7 +337,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
               <SelectField
                 hideLabel
                 class="max-w-sm"
-                label={t("newOrder.market")}
+                label={t("checkout.market")}
                 value={draft.market_id}
                 options={props.markets.map((m) => ({
                   value: m.id,
@@ -352,7 +352,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           </div>
         </Card>
 
-        <Card title={t("newOrder.items")}>
+        <Card title={t("orders.items")}>
           <div class="flex flex-col gap-4">
             <ItemSearch
               onPick={(line) => {
@@ -421,7 +421,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           }}
         />
 
-        <Card title={t("newOrder.shipping")}>
+        <Card title={t("orders.shipping")}>
           <Show
             when={methods().length}
             fallback={
@@ -431,7 +431,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
             }
           >
             <fieldset class="flex min-w-0 flex-col gap-3">
-              <legend class="sr-only">{t("newOrder.shipping")}</legend>
+              <legend class="sr-only">{t("orders.shipping")}</legend>
               <For each={methods().map((m) => m.id)}>
                 {(id) => {
                   const method = () => methods().find((m) => m.id === id);
@@ -474,7 +474,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           </Show>
         </Card>
 
-        <Card title={t("newOrder.payment")}>
+        <Card title={t("orders.payment")}>
           <Show
             when={payments().length}
             fallback={
@@ -484,7 +484,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
             }
           >
             <fieldset class="flex min-w-0 flex-col gap-3">
-              <legend class="sr-only">{t("newOrder.payment")}</legend>
+              <legend class="sr-only">{t("orders.payment")}</legend>
               <For each={payments().map((p) => p.kind)}>
                 {(kind) => {
                   const option = () => payments().find((p) => p.kind === kind);
@@ -536,11 +536,11 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     )}
                   </For>
                   <Show when={view().shipping_method_id}>
-                    <dt>{t("newOrder.shipping")}</dt>
+                    <dt>{t("orders.shipping")}</dt>
                     <dd>{viewMoney(view().totals.shipping)}</dd>
                   </Show>
                   <Show when={view().totals.payment_fee.amount_minor}>
-                    <dt>{t("newOrder.fee")}</dt>
+                    <dt>{t("chargeKinds.payment_fee")}</dt>
                     <dd>{viewMoney(view().totals.payment_fee)}</dd>
                   </Show>
                   <For each={view().totals.vat}>

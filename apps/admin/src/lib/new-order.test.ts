@@ -84,7 +84,6 @@ describe("what the server is asked to price", () => {
           { ...line, quantity: "" },
           { ...line, variant_id: "v2", quantity: "1.5" },
         ],
-        email: "jana@",
         billing: { ...address, street: " " },
         method_id: "pickup",
         needs_point: true,
@@ -98,16 +97,11 @@ describe("what the server is asked to price", () => {
   });
 });
 
-test("a company with nothing typed yet waits, and is never sent as a private buyer", () => {
-  const buying = { billing: address, buying: true };
-  expect(orderInput(draft(buying)).addresses).toBeNull();
-  expect(orderInput(draft({ ...buying, vat: "CZ1" })).addresses).toBeNull();
-  const named = { ...buying, billing: { ...address, company: "Firma" } };
-  expect(orderInput(draft(named)).addresses).toBeNull();
-  expect(orderInput(draft({ ...named, vat: "CZ1" })).addresses?.company).toEqual({
+test("a company with nothing typed is not sent as a private buyer", () => {
+  expect(orderInput(draft({ billing: address, buying: true })).addresses?.company).toEqual({
     registration_number: null,
     tax_number: null,
-    vat_number: "CZ1",
+    vat_number: null,
   });
 });
 

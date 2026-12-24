@@ -50,7 +50,7 @@ async function addItem() {
 async function person(email: string) {
   await label("Email").fill(email);
   await label("Name").fill("Jana Nováková");
-  await label("Street and number").fill("Dlouhá 12");
+  await label("Street").fill("Dlouhá 12");
   await label("Postal code").fill("110 00");
   await label("City").fill("Praha");
 }
@@ -164,7 +164,7 @@ test("a known customer fills the page in, and what staff type meanwhile stays", 
   await expect.poll(() => answers.length).toBeGreaterThan(0);
   for (const answer of answers) answer();
   await expect(label("Email")).toHaveValue(known);
-  await expect(label("Street and number")).toHaveValue("Dlouhá 12");
+  await expect(label("Street")).toHaveValue("Dlouhá 12");
   await expect(label("City")).toHaveValue("Brno");
   await page.unroute(order);
 });
@@ -174,7 +174,7 @@ test("a company is checked by the server, next to its fields", async () => {
   await addItem();
   await person(`company-${run}@example.test`);
   await page.getByText("Buying for a company").click();
-  await label("Company name (optional)").fill("Firma s.r.o.");
+  await label("Company").fill("Firma s.r.o.");
   await label("Company ID (IČO)").fill("123");
   await label("Phone").focus();
   await expect(page.getByText("Enter a valid company ID.").first()).toBeVisible();

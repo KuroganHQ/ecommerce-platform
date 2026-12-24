@@ -142,7 +142,7 @@ export function CustomerSearch(props: { onPick: (person: Person) => void }) {
             {person.name || person.email}
           </span>
           <span class="wrap-anywhere block text-xs text-muted-foreground">
-            {person.email} · {t(person.customer_id ? "newOrder.hasAccount" : "newOrder.guest")}
+            {person.email} · {t(person.customer_id ? "newOrder.hasAccount" : "orders.guest")}
           </span>
         </span>
       )}
