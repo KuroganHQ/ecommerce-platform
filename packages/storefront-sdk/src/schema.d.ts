@@ -2676,6 +2676,8 @@ export interface components {
             /** @description Stable machine-readable error code, e.g. `not_found`. */
             code: string;
             detail?: string | null;
+            /** @description The refused section or field, where the route names it, e.g. `s-story.text.sk`. */
+            field?: string | null;
             /** Format: int32 */
             status: number;
             title: string;

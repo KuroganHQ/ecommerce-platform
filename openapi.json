@@ -7173,7 +7173,7 @@
             }
           },
           "409": {
-            "description": "hero_test_running, hero_winner_newer",
+            "description": "hero_test_running, hero_winner_newer, home_draft_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7232,7 +7232,7 @@
         "tags": [
           "home"
         ],
-        "summary": "A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`.",
+        "summary": "A preview link (1 hour) that shows the draft in the live theme, in one market and language.",
         "operationId": "preview_home",
         "parameters": [
           {
@@ -36931,6 +36931,17 @@
           "hero": {
             "$ref": "#/components/schemas/HomeHero"
           },
+          "revision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HomeRevision",
+                "description": "The page the editor has read or saved last; if the shop has another one by now, nothing is\nsaved. Left out = no check."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sections": {
             "type": [
               "array",
@@ -36956,6 +36967,7 @@
         "type": "object",
         "description": "What the home page editor starts from.",
         "required": [
+          "revision",
           "hero",
           "sections",
           "supported_sections",
@@ -36964,6 +36976,13 @@
           "standard"
         ],
         "properties": {
+          "changed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The e-mail of who saved the draft or published the live page last; null before the first\nchange and for people who left the team. A discarded draft leaves no name."
+          },
           "draft": {
             "oneOf": [
               {
@@ -37001,6 +37020,10 @@
               "$ref": "#/components/schemas/MissingTranslation"
             },
             "description": "Of the draft, else of the live page; hidden sections are left out. Shoppers see another\nlanguage there."
+          },
+          "revision": {
+            "$ref": "#/components/schemas/HomeRevision",
+            "description": "Send it with a save; after the save, `draft` is the id it returned."
           },
           "sections": {
             "type": "array",
@@ -37175,6 +37198,37 @@
             "type": "string",
             "description": "A language of one of the shop's markets.",
             "example": "sk"
+          },
+          "market": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A market with this language and a domain; left out = the one that speaks it first."
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeRevision": {
+        "type": "object",
+        "description": "The page an editor has read or saved last.",
+        "properties": {
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The `id` of the saved draft; null without one."
+          },
+          "live": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The live version; null before the first change of the page."
           }
         },
         "additionalProperties": false
@@ -43347,6 +43401,13 @@
               "null"
             ]
           },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`."
+          },
           "status": {
             "type": "integer",
             "format": "int32",
@@ -47586,6 +47647,7 @@
         "description": "The unpublished home page.",
         "required": [
           "id",
+          "live_changed",
           "hero",
           "sections"
         ],
@@ -47597,6 +47659,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Names this save when it is published."
+          },
+          "live_changed": {
+            "type": "boolean",
+            "description": "The live page was changed after this save; publishing the draft takes that change back."
           },
           "sections": {
             "type": "array",
