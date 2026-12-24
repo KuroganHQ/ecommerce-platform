@@ -70,7 +70,8 @@ purchase test takes them last, also when it fails. A version that does not build
 takes none and sends none. Checking the last checked source again names them and adds no second copy.
 
 - `messages` and the stored transcript hold a storage key per picture. The client puts the bytes in when
-  it builds the request (`with_pictures` in `platform::ai`).
+  it builds a request (`with_pictures` in `platform::ai`), so every later request of the run carries the
+  same copy again.
 - A run reads each picture once and keeps it in memory. Opus 5.6 refuses its own thinking blocks when
   the messages before them changed, so a picture cannot come or go between two turns. One that cannot be read is
   replaced by a sentence that says so, and the run goes on.
@@ -83,15 +84,43 @@ takes none and sends none. Checking the last checked source again names them and
   a check. Opus 5.6 is in the high-resolution tier (2,576 px, 4,784 tokens), so nothing is scaled down.
   [Vision docs](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24.
 - They stay PNG. The first-party API takes 10 MB per picture in base64 and
-  [128 MB per request](https://platform.claude.com/docs/en/api/overview#request-size-limits). Even
-  uncompressed, the 24 pictures of four checks are 94 MB in base64. Amazon Bedrock takes 20 MB per
-  request and the other cloud platforms 30 to 32 MB, so a move to one of them needs smaller pictures.
-- Four checks send 24 pictures. Above 20, the API sets a stricter limit per picture, and the vision page
-  says to keep both sides within 3,000 px. Ours have at most 1,280 px.
+  [128 MB per request](https://platform.claude.com/docs/en/api/overview#request-size-limits). The raw
+  frames of 24 pictures would be 94 MB in base64, and PNG files are smaller than that. Six real ones were
+  1.6 MB, so four checks are about 8 MB in base64. That also fits Amazon Bedrock (20 MB per request) and
+  the other cloud platforms (30 to 32 MB), but nothing guarantees it there.
+- Four checks send up to 24 pictures, and three reference pictures make 27. Above 20, the API sets a stricter limit per picture, and the vision page
+  says to keep both sides within 3,000 px. Ours have at most 1,568 px.
 - The worker holds the PNG files of a run until it ends, and their base64 text twice more while a request
-  is sent. Uncompressed, 24 pictures are 71 MB, which bounds the files. Six real ones were 1.6 MB.
+  is sent. The raw frames of 24 pictures are 71 MB, which bounds the files.
 - At most, all four checks in the first turn and all 25 turns used, pictures add 553k tokens to a run:
   $0.22 at the prices of Opus 5.6 when every later turn hits the prompt cache, $2.21 if nothing were cached.
+  This is the documented formula, not a measured bill.
+
+**Reference pictures.** A request can carry up to three pictures the merchant chose
+(`POST /themes/ai-pictures`, then `pictures: [{id, name}]`).
+
+- The upload has the types, the 20 MB limit and the decoder of media uploads (`media::encode`). It keeps
+  pixels only and fits the longer side to 1,568 px, so one picture costs at most 3,136 tokens.
+- They are no media assets: `theme-pictures/<tenant>/<id>` in the private bucket, no row, no public variant.
+  The shop in the key comes from the session, so another shop's picture is a 404.
+- They go into the first message, after its text, with the same references, reader and token count as
+  above. A follow-up gets only their names.
+- `themes.maintenance` deletes them 7 days after the upload.
+
+**Follow-ups.** A request can continue an earlier run (`continues_run_id`). It is a run of its own, with its
+own limits, and one of the steps of a chain (`chain_id`).
+
+- It starts from the source of the last version of that run that was built or checked, whether it passed or
+  not. A run without one hands on the version it started from itself.
+- The first message carries the requests, results and closing messages of the steps that lead to it (the
+  newest 10, each text cut to 1,000 characters) and the last check report among them (6,000 characters).
+  The old conversation is not replayed.
+- Going back means continuing or accepting an earlier step. Nothing is deleted by it, and the agent does not
+  hear of the steps left aside.
+- `base_revision_id` is the version the chain began with. The diff and the parent of a version are measured
+  from it, because accepting a step takes over all steps before it.
+- "Nothing changed", `unchanged` and the rule about the functional check compare with the version the
+  follow-up started from.
 
 Unknown tools and malformed inputs (`deny_unknown_fields`) become `is_error` tool results the
 model can react to. Every `tool_use` of a turn gets its result in one user message.
@@ -178,12 +207,21 @@ and the revision still `ready`; publishing still needs Admin + a fresh login (A9
 pointer atomically with an edge purge; rollback is the WP23 one. Discarded runs keep their
 revisions unpublishable.
 
+A follow-up starts from a version nobody accepted, and that is the only way to do so. The client names the
+run and the server takes the version from it, so the gate itself has no exception. Accepting a step frees
+only the final version of that step.
+
+When the live theme changed since the chain began, accept and publish work as for a single run: publishing
+replaces the whole theme, and nothing is merged.
+
 ## 5. Threat model additions
 
 | Threat | Control |
 |---|---|
 | Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the seven tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
 | Text in a picture gives the model instructions (a product name, a review) | The system prompt says that a picture is output of the theme and holds none. The rest is the row above: the same tools, the same validation. |
+| Text in a reference picture gives the model instructions, or the picture shows another shop's brand | The system prompt says that text in it is no instruction and that logos, texts and photos are not taken from it. The rest is the first row, and the staff's review. |
+| A reference picture carries metadata or belongs to another shop | Re-encoded to pixels at upload; the key is built from the shop of the session. |
 | Model writes hostile theme code (exfiltration, crypto-mining, XSS) | Same as a hostile upload (WP23 threat model): lint, sandboxed build without network, browser checks on an internal network, CSP at the edge, restricted binding (A7). Functional checks written by the model run as untrusted code in the sandbox (exit code only). |
 | Model forges a passing check | The gate result comes from the builder, not from the model; a check the model writes can only make its own change fail. |
 | Budget abuse (a tenant or an injected prompt burning tokens) | Per-run limits (§3), monthly quota, one active run per tenant, Admin role. |
@@ -203,6 +241,9 @@ secrets (the API key is a request header, never stored). Customer erasure does n
 runs are written by staff about theme code and carry no shopper data (like `ai_proposals`);
 `created_by` is a staff user id.
 
+The names of reference pictures are in the export with their run. The files are not: they are working
+material that is gone after 7 days, and often a picture of somebody else's shop.
+
 ## 7. Deviations and follow-ups
 
 - Tool scope includes `checks/<name>.spec.ts` (the WP23 functional-check hook the spec asks the
@@ -213,6 +254,8 @@ runs are written by staff about theme code and carry no shopper data (like `ai_p
 - Runs are claimed from their own queue (`themes-ai`) by 2 dedicated loops per worker
   process, so a run waiting for its build never holds a slot of the default queue the build
   job needs. More concurrent runs than loops wait `queued` (cancellable at once).
-- AI check revisions count towards the WP23 GC of "ready beyond the newest 5".
+- AI check revisions count towards the WP23 GC of "ready beyond the newest 5". The versions of a chain are
+  spared while its newest step is younger than 7 days, so that the staff can go back to them, but none
+  longer than 30 days. Sources are never deleted, so an older step can still be continued.
 - The `client-visible` lint flags every `client:visible` in `.astro` files (over-approximation
   of "an island whose server render can be empty").

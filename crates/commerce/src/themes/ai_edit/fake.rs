@@ -32,13 +32,45 @@ pub(crate) fn data_block(text: &str) -> Option<Value> {
     serde_json::from_str(json).ok()
 }
 
-/// The merchant's request from the first user message's `<data>` block.
-fn request(messages: &[Value]) -> String {
+/// The `<data>` block of the first user message.
+fn first_data(messages: &[Value]) -> Value {
     messages
         .first()
-        .and_then(|m| data_block(m["content"].as_str()?))
-        .and_then(|d| d["request"].as_str().map(str::to_owned))
+        .and_then(|m| {
+            let content = &m["content"];
+            data_block(content.as_str().or(content[0]["text"].as_str())?)
+        })
         .unwrap_or_default()
+}
+
+/// The merchant's request.
+fn request(messages: &[Value]) -> String {
+    first_data(messages)["request"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Says which earlier requests and reference pictures arrived, if any.
+fn context_seen(messages: &[Value]) -> String {
+    let earlier = first_data(messages)["earlier"]
+        .as_array()
+        .map_or(0, Vec::len);
+    let references = messages
+        .first()
+        .and_then(|m| m["content"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "image" && b["source"]["key"].is_string())
+        .count();
+    let mut seen = String::new();
+    if earlier > 0 {
+        seen.push_str(&format!(" Earlier requests seen: {earlier}."));
+    }
+    if references > 0 {
+        seen.push_str(&format!(" Reference pictures seen: {references}."));
+    }
+    seen
 }
 
 fn last_result(messages: &[Value]) -> (String, bool) {
@@ -86,11 +118,20 @@ pub fn base_line(page: &str) -> Option<&str> {
         .find(|l| l.trim_start().starts_with("<Base ") && l.trim_end().ends_with('>'))
 }
 
-pub fn with_note(base_line: &str, note: &str) -> String {
+fn note_line(note: &str) -> String {
     format!(
-        "{base_line}  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
+        "  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
         js_string(note)
     )
+}
+
+pub fn with_note(base_line: &str, note: &str) -> String {
+    format!("{base_line}{}", note_line(note))
+}
+
+/// The note of an earlier edit, which a new one replaces.
+fn earlier_note(page: &str) -> Option<&str> {
+    page.split_inclusive('\n').find(|l| l.contains(MARKER))
 }
 
 pub fn check_spec(note: &str) -> String {
@@ -125,19 +166,25 @@ pub fn agent(messages: &[Value]) -> Value {
                 Some(line) if page.contains(&with_note(line, &note)) => {
                     done("The home page already shows this note, so there is nothing to change.")
                 }
-                Some(line) => tools(
-                    turn,
-                    vec![
-                        (
-                            "replace_in_file",
-                            json!({ "path": PAGE, "old_text": line, "new_text": with_note(line, &note) }),
-                        ),
-                        (
-                            "write_file",
-                            json!({ "path": CHECK, "content": check_spec(&note) }),
-                        ),
-                    ],
-                ),
+                Some(line) => {
+                    let (old, new) = match earlier_note(&page) {
+                        Some(earlier) => (earlier, note_line(&note)),
+                        None => (line, with_note(line, &note)),
+                    };
+                    tools(
+                        turn,
+                        vec![
+                            (
+                                "replace_in_file",
+                                json!({ "path": PAGE, "old_text": old, "new_text": new }),
+                            ),
+                            (
+                                "write_file",
+                                json!({ "path": CHECK, "content": check_spec(&note) }),
+                            ),
+                        ],
+                    )
+                }
                 None => done(
                     "The home page has no <Base> layout line to anchor the change; nothing was changed.",
                 ),
@@ -146,8 +193,9 @@ pub fn agent(messages: &[Value]) -> Value {
         2 => tools(turn, vec![("quick_check", json!({}))]),
         3 => tools(turn, vec![("run_checks", json!({}))]),
         _ if !check_failed(messages) => done(&format!(
-            "Added a note with your request to the home page and a functional check that finds it. All checks passed. Pictures seen: {}.",
-            pictures_seen(messages)
+            "Added a note with your request to the home page and a functional check that finds it. All checks passed. Pictures seen: {}.{}",
+            pictures_seen(messages),
+            context_seen(messages)
         )),
         _ => {
             let shown = |note: &str| format!("{MARKER}>{{{}}}</p>", js_string(note));

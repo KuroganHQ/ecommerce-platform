@@ -13,8 +13,11 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use commerce::media::encode;
 use commerce::tenancy::Role;
-use commerce::themes::ai_edit::{self, NewRun, RevisionDiff, RunDetail, RunSummary};
+use commerce::themes::ai_edit::{
+    self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
+};
 use commerce::themes::{
     self, Download, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys, TokensInput,
 };
@@ -42,6 +45,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(publish))
         .routes(routes!(revision_diff))
         .routes(routes!(list_runs, start_run))
+        .routes(routes!(upload_picture))
         .routes(routes!(get_run))
         .routes(routes!(cancel_run))
         .routes(routes!(accept_run))
@@ -361,7 +365,7 @@ async fn list_runs(staff: TenantStaff, State(s): State<AppState>) -> Result<Json
 
 /// Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision
 /// (default: the active one), writes a functional check and runs the builder's gates, with at
-/// most 25 turns and 3 repairs. Poll `GET /themes/ai-runs/{id}`.
+/// most 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll `GET /themes/ai-runs/{id}`.
 #[utoipa::path(
     post,
     path = "/admin/v1/themes/ai-runs",
@@ -386,12 +390,42 @@ async fn start_run(
 ) -> Result<Response, Error> {
     staff.require(Role::Admin)?;
     let input: NewRun = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
     let run = in_tx(&s, staff.tenant_id, async |tx| {
-        ai_edit::start(tx, &s.ai, &actor, &input).await
+        ai_edit::start(tx, &storage, &s.ai, &actor, &input).await
     })
     .await?;
     Ok((StatusCode::ACCEPTED, Json(run)).into_response())
+}
+
+/// Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a
+/// request then names it by its id. It is stored without metadata, is no media asset, and is
+/// deleted after 7 days.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/ai-pictures",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses(
+        (status = 201, body = Uploaded),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 413, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unsupported_type | image_too_large | corrupt_image", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn upload_picture(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Body,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let bytes = axum::body::to_bytes(body, encode::MAX_BYTES as usize)
+        .await
+        .map_err(|_| Error::PayloadTooLarge)?;
+    let uploaded = pictures::upload(&s.storage, staff.tenant_id, bytes.into()).await?;
+    Ok((StatusCode::CREATED, Json(uploaded)).into_response())
 }
 
 /// One AI theme edit: progress (tool steps, turns, checks), the agent's summary, the diff

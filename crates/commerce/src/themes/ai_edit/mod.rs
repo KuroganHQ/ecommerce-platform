@@ -12,8 +12,10 @@
 //!
 //! See `docs/decisions/ai-theme-editing.md`.
 
+mod chain;
 pub mod fake;
 mod page_data;
+pub mod pictures;
 pub mod tools;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,12 +37,13 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 pub use fake::agent as fake_agent;
+pub use pictures::{RequestPicture, Uploaded};
 
 use super::ThemeBuilder;
 use super::archive::{self, Source};
 use super::revisions::{
-    Change, active_id, check_pages, create, ensure_validated_base, fail_unfinished,
-    revision_source, screenshot_names, shot_key, start_full_check,
+    Change, check_pages, create, fail_unfinished, revision_source, screenshot_names, shot_key,
+    start_full_check,
 };
 use crate::ai::{self, Ai};
 use crate::audit;
@@ -61,6 +64,12 @@ const TASK: &str = "Implement the merchant's request (`request` below) in this s
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
 functional check; `files` are the theme files you can edit (path and size in bytes); `page_data` \
 is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
+const FOLLOW_UP: &str = " This request continues an earlier edit. The files are the version that \
+edit ended with, not the theme the shop serves. `earlier` are the requests that led to it, oldest \
+first, with how each ended; `last_check` is the last check report among them. Keep what they \
+asked for unless the new request changes it.";
+const REFERENCES: &str = " The merchant attached the reference pictures named in `pictures`, shown \
+below in that order.";
 const FULL_CHECK_FAILED: &str = "The full check of your final version did not pass. The reasons \
 are in `failures`. Fix the cause, call `run_checks`, and stop again when it passes.";
 const CHECK_FAILED: &str = "The check failed.";
@@ -113,7 +122,7 @@ impl Default for Limits {
 // ---------------------------------------------------------------------------------------
 // Runs (API side)
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 #[schema(as = AiThemeNewRun)]
 pub struct NewRun {
@@ -123,6 +132,12 @@ pub struct NewRun {
     pub base_revision_id: Option<Uuid>,
     /// The insight whose draft the run starts from; unknown or another shop's: 404.
     pub insight_id: Option<Uuid>,
+    /// A follow-up: the run to continue, from its last built or checked version, also when it
+    /// failed. Not together with `base_revision_id` or `insight_id`.
+    pub continues_run_id: Option<Uuid>,
+    /// Reference pictures, at most 3; one that is unknown or another shop's: 404.
+    #[serde(default)]
+    pub pictures: Vec<RequestPicture>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -133,7 +148,14 @@ pub struct RunSummary {
     /// `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`.
     pub status: String,
     pub cancel_requested: bool,
+    /// The version the chain began with, which the diff is measured from.
     pub base_revision_id: Uuid,
+    /// The run this one continues.
+    pub continues_run_id: Option<Uuid>,
+    /// The first run of the chain (its own id for a run that continues none).
+    pub chain_id: Uuid,
+    /// File names of the reference pictures.
+    pub pictures: Vec<String>,
     /// The latest checked revision (the one accept makes publishable).
     pub revision_id: Option<Uuid>,
     pub revision_number: Option<i32>,
@@ -148,7 +170,7 @@ pub struct RunSummary {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
-    /// The insight whose draft the run started from.
+    /// The insight whose draft the run, or the first run of its chain, started from.
     pub insight_id: Option<Uuid>,
 }
 
@@ -193,6 +215,8 @@ struct Row {
     steps: Value,
     diff: Option<String>,
     report: Option<Value>,
+    start_revision: Option<Uuid>,
+    pictures: Value,
 }
 
 macro_rules! select_run {
@@ -201,7 +225,9 @@ macro_rules! select_run {
             "SELECT r.id, r.prompt, r.status, r.cancel_requested, r.base_revision_id,
                     r.revision_id, v.number AS revision_number, r.model, r.turns, r.checks_run,
                     r.tokens, r.cost_micros, r.error, r.created_by, r.created_at, r.updated_at,
-                    r.finished_at, r.insight_id, r.summary, r.steps, r.diff, r.report
+                    r.finished_at, r.insight_id, r.summary, r.steps, r.diff, r.report,
+                    r.continues_run_id, coalesce(r.chain_id, r.id) AS chain_id,
+                    r.start_revision_id, r.pictures
              FROM ai_theme_runs r LEFT JOIN theme_revisions v ON v.id = r.revision_id ",
             $tail
         )
@@ -210,6 +236,7 @@ macro_rules! select_run {
 
 fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
     use sqlx::Row as _;
+    let pictures: Value = r.try_get("pictures")?;
     Ok(Row {
         summary: RunSummary {
             id: r.try_get("id")?,
@@ -217,6 +244,9 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             status: r.try_get("status")?,
             cancel_requested: r.try_get("cancel_requested")?,
             base_revision_id: r.try_get("base_revision_id")?,
+            continues_run_id: r.try_get("continues_run_id")?,
+            chain_id: r.try_get("chain_id")?,
+            pictures: chain::names(&pictures),
             revision_id: r.try_get("revision_id")?,
             revision_number: r.try_get("revision_number")?,
             model: r.try_get("model")?,
@@ -235,6 +265,8 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         steps: r.try_get("steps")?,
         diff: r.try_get("diff")?,
         report: r.try_get("report")?,
+        start_revision: r.try_get("start_revision_id")?,
+        pictures,
     })
 }
 
@@ -252,9 +284,11 @@ async fn fetch(tx: &mut TenantTx, id: Uuid, lock: bool) -> Result<Row, Error> {
     Ok(row(&r)?)
 }
 
-/// Starts a run: validates the prompt and base, checks the AI quota, queues the agent loop.
+/// Starts a run: validates the prompt, the pictures and where it starts, checks the AI quota,
+/// queues the agent loop.
 pub async fn start(
     tx: &mut TenantTx,
+    storage: &Storage,
     ai: &Ai,
     actor: &str,
     input: &NewRun,
@@ -267,38 +301,27 @@ pub async fn start(
         ));
     }
     ai::ensure_quota(tx, ai).await?;
-    let base = match input.base_revision_id {
-        Some(id) => id,
-        None => active_id(tx).await?.ok_or(Error::Conflict {
-            code: "no_active_theme",
-            detail: "the shop has no active theme revision yet".into(),
-        })?,
-    };
-    ensure_validated_base(tx, base).await?;
-    if let Some(insight) = input.insight_id {
-        let known = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM insight_signals WHERE id = $1) AS "ok!""#,
-            insight
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        if !known {
-            return Err(Error::NotFound);
-        }
-    }
+    let origin = chain::origin(tx, input).await?;
+    pictures::validate(storage, tx.tenant_id(), &input.pictures).await?;
+    let follows = origin.follows.as_ref();
     let id = Uuid::now_v7();
     // One active run per tenant: the partial unique index decides, also for concurrent starts.
     let inserted = sqlx::query!(
         "INSERT INTO ai_theme_runs (id, tenant_id, base_revision_id, prompt, created_by,
-                                    insight_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+                                    insight_id, continues_run_id, chain_id, start_revision_id,
+                                    pictures)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (tenant_id) WHERE status IN ('queued', 'running') DO NOTHING",
         id,
         tx.tenant_id(),
-        base,
+        origin.base,
         prompt,
         actor,
-        input.insight_id
+        origin.insight,
+        follows.map(|f| f.run),
+        follows.map(|f| f.chain),
+        follows.map(|f| f.start),
+        serde_json::to_value(&input.pictures).unwrap_or_default()
     )
     .execute(&mut **tx)
     .await?
@@ -324,7 +347,7 @@ pub async fn start(
         "theme.ai_run_started",
         "ai_theme_run",
         Some(&id.to_string()),
-        &json!({ "base_revision_id": base }),
+        &json!({ "base_revision_id": origin.base, "continues_run_id": input.continues_run_id }),
     )
     .await?;
     Ok(fetch(tx, id, false).await?.summary)
@@ -598,7 +621,10 @@ struct Agent<'a> {
     base_revision: Uuid,
     limits: Limits,
     started: Instant,
+    /// What the diff is measured from: the version the chain began with.
     base: BTreeMap<String, Vec<u8>>,
+    /// What this run started from: the base, or the version a follow-up continues.
+    start: BTreeMap<String, Vec<u8>>,
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
     shown: BTreeSet<String>,
@@ -648,7 +674,15 @@ pub async fn run(
     )
     .execute(&mut *tx)
     .await?;
-    let source = revision_source(&mut tx, storage, r.summary.base_revision_id).await?;
+    let base = revision_source(&mut tx, storage, r.summary.base_revision_id).await?;
+    let source = match r.start_revision {
+        Some(start) => revision_source(&mut tx, storage, start).await?,
+        None => base.clone(),
+    };
+    let history = match r.summary.continues_run_id {
+        Some(run) => Some(chain::history(&mut tx, run).await?),
+        None => None,
+    };
     let pages = check_pages(&mut tx).await?;
     let locale =
         sqlx::query_scalar!("SELECT default_locale FROM markets ORDER BY created_at LIMIT 1")
@@ -656,19 +690,35 @@ pub async fn run(
             .await?;
     tx.commit().await?;
 
-    let first = json!({
-        "role": "user",
-        "content": platform::ai::user_content(
-            TASK,
-            &json!({
-                "request": r.summary.prompt,
-                "locale": locale,
-                "pages": pages,
-                "files": tools::list(&source.files, "").content,
-                "page_data": page_data::describe(),
-            }),
-        ),
+    let mut task = TASK.to_owned();
+    let mut data = json!({
+        "request": r.summary.prompt,
+        "locale": locale,
+        "pages": pages,
+        "files": tools::list(&source.files, "").content,
+        "page_data": page_data::describe(),
     });
+    if let Some((earlier, last_check)) = history {
+        task.push_str(FOLLOW_UP);
+        data["earlier"] = earlier;
+        data["last_check"] = last_check;
+    }
+    let references: Vec<String> = serde_json::from_value::<Vec<RequestPicture>>(r.pictures)
+        .unwrap_or_default()
+        .iter()
+        .map(|p| pictures::key(tenant, p.id).to_string())
+        .collect();
+    let content = if references.is_empty() {
+        json!(platform::ai::user_content(&task, &data))
+    } else {
+        task.push_str(REFERENCES);
+        data["pictures"] = json!(r.summary.pictures);
+        let text = platform::ai::user_content(&task, &data);
+        std::iter::once(json!({ "type": "text", "text": text }))
+            .chain(references.iter().map(|key| platform::ai::picture_ref(key)))
+            .collect()
+    };
+    let first = json!({ "role": "user", "content": content });
     let mut agent = Agent {
         db,
         storage,
@@ -681,10 +731,11 @@ pub async fn run(
         base_revision: r.summary.base_revision_id,
         limits,
         started: Instant::now(),
-        base: source.files.clone(),
+        base: base.files,
+        start: source.files.clone(),
         files: source.files,
         messages: vec![first],
-        shown: BTreeSet::new(),
+        shown: references.into_iter().collect(),
         pictures: Pictures::new(),
         steps: Vec::new(),
         turns: 0,
@@ -714,19 +765,22 @@ async fn finish_failed(tx: &mut TenantTx, id: Uuid, error: &str) -> Result<(), E
     fail_unfinished(tx, id).await
 }
 
-fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome {
-    let failures: Vec<String> = report["failures"]
+fn failures(report: &Value) -> Vec<String> {
+    report["failures"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
         .take(MAX_FAILURES)
         .map(|f| cap(f, MAX_FAILURE_CHARS))
-        .collect();
+        .collect()
+}
+
+fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome {
     let content = json!({
         "status": if passed { "passed" } else { "failed" },
         "revision": revision,
-        "failures": failures,
+        "failures": failures(report),
         "notes": speed_notes(report),
     })
     .to_string();
@@ -1030,7 +1084,7 @@ impl Agent<'_> {
 
     async fn stopped(&mut self, text: String) -> Result<ControlFlow<End, String>, Error> {
         use ControlFlow::{Break, Continue};
-        if self.files == self.base {
+        if self.files == self.start {
             return Ok(Break(End::Stopped(text)));
         }
         if !self.checked() {
@@ -1179,13 +1233,13 @@ impl Agent<'_> {
     /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
     /// `Err(end)`: the run was cancelled or timed out while waiting.
     async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
-        if self.files == self.base {
+        if self.files == self.start {
             return Ok(Ok(tools::Outcome::err(
                 "nothing changed yet: edit the theme before running the checks",
             )));
         }
         let has_check = self.files.iter().any(|(p, b)| {
-            p.starts_with("checks/") && p.ends_with(".spec.ts") && self.base.get(p) != Some(b)
+            p.starts_with("checks/") && p.ends_with(".spec.ts") && self.start.get(p) != Some(b)
         });
         if !has_check {
             return Ok(Ok(tools::Outcome::err(
@@ -1385,13 +1439,13 @@ impl Agent<'_> {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
             End::Stopped(reason)
-                if self.files == self.base
+                if self.files == self.start
                     && !reason.trim().is_empty()
                     && !self.failed_to_change() =>
             {
                 ("unchanged", None)
             }
-            End::Stopped(_) if self.files == self.base => (
+            End::Stopped(_) if self.files == self.start => (
                 "failed",
                 Some("no_changes: the agent changed nothing".to_owned()),
             ),
@@ -1401,7 +1455,7 @@ impl Agent<'_> {
                 Some("checks_failed: the last check did not pass".to_owned()),
             ),
         };
-        let diff = diff(&self.base, &self.files);
+        let diff = (self.files != self.start).then(|| diff(&self.base, &self.files));
         let report = self.last_check.as_ref().map(|c| c.report.clone());
         let revision = self.last_check.as_ref().map(|c| c.revision);
         self.save().await?;
@@ -1417,7 +1471,7 @@ impl Agent<'_> {
             status,
             summary.map(|s| cap(&s, 4_000)),
             error.map(|e| cap(&e, 1_000)),
-            (!diff.is_empty()).then_some(diff),
+            diff.filter(|d| !d.is_empty()),
             report,
             revision
         )

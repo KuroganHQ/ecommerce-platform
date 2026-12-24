@@ -150,6 +150,37 @@ pub struct Encoded {
 /// WebP and a JPEG (opaque) or PNG (transparent) fallback. Output carries pixels only: EXIF,
 /// XMP, ICC and comments of the original are gone.
 pub fn render(original: &[u8]) -> Result<Vec<Encoded>, Rejected> {
+    let img = decode(original)?;
+    let transparent = is_transparent(&img);
+    let mut out = Vec::new();
+    for width in target_widths(img.width()) {
+        let height = scaled_height(img.width(), img.height(), width);
+        let resized = if width == img.width() {
+            img.clone()
+        } else {
+            img.resize_exact(width, height, FilterType::CatmullRom)
+        };
+        out.extend(encode_all(&resized, transparent)?);
+    }
+    Ok(out)
+}
+
+/// One picture whose longer side is at most `side`, as JPEG (opaque) or PNG (transparent). Pixels
+/// only, like [`render`].
+pub fn fitted(original: &[u8], side: u32) -> Result<Encoded, Rejected> {
+    let mut img = decode(original)?;
+    if img.width().max(img.height()) > side {
+        img = img.resize(side, side, FilterType::CatmullRom);
+    }
+    let transparent = is_transparent(&img);
+    encode_fallback(&img, transparent)
+}
+
+fn is_transparent(img: &DynamicImage) -> bool {
+    img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p.0[3] < 255)
+}
+
+fn decode(original: &[u8]) -> Result<DynamicImage, Rejected> {
     verify(original)?;
     let mut reader = ImageReader::new(Cursor::new(original))
         .with_guessed_format()
@@ -168,19 +199,7 @@ pub fn render(original: &[u8]) -> Result<Vec<Encoded>, Rejected> {
     let mut img =
         DynamicImage::from_decoder(decoder).map_err(|e| Rejected::Corrupt(e.to_string()))?;
     img.apply_orientation(orientation);
-
-    let transparent = img.color().has_alpha() && img.to_rgba8().pixels().any(|p| p.0[3] < 255);
-    let mut out = Vec::new();
-    for width in target_widths(img.width()) {
-        let height = scaled_height(img.width(), img.height(), width);
-        let resized = if width == img.width() {
-            img.clone()
-        } else {
-            img.resize_exact(width, height, FilterType::CatmullRom)
-        };
-        out.extend(encode_all(&resized, transparent)?);
-    }
-    Ok(out)
+    Ok(img)
 }
 
 /// Widths from [`WIDTHS`] below the original, plus the original width when it is smaller than
@@ -200,7 +219,6 @@ fn scaled_height(w: u32, h: u32, target: u32) -> u32 {
 
 fn encode_all(img: &DynamicImage, transparent: bool) -> Result<Vec<Encoded>, Rejected> {
     let (w, h) = (img.width(), img.height());
-    let fail = |e: image::ImageError| Rejected::Corrupt(e.to_string());
     let mut out = Vec::with_capacity(3);
 
     let avif = ravif::Encoder::new()
@@ -254,7 +272,13 @@ fn encode_all(img: &DynamicImage, transparent: bool) -> Result<Vec<Encoded>, Rej
         format: Format::Webp,
         bytes: webp,
     });
+    out.push(encode_fallback(img, transparent)?);
+    Ok(out)
+}
 
+fn encode_fallback(img: &DynamicImage, transparent: bool) -> Result<Encoded, Rejected> {
+    let (w, h) = (img.width(), img.height());
+    let fail = |e: image::ImageError| Rejected::Corrupt(e.to_string());
     let mut fallback = Vec::new();
     let format = if transparent {
         let rgba = img.to_rgba8();
@@ -269,13 +293,12 @@ fn encode_all(img: &DynamicImage, transparent: bool) -> Result<Vec<Encoded>, Rej
             .map_err(fail)?;
         Format::Jpeg
     };
-    out.push(Encoded {
+    Ok(Encoded {
         width: w,
         height: h,
         format,
         bytes: fallback,
-    });
-    Ok(out)
+    })
 }
 
 #[cfg(test)]

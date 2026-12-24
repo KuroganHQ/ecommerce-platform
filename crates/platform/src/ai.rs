@@ -218,7 +218,8 @@ pub fn picture_tokens(pictures: &Pictures) -> u64 {
         .sum()
 }
 
-/// Stands for a picture in the content of a `tool_result`; the request carries its bytes.
+/// Stands for a picture in the content of a message or a `tool_result`; the request carries its
+/// bytes.
 pub fn picture_ref(key: &str) -> Value {
     json!({ "type": "image", "source": { "type": "storage", "key": key } })
 }
@@ -229,9 +230,10 @@ fn with_pictures(messages: &[Value], pictures: &Pictures) -> Vec<Value> {
         .iter_mut()
         .filter_map(|m| m["content"].as_array_mut())
         .flatten()
-        .filter(|b| b["type"] == "tool_result")
-        .filter_map(|b| b["content"].as_array_mut())
-        .flatten();
+        .flat_map(|b| match b["type"] == "tool_result" {
+            true => b["content"].as_array_mut().map_or(&mut [][..], |c| c),
+            false => std::slice::from_mut(b),
+        });
     for block in blocks {
         if block["source"]["type"] != "storage" {
             continue;
