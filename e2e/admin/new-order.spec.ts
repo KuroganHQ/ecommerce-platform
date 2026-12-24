@@ -169,18 +169,30 @@ test("a known customer fills the page in, and what staff type meanwhile stays", 
   await page.unroute(order);
 });
 
-test("a company is checked by the server, next to its fields", async () => {
+test("a wrong email and an incomplete company are refused by the server at their field", async () => {
+  const refused = async (field: string, text: string) => {
+    await label("Phone").focus();
+    await expect(label(field)).toHaveAttribute("aria-invalid", "true");
+    await expect(label(field)).toHaveAccessibleDescription(new RegExp(text));
+  };
+  const accepted = (field: string) => expect(label(field)).not.toHaveAttribute("aria-invalid");
   await start();
   await addItem();
-  await person(`company-${run}@example.test`);
-  await page.getByText("Buying for a company").click();
-  await label("Company").fill("Firma s.r.o.");
-  await label("Company ID (IČO)").fill("123");
+  await person("jana@");
+  await refused("Email", "Enter a valid email address.");
+  await label("Email").fill(`company-${run}@example.test`);
   await label("Phone").focus();
-  await expect(page.getByText("Enter a valid company ID.").first()).toBeVisible();
-  await expect(label("Company ID (IČO)")).toHaveAttribute("aria-invalid", "true");
+  await accepted("Email");
+  await page.getByText("Buying for a company").click();
+  await refused("Company", "Enter the company name.");
+  await label("Company").fill("Firma s.r.o.");
+  await refused("Company ID (IČO)", "Enter a valid company ID.");
+  await accepted("Company");
+  await label("Company ID (IČO)").fill("123");
+  await refused("Company ID (IČO)", "Enter a valid company ID.");
   await label("Company ID (IČO)").fill("27082440");
   await label("Phone").focus();
+  await accepted("Company ID (IČO)");
   await expect(summary()).toContainText("VAT was charged because the company gave no VAT number.");
 });
 
