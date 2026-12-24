@@ -323,7 +323,7 @@ for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
     await expect(run.getByRole("alert")).toHaveCount(0);
     await expect(run.getByRole("button")).toHaveCount(0);
     await expect(run.locator("iframe")).toHaveCount(0);
-    await expectAccessible(page);
+    await expectAccessible(page, `AI edit with nothing to change, ${locale}`);
   });
 
   test(`a page over the speed target is named in a version that passed (${locale})`, async ({
@@ -345,7 +345,7 @@ for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
     await expect(run.getByRole("listitem").filter({ hasText: slow })).toHaveCount(1);
     await expect(run.getByRole("alert")).toHaveCount(0);
     expect(await tooWide(page)).toEqual([]);
-    await expectAccessible(page);
+    await expectAccessible(page, `AI edit with a slow page, ${locale}`);
   });
 }
 

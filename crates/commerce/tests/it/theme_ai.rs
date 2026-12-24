@@ -637,7 +637,6 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
     }
     tx.commit().await.unwrap();
 
-    // The agent knew the theme's files and the pages' data from its first message.
     let first = seen.lock().unwrap()[0]["content"]
         .as_str()
         .unwrap()
@@ -652,7 +651,6 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
     assert_eq!(data["page_data"]["methods"]["product"], "ProductPage");
     assert!(data["page_data"]["types"]["ProductPage"].is_string());
 
-    // Without a reason there is nothing to tell the merchant: that stays a failure.
     let ai = scripted(|_| end_turn(" "));
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
     ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
