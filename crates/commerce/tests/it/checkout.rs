@@ -1416,7 +1416,14 @@ async fn pickup_costs(tx: &mut TenantTx, shop: &Shop, m: &Methods, price_minor: 
         description_i18n: Default::default(),
         price_minor,
         free_over_minor: None,
-        weight_tiers: vec![],
+        weight_tiers: if price_minor == 0 {
+            vec![shipping::WeightTier {
+                up_to_g: 5000,
+                price_minor,
+            }]
+        } else {
+            vec![]
+        },
         cod_allowed: false,
         cod_fee_minor: 0,
         active: true,

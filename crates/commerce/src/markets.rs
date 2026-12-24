@@ -382,7 +382,9 @@ async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
                           WHERE s.market_id = m.id
                             AND (s.price_minor > 0 OR s.cod_fee_minor > 0
                                  OR s.free_over_minor IS NOT NULL
-                                 OR s.weight_tiers <> '[]')) AS "shipping!",
+                                 OR EXISTS (SELECT 1 FROM jsonb_array_elements(s.weight_tiers) t
+                                            WHERE (t ->> 'price_minor')::bigint > 0)))
+                      AS "shipping!",
                   EXISTS (SELECT 1 FROM flow_watches w
                           WHERE w.market_id = m.id AND w.target_minor IS NOT NULL
                             AND (w.status = 'confirmed'
