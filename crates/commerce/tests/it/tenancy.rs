@@ -694,6 +694,47 @@ async fn merchant_attestation_needs_actor_time_and_version(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_unproven_domain_does_not_block_the_shop_that_proves_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    for slug in ["alpha", "beta"] {
+        tenancy::create_tenant(&runtime, &owner(slug))
+            .await
+            .unwrap();
+    }
+    let host = "shop.example.cz";
+    let typed_in = tenancy::add_domain(&runtime, "alpha", host, None, false)
+        .await
+        .unwrap();
+    let owned = tenancy::add_domain(&runtime, "beta", host, None, false)
+        .await
+        .expect("a name nobody proved is free");
+    assert_ne!(typed_in.txt_value(), owned.txt_value());
+
+    assert!(
+        tenancy::verify_domain(&runtime, host, &[owned.txt_value()])
+            .await
+            .unwrap()
+    );
+    let resolved = tenancy::resolve_host(&runtime, host)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resolved.tenant_slug, "beta");
+
+    // Proven: the other shop can neither prove it later nor add it again.
+    let late = tenancy::verify_domain(&runtime, host, &[typed_in.txt_value()]).await;
+    assert_eq!(late.unwrap_err().code(), "domain_taken");
+    tenancy::create_tenant(&runtime, &owner("gamma"))
+        .await
+        .unwrap();
+    let err = tenancy::add_domain(&runtime, "gamma", host, None, false)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "domain_taken");
+    assert!(!err.to_string().contains("beta"), "{err}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn retired_platform_hostname_not_reassigned(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 2).await;
     tenancy::create_tenant(&runtime, &owner("alpha"))
