@@ -17,6 +17,15 @@ export const lookPreviewScript = (adminOrigin: string) => `(() => {
         if (${TOKEN_KEY}.test(key) && typeof value === "string" && allowed.test(value))
           document.documentElement.style.setProperty(prefix + key, value);
   });
+  const stay = (e, address) => {
+    const to = new URL(address, location.href);
+    if (to.origin !== location.origin || to.pathname.startsWith("/_p/checkout")) e.preventDefault();
+  };
+  addEventListener("click", (e) => {
+    const link = e.target.closest?.("a[href]");
+    if (link) stay(e, link.href);
+  }, true);
+  addEventListener("submit", (e) => stay(e, e.target.getAttribute("action") ?? ""), true);
   parent.postMessage({ type: "look-preview-ready" }, admin);
 })();
 `;

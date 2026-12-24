@@ -1578,7 +1578,7 @@ async fn a_hero_test_waits_for_a_write_before_it_starts(db: PgPool) {
     let id = ready_with(&c.runtime, c.shop.tenant, hero_arms()).await;
     let mut write = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let hero = commerce::home::HomeHero::default();
-    commerce::home::save_draft(&mut write, "clerk", hero, None, None)
+    commerce::home::save_draft(&mut write, "clerk", hero, None, None, None)
         .await
         .unwrap();
 

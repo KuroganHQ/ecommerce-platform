@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.email AS \"email?\" FROM home_versions v\n           LEFT JOIN staff_members s ON s.user_id = v.created_by\n           ORDER BY v.updated_at DESC, v.number DESC NULLS FIRST LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "staff_members",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae54386e9032cf64cb02e15df2a2f97b1561fa3bd84362e29994e34bedb37bfb"
+}

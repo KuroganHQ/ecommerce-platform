@@ -4,7 +4,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use commerce::home::{self, HomeEditor, HomeHero, HomeSection, HomeVersion};
+use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion};
 use commerce::themes::{self, PreviewLink};
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -56,6 +56,9 @@ pub struct HomeDraft {
     pub sections: Option<Vec<HomeSection>>,
     /// The `winner_since` the editor has read; a draft older than the live winner is refused.
     pub winner_since: Option<DateTime<Utc>>,
+    /// The page the editor has read or saved last; if the shop has another one by now, nothing is
+    /// saved. Left out = no check.
+    pub revision: Option<HomeRevision>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -81,7 +84,7 @@ pub struct PublishDraft {
     request_body = HomeDraft,
     responses(
         (status = 200, body = SavedDraft),
-        (status = 409, description = "hero_test_running, hero_winner_newer", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "hero_test_running, hero_winner_newer, home_draft_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_body, invalid_home, invalid_home_image, unknown_reference", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -93,7 +96,15 @@ async fn save_home_draft(
     let draft: HomeDraft = parse_json(&body)?;
     let actor = &staff.user.user_id;
     let id = in_tx(&s, staff.tenant_id, async |tx| {
-        home::save_draft(tx, actor, draft.hero, draft.sections, draft.winner_since).await
+        home::save_draft(
+            tx,
+            actor,
+            draft.hero,
+            draft.sections,
+            draft.winner_since,
+            draft.revision,
+        )
+        .await
     })
     .await?;
     Ok(Json(SavedDraft { id }))
@@ -122,6 +133,8 @@ pub struct HomePreview {
     /// A language of one of the shop's markets.
     #[schema(example = "sk")]
     pub locale: String,
+    /// The market to show; left out = the one that speaks `locale` first.
+    pub market: Option<Uuid>,
 }
 
 /// A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`.
@@ -146,7 +159,8 @@ async fn preview_home(
     let input: HomePreview = parse_json(&body)?;
     let keys = keys(&s)?;
     let link = in_tx(&s, staff.tenant_id, async |tx| {
-        themes::home_draft_link(tx, keys, &s.public_urls, &input.locale, Utc::now()).await
+        let HomePreview { locale, market } = &input;
+        themes::home_draft_link(tx, keys, &s.public_urls, locale, *market, Utc::now()).await
     })
     .await?;
     Ok(Json(link))

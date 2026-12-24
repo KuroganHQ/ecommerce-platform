@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::discriminant;
+use std::slice::from_ref;
 
 use platform::Error;
 use platform::db::TenantTx;
@@ -8,7 +9,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{CODE, HomeHero, HomeImage};
-use crate::catalog::{I18n, check_i18n};
+use crate::catalog::{I18n, check_i18n, check_text};
 use crate::content::blocks::href_ok;
 use crate::markets::invalid;
 
@@ -197,6 +198,22 @@ fn refuse(detail: impl Into<String>) -> Error {
     invalid(CODE, detail)
 }
 
+pub(super) fn check_texts(
+    field: &str,
+    name: &'static str,
+    texts: &I18n,
+    max: usize,
+) -> Result<(), Error> {
+    for (locale, text) in texts {
+        check_text(name, CODE, text, 1, max).map_err(|e| e.in_field(locale).in_field(field))?;
+    }
+    check_i18n(name, CODE, texts, max, true).map_err(|e| e.in_field(field))
+}
+
+fn check_heading(heading: &I18n) -> Result<(), Error> {
+    check_texts("heading", "section heading", heading, MAX_HEADING)
+}
+
 fn distinct(what: &str, ids: &[Uuid], min: usize, max: usize) -> Result<(), Error> {
     if ids.len() < min || ids.len() > max || ids.iter().collect::<BTreeSet<_>>().len() != ids.len()
     {
@@ -250,7 +267,7 @@ impl HomeSectionKind {
             | Self::Products { heading, .. }
             | Self::Blog { heading } => {
                 if let Some(heading) = heading {
-                    check_i18n("section heading", CODE, heading, MAX_HEADING, true)?;
+                    check_heading(heading)?;
                 }
             }
             Self::ForYou {} => {}
@@ -261,43 +278,52 @@ impl HomeSectionKind {
                 button,
                 ..
             } => {
-                check_i18n("section heading", CODE, heading, MAX_HEADING, true)?;
-                check_i18n("section text", CODE, text, MAX_TEXT, true)?;
-                if text
-                    .values()
-                    .any(|t| paragraphs(t).count() > MAX_PARAGRAPHS)
+                check_heading(heading)?;
+                check_texts("text", "section text", text, MAX_TEXT)?;
+                if let Some((locale, _)) = text
+                    .iter()
+                    .find(|(_, t)| paragraphs(t).count() > MAX_PARAGRAPHS)
                 {
                     return Err(refuse(format!(
                         "a section text has at most {MAX_PARAGRAPHS} paragraphs"
-                    )));
+                    ))
+                    .in_field(locale)
+                    .in_field("text"));
                 }
                 if let Some(button) = button {
-                    check_i18n("section button", CODE, &button.label, MAX_BUTTON, true)?;
+                    check_texts("label", "section button", &button.label, MAX_BUTTON)?;
                     if !href_ok(&button.href) {
                         return Err(refuse(
                             "a button leads to a shop path (/...) or an https:, mailto: or tel: URL",
-                        ));
+                        )
+                        .in_field("href"));
                     }
                 }
                 let alt = image.as_ref().map(|i| &i.alt).filter(|alt| !alt.is_empty());
-                let label = button.as_ref().map(|b| &b.label);
-                if [Some(text), label, alt]
-                    .into_iter()
-                    .flatten()
-                    .any(|texts| !texts.keys().eq(heading.keys()))
-                {
-                    return Err(refuse(
-                        "the texts of a section need the same languages as its heading",
-                    ));
+                let texts = [
+                    ("heading", Some(heading)),
+                    ("text", Some(text)),
+                    ("alt", alt),
+                    ("label", button.as_ref().map(|b| &b.label)),
+                ];
+                let texts = texts.iter().filter_map(|(field, t)| Some((field, (*t)?)));
+                let locales: BTreeSet<_> = texts.clone().flat_map(|(_, t)| t.keys()).collect();
+                for locale in locales {
+                    if let Some((field, _)) = texts.clone().find(|(_, t)| !t.contains_key(locale)) {
+                        return Err(refuse("the texts of a section need the same languages")
+                            .in_field(locale)
+                            .in_field(field));
+                    }
                 }
             }
         }
         if let Some(image) = self.image() {
-            check_i18n("picture description", CODE, &image.alt, 300, false)?;
+            check_i18n("picture description", CODE, &image.alt, 300, false)
+                .map_err(|e| e.in_field("alt"))?;
             if image.decorative && !image.alt.is_empty() {
-                return Err(refuse(
-                    "a picture that is only decoration has no description",
-                ));
+                return Err(
+                    refuse("a picture that is only decoration has no description").in_field("alt"),
+                );
             }
         }
         match self {
@@ -310,12 +336,13 @@ impl HomeSectionKind {
                     CategoryLayout::Large => MAX_LARGE_CATEGORIES,
                     CategoryLayout::Small => MAX_SMALL_CATEGORIES,
                 };
-                distinct("categories", category_ids, 0, max)
+                distinct("categories", category_ids, 0, max).map_err(|e| e.in_field("category_ids"))
             }
             Self::Products {
                 source: ProductSource::Picked { product_ids },
                 ..
-            } => distinct("products", product_ids, 1, MAX_PRODUCTS),
+            } => distinct("products", product_ids, 1, MAX_PRODUCTS)
+                .map_err(|e| e.in_field("product_ids")),
             _ => Ok(()),
         }
     }
@@ -342,7 +369,7 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
         if *n > most {
             return Err(refuse(format!("at most {most} {name} on a home page")));
         }
-        section.kind.check()?;
+        section.kind.check().map_err(|e| e.in_field(&section.id))?;
     }
     check_references(tx, sections).await?;
     check_for_you(tx, sections).await
@@ -372,7 +399,8 @@ async fn check_for_you(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<()
     {
         return Err(refuse(format!(
             "for_you needs {FOR_YOU_AFTER} sections between it and the hero in every market that shows it"
-        )));
+        ))
+        .in_field(&sections[at].id));
     }
     Ok(())
 }
@@ -392,7 +420,9 @@ pub(super) async fn check_publishable(
                 "the picture of section {} needs a description or decorative: true",
                 section.id
             ),
-        ));
+        )
+        .in_field("alt")
+        .in_field(&section.id));
     }
     check_for_you(tx, sections).await
 }
@@ -424,11 +454,11 @@ async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result
     }
     let list = |ids: &BTreeSet<Uuid>| ids.iter().copied().collect::<Vec<_>>();
     let known = sqlx::query!(
-        r#"SELECT (SELECT count(*) FROM assets WHERE id = ANY($1) AND status = 'ready') AS "images!",
-                  (SELECT count(*) FROM markets WHERE id = ANY($2)) AS "markets!",
-                  (SELECT count(*) FROM categories WHERE id = ANY($3)) AS "categories!",
-                  (SELECT count(*) FROM collections WHERE id = ANY($4)) AS "collections!",
-                  (SELECT count(*) FROM products WHERE id = ANY($5)) AS "products!""#,
+        r#"SELECT ARRAY(SELECT id FROM assets WHERE id = ANY($1) AND status = 'ready') AS "images!",
+                  ARRAY(SELECT id FROM markets WHERE id = ANY($2)) AS "markets!",
+                  ARRAY(SELECT id FROM categories WHERE id = ANY($3)) AS "categories!",
+                  ARRAY(SELECT id FROM collections WHERE id = ANY($4)) AS "collections!",
+                  ARRAY(SELECT id FROM products WHERE id = ANY($5)) AS "products!""#,
         &list(&images),
         &list(&markets),
         &list(&categories),
@@ -437,24 +467,48 @@ async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result
     )
     .fetch_one(&mut **tx)
     .await?;
-    let missing = |known: i64, asked: &BTreeSet<Uuid>| usize::try_from(known) != Ok(asked.len());
-    if missing(known.images, &images) {
-        return Err(invalid(
-            "invalid_home_image",
-            "the picture must be a processed image of this shop",
-        ));
-    }
-    for (what, known, asked) in [
-        ("market", known.markets, &markets),
-        ("category", known.categories, &categories),
-        ("collection", known.collections, &collections),
-        ("product", known.products, &products),
-    ] {
-        if missing(known, asked) {
+    for section in sections {
+        let image = section.kind.image().map(|i| &i.asset_id);
+        if image.is_some_and(|id| !known.images.contains(id)) {
             return Err(invalid(
-                "unknown_reference",
-                format!("a section names a {what} the shop does not have"),
-            ));
+                "invalid_home_image",
+                "the picture must be a processed image of this shop",
+            )
+            .in_field("image")
+            .in_field(&section.id));
+        }
+        let named: (_, _, &[Uuid], _) = match &section.kind {
+            HomeSectionKind::Categories { category_ids, .. } => {
+                ("category_ids", "category", category_ids, &known.categories)
+            }
+            HomeSectionKind::Products { source, .. } => match source {
+                ProductSource::Category { id } => {
+                    ("source", "category", from_ref(id), &known.categories)
+                }
+                ProductSource::Collection { id } => {
+                    ("source", "collection", from_ref(id), &known.collections)
+                }
+                ProductSource::Picked { product_ids } => {
+                    ("product_ids", "product", product_ids, &known.products)
+                }
+                ProductSource::Automatic {} | ProductSource::FirstCategory {} => {
+                    ("source", "product", &[], &known.products)
+                }
+            },
+            _ => ("source", "product", &[], &known.products),
+        };
+        for (field, what, ids, known) in [
+            ("markets", "market", &section.markets[..], &known.markets),
+            named,
+        ] {
+            if ids.iter().any(|id| !known.contains(id)) {
+                return Err(invalid(
+                    "unknown_reference",
+                    format!("a section names a {what} the shop does not have"),
+                )
+                .in_field(field)
+                .in_field(&section.id));
+            }
         }
     }
     Ok(())

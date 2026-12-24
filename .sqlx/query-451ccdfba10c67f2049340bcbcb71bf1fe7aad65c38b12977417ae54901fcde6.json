@@ -1,36 +1,36 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT (SELECT count(*) FROM assets WHERE id = ANY($1) AND status = 'ready') AS \"images!\",\n                  (SELECT count(*) FROM markets WHERE id = ANY($2)) AS \"markets!\",\n                  (SELECT count(*) FROM categories WHERE id = ANY($3)) AS \"categories!\",\n                  (SELECT count(*) FROM collections WHERE id = ANY($4)) AS \"collections!\",\n                  (SELECT count(*) FROM products WHERE id = ANY($5)) AS \"products!\"",
+  "query": "SELECT ARRAY(SELECT id FROM assets WHERE id = ANY($1) AND status = 'ready') AS \"images!\",\n                  ARRAY(SELECT id FROM markets WHERE id = ANY($2)) AS \"markets!\",\n                  ARRAY(SELECT id FROM categories WHERE id = ANY($3)) AS \"categories!\",\n                  ARRAY(SELECT id FROM collections WHERE id = ANY($4)) AS \"collections!\",\n                  ARRAY(SELECT id FROM products WHERE id = ANY($5)) AS \"products!\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "images!",
-        "type_info": "Int8",
+        "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
         "ordinal": 1,
         "name": "markets!",
-        "type_info": "Int8",
+        "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
         "ordinal": 2,
         "name": "categories!",
-        "type_info": "Int8",
+        "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
         "ordinal": 3,
         "name": "collections!",
-        "type_info": "Int8",
+        "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
         "ordinal": 4,
         "name": "products!",
-        "type_info": "Int8",
+        "type_info": "UuidArray",
         "origin": "Expression"
       }
     ],
@@ -51,5 +51,5 @@
       null
     ]
   },
-  "hash": "a8fe679cf45e4f8fab405de7c59b3a58b0e8c2ecf7947dfcd3c8249b2ffbc239"
+  "hash": "451ccdfba10c67f2049340bcbcb71bf1fe7aad65c38b12977417ae54901fcde6"
 }

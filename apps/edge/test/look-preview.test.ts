@@ -88,14 +88,52 @@ describe("colours shown while the merchant types", () => {
     expect((await get(`checkout.${LIVE}`, SCRIPT)).status).toBe(404);
   });
 
+  test("nothing in the frame leads to another market, another language or the checkout", async () => {
+    type Going = { target: unknown; preventDefault: () => void };
+    const on: Record<string, (e: Going) => void> = {};
+    runInNewContext(await (await get(PREVIEW, SCRIPT)).text(), {
+      addEventListener: (type: string, f: (e: Going) => void) => {
+        on[type] = f;
+      },
+      parent: { postMessage: () => {} },
+      location: new URL(`http://${PREVIEW}/`),
+      URL,
+    });
+    const goes = (type: "click" | "submit", target: unknown) => {
+      let stopped = false;
+      on[type]?.({
+        target,
+        preventDefault: () => {
+          stopped = true;
+        },
+      });
+      return !stopped;
+    };
+    const link = (href?: string) =>
+      goes("click", {
+        closest: (asked: string) =>
+          asked === "a[href]" && href ? new URL(href, `http://${PREVIEW}/`) : null,
+      });
+    const form = (action: string | null) => goes("submit", { getAttribute: () => action });
+    expect(link("/c/tricka")).toBe(true);
+    expect(link(), "a button").toBe(true);
+    expect(link(`http://${LIVE}/sk`)).toBe(false);
+    expect(link("mailto:shop@example.test")).toBe(false);
+    expect(link("/_p/checkout/start")).toBe(false);
+    expect(form("/search")).toBe(true);
+    expect(form(null), "a form without an address").toBe(true);
+    expect(form("/_p/checkout/start")).toBe(false);
+    expect(form(`http://checkout.${LIVE}/`)).toBe(false);
+  });
+
   test("it asks the admin for the values and shows only allowed ones, from the admin's own window only", async () => {
     const set: Record<string, string> = {};
     const asked: unknown[] = [];
     let hear: (e: { origin: string; source: unknown; data: unknown }) => void = () => {};
     const parent = { postMessage: (...sent: unknown[]) => asked.push(sent) };
     runInNewContext(await (await get(PREVIEW, SCRIPT)).text(), {
-      addEventListener: (_: string, f: typeof hear) => {
-        hear = f;
+      addEventListener: (type: string, f: typeof hear) => {
+        if (type === "message") hear = f;
       },
       parent,
       document: {
