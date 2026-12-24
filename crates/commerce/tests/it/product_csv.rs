@@ -135,6 +135,8 @@ impl Ctx {
         assert_eq!(run.status, DataImportStatus::Analyzed, "{:?}", run.error);
         let run = self.step(run.id, "apply").await;
         assert_eq!(run.status, DataImportStatus::Applied, "{:?}", run.error);
+        let again = self.analyzed(csv).await.report.unwrap();
+        assert_eq!(again.records, 0, "the same file again: {:?}", again.changes);
         run
     }
 
@@ -506,6 +508,7 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
         ("variant_id", ""),
         ("sku", "H-3"),
         ("option1_value", "Obří"),
+        ("stock", "20"),
     ] {
         let at = s.column(header);
         row[at] = value.into();
@@ -519,7 +522,7 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
     assert_eq!(names, ["Hrnek zelený"]);
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let level = inventory::get(&mut tx, cup.variants[2].id).await.unwrap();
-    assert_eq!(level.on_hand, 6, "a copied row brings its own stock");
+    assert_eq!(level.on_hand, 20, "a copied row brings its own stock");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -545,7 +548,7 @@ async fn a_category_of_another_language_is_not_taken_for_the_one_in_the_file(db:
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn markets_with_one_price_list_take_the_column_that_changed(db: PgPool) {
+async fn markets_with_one_price_list_share_a_column(db: PgPool) {
     let c = setup(db).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     sqlx::query(
@@ -560,13 +563,44 @@ async fn markets_with_one_price_list_take_the_column_that_changed(db: PgPool) {
     .unwrap();
     tx.commit().await.unwrap();
     let mut s = c.sheet().await;
-    s.set("TEE-1", "price_b2b", "111");
-    s.set("TEE-2", "price_b2b", "111");
-    s.set("TEE-2", "price_cz", "222");
+    s.set("TEE-1", "price_cz+b2b", "111");
     let run = c.import(&s.csv()).await;
-    assert_eq!(codes(&run), [(3, "conflicting_value")]);
+    assert_eq!(codes(&run), []);
     assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(11_100));
-    assert_eq!(c.price(c.shop.czk, c.shop.variants[1]).await, Some(14_900));
+
+    let run = c
+        .import("sku,price_cz,price_b2b\nTEE-1,111,112\nTEE-2,113,113\n")
+        .await;
+    assert_eq!(codes(&run), [(2, "conflicting_value")]);
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(11_100));
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[1]).await, Some(11_300));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_product_takes_its_texts_from_all_its_rows_alike(db: PgPool) {
+    let c = setup(db).await;
+    let mut s = c.sheet().await;
+    assert_eq!(
+        s.cell("TEE-2", "title"),
+        "",
+        "a product states its title once"
+    );
+    s.set("TEE-1", "title", "Tričko nové");
+    s.set("TEE-1", "option1_name", "Míra");
+    c.import(&s.csv()).await;
+    let tee = c.product_with("TEE-1").await;
+    let name = |p: &Product| {
+        let t = p.translations.iter().find(|t| t.locale == "cs");
+        t.unwrap().name.clone()
+    };
+    assert_eq!(name(&tee), "Tričko nové");
+    assert_eq!(tee.options[0].name_i18n["cs"], "Míra");
+
+    let run = c
+        .import("sku,title,price_cz\nTEE-1,Tričko A,\nTEE-2,Tričko B,150\n")
+        .await;
+    assert_eq!(codes(&run), [(3, "conflicting_value")]);
+    assert_eq!(name(&c.product_with("TEE-1").await), "Tričko A");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

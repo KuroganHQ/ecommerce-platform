@@ -52,14 +52,16 @@ const PROBLEMS = [
 
 const STATUSES = ["draft", "active", "archived"] as const;
 
-const marketOf = (field: string, markets: Market[]) =>
-  markets.find((m) => field === `price_${m.code}`);
+function pricedMarkets(field: string, markets: Market[]): Market[] {
+  const codes = field.startsWith("price_") ? field.slice("price_".length).split("+") : [];
+  return markets.filter((m) => codes.includes(m.code));
+}
 
 function productFieldLabel(field: string, markets: Market[]): string {
   const known = FIELDS.find((f) => f === field);
   if (known) return t(`data.products.field_${known}`);
-  const market = marketOf(field, markets);
-  if (market) return t("data.products.field_price", { market: market.name });
+  const priced = pricedMarkets(field, markets).map((m) => m.name);
+  if (priced.length) return t("data.products.field_price", { market: priced.join(", ") });
   const option = /^option(\d)_(name|value)$/.exec(field);
   if (!option) return field;
   const n = option[1] ?? "";
@@ -69,7 +71,7 @@ function productFieldLabel(field: string, markets: Market[]): string {
 }
 
 function shownValue(field: string, value: string, markets: Market[]): string {
-  const market = marketOf(field, markets);
+  const [market] = pricedMarkets(field, markets);
   const amount = market && parseMoney(value);
   if (market && amount != null) return formatMoney(amount, market.currency, locale());
   const status = field === "status" && STATUSES.find((s) => s === value);

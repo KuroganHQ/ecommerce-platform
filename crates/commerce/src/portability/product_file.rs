@@ -12,7 +12,7 @@ const MAX_CELL: usize = crate::catalog::MAX_HTML;
 pub const EXCEL_CELL: usize = 32_767;
 const STOCK_EXPORTED: &str = "stock_exported_";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Col {
     ProductId,
     VariantId,
@@ -90,8 +90,8 @@ impl Col {
     }
 }
 
-pub fn price_header(market: &str) -> String {
-    format!("price_{market}")
+pub fn price_header(markets: &[String]) -> String {
+    format!("price_{}", markets.join("+"))
 }
 
 pub fn stock_exported_header(stamp: &str) -> String {
@@ -188,7 +188,7 @@ impl Line {
 pub struct File {
     pub headers: Vec<String>,
     pub ignored: Vec<String>,
-    pub markets: Vec<String>,
+    pub markets: Vec<Vec<String>>,
     pub stamp: Option<String>,
     pub lines: Vec<Line>,
 }
@@ -210,8 +210,8 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
         let name = header.to_ascii_lowercase();
         let col = if let Some(col) = Col::fixed().find(|c| c.header() == name) {
             col
-        } else if let Some(market) = name.strip_prefix("price_") {
-            markets.push(market.to_owned());
+        } else if let Some(codes) = name.strip_prefix("price_") {
+            markets.push(codes.split('+').map(|c| c.trim().to_owned()).collect());
             Col::Price(markets.len() - 1)
         } else if let Some(s) = name.strip_prefix(STOCK_EXPORTED)
             && stamp.is_none()
@@ -321,7 +321,7 @@ mod tests {
             assert_eq!(f.lines[0].get(Col::Price(0)), Some("5"));
             assert_eq!(
                 (f.markets, f.ignored),
-                (vec!["cz".into()], vec!["note".into()])
+                (vec![vec!["cz".into()]], vec!["note".into()])
             );
             assert_eq!(f.stamp.as_deref(), Some("20261224t1"));
         }

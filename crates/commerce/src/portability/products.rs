@@ -38,8 +38,17 @@ const LONGEST_TURN: Duration = Duration::from_secs(30);
 
 struct Shop {
     locale: String,
-    markets: Vec<(String, Uuid)>,
+    price_lists: Vec<(Uuid, Vec<String>)>,
     categories: HashMap<Uuid, String>,
+}
+
+impl Shop {
+    fn price_lists_of<'a>(&'a self, markets: &'a [String]) -> impl Iterator<Item = Uuid> + 'a {
+        self.price_lists
+            .iter()
+            .filter(|(_, codes)| codes.iter().any(|c| markets.contains(c)))
+            .map(|(list, _)| *list)
+    }
 }
 
 struct Item {
@@ -81,15 +90,19 @@ async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
         .fetch_optional(&mut **tx)
         .await?
         .ok_or_else(|| invalid("no_market", "the shop has no default market"))?;
-    let markets = sqlx::query!(
+    let mut price_lists: Vec<(Uuid, Vec<String>)> = Vec::new();
+    for m in sqlx::query!(
         r#"SELECT code, price_list_id AS "list!" FROM markets WHERE price_list_id IS NOT NULL
            ORDER BY is_default DESC, code"#
     )
     .fetch_all(&mut **tx)
     .await?
-    .into_iter()
-    .map(|r| (r.code, r.list))
-    .collect();
+    {
+        match price_lists.iter_mut().find(|(list, _)| *list == m.list) {
+            Some((_, codes)) => codes.push(m.code),
+            None => price_lists.push((m.list, vec![m.code])),
+        }
+    }
     let categories = category_paths(tx, &locale, &locale)
         .await?
         .into_iter()
@@ -97,7 +110,7 @@ async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
         .collect();
     Ok(Shop {
         locale,
-        markets,
+        price_lists,
         categories,
     })
 }
@@ -259,7 +272,7 @@ pub async fn export(
     ];
     cols.extend((0..options).flat_map(|n| [Col::OptionName(n), Col::OptionValue(n)]));
     cols.extend([Col::Sku, Col::Gtin, Col::Weight]);
-    cols.extend((0..shop.markets.len()).map(Col::Price));
+    cols.extend((0..shop.price_lists.len()).map(Col::Price));
     cols.extend([Col::Stock, Col::StockExported]);
 
     let stamp = Utc::now().format("%Y%m%dt%H%M%S%3fz").to_string();
@@ -268,7 +281,7 @@ pub async fn export(
         .terminator(csv::Terminator::CRLF)
         .from_writer("\u{feff}".as_bytes().to_vec());
     out.write_record(cols.iter().map(|c| match c {
-        Col::Price(n) => file::price_header(&shop.markets[*n].0),
+        Col::Price(n) => file::price_header(&shop.price_lists[*n].1),
         Col::StockExported => file::stock_exported_header(&stamp),
         c => c.header(),
     }))
@@ -285,7 +298,7 @@ pub async fn export(
                     let text = match col {
                         Col::Price(i) => v
                             .prices
-                            .get(&shop.markets[*i].1)
+                            .get(&shop.price_lists[*i].0)
                             .map(|p| format.amount(p.0))
                             .unwrap_or_default(),
                         col => exported(item, *id, v, n == 0, *col),
@@ -315,7 +328,7 @@ fn exported(item: &Item, id: Uuid, v: &Variant, first: bool, col: Col) -> String
         Col::ProductId => id.to_string(),
         Col::VariantId => v.id.to_string(),
         Col::Stock | Col::StockExported if v.track => v.on_hand.to_string(),
-        Col::Status | Col::Brand | Col::Description | Col::Categories if !first => String::new(),
+        col if of_product(col) && !first => String::new(),
         Col::Description if item.description.encode_utf16().count() > file::EXCEL_CELL => {
             String::new()
         }
@@ -558,16 +571,22 @@ fn diff(
     item: Option<&Item>,
     report: &mut DataImportReport,
 ) -> Vec<RowDiff> {
-    let mut taken: BTreeMap<Col, String> = BTreeMap::new();
+    let mut stated: BTreeMap<Col, &str> = BTreeMap::new();
+    for line in group.rows.iter().map(|r| &file.lines[r.index]) {
+        for col in Col::compared().filter(|c| of_product(*c)) {
+            if let Some(cell) = line.get(col) {
+                stated.entry(col).or_insert(cell);
+            }
+        }
+    }
+    let mut taken: HashSet<Col> = HashSet::new();
     let mut out = Vec::new();
     for row in &group.rows {
         let line = &file.lines[row.index];
         let variant = item.and_then(|i| i.variants.iter().find(|v| Some(v.id) == row.variant));
-        match row_diff(shop, file, line, item, variant, &taken) {
+        match row_diff(shop, file, line, item, variant, &stated, &taken) {
             Ok(d) => {
-                for c in d.document().filter(|c| of_product(c.col)) {
-                    taken.insert(c.col, c.new.clone());
-                }
+                taken.extend(d.document().map(|c| c.col).filter(|c| of_product(*c)));
                 if variant.is_none() || !d.changes.is_empty() {
                     out.push(d);
                 }
@@ -596,24 +615,24 @@ fn row_diff(
     line: &Line,
     item: Option<&Item>,
     variant: Option<&Variant>,
-    taken: &BTreeMap<Col, String>,
+    stated: &BTreeMap<Col, &str>,
+    taken: &HashSet<Col>,
 ) -> Result<RowDiff, Problem> {
     let mut changes: Vec<Change> = Vec::new();
     for col in Col::compared() {
         let Some(cell) = line.get(col) else { continue };
+        if stated.get(&col).is_some_and(|first| *first != cell) {
+            let detail = "an earlier line gives this product another value";
+            return Err((col, "conflicting_value", detail.into()));
+        }
         let old = current(item, variant, col);
         if cell == old.replace("\r\n", "\n").trim() {
             continue;
         }
         let new = parse(col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
-        if new == old || taken.get(&col) == Some(&new) {
-            continue;
+        if new != old && !taken.contains(&col) {
+            changes.push(Change { col, old, new });
         }
-        if taken.contains_key(&col) {
-            let detail = "an earlier line gives this product another value";
-            return Err((col, "conflicting_value", detail.into()));
-        }
-        changes.push(Change { col, old, new });
     }
 
     let prices = price_changes(shop, file, line, variant, &mut changes)?;
@@ -689,32 +708,26 @@ fn price_changes(
     variant: Option<&Variant>,
     changes: &mut Vec<Change>,
 ) -> Result<Vec<(Uuid, i64)>, Problem> {
-    let mut prices: Vec<(Uuid, i64)> = Vec::new();
-    for (n, code) in file.markets.iter().enumerate() {
+    let mut stated: BTreeMap<Uuid, (Col, i64)> = BTreeMap::new();
+    for (n, markets) in file.markets.iter().enumerate() {
         let col = Col::Price(n);
-        let (Some(cell), Some((_, list))) = (
-            line.get(col),
-            shop.markets
-                .iter()
-                .find(|(c, _)| c.eq_ignore_ascii_case(code)),
-        ) else {
-            continue;
-        };
-        let amount = table::amount(cell).map_err(|(code, detail)| (col, code, detail))?;
-        if amount > MAX_AMOUNT {
-            return Err((col, "invalid_amount", format!("{cell:?} is too much")));
-        }
-        let current = variant.and_then(|v| v.prices.get(list).copied());
-        if current.is_some_and(|c| c.0 == amount) {
-            continue;
-        }
-        match prices.iter().find(|(l, _)| l == list) {
-            Some((_, a)) if *a == amount => continue,
-            Some(_) => {
-                let detail = "another market with the same price list has another new price";
+        let Some(cell) = line.get(col) else { continue };
+        for list in shop.price_lists_of(markets) {
+            let amount = table::amount(cell).map_err(|(code, detail)| (col, code, detail))?;
+            if amount > MAX_AMOUNT {
+                return Err((col, "invalid_amount", format!("{cell:?} is too much")));
+            }
+            if stated.entry(list).or_insert((col, amount)).1 != amount {
+                let detail = "another market with the same price list has another price";
                 return Err((col, "conflicting_value", detail.into()));
             }
-            None => {}
+        }
+    }
+    let mut prices = Vec::new();
+    for (list, (col, amount)) in stated {
+        let current = variant.and_then(|v| v.prices.get(&list).copied());
+        if current.is_some_and(|c| c.0 == amount) {
+            continue;
         }
         if let Some((_, Some(compare_at))) = current
             && compare_at <= amount
@@ -725,7 +738,7 @@ fn price_changes(
             );
             return Err((col, "price_above_compare_at", detail));
         }
-        prices.push((*list, amount));
+        prices.push((list, amount));
         changes.push(Change {
             col,
             old: current
@@ -755,10 +768,12 @@ fn stock_change(
             })
     };
     let wanted = number(cell)?;
-    let exported = match (variant, line.get(Col::StockExported)) {
-        (Some(_), Some(v)) => Some(number(v)?),
-        _ => None,
-    };
+    let is_exported_row = line.get(Col::VariantId).is_some();
+    let exported = line
+        .get(Col::StockExported)
+        .filter(|_| is_exported_row)
+        .map(number)
+        .transpose()?;
     let (on_hand, already_moved) = variant.map_or((0, 0), |v| (v.on_hand, v.moved_since_export));
     let delta = match exported {
         Some(exported) => (wanted - exported) - already_moved,
@@ -1027,16 +1042,12 @@ pub(super) async fn run(
         rows: u32::try_from(file.lines.len()).unwrap_or(u32::MAX),
         ..DataImportReport::default()
     };
+    let unknown = |markets: &&Vec<String>| shop.price_lists_of(markets).next().is_none();
     report.ignored.extend(
         file.markets
             .iter()
-            .filter(|code| {
-                !shop
-                    .markets
-                    .iter()
-                    .any(|(c, _)| c.eq_ignore_ascii_case(code))
-            })
-            .map(|code| file::price_header(code)),
+            .filter(unknown)
+            .map(|markets| file::price_header(markets)),
     );
     let groups = resolve(&mut tx, &file, &mut report).await?;
     tx.commit().await?;
