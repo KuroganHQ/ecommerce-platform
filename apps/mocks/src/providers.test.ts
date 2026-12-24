@@ -101,6 +101,11 @@ test("Packeta faults, home delivery and all-country pickup validation", async ()
       })
     ).json(),
   ).toMatchObject({ isValid: true, point: { address: { country: "sk" } }, errors: [] });
+  const down = await jsonPost("/packeta/pps/api/widget/v1/validate", {
+    apiKey: "a".repeat(16),
+    point: { id: "5999" },
+  });
+  expect(down.status).toBe(503);
   const missing = await jsonPost("/packeta/pps/api/widget/v1/validate", {
     apiKey: "a".repeat(16),
     point: { id: "106" },

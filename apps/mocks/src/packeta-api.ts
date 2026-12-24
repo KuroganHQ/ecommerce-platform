@@ -30,6 +30,8 @@ const statuses: Record<number, string> = {
   10: "returned",
   11: "cancelled",
 };
+/** Checking this pickup point answers as if Packeta were down. */
+const OUTAGE_POINT = "5999";
 const points = new Map(
   Object.values(POINTS)
     .flat()
@@ -188,6 +190,8 @@ export function packetaApiRoutes(app: Hono) {
         401,
       );
     const point = body.point;
+    if (typeof point === "object" && point !== null && "id" in point && point.id === OUTAGE_POINT)
+      return c.text("Service unavailable", 503);
     const known =
       typeof point === "object" && point !== null && "id" in point && typeof point.id === "string"
         ? points.get(point.id)

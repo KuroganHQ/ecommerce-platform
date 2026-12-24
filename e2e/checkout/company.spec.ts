@@ -223,6 +223,66 @@ for (const [i, { name, shop, vat, reason }] of CASES.entries()) {
   });
 }
 
+async function fillSlovakCompany(page: Page, email: string) {
+  await fillContactAndAddress(page, email, "Bratislava");
+  await page.locator('input[autocomplete="organization"]').fill("Vzor s.r.o.");
+  await page.getByText("Nakupujem na firmu", { exact: true }).click();
+  await page.getByRole("textbox", { name: "IČO" }).fill("50123456");
+  await page.locator('[name="company_tax"]').fill("2120123456");
+  await page.getByRole("textbox", { name: "IČ DPH (nepovinné)" }).fill("SK2120123451");
+}
+
+for (const [name, sent, reason] of [
+  ["Packeta confirms in Slovakia", null, "vat_number_confirmed"],
+  ["Packeta knows in Czechia", "4101", "delivery_country_unconfirmed"],
+  ["Packeta cannot check now", "5999", "delivery_country_unconfirmed"],
+] as const) {
+  test(`a pickup point ${name} decides the VAT, not what the browser sends`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser, "sk-SK");
+    await toCheckout(page, SK, "tricko-oversize", 2);
+    await fillSlovakCompany(page, `company-point-${sent ?? "sk"}-${run}@example.test`);
+    const saved = page.waitForRequest((r) => r.url().endsWith("/_p/checkout/shipping"));
+    await page.getByRole("radio", { name: /Packeta – výdajné miesto/ }).check();
+    await page
+      .frameLocator('iframe[title="Packeta"]')
+      .getByRole("button", { name: /Z-BOX Bratislava/ })
+      .dispatchEvent("click");
+    await expect(page.getByTestId("pickup-point")).toContainText("Z-BOX Bratislava");
+    if (sent) {
+      const body = (await saved).postDataJSON() as { pickup_point: object };
+      const status = await page.evaluate(
+        async (data) =>
+          (
+            await fetch("/_p/checkout/shipping", {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(data),
+            })
+          ).status,
+        { ...body, pickup_point: { ...body.pickup_point, id: sent, country: "SK" } },
+      );
+      expect(status).toBe(200);
+    }
+    const pay = page.getByRole("radio", { name: /Testovacia platba/ });
+    await expect(pay).toBeEnabled();
+    await pay.check();
+    await expect(pay).toBeChecked();
+    await acceptAndPlace(page, "Objednať s povinnosťou platby");
+    if (!sent) {
+      await expect(page.getByTestId("vat-note")).toContainText("Cena je bez DPH");
+      await page.getByRole("button", { name: "Objednať s povinnosťou platby" }).click();
+    }
+    const token = await fakePay(page, "Pay");
+    const placed = (await order(page, SK, token)) as unknown as Snapshot;
+    expect(placed.vat_decision.reason).toBe(reason);
+    expect(placed.vat_total.amount_minor > 0).toBe(sent !== null);
+    await shot(page, "order");
+    await page.context().close();
+  });
+}
+
 interface Papers {
   invoices: { id: string; kind: string; pdf_ready: boolean; total: { amount_minor: number } }[];
   order: { lines: { id: string }[]; total: { amount_minor: number } };
@@ -234,12 +294,7 @@ test("an exempt order is invoiced at dispatch and a refund credits it without VA
   const buyer = await newPage(browser, "sk-SK");
   const email = `company-papers-${run}@example.test`;
   await toCheckout(buyer, SK, "tricko-oversize", 2);
-  await fillContactAndAddress(buyer, email, "Bratislava");
-  await buyer.locator('input[autocomplete="organization"]').fill("Vzor s.r.o.");
-  await buyer.getByText("Nakupujem na firmu", { exact: true }).click();
-  await buyer.getByRole("textbox", { name: "IČO" }).fill("50123456");
-  await buyer.locator('[name="company_tax"]').fill("2120123456");
-  await buyer.getByRole("textbox", { name: "IČ DPH (nepovinné)" }).fill("SK2120123451");
+  await fillSlovakCompany(buyer, email);
   await buyer.getByRole("radio", { name: /Packeta – na adresu/ }).check();
   const pay = buyer.getByRole("radio", { name: /Testovacia platba/ });
   await expect(pay).toBeEnabled();
