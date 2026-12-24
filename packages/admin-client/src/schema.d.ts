@@ -1678,7 +1678,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The live hero, the built-in texts behind its empty fields, and the A/B test that locks it. */
+        /** The live home page and its draft, what the draft lacks, and the A/B test that locks the hero. */
         get: operations["get_home"];
         put?: never;
         post?: never;
@@ -1699,7 +1699,8 @@ export interface paths {
         /** Saves the draft of the home page, which only a preview shows. */
         put: operations["save_home_draft"];
         post?: never;
-        delete?: never;
+        /** Drops the draft; the live home page stays. */
+        delete: operations["discard_home_draft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7360,6 +7361,13 @@ export interface components {
         /** @description What the builder needs to run the browser gates against the preview. */
         CheckSpec: {
             artifact_id: string;
+            /** @description What that page has to show; empty for a theme without section files. */
+            home_texts: components["schemas"]["SectionText"][];
+            /**
+             * @description Shows a home page with every section at its limits, which is measured in place of the
+             *     shop's own.
+             */
+            home_token: string;
             /** @description Pages the budgets are measured on: home, a category, a product. */
             pages: string[];
             /** @description `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy. */
@@ -8253,6 +8261,21 @@ export interface components {
             /** @enum {string} */
             type: "personalized_products";
         };
+        /**
+         * @description Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
+         *     are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
+         *     started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
+         * @enum {string}
+         */
+        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high";
+        /** @description A section that shoppers of a market do not see. */
+        EmptySection: {
+            /** Format: uuid */
+            market: string;
+            reason: components["schemas"]["EmptyReason"];
+            /** @description The id of the section. */
+            section: string;
+        };
         EnrolRequest: {
             /** @description The visitor's anonymous consent subject (`__Secure-consent_id`, 32 lowercase hex). */
             subject: string;
@@ -8778,7 +8801,7 @@ export interface components {
             subtitle?: components["schemas"]["BTreeMap"] | null;
             title?: components["schemas"]["BTreeMap"] | null;
         };
-        /** @description The running A/B test that changes the hero, which locks it. */
+        /** @description The running A/B test that changes the hero, which locks it; the other sections stay open. */
         HeroTest: {
             /** Format: uuid */
             id: string;
@@ -8802,14 +8825,26 @@ export interface components {
         };
         /** @description What the home page editor starts from. */
         HomeEditor: {
+            draft?: components["schemas"]["StoredDraft"] | null;
+            /** @description Of the draft, else of the live page, for every market with a domain. */
+            empty_sections: components["schemas"]["EmptySection"][];
             /** @description The live hero. */
             hero: components["schemas"]["HomeHero"];
             hero_test?: components["schemas"]["HeroTest"] | null;
+            /**
+             * @description Of the draft, else of the live page; hidden sections are left out. Shoppers see another
+             *     language there.
+             */
+            missing_translations: components["schemas"]["MissingTranslation"][];
+            /** @description The live sections under the hero. */
+            sections: components["schemas"]["HomeSection"][];
             /** @description The built-in texts in every language of the shop's markets. */
             standard: components["schemas"]["HeroCopy"];
+            /** @description The section types the live theme shows. */
+            supported_sections: string[];
             /**
              * Format: date-time
-             * @description When the winner of an A/B test last became the hero, which dropped the draft of then.
+             * @description When the winner of an A/B test last became the hero, of the live page and of the draft.
              */
             winner_since?: string | null;
         };
@@ -8824,13 +8859,18 @@ export interface components {
             title?: components["schemas"]["BTreeMap"] | null;
         };
         HomeImage: {
-            /** @description At most 300 characters per language; empty for a picture that is only decoration. */
+            /**
+             * @description At most 300 characters per language. The hero's may be empty for a picture that is only
+             *     decoration; in another section such a picture has to say `decorative`.
+             */
             alt?: components["schemas"]["BTreeMap"];
             /**
              * Format: uuid
              * @description A processed image asset of the shop.
              */
             asset_id: string;
+            /** @description Only decoration, without a description. */
+            decorative?: boolean;
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
@@ -9768,6 +9808,12 @@ export interface components {
          * @enum {string}
          */
         Missing: "supplier_company_id" | "supplier_tax_id" | "supplier_vat_id" | "supplier_address" | "customer_company_id" | "customer_tax_id" | "customer_address" | "vat_in_euros";
+        /** @description A section without its texts in a language of a market that shows it. */
+        MissingTranslation: {
+            locale: string;
+            /** @description The id of the section. */
+            section: string;
+        };
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */
@@ -11805,6 +11851,18 @@ export interface components {
             /** @description One index per locale the tenant's markets sell in. */
             indexes: components["schemas"]["IndexStatus"][];
         };
+        /** @enum {string} */
+        SectionPart: "heading" | "text" | "button" | "links";
+        /**
+         * @description A text of a section that the page of every theme has to show. A button has to be a link; for
+         *     `links` the text is in the address of a visible one.
+         */
+        SectionText: {
+            part: components["schemas"]["SectionPart"];
+            /** @description The type of the section. */
+            section: string;
+            text: string;
+        };
         Segment: {
             /** Format: date-time */
             created_at: string;
@@ -12188,6 +12246,17 @@ export interface components {
         StockState: "in_stock" | "low_stock" | "backorder" | "out_of_stock";
         /** @enum {string} */
         StopReason: "manual" | "promoted" | "srm" | "harm" | "max_duration";
+        /** @description The unpublished home page. */
+        StoredDraft: {
+            hero: components["schemas"]["HomeHero"];
+            /**
+             * Format: uuid
+             * @description Names this save when it is published.
+             */
+            id: string;
+            /** @description The sections under the hero. */
+            sections: components["schemas"]["HomeSection"][];
+        };
         StorefrontToken: {
             /**
              * @description Public storefront token of the tenant (the edge sends it; it grants only public reads
@@ -17278,6 +17347,26 @@ export interface operations {
             };
         };
     };
+    discard_home_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     preview_home: {
         parameters: {
             query?: never;
@@ -17343,8 +17432,17 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description home_draft_changed, home_sections_not_open, hero_test_running */
+            /** @description home_draft_changed, hero_test_running */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description home_picture_undescribed, invalid_home */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
