@@ -1,6 +1,7 @@
 import { Card, Icon, linkClass } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { For, Show } from "solid-js";
+import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
 import { useMembership } from "../lib/me.ts";
@@ -8,13 +9,22 @@ import { accountSecurity, visibleSections } from "../lib/nav.ts";
 
 export default function Settings() {
   const { access } = useMembership();
+  const topics = () => visibleSections("settings", access());
   return (
     <>
       <PageHeader title={t("nav.settings")} />
+      <Jumps
+        label={t("content.parts")}
+        to={topics().map((topic) => ({
+          headingId: `settings-${topic.id}`,
+          label: t(topic.label),
+        }))}
+      />
       <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <For each={visibleSections("settings", access())}>
+        <For each={topics()}>
           {(topic) => (
             <Card
+              labelledBy={`settings-${topic.id}`}
               title={
                 <span class="flex items-center gap-2">
                   <Icon name={topic.icon} class="text-muted-foreground" />
@@ -39,7 +49,7 @@ export default function Settings() {
                 <Show when={topic.id === "team"}>
                   <li>
                     <A href={accountSecurity.href} class={`inline-block py-1 ${linkClass}`}>
-                      {t("nav.accountSecurity")}
+                      {t(accountSecurity.label)}
                     </A>
                   </li>
                 </Show>

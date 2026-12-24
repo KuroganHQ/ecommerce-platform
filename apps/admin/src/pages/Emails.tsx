@@ -85,6 +85,16 @@ const Problem = (props: { of: Message }) => (
   </Show>
 );
 
+const when = (m: Message) =>
+  m.accepted_at
+    ? t("emails.sentAt", { at: formatDateTime(m.accepted_at) })
+    : t(
+        m.status === "pending" || m.status === "sending"
+          ? "emails.waitingSince"
+          : "emails.createdAt",
+        { at: formatDateTime(m.created_at) },
+      );
+
 const wide = "hidden @2xl:table-cell";
 
 function MessageDetail(props: { id: string }) {
@@ -274,7 +284,7 @@ function MessageLog() {
                     <Th>{t("emails.email")}</Th>
                     <Th class="hidden @3xl:table-cell">{t("emails.template")}</Th>
                     <Th class={wide}>{t("emails.status")}</Th>
-                    <Th class={wide}>{t("emails.created")}</Th>
+                    <Th class={wide}>{t("emails.when")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -288,9 +298,12 @@ function MessageLog() {
                               ? t("orders.removedCustomer")
                               : t("emails.toPerson", { email: m.to_email })}
                           </p>
+                          <p class="text-xs text-muted-foreground @3xl:hidden">
+                            {emailName(m.template)}
+                          </p>
                           <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <StatusBadge status={m.status} />
-                            {t("emails.created")} {formatDateTime(m.created_at)}
+                            {when(m)}
                           </div>
                           <div class="@2xl:hidden">
                             <Problem of={m} />
@@ -306,7 +319,7 @@ function MessageLog() {
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
                         >
-                          {formatDateTime(m.created_at)}
+                          {when(m)}
                         </td>
                       </tr>
                     )}
@@ -537,7 +550,7 @@ export default function Emails() {
   const [tab, setTab] = createSignal("log");
   return (
     <>
-      <PageHeader title={t("emails.title")} description={t("emails.description")} />
+      <PageHeader title={t("emails.log")} description={t("emails.description")} />
       <Show
         when={can("admin")}
         fallback={
@@ -548,11 +561,11 @@ export default function Emails() {
         }
       >
         <Tabs
-          label={t("emails.title")}
+          label={t("emails.log")}
           value={tab()}
           onChange={setTab}
           items={[
-            { value: "log", label: t("emails.log"), content: () => <MessageLog /> },
+            { value: "log", label: t("emails.allMessages"), content: () => <MessageLog /> },
             {
               value: "suppressions",
               label: t("emails.suppressions"),

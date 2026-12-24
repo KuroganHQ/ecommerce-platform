@@ -468,7 +468,7 @@ test("an accepted AI revision from an insight is tested instead of published", a
     .getByRole("region", { name: "Result" })
     .locator("[aria-live=polite]")
     .first();
-  await expect(readout).toHaveText(/^Collecting data\./);
+  await expect(readout).toHaveText(/^Still collecting data\./);
   const sentence = (await readout.textContent()) ?? "";
 
   await admin.goto("/insights");

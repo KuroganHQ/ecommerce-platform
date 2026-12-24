@@ -2,6 +2,7 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
   Collapse,
@@ -30,7 +31,13 @@ import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { type FeedSource, feedPrefill, productCounts, shopUrl } from "../lib/store-import.ts";
+import {
+  type FeedSource,
+  feedPrefill,
+  productCounts,
+  shopUrl,
+  waitingImport,
+} from "../lib/store-import.ts";
 import { putFile } from "../lib/upload.ts";
 
 const FEED_SOURCES: Record<FeedSource, string> = {
@@ -286,6 +293,7 @@ function ImportList() {
     queryKey: tenantKey("imports"),
     queryFn: () => unwrap(api.GET("/admin/v1/imports", { params: { header: tenantHeader() } })),
   }));
+  const waiting = () => waitingImport(list.data?.items ?? []);
   const prefill = feedPrefill(useLocation().search);
   const [source, setSource] = createSignal<Schemas["Source"]>(prefill?.source ?? "store"),
     [market, setMarket] = createSignal(""),
@@ -340,6 +348,29 @@ function ImportList() {
   return (
     <>
       <PageHeader title={t("nav.shopImport")} description={t("content.importLead")} />
+      <Show when={waiting()}>
+        {(run) => (
+          <Card class="mb-4 max-w-2xl" title={t("content.waitingImport")}>
+            <p class="text-sm">
+              {t("content.waitingImportText", {
+                source: sourceLabel(run().source),
+                date: formatDateTime(run().created_at),
+              })}
+              <Show when={productCounts(run())}>
+                {(counts) => (
+                  <span class="figures">
+                    {" "}
+                    {t("nav.products")}: {t("content.foundCount", { count: counts().found })}.
+                  </span>
+                )}
+              </Show>
+            </p>
+            <A href={`/imports/${run().id}`} class={`mt-4 ${buttonClass({ variant: "confirm" })}`}>
+              {t("content.continue")}
+            </A>
+          </Card>
+        )}
+      </Show>
       <Card class="mb-4 max-w-2xl" title={t("content.newImport")}>
         <fieldset class="mb-5 flex flex-col gap-3">
           <legend class={`${labelClass} mb-2`}>{t("content.whereFrom")}</legend>

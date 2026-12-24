@@ -94,7 +94,8 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 **Settings form** (reference: `pages/TaxProfile.tsx`)
 `form.flex.max-w-2xl.flex-col.gap-6`: status `Alert`s first, `fieldset.flex.flex-col.gap-5`
 of fields (grids `gap-5`), radios in a `fieldset` with `legend class={labelClass}`, error as
-`Alert tone="error"`, footer `div.border-t.border-border.pt-5` with one confirm Save.
+`Alert tone="error"`, `SaveBar` (`components/SaveBar.tsx`) with one confirm Save: it stays in view, so it
+goes after a `Card`, never into one (a card clips it).
 Long settings: one `FieldGroup` (or `Card`) per topic.
 
 **Settings rows** (reference: `pages/PaymentMethods.tsx`): one `Card padding="none"` with a

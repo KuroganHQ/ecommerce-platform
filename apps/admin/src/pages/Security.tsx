@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { renderSVG } from "uqr";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
+import { accountSecurity } from "../lib/nav.ts";
 import { authClient, claims, refreshToken, requestPasswordReset } from "../lib/session.ts";
 import { signInError } from "./Login.tsx";
 
@@ -94,7 +95,7 @@ export default function Security() {
 
   const sendSetPassword = async () => {
     const ok = await run(async () => {
-      const r = await requestPasswordReset(claims()?.email ?? "");
+      const r = await requestPasswordReset(claims()?.email ?? "", accountSecurity.href);
       return { error: r.kind === "error" ? { code: r.code, status: r.status } : null };
     });
     if (ok) showToast({ title: t("security.setPasswordSent"), closeLabel: t("common.close") });
@@ -108,7 +109,7 @@ export default function Security() {
 
   return (
     <>
-      <PageHeader title={t("security.title")} />
+      <PageHeader title={t("nav.security")} />
       <QueryState query={state}>
         {(s) => (
           <Card
@@ -172,13 +173,17 @@ export default function Security() {
                   when={s.hasPassword}
                   fallback={
                     <div class="flex flex-col items-start gap-2">
-                      <p class="text-sm text-muted-foreground">
-                        {t("security.noPassword")} {t("security.comeBack")}
-                      </p>
-                      <Button onClick={() => void sendSetPassword()} loading={pending()}>
+                      <h3 class="text-sm font-semibold text-heading">{t("security.step1")}</h3>
+                      <p class="text-sm">{t("security.noPassword")}</p>
+                      <Button
+                        variant="confirm"
+                        onClick={() => void sendSetPassword()}
+                        loading={pending()}
+                      >
                         {t("security.sendSetPassword")}
                       </Button>
                       {errorLine()}
+                      <p class="mt-2 text-sm text-muted-foreground">{t("security.comeBack")}</p>
                     </div>
                   }
                 >

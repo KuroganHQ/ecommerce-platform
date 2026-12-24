@@ -63,7 +63,9 @@ export default function ContentPages() {
   const stateText = (p: Page) =>
     pageState(p) === "scheduled" && p.published_at
       ? t("content.scheduledFor", { date: formatDateTime(p.published_at) })
-      : undefined;
+      : blog() && pageState(p) === "published" && p.published_at
+        ? t("content.publishedOn", { date: formatDate(p.published_at) })
+        : undefined;
   const wide = "hidden @2xl:table-cell";
   return (
     <>
@@ -127,7 +129,9 @@ export default function ContentPages() {
                                   {kindName(p)}
                                   {" · "}
                                 </Show>
-                                <span class="figures">{formatDate(p.updated_at)}</span>
+                                <span class="figures">
+                                  {t("content.updatedOn", { date: formatDate(p.updated_at) })}
+                                </span>
                               </span>
                             </td>
                             <Show when={!blog()}>

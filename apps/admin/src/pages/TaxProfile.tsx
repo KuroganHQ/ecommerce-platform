@@ -11,6 +11,7 @@ import {
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { SaveBar } from "../components/SaveBar.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -149,7 +150,7 @@ export default function TaxProfile() {
 
   return (
     <>
-      <PageHeader title={t("taxProfile.title")} description={t("taxProfile.lead")} />
+      <PageHeader title={t("nav.taxProfile")} description={t("taxProfile.lead")} />
       <QueryState query={profile}>
         {(p) => (
           <form
@@ -210,9 +211,11 @@ export default function TaxProfile() {
                       label={t(
                         mode === "destination" ? "taxProfile.destination" : "taxProfile.origin",
                       )}
-                      description={
-                        mode === "origin_threshold" ? t("taxProfile.originHint") : undefined
-                      }
+                      description={t(
+                        mode === "destination"
+                          ? "taxProfile.destinationHint"
+                          : "taxProfile.originHint",
+                      )}
                       checked={form().distance_sales_mode === mode}
                       disabled={readOnly()}
                       onChange={() => set({ distance_sales_mode: mode })}
@@ -245,7 +248,7 @@ export default function TaxProfile() {
             <Show when={error()}>
               <Alert tone="error">{error()}</Alert>
             </Show>
-            <div class="border-t border-border pt-5">
+            <SaveBar>
               <Button
                 type="submit"
                 variant="confirm"
@@ -254,7 +257,7 @@ export default function TaxProfile() {
               >
                 {t("common.save")}
               </Button>
-            </div>
+            </SaveBar>
           </form>
         )}
       </QueryState>

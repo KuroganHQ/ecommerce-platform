@@ -18,6 +18,13 @@ export function feedPrefill(search: string): { source: FeedSource; url: string }
   return { source: params.get("source") === "google" ? "google" : "heureka", url };
 }
 
+export function waitingImport<R extends Pick<Schemas["ImportRun"], "status">>(
+  newestFirst: readonly R[],
+): R | undefined {
+  const next = newestFirst.find((run) => run.status === "analyzed" || run.status === "applied");
+  return next?.status === "analyzed" ? next : undefined;
+}
+
 /** Products only: one product groups several items of the source (its variants). */
 export function productCounts({
   status,

@@ -114,10 +114,50 @@ test("a change meant for a replaced bank account is refused and the new one show
   sql(`UPDATE bank_accounts SET fio_token = NULL WHERE ${mine}`);
 });
 
+test("switching off the last real way to pay asks first", async () => {
+  const dialog = page.getByRole("dialog", { name: /^Switch off Bank transfer in / });
+  await flip("Bank transfer").click();
+  await expect(dialog).toContainText("customers cannot finish an order");
+  await expectAccessible(page, "last payment method");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(offer("Bank transfer")).toBeChecked();
+
+  await flip("Test payment").click();
+  await expect(row("Test payment")).toContainText("Test, customers see it");
+  await expect(page.getByText("order without paying")).toBeVisible();
+  await flip("Bank transfer").click();
+  await expect(dialog).toContainText("Only test payments would stay");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await flip("Test payment").click();
+  await expect(offer("Test payment")).not.toBeChecked();
+  await expect(page.getByText("order without paying")).toHaveCount(0);
+
+  await flip("Bank transfer").click();
+  await dialog.getByRole("button", { name: "Switch off" }).click();
+  await expect(offer("Bank transfer")).not.toBeChecked();
+  expect(
+    sql(`SELECT enabled FROM payment_methods WHERE tenant_id = '${tenant}'
+      AND kind = 'bank_transfer'`),
+  ).toBe("f");
+  await flip("Bank transfer").click();
+  await expect(page.getByText("Bank transfer is on")).toBeVisible();
+});
+
+test("on a phone Save stays in view on a long form", async () => {
+  const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
+  await page.setViewportSize({ width: 390, height: 500 });
+  for (const path of ["/settings/tax", "/content/pages/new", "/settings/recommendations"]) {
+    await page.goto(path);
+    const save = page.locator("main form button[type=submit]").first();
+    await expect(save, path).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(desktop);
+});
+
 test("shipping prices by weight are entered in kilograms", async () => {
   await openPage(page, "Settings", "Shipping", "Shipping methods");
-  await page.getByRole("button", { name: "Add shipping method" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add shipping method" });
+  await page.getByRole("button", { name: "New shipping method" }).click();
+  const dialog = page.getByRole("dialog", { name: "New shipping method" });
   await dialog.getByLabel("Carrier").selectOption("ppl");
   await dialog.getByLabel("Name (English)").fill("Courier");
   await dialog.getByText("Set prices by weight").click();
@@ -175,4 +215,30 @@ test("the activity log tells all of it in sentences", async () => {
   await expect(log.getByRole("row", { name: "Created market" })).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(log.getByRole("row", { name: "Created market Slovensko" })).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: /^Order number, product/ });
+  await search.fill("courier");
+  await expect(log.getByRole("row", { name: "Created market Slovensko" })).toHaveCount(0);
+  await expect(log.getByRole("row", { name: "Created shipping method Courier" })).toBeVisible();
+  await search.fill("");
+  await page.getByLabel("From", { exact: true }).fill("2099-01-01");
+  await expect(page.getByText("Nothing matches the search and the filters")).toBeVisible();
+  await expectAccessible(page, "activity log without a match");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(log.getByRole("row", { name: "Created market Slovensko" })).toBeVisible();
+});
+
+test("a sign-in link needs only the email", async ({ browser }) => {
+  const fresh = await testContext(browser);
+  const p = await fresh.newPage();
+  await useEnglish(p);
+  await p.goto("/login");
+  await p.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(p.getByRole("heading", { name: "Sign in with a link" })).toBeVisible();
+  await expect(p.getByLabel("Password")).toHaveCount(0);
+  await expectAccessible(p, "sign in with a link");
+  await p.getByLabel("Email").fill(owner);
+  await p.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(p.getByRole("status")).toContainText(owner);
+  await fresh.close();
 });

@@ -105,7 +105,7 @@ export default function Redirects() {
         description={t("redirects.description")}
         actions={
           <Show when={list.data && !none() && !adding()}>
-            <Button variant="confirm" icon="plus" onClick={openForm}>
+            <Button variant="confirm" onClick={openForm}>
               {t("redirects.new")}
             </Button>
           </Show>
@@ -198,7 +198,10 @@ export default function Redirects() {
               <table class={tableClass} aria-label={t("redirects.title")}>
                 <thead>
                   <tr>
-                    <Th>{t("redirects.from")}</Th>
+                    <Th>
+                      <span class="hidden @2xl:inline">{t("redirects.from")}</span>
+                      <span class="@2xl:hidden">{t("redirects.title")}</span>
+                    </Th>
                     <Th class={wide}>{t("redirects.to")}</Th>
                     <Th class={wide}>{t("redirects.code")}</Th>
                     <Th srOnly>{t("common.actions")}</Th>
@@ -209,11 +212,15 @@ export default function Redirects() {
                     {(r) => (
                       <tr class="hover:bg-subtle">
                         <td class={tdClass}>
+                          <span class="text-muted-foreground @2xl:hidden">
+                            {t("redirects.fromShort")}:{" "}
+                          </span>
                           <span class="font-semibold text-heading wrap-anywhere">
                             {r.from_path}
                           </span>
-                          <span class="block text-muted-foreground wrap-anywhere @2xl:hidden">
-                            → {r.to_path}
+                          <span class="block wrap-anywhere @2xl:hidden">
+                            <span class="text-muted-foreground">{t("redirects.toShort")}: </span>
+                            {r.to_path}
                           </span>
                           <span class="block text-xs text-muted-foreground @2xl:hidden">
                             {kind(r)}

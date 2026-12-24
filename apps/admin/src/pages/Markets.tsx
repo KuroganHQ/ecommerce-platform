@@ -159,6 +159,7 @@ export default function Markets() {
                               {t("markets.locales")}: {languages(m)}
                             </p>
                             <MainLanguage market={m} />
+                            <p>{t(`markets.prices_${m.tax_mode}`)}</p>
                           </div>
                         </td>
                         <td class={`${tdClass} ${wide}`}>{countries(m)}</td>
@@ -166,12 +167,7 @@ export default function Markets() {
                           {languages(m)}
                           <MainLanguage market={m} />
                         </td>
-                        <td class={tdClass}>
-                          {m.currency}
-                          <p class="text-xs text-muted-foreground @2xl:hidden">
-                            {t(`markets.prices_${m.tax_mode}`)}
-                          </p>
-                        </td>
+                        <td class={tdClass}>{m.currency}</td>
                         <td class={`${tdClass} ${wide}`}>{t(`markets.${m.tax_mode}`)}</td>
                         <td class={`${tdClass} text-right`}>
                           <Button category="tertiary" size="small" onClick={() => setShown(m)}>

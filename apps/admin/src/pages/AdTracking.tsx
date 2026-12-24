@@ -288,7 +288,10 @@ export default function AdTracking() {
     ids.map((id) => markets.data?.items.find((m) => m.id === id)?.name ?? id).join(", ") || "—";
 
   const result = (d: Schemas["AdDelivery"], platforms: Config[]) => (
-    <DeliveryResult of={d} badge={<StatusBadge status={d.status} />}>
+    <DeliveryResult
+      of={d.status === "succeeded" ? { ...d, response_code: null } : d}
+      badge={<StatusBadge status={d.status} />}
+    >
       <Show
         when={
           (d.status === "dead" || d.status === "retrying") &&
@@ -502,7 +505,9 @@ export default function AdTracking() {
                                       : {eventName(d.event_name)}
                                     </p>
                                     <p class="figures text-xs text-muted-foreground">
-                                      {formatDateTime(d.occurred_at)}
+                                      {t("adTracking.queuedAt", {
+                                        at: formatDateTime(d.created_at),
+                                      })}
                                     </p>
                                     <div class="mt-1 @2xl:hidden">{result(d, data.items)}</div>
                                   </td>

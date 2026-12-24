@@ -54,7 +54,7 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await page.goto(await magicLink(owner, since));
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await openPage(page, "Settings", "Shop", "Legal & go-live");
-  await expect(page.getByText("Not ready to launch", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not complete yet", { exact: true })).toBeVisible();
   await expectAccessible(page, "content-legal");
   const form = page.getByRole("region", { name: "Company details", exact: true });
   for (const [label, value] of Object.entries({
@@ -73,16 +73,14 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
   const install = page.getByRole("region", {
-    name: "Create legal pages from templates",
+    name: "Legal pages from templates",
     exact: true,
   });
   await install.getByRole("checkbox", { name: "Czech", exact: true }).check();
   await install.getByRole("checkbox", { name: "Slovak", exact: true }).uncheck();
   await install.getByRole("checkbox", { name: "English", exact: true }).uncheck();
-  await install
-    .getByRole("button", { name: "Create legal pages from templates", exact: true })
-    .click();
-  await expect(install.getByRole("status")).toContainText("Pages created: 6. Already there: 0.");
+  await install.getByRole("button", { name: "Create draft legal pages", exact: true }).click();
+  await expect(install.getByRole("status")).toContainText("Drafts created: 6. Already there: 0.");
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {
@@ -305,7 +303,7 @@ test("uploads 107 feed items, reviews the collision and applies the import", asy
   await page.getByRole("radio", { name: "As a file", exact: true }).check();
   await expectAccessible(page, "content-imports");
   await page
-    .getByLabel("XML file", { exact: true })
+    .getByLabel("Product feed (XML file)", { exact: true })
     .setInputFiles(join(root, "fixtures/feeds/heureka-demo.xml"));
   await page.getByRole("button", { name: "Check the file", exact: true }).click();
   await expect(

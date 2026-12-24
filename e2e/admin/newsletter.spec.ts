@@ -153,7 +153,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   // The email log shows the test message.
   await openPage(page, "Settings", "Emails", "Email history");
-  await expect(page.getByRole("heading", { name: "Emails", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Email history", level: 1 })).toBeVisible();
   await page.getByLabel("Recipient's address").fill(tester);
   const log = page.getByRole("table", { name: "Email history" });
   const row = log.getByRole("row", { name: new RegExp(`Podzimní novinky ${run}`) });
@@ -327,7 +327,11 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   const subject = texts.getByRole("textbox", { name: "Subject", exact: true });
-  await subject.fill(`Potvrďte odběr {shop} ${run}`);
+  await subject.fill("Potvrďte odběr ");
+  await texts.getByRole("button", { name: "Insert shop name: Subject" }).click();
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveValue("Potvrďte odběr {shop}");
+  await subject.pressSequentially(` ${run}`);
   await texts.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();

@@ -6,6 +6,7 @@ import {
   nameAction,
   productCounts,
   shopUrl,
+  waitingImport,
 } from "./store-import.ts";
 
 describe("shop address", () => {
@@ -83,5 +84,20 @@ describe("brand suggestion actions", () => {
     expect(logoAction({ id: "a", status: "pending" }, null)).toBe("processing");
     expect(logoAction({ id: "a", status: "processing" }, null)).toBe("processing");
     expect(logoAction({ id: "a", status: "failed" }, null)).toBe("failed");
+  });
+});
+
+describe("an import that waits for its confirmation", () => {
+  const run = (id: string, status: "analyzed" | "applied" | "failed") => ({ id, status });
+
+  it("is the newest checked one", () => {
+    expect(
+      waitingImport([run("3", "failed"), run("2", "analyzed"), run("1", "analyzed")])?.id,
+    ).toBe("2");
+  });
+
+  it("is over once a later import finished", () => {
+    expect(waitingImport([run("2", "applied"), run("1", "analyzed")])).toBeUndefined();
+    expect(waitingImport([])).toBeUndefined();
   });
 });

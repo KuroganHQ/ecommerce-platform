@@ -197,16 +197,31 @@ function CarrierForm(props: {
     <Card
       title={name()}
       actions={
-        <Badge tone={props.account?.configured ? "info" : "neutral"}>
-          {props.account?.configured ? t("fulfillment.configured") : t("fulfillment.notConfigured")}
-        </Badge>
+        <Show
+          when={props.account?.configured}
+          fallback={<Badge>{t("fulfillment.notConfigured")}</Badge>}
+        >
+          <Show
+            when={props.account?.last_label_at}
+            fallback={
+              <>
+                <Badge tone="info">{t("fulfillment.configured")}</Badge>
+                <Badge tone="warning">{t("fulfillment.notChecked")}</Badge>
+              </>
+            }
+          >
+            <Badge tone="success">{t("fulfillment.accepted")}</Badge>
+          </Show>
+        </Show>
       }
     >
       <p class="text-sm">{t(`fulfillment.about_${props.carrier}`)}</p>
       <Show when={props.account?.configured && props.account.updated_at}>
         {(at) => (
           <p class="figures mt-1 text-sm text-muted-foreground">
-            {t("fulfillment.savedOn", { date: formatDateTime(at()) })}
+            {props.account?.last_label_at
+              ? t("fulfillment.acceptedOn", { date: formatDateTime(props.account.last_label_at) })
+              : t("fulfillment.savedOn", { date: formatDateTime(at()) })}
           </p>
         )}
       </Show>

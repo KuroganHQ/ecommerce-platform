@@ -129,6 +129,15 @@ export default function ContentLegal() {
               aria-label={t("content.checklist")}
               padding="none"
               title={t("content.checklist")}
+              footer={
+                <p class="text-sm text-muted-foreground">
+                  {t("content.beyondLegal")}{" "}
+                  <A href="/settings/payments" class={linkClass}>
+                    {t("content.toPayments")}
+                  </A>
+                  .
+                </p>
+              }
               actions={
                 <Badge tone={data.ready ? "success" : "warning"}>
                   {t(data.ready ? "content.ready" : "content.notReady")}
@@ -250,8 +259,8 @@ export default function ContentLegal() {
         </Card>
         <Card
           id="legal-pages"
-          aria-label={t("content.install")}
-          title={t("content.install")}
+          aria-label={t("content.installTitle")}
+          title={t("content.installTitle")}
           description={t(published() ? "content.allPublished" : "content.installDesc")}
           footer={
             published() ? undefined : (

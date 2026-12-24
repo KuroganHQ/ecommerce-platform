@@ -9,6 +9,7 @@ import {
   FileInput,
   FormGroup,
   labelClass,
+  linkClass,
   PermissionDenied,
   ProgressBar,
   SelectField,
@@ -108,6 +109,16 @@ function outcome({ status, report, progress }: Run): string {
     ? t("data.toImportAndBad", { count: report.records, bad })
     : t("data.toImportCount", { count: report.records });
 }
+
+const skipped = (run: Run) => (run.status === "applied" ? (run.report?.invalid_rows ?? 0) : 0);
+
+const StatusBadge = (props: { run: Run }) => (
+  <Badge tone={skipped(props.run) ? "warning" : tone[props.run.status]}>
+    {skipped(props.run)
+      ? plural("data.importedPartly", skipped(props.run))
+      : t(`data.status_${props.run.status}`)}
+  </Badge>
+);
 
 function Counts(props: { counts: Record<string, number> }) {
   return (
@@ -286,7 +297,7 @@ function RunDetail() {
         {(run: Run) => (
           <div class="flex max-w-5xl flex-col gap-4">
             <div role="status" class="flex flex-wrap items-center gap-2">
-              <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+              <StatusBadge run={run} />
               <span class="figures text-sm text-muted-foreground">
                 {formatDateTime(run.created_at)}
               </span>
@@ -321,7 +332,7 @@ function RunDetail() {
             <Show when={run.report}>
               {(report) => (
                 <Show when={run.status === "applied"} fallback={<Report report={report()} />}>
-                  <Collapse summary={t("content.showReport")}>
+                  <Collapse open={skipped(run) > 0} summary={t("content.showReport")}>
                     <Report report={report()} />
                   </Collapse>
                 </Show>
@@ -563,13 +574,23 @@ function ImportList() {
                             {formatDateTime(run.created_at)}
                           </p>
                           <div class="mt-1 @2xl:hidden">
-                            <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+                            <StatusBadge run={run} />
                           </div>
                         </td>
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
-                          <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+                          <StatusBadge run={run} />
                         </td>
-                        <td class={`${tdClass} figures text-right`}>{outcome(run)}</td>
+                        <td class={`${tdClass} figures text-right`}>
+                          {outcome(run)}
+                          <Show when={skipped(run)}>
+                            <A
+                              href={`/data/imports/${run.id}`}
+                              class={`relative z-10 block text-xs ${linkClass}`}
+                            >
+                              {t("data.seeSkipped")}
+                            </A>
+                          </Show>
+                        </td>
                       </tr>
                     )}
                   </For>

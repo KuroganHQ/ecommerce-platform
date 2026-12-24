@@ -1,6 +1,7 @@
 import { contentLocales, formatDateTime, languageInText, plural, t } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
 import { emailName } from "./emails.ts";
+import { fromLocalInput } from "./money.ts";
 
 type Entry = Schemas["AuditEntry"];
 type Fields = Record<string, unknown>;
@@ -208,8 +209,17 @@ export interface Sentence {
   detail: string | undefined;
 }
 
+function deed(e: Entry): string | undefined {
+  const diff = fields(e.diff);
+  const kind = fields(diff?.after ?? diff?.before)?.kind ?? e.record?.page_kind;
+  const change = pick(["created", "updated", "deleted"], e.action.replace("page.", ""));
+  return change && kind === "blog_post"
+    ? t(`audit.didArticle.${change}`)
+    : t(`audit.did.${e.action}`);
+}
+
 export function sentence(e: Entry): Sentence {
-  const did: string | undefined = t(`audit.did.${e.action}`);
+  const did = deed(e);
   return did
     ? { did, record: recordName(e), href: recordPage(e), detail: detail(e) }
     : { did: t("audit.other"), record: undefined, href: undefined, detail: undefined };
@@ -237,3 +247,12 @@ export const peopleOptions = (people: Schemas["AuditPerson"][], me: string | und
       const mine = p.actor === me && p.actor_email;
       return { value: p.actor, label: mine ? `${label} (${t("staff.you")})` : label };
     });
+
+export function dayBounds(from: string, to: string) {
+  const after = new Date(`${to}T00:00`);
+  after.setDate(after.getDate() + 1);
+  return {
+    from: (from && fromLocalInput(`${from}T00:00`)) || undefined,
+    to: Number.isNaN(after.getTime()) ? undefined : after.toISOString(),
+  };
+}

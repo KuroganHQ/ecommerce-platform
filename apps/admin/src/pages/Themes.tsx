@@ -12,8 +12,8 @@ import {
 } from "@platform/ui";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, Show } from "solid-js";
-import { Jumps } from "../components/Jumps.tsx";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop, previewLink } from "../components/theme/LiveShop.tsx";
@@ -179,6 +179,10 @@ export default function Themes() {
       ? () => setPublishing(r)
       : undefined;
   };
+  const parts = () => [
+    ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changeLook") }] : []),
+    { headingId: "ai-edit-h", label: t("themes.ai.title") },
+  ];
   const making = () => fork.isPending || reset.isPending || upload.isPending;
   let fileInput: HTMLInputElement | undefined;
 
@@ -189,6 +193,13 @@ export default function Themes() {
         description={t("themes.description")}
         actions={
           <>
+            <Show when={live()}>
+              <span class="hidden @4xl:contents">
+                <For each={parts()}>
+                  {(part) => <Button onClick={() => jumpTo(part.headingId)}>{part.label}</Button>}
+                </For>
+              </span>
+            </Show>
             <Show when={markets.data?.shop_url}>
               {(url) => (
                 <a href={url()} target="_blank" rel="noopener noreferrer" class={buttonClass()}>
@@ -245,13 +256,7 @@ export default function Themes() {
         }
       />
       <Show when={live()}>
-        <Jumps
-          label={t("themes.parts")}
-          to={[
-            ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changes.tokens") }] : []),
-            { headingId: "ai-edit-h", label: t("themes.ai.title") },
-          ]}
-        />
+        <Jumps label={t("themes.parts")} to={parts()} />
       </Show>
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
