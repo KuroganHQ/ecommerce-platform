@@ -18,6 +18,7 @@ mod customers;
 mod experiments;
 mod feeds;
 mod flows;
+mod home;
 mod http;
 mod insights;
 mod marketing;
