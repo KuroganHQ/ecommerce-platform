@@ -24,6 +24,7 @@ mod home;
 mod http;
 mod insights;
 mod marketing;
+mod markets;
 mod payments;
 mod portability;
 mod pricing;
