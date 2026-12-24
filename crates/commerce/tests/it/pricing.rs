@@ -1079,7 +1079,11 @@ async fn stock_movements_and_the_last_unit_race(db: PgPool) {
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
     let page = inventory::movements(&mut tx, v, None, 10).await.unwrap();
     assert_eq!(page.items.len(), 4);
-    let listed = inventory::list(&mut tx, Some(product.id), None, 10)
+    let of_product = inventory::LevelFilter {
+        product_id: Some(product.id),
+        ..Default::default()
+    };
+    let listed = inventory::list(&mut tx, &of_product, None, 10)
         .await
         .unwrap();
     assert_eq!(listed.items[0].level.reserved, 1);

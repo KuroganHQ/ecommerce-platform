@@ -48,8 +48,10 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await expect(dialog).toBeHidden();
 
   const row = page.getByRole("row", { name: new RegExp(name) });
-  await expect(row.getByText("Scheduled")).toBeVisible();
-  await row.getByRole("button", { name: new RegExp(`^Preview.*${name}`) }).click();
+  await expect(row.getByRole("cell", { name: "Scheduled", exact: true })).toBeVisible();
+  await expect(row.getByText(/^Starts /).filter({ visible: true })).toBeVisible();
+  await row.getByRole("button", { name: `Actions: ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
   const preview = page.getByRole("dialog", { name: `Preview: ${name}` });
   await expect(preview.getByRole("cell", { name: "Čepice Merino" })).toBeVisible();
   await expect(preview.getByRole("cell", { name: "Mikina Merino" })).toBeVisible();
@@ -75,8 +77,9 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await openPage(page, "Products", "Collections");
   await page
     .getByRole("row", { name: new RegExp(name) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${name}`) })
+    .getByRole("button", { name: `Actions: ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
 });

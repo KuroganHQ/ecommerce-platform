@@ -8,11 +8,13 @@ import {
   assistant,
   dockerExec,
   expectAccessible,
+  hold,
   magicLink,
   newChat,
   openPage,
   sql as querySql,
   run,
+  typeAt,
   useEnglish,
 } from "./support.ts";
 
@@ -88,11 +90,13 @@ async function openProduct(): Promise<string> {
   const id = sql(`SELECT p.id FROM products p JOIN product_translations t ON t.product_id = p.id
     WHERE p.tenant_id = ${DEMO} AND t.locale = 'cs' AND t.name = '${productName}' LIMIT 1`)[0];
   await page.goto(`/products/${id}`);
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: productName, level: 1 })).toBeVisible();
   await newChat(page);
   return id ?? "";
 }
 
+const unfold = (title: string) =>
+  page.getByRole("main").locator("summary").filter({ hasText: title }).click();
 const message = () => assistant(page).getByRole("textbox", { name: "Message" });
 const compareAt = () =>
   page
@@ -181,7 +185,7 @@ test("writes a description that is approved per field and shown in the open form
   const own = `Own short text ${run}`;
   await field("Short description").fill(own);
   await field("Description").fill(`Own description ${run}`);
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   const saves: string[] = [];
@@ -225,12 +229,13 @@ test("writes a description that is approved per field and shown in the open form
 
 test("a text changed in the meantime is reported and not overwritten", async () => {
   await openProduct();
+  await unfold("Search engines");
   await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(card().getByRole("checkbox", { name: "SEO title (CS)" })).toBeVisible({
     timeout: 30_000,
   });
   await field("SEO title").fill(`Own title ${run}`);
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   await card().getByRole("button", { name: "Approve selected (2)" }).click();
@@ -245,6 +250,89 @@ test("a text changed in the meantime is reported and not overwritten", async () 
   await expect(card()).toContainText("The approved texts are saved.");
   await expect(field("SEO title")).not.toHaveValue(`Own title ${run}`);
   await expect(page.getByText("AI-generated: SEO title (CS)")).toBeVisible();
+});
+
+/** Approves a text while the prices are being saved, then answers the save; the reload waits. */
+async function approveDuringSave(refuse: boolean) {
+  const id = await openProduct();
+  await unfold("Search engines");
+  await field("SEO title").fill(`Before approval ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
+  const approve = card().getByRole("button", { name: /^Approve selected/ });
+  await expect(approve).toBeVisible({ timeout: 30_000 });
+
+  const puts = await hold(page, "**/price-lists/*/prices", "PUT");
+  const typed = String(Number(await price().inputValue()) + 1);
+  await price().fill(typed);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await puts.asked();
+  await approve.click();
+  await expect(card()).toContainText("The approved texts are saved.");
+  const reload = await hold(page, `**/admin/v1/products/${id}`, "GET");
+  puts.answer({ refuse });
+  await reload.asked();
+  return { reload, typed };
+}
+
+test("a text approved while a refused save runs is shown, and nothing typed meanwhile is lost", async () => {
+  const { reload, typed } = await approveDuringSave(true);
+  const brand = await field("Brand").inputValue();
+  await typeAt(page, field("Brand"), "XYZ");
+  await expect(field("Brand"), "locked until the reload is answered").toHaveValue(brand);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(price()).toHaveValue(typed);
+  reload.answer();
+  await expect(field("SEO title")).not.toHaveValue(`Before approval ${run}`);
+  await expect(price()).toHaveValue(typed);
+  await expect(price()).toBeFocused();
+  await expect(page.getByText("these prices are not")).toBeVisible();
+  await page.unrouteAll();
+});
+
+test("a reload that fails after a save gives the form back", async () => {
+  const { reload, typed } = await approveDuringSave(false);
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  await expect(saveButton).toBeDisabled();
+  reload.answer({ refuse: true });
+  await expect(
+    changedNotice().filter({ hasText: "may have changed this product" }),
+    "the approved text is not in the form",
+  ).toContainText("can overwrite an approved text");
+  await expect(saveButton).toBeEnabled();
+  await expect(saveButton).toBeFocused();
+  await expect(price()).toHaveValue(Number(typed).toFixed(2));
+  await field("Short description").fill(`After the reload ${run}`);
+  await expect(page.getByText(/^Unsaved changes: texts/)).toBeVisible();
+  await page.unrouteAll();
+});
+
+test("a text approved while the product itself is refused is announced before the next save", async () => {
+  const id = await openProduct();
+  await unfold("Search engines");
+  await field("SEO title").fill(`Before refusal ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await sendRequest(SEO_LINK, SEO_REQUEST);
+  const approve = card().getByRole("button", { name: /^Approve selected/ });
+  await expect(approve).toBeVisible({ timeout: 30_000 });
+
+  const notice = changedNotice().filter({ hasText: "may have changed this product" });
+  const puts = await hold(page, `**/admin/v1/products/${id}`, "PUT");
+  await field("Short description").fill(`Kept text ${run}`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await puts.asked();
+  await approve.click();
+  await expect(card()).toContainText("The approved texts are saved.");
+  await expect(notice).toHaveCount(0);
+  puts.answer({ refuse: true });
+  await expect(notice).toContainText("can overwrite an approved text");
+  await expect(field("Short description")).toHaveValue(`Kept text ${run}`);
+  await page.unrouteAll();
+  await notice.getByRole("button", { name: "Load the saved version" }).click();
+  await expect(field("SEO title")).not.toHaveValue(`Before refusal ${run}`);
+  await expect(notice).toHaveCount(0);
 });
 
 test("translates the product into two languages and keeps glossary terms", async () => {
@@ -348,6 +436,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   expect(before.size).toBeGreaterThan(0);
   await openProduct();
   const shown = await price().inputValue();
+  await unfold("Compare-at prices");
   await compareAt().fill("999");
   const panel = assistant(page);
   await panel
@@ -408,6 +497,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
 test("a bulk change that ends with the panel closed is announced on the open product", async () => {
   await openProduct();
   const shown = await price().inputValue();
+  await unfold("Compare-at prices");
   await compareAt().fill("999");
   const finish = await applyHeldPlan("Lower prices of T-shirts by 1 % in SK");
   await assistant(page).getByRole("button", { name: "Close assistant" }).click();
@@ -420,12 +510,12 @@ test("a bulk change that ends with the panel closed is announced on the open pro
   await expect(changedNotice()).toContainText("may have changed this product");
   await expect(price()).toHaveValue(shown);
 
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     price(),
     "a typed compare-at price does not hold on to the old price",
   ).not.toHaveValue(shown);
-  await expect(compareAt()).toHaveValue("999");
+  await expect(compareAt()).toHaveValue("999.00");
   await page.unrouteAll();
 });
 
@@ -442,7 +532,7 @@ test("a bulk change is still followed after the page is loaded again", async () 
   await page.reload();
   finish();
   await expect(announced).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: productName, level: 1 })).toBeVisible();
   await expect(assistant(page)).toHaveCount(0);
   await expect(changedNotice()).toContainText("may have changed this product");
   await page.unrouteAll();
@@ -482,9 +572,9 @@ test("the end of a bulk change keeps unsaved edits and says the product may have
   await expect(price()).toHaveValue("77.70");
   await expectAccessible(page, "product that may have changed");
 
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
-  await expect(price(), "saving the texts keeps the typed price").toHaveValue("77.70");
+  await expect(price(), "saving keeps the typed price").toHaveValue("77.70");
   await expect(brand).toHaveValue(`Changed elsewhere ${run}`);
   await expect(notice).toHaveCount(0);
 
@@ -506,6 +596,7 @@ test("a field's request waits in the message box with the product it belongs to"
   };
   page.on("request", record);
   await message().fill("Be brief.");
+  await unfold("Search engines");
   await page.getByRole("button", { name: SEO_LINK }).click();
   const request = `Be brief.\n${SEO_REQUEST}`;
   await expect(message()).toHaveValue(request);
@@ -524,7 +615,7 @@ test("a field's request waits in the message box with the product it belongs to"
     .first();
   const next = (await other.textContent()) ?? "";
   await other.click();
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: next, level: 1 })).toBeVisible();
   await expect(chip).toHaveText(first);
   expect(sent).toEqual([]);
 
@@ -536,6 +627,7 @@ test("a field's request waits in the message box with the product it belongs to"
   await openPage(page, "Orders");
   await expect(chip).toHaveText("Sees: All orders");
   await page.goBack();
+  await unfold("Search engines");
   await page.getByRole("button", { name: SEO_LINK }).click();
   await openPage(page, "Orders");
   await expect(chip).toHaveText(`Sees: ${next}`);
@@ -591,6 +683,7 @@ test("a used-up allowance is explained, and the request can be sent again", asyn
   setQuota(1);
   await openProduct();
   const panel = assistant(page);
+  await unfold("Search engines");
   await sendRequest(SEO_LINK, SEO_REQUEST);
   await expect(panel.getByRole("region", { name: "Conversation" })).toContainText(
     "has used up its AI allowance for this month",

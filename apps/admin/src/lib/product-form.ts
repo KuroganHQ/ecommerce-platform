@@ -37,14 +37,33 @@ export interface TranslationDraft {
   seo_description: string;
 }
 
+/**
+ * `key` is the identity of an option, a value or a variant while the form is open: the stored
+ * code or id, or a random one until the product is saved. It never follows what is typed.
+ */
+export interface OptionDraft extends Omit<ProductOption, "code" | "values"> {
+  key: string;
+  values: (Omit<ProductOption["values"][number], "code"> & { key: string })[];
+}
+
 export interface VariantDraft {
-  id?: string;
+  key: string;
+  /** Empty: made from the product name and the options when the product is saved. */
   sku: string;
   ean: string;
   weight_g: string;
-  option_values: Record<string, string>;
+  /** Option key -> value key. */
+  values: Record<string, string>;
   is_default: boolean;
 }
+
+/** `variant` is a variant's key; without it the picture or value is for the whole product. */
+type OfVariant<T> = Omit<T, "variant_sku"> & { variant?: string | null };
+export type MediaDraft = OfVariant<ProductMedia>;
+export type ParameterDraft = OfVariant<ParameterValue>;
+
+export const newKey = () => `new:${crypto.randomUUID()}`;
+export const isNew = (key: string) => key.startsWith("new:");
 
 export interface PartyDraft {
   name: string;
@@ -58,11 +77,11 @@ export interface ProductDraft {
   status: ProductStatus;
   brand: string;
   translations: Record<ContentLocale, TranslationDraft>;
-  options: ProductOption[];
+  options: OptionDraft[];
   variants: VariantDraft[];
   category_ids: string[];
-  parameters: ParameterValue[];
-  media: ProductMedia[];
+  parameters: ParameterDraft[];
+  media: MediaDraft[];
   manufacturer: PartyDraft;
   eu_responsible_person: PartyDraft;
   safety_info: Record<ContentLocale, string>;
@@ -136,22 +155,30 @@ export function draftFromProduct(p: Product): ProductDraft {
         }
       : emptyTranslation();
   });
+  const keyed = <T extends { variant_sku?: string | null }>({ variant_sku, ...item }: T) => ({
+    ...item,
+    variant: p.variants.find((v) => v.sku === variant_sku)?.id ?? null,
+  });
   return {
     status: p.status,
     brand: p.brand ?? "",
     translations,
-    options: p.options,
+    options: p.options.map(({ code, values, ...o }) => ({
+      ...o,
+      key: code,
+      values: values.map(({ code, ...v }) => ({ ...v, key: code })),
+    })),
     variants: p.variants.map((v) => ({
-      id: v.id,
+      key: v.id,
       sku: v.sku,
       ean: v.ean ?? "",
       weight_g: v.weight_g == null ? "" : String(v.weight_g),
-      option_values: v.option_values ?? {},
+      values: v.option_values ?? {},
       is_default: v.is_default,
     })),
     category_ids: p.category_ids,
-    parameters: p.parameters,
-    media: p.media.map((m) => ({ ...m, alt_i18n: { ...m.alt_i18n } })),
+    parameters: p.parameters.map(keyed),
+    media: p.media.map(keyed),
     manufacturer: party(p.gpsr.manufacturer),
     eu_responsible_person: party(p.gpsr.eu_responsible_person),
     safety_info: perLocale((l) => p.gpsr.safety_info?.[l] ?? ""),
@@ -211,45 +238,86 @@ function weight(s: string): number | null {
   return n;
 }
 
-function compactOptions(options: readonly ProductOption[]): ProductOption[] {
-  return options.map((o) => ({
-    ...o,
-    name_i18n: compactI18n(o.name_i18n),
-    values: o.values.map(({ swatch, ...v }) => ({
-      ...v,
-      name_i18n: compactI18n(v.name_i18n),
-      ...(swatch?.trim() ? { swatch: swatch.trim() } : {}),
-    })),
-  }));
+/** `wanted`, numbered when it is in `taken`; the result is taken from then on. */
+function unused(wanted: string, taken: Set<string>): string {
+  let name = wanted;
+  for (let i = 2; taken.has(name); i++) name = `${wanted}-${i}`;
+  taken.add(name);
+  return name;
 }
 
-export function settleOptions(
-  options: readonly ProductOption[],
-  codeFor: (value: ProductOption["values"][number], taken: readonly string[]) => string,
-): ProductOption[] {
-  return options.map((o) => {
-    const taken: string[] = [];
-    return {
-      ...o,
-      name_i18n: compactI18n(o.name_i18n),
-      values: o.values.map((v) => {
-        const code = codeFor(v, taken);
-        taken.push(code);
-        return { ...v, code, name_i18n: compactI18n(v.name_i18n) };
-      }),
-    };
+type Named = { key: string; name_i18n: I18n };
+
+/** Key -> code: a stored one stays, a new one comes from the name and is in no `stored` item. */
+function codesOf(
+  items: readonly Named[],
+  stored: readonly { code: string }[] = [],
+  fallback: string,
+): Map<string, string> {
+  const taken = new Set([...stored.map((s) => s.code), ...items.map((i) => i.key)]);
+  const code = ({ key, name_i18n }: Named) => {
+    if (!isNew(key)) return key;
+    const name = CONTENT_LOCALES.map((l) => name_i18n[l]?.trim()).find(Boolean) ?? "";
+    return unused(codify(name).slice(0, 60) || fallback, taken);
+  };
+  return new Map(items.map((item) => [item.key, code(item)]));
+}
+
+/** The options and variants with the codes and SKUs they are saved with. */
+function settled(d: ProductDraft, stored?: Pick<Product, "options">) {
+  const codes = codesOf(d.options, stored?.options, "option");
+  const valueCodes = new Map(
+    d.options.map((o) => {
+      const before = stored?.options.find((s) => s.code === o.key);
+      return [o.key, codesOf(o.values, before?.values, "value")];
+    }),
+  );
+  const base = skuBase(CONTENT_LOCALES.map((l) => d.translations[l].name).find(Boolean) ?? "");
+  const taken = new Set(d.variants.map((v) => v.sku.trim()));
+  const variants = d.variants.map(({ key, values, ...v }) => {
+    const option_values = Object.fromEntries(
+      Object.entries(values).map(([o, x]) => [codes.get(o) ?? o, valueCodes.get(o)?.get(x) ?? x]),
+    );
+    const made = [base || "SKU", ...Object.values(option_values)].join("-").toUpperCase();
+    const sku = v.sku.trim() || unused(made.slice(0, 60), taken);
+    return { ...v, key, sku, option_values };
   });
+  const skus = new Map(variants.map((v) => [v.key, v.sku]));
+  return {
+    options: d.options.map(({ key, values, name_i18n, ...o }) => ({
+      ...o,
+      code: codes.get(key) ?? key,
+      name_i18n: compactI18n(name_i18n),
+      values: values.map(({ key: value, swatch, ...v }) => ({
+        ...v,
+        code: valueCodes.get(key)?.get(value) ?? value,
+        name_i18n: compactI18n(v.name_i18n),
+        ...(swatch?.trim() ? { swatch: swatch.trim() } : {}),
+      })),
+    })),
+    variants,
+    skus,
+  };
 }
 
-/** The API document for a draft; throws `DraftError` for values it cannot represent. */
-export function draftToInput(d: ProductDraft): ProductInput {
+/** The SKU each variant is saved with, by its key. */
+export const finalSkus = (d: ProductDraft, stored?: Pick<Product, "options">) =>
+  settled(d, stored).skus;
+
+/**
+ * The API document for a draft; throws `DraftError` for values it cannot represent. New options
+ * and values get codes that `stored` does not use.
+ */
+export function draftToInput(d: ProductDraft, stored?: Pick<Product, "options">): ProductInput {
+  const { options, variants, skus } = settled(d, stored);
+  const of = (variant?: string | null) => (variant ? { variant_sku: skus.get(variant) } : {});
   const translations = CONTENT_LOCALES.filter((l) => d.translations[l].name.trim() !== "").map(
     (locale) => {
       const t = d.translations[locale];
       return {
         locale,
         name: t.name.trim(),
-        slug: t.slug.trim(),
+        slug: t.slug.trim() || slugify(t.name),
         short_description: t.short_description.trim(),
         description_html: t.description_html,
         seo_title: opt(t.seo_title),
@@ -261,21 +329,25 @@ export function draftToInput(d: ProductDraft): ProductInput {
     status: d.status,
     brand: opt(d.brand),
     translations,
-    options: compactOptions(d.options),
-    variants: d.variants.map((v) => ({
-      ...(v.id ? { id: v.id } : {}),
-      sku: v.sku.trim(),
+    options,
+    variants: variants.map(({ key, ...v }) => ({
+      ...v,
+      ...(isNew(key) ? {} : { id: key }),
       ean: opt(v.ean),
       weight_g: weight(v.weight_g),
-      option_values: v.option_values,
-      is_default: v.is_default,
     })),
     category_ids: d.category_ids,
-    // Number inputs hold their text until saving.
-    parameters: d.parameters.map((p) =>
-      typeof p.value === "string" ? { ...p, value: num(p.value, "invalid_parameter_value") } : p,
-    ),
-    media: d.media.map((m) => ({ ...m, alt_i18n: compactI18n(m.alt_i18n ?? {}) })),
+    parameters: d.parameters.map(({ variant, ...p }) => ({
+      ...p,
+      // Number inputs hold their text until saving.
+      value: typeof p.value === "string" ? num(p.value, "invalid_parameter_value") : p.value,
+      ...of(variant),
+    })),
+    media: d.media.map(({ variant, ...m }) => ({
+      ...m,
+      alt_i18n: compactI18n(m.alt_i18n ?? {}),
+      ...of(variant),
+    })),
     gpsr: {
       manufacturer: partyInput(d.manufacturer),
       eu_responsible_person: partyInput(d.eu_responsible_person),
@@ -302,6 +374,36 @@ export function slugify(text: string): string {
     .replace(/-+$/, "");
 }
 
+export function skuBase(name: string): string {
+  return slugify(name).slice(0, 20).replace(/-+$/, "").toUpperCase();
+}
+
+export interface NewProductFields {
+  name: string;
+  locale: ContentLocale;
+  status: ProductStatus;
+  media: MediaDraft[];
+  category_ids: string[];
+}
+
+export function newProduct(f: NewProductFields, attempt: number): ProductInput {
+  const suffix = attempt > 1 ? `-${attempt}` : "";
+  const slug = slugify(f.name).slice(0, 190).replace(/-+$/, "") || "product";
+  const draft = emptyDraft();
+  draft.translations[f.locale] = {
+    ...draft.translations[f.locale],
+    name: f.name,
+    slug: slug + suffix,
+  };
+  return draftToInput({
+    ...draft,
+    status: f.status,
+    media: f.media,
+    category_ids: f.category_ids,
+    variants: variantMatrix([], []).map((v) => ({ ...v, sku: skuBase(slug) + suffix })),
+  });
+}
+
 /** Option/value code from a label: `[a-z0-9][a-z0-9_-]*`, at most 64 characters. */
 export function codify(text: string): string {
   return slugify(text).slice(0, 64).replace(/-+$/, "");
@@ -310,45 +412,148 @@ export function codify(text: string): string {
 /** The API's limit per product. */
 export const MAX_VARIANTS = 500;
 
-const comboKey = (values: Record<string, string>, codes: readonly string[]) =>
-  codes.map((c) => `${c}=${values[c] ?? ""}`).join("&");
-
 /**
- * Every combination of option values as a variant, in option order. Existing variants whose
- * combination still exists keep their id, SKU, EAN and weight; new combinations get a SKU
- * derived from `skuBase`. Without options there is exactly one variant.
+ * Every combination of option values as a variant, in option order. A variant you have becomes
+ * the first combination with all the values it has; when two become the same one, a stored one
+ * stays, the default first. `heir` picks another partner where one side has only one: the combination a
+ * product's only variant becomes, or the variant that stays when the last option goes.
  */
 export function variantMatrix(
-  options: readonly ProductOption[],
+  options: readonly OptionDraft[],
   existing: readonly VariantDraft[],
-  skuBase: string,
+  heir = -1,
 ): VariantDraft[] {
   // Count before materialising: a few options with many values explode combinatorially.
   const count = options.reduce((n, o) => n * o.values.length, 1);
   if (count > MAX_VARIANTS) throw new DraftError("too_many_variants");
-  const codes = options.map((o) => o.code);
   let combos: Record<string, string>[] = [{}];
   for (const o of options) {
-    combos = combos.flatMap((c) => o.values.map((v) => ({ ...c, [o.code]: v.code })));
+    combos = combos.flatMap((c) => o.values.map((v) => ({ ...c, [o.key]: v.key })));
   }
-  const byKey = new Map(existing.map((v) => [comboKey(v.option_values, codes), v]));
-  const base = skuBase.trim().toUpperCase().replace(/\s+/g, "-") || "SKU";
-  const out = combos.map((values) => {
-    const kept = byKey.get(comboKey(values, codes));
-    if (kept) return { ...kept, option_values: values };
-    const suffix = codes.map((c) => values[c]?.toUpperCase()).join("-");
-    return {
-      sku: suffix ? `${base}-${suffix}` : base,
-      ean: "",
-      weight_g: "",
-      option_values: values,
-      is_default: false,
-    };
-  });
-  if (out.length > 0 && !out.some((v) => v.is_default)) {
-    out[0] = { ...(out[0] as VariantDraft), is_default: true };
+  const kept = new Map<Record<string, string>, VariantDraft>();
+  const rank = (v: VariantDraft) =>
+    count === 1 && v === existing[heir] ? 4 : (isNew(v.key) ? 0 : 2) + Number(v.is_default);
+  for (const v of [...existing].sort((a, b) => rank(b) - rank(a))) {
+    const fitting = combos.filter((combo) =>
+      options.every((o) => !(o.key in v.values) || v.values[o.key] === combo[o.key]),
+    );
+    const combo = (existing.length === 1 && fitting[heir]) || fitting[0];
+    if (combo && !kept.has(combo)) kept.set(combo, v);
   }
+  const out = combos.map((values) => ({
+    ...(kept.get(values) ?? { key: newKey(), sku: "", ean: "", weight_g: "", is_default: false }),
+    values,
+  }));
+  if (out[0] && !out.some((v) => v.is_default)) out[0].is_default = true;
   return out;
+}
+
+export function variantsMatchOptions(
+  options: readonly OptionDraft[],
+  variants: readonly VariantDraft[],
+): boolean {
+  const complete = variants.every(
+    (v) =>
+      Object.keys(v.values).length === options.length &&
+      options.every((o) => o.values.some((x) => x.key === v.values[o.key])),
+  );
+  return (
+    complete &&
+    options.every((o) => o.values.every((x) => variants.some((v) => v.values[o.key] === x.key)))
+  );
+}
+
+/** The parts of `d` that change with its variants: what was only for a removed one goes. */
+export function withVariants(d: ProductDraft, variants: VariantDraft[]) {
+  const gone = (key?: string | null) => !!key && !variants.some((v) => v.key === key);
+  return {
+    variants,
+    media: d.media.map((m) => (gone(m.variant) ? { ...m, variant: null } : m)),
+    parameters: d.parameters.filter((p) => !gone(p.variant)),
+  };
+}
+
+export interface RemovedVariant {
+  key: string;
+  pictures: number;
+  /** Parameter ids. */
+  parameters: string[];
+}
+
+/** The variants of `d` that are not in `next`, with what goes with them. */
+export function removedVariants(d: ProductDraft, next: readonly VariantDraft[]): RemovedVariant[] {
+  return d.variants
+    .filter((v) => !next.some((n) => n.key === v.key))
+    .map(({ key }) => ({
+      key,
+      pictures: d.media.filter((m) => m.variant === key).length,
+      parameters: d.parameters.filter((p) => p.variant === key).map((p) => p.parameter_id),
+    }))
+    .filter((r) => !isNew(r.key) || r.pictures > 0 || r.parameters.length > 0);
+}
+
+const CHANGE_PARTS = {
+  texts: ["translations"],
+  media: ["media"],
+  variants: ["options", "variants"],
+  status: ["status"],
+  categories: ["category_ids"],
+  brand: ["brand"],
+  parameters: ["parameters"],
+  pricing: ["unit_measure", "unit_quantity", "tax_categories"],
+  compliance: ["manufacturer", "eu_responsible_person", "safety_info", "warnings"],
+  feeds: ["google_category", "heureka_category"],
+} as const satisfies Record<string, readonly (keyof ProductDraft)[]>;
+export type ChangedPart = keyof typeof CHANGE_PARTS;
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!isRecord(value)) return value;
+  return Object.entries(value)
+    .filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, v]) => [k, canonical(v)]);
+}
+
+export function changedParts(saved: ProductDraft, draft: ProductDraft): ChangedPart[] {
+  return (Object.keys(CHANGE_PARTS) as ChangedPart[]).filter((part) =>
+    CHANGE_PARTS[part].some((key) => !same(canonical(saved[key]), canonical(draft[key]))),
+  );
+}
+
+export type EditorPart =
+  | "prices"
+  | "content"
+  | "media"
+  | "variants"
+  | "seo"
+  | "parameters"
+  | "pricing"
+  | "compliance"
+  | "feeds";
+
+const ERROR_PARTS: Record<string, EditorPart> = {
+  invalid_translation: "content",
+  invalid_media: "media",
+  invalid_options: "variants",
+  invalid_variants: "variants",
+  invalid_sku: "variants",
+  invalid_ean: "variants",
+  invalid_weight: "variants",
+  sku_taken: "variants",
+  variant_options_taken: "variants",
+  invalid_slug: "seo",
+  slug_taken: "seo",
+  invalid_parameters: "parameters",
+  invalid_parameter_value: "parameters",
+  invalid_unit: "pricing",
+  invalid_tax_category: "pricing",
+  invalid_gpsr: "compliance",
+  invalid_category_path: "feeds",
+};
+
+export function errorPart(code: string): EditorPart | undefined {
+  return ERROR_PARTS[code];
 }
 
 /** GTIN-8/12/13/14 check digit (mirrors the API's validation for inline feedback). */
@@ -414,11 +619,8 @@ export function keepBulkChanges(
     parameters: keepItems(
       loaded.parameters,
       mine.parameters,
-      [
-        ...stored.parameters.filter((p) => !p.variant_sku),
-        ...mine.parameters.filter((p) => p.variant_sku),
-      ],
-      (p) => `${p.parameter_id}/${p.variant_sku ?? ""}`,
+      [...stored.parameters.filter((p) => !p.variant), ...mine.parameters.filter((p) => p.variant)],
+      (p) => `${p.parameter_id}/${p.variant ?? ""}`,
     ),
   };
 }
