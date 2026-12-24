@@ -87,6 +87,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     details: undefined as Promise<void> | undefined,
     probe: undefined as (() => Promise<Answer>) | undefined,
     lose: false,
+    broken: false,
     check: undefined as (() => Promise<void>) | undefined,
     before: undefined as ((route: Route) => Promise<boolean>) | undefined,
   };
@@ -308,6 +309,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     if (!order) return ok({ items: [], next_cursor: null });
     if (!action) {
       await state.details;
+      if (state.broken) return send(problem(500, "internal"));
       return ok(view(order));
     }
     if (action === "edits/preview") {
@@ -358,6 +360,8 @@ const result = (page: Page) => dialog(page).getByRole("region", { name: "After t
 
 const goesBack = (page: Page) =>
   result(page).locator("dt", { hasText: "Goes back" }).locator("xpath=following-sibling::dd[1]");
+
+const opener = (page: Page) => page.getByRole("button", { name: "Change items" });
 
 async function change(page: Page) {
   await page.getByRole("button", { name: "Change items" }).click();
@@ -622,9 +626,7 @@ test("a request that never arrived while the order changed is refused, shown ane
   ]);
 });
 
-test("a lost answer survives closing the dialog: reopened, it still makes one change", async ({
-  page,
-}) => {
+async function loseCap(page: Page) {
   const server = await open(page);
   server.order.paid = false;
   await page.reload();
@@ -637,16 +639,46 @@ test("a lost answer survives closing the dialog: reopened, it still makes one ch
     return true;
   };
   await confirm(page).click();
-  await expect(alert(page)).toContainText("the change may already be made");
+  await expect(alert(page)).toContainText("check the items of the order before");
+  return server;
+}
+
+async function startsFromTheOrder(page: Page) {
+  await change(page);
+  await expect(quantity(page, "Cap")).toHaveValue("1");
+  await expect(quantity(page, "Cap")).toBeEnabled();
+  await expect(result(page)).toContainText("Change a quantity or add an item");
+  await expect(alert(page)).toHaveCount(0);
+}
+
+test("closed after a lost answer, the dialog opens again only with the items of now", async ({
+  page,
+}) => {
+  const server = await loseCap(page);
+  const slow = held();
+  server.details = slow.until;
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText("CAP-1");
-  await change(page);
-  await expect(alert(page)).toContainText("the change may already be made");
-  await dialog(page).getByRole("button", { name: "Try again" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  expect(server.posts[1]).toEqual(server.posts[0]);
-  expect(server.order.items.filter((i) => i.name === "Cap")).toHaveLength(1);
+  await expect(opener(page)).toBeDisabled();
+  slow.release();
+  await expect(opener(page)).toBeFocused();
+  await startsFromTheOrder(page);
+  expect(server.posts).toHaveLength(1);
+});
+
+test("closed after a lost answer, an order that does not load offers no change", async ({
+  page,
+}) => {
+  const server = await loseCap(page);
+  server.broken = true;
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  const again = page.getByRole("main").getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  await expect(opener(page)).toHaveCount(0);
+  server.broken = false;
+  await again.click();
+  await startsFromTheOrder(page);
+  expect(server.posts).toHaveLength(1);
 });
 
 test("an item that was put back is no change, also after somebody else changed it", async ({
@@ -658,6 +690,7 @@ test("an item that was put back is no change, also after somebody else changed i
   await change(page);
   await dialog(page).getByRole("button", { name: "Remove Shirt" }).click();
   await dialog(page).getByRole("button", { name: "Put back Shirt" }).click();
+  await quantity(page, "Shirt").fill(" 2 ");
   await add(page, "Cap");
   await expect(result(page)).toContainText("+ 1 × Cap");
   for (const item of server.order.items) if (item.name === "Shirt") item.quantity = 1;
@@ -732,8 +765,6 @@ test("an order that cannot be changed gives the reason instead of the button", a
   await expect(page.getByRole("button", { name: "Change items" })).toHaveCount(0);
 });
 
-const opener = (page: Page) => page.getByRole("button", { name: "Change items" });
-
 for (const [what, answer] of [
   ["a server error", problem(500, "internal")],
   ["a refusal nobody knows", problem(409, "something_new")],
@@ -751,6 +782,17 @@ for (const [what, answer] of [
     await page.getByRole("main").getByRole("button", { name: "Try again" }).click();
     await expect(opener(page)).toBeVisible();
   });
+
+test("an order opened again is checked again", async ({ page }) => {
+  const server = await open(page);
+  await expect(opener(page)).toBeVisible();
+  await follow(page, "/orders");
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+  server.order.locked = "label_exists";
+  await follow(page, "/orders/o1");
+  await expect(page.getByRole("main")).toContainText("Cancel the label first.");
+  await expect(opener(page)).toHaveCount(0);
+});
 
 test("a slow check holds up nothing and does not land on another order", async ({ page }) => {
   const server = await open(page);

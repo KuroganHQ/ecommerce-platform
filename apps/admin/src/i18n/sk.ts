@@ -5022,7 +5022,7 @@ export const sk: Dictionary = {
     sending: "Mením položky…",
     done: "Položky sú zmenené",
     unanswered:
-      "Odpoveď neprišla, zmena už teda môže byť hotová. Skúste to znova, dvakrát sa neurobí.",
+      "Odpoveď neprišla, zmena už teda môže byť hotová. „Skúsiť znova“ ju urobí len raz. Ak okno zatvoríte, pozrite sa najprv na položky objednávky, kým ich budete znova meniť.",
     refused: {
       out_of_stock: "Pridaná položka je vypredaná.",
       insufficient_stock: "Pridanej položky nie je na sklade dosť.",

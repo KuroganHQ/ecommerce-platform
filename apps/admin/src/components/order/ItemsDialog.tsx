@@ -61,16 +61,19 @@ async function mayChange(id: string): Promise<"yes" | Refusal> {
 
 export function ChangeItems(props: Data) {
   const [open, setOpen] = createSignal(false);
-  const [unsettled, setUnsettled] = createSignal(false);
+  const [reloading, setReloading] = createSignal(false);
   let opener: HTMLButtonElement | undefined;
-  const close = (unanswered: boolean) => {
-    setUnsettled(unanswered);
+  const close = async (reload?: Promise<unknown>) => {
+    setReloading(reload !== undefined);
     setOpen(false);
+    await reload;
+    setReloading(false);
     setTimeout(() => opener?.focus());
   };
   const may = createQuery(() => ({
     queryKey: tenantKey("order", props.data.order.id, "may-change-items"),
     queryFn: () => mayChange(props.data.order.id),
+    gcTime: 0,
     refetchOnWindowFocus: "always",
     refetchInterval: (q) => (q.state.data === "invoice_pending" ? 5_000 : false),
   }));
@@ -85,7 +88,7 @@ export function ChangeItems(props: Data) {
           </Button>
         </Match>
         <Match when={may.data === "yes"}>
-          <Button ref={opener} size="small" onClick={() => setOpen(true)}>
+          <Button ref={opener} size="small" loading={reloading()} onClick={() => setOpen(true)}>
             {t("orderItems.title")}
           </Button>
         </Match>
@@ -97,14 +100,14 @@ export function ChangeItems(props: Data) {
           )}
         </Match>
       </Switch>
-      <Show when={open() || unsettled()}>
-        <ItemsDialog data={props.data} open={open()} onClose={close} />
+      <Show when={open()}>
+        <ItemsDialog data={props.data} onClose={close} />
       </Show>
     </>
   );
 }
 
-function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolean) => void }) {
+function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => void }) {
   const qc = useQueryClient();
   const refresh = useFulfillmentRefresh();
   const { can } = useMembership();
@@ -191,8 +194,7 @@ function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolea
   };
   const close = () => {
     if (sending()) return;
-    if (unanswered()) void refresh();
-    props.onClose(unanswered() !== undefined);
+    props.onClose(unanswered() && refresh());
   };
 
   const send = async () => {
@@ -228,7 +230,7 @@ function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolea
       submit.done();
       void refresh();
       if (!alive) return;
-      props.onClose(false);
+      props.onClose();
       showToast({ title: t("orderItems.done"), closeLabel: t("common.close") });
     } catch (error) {
       if (!alive) return;
@@ -265,7 +267,7 @@ function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolea
 
   return (
     <Dialog
-      open={props.open}
+      open
       onOpenChange={(open) => !open && close()}
       title={t("orderItems.title")}
       footer={
@@ -303,7 +305,7 @@ function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolea
               const typed = () => draft.typed[lineId] ?? now();
               const gone = () => typed().trim() === "0";
               const type = (value: string) =>
-                edit(() => setDraft("typed", lineId, value === now() ? undefined : value));
+                edit(() => setDraft("typed", lineId, value.trim() === now() ? undefined : value));
               return (
                 <ItemRow
                   name={name()}

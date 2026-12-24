@@ -4998,7 +4998,7 @@ export const cs: Dictionary = {
     sending: "Měním položky…",
     done: "Položky jsou změněné",
     unanswered:
-      "Odpověď nepřišla, změna už tedy může být hotová. Zkuste to znovu, dvakrát se neprovede.",
+      "Odpověď nepřišla, změna už tedy může být hotová. „Zkusit znovu“ ji provede jen jednou. Pokud okno zavřete, podívejte se nejdřív na položky objednávky, než je budete znovu měnit.",
     refused: {
       out_of_stock: "Přidaná položka je vyprodaná.",
       insufficient_stock: "Přidané položky není na skladě dost.",

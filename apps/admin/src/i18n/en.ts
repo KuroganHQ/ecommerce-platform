@@ -5032,7 +5032,7 @@ export const en = {
     sending: "Changing the items…",
     done: "Items changed",
     unanswered:
-      "No answer came, so the change may already be made. Try again: it is never made twice.",
+      "No answer came, so the change may already be made. “Try again” makes it only once. If you close this window instead, check the items of the order before you change them again.",
     refused: {
       out_of_stock: "An added item is sold out.",
       insufficient_stock: "There are not enough pieces of an added item in stock.",
