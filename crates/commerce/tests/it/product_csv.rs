@@ -14,11 +14,11 @@ use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
-struct Ctx {
+pub(crate) struct Ctx {
     owner: PgPool,
-    runtime: PgPool,
-    storage: Storage,
-    shop: Shop,
+    pub(crate) runtime: PgPool,
+    pub(crate) storage: Storage,
+    pub(crate) shop: Shop,
 }
 
 struct Sheet {
@@ -62,7 +62,7 @@ impl Sheet {
     }
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
     Ctx {
@@ -74,7 +74,7 @@ async fn setup(db: PgPool) -> Ctx {
 }
 
 impl Ctx {
-    async fn export(&self, format: CsvFormat) -> String {
+    pub(crate) async fn export(&self, format: CsvFormat) -> String {
         let bytes = export(&self.runtime, self.shop.tenant, "boss", format)
             .await
             .unwrap();
@@ -91,7 +91,7 @@ impl Ctx {
         }
     }
 
-    async fn step(&self, id: Uuid, step: &str) -> DataImport {
+    pub(crate) async fn step(&self, id: Uuid, step: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         match step {
             "analyze" => imports::analyze(&mut tx, "boss", id, &AnalyzeInput::default())
@@ -107,7 +107,7 @@ impl Ctx {
         imports::get(&mut tx, id).await.unwrap()
     }
 
-    async fn analyzed(&self, csv: &str) -> DataImport {
+    pub(crate) async fn analyzed(&self, csv: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let input = NewDataImport {
             kind: DataImportKind::Products,
@@ -130,7 +130,7 @@ impl Ctx {
         self.step(id, "analyze").await
     }
 
-    async fn import(&self, csv: &str) -> DataImport {
+    pub(crate) async fn import(&self, csv: &str) -> DataImport {
         let run = self.analyzed(csv).await;
         assert_eq!(run.status, DataImportStatus::Analyzed, "{:?}", run.error);
         let run = self.step(run.id, "apply").await;
@@ -140,7 +140,7 @@ impl Ctx {
         run
     }
 
-    async fn traces(&self) -> [i64; 4] {
+    pub(crate) async fn traces(&self) -> [i64; 4] {
         let events = sqlx::query_scalar("SELECT count(*) FROM queue.outbox")
             .fetch_one(&self.owner)
             .await
@@ -164,7 +164,7 @@ impl Ctx {
         out
     }
 
-    async fn count(&self, sql: &'static str) -> i64 {
+    pub(crate) async fn count(&self, sql: &'static str) -> i64 {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
     }
@@ -189,7 +189,7 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    async fn product_with(&self, sku: &str) -> Product {
+    pub(crate) async fn product_with(&self, sku: &str) -> Product {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let id: Uuid = sqlx::query_scalar("SELECT product_id FROM variants WHERE sku = $1")
             .bind(sku)
@@ -199,7 +199,7 @@ impl Ctx {
         products::get(&mut tx, id).await.unwrap()
     }
 
-    async fn price(&self, list: Uuid, variant: Uuid) -> Option<i64> {
+    pub(crate) async fn price(&self, list: Uuid, variant: Uuid) -> Option<i64> {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         pricing::list_prices(&mut tx, list, None, 1000)
             .await
@@ -211,7 +211,7 @@ impl Ctx {
     }
 }
 
-fn codes(run: &DataImport) -> Vec<(u64, &str)> {
+pub(crate) fn codes(run: &DataImport) -> Vec<(u64, &str)> {
     let report = run.report.as_ref().unwrap();
     report
         .errors
