@@ -9,7 +9,7 @@
 //!
 //! Logs carry feature, model, status, request id, tokens and latency, never prompt or output.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -258,8 +258,11 @@ impl Client {
     }
 }
 
-/// A Messages API response to a [`Turn`]: `refusal` and `max_tokens` stops are errors (a cut
-/// tool input must never run), the content must be an array.
+const SCHEMA_FAILED: &str = "schema_enforcement_failed";
+
+/// A Messages API response to a [`Turn`]: `refusal`, `max_tokens` and
+/// `schema_enforcement_failed` stops are errors (a cut tool input must never run), the content
+/// must be an array.
 pub fn parse_turn(raw: &Value) -> Result<Turn, Failure> {
     let usage: Usage = serde_json::from_value(raw["usage"].clone()).unwrap_or_default();
     let model = raw["model"].as_str().unwrap_or_default().to_owned();
@@ -271,6 +274,7 @@ pub fn parse_turn(raw: &Value) -> Result<Turn, Failure> {
     match raw["stop_reason"].as_str() {
         Some("refusal") => return Err(fail(AiError::Refused)),
         Some("max_tokens") => return Err(fail(AiError::Truncated)),
+        Some(SCHEMA_FAILED) => return Err(fail(AiError::InvalidOutput(SCHEMA_FAILED.into()))),
         _ => {}
     }
     let content = raw["content"]
@@ -477,8 +481,8 @@ pub fn backoff(attempt: u32, retry_after: Option<Duration>, jitter: f64) -> Dura
     base.mul_f64(1.0 + jitter.clamp(0.0, 1.0) * 0.25)
 }
 
-/// A Messages API response to a [`Completion`]: `refusal` and `max_tokens` stops are errors,
-/// the first text block must be one JSON object.
+/// A Messages API response to a [`Completion`]: `refusal`, `max_tokens` and
+/// `schema_enforcement_failed` stops are errors, the first text block must be one JSON object.
 pub fn parse_response(raw: &Value) -> Result<Completion, Failure> {
     let usage: Usage = serde_json::from_value(raw["usage"].clone()).unwrap_or_default();
     let model = raw["model"].as_str().unwrap_or_default().to_owned();
@@ -490,6 +494,7 @@ pub fn parse_response(raw: &Value) -> Result<Completion, Failure> {
     match raw["stop_reason"].as_str() {
         Some("refusal") => return Err(fail(AiError::Refused)),
         Some("max_tokens") => return Err(fail(AiError::Truncated)),
+        Some(SCHEMA_FAILED) => return Err(fail(AiError::InvalidOutput(SCHEMA_FAILED.into()))),
         _ => {}
     }
     let text = raw["content"]
@@ -593,6 +598,82 @@ impl Fake {
 }
 
 // ---------------------------------------------------------------------------------------
+// Models
+
+const DEFAULT_HELPER_MODEL: &str = "claude-sonnet-5-6";
+const SMALL_MODEL: &str = "claude-haiku-5-5";
+
+/// The features `AI_MODELS` can name, with their own model if they do not use the default one.
+/// `translate_short` is the part of `translate` with little source text.
+const HELPER_FEATURES: [(&str, Option<&str>); 10] = [
+    ("alt_text", Some(SMALL_MODEL)),
+    ("review_summary", Some(SMALL_MODEL)),
+    ("translate_short", Some(SMALL_MODEL)),
+    ("translate", None),
+    ("product_description", None),
+    ("category_description", None),
+    ("seo", None),
+    ("bulk_plan", None),
+    ("insight_hypothesis", None),
+    ("assistant_chat", None),
+];
+
+/// Feature -> model id. Features without an entry use `default`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelTable {
+    pub default: String,
+    by_feature: BTreeMap<&'static str, String>,
+}
+
+impl Default for ModelTable {
+    fn default() -> Self {
+        Self::new(DEFAULT_HELPER_MODEL.to_owned())
+    }
+}
+
+impl ModelTable {
+    pub fn new(default: String) -> Self {
+        let own = HELPER_FEATURES
+            .into_iter()
+            .filter_map(|(feature, model)| Some((feature, model?.to_owned())));
+        Self {
+            default,
+            by_feature: own.collect(),
+        }
+    }
+
+    /// Merges `feature=model;...` over the table: `seo=claude-haiku-5-5;alt_text=claude-sonnet-5-6`.
+    pub fn merge(mut self, spec: &str) -> Result<Self, String> {
+        for entry in spec.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+            let (feature, model) = entry
+                .split_once('=')
+                .map(|(f, m)| (f.trim(), m.trim()))
+                .filter(|(_, m)| is_model_id(m))
+                .ok_or_else(|| format!("{entry:?}: expected feature=model"))?;
+            let (feature, _) = HELPER_FEATURES
+                .into_iter()
+                .find(|(known, _)| *known == feature)
+                .ok_or_else(|| {
+                    let known = HELPER_FEATURES.map(|(f, _)| f).join(", ");
+                    format!("{entry:?}: unknown feature, expected one of {known}")
+                })?;
+            self.by_feature.insert(feature, model.to_owned());
+        }
+        Ok(self)
+    }
+
+    pub fn get(&self, feature: &str) -> &str {
+        self.by_feature.get(feature).unwrap_or(&self.default)
+    }
+}
+
+pub fn is_model_id(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b':'))
+}
+
+// ---------------------------------------------------------------------------------------
 // Prices
 
 /// USD micros per million tokens.
@@ -600,40 +681,54 @@ impl Fake {
 pub struct ModelPrice {
     pub input: u64,
     pub output: u64,
+    pub cache_read: u64,
 }
 
-/// Model id -> price. Cache writes cost 1.25x and cache reads 0.1x the input price.
+/// Model id -> price. Cache writes cost 1.25x the input price.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PriceTable(pub HashMap<String, ModelPrice>);
 
 impl Default for PriceTable {
     /// First-party list prices (USD per MTok) at the time of writing.
     fn default() -> Self {
-        let p = |input: u64, output: u64| ModelPrice {
-            input: input * 1_000_000,
-            output: output * 1_000_000,
-        };
-        Self(HashMap::from([
-            ("claude-sonnet-5".to_owned(), p(2, 10)),
-            ("claude-opus-5-5".to_owned(), p(4, 20)),
-            ("claude-opus-5".to_owned(), p(5, 25)),
-            (FAKE_MODEL.to_owned(), p(0, 0)),
-        ]))
+        Self(HashMap::from(
+            [
+                (SMALL_MODEL, 100_000, 500_000, 10_000),
+                (DEFAULT_HELPER_MODEL, 2_000_000, 10_000_000, 100_000),
+                ("claude-sonnet-5", 2_000_000, 10_000_000, 200_000),
+                ("claude-opus-5-6", 4_000_000, 20_000_000, 200_000),
+                ("claude-opus-5-5", 4_000_000, 20_000_000, 200_000),
+                ("claude-opus-5", 5_000_000, 25_000_000, 500_000),
+                (FAKE_MODEL, 0, 0, 0),
+            ]
+            .map(|(model, input, output, cache_read)| {
+                let price = ModelPrice {
+                    input,
+                    output,
+                    cache_read,
+                };
+                (model.to_owned(), price)
+            }),
+        ))
     }
 }
 
 impl PriceTable {
-    /// `model=input:output;...` in USD per million tokens (decimals allowed), merged over the
-    /// defaults: `claude-sonnet-5=2:10;claude-opus-5-5=4:20`.
+    /// `model=input:output[:cache_read];...` in USD per million tokens (decimals allowed),
+    /// merged over the defaults: `claude-sonnet-5=2:10;claude-opus-5-5=4:20:0.2`. Without a
+    /// cache read price it is a tenth of the input price.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let mut table = Self::default();
         for entry in spec.split(';').map(str::trim).filter(|e| !e.is_empty()) {
             let (model, prices) = entry
                 .split_once('=')
                 .ok_or_else(|| format!("{entry:?}: expected model=input:output"))?;
-            let (i, o) = prices
+            let (i, rest) = prices
                 .split_once(':')
                 .ok_or_else(|| format!("{entry:?}: expected model=input:output"))?;
+            let (o, read) = rest
+                .split_once(':')
+                .map_or((rest, None), |(o, read)| (o, Some(read)));
             let micros = |s: &str| -> Result<u64, String> {
                 let v: f64 = s
                     .trim()
@@ -644,11 +739,13 @@ impl PriceTable {
                 }
                 Ok((v * 1_000_000.0).round() as u64)
             };
+            let input = micros(i)?;
             table.0.insert(
                 model.trim().to_owned(),
                 ModelPrice {
-                    input: micros(i)?,
+                    input,
                     output: micros(o)?,
+                    cache_read: read.map_or(Ok(input / 10), micros)?,
                 },
             );
         }
@@ -663,7 +760,7 @@ impl PriceTable {
         };
         let per_million = u128::from(u.input_tokens) * u128::from(p.input)
             + u128::from(u.cache_creation_input_tokens) * u128::from(p.input) * 5 / 4
-            + u128::from(u.cache_read_input_tokens) * u128::from(p.input) / 10
+            + u128::from(u.cache_read_input_tokens) * u128::from(p.cache_read)
             + u128::from(u.output_tokens) * u128::from(p.output);
         u64::try_from(per_million.div_ceil(1_000_000)).unwrap_or(u64::MAX)
     }
@@ -717,19 +814,28 @@ mod tests {
             ..Usage::default()
         };
         assert_eq!(t.cost_micros("claude-sonnet-5", &one), 2);
+        // Haiku 5.5: 100 + 250 + 100 + 250. Sonnet 5.6 and Opus 5.6 read the cache at 0.05x:
+        // 2000 + 5000 + 1000 + 5000 and 4000 + 10000 + 2000 + 10000.
+        assert_eq!(t.cost_micros("claude-haiku-5-5", &u), 700);
+        assert_eq!(t.cost_micros("claude-sonnet-5-6", &u), 13_000);
+        assert_eq!(t.cost_micros("claude-opus-5-6", &u), 26_000);
+        assert_eq!(t.cost_micros("claude-opus-5-5", &u), 26_000);
         assert_eq!(t.cost_micros("unknown", &u), 0);
         assert_eq!(t.cost_micros(FAKE_MODEL, &u), 0);
     }
 
     #[test]
     fn price_table_parses_overrides() {
-        let t = PriceTable::parse("claude-sonnet-5=3:15; custom=0.5:1.25").unwrap();
+        let t = PriceTable::parse("claude-sonnet-5=3:15; custom=0.5:1.25:0.02").unwrap();
         assert_eq!(t.0["claude-sonnet-5"].input, 3_000_000);
+        assert_eq!(t.0["claude-sonnet-5"].cache_read, 300_000);
         assert_eq!(t.0["custom"].output, 1_250_000);
+        assert_eq!(t.0["custom"].cache_read, 20_000);
         assert_eq!(t.0["claude-opus-5-5"].output, 20_000_000);
         assert!(PriceTable::parse("nope").is_err());
         assert!(PriceTable::parse("m=1").is_err());
         assert!(PriceTable::parse("m=-1:2").is_err());
+        assert!(PriceTable::parse("m=1:2:x").is_err());
     }
 
     #[test]

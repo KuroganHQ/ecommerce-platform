@@ -129,7 +129,7 @@ fn ai_helpers() -> anyhow::Result<commerce::ai::Ai> {
     match ai.provider() {
         "fake" => tracing::warn!("ANTHROPIC_API_KEY not set: AI helpers use the fake provider"),
         "disabled" => tracing::warn!("ANTHROPIC_API_KEY not set: AI helpers are disabled"),
-        _ => tracing::info!(model = %ai.helper_model, "AI helpers use the Anthropic API"),
+        _ => tracing::info!(models = ?ai.models, "AI helpers use the Anthropic API"),
     }
     Ok(ai)
 }

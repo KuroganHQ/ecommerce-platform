@@ -891,11 +891,12 @@ async fn stub_anthropic() -> (reqwest::Url, Arc<Mutex<Vec<Value>>>) {
         post(move |axum::Json(body): axum::Json<Value>| {
             let log = log.clone();
             async move {
+                let model = body["model"].clone();
                 log.lock().unwrap().push(body);
                 let text = json!({ "hypothesis": "Nákupní tlačítko může být málo vidět.",
                                    "theme_prompt": "Zvětši tlačítko Do košíku na stránce produktu." });
                 axum::Json(json!({
-                    "model": "claude-sonnet-5", "stop_reason": "end_turn",
+                    "model": model, "stop_reason": "end_turn",
                     "content": [{ "type": "text", "text": text.to_string() }],
                     "usage": { "input_tokens": 100, "output_tokens": 20 }
                 }))
@@ -970,7 +971,7 @@ async fn the_model_sees_only_aggregates_in_the_shop_language(db: PgPool) {
         (
             "Nákupní tlačítko může být málo vidět.",
             "Zvětši tlačítko Do košíku na stránce produktu.",
-            "claude-sonnet-5"
+            "claude-sonnet-5-6"
         )
     );
 }

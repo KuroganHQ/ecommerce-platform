@@ -108,6 +108,24 @@ async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
     );
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_reply_that_never_matched_the_format_is_metered_but_not_kept(db: PgPool) {
+    let (runtime, shop, _) = setup(&db).await;
+    let seo = json!({ "seo_title": "Tričko", "seo_description": "Bavlněné tričko" });
+    let ai = anthropic(text_reply("schema_enforcement_failed", &seo)).await;
+    let product = shop.product.to_string();
+    let input = request(ProposalKind::Seo, EntityType::Product, &product);
+    let id = propose(&runtime, &shop, &ai, &input).await;
+    let p = proposal(&runtime, shop.tenant, id).await;
+    assert_eq!(p.status, ProposalStatus::Failed);
+    assert_eq!(p.error.as_deref(), Some("ai_invalid_output"));
+    assert!(p.changes.is_empty(), "{:?}", p.changes);
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let usage = ai::usage(&mut tx, &ai).await.unwrap();
+    // Sonnet 5.6: 100 * $2 + 20 * $10 per million tokens.
+    assert_eq!((usage.tokens_used, usage.cost_micros), (120, 400));
+}
+
 fn request(kind: ProposalKind, t: EntityType, id: &str) -> NewProposal {
     NewProposal {
         kind,

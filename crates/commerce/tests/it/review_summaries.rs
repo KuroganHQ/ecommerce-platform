@@ -13,6 +13,8 @@ use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
+use crate::ai::{anthropic, models_used, text_reply};
+
 const CS: &str = "Ukázkové shrnutí od demo AI: zákazníci hodnotí „Product TEE“ průměrně 4,6 z 5.";
 const SK: &str =
     "Ukážkové zhrnutie od demo AI: zákazníci hodnotia „Product TEE“ priemerne 4,6 z 5.";
@@ -540,5 +542,25 @@ async fn moderation_during_generation_wins_over_the_stale_summary(db: PgPool) {
     assert!(
         summaries(&runtime, &shop).await.is_empty(),
         "the job read six reviews, five remain: it must not store the six-review summary"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn review_summaries_run_on_the_small_model(db: PgPool) {
+    let (runtime, shop) = setup(&db, "summary-model").await;
+    for rating in [5, 5, 4, 4, 5] {
+        review(&runtime, &shop, rating, true).await;
+    }
+    switch(&runtime, &shop, true).await;
+    let output = json!({ "summaries": [
+        { "locale": "cs", "summary": "Zákazníci chválí střih." },
+        { "locale": "sk", "summary": "Zákazníci chvália strih." },
+    ]});
+    let ai = anthropic(text_reply("end_turn", &output)).await;
+    run(&runtime, &ai, &shop).await;
+    assert_eq!(summaries(&runtime, &shop).await.len(), 2);
+    assert_eq!(
+        models_used(&runtime, shop.tenant).await,
+        [("review_summary".into(), "claude-haiku-5-5".into())]
     );
 }

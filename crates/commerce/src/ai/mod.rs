@@ -20,7 +20,7 @@ use std::sync::{Arc, LazyLock};
 
 use chrono::{DateTime, Datelike, TimeZone, Utc};
 use platform::Error;
-use platform::ai::{AiError, Client, Failure, PriceTable, Request};
+use platform::ai::{AiError, Client, Failure, ModelTable, PriceTable, Request};
 use platform::config::{AiConfig, AiProvider};
 use platform::db::{TenantTx, tenant_tx};
 use regex::Regex;
@@ -35,6 +35,7 @@ pub const PRODUCT_DESCRIPTION: &str = "product_description";
 pub const CATEGORY_DESCRIPTION: &str = "category_description";
 pub const SEO: &str = "seo";
 pub const TRANSLATE: &str = "translate";
+pub const TRANSLATE_SHORT: &str = "translate_short";
 pub const BULK_PLAN: &str = "bulk_plan";
 pub const INSIGHT_HYPOTHESIS: &str = "insight_hypothesis";
 
@@ -76,7 +77,7 @@ fn fake_provider() -> Result<platform::ai::Fake, AiError> {
 pub struct Ai {
     /// `None`: disabled (production without a key).
     pub(crate) client: Option<Client>,
-    pub helper_model: String,
+    pub models: Arc<ModelTable>,
     /// AI theme editing (WP24).
     pub theme_model: String,
     prices: Arc<PriceTable>,
@@ -100,7 +101,7 @@ impl Ai {
         };
         Ok(Self {
             client,
-            helper_model: cfg.helper_model.clone(),
+            models: Arc::new(cfg.models.clone()),
             theme_model: cfg.theme_model.clone(),
             prices: Arc::new(cfg.prices.clone()),
             plan_quotas: Arc::new(cfg.plan_quotas.clone()),
@@ -116,7 +117,7 @@ impl Ai {
     pub fn fake_with_client(client: Option<Client>) -> Self {
         Self {
             client,
-            helper_model: "claude-sonnet-5".into(),
+            models: Arc::default(),
             theme_model: "claude-opus-5-5".into(),
             prices: Arc::new(PriceTable::default()),
             plan_quotas: Arc::new(BTreeMap::from([("standard".to_owned(), 2_000_000)])),
@@ -243,7 +244,7 @@ pub async fn usage(tx: &mut TenantTx, ai: &Ai) -> Result<UsageSummary, Error> {
     .await?;
     Ok(UsageSummary {
         provider: ai.provider().into(),
-        model: ai.helper_model.clone(),
+        model: ai.models.default.clone(),
         month_start: start,
         tokens_used,
         tokens_quota,
@@ -310,13 +311,24 @@ pub(crate) struct Call<'a> {
     pub image: Option<platform::ai::Image<'a>>,
 }
 
-/// Quota check, the call, then the `ai_usage` row (also for failures that consumed tokens).
-/// Returns the untrusted JSON output and the model that produced it.
 pub(crate) async fn call(
     db: &PgPool,
     ai: &Ai,
     tenant: Uuid,
     actor: &str,
+    c: &Call<'_>,
+) -> Result<(Value, String), CallError> {
+    call_model(db, ai, tenant, actor, ai.models.get(c.feature), c).await
+}
+
+/// Quota check, the call, then the `ai_usage` row (also for failures that consumed tokens).
+/// Returns the untrusted JSON output and the model that produced it.
+pub(crate) async fn call_model(
+    db: &PgPool,
+    ai: &Ai,
+    tenant: Uuid,
+    actor: &str,
+    model: &str,
     c: &Call<'_>,
 ) -> Result<(Value, String), CallError> {
     let client = ai.client.as_ref().ok_or(CallError::Unavailable(
@@ -333,7 +345,7 @@ pub(crate) async fn call(
     let result = client
         .complete(&Request {
             feature: c.feature,
-            model: &ai.helper_model,
+            model,
             system: c.system,
             task: c.task,
             data: c.data,
@@ -342,16 +354,12 @@ pub(crate) async fn call(
             image: c.image,
         })
         .await;
-    let (usage, model) = match &result {
-        Ok(done) => (done.usage, done.model.clone()),
-        Err(Failure { usage, model, .. }) => (*usage, model.clone()),
+    let (usage, used) = match &result {
+        Ok(done) => (done.usage, done.model.as_str()),
+        Err(Failure { usage, model, .. }) => (*usage, model.as_str()),
     };
-    let model = if model.is_empty() {
-        ai.helper_model.clone()
-    } else {
-        model
-    };
-    record_usage(db, ai, tenant, actor, c.feature, &model, &usage).await?;
+    let used = if used.is_empty() { model } else { used };
+    record_usage(db, ai, tenant, actor, c.feature, used, &usage).await?;
     match result {
         Ok(done) => Ok((done.output, done.model)),
         Err(f) => Err(match f.error {

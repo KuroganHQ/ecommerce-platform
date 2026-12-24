@@ -15,6 +15,8 @@ use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
+use crate::ai::{anthropic, models_used, text_reply};
+
 struct World {
     db: PgPool,
     runtime: PgPool,
@@ -557,4 +559,24 @@ async fn a_backfill_queued_before_switching_off_and_on_again_does_nothing(db: Pg
 
     assert_eq!(w.alts().await, vec![BTreeMap::new()]);
     assert_eq!(w.usage().await, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn alt_texts_run_on_the_small_model(db: PgPool) {
+    let mut w = setup(db, "alt-model").await;
+    w.put(false, true).await;
+    let asset = w.asset(0).await;
+    w.media(&[(asset, &[])]).await;
+    let texts = json!({ "cs": "Modré tričko", "en": "Blue T-shirt", "sk": "Modré tričko" });
+    w.ai = anthropic(text_reply("schema_enforcement_failed", &texts)).await;
+    w.run_product(false).await;
+    assert_eq!(w.alts().await, [alt(&[])]);
+    w.ai = anthropic(text_reply("end_turn", &texts)).await;
+    w.run_product(false).await;
+    assert_eq!(w.alts().await[0]["cs"], "Modré tričko");
+    let call = ("alt_text".to_owned(), "claude-haiku-5-5".to_owned());
+    assert_eq!(
+        models_used(&w.runtime, w.shop.tenant).await,
+        [call.clone(), call]
+    );
 }

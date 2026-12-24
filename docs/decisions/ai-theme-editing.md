@@ -26,9 +26,9 @@ admin: progress (poll), diff, check report ─► accept ─► normal preview /
 - **Provider:** the WP22 client got `converse` (Messages API with client tools, append-only
   history, the system prompt + tools cached with `cache_control`, top-level automatic caching of
   the growing history, `output_config.effort = high`, no forced `tool_choice` and no thinking
-  parameter, both of which Opus 5.5 rejects when set). `refusal` and `max_tokens` stops end the
-  run (a cut `tool_use` input is never executed). Model: `AI_THEME_MODEL` (default
-  `claude-opus-5-5`). Each turn may take minutes: a 10-minute per-attempt timeout.
+  parameter, both of which Opus 5.5 rejects when set). `refusal`, `max_tokens` and
+  `schema_enforcement_failed` stops end the run (a cut `tool_use` input is never executed).
+  Model: `AI_THEME_MODEL` (default `claude-opus-5-5`). Each turn may take minutes: a 10-minute per-attempt timeout.
 - **Fake provider:** a scripted agent (`ai_edit/fake.rs`) answering raw API-shaped responses,
   so the same parser and loop run in tests, local stacks and e2e: list → read the home page →
   write a note quoting the request + `checks/ai-edit.spec.ts` → `run_checks` → summary. The
