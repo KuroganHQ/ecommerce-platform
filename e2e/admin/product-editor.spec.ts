@@ -605,3 +605,23 @@ test("the shop link opens this product, not another one with the same address", 
   await open("sk", "only");
   await expect(view, "the shop is not in Slovak").toHaveCount(0);
 });
+
+test("two price lists in one currency fit on a phone", async () => {
+  const { id } = await twoSizes("Plast");
+  await adminApi(page, "POST", "/price-lists", {
+    code: "wholesale",
+    name: "Velkoobchodní odběratelé",
+    currency: "CZK",
+    market_ids: [],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/products/${id}`);
+  await expect(prices().getByLabel("Price (Velkoobchodní odběratelé): M")).toBeVisible();
+  await page.getByText("Compare-at prices and price history").click();
+  const over = await prices()
+    .getByRole("table")
+    .evaluateAll((tables) =>
+      tables.map((t) => t.getBoundingClientRect().width - (t.parentElement?.clientWidth ?? 0)),
+    );
+  expect(Math.max(...over)).toBeLessThanOrEqual(1);
+});

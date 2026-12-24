@@ -263,9 +263,12 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                             <For each={props.lists}>
                               {(list) => (
                                 <div class="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-                                  <div class="flex items-center gap-1.5">
+                                  <div class="flex flex-wrap items-center gap-x-1.5">
                                     {field(list, v, "price")}
-                                    <span aria-hidden="true" class="text-xs text-muted-foreground">
+                                    <span
+                                      aria-hidden="true"
+                                      class="min-w-0 text-xs wrap-anywhere text-muted-foreground"
+                                    >
                                       {label(list)}
                                     </span>
                                   </div>
