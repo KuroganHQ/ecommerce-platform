@@ -92,6 +92,13 @@ when LCP, TBT and CLS are all at most 80 % of their limits (`NEAR_LIMIT` in
 measured up to `LIGHTHOUSE_RUNS` times (3) and the median counts; a run without a value counts as the
 worst one.
 
+The home page is measured with every section at its limits, not with the shop's own content, because
+publishing a home page runs no check (`crates/commerce/src/storefront/home_limits.rs`). Its preview
+token is of the kind `limits`; only the measurement gets it. The page also has to show every text and
+button of the section types that the theme has files for. A theme without section files is measured
+with the fullest hero and not asked for texts. The purchase test, the functional checks and the
+screenshots use the shop's own home page.
+
 Why 80 %: over 18 single runs on the demo home, category and product page (2 CPUs, host load 140 of
 24 cores) the lowest LCP was 92 % of its page's median, and over 15 runs on fixture pages with a busy
 main thread the lowest TBT was 87 % of its median. A page whose median is over a limit would have to
