@@ -23,7 +23,8 @@ let shop = "";
 
 const heading = () => page.getByRole("textbox", { name: "Heading", exact: true });
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
-const picture = () => page.getByLabel("Upload image");
+const banner = () => page.locator('[data-section="hero"]');
+const picture = () => banner().getByLabel("Upload image");
 const saved = () =>
   expect(page.getByTestId("save-state")).toHaveText("Draft saved. Shoppers do not see it yet.", {
     timeout: 30_000,
@@ -115,8 +116,10 @@ test("a new section goes live with its picture described, and out again when hid
   await page
     .getByRole("textbox", { name: "Text", exact: true })
     .fill("Šijeme doma.\nOd roku 1990.");
-  await picture()
+  await page
+    .locator("#home-list > li")
     .last()
+    .getByLabel("Upload image")
     .setInputFiles({
       name: "dilna.png",
       mimeType: "image/png",
@@ -129,7 +132,7 @@ test("a new section goes live with its picture described, and out again when hid
   await expect(page.getByTestId("save-state")).toHaveText(
     "This did not work. Text and picture: Naše dílna: Describe the picture, or tick that it is only decoration.",
   );
-  await page.getByRole("checkbox", { name: "Only decoration" }).check();
+  await page.getByText("Only decoration", { exact: true }).last().click();
   await saved();
   await button("Publish").click();
   await allLive();
@@ -146,7 +149,7 @@ test("a new section goes live with its picture described, and out again when hid
 });
 
 test("a refused picture is explained and leaves the focus on the field", async () => {
-  const chosen = page.getByLabel("Choose image");
+  const chosen = banner().getByLabel("Choose image");
   const before = await chosen.inputValue();
   await picture().focus();
   await picture().setInputFiles({
