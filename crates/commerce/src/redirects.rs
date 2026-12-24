@@ -11,7 +11,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
-use crate::markets::invalid;
+use crate::markets::{invalid, is_locale};
+use crate::storefront::MarketCtx;
 
 pub const MAX_PAGE: i64 = 100;
 const MAX_PATH: usize = 1000;
@@ -331,13 +332,16 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
     Ok(())
 }
 
-/// The redirect for a requested path (query string ignored), if any.
-pub async fn resolve(tx: &mut TenantTx, path: &str) -> Result<Option<ResolvedRedirect>, Error> {
-    let path = path.split('?').next().unwrap_or_default();
+pub async fn resolve(
+    tx: &mut TenantTx,
+    market: &MarketCtx,
+    requested: &str,
+) -> Result<Option<ResolvedRedirect>, Error> {
+    let path = requested.split('?').next().unwrap_or_default();
     if !path_ok(path, false) || is_platform_path(path) {
         return Ok(None);
     }
-    Ok(sqlx::query!(
+    let rule = sqlx::query!(
         "SELECT to_path, code FROM redirects WHERE from_path = $1",
         normalize_path(path)
     )
@@ -346,7 +350,24 @@ pub async fn resolve(tx: &mut TenantTx, path: &str) -> Result<Option<ResolvedRed
     .map(|r| ResolvedRedirect {
         to_path: r.to_path,
         code: u16::try_from(r.code).unwrap_or(301),
-    }))
+    });
+    Ok(rule.or_else(|| without_unused_prefix(market, requested)))
+}
+
+fn without_unused_prefix(market: &MarketCtx, requested: &str) -> Option<ResolvedRedirect> {
+    let (locale, rest) = requested
+        .strip_prefix('/')
+        .map(|p| p.split_at(p.find(['/', '?']).unwrap_or(p.len())))?;
+    let in_use = locale != market.default_locale && market.locales.iter().any(|l| l == locale);
+    if !is_locale(locale) || in_use {
+        return None;
+    }
+    let to_path = if rest.starts_with('/') {
+        rest.to_owned()
+    } else {
+        format!("/{rest}")
+    };
+    path_ok(&to_path, true).then_some(ResolvedRedirect { to_path, code: 301 })
 }
 
 #[cfg(test)]

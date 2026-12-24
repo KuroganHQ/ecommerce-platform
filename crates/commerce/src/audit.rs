@@ -191,6 +191,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
         &[
             "tenant.created",
             "market.created",
+            "market.updated",
             "domain.added",
             "domain.verified",
             "domain.made_main",

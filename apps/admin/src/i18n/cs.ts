@@ -2311,6 +2311,10 @@ export const cs: Dictionary = {
     platform_domain: "Adresu od platformy nelze odebrat.",
     checked_just_now:
       "Doména se právě kontroluje nebo byla zkontrolována před chvílí. Zkuste to znovu za půl minuty.",
+    market_has_orders: "Trh už má objednávky, proto jeho měnu a země změnit nejde.",
+    market_has_amounts: "Trh má ještě částky v původní měně, v ceníku nebo v cenách dopravy.",
+    market_has_watches:
+      "Některý zákazník si u tohoto trhu hlídá cenu v původní měně. V administraci to zrušit nejde. Měnu půjde změnit, až hlídání skončí.",
   },
   auth: {
     signInTitle: "Přihlášení",
@@ -2859,7 +2863,7 @@ export const cs: Dictionary = {
     isDefault: "Hlavní trh obchodu",
     defaultBadge: "Hlavní",
     emptyTitle: "Zatím žádné trhy",
-    adminOnly: "Trhy mohou vytvářet jen majitelé a správci.",
+    adminOnly: "Trhy mohou vytvářet a upravovat jen majitelé a správci.",
     lead: "Trh je země nebo skupina zemí s vlastní měnou, jazyky, dopravou a platbami.",
     market: "Trh",
     sellsTo: "Prodává do",
@@ -2873,6 +2877,14 @@ export const cs: Dictionary = {
     emptyDesc: "Přidejte první zemi, do které prodáváte.",
     open: "Otevřít",
     changeIn: "Nastavit pro tento trh",
+    edit: "Upravit trh {{name}}",
+    currencyHint:
+      "Částky se nepřepočítají. Měnu změníte, až trh nebude mít ceník ani ceny dopravy v původní měně.",
+    locked: "Měnu a země už změnit nejde, protože trh má objednávky.",
+    languageRemoved:
+      "Texty v odebraném jazyce zůstanou uložené. Jeho odkazy povedou na stejnou stránku v hlavním jazyce.",
+    checkBankAccount:
+      "Ověřte, že bankovní účet tohoto trhu přijímá platby v nové měně. Obchod to sám nepozná.",
   },
   staff: {
     title: "Tým",
@@ -3090,6 +3102,7 @@ export const cs: Dictionary = {
       },
       market: {
         created: "Vytvořen trh",
+        updated: "Upraven trh",
       },
       domain: {
         added: "Přidána webová adresa",

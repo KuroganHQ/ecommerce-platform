@@ -924,6 +924,28 @@ pub(crate) async fn check_review(
     reviewed_notes(state(tx, cart_id).await?.version, input).map(drop)
 }
 
+async fn hold_market(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<(), Error> {
+    let now = sqlx::query!(
+        "SELECT m.currency, m.country_codes, c.currency AS shown_currency
+         FROM markets m JOIN carts c ON c.market_id = m.id
+         WHERE m.id = $1 AND c.id = $2 FOR KEY SHARE OF m",
+        ctx.market.id,
+        cart_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if now.currency != ctx.market.currency.code()
+        || now.shown_currency != now.currency
+        || now.country_codes != ctx.market.country_codes
+    {
+        return Err(conflict(
+            "price_changed",
+            "the market changed; review the order again",
+        ));
+    }
+    Ok(())
+}
+
 /// Places the order for the cart behind the checkout capability `token` (A12). `key` is the
 /// client's `Idempotency-Key`, `request_hash` the hash of the request body.
 #[allow(clippy::too_many_arguments)]
@@ -961,6 +983,8 @@ pub async fn place_order(
     let st = state(tx, cart_ref.id).await?;
     let notes = reviewed_notes(st.version, input)?;
     let note_written = notes.is_some();
+
+    hold_market(tx, ctx, cart_ref.id).await?;
 
     // Validation (A3, §10.3 step 1).
     let missing = |what: &str| invalid("checkout_incomplete", format!("{what} is missing"));

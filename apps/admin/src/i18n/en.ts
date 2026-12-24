@@ -2325,6 +2325,12 @@ export const en = {
     platform_domain: "The address from the platform cannot be removed.",
     checked_just_now:
       "The domain is being checked or was checked a moment ago. Try again in half a minute.",
+    market_has_orders:
+      "The market already has orders, so its currency and countries cannot change.",
+    market_has_amounts:
+      "The market still has amounts in the old currency, in a price list or in shipping prices.",
+    market_has_watches:
+      "A shopper is watching a price in the old currency on this market. You cannot end that in the admin. The currency can change once the watch ends.",
   },
   auth: {
     signInTitle: "Sign in",
@@ -2876,7 +2882,7 @@ export const en = {
     isDefault: "Main market of the shop",
     defaultBadge: "Main",
     emptyTitle: "No markets yet",
-    adminOnly: "Only owners and admins can create markets.",
+    adminOnly: "Only owners and admins can create and change markets.",
     lead: "A market is a country or a group of countries with its own currency, languages, shipping and payments.",
     market: "Market",
     sellsTo: "Sells to",
@@ -2890,6 +2896,14 @@ export const en = {
     emptyDesc: "Add the first country you sell to.",
     open: "Open",
     changeIn: "Set up for this market",
+    edit: "Edit market {{name}}",
+    currencyHint:
+      "Amounts are not converted. You can change the currency once the market has no price list and no shipping prices in the old one.",
+    locked: "The currency and countries can no longer change, because the market has orders.",
+    languageRemoved:
+      "Texts in the removed language stay saved. Its links will lead to the same page in the main language.",
+    checkBankAccount:
+      "Check that the bank account of this market takes payments in the new currency. The shop cannot know that.",
   },
   staff: {
     title: "Staff",
@@ -3112,6 +3126,7 @@ export const en = {
       },
       market: {
         created: "Created market",
+        updated: "Changed market",
       },
       domain: {
         added: "Added web address",

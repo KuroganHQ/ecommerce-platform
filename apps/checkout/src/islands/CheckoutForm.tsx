@@ -276,7 +276,7 @@ export default function CheckoutForm(
     const problem = unplaceable(view());
     if (problem) return setError(problem);
     setPlacing(true);
-    const shown = view().totals.total.amount_minor;
+    const shown = view().totals.total.formatted;
     const ok =
       (await put("contact", { email: email().trim(), phone: phone().trim() || null })) &&
       (await put("addresses", {
@@ -287,7 +287,7 @@ export default function CheckoutForm(
     if (!ok) return setPlacing(false);
     const now = view();
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
-    if (now.totals.total.amount_minor !== shown) {
+    if (now.totals.total.formatted !== shown) {
       setPlacing(false);
       return setNotice(t(m, "checkout.price_updated"));
     }

@@ -231,6 +231,8 @@ export function fakeApi() {
       if (path === "/stary-produkt") return Response.json({ to_path: "/p/novy", code: 301 });
       if (path === "/cs/stary") return Response.json({ to_path: "/cs/c/novy", code: 301 });
       if (path === "/do-cestiny") return Response.json({ to_path: "/cs/p/novy", code: 301 });
+      if (path === "/en/search?q=tri")
+        return Response.json({ to_path: "/search?q=tri", code: 301 });
       if (path === "/docasne") return Response.json({ to_path: "/c/akce?x=1", code: 302 });
       if (path === "/podvrh") return Response.json({ to_path: "//evil.example/", code: 301 });
     }

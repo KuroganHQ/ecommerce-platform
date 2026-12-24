@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,\n                is_default, created_at\n         FROM markets ORDER BY is_default DESC, code",
+  "query": "SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,\n                  is_default, created_at,\n                  EXISTS (SELECT 1 FROM orders o WHERE o.market_id = m.id) AS \"has_orders!\"\n           FROM markets m ORDER BY is_default DESC, code",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,12 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "has_orders!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -127,8 +133,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "2ce9bdc98ed307a8f277f71ec26e3bb51d74b569e77d05defa63a7bd8f9558af"
+  "hash": "15e8dd62007b79c2563d7784cdffa6edad91cfde44fa3e160396f2477d604e47"
 }

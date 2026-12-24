@@ -10,8 +10,12 @@ use commerce::checkout::{
 };
 use commerce::checkout_access::{self, ShopOrigin};
 use commerce::inventory::{self, Adjustment};
+use commerce::markets::{self, MarketUpdate};
+use commerce::notifications::Template;
 use commerce::orders::{self, PickupPoint};
+use commerce::payments::bank::BankAccountInput;
 use commerce::payments::{self, FakeGateway, MethodKind, Outcome, PaymentMethodInput, Payments};
+use commerce::pricing::{self, PriceListUpdate};
 use commerce::promotions::coupons::{self, CouponInput};
 use commerce::shipping::{self, Carrier, ShippingMethodInput};
 use commerce::storefront::{self, Context, PublicUrls};
@@ -1287,4 +1291,324 @@ async fn placement_empties_the_source_cart(db: PgPool) {
         matches!(r, Err(Error::NotFound)),
         "a later start revokes the converted checkout's capability: {r:?}"
     );
+}
+
+async fn change_market(
+    tx: &mut TenantTx,
+    market: Uuid,
+    change: MarketUpdate,
+) -> Result<markets::Market, Error> {
+    markets::update(tx, ACTOR, market, change).await
+}
+
+fn ships_to(country: &str) -> MarketUpdate {
+    MarketUpdate {
+        country_codes: Some(vec![country.into()]),
+        ..Default::default()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_placed_during_a_market_change_locks_the_market(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 6).await;
+    let shop = testkit::storefront::shop(&runtime, "lock").await;
+    let m = methods(&runtime, &shop).await;
+    let token = ready_cart(&runtime, &shop, &m, 1, "a@example.test").await;
+    let input = summary(&runtime, &shop, &token).await;
+
+    let mut ordering = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let c = ctx(&mut ordering, shop.cz).await;
+    checkout::place_order(
+        &mut ordering,
+        &c,
+        &settings(),
+        &token,
+        "k1",
+        "hash",
+        &input,
+        &Placer::default(),
+    )
+    .await
+    .unwrap();
+    let mut changing = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let (order_pid, change_pid) = (pid(&mut ordering).await, pid(&mut changing).await);
+    let (changed, ()) = tokio::join!(
+        change_market(&mut changing, shop.cz, ships_to("SK")),
+        async {
+            blocked_by(&db, change_pid, order_pid).await;
+            ordering.commit().await.unwrap();
+        }
+    );
+    assert_eq!(code(&changed.unwrap_err()), "market_has_orders");
+    drop(changing);
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let refused = change_market(&mut tx, shop.cz, euro()).await.unwrap_err();
+    assert_eq!(code(&refused), "market_has_orders");
+    let unlocked = MarketUpdate {
+        name: Some("Česko".into()),
+        country_codes: Some(vec!["CZ".into()]),
+        currency: Some("CZK".into()),
+        locales: Some(vec!["cs".into(), "en".into()]),
+        ..Default::default()
+    };
+    let market = change_market(&mut tx, shop.cz, unlocked).await.unwrap();
+    assert_eq!((market.name.as_str(), market.has_orders), ("Česko", true));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_is_refused_when_its_market_changed_under_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 6).await;
+    let shop = testkit::storefront::shop(&runtime, "moved").await;
+    let m = methods(&runtime, &shop).await;
+    let token = ready_cart(&runtime, &shop, &m, 1, "a@example.test").await;
+    let input = summary(&runtime, &shop, &token).await;
+
+    let mut changing = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    change_market(&mut changing, shop.cz, ships_to("SK"))
+        .await
+        .unwrap();
+    let mut ordering = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let c = ctx(&mut ordering, shop.cz).await;
+    let (order_pid, change_pid) = (pid(&mut ordering).await, pid(&mut changing).await);
+    let (settings, placer) = (settings(), Placer::default());
+    let (placed, ()) = tokio::join!(
+        checkout::place_order(
+            &mut ordering,
+            &c,
+            &settings,
+            &token,
+            "k1",
+            "hash",
+            &input,
+            &placer
+        ),
+        async {
+            blocked_by(&db, order_pid, change_pid).await;
+            changing.commit().await.unwrap();
+        }
+    );
+    assert_eq!(code(&placed.unwrap_err()), "price_changed");
+}
+
+fn euro() -> MarketUpdate {
+    MarketUpdate {
+        currency: Some("EUR".into()),
+        ..Default::default()
+    }
+}
+
+async fn use_list(tx: &mut TenantTx, list: Uuid, markets: &[Uuid]) {
+    let input = PriceListUpdate {
+        name: "list".into(),
+        market_ids: markets.to_vec(),
+    };
+    pricing::update_price_list(tx, ACTOR, list, &input)
+        .await
+        .unwrap();
+}
+
+async fn pickup_costs(tx: &mut TenantTx, shop: &Shop, m: &Methods, price_minor: i64) {
+    let input = ShippingMethodInput {
+        market_id: shop.cz,
+        carrier: Carrier::PacketaPickup,
+        name_i18n: [("cs".to_owned(), "Z-BOX".to_owned())].into(),
+        description_i18n: Default::default(),
+        price_minor,
+        free_over_minor: None,
+        weight_tiers: if price_minor == 0 {
+            vec![shipping::WeightTier {
+                up_to_g: 5000,
+                price_minor,
+            }]
+        } else {
+            vec![]
+        },
+        cod_allowed: false,
+        cod_fee_minor: 0,
+        active: true,
+        position: 0,
+        counter_recording_confirmed: false,
+    };
+    shipping::update(tx, ACTOR, m.pickup, &input).await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_currency_changes_only_when_no_amount_is_left_in_the_old_one(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "currency").await;
+    let m = methods(&runtime, &shop).await;
+    let refusal = async || {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let e = change_market(&mut tx, shop.cz, euro()).await.unwrap_err();
+        (code(&e), e.to_string())
+    };
+    let (reason, detail) = refusal().await;
+    assert_eq!(reason, "market_has_amounts");
+    assert!(detail.contains("price list"), "{detail}");
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    use_list(&mut tx, shop.czk, &[]).await;
+    tx.commit().await.unwrap();
+    let (reason, detail) = refusal().await;
+    assert_eq!(reason, "market_has_amounts");
+    assert!(detail.contains("shipping"), "{detail}");
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    for method in [m.pickup, m.home] {
+        shipping::delete(&mut tx, ACTOR, method).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO flow_watches (tenant_id, market_id, variant_id, kind, target_minor, email,
+             locale, unsubscribe_hash, confirm_expires_at)
+         VALUES ($1, $2, $3, 'price_drop', 9900, 'w@example.test', 'cs', sha256('u'),
+                 now() + interval '1 hour')",
+    )
+    .bind(shop.tenant)
+    .bind(shop.cz)
+    .bind(shop.variants[0])
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(refusal().await.0, "market_has_watches");
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE flow_watches SET status = 'unsubscribed'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let market = change_market(&mut tx, shop.cz, euro()).await.unwrap();
+    assert_eq!(market.currency, "EUR");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_checkout_opened_in_the_old_currency_ends_in_a_fresh_price(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "fresh").await;
+    let m = methods(&runtime, &shop).await;
+    let token = ready_cart(&runtime, &shop, &m, 1, "a@example.test").await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let account = BankAccountInput {
+        account_id: None,
+        iban: Some("CZ6508000000192000145399".into()),
+        bic: None,
+        account_name: Some("Demo s.r.o.".into()),
+        fio_token: None,
+        clear_fio_token: false,
+    };
+    payments::bank::configure_account(&mut tx, ACTOR, None, shop.cz, &account)
+        .await
+        .unwrap();
+    let on = PaymentMethodInput {
+        enabled: Some(true),
+        ..Default::default()
+    };
+    let kind = MethodKind::BankTransfer;
+    payments::configure(&mut tx, ACTOR, &settings().payments, shop.cz, kind, &on)
+        .await
+        .unwrap();
+    let c = ctx(&mut tx, shop.cz).await;
+    let cart = cart_ref(&mut tx, &c, &token).await;
+    checkout::set_payment(
+        &mut tx,
+        &c,
+        &settings(),
+        &cart,
+        &PaymentInput { method: kind },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let in_crowns = summary(&runtime, &shop, &token).await;
+
+    let same_number = [(shop.variants[0], 12_900)];
+    testkit::pricing::set_prices(&runtime, shop.tenant, shop.eur, &same_number).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    use_list(&mut tx, shop.czk, &[]).await;
+    shipping::delete(&mut tx, ACTOR, m.home).await.unwrap();
+    pickup_costs(&mut tx, &shop, &m, 0).await;
+    change_market(&mut tx, shop.cz, euro()).await.unwrap();
+    let log = commerce::audit::list(&mut tx, &Default::default())
+        .await
+        .unwrap();
+    let account_change = log
+        .items
+        .iter()
+        .find(|e| e.action == "bank_account.configured")
+        .unwrap();
+    assert_eq!(account_change.diff["currency"], "EUR");
+    use_list(&mut tx, shop.eur, &[shop.sk, shop.cz]).await;
+    pickup_costs(&mut tx, &shop, &m, 7900).await;
+    tx.commit().await.unwrap();
+
+    let refused = place(&runtime, &shop, &token, "k1", &in_crowns).await;
+    assert_eq!(code(&refused.unwrap_err()), "price_changed");
+    let in_euros = summary(&runtime, &shop, &token).await;
+    assert_eq!(in_euros.total_minor, in_crowns.total_minor);
+    let stale = place(&runtime, &shop, &token, "k2", &in_crowns).await;
+    assert_eq!(code(&stale.unwrap_err()), "cart_changed");
+
+    let placed = place(&runtime, &shop, &token, "k3", &in_euros)
+        .await
+        .unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let order = checkout::order_by_token(&mut tx, &placed.token)
+        .await
+        .unwrap();
+    assert_eq!(order.total.currency.code(), "EUR");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_keeps_its_language_after_the_market_drops_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "mail").await;
+    let m = methods(&runtime, &shop).await;
+    let token = ready_cart(&runtime, &shop, &m, 1, "a@example.test").await;
+    let input = summary(&runtime, &shop, &token).await;
+    let languages = |list: &[&str]| MarketUpdate {
+        locales: Some(list.iter().map(|l| (*l).to_owned()).collect()),
+        ..Default::default()
+    };
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    change_market(&mut tx, shop.cz, languages(&["cs", "en"]))
+        .await
+        .unwrap();
+    let mut c = ctx(&mut tx, shop.cz).await;
+    c.locale = "en".into();
+    let placed = checkout::place_order(
+        &mut tx,
+        &c,
+        &settings(),
+        &token,
+        "k1",
+        "hash",
+        &input,
+        &Placer::default(),
+    )
+    .await
+    .unwrap();
+    change_market(&mut tx, shop.cz, languages(&["cs"]))
+        .await
+        .unwrap();
+    orders::mail::send(
+        &mut tx,
+        &PublicUrls::default(),
+        placed.order_id,
+        Template::OrderCancelled,
+        serde_json::json!({ "reason": "expired", "refund": false }),
+        "cancelled".into(),
+        &[],
+    )
+    .await
+    .unwrap();
+    let (locale, subject): (String, String) = sqlx::query_as(
+        "SELECT locale, subject FROM email_messages WHERE idempotency_key = 'cancelled'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(locale, "en");
+    assert!(subject.starts_with("Order"), "{subject}");
 }

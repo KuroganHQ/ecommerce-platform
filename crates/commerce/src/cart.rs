@@ -551,6 +551,18 @@ async fn rates(
 }
 
 async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced, Error> {
+    let changed_currency = sqlx::query!(
+        "UPDATE carts SET currency = $2 WHERE id = $1 AND currency <> $2",
+        cart_id,
+        ctx.market.currency.code()
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if changed_currency {
+        touch(tx, cart_id).await?;
+    }
     let cart = sqlx::query!(
         "SELECT version, ship_to_country FROM carts WHERE id = $1",
         cart_id

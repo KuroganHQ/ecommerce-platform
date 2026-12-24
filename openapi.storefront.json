@@ -7389,7 +7389,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Requested path (`/stary-produkt`); the query string is ignored.",
+            "description": "Requested path (`/stary-produkt`); a query string is kept only when the redirect drops\na language prefix.",
             "required": true,
             "schema": {
               "type": "string"
