@@ -1636,3 +1636,157 @@ async fn the_shop_model_names_only_the_methods_checkout_offers(db: PgPool) {
     assert_eq!(t["payment_methods"], json!([]));
     assert_eq!(t["carriers"], json!([]));
 }
+
+impl Ctx {
+    async fn owner(&self, call: Call<'_>) -> (StatusCode, Value) {
+        let owner = sign(&claims("owner"));
+        let (status, body, _) = call
+            .tenant(self.shop.tenant)
+            .token(&owner)
+            .send(&self.s)
+            .await;
+        (status, body)
+    }
+
+    fn counter(&self, over: Value) -> Value {
+        let mut body = json!({
+            "market_id": self.shop.cz, "carrier": "personal_pickup",
+            "name_i18n": {"cs": "Na prodejně"}, "price_minor": 0, "cod_allowed": true
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(over.as_object().unwrap().clone());
+        body
+    }
+
+    async fn confirmations(&self) -> Vec<Value> {
+        let (status, log) = self.owner(Call::get("/admin/v1/audit-log")).await;
+        assert_eq!(status, StatusCode::OK, "{log}");
+        log["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["action"] == "shipping_method.counter_recording_confirmed")
+            .cloned()
+            .collect()
+    }
+
+    async fn settle_in(&self, country: &str) {
+        let (status, body) = self
+            .owner(Call::put(
+                "/admin/v1/tax-profile",
+                json!({"establishment_country": country, "vat_payer": false,
+                       "distance_sales_mode": "destination"}),
+            ))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{country}: {body}");
+    }
+}
+
+const METHODS: &str = "/admin/v1/shipping-methods";
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn turning_on_counter_payment_needs_a_confirmation(db: PgPool) {
+    let c = setup(db).await;
+    let refused = |(status, body): (StatusCode, Value)| {
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], "counter_recording_unconfirmed");
+    };
+    let confirmed = json!({"counter_recording_confirmed": true});
+
+    refused(c.owner(Call::post(METHODS, c.counter(json!({})))).await);
+    let (status, method) = c
+        .owner(Call::post(METHODS, c.counter(confirmed.clone())))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{method}");
+    let at = method["counter_recording_confirmed_at"].clone();
+    assert!(at.is_string(), "{method}");
+    let log = c.confirmations().await;
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["actor"], "owner");
+    assert_eq!(log[0]["entity_id"], method["id"]);
+
+    let path = format!("{METHODS}/{}", method["id"].as_str().unwrap());
+    let put = async |over: Value| c.owner(Call::put(&path, c.counter(over))).await;
+    let (status, edited) = put(json!({"price_minor": 500})).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["counter_recording_confirmed_at"], at);
+
+    for off in [
+        json!({"cod_allowed": false}),
+        json!({"active": false}),
+        json!({"carrier": "ppl"}),
+    ] {
+        let (status, body) = put(off.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{off}: {body}");
+        assert_eq!(body["counter_recording_confirmed_at"], Value::Null, "{off}");
+        refused(put(json!({})).await);
+        let (status, body) = put(confirmed.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{off}: {body}");
+        assert!(body["counter_recording_confirmed_at"].is_string(), "{off}");
+    }
+    assert_eq!(c.confirmations().await.len(), 4);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_counter_payment_from_before_stays_until_confirmed(db: PgPool) {
+    let c = setup(db).await;
+    let (status, method) = c
+        .owner(Call::post(
+            METHODS,
+            c.counter(json!({"cod_allowed": false})),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{method}");
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE shipping_methods SET cod_allowed = true WHERE carrier = 'personal_pickup'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let path = format!("{METHODS}/{}", method["id"].as_str().unwrap());
+    let put = async |over: Value| c.owner(Call::put(&path, c.counter(over))).await;
+    let (status, edited) = put(json!({"price_minor": 500})).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    let (_, list) = c.owner(Call::get(METHODS)).await;
+    assert_eq!(list["counter_recording"], "eet", "{list}");
+    assert_eq!(edited["counter_recording_confirmed_at"], Value::Null);
+    assert!(c.confirmations().await.is_empty());
+
+    let (status, body) = put(json!({"counter_recording_confirmed": true})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["counter_recording_confirmed_at"].is_string());
+    assert_eq!(c.confirmations().await.len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_czech_and_slovak_counter_payments_ask(db: PgPool) {
+    let c = setup(db).await;
+    for (country, register) in [("SK", json!("ekasa")), ("CZ", json!("eet"))] {
+        c.settle_in(country).await;
+        let (_, list) = c.owner(Call::get(METHODS)).await;
+        assert_eq!(list["counter_recording"], register, "{country}");
+        let (status, body) = c.owner(Call::post(METHODS, c.counter(json!({})))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{country}");
+        assert_eq!(body["code"], "counter_recording_unconfirmed", "{country}");
+        for other in [
+            json!({"carrier": "packeta_pickup"}),
+            json!({"carrier": "ppl"}),
+            json!({"cod_allowed": false}),
+            json!({"active": false}),
+        ] {
+            let (status, body) = c.owner(Call::post(METHODS, c.counter(other.clone()))).await;
+            assert_eq!(status, StatusCode::CREATED, "{country} {other}: {body}");
+            assert_eq!(body["counter_recording_confirmed_at"], Value::Null);
+        }
+    }
+    c.settle_in("DE").await;
+    let (_, list) = c.owner(Call::get(METHODS)).await;
+    assert_eq!(list["counter_recording"], Value::Null);
+    let (status, body) = c.owner(Call::post(METHODS, c.counter(json!({})))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(c.confirmations().await.is_empty());
+}
