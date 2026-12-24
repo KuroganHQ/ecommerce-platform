@@ -1097,3 +1097,110 @@ async fn the_scripted_submit_after_a_409_goes_through_with_vies_back_up(db: PgPo
     assert_eq!(status, StatusCode::CREATED, "{placed}");
     assert_eq!(c.order(&placed).await["total"]["amount_minor"], TAXED);
 }
+
+impl Ctx {
+    async fn seller_moves_to_slovakia(&self, dic: Option<&str>) {
+        testkit::staff(&self.runtime, self.shop.tenant, "owner", "owner").await;
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        commerce::tax::upsert(
+            &mut tx,
+            "t",
+            &commerce::tax::TaxProfileInput {
+                establishment_country: "SK".into(),
+                vat_payer: true,
+                vat_id: dic.map(Into::into),
+                sk_ic_dph: Some("SK2020999999".into()),
+                distance_sales_mode: commerce::tax::DistanceSalesMode::Destination,
+                confirm_origin_threshold: false,
+                cash_rounding_in_vat_base: false,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn staff(&self, path: &str) -> (StatusCode, String, axum::response::Response) {
+        Call::get(path)
+            .token(&sign(&claims("owner")))
+            .tenant(self.shop.tenant)
+            .send_text(&self.s)
+            .await
+    }
+}
+
+impl Sold<'_> {
+    async fn invoiced_by_a_slovak_seller(&self) {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        commerce::content::legal::put_entity(
+            &mut tx,
+            "t",
+            &commerce::content::legal::LegalEntity {
+                company_name: "Obchod & syn s.r.o.".into(),
+                company_id: "36 123 456".into(),
+                street: "Obchodná 1".into(),
+                city: "Bratislava".into(),
+                postal_code: "811 06".into(),
+                country: "SK".into(),
+                email: "shop@example.test".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert!(matches!(
+            self.issue().await,
+            commerce::invoicing::Issued::New(_)
+        ));
+    }
+
+    async fn documents(&self) -> Vec<Value> {
+        let path = format!("/admin/v1/orders/{}", self.order);
+        let (status, body, _) = self.c.staff(&path).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let body: Value = serde_json::from_str(&body).unwrap();
+        body["invoices"].as_array().unwrap().clone()
+    }
+
+    async fn e_invoice(&self, document: &Value) -> (StatusCode, String, axum::response::Response) {
+        let id = document["id"].as_str().unwrap();
+        self.c
+            .staff(&format!("/admin/v1/invoices/{id}/e-invoice"))
+            .await
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_download_the_e_invoice_and_its_credit_note_of_a_slovak_company(db: PgPool) {
+    let c = setup(db).await;
+    c.seller_moves_to_slovakia(Some("2020999999")).await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.invoiced_by_a_slovak_seller().await;
+    assert!(sold.refund(1, false).await.is_some());
+
+    let documents = sold.documents().await;
+    assert_eq!(documents.len(), 2);
+    for document in &documents {
+        assert_eq!(document["e_invoice"], json!({"missing": []}), "{document}");
+    }
+    let (status, invoice, res) = sold.e_invoice(&documents[0]).await;
+    assert_eq!(status, StatusCode::OK, "{invoice}");
+    assert_eq!(res.headers()["content-type"], "application/xml");
+    let number = documents[0]["number"].as_str().unwrap();
+    assert_eq!(
+        res.headers()["content-disposition"],
+        format!("attachment; filename=\"{number}.xml\"")
+    );
+    assert!(invoice.contains("<cbc:TaxInclusiveAmount currencyID=\"EUR\">19.50<"));
+    assert!(invoice.contains("Obchod &amp; syn s.r.o."));
+
+    let (status, note, _) = sold.e_invoice(&documents[1]).await;
+    assert_eq!(status, StatusCode::OK, "{note}");
+    assert!(note.contains(&format!("<cbc:ID>{number}</cbc:ID>")));
+    assert!(note.contains("<cbc:TaxInclusiveAmount currencyID=\"EUR\">5.20<"));
+}
