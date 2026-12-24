@@ -422,6 +422,76 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_version_under_check_can_be_previewed_but_not_accepted_or_published(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = Ai::fake();
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    let agent = tokio::spawn({
+        let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
+        async move { ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast()).await }
+    });
+    let id = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(id) = detail(&runtime, shop.tenant, run.id).await.run.revision_id {
+                break id;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let building = StatusUpdate {
+        status: "building".into(),
+        checks: json!({}),
+    };
+    themes::builder_status(&mut tx, id, &building)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let artifact_id = format!("a{:031x}", 1);
+    themes::attach_artifact(
+        &runtime,
+        &storage,
+        &keys(),
+        shop.tenant,
+        id,
+        &artifact_id,
+        artifact(&artifact_id),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let urls = commerce::storefront::PublicUrls::default();
+    let versions = themes::list(&mut tx).await.unwrap();
+    let version = versions.iter().find(|v| v.id == id).unwrap();
+    assert_eq!(
+        (version.status.as_str(), version.artifact_id.as_deref()),
+        ("checking", Some(artifact_id.as_str()))
+    );
+    themes::preview_link(&mut tx, &keys(), &urls, id, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        ai_edit::accept(&mut tx, "owner", run.id)
+            .await
+            .unwrap_err()
+            .code(),
+        "invalid_transition"
+    );
+    assert_eq!(
+        themes::publish(&mut tx, "owner", id)
+            .await
+            .unwrap_err()
+            .code(),
+        "not_publishable"
+    );
+    agent.abort();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn failed_checks_are_repaired_within_the_cycle_limit(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
     // Writes a change + check, runs the checks; on a failure writes a fix and runs them again.
