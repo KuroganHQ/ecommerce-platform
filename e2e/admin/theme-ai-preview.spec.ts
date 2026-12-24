@@ -245,29 +245,38 @@ for (const late of ["versions", "link"] as const) {
   });
 }
 
-test("the picture of the old build is hidden while the page of the new one loads", async ({
-  page,
-}) => {
-  const edit: Edit = {
-    status: "running",
-    latest: built(12),
-    versions: [built(12)],
-    steps: [wrote],
-  };
-  await open(page, edit);
-  const frame = panel(page).locator("iframe");
-  await expect(frame.contentFrame().getByRole("heading")).toHaveText("Version 12");
-  await expect(frame).toHaveCSS("opacity", "1");
-  let answer = () => {};
-  edit.slow = { page: new Promise<void>((resolve) => (answer = resolve)) };
-  edit.latest = built(13);
-  edit.versions = [built(13), built(12, "failed")];
-  await expect(frame).toHaveAttribute("title", "Preview of version 13");
-  await expect(frame).toHaveCSS("opacity", "0");
-  answer();
-  await expect(frame.contentFrame().getByRole("heading")).toHaveText("Version 13");
-  await expect(frame).toHaveCSS("opacity", "1");
-});
+for (const key of ["Enter", "Tab"]) {
+  test(`${key} in the old build cannot hold back the new one, which takes over the focus`, async ({
+    page,
+  }) => {
+    const edit: Edit = {
+      status: "running",
+      latest: built(12),
+      versions: [built(12)],
+      steps: [wrote],
+    };
+    const loads = await open(page, edit);
+    const frame = panel(page).locator("iframe");
+    await frame.contentFrame().getByRole("link", { name: "Bags" }).focus();
+    await expect(frame).toBeFocused();
+    let answer = () => {};
+    edit.slow = { page: new Promise<void>((resolve) => (answer = resolve)) };
+    edit.latest = built(13, "ready");
+    edit.versions = [edit.latest, built(12, "failed")];
+    await expect(frame).toHaveAttribute("title", "Preview of version 13");
+    await expect(frame).toBeFocused();
+    expect(page.frames().filter((f) => f.url().includes("//preview-12--"))).toEqual([]);
+    if (key === "Enter") await page.keyboard.press(key);
+    answer();
+    await expect(frame.contentFrame().getByRole("heading")).toHaveText("Version 13");
+    await expect(frame).toBeFocused();
+    if (key === "Tab") {
+      await page.keyboard.press(key);
+      await expect(frame.contentFrame().getByRole("link", { name: "Bags" })).toBeFocused();
+    }
+    expect(loads).toEqual(["12 /", "13 /"]);
+  });
+}
 
 test("phone and computer widths switch by keyboard without loading the page again", async ({
   page,
@@ -284,10 +293,12 @@ test("phone and computer widths switch by keyboard without loading the page agai
     preview.locator("html, iframe").evaluate((el) => (el as HTMLElement).offsetWidth);
   await expect(preview.getByRole("radio", { name: "Computer" })).toBeChecked();
   await expect.poll(shown).toBe(1280);
+  const element = await preview.locator("iframe").elementHandle();
   await preview.getByRole("radio", { name: "Computer" }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(preview.getByRole("radio", { name: "Phone" })).toBeChecked();
   await expect.poll(shown).toBe(390);
+  expect(await element?.evaluate((el) => el.isConnected)).toBe(true);
   expect(loads).toEqual(["12 /"]);
 });
 

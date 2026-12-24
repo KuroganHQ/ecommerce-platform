@@ -1,5 +1,5 @@
 import { SegmentedControl } from "@platform/ui";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
@@ -39,8 +39,8 @@ export function useWidth() {
 export function PreviewFrame(props: { title: string; url: string | undefined }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
-  const [loaded, setLoaded] = createSignal<string>();
   const screen = () => chosen() ?? fitting();
+  let frame: HTMLIFrameElement | undefined;
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
     <div class="flex flex-col gap-3">
@@ -58,23 +58,28 @@ export function PreviewFrame(props: { title: string; url: string | undefined }) 
         ref={measure}
         class="relative h-[42rem] overflow-hidden rounded-md border border-border bg-subtle"
       >
-        <Show when={width() && props.url}>
-          {/* A21: the preview origin is sandboxed; it is never the admin's own origin. */}
-          <iframe
-            title={props.title}
-            src={props.url}
-            sandbox="allow-scripts allow-same-origin allow-forms"
-            referrerpolicy="no-referrer"
-            onLoad={() => setLoaded(props.url)}
-            class="absolute top-0 max-w-none origin-top-left bg-card"
-            classList={{ "opacity-0": loaded() !== props.url }}
-            style={{
-              left: `${(width() - SCREENS[screen()].width * scale()) / 2}px`,
-              width: `${SCREENS[screen()].width}px`,
-              height: `${100 / scale()}%`,
-              transform: `scale(${scale()})`,
-            }}
-          />
+        <Show when={width() ? props.url : undefined} keyed>
+          {(url) => {
+            const focused = document.activeElement === frame;
+            onMount(() => focused && frame?.focus());
+            return (
+              /* A21: the preview origin is sandboxed; it is never the admin's own origin. */
+              <iframe
+                ref={frame}
+                title={props.title}
+                src={url}
+                sandbox="allow-scripts allow-same-origin allow-forms"
+                referrerpolicy="no-referrer"
+                class="absolute top-0 max-w-none origin-top-left bg-card"
+                style={{
+                  left: `${(width() - SCREENS[screen()].width * scale()) / 2}px`,
+                  width: `${SCREENS[screen()].width}px`,
+                  height: `${100 / scale()}%`,
+                  transform: `scale(${scale()})`,
+                }}
+              />
+            );
+          }}
         </Show>
       </div>
     </div>
