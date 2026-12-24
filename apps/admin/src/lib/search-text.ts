@@ -26,3 +26,18 @@ export function useSearchText() {
   });
   return { q, text, setText };
 }
+
+export function settledText(text: () => string) {
+  const [settled, setSettled] = createSignal(text().trim());
+  createEffect(
+    on(
+      text,
+      (value) => {
+        const timer = setTimeout(() => setSettled(value.trim()), 300);
+        onCleanup(() => clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
+  return settled;
+}

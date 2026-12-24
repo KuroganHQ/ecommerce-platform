@@ -1,0 +1,235 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  adminApi,
+  createTenant,
+  expectAccessible,
+  run,
+  signInByMail,
+  signInOwner,
+  sql,
+  switchShop,
+  tooWide,
+  typeAt,
+} from "./support";
+
+const ofDemo = "tenant_id = (SELECT id FROM platform.tenants WHERE slug = 'demo')";
+const known = `phone-order-${run}@example.test`;
+const SKU = "LN-001-ZELENA-S";
+const PAGE = "/orders/new";
+
+let page: Page;
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(async ({ browser }) => {
+  page = await signInOwner(browser);
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+});
+test.afterAll(async () => {
+  await page.context().close();
+});
+
+const total = (on = page) => on.getByTestId("new-order-total");
+const summary = (on = page) => on.getByRole("region", { name: "Summary" });
+const create = (on = page) => summary(on).getByRole("button", { name: "Create order" });
+const label = (name: string) => page.getByLabel(name, { exact: true });
+const placed = (email: string) =>
+  Number(sql(`SELECT count(*) FROM orders WHERE ${ofDemo} AND email = '${email}'`));
+const settled = () => expect(summary().locator("dl")).toHaveAttribute("aria-busy", "false");
+
+async function start(on = page) {
+  await on.goto(PAGE);
+  await expect(total(on)).toBeVisible();
+}
+
+async function addItem() {
+  await page.getByRole("searchbox", { name: "Find a product by name or SKU" }).fill(SKU);
+  await page.getByRole("button", { name: SKU }).click();
+  await expect(page.getByLabel(/^Quantity: /)).toHaveValue("1");
+}
+
+async function person(email: string) {
+  await label("Email").fill(email);
+  await label("Name").fill("Jana Nováková");
+  await label("Street and number").fill("Dlouhá 12");
+  await label("Postal code").fill("110 00");
+  await label("City").fill("Praha");
+}
+
+test("cash on delivery to a point from the map: a double click makes one order", async () => {
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "New order" }).click();
+  await expect(total()).toBeVisible();
+  await addItem();
+  await person(known);
+  await page.getByRole("radio", { name: /výdejní místo/ }).check();
+  await create().click();
+  await expect(summary().getByRole("alert")).toHaveText("Still missing: pickup point, payment.");
+  await page.getByRole("button", { name: "Choose a pickup point" }).focus();
+  await page.keyboard.press("Enter");
+  const map = page.frameLocator("iframe[title='Packeta pickup points']");
+  await map.getByRole("button", { name: /Z-BOX Praha 1/ }).press("Enter");
+  await expect(page.getByText("Z-BOX Praha 1, Dlouhá, Dlouhá 1, 110 00 Praha")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose another point" })).toBeFocused();
+  await page.getByRole("radio", { name: /Dobírka/ }).check();
+  await settled();
+  await expectAccessible(page, "new order");
+  const seen = await total().innerText();
+  await create().dblclick();
+  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main).toContainText(`We emailed ${known} the order confirmation.`);
+  await expect(main).toContainText("sent to the customer, not accepted by them");
+  await expect(main).toContainText(seen);
+  expect(placed(known)).toBe(1);
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(stored).not.toContain(known);
+});
+
+test("only this page may frame the map", async () => {
+  const frames = async (path: string) =>
+    /frame-src ([^;]*)/.exec(
+      (await page.request.get(path)).headers()["content-security-policy"] ?? "",
+    )?.[1];
+  expect(await frames(PAGE)).toMatch(/^http:\/\/mocks\.localhost:\d+$/);
+  for (const path of ["/", "/orders", "/orders/new-x"])
+    expect(await frames(path), path).not.toContain("mocks.");
+  await start();
+  await page.getByRole("link", { name: "← Orders" }).click();
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+  const loaded = await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.name);
+  expect(new URL(loaded ?? "").pathname).toBe("/orders");
+});
+
+test("a known customer fills the page in, and what staff type meanwhile stays", async () => {
+  await start();
+  const order = /\/admin\/v1\/orders\/[0-9a-f-]{36}$/;
+  const answers: (() => void)[] = [];
+  await page.route(order, async (route) => {
+    await new Promise<void>((resolve) => answers.push(resolve));
+    await route.continue();
+  });
+  await page.getByRole("searchbox", { name: "Find a customer who already ordered" }).fill(known);
+  await page.getByRole("button", { name: /Jana Nováková/ }).click();
+  await typeAt(page, label("City"), "Brno");
+  await expect(label("City")).toHaveValue("Brno");
+  await expect.poll(() => answers.length).toBeGreaterThan(0);
+  for (const answer of answers) answer();
+  await expect(label("Email")).toHaveValue(known);
+  await expect(label("Street and number")).toHaveValue("Dlouhá 12");
+  await expect(label("City")).toHaveValue("Brno");
+  await page.unroute(order);
+});
+
+test("a company is checked by the server, next to its fields", async () => {
+  await start();
+  await addItem();
+  await person(`company-${run}@example.test`);
+  await page.getByText("Buying for a company").click();
+  await label("Company name (optional)").fill("Firma s.r.o.");
+  await label("Company ID (IČO)").fill("123");
+  await label("Phone").focus();
+  await expect(page.getByText("Enter a valid company ID.").first()).toBeVisible();
+  await expect(label("Company ID (IČO)")).toHaveAttribute("aria-invalid", "true");
+  await label("Company ID (IČO)").fill("27082440");
+  await label("Phone").focus();
+  await expect(summary()).toContainText("VAT was charged because the company gave no VAT number.");
+});
+
+test("a new price is shown before anything is created, and a lost answer makes one order", async () => {
+  const email = `lost-${run}@example.test`;
+  const raise = (by: number) =>
+    sql(`UPDATE price_intervals SET amount_minor = amount_minor + ${by} WHERE ${ofDemo}
+         AND variant_id = (SELECT id FROM variants WHERE ${ofDemo} AND sku = '${SKU}')`);
+  await start();
+  await addItem();
+  await person(email);
+  await page.getByRole("radio", { name: /PPL/ }).check();
+  await page.getByRole("radio", { name: /převod/ }).check();
+  await settled();
+  const before = await total().innerText();
+  raise(1000);
+  try {
+    await create().click();
+    await expect(summary().getByRole("alert")).toContainText(`The total changed from ${before} to`);
+    await expect(total()).not.toHaveText(before);
+    expect(placed(email)).toBe(0);
+    const keys: (string | undefined)[] = [];
+    await page.route("**/admin/v1/orders", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length > 1) return route.fallback();
+      await route.fetch();
+      await route.abort();
+    });
+    await create().click();
+    await expect(summary().getByRole("alert")).toContainText("could not be reached");
+    expect(placed(email)).toBe(1);
+    await create().click();
+    await expect(page.getByRole("main")).toContainText("QR code for the payment");
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(placed(email)).toBe(1);
+  } finally {
+    raise(-1000);
+    await page.unroute("**/admin/v1/orders");
+  }
+});
+
+test("the page fits a phone in every language", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [language, title] of [
+    ["cs", "Nová objednávka"],
+    ["sk", "Nová objednávka"],
+    ["en", "New order"],
+  ] as const) {
+    await page.addInitScript((l) => localStorage.setItem("admin.locale", l), language);
+    await start();
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    expect(await tooWide(page)).toEqual([]);
+    await expectAccessible(page, `new order, ${language}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+test("an answer that comes after a switch of shops does not open its order there", async ({
+  browser,
+}) => {
+  const owner = `two-shops-${run}@example.test`;
+  for (const name of ["One", "Two"])
+    createTenant(`${name.toLowerCase()}-no-${run}`, `${name} ${run}`, owner);
+  const own = await signInByMail(browser, owner);
+  const market = sql(`SELECT id FROM markets WHERE ${ofDemo} AND code = 'cz'`);
+  const preview = await adminApi<{ checkout: { missing: string[] } }>(
+    page,
+    "POST",
+    "/orders/preview",
+    { market_id: market, lines: [] },
+  );
+  preview.checkout.missing = [];
+  const headers = { "access-control-allow-origin": "*" };
+  await own.route("**/admin/v1/orders/preview", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: preview, headers })
+      : route.continue(),
+  );
+  let answer: (() => void) | undefined;
+  await own.route("**/admin/v1/orders", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await route
+      .fulfill({ status: 201, json: { order_id: market, number: "1" }, headers })
+      .catch(() => undefined);
+  });
+  await start(own);
+  await create(own).click();
+  await expect.poll(() => answer).toBeDefined();
+  await expect(own.getByLabel("Phone", { exact: true })).toBeDisabled();
+  await switchShop(own, "One", "Two");
+  answer?.();
+  await expect(own.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await own.waitForTimeout(500);
+  await expect(own).toHaveURL(/\/$/);
+  await own.context().close();
+});

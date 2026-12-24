@@ -7,6 +7,7 @@ import {
   knownFromOrder,
   mapUrl,
   orderInput,
+  paymentEmail,
   people,
   pointMessage,
   stillMissing,
@@ -96,6 +97,19 @@ describe("what the server is asked to price", () => {
       method_id: "pickup",
       pickup_point: point,
     });
+  });
+});
+
+test("a company with nothing typed yet waits, and is never sent as a private buyer", () => {
+  const buying = { billing: address, buying: true };
+  expect(orderInput(draft(buying)).addresses).toBeNull();
+  expect(orderInput(draft({ ...buying, vat: "CZ1" })).addresses).toBeNull();
+  const named = { ...buying, billing: { ...address, company: "Firma" } };
+  expect(orderInput(draft(named)).addresses).toBeNull();
+  expect(orderInput(draft({ ...named, vat: "CZ1" })).addresses?.company).toEqual({
+    registration_number: null,
+    tax_number: null,
+    vat_number: "CZ1",
   });
 });
 
@@ -202,5 +216,27 @@ describe("the Packeta map", () => {
     expect(said(answer, { source: {} as Window })).toBeUndefined();
     expect(said({ packetaPoint: answer.packetaPoint })).toBeUndefined();
     expect(said("not json")).toBeUndefined();
+  });
+});
+
+describe("what the order page says after staff took the order", () => {
+  const taken = (method: string, status: string, kind = "terms_sent", email = "j@example.test") =>
+    paymentEmail({
+      events: [{ kind }],
+      order: { email, status, payment: { method } },
+    } as unknown as Schemas["AdminOrder"]);
+
+  test("the customer got a payment link, a QR code or a confirmation", () => {
+    expect(taken("stripe", "pending")).toBe("stripe");
+    expect(taken("bank_transfer", "pending")).toBe("bank_transfer");
+    expect(taken("cod", "confirmed")).toBe("cod");
+  });
+
+  test("nothing once it moved on, for an order from the shop, or for erased details", () => {
+    expect(taken("stripe", "confirmed")).toBeUndefined();
+    expect(taken("bank_transfer", "cancelled")).toBeUndefined();
+    expect(taken("cod", "shipped")).toBeUndefined();
+    expect(taken("stripe", "pending", "legal_accepted")).toBeUndefined();
+    expect(taken("cod", "confirmed", "terms_sent", "erased@erased.invalid")).toBeUndefined();
   });
 });

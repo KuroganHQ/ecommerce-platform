@@ -1,7 +1,10 @@
 import type { Schemas } from "./api.ts";
 import { isErased } from "./orders.ts";
 
-type Place = Record<"name" | "company" | "street" | "city" | "postal_code" | "country", string>;
+export type Place = Record<
+  "name" | "company" | "street" | "city" | "postal_code" | "country",
+  string
+>;
 
 export interface DraftLine {
   variant_id: string;
@@ -75,21 +78,28 @@ export const emptyDraft = (market: Pick<Schemas["Market"], "id" | "country_codes
 
 const whole = (place: Place) =>
   [place.name, place.street, place.city, place.postal_code].every((v) => v.trim());
+export const companyNamed = (d: Draft) => Boolean(d.billing.company.trim());
+export const companyNumbered = (d: Draft) =>
+  [d.registration, d.vat].some((number) => number.trim());
 const sent = (place: Place) => ({ ...place, company: place.company.trim() || null });
+
+export const validQuantity = (quantity: string) => /^[1-9]\d{0,2}$/.test(quantity.trim());
 
 export function orderInput(d: Draft): Schemas["ManualOrder"] {
   const email = d.email.trim();
   return {
     market_id: d.market_id,
     lines: d.lines.flatMap(({ variant_id, quantity }) =>
-      /^[1-9]\d{0,2}$/.test(quantity.trim()) ? [{ variant_id, quantity: Number(quantity) }] : [],
+      validQuantity(quantity) ? [{ variant_id, quantity: Number(quantity) }] : [],
     ),
     customer_id: d.customer_id,
     contact: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
       ? { email, phone: d.phone.trim() || null }
       : null,
     addresses:
-      whole(d.billing) && (!d.elsewhere || whole(d.delivery))
+      whole(d.billing) &&
+      (!d.elsewhere || whole(d.delivery)) &&
+      (!d.buying || (companyNamed(d) && companyNumbered(d)))
         ? {
             billing: sent(d.billing),
             shipping: d.elsewhere ? sent(d.delivery) : null,
@@ -245,4 +255,13 @@ export function pointMessage(
   }
   if (!field(data, "packetaWidgetMessage")) return undefined;
   return { point: pickupPoint(field(data, "packetaPoint")) };
+}
+
+export function paymentEmail(
+  data: Pick<Schemas["AdminOrder"], "events" | "order">,
+): "stripe" | "bank_transfer" | "cod" | undefined {
+  const { email, status, payment } = data.order;
+  if (isErased(email) || !data.events.some((e) => e.kind === "terms_sent")) return undefined;
+  if (payment.method === "cod") return status === "confirmed" ? "cod" : undefined;
+  return status === "pending" && payment.method !== "fake" ? payment.method : undefined;
 }

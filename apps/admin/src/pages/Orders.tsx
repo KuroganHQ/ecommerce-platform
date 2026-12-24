@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
   EmptyState,
@@ -191,7 +192,14 @@ export default function Orders() {
   );
   return (
     <>
-      <PageHeader title={t("orders.title")} />
+      <PageHeader
+        title={t("orders.title")}
+        actions={
+          <A href="/orders/new" class={buttonClass({ variant: "confirm" })}>
+            {t("newOrder.title")}
+          </A>
+        }
+      />
       <Show when={customer()}>
         {(id) => (
           <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
