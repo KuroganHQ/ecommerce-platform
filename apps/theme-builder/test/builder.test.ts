@@ -568,6 +568,25 @@ describe("pipeline", () => {
     );
   });
 
+  test("uploads, forks and colour changes keep one run of all their gates", async () => {
+    for (const [change, lighthouse, smoke] of [
+      ["upload", "run", "passed"],
+      ["fork", "run", "passed"],
+      ["tokens", "skip", "skipped"],
+    ] as const) {
+      const h = await harness(
+        { static: passedStatic, build: tinyBuild, check: checkOutput() },
+        { change, tokens_only: change === "tokens", check_stage: null, full_check: null },
+      );
+      await h.run();
+      const [status, report] = h.statuses.at(-1) ?? [];
+      expect([change, status]).toEqual([change, "ready"]);
+      expect(h.specs.map((s) => s.step)).toEqual(["static", "build", "check", "functional"]);
+      expect(h.specs[2]?.env.LIGHTHOUSE).toBe(lighthouse);
+      expect(report?.steps.find((s) => s.name === "smoke")?.status).toBe(smoke);
+    }
+  });
+
   test("static checks and the build run at the same time", async () => {
     let buildStarted: (together: boolean) => void = () => {};
     const together = new Promise<boolean>((r) => {
