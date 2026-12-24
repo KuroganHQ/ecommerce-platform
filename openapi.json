@@ -13929,6 +13929,228 @@
         ]
       }
     },
+    "/admin/v1/staff-emails": {
+      "get": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Which emails the shop's staff get: a new order, and once a day the stock that ran low or out.\nOwners and admins see everyone, staff see themselves.",
+        "operationId": "list_emails",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffEmails"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/staff-emails/limit": {
+      "put": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Sets the shop's low-stock limit. Owner or admin.",
+        "operationId": "set_low_stock_limit",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LowStockLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowStockLimit"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/staff-emails/{id}": {
+      "patch": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Switches emails of one person: your own, or anyone's as an owner or admin.",
+        "operationId": "change_emails",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Staff membership id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffEmailChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffEmailSwitches"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/staff/invitations": {
       "post": {
         "tags": [
@@ -26718,6 +26940,7 @@
           "Carriers",
           "Emails",
           "EmailBranding",
+          "StaffEmails",
           "Staff",
           "AuditLog",
           "Privacy",
@@ -28125,6 +28348,8 @@
               "staff.invited",
               "staff.role_changed",
               "staff.removed",
+              "staff.emails_changed",
+              "staff.low_stock_limit_changed",
               "import.created",
               "import.analyze",
               "import.apply",
@@ -36120,6 +36345,20 @@
         },
         "additionalProperties": false
       },
+      "LowStockLimit": {
+        "type": "object",
+        "properties": {
+          "low_stock_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The daily email names variants with fewer available than this; `null` = only sold-out ones."
+          }
+        },
+        "additionalProperties": false
+      },
       "MagicLinkRequest": {
         "type": "object",
         "required": [
@@ -43364,6 +43603,77 @@
           "google",
           "store"
         ]
+      },
+      "StaffEmailChange": {
+        "type": "object",
+        "properties": {
+          "low_stock": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "new_order": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Absent = unchanged."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StaffEmailSwitches": {
+        "type": "object",
+        "description": "Which emails a member gets: their own choice, else the default (an owner gets new orders, and\nstock once the shop has a limit; nobody else gets anything).",
+        "required": [
+          "member_id",
+          "user_id",
+          "email",
+          "new_order",
+          "low_stock"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "low_stock": {
+            "type": "boolean"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_order": {
+            "type": "boolean"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "StaffEmails": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffEmailSwitches"
+            },
+            "description": "Everyone for an owner or admin; staff see themselves."
+          },
+          "low_stock_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The daily email names variants with fewer available than this; `null` = only sold-out ones."
+          }
+        }
       },
       "StaffList": {
         "type": "object",
