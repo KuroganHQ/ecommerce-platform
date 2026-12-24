@@ -23,11 +23,11 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_home))
-        .routes(routes!(save_draft))
-        .routes(routes!(preview_draft))
-        .routes(routes!(publish_draft))
-        .routes(routes!(list_versions))
-        .routes(routes!(restore_version))
+        .routes(routes!(save_home_draft))
+        .routes(routes!(preview_home))
+        .routes(routes!(publish_home))
+        .routes(routes!(list_home_versions))
+        .routes(routes!(restore_home_version))
 }
 
 /// The live hero, the built-in texts behind its empty fields, and the A/B test that locks it.
@@ -66,7 +66,7 @@ pub struct HomeDraft {
         (status = 422, description = "invalid_body, invalid_home, invalid_home_image", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn save_draft(
+async fn save_home_draft(
     staff: TenantStaff,
     State(s): State<AppState>,
     body: Bytes,
@@ -102,7 +102,7 @@ pub struct HomePreview {
         (status = 503, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn preview_draft(
+async fn preview_home(
     staff: TenantStaff,
     State(s): State<AppState>,
     body: Bytes,
@@ -128,7 +128,7 @@ async fn preview_draft(
         (status = 409, description = "no_home_draft, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn publish_draft(staff: TenantStaff, State(s): State<AppState>) -> Result<StatusCode, Error> {
+async fn publish_home(staff: TenantStaff, State(s): State<AppState>) -> Result<StatusCode, Error> {
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
         home::publish(tx, actor).await
@@ -151,7 +151,7 @@ pub struct HomeVersionList {
     params(TenantHeader),
     responses((status = 200, body = HomeVersionList))
 )]
-async fn list_versions(
+async fn list_home_versions(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<HomeVersionList>, Error> {
@@ -172,7 +172,7 @@ async fn list_versions(
         (status = 409, description = "hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn restore_version(
+async fn restore_home_version(
     staff: TenantStaff,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
