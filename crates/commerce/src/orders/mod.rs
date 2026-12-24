@@ -854,6 +854,8 @@ pub struct AdminOrderSummary {
     pub customer_name: Option<String>,
     /// Pieces, not lines.
     pub item_count: i64,
+    /// The soonest refund deadline of its open withdrawals; absent when none is open.
+    pub return_due_at: Option<DateTime<Utc>>,
     /// Only while nobody settled the exception.
     pub exception_money: Option<ExceptionMoney>,
 }
@@ -876,28 +878,32 @@ pub async fn admin_list(
     let page = list(tx, filter, cursor, limit).await?;
     let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
     let mut money = crate::refunds::exception_money(tx, &ids).await?;
-    let mut facts: HashMap<Uuid, (Option<String>, i64)> = sqlx::query!(
+    let mut facts: HashMap<Uuid, _> = sqlx::query!(
         "SELECT o.id,
                 (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
                  ORDER BY a.kind LIMIT 1) AS customer_name,
                 (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
-                 WHERE l.order_id = o.id) AS \"item_count!\"
+                 WHERE l.order_id = o.id) AS \"item_count!\",
+                (SELECT min(w.refund_due_at) FROM withdrawals w
+                 WHERE w.order_id = o.id AND w.status = 'open') AS return_due_at
          FROM orders o WHERE o.id = ANY($1)",
         &ids
     )
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|r| (r.id, (r.customer_name, r.item_count)))
+    .map(|r| (r.id, (r.customer_name, r.item_count, r.return_due_at)))
     .collect();
     let items = page
         .items
         .into_iter()
         .map(|order| {
-            let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
+            let (customer_name, item_count, return_due_at) =
+                facts.remove(&order.id).unwrap_or_default();
             AdminOrderSummary {
                 customer_name,
                 item_count,
+                return_due_at,
                 exception_money: money.remove(&order.id),
                 order,
             }

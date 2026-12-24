@@ -1168,6 +1168,18 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     assert_eq!(failed["refunded_elsewhere"], 1, "the limit counts it");
     assert_eq!(failed["refund_failed"], 1);
     assert_eq!(failed["refund_on_its_way"], 0);
+    let by_hand_minor: i64 = run(&runtime, t, async |tx| {
+        Ok(
+            sqlx::query_scalar("SELECT amount_minor FROM refunds WHERE order_id = $1")
+                .bind(order)
+                .fetch_one(&mut **tx)
+                .await?,
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(failed["failed_amount"]["amount_minor"], by_hand_minor);
+    assert_eq!(pending["failed_amount"], serde_json::Value::Null);
     let root: Uuid = run(&runtime, t, async |tx| {
         Ok(
             sqlx::query_scalar("SELECT id FROM refunds WHERE order_id = $1")
@@ -1189,6 +1201,11 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
                 .execute(&mut **tx)
                 .await?;
             let w = serde_json::to_value(withdrawals::list(tx, true).await?.remove(0)).unwrap();
+            assert_eq!(
+                w["failed_amount"]["amount_minor"].as_i64(),
+                (retry == "failed").then_some(by_hand_minor),
+                "{retry}"
+            );
             Ok(["refunded_elsewhere", "refund_on_its_way", "refund_failed"].map(|k| w[k].clone()))
         })
         .await

@@ -189,6 +189,23 @@ async fn withdrawals_count_until_they_are_refunded(db: PgPool) {
     let todo = c.get("/admin/v1/todo").await;
     assert_eq!(todo["withdrawals"], 2);
     assert_eq!(todo["next_refund_due_at"], "2026-12-28T00:00:00Z");
+
+    let orders = c.get("/admin/v1/orders").await;
+    let due: Vec<&Value> = orders["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| &o["return_due_at"])
+        .collect();
+    assert_eq!(
+        due,
+        [
+            &Value::Null,
+            &json!("2026-12-28T00:00:00Z"),
+            &json!("2026-12-30T00:00:00Z")
+        ],
+        "newest order first, a refunded return is no longer open"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -10,7 +10,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
-use commerce::marketing::campaigns::{self, Campaign, CampaignInput};
+use commerce::marketing::campaigns::{self, Campaign, CampaignInput, LocaleContent};
 use commerce::marketing::segments::{self, Preview, Rules, Segment, SegmentInput};
 use commerce::marketing::subscribers::{self, Subscriber, SubscriberFilter, SubscriberPage};
 use commerce::tenancy::Role;
@@ -39,6 +39,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_campaigns, create_campaign))
         .routes(routes!(get_campaign, update_campaign, delete_campaign))
         .routes(routes!(preview_campaign))
+        .routes(routes!(preview_draft))
         .routes(routes!(test_campaign))
         .routes(routes!(schedule_campaign))
         .routes(routes!(cancel_campaign))
@@ -486,6 +487,50 @@ async fn preview_campaign(
             id,
             input.subscriber_id,
             input.locale.as_deref(),
+            Utc::now(),
+        )
+        .await
+    })
+    .await?;
+    Ok(Json(RenderedEmail {
+        subject: r.subject,
+        html: r.html,
+        text: r.text,
+    }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DraftPreviewInput {
+    pub locale: String,
+    pub content: LocaleContent,
+}
+
+/// Renders one language of a campaign as it is typed; nothing is stored.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/campaigns/preview",
+    tag = "marketing",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = DraftPreviewInput,
+    responses(
+        (status = 200, body = RenderedEmail),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn preview_draft(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<RenderedEmail>, Error> {
+    let input: DraftPreviewInput = parse_json(&body)?;
+    let r = in_tx(&s, staff.tenant_id, async |tx| {
+        campaigns::preview_draft(
+            tx,
+            &s.public_urls,
+            &input.locale,
+            &input.content,
             Utc::now(),
         )
         .await

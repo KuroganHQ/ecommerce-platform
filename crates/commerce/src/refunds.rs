@@ -716,6 +716,7 @@ pub(crate) struct WithdrawalDue {
     pub refunded_elsewhere: i32,
     pub on_its_way: i32,
     pub failed: i32,
+    pub failed_minor: i64,
     pub rest: RefundInput,
 }
 
@@ -737,7 +738,7 @@ pub(crate) async fn withdrawals_due(
     .fetch_all(&mut **tx)
     .await?;
     let ledgers = sqlx::query!(
-        r#"SELECT order_id, lines AS "lines!",
+        r#"SELECT order_id, amount_minor, lines AS "lines!",
                   (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
                       WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
                   (status <> 'failed' OR EXISTS (SELECT FROM refunds p
@@ -816,6 +817,11 @@ pub(crate) async fn withdrawals_due(
                 refunded_elsewhere,
                 on_its_way,
                 failed,
+                failed_minor: ledgers
+                    .iter()
+                    .filter(|r| r.order_id == *order && !r.live)
+                    .map(|r| r.amount_minor)
+                    .sum(),
                 rest,
             }
         })

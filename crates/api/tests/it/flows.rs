@@ -152,6 +152,56 @@ async fn only_admins_see_the_addresses_automated_emails_go_to(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_run_names_the_emails_it_sent_and_why_one_failed(db: PgPool) {
+    let c = setup(db).await;
+    c.send("boss", Call::get("/admin/v1/flows")).await;
+    let order = raw_order(&c.runtime, &c.shop, c.shop.cz, "CZK", 100, 1, "delivered").await;
+    let run = c.run("review_invite", "order", order).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let message: Uuid = sqlx::query_scalar(
+        "INSERT INTO email_messages (tenant_id, stream, template, idempotency_key, to_email,
+                                     locale, subject, status, last_error)
+         VALUES ($1, 'marketing', 'abandoned_cart', 'k', 'jana@example.test', 'cs',
+                 'Jano, čeká na vás košík', 'failed', '550 no such user') RETURNING id",
+    )
+    .bind(c.shop.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO flow_steps (tenant_id, run_id, step_number, status, message_id)
+         VALUES ($1, $2, 0, 'sent', $3)",
+    )
+    .bind(c.shop.tenant)
+    .bind(run)
+    .bind(message)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let uri = format!("/admin/v1/flows/runs/{run}");
+    let (_, boss) = c.send("boss", Call::get(&uri)).await;
+    let step = &boss["steps"][0];
+    assert_eq!(step["message_id"], message.to_string());
+    assert_eq!(
+        step["email_status"], "failed",
+        "the step was carried out, the email was not"
+    );
+    assert_eq!(step["subject"], "Jano, čeká na vás košík");
+    assert_eq!(step["email_error"], "550 no such user");
+    let (_, clerk) = c.send("clerk", Call::get(&uri)).await;
+    let step = &clerk["steps"][0];
+    assert_eq!(step["email_status"], "failed");
+    assert_eq!(
+        (&step["subject"], &step["email_error"]),
+        (&Value::Null, &Value::Null),
+        "like the log of sent emails"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_flow_change_leaves_alone_what_it_does_not_name(db: PgPool) {
     let c = setup(db).await;
     let uri = "/admin/v1/flows/abandoned_cart";

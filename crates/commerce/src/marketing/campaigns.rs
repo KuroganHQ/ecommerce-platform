@@ -988,6 +988,34 @@ pub async fn preview(
     now: DateTime<Utc>,
 ) -> Result<Rendered, Error> {
     let (_, _, c) = load(tx, id).await?;
+    render_preview(tx, urls, &c.content, subscriber_id, locale, now).await
+}
+
+/// Renders content nobody saved yet, in one language.
+pub async fn preview_draft(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    locale: &str,
+    content: &LocaleContent,
+    now: DateTime<Utc>,
+) -> Result<Rendered, Error> {
+    let (_, content) = validate(&CampaignInput {
+        name: "preview".to_owned(),
+        segment_id: None,
+        content: BTreeMap::from([(locale.to_owned(), content.clone())]),
+    })?;
+    check_references(tx, &content).await?;
+    render_preview(tx, urls, &content, None, Some(locale), now).await
+}
+
+async fn render_preview(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    versions: &BTreeMap<String, LocaleContent>,
+    subscriber_id: Option<Uuid>,
+    locale: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<Rendered, Error> {
     let (market, lang, who) = match subscriber_id {
         Some(s) => {
             let s = subscribers::get(tx, s).await?;
@@ -1008,11 +1036,11 @@ pub async fn preview(
     };
     let ctx = storefront::context(tx, urls, market, Some(&lang), now).await?;
     let platform = storefront::links(tx, &ctx).await?;
-    let (_, content) = pick(&c.content, &lang, &ctx.market.default_locale)
+    let (_, content) = pick(versions, &lang, &ctx.market.default_locale)
         .ok_or_else(|| invalid(CODE, "the campaign has no content"))?;
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
     let settings = rec_settings::get(tx).await?;
-    let assets = load_assets(tx, &c.content).await?;
+    let assets = load_assets(tx, versions).await?;
     let links = Links {
         track: None,
         click_base: String::new(),

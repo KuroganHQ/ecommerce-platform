@@ -608,6 +608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/campaigns/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renders one language of a campaign as it is typed; nothing is stored. */
+        post: operations["preview_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/campaigns/{id}": {
         parameters: {
             query?: never;
@@ -5740,6 +5757,11 @@ export interface components {
              * @description Pieces, not lines.
              */
             item_count: number;
+            /**
+             * Format: date-time
+             * @description The soonest refund deadline of its open withdrawals; absent when none is open.
+             */
+            return_due_at?: string | null;
         };
         /** @description A visitor's interests (only ever loaded with `personalization` consent, A20). */
         Affinity: {
@@ -7518,6 +7540,10 @@ export interface components {
         DownloadLink: {
             url: string;
         };
+        DraftPreviewInput: {
+            content: components["schemas"]["LocaleContent"];
+            locale: string;
+        };
         /** @description One block of a campaign; `type` selects it. */
         EmailBlock: {
             text: string;
@@ -7886,6 +7912,9 @@ export interface components {
             items: components["schemas"]["FlowRun"][];
         };
         FlowStep: {
+            email_error?: string | null;
+            /** @description What became of that email, as in the log of sent emails. */
+            email_status?: string | null;
             /** Format: date-time */
             executed_at: string;
             /** Format: uuid */
@@ -7894,6 +7923,8 @@ export interface components {
             status: string;
             /** Format: int32 */
             step_number: number;
+            /** @description Its subject and why it failed; only for owners and admins, like that log. */
+            subject?: string | null;
         };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
@@ -9567,6 +9598,10 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         Preview: {
+            /** @description Those members by the language they asked for. */
+            by_locale: {
+                [key: string]: number;
+            };
             /**
              * Format: int64
              * @description Members a campaign would reach right now: subscribed, with consent and not suppressed.
@@ -9871,6 +9906,11 @@ export interface components {
              * @description How many variants the default market sells now.
              */
             priced_count: number;
+            /**
+             * Format: int64
+             * @description While a sale lowers `price_from`: the regular price of that variant.
+             */
+            regular_from?: number | null;
             status: components["schemas"]["ProductStatus"];
             /**
              * Format: int64
@@ -10498,6 +10538,13 @@ export interface components {
              * @description Pass as `cursor` for the next (older) page; absent on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * @description By sale id: the names of the other running or planned sales that meet it on a product at
+             *     the same time. The lowest resulting price wins.
+             */
+            overlaps: {
+                [key: string]: string[];
+            };
             /** @description The names (locale -> text) of the products these sales target, by product id. */
             product_names: {
                 [key: string]: components["schemas"]["BTreeMap"];
@@ -10975,6 +11022,10 @@ export interface components {
             unsubscribed_at?: string | null;
         };
         SubscriberPage: {
+            /** @description How many match the other filters, by status, whatever `status` asks for. */
+            by_status: {
+                [key: string]: number;
+            };
             items: components["schemas"]["Subscriber"][];
             /** Format: uuid */
             next_cursor?: string | null;
@@ -11507,6 +11558,7 @@ export interface components {
             /** Format: date-time */
             delivered_at?: string | null;
             email: string;
+            failed_amount?: components["schemas"]["MoneyView"] | null;
             /** Format: date-time */
             goods_received_at?: string | null;
             iban?: string | null;
@@ -13042,6 +13094,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftPreviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedEmail"];
                 };
             };
             422: {

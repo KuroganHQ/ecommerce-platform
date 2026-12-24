@@ -658,6 +658,8 @@ pub struct Withdrawal {
     pub refund_on_its_way: i32,
     /// The part of `refunded_elsewhere` whose latest payout failed.
     pub refund_failed: i32,
+    /// What the failed refunds of the order did not return; while `refund_failed` is above zero.
+    pub failed_amount: Option<MoneyView>,
     /// After a refund in another way: what of it the order's refund can still return (`amount`).
     pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
@@ -807,8 +809,10 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 (_, "paid" | "partially_refunded") => (WithdrawalRefund::Due, Some(due.amount)),
                 _ => (WithdrawalRefund::NotPaid, None),
             };
+            let view = |minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale));
             Ok(Withdrawal {
                 lines,
+                failed_amount: (failed > 0).then(|| view(due.failed_minor)),
                 refunded_elsewhere: elsewhere,
                 refund_on_its_way: on_its_way,
                 refund_failed: failed,
@@ -820,8 +824,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 email: w.email,
                 channel: w.channel,
                 refund,
-                amount: amount
-                    .map(|minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale))),
+                amount: amount.map(view),
                 overdue: w.status == OPEN && Utc::now() > w.refund_due_at,
                 status: w.status,
                 declaration: w.declaration,

@@ -2501,6 +2501,62 @@
         ]
       }
     },
+    "/admin/v1/campaigns/preview": {
+      "post": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Renders one language of a campaign as it is typed; nothing is stored.",
+        "operationId": "preview_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedEmail"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/campaigns/{id}": {
       "get": {
         "tags": [
@@ -26433,6 +26489,14 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Pieces, not lines."
+              },
+              "return_due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The soonest refund deadline of its open withdrawals; absent when none is open."
               }
             }
           }
@@ -32381,6 +32445,22 @@
           }
         }
       },
+      "DraftPreviewInput": {
+        "type": "object",
+        "required": [
+          "locale",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/LocaleContent"
+          },
+          "locale": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EmailBlock": {
         "oneOf": [
           {
@@ -33594,6 +33674,19 @@
           "executed_at"
         ],
         "properties": {
+          "email_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What became of that email, as in the log of sent emails."
+          },
           "executed_at": {
             "type": "string",
             "format": "date-time"
@@ -33617,6 +33710,13 @@
           "step_number": {
             "type": "integer",
             "format": "int32"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its subject and why it failed; only for owners and admins, like that log."
           }
         }
       },
@@ -38785,9 +38885,21 @@
         "type": "object",
         "required": [
           "count",
+          "by_locale",
           "sample"
         ],
         "properties": {
+          "by_locale": {
+            "type": "object",
+            "description": "Those members by the language they asked for.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "count": {
             "type": "integer",
             "format": "int64",
@@ -39802,6 +39914,14 @@
             "type": "integer",
             "format": "int64",
             "description": "How many variants the default market sells now."
+          },
+          "regular_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "While a sale lowers `price_from`: the regular price of that variant."
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
@@ -41695,7 +41815,8 @@
         "type": "object",
         "required": [
           "items",
-          "product_names"
+          "product_names",
+          "overlaps"
         ],
         "properties": {
           "items": {
@@ -41711,6 +41832,20 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "overlaps": {
+            "type": "object",
+            "description": "By sale id: the names of the other running or planned sales that meet it on a product at\nthe same time. The lowest resulting price wins.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "product_names": {
             "type": "object",
@@ -43134,9 +43269,21 @@
         "type": "object",
         "required": [
           "items",
-          "total"
+          "total",
+          "by_status"
         ],
         "properties": {
+          "by_status": {
+            "type": "object",
+            "description": "How many match the other filters, by status, whatever `status` asks for.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "items": {
             "type": "array",
             "items": {
@@ -44649,6 +44796,17 @@
           },
           "email": {
             "type": "string"
+          },
+          "failed_amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What the failed refunds of the order did not return; while `refund_failed` is above zero."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "goods_received_at": {
             "type": [

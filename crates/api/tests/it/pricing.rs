@@ -417,6 +417,99 @@ async fn the_sale_list_names_the_products_on_sale(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_sale_list_says_which_sales_meet_on_a_product(db: PgPool) {
+    let c = setup(db).await;
+    let bag = testkit::catalog::product(&c.runtime, c.tenant, "BAG", 1).await;
+    let mug = testkit::catalog::product(&c.runtime, c.tenant, "MUG", 1).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.tenant).await.unwrap();
+    let mut categories = Vec::new();
+    for (name, parent) in [("parent", None), ("child", Some(0))] {
+        let id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO categories (tenant_id, parent_id, position) VALUES ($1, $2, 0) RETURNING id",
+        )
+        .bind(c.tenant)
+        .bind(parent.map(|i: usize| categories[i]))
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        categories.push(id);
+    }
+    sqlx::query(
+        "INSERT INTO product_categories (tenant_id, product_id, category_id) VALUES ($1, $2, $3)",
+    )
+    .bind(c.tenant)
+    .bind(bag.id)
+    .bind(categories[1])
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let percent = json!({ "type": "percent", "basis_points": 1000 });
+    let fixed =
+        |currency: &str| json!({ "type": "fixed", "amount_minor": 100, "currency": currency });
+    let mut ids = std::collections::HashMap::new();
+    for (name, discount, targets, starts, ends) in [
+        (
+            "Category",
+            percent.clone(),
+            json!({ "category_ids": [categories[0]] }),
+            None,
+            None,
+        ),
+        (
+            "Bag",
+            percent.clone(),
+            json!({ "product_ids": [bag.id] }),
+            None,
+            None,
+        ),
+        (
+            "Mug",
+            fixed("CZK"),
+            json!({ "product_ids": [mug.id] }),
+            None,
+            Some("2099-01-01T00:00:00Z"),
+        ),
+        (
+            "Euro",
+            fixed("EUR"),
+            json!({ "product_ids": [mug.id] }),
+            None,
+            None,
+        ),
+        (
+            "Later",
+            percent.clone(),
+            json!({ "all": true }),
+            Some("2099-01-01T00:00:00Z"),
+            None,
+        ),
+    ] {
+        let body = json!({ "name": name, "discount": discount, "targets": targets,
+                           "starts_at": starts, "ends_at": ends });
+        let (status, sale) = c.as_clerk(Call::post("/admin/v1/sales", body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{sale}");
+        ids.insert(name, sale["id"].as_str().unwrap().to_owned());
+    }
+    let (_, page) = c.as_clerk(Call::get("/admin/v1/sales")).await;
+    let meets = |name: &str| page["overlaps"][&ids[name]].clone();
+    assert_eq!(
+        meets("Category"),
+        json!(["Bag", "Later"]),
+        "by a subcategory"
+    );
+    assert_eq!(meets("Bag"), json!(["Category", "Later"]));
+    assert_eq!(meets("Mug"), Value::Null, "over before the other starts");
+    assert_eq!(
+        meets("Euro"),
+        json!(["Later"]),
+        "another currency than the mug's sale"
+    );
+    assert_eq!(meets("Later"), json!(["Category", "Bag", "Euro"]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn coupons_crud(db: PgPool) {
     let c = setup(db).await;
     let body = json!({

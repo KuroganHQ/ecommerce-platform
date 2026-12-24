@@ -860,6 +860,7 @@ async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
         sent_campaign(&runtime, &s, vec![EmailBlock::Heading { text: "T".into() }]).await;
     assert_eq!(messages.len(), 2);
     assert_eq!(preview.count, 2);
+    assert_eq!(preview.by_locale, BTreeMap::from([("cs".to_owned(), 2)]));
     let mut shown: Vec<_> = preview.sample.iter().map(|m| m.email.as_str()).collect();
     shown.sort_unstable();
     assert_eq!(shown, ["gets-too@example.com", "gets@example.com"]);

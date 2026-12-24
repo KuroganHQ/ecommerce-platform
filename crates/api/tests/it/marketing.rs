@@ -324,6 +324,39 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{seg}");
 
+    let (_, page, _) = Call::get("/admin/v1/subscribers?status=subscribed&q=example")
+        .tenant(c.shop.tenant)
+        .token(&clerk)
+        .send(&c.s)
+        .await;
+    assert_eq!(page["total"], 0);
+    assert_eq!(
+        page["by_status"],
+        json!({ "pending": 2 }),
+        "whatever the status filter says"
+    );
+
+    let (status, typed, _) = Call::post(
+        "/admin/v1/campaigns/preview",
+        json!({"locale": "sk", "content": {"subject": " Zimná akcia ", "blocks": [
+            {"type": "text", "html": "<p>Ahoj</p><script>x</script>"}
+        ]}}),
+    )
+    .tenant(c.shop.tenant)
+    .token(&clerk)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{typed}");
+    assert_eq!(typed["subject"], "Zimná akcia");
+    let html = typed["html"].as_str().unwrap();
+    assert!(html.contains("Ahoj") && !html.contains("<script"), "{html}");
+    let (_, campaigns, _) = Call::get("/admin/v1/campaigns")
+        .tenant(c.shop.tenant)
+        .token(&clerk)
+        .send(&c.s)
+        .await;
+    assert_eq!(campaigns["items"], json!([]), "nothing is stored");
+
     // Email log: sensitive confirmation mail shows no body.
     let (status, log, _) = Call::get("/admin/v1/emails?to=a%40example")
         .tenant(c.shop.tenant)
