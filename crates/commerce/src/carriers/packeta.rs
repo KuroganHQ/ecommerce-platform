@@ -271,7 +271,6 @@ struct ValidAddress {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownPoint {
-    /// Where Packeta says the point is (ISO 3166-1 alpha-2, upper case).
     pub country: Option<String>,
 }
 

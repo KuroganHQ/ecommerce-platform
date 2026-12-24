@@ -663,7 +663,6 @@ async fn serve(router: axum::Router) -> String {
 }
 
 impl Ctx {
-    /// Packeta answers every point check with `answer`; `null` is an outage.
     async fn with_packeta(mut self, answer: Value) -> (Self, Uuid) {
         let url = serve(axum::Router::new().route(
             "/validate",
@@ -895,7 +894,6 @@ impl Sold<'_> {
         tx.commit().await.unwrap();
     }
 
-    /// Invoices and credit notes add up to the money the shop keeps.
     async fn assert_documents_match_the_money(&self) {
         let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
             .await

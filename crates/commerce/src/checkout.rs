@@ -470,8 +470,7 @@ fn sale<'a>(
 }
 
 /// Selects a shipping method (and the pickup point for pickup carriers). A COD payment
-/// selection is dropped when the new method does not allow COD. `confirmed_country`: where the
-/// carrier itself says the point is.
+/// selection is dropped when the new method does not allow COD.
 pub async fn set_shipping(
     tx: &mut TenantTx,
     ctx: &Context,

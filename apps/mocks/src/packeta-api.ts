@@ -30,7 +30,6 @@ const statuses: Record<number, string> = {
   10: "returned",
   11: "cancelled",
 };
-/** Checking this pickup point answers as if Packeta were down. */
 const OUTAGE_POINT = "5999";
 const points = new Map(
   Object.values(POINTS)

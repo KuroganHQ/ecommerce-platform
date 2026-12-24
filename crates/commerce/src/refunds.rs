@@ -448,9 +448,8 @@ pub async fn finalize(
     // A payout the provider has not acknowledged yet is not documented as done: its credit
     // note and the withdrawal's completion wait until it is submitted (the backstop job and
     // "retry" submit it).
-    // An exempt order has no invoice to credit before its dispatch, so there a refund waits
-    // until its outcome is known: only then can the invoice leave it out or be credited.
-    if r.status == "pending" && (r.provider_ref.is_none() || r.exempt) {
+    let invoiced_at_dispatch = r.exempt;
+    if r.status == "pending" && (r.provider_ref.is_none() || invoiced_at_dispatch) {
         return Err(Error::Unavailable(
             "the refund is recorded, but the payment provider has not confirmed it yet; it is \
              retried automatically"

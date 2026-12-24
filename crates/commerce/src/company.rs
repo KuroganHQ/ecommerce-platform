@@ -181,7 +181,6 @@ pub enum VatReason {
     DomesticNumber,
     DomesticDelivery,
     PersonalPickup,
-    /// The carrier did not confirm that the pickup point is in the shipping country.
     DeliveryCountryUnconfirmed,
     VatNumberInvalid,
     ViesUnavailable,
@@ -206,7 +205,6 @@ pub struct Sale<'a> {
     pub pickup_point: Option<ConfirmedCountry<'a>>,
 }
 
-/// The country a pickup point is in according to its carrier, never according to the buyer.
 pub type ConfirmedCountry<'a> = Option<&'a str>;
 
 impl<'a> Sale<'a> {
