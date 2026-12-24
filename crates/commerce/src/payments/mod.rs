@@ -767,9 +767,7 @@ fn unavailable() -> Error {
     Error::Unavailable("this payment method is not available".into())
 }
 
-/// A new attempt after a failed one (A10), within the order's payment window. The order must
-/// be `pending` with payment `failed` (or `unpaid` without an open attempt), or a change of its
-/// items must wait for the difference.
+/// A new attempt after a failed one (A10), within the order's payment window.
 pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Result<Uuid, Error> {
     let mut order = orders::lock(tx, order_id).await?;
     let method = MethodKind::parse(&order.payment_method)?;
@@ -1011,7 +1009,6 @@ pub async fn refund_row(tx: &mut TenantTx, id: Uuid) -> Result<Refund, Error> {
 pub(crate) struct Refundable {
     pub order_id: Uuid,
     pub attempt_id: Uuid,
-    /// The order keeps it: its first payment, or the one that paid for a change of its items.
     pub retained: bool,
     /// What the customer was to pay.
     pub asked: i64,
@@ -1034,7 +1031,6 @@ impl Refundable {
     }
 }
 
-/// What is left of the payments an order keeps, when less came in than was asked.
 pub(crate) fn short_left(payments: &[Refundable], order_id: Uuid) -> Option<i64> {
     let kept = || {
         payments
@@ -1345,8 +1341,7 @@ async fn settle_with_stripe(
     outcome.map(|()| out)
 }
 
-/// Derives the order's payment state from the refund ledger (under the order lock): only
-/// refunds of the payments the order keeps refund the order;
+/// Derives the order's payment state from the refund ledger (under the order lock):
 /// returning a duplicate or late payment leaves the order's payment as it is (A10).
 pub(crate) async fn settle_refunds(
     tx: &mut TenantTx,

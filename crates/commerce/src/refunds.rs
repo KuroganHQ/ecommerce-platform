@@ -319,9 +319,6 @@ pub(crate) async fn record_edit_refund(
     Ok(id)
 }
 
-/// Divides money that goes back between the payments the order keeps. A piece goes back through
-/// the payment that bought it, a charge through the first one; what does not fit there goes
-/// through the others, the newest first. Less than asked when the payments have less left.
 pub(crate) async fn per_payment(
     tx: &mut TenantTx,
     order_id: Uuid,
@@ -342,7 +339,7 @@ pub(crate) async fn per_payment(
     .map(|r| (r.line, r.attempt))
     .collect();
     let first = payments.first().map(|p| p.attempt_id);
-    let mut left: Vec<(Uuid, i64, i64)> = payments
+    let mut newest_first: Vec<(Uuid, i64, i64)> = payments
         .iter()
         .rev()
         .map(|p| (p.attempt_id, p.left(), 0))
@@ -350,7 +347,8 @@ pub(crate) async fn per_payment(
     for (line, amount) in parts {
         let own = line.and_then(|l| bought_later.get(&l).copied()).or(first);
         let mut amount = *amount;
-        let (own, others): (Vec<_>, Vec<_>) = left.iter_mut().partition(|p| Some(p.0) == own);
+        let (own, others): (Vec<_>, Vec<_>) =
+            newest_first.iter_mut().partition(|p| Some(p.0) == own);
         for (_, left, back) in own.into_iter().chain(others) {
             let part = amount.min(*left);
             *left -= part;
@@ -358,7 +356,7 @@ pub(crate) async fn per_payment(
             amount -= part;
         }
     }
-    let back = left
+    let back = newest_first
         .into_iter()
         .rev()
         .map(|(attempt, _, back)| (attempt, back));
@@ -369,8 +367,7 @@ pub(crate) async fn per_payment(
 pub(crate) struct Prepared {
     refund_id: Uuid,
     manual: bool,
-    /// What goes back through the order's other payments, once the first payout is accepted.
-    parts: Vec<Uuid>,
+    other_payouts: Vec<Uuid>,
     plan: RefundPlan,
 }
 
@@ -437,17 +434,17 @@ pub(crate) async fn prepare(
         part_of: Some(refund_id),
         ..details
     };
-    let mut parts = Vec::new();
+    let mut other_payouts = Vec::new();
     for (attempt, amount) in others {
         let (id, _) =
             payments::record_refund(tx, order, *attempt, *amount, reason, actor, &details).await?;
         finalize_later(tx, id).await?;
-        parts.push(id);
+        other_payouts.push(id);
     }
     Ok(Prepared {
         refund_id,
         manual,
-        parts,
+        other_payouts,
         plan,
     })
 }
@@ -472,7 +469,7 @@ pub(crate) async fn complete(
     let mut refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
     tx.commit().await?;
     if refund.status != RefundStatus::Failed {
-        for id in prepared.parts {
+        for id in prepared.other_payouts {
             if let Err(e) = resume(db, payments_cfg, urls, tenant_id, id).await {
                 tracing::warn!(refund = %id, error = %e, "part of a refund not final yet");
             }
@@ -497,8 +494,7 @@ pub(crate) async fn complete(
     }
 }
 
-/// The refund's credit note, once, unless the payout failed; and the email and (for a withdrawal)
-/// completion once every payout of the refund is accepted. Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
+/// Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
 /// [`FINALIZE_JOB`]. A credit note reverses only what its invoice carried. Without an invoice there
 /// is none: the invoice issued later leaves the refund out.
 pub async fn finalize(
@@ -558,7 +554,7 @@ pub async fn finalize(
     if r.lines.is_none() || r.status == "failed" {
         // A rejected payout (nothing to document) or an amount-only refund.
         finish(&mut tx, None).await?;
-        announce(&mut tx, urls, order_id, refund_id, actor).await?;
+        complete_once_paid_out(&mut tx, urls, order_id, refund_id, actor).await?;
         tx.commit().await?;
         return Ok(r.credit_note_id);
     }
@@ -571,13 +567,12 @@ pub async fn finalize(
             .first()
             .copied();
     finish(&mut tx, credit_note).await?;
-    announce(&mut tx, urls, order_id, refund_id, actor).await?;
+    complete_once_paid_out(&mut tx, urls, order_id, refund_id, actor).await?;
     tx.commit().await?;
     Ok(credit_note)
 }
 
-/// Once every payout of a refund is accepted: the history, the email and the withdrawal, once.
-async fn announce(
+async fn complete_once_paid_out(
     tx: &mut TenantTx,
     urls: &PublicUrls,
     order_id: Uuid,
@@ -1224,7 +1219,6 @@ pub async fn refund_exception(
         code: "no_open_exception",
         detail: "the order has no open exception".into(),
     })?;
-    // A cancelled order gives back every payment, any other one those it does not keep.
     let to_return = |p: &&Refundable| o.status == "cancelled" || !p.retained;
     let reason = format!("{} refund", o.exception.as_deref().unwrap_or("exception"));
     let due = payments::refundable(&mut tx, &[order_id]).await?;

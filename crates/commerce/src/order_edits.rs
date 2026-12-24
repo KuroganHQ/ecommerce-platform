@@ -143,14 +143,12 @@ struct Edit {
     removed: Vec<Item>,
 }
 
-/// The items of an order before or after a change (`order_edits.before`, `after`).
 #[derive(Serialize, Deserialize)]
 struct Version {
     lines: Vec<Item>,
     total_minor: i64,
 }
 
-/// A change that still waits. Only [`waiting`] makes one, and applying or closing it uses it up.
 pub(crate) struct Waiting {
     pub id: Uuid,
     pub expires_at: DateTime<Utc>,
@@ -243,7 +241,6 @@ pub(crate) async fn waiting(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<
     }))
 }
 
-/// As the foreign keys of `order_lines` do: a deleted product leaves its items without a link.
 async fn forget_deleted(
     tx: &mut TenantTx,
     items: impl Iterator<Item = &mut Item>,
@@ -1258,8 +1255,6 @@ async fn ask_for_difference(
     Ok(())
 }
 
-/// The money for the difference arrived: the change takes effect. When it ended before, or the
-/// order can no longer take it, the money is one the order cannot keep.
 pub(crate) async fn difference_paid(
     tx: &mut TenantTx,
     order: &mut OrderRow,
@@ -1378,7 +1373,6 @@ async fn close(tx: &mut TenantTx, w: Waiting, status: &str) -> Result<Value, Err
     )
 }
 
-/// Ends the waiting change of a locked order once its time to pay ran out.
 pub(crate) async fn lapse(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
     match waiting(tx, order_id).await?.filter(|w| !w.open()) {
         None => Ok(false),
@@ -1410,8 +1404,6 @@ pub async fn expire_due(db: &PgPool, max: i32) -> Result<usize, Error> {
     Ok(expired)
 }
 
-/// Drops the change that waits, if any: nobody can pay for it any more. Refused while the
-/// customer's card payment is going through.
 pub(crate) async fn drop_waiting(
     db: &PgPool,
     cfg: &Payments,
@@ -1443,8 +1435,6 @@ pub(crate) async fn drop_waiting(
     }
 }
 
-/// Staff drop a waiting change. Dropping it again changes nothing; `409 change_ended` once it was
-/// paid or lapsed.
 pub async fn discard(
     db: &PgPool,
     cfg: &Payments,

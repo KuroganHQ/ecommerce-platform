@@ -367,7 +367,6 @@ pub enum Template {
     OrderCancelled,
     OrderRefunded,
     OrderChanged,
-    /// A change of a paid order waits until the customer pays the difference.
     OrderChangeDue,
     /// WP12: an invoice / credit note, with its PDF attached.
     Invoice,
