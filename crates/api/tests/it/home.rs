@@ -620,6 +620,150 @@ async fn a_discarded_draft_is_gone_and_the_live_page_stays(db: PgPool) {
     assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
 }
 
+fn based_on(read: &Value, text: &str) -> Call<'static> {
+    let mut draft = title(text);
+    draft["revision"] = read.clone();
+    Call::put(DRAFT, draft)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_page_somebody_else_changed_is_not_saved_over(db: PgPool) {
+    let c = setup(&db, "home-two-people").await;
+    let untouched = c.editor().await["revision"].clone();
+    assert_eq!(untouched, json!({ "live": null, "draft": null }));
+
+    let (status, theirs) = c.admin(based_on(&untouched, "Jejich")).await;
+    assert_eq!(status, StatusCode::OK, "{theirs}");
+    c.refused(based_on(&untouched, "Moje"), "home_draft_changed")
+        .await;
+    let read = c.editor().await;
+    assert_eq!(read["draft"]["hero"]["title"]["cs"], "Jejich");
+    assert_eq!(
+        read["revision"],
+        json!({ "live": null, "draft": theirs["id"] })
+    );
+
+    let (status, mine) = c.admin(based_on(&read["revision"], "Moje")).await;
+    assert_eq!(status, StatusCode::OK, "{mine}");
+    c.refused(
+        based_on(&read["revision"], "Jejich 2"),
+        "home_draft_changed",
+    )
+    .await;
+    let publish = Call::post(PUBLISH, json!({ "draft": mine["id"] }));
+    assert_eq!(c.admin(publish).await.0, StatusCode::NO_CONTENT);
+    let live = json!({ "live": mine["id"], "draft": null });
+    assert_eq!(c.editor().await["revision"], live);
+
+    let (_, next) = c.admin(based_on(&live, "Moje 2")).await;
+    let before_restore = json!({ "live": mine["id"], "draft": next["id"] });
+    c.restore(&c.versions().await[1]).await;
+    c.refused(based_on(&before_restore, "Moje 3"), "home_draft_changed")
+        .await;
+
+    let before_discard = c.editor().await["revision"].clone();
+    c.admin(Call::delete(DRAFT)).await;
+    c.refused(based_on(&before_discard, "Moje 4"), "home_draft_changed")
+        .await;
+    c.save(&title("without a revision nothing is checked"))
+        .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_editor_tells_that_the_live_page_is_newer_than_the_draft(db: PgPool) {
+    let c = setup(&db, "home-old-draft").await;
+    testkit::staff(&c.runtime, c.shop.tenant, "jana", "staff").await;
+    assert_eq!(c.editor().await["changed_by"], Value::Null);
+    c.publish(&title("Jaro")).await;
+    c.save(&title("Léto")).await;
+    let read = c.editor().await;
+    assert_eq!(read["draft"]["live_changed"], false);
+    assert_eq!(read["changed_by"], "clerk@example.test");
+
+    let first = c.versions().await[1]["id"].as_str().unwrap().to_owned();
+    let (status, body, _) = Call::post(&format!("{VERSIONS}/{first}/restore"), json!({}))
+        .token(&sign(&claims("jana")))
+        .tenant(c.shop.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let read = c.editor().await;
+    assert_eq!(read["draft"]["hero"]["title"]["cs"], "Léto");
+    assert_eq!(read["draft"]["live_changed"], true);
+    assert_eq!(read["changed_by"], "jana@example.test", "the last change");
+
+    let (status, body) = c.admin(based_on(&read["revision"], "Léto 2")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.editor().await["draft"]["live_changed"], false);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refusal_names_the_section_and_its_field(db: PgPool) {
+    let c = setup(&db, "home-fields").await;
+    let with = |field: &str, value: Value| {
+        let mut section = story("s-story");
+        section[field] = value;
+        section
+    };
+    let products =
+        |source: Value| json!({"id": "s-p", "type": "products", "layout": "row", "source": source});
+    let gone = Uuid::now_v7();
+    let both = |text: &str| json!({"cs": text, "sk": text});
+    let button = |label: Value, href: &str| with("button", json!({"label": label, "href": href}));
+    for (section, field) in [
+        (with("heading", json!({})), "s-story.heading"),
+        (with("text", json!({})), "s-story.text"),
+        (with("text", both("a\nb\nc\nd\ne")), "s-story.text.cs"),
+        (with("text", json!({"cs": "a"})), "s-story.text.sk"),
+        (with("heading", json!({"cs": "a"})), "s-story.heading.sk"),
+        (button(both(" "), "/"), "s-story.label.cs"),
+        (button(json!({"sk": "a"}), "/"), "s-story.label.cs"),
+        (button(both("a"), ""), "s-story.href"),
+        (
+            with("image", json!({"asset_id": gone, "alt": {"cs": "a"}})),
+            "s-story.alt.sk",
+        ),
+        (with("image", json!({"asset_id": gone})), "s-story.image"),
+        (with("markets", json!([gone])), "s-story.markets"),
+        (
+            products(json!({"kind": "picked", "product_ids": []})),
+            "s-p.product_ids",
+        ),
+        (
+            products(json!({"kind": "picked", "product_ids": [gone]})),
+            "s-p.product_ids",
+        ),
+        (
+            products(json!({"kind": "category", "id": gone})),
+            "s-p.source",
+        ),
+        (
+            json!({"id": "s-c", "type": "categories", "layout": "large", "category_ids": [gone]}),
+            "s-c.category_ids",
+        ),
+        (json!({"id": "s-f", "type": "for_you"}), "s-f"),
+    ] {
+        let draft = json!({ "hero": {}, "sections": [section] });
+        let (status, body) = c.admin(Call::put(DRAFT, draft)).await;
+        assert_eq!(
+            (status, body["field"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some(field)),
+            "{body}"
+        );
+    }
+    let long = json!({ "hero": { "title": { "cs": "x".repeat(81) } } });
+    let (_, body) = c.admin(Call::put(DRAFT, long)).await;
+    assert_eq!(body["field"], "hero.title.cs", "{body}");
+
+    let picture = c.asset(c.shop.tenant, "ready").await;
+    let undescribed = with("image", json!({"asset_id": picture}));
+    let saved = c
+        .save(&json!({ "hero": {}, "sections": [undescribed] }))
+        .await;
+    let (_, body) = c.admin(Call::post(PUBLISH, saved)).await;
+    assert_eq!(body["field"], "s-story.alt", "{body}");
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_picture_goes_live_with_a_description_or_as_decoration(db: PgPool) {
     let c = setup(&db, "home-alt").await;
@@ -1130,6 +1274,26 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
         assert_eq!(status, StatusCode::OK, "{site}");
         tokens.push(token.to_owned());
     }
+
+    let in_market = |market: Uuid| Call::post(PREVIEW, json!({ "locale": "cs", "market": market }));
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET locales = '{sk,cs}' WHERE id = $1")
+        .bind(c.shop.sk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, link) = c.admin(in_market(c.shop.sk)).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    assert!(
+        link["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("http://preview-1--home-preview-sk.localhost:8080/cs?preview_token="),
+        "{link}"
+    );
+    let (_, of_rival) = testkit::tenant(&c.runtime, "home-other-shop").await;
+    c.refused(in_market(of_rival), "no_domain").await;
 
     let (_, revisions) = c.admin(Call::get("/admin/v1/themes/revisions")).await;
     let theme = format!(
