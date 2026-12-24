@@ -117,33 +117,10 @@ test("the phone drawer has the same menus", async () => {
   await expect(drawer).toHaveCount(0);
 });
 
-/** Pages of parts that are not merged yet, with the reason. The last merge empties this list. */
-const catalogue = "part 2, catalogue (SHOP-164)";
-const storeAndAnalytics = "part 4, online store and analytics (SHOP-166)";
-const NOT_YET: Record<string, string> = {
-  "/products": catalogue,
-  "/categories": catalogue,
-  "/collections": catalogue,
-  "/inventory": catalogue,
-  "/parameters": catalogue,
-  "/themes": storeAndAnalytics,
-  "/content/pages": storeAndAnalytics,
-  "/content/blog": storeAndAnalytics,
-  "/content/menus": storeAndAnalytics,
-  "/content/redirects": storeAndAnalytics,
-  "/settings/search": storeAndAnalytics,
-  "/settings/recommendations": storeAndAnalytics,
-  "/analytics": storeAndAnalytics,
-  "/insights": storeAndAnalytics,
-  "/experiments": storeAndAnalytics,
-};
-
 test("on a phone no page and no table of the navigation is wider than its frame", async () => {
   test.setTimeout(120_000);
   const nav = readFileSync(new URL("../../apps/admin/src/lib/nav.ts", import.meta.url), "utf8");
-  const paths = [...nav.matchAll(/href: "(\/[^"]*)"/g)]
-    .map(([, path]) => path ?? "")
-    .filter((path) => !(path in NOT_YET));
+  const paths = [...nav.matchAll(/href: "(\/[^"]*)"/g)].map(([, path]) => path ?? "");
   expect(paths).toContain("/settings/emails");
   const wide: Record<string, string[]> = {};
   const visit = async () => {
