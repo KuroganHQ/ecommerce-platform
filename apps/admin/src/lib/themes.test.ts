@@ -7,7 +7,6 @@ import {
   diffLines,
   hexOf,
   parseReport,
-  previewAt,
   previewMark,
   runPhase,
   runTone,
@@ -259,15 +258,4 @@ test.each([
   ["cancelled", "failed"],
 ])("the preview of an AI edit that is %s is marked %s", (status, mark) => {
   expect(previewMark(status)).toBe(mark);
-});
-
-test.each([
-  ["/", "https://preview-3--shop.example/?preview_token=new"],
-  ["/c/bags?page=2", "https://preview-3--shop.example/c/bags?page=2&preview_token=new"],
-  ["/?preview_token=old", "https://preview-3--shop.example/?preview_token=new"],
-  ["//evil.example/x", "https://preview-3--shop.example/?preview_token=new"],
-  ["javascript:alert(1)", "https://preview-3--shop.example/?preview_token=new"],
-  ["http://[", "https://preview-3--shop.example/?preview_token=new"],
-])("the next build opens on the page %s", (page, url) => {
-  expect(previewAt("https://preview-3--shop.example/?preview_token=new", page)).toBe(url);
 });

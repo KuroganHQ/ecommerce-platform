@@ -1,10 +1,9 @@
 import { SegmentedControl } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { previewAt } from "../../lib/themes.ts";
 
 const LINK_FRESH_MS = 50 * 60_000;
 
@@ -44,16 +43,6 @@ export function PreviewFrame(props: { title: string; url: string | undefined }) 
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
   const screen = () => chosen() ?? fitting();
-  let frame: HTMLIFrameElement | undefined;
-  let page = "/";
-  const src = createMemo(() => props.url && previewAt(props.url, page));
-  const onMessage = (e: MessageEvent<{ previewPage?: unknown } | null>) => {
-    if (!props.url || e.source !== frame?.contentWindow) return;
-    const shown = e.data?.previewPage;
-    if (e.origin === new URL(props.url).origin && typeof shown === "string") page = shown;
-  };
-  window.addEventListener("message", onMessage);
-  onCleanup(() => window.removeEventListener("message", onMessage));
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
     <div class="flex flex-col gap-3">
@@ -71,12 +60,11 @@ export function PreviewFrame(props: { title: string; url: string | undefined }) 
         ref={measure}
         class="relative h-[42rem] overflow-hidden rounded-md border border-border bg-subtle"
       >
-        <Show when={width() && src()}>
+        <Show when={width() && props.url}>
           {/* A21: the preview origin is sandboxed; it is never the admin's own origin. */}
           <iframe
-            ref={frame}
             title={props.title}
-            src={src()}
+            src={props.url}
             sandbox="allow-scripts allow-same-origin allow-forms"
             referrerpolicy="no-referrer"
             class="absolute top-0 max-w-none origin-top-left bg-card"

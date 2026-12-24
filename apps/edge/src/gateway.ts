@@ -369,11 +369,6 @@ export function priceToMinor(input: string): number | null {
   const minor = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
   return minor > 0 ? minor : null;
 }
-function previewPageReport(adminOrigin = "null") {
-  const script = `parent.postMessage({ previewPage: location.pathname + location.search }, ${JSON.stringify(adminOrigin)})`;
-  return { script, hash: `sha256-${createHash("sha256").update(script).digest("base64")}` };
-}
-
 /** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
 const PREVIEW_COOKIE = "__Host-preview";
 const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/;
@@ -632,11 +627,9 @@ export function createGateway(opts: GatewayOptions) {
     return arm && assignment?.arm === arm.arm ? arm.artifact : undefined;
   }
 
-  const pageReport = previewPageReport(opts.adminOrigin);
-
   function themeHeaders(m: ArtifactManifest, site: Site, port: string): Record<string, string> {
     const csp = contentSecurityPolicy("theme", {
-      scriptHashes: site.preview ? [...m.csp.script_hashes, pageReport.hash] : m.csp.script_hashes,
+      scriptHashes: m.csp.script_hashes,
       styleHashes: m.csp.style_hashes,
       checkoutOrigin: `${scheme}://checkout.${site.shop_host}${port}`,
       // A21: only the admin may frame a preview; shops are never framed.
@@ -2837,11 +2830,7 @@ ${
     headers.set("cache-control", "no-store");
     headers.set("x-robots-tag", "noindex, nofollow");
     headers.set("x-preview-revision", String(resolved.preview.revision));
-    const framedPage =
-      req.headers.get("sec-fetch-dest") === "iframe" &&
-      headers.get("content-type")?.startsWith("text/html");
-    const body = framedPage ? `${await res.text()}<script>${pageReport.script}</script>` : res.body;
-    return new Response(body, { status: res.status, statusText: res.statusText, headers });
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   }
 
   function unavailable(err: unknown, requestUrl: string): Response {

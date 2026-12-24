@@ -116,8 +116,7 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
     return route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html lang="en"><title>Shop</title><main><h1>Version ${number}</h1>
-        <p>${url.pathname}</p><a href="/c/bags">Bags</a></main><script>
-        parent.postMessage({ previewPage: location.pathname + location.search }, "*")</script></html>`,
+        <p>${url.pathname}</p><a href="/c/bags">Bags</a></main></html>`,
     });
   });
   await page.goto("/themes");
@@ -219,7 +218,7 @@ test("phone and computer widths switch by keyboard without loading the page agai
   expect(loads).toEqual(["12 /"]);
 });
 
-test("the next build opens on the page the merchant is looking at", async ({ page }) => {
+test("the merchant stays on another page until the next build exists", async ({ page }) => {
   const edit: Edit = {
     status: "running",
     latest: built(12),
@@ -230,11 +229,13 @@ test("the next build opens on the page the merchant is looking at", async ({ pag
   const frame = panel(page).locator("iframe").contentFrame();
   await frame.getByRole("link", { name: "Bags" }).click();
   await expect(frame.getByText("/c/bags")).toBeVisible();
+  edit.steps = [wrote, wrote];
+  await expect(panel(page).getByText("Step 2 of at most 25")).toBeVisible();
+  await expect(frame.getByText("/c/bags")).toBeVisible();
   edit.latest = built(13);
   edit.versions = [built(13), built(12, "failed")];
   await expect(frame.getByRole("heading")).toHaveText("Version 13");
-  await expect(frame.getByText("/c/bags")).toBeVisible();
-  expect(loads).toEqual(["12 /", "12 /c/bags", "13 /c/bags"]);
+  expect(loads).toEqual(["12 /", "12 /c/bags", "13 /"]);
 });
 
 for (const status of ["failed", "cancelled"]) {

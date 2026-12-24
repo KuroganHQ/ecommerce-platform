@@ -93,9 +93,8 @@ revision's source (unified, `similar`, ≤ 1 MB), the last check report, the mod
 counters and usage (`ai_usage.feature = 'theme_edit'`).
 
 The admin shows the newest built version of a run while its checks still run, and keeps the last one
-when the run fails or is stopped, marked as not passed. A new build loads in the same frame on the
-same page: every version has its own preview host, so the edge adds one hashed inline script to
-framed previews that posts the page's path to the admin origin.
+when the run fails or is stopped, marked as not passed. Only a new build reloads the frame, on the
+home page: every version has its own preview host, so the admin cannot see which page was open.
 
 Every `run_checks` is a normal revision (`change = 'ai'`, `ai_run_id`, the prompt) so the
 gates, previews and screenshots of WP23 apply unchanged. **An AI revision that was never
