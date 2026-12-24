@@ -1,0 +1,545 @@
+//! Products as CSV against Postgres (runtime role): the export, and the import of the edited
+//! file and of plain spreadsheets.
+
+use commerce::catalog::products::{self, Product, ProductStatus};
+use commerce::inventory::{self, MovementRef};
+use commerce::portability::imports::{
+    self, AnalyzeInput, DataImport, DataImportKind, DataImportStatus, Mapping, NewDataImport,
+};
+use commerce::portability::product_file::CsvFormat;
+use commerce::portability::products::export;
+use commerce::pricing;
+use object_store::path::Path;
+use object_store::{ObjectStoreExt, PutPayload};
+use platform::db::tenant_tx;
+use platform::storage::Storage;
+use sqlx::PgPool;
+use testkit::storefront::Shop;
+use uuid::Uuid;
+
+struct Ctx {
+    owner: PgPool,
+    runtime: PgPool,
+    storage: Storage,
+    shop: Shop,
+}
+
+/// A file as the merchant's spreadsheet holds it.
+struct Sheet {
+    headers: Vec<String>,
+    rows: Vec<Vec<String>>,
+}
+
+impl Sheet {
+    fn column(&self, header: &str) -> usize {
+        self.headers
+            .iter()
+            .position(|h| h.starts_with(header))
+            .unwrap_or_else(|| panic!("no column {header} in {:?}", self.headers))
+    }
+
+    fn cell(&mut self, sku: &str, header: &str) -> &mut String {
+        let (s, c) = (self.column("sku"), self.column(header));
+        let row = self.rows.iter_mut().find(|r| r[s] == sku).unwrap();
+        &mut row[c]
+    }
+
+    fn set(&mut self, sku: &str, header: &str, value: &str) {
+        *self.cell(sku, header) = value.into();
+    }
+
+    fn drop_column(&mut self, header: &str) {
+        let c = self.column(header);
+        self.headers.remove(c);
+        for r in &mut self.rows {
+            r.remove(c);
+        }
+    }
+
+    fn csv(&self) -> String {
+        let mut w = csv::Writer::from_writer(Vec::new());
+        w.write_record(&self.headers).unwrap();
+        for r in &self.rows {
+            w.write_record(r).unwrap();
+        }
+        String::from_utf8(w.into_inner().unwrap()).unwrap()
+    }
+}
+
+async fn setup(db: PgPool) -> Ctx {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "shop").await;
+    Ctx {
+        owner: db,
+        runtime,
+        storage: testkit::memory_storage(),
+        shop,
+    }
+}
+
+impl Ctx {
+    async fn export(&self, format: CsvFormat) -> String {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let bytes = export(&mut tx, "boss", format).await.unwrap();
+        tx.commit().await.unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    async fn sheet(&self) -> Sheet {
+        let text = self.export(CsvFormat::Comma).await;
+        let mut r = csv::Reader::from_reader(text.trim_start_matches('\u{feff}').as_bytes());
+        let cells = |r: &csv::StringRecord| r.iter().map(str::to_owned).collect::<Vec<_>>();
+        Sheet {
+            headers: cells(r.headers().unwrap()),
+            rows: r.records().map(|r| cells(&r.unwrap())).collect(),
+        }
+    }
+
+    async fn step(&self, id: Uuid, step: &str) -> DataImport {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        match step {
+            "analyze" => imports::analyze(&mut tx, "boss", id, &AnalyzeInput::default())
+                .await
+                .unwrap(),
+            _ => imports::apply(&mut tx, "boss", id).await.unwrap(),
+        };
+        tx.commit().await.unwrap();
+        imports::run_step(&self.runtime, &self.storage, self.shop.tenant, id, step)
+            .await
+            .unwrap();
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        imports::get(&mut tx, id).await.unwrap()
+    }
+
+    async fn analyzed(&self, csv: &str) -> DataImport {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let input = NewDataImport {
+            kind: DataImportKind::Products,
+            market_id: self.shop.cz,
+            upload_size: csv.len() as u64,
+            mapping: Mapping::new(),
+        };
+        let id = imports::create(&mut tx, &self.storage, "boss", &input)
+            .await
+            .unwrap()
+            .import
+            .id;
+        tx.commit().await.unwrap();
+        let key = Path::from(format!("data-import-uploads/{}/{id}.csv", self.shop.tenant));
+        self.storage
+            .private
+            .put(&key, PutPayload::from(csv.to_owned().into_bytes()))
+            .await
+            .unwrap();
+        self.step(id, "analyze").await
+    }
+
+    async fn import(&self, csv: &str) -> DataImport {
+        let run = self.analyzed(csv).await;
+        assert_eq!(run.status, DataImportStatus::Analyzed, "{:?}", run.error);
+        let run = self.step(run.id, "apply").await;
+        assert_eq!(run.status, DataImportStatus::Applied, "{:?}", run.error);
+        run
+    }
+
+    /// Outbox events, audit entries of the catalog, price intervals and stock movements.
+    async fn traces(&self) -> [i64; 4] {
+        let events = sqlx::query_scalar("SELECT count(*) FROM queue.outbox")
+            .fetch_one(&self.owner)
+            .await
+            .unwrap();
+        let mut out = [events, 0, 0, 0];
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        for (n, sql) in [
+            "SELECT count(*) FROM audit_log WHERE action NOT LIKE 'data%'",
+            "SELECT count(*) FROM price_intervals",
+            "SELECT count(*) FROM stock_movements",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            out[n + 1] = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
+        }
+        assert!(
+            out.iter().all(|n| *n > 0),
+            "the counts see the shop: {out:?}"
+        );
+        out
+    }
+
+    async fn stock(&self) -> i32 {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        inventory::get(&mut tx, self.shop.variants[0])
+            .await
+            .unwrap()
+            .on_hand
+    }
+
+    async fn sell_one(&self, order: &str) {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let r = MovementRef {
+            ref_type: "order",
+            ref_id: order,
+        };
+        let variant = self.shop.variants[0];
+        inventory::reserve(&mut tx, &r, variant, 1).await.unwrap();
+        inventory::commit(&mut tx, &r, variant, 1).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn product_with(&self, sku: &str) -> Product {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let id: Uuid = sqlx::query_scalar("SELECT product_id FROM variants WHERE sku = $1")
+            .bind(sku)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        products::get(&mut tx, id).await.unwrap()
+    }
+
+    async fn price(&self, list: Uuid, variant: Uuid) -> Option<i64> {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        pricing::list_prices(&mut tx, list, None, 1000)
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .find(|p| p.variant_id == variant)
+            .map(|p| p.amount_minor)
+    }
+}
+
+fn codes(run: &DataImport) -> Vec<(u64, &str)> {
+    let report = run.report.as_ref().unwrap();
+    report
+        .errors
+        .iter()
+        .map(|e| (e.line, e.code.as_str()))
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_untouched_export_changes_nothing(db: PgPool) {
+    let c = setup(db).await;
+    let mut odd = testkit::catalog::product_input("0012", 3);
+    odd.brand = Some("=Čapek & syn".into());
+    odd.translations[0].name = "Tričko; \"modré\", dlouhé".into();
+    odd.translations[0].description_html = "<p>První řádek</p>\r\n<p>Druhý, řádek</p>".into();
+    odd.options[0].values[0]
+        .name_i18n
+        .insert("cs".into(), "10-12".into());
+    odd.variants[0].ean = Some("4006381333931".into());
+    testkit::catalog::create(&c.runtime, c.shop.tenant, &odd).await;
+    let before = c.traces().await;
+    for format in [CsvFormat::Semicolon, CsvFormat::Comma] {
+        let text = c.export(format).await;
+        assert!(text.starts_with('\u{feff}'), "Excel reads it as UTF-8");
+        for kept in ["'=Čapek & syn", "'4006381333931", "'10-12", "'0012-1"] {
+            assert!(text.contains(kept), "{kept} in {text}");
+        }
+        let run = c.import(&text).await;
+        let r = run.report.unwrap();
+        assert_eq!((r.rows, r.records, r.invalid_rows), (5, 0, 0), "{r:?}");
+        assert_eq!(r.counts["unchanged"], 5);
+    }
+    assert_eq!(
+        c.traces().await,
+        before,
+        "no event, audit, history or movement"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn stock_moves_by_the_difference_and_only_once(db: PgPool) {
+    let c = setup(db).await;
+    let mut s = c.sheet().await;
+    s.set("TEE-1", "stock", "15");
+    c.sell_one("a").await;
+    let run = c.analyzed(&s.csv()).await;
+    let change = &run.report.as_ref().unwrap().changes[0];
+    let field = &change.fields[0];
+    assert_eq!(
+        (
+            change.sku.as_str(),
+            field.field.as_str(),
+            field.old.as_str(),
+            field.new.as_str()
+        ),
+        ("TEE-1", "stock", "9", "14")
+    );
+    assert_eq!(c.stock().await, 9, "the dry run writes nothing");
+    c.step(run.id, "apply").await;
+    assert_eq!(c.stock().await, 14);
+
+    // The worker died before it marked the run applied: the job runs again.
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE data_imports SET status = 'applying' WHERE id = $1")
+        .bind(run.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    imports::run_step(&c.runtime, &c.storage, c.shop.tenant, run.id, "apply")
+        .await
+        .unwrap();
+    assert_eq!(c.stock().await, 14, "a retried job does not move it again");
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let retried = imports::get(&mut tx, run.id).await.unwrap();
+    assert_eq!(
+        (retried.status, retried.progress.updated),
+        (DataImportStatus::Applied, 1)
+    );
+    drop(tx);
+
+    c.sell_one("b").await;
+    let again = c.import(&s.csv()).await;
+    assert_eq!(again.report.unwrap().records, 0);
+    assert_eq!(c.stock().await, 13, "the same file again");
+
+    s.set("TEE-1", "stock", "18");
+    c.import(&s.csv()).await;
+    assert_eq!(c.stock().await, 16, "eight more than exported, two sold");
+
+    s.drop_column("stock_exported");
+    let run = c.import(&s.csv()).await;
+    assert_eq!(run.report.unwrap().counts["stock_set"], 1);
+    assert_eq!(
+        c.stock().await,
+        18,
+        "without the second column the number is set"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_price_change_reaches_history_and_events_like_an_edit_in_the_admin(db: PgPool) {
+    let c = setup(db).await;
+    let mut s = c.sheet().await;
+    let before = c.traces().await;
+    s.set("TEE-1", "price_cz", "1 139,50");
+    c.import(&s.csv()).await;
+    let after = c.traces().await;
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(113_950));
+    assert_eq!(c.price(c.shop.eur, c.shop.variants[0]).await, Some(520));
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let history = pricing::price_history(
+        &mut tx,
+        c.shop.product,
+        Some(c.shop.czk),
+        chrono::Utc::now(),
+    )
+    .await
+    .unwrap();
+    let amounts: Vec<(i64, bool)> = history[0]
+        .intervals
+        .iter()
+        .map(|i| (i.amount_minor, i.imported))
+        .collect();
+    assert_eq!(amounts, [(12_900, false), (113_950, false)]);
+    assert_eq!(
+        [
+            after[0] - before[0],
+            after[1] - before[1],
+            after[2] - before[2]
+        ],
+        [1, 1, 1],
+        "price.changed, one audit entry, one interval"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn mistakes_are_listed_and_the_rest_is_imported(db: PgPool) {
+    let c = setup(db).await;
+    let other = testkit::storefront::shop(&c.runtime, "other").await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let item = pricing::PriceItem {
+        variant_id: c.shop.variants[1],
+        amount_minor: 14_900,
+        compare_at_minor: Some(Some(19_900)),
+    };
+    let input = pricing::PriceUpsert {
+        reason: Default::default(),
+        imported: false,
+        items: vec![item],
+    };
+    pricing::upsert_prices(&mut tx, "boss", c.shop.czk, &input)
+        .await
+        .unwrap();
+    let r = MovementRef {
+        ref_type: "order",
+        ref_id: "open",
+    };
+    inventory::reserve(&mut tx, &r, c.shop.variants[1], 4)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let (p, v) = (c.shop.product, c.shop.variants);
+    let csv = format!(
+        "product_id,variant_id,title,status,sku,gtin,weight_g,price_cz,price_xx,stock\n\
+         {p},{},,,TEE-1,,,150,1,\n\
+         {p},{},,,TEE-2,,,199,,\n\
+         ,,,,TEE-2,,,,,5\n\
+         ,{},,,,,,1,,\n\
+         ,{},,,,,,1,,\n\
+         {},,Cizí,,NEW-1,,,1,,\n\
+         ,,,,NEW-2,,,1,,\n\
+         ,,Hrnek,,,,,1,,\n\
+         ,,Hrnek,,má mezeru,,,1,,\n\
+         ,,Hrnek,,NEW-3,4006381333932,,1,,\n\
+         ,,Hrnek,,NEW-4,,lehký,1,,\n\
+         ,,Hrnek,,NEW-5,,,1.234,,\n\
+         ,,Hrnek,,NEW-6,,,1,,-2\n\
+         ,,Hrnek,prodej,NEW-7,,,1,,\n\
+         ,,Hrnek,,NEW-8,,,1,,1,,,přebývá\n\
+         ,,Talíř,,OK-1,,,99,,3\n",
+        v[0],
+        v[1],
+        other.variants[0],
+        Uuid::now_v7(),
+        other.product,
+    );
+    let run = c.import(&csv).await;
+    let want = [
+        (17, "malformed_row"),
+        (5, "duplicate_sku"),
+        (6, "unknown_variant"),
+        (7, "unknown_variant"),
+        (8, "unknown_product"),
+        (9, "missing"),
+        (10, "missing"),
+        (4, "price_above_compare_at"),
+        (11, "invalid_sku"),
+        (12, "invalid_gtin"),
+        (13, "invalid_weight"),
+        (14, "invalid_amount"),
+        (15, "negative_stock"),
+        (16, "invalid_status"),
+    ];
+    let sorted = |mut v: Vec<(u64, &'static str)>| {
+        v.sort_unstable();
+        v
+    };
+    let mut got = codes(&run);
+    got.sort_unstable();
+    let want: Vec<_> = sorted(want.map(|(l, c)| (l - 1, c)).to_vec());
+    assert_eq!(got, want);
+    let r = run.report.as_ref().unwrap();
+    assert_eq!((r.records, r.new, r.invalid_rows), (2, 1, 14));
+    assert_eq!(r.ignored, ["price_xx"]);
+    let detail = |line: u64| &r.errors.iter().find(|e| e.line == line).unwrap().detail;
+    assert_eq!(detail(5), detail(6), "no hint that another shop has it");
+
+    assert_eq!(c.price(c.shop.czk, v[0]).await, Some(15_000));
+    assert_eq!(c.price(c.shop.czk, v[1]).await, Some(14_900));
+    let made = c.product_with("OK-1").await;
+    assert_eq!(made.status, ProductStatus::Draft);
+
+    let run = c.import("sku,stock\nTEE-2,3\n").await;
+    assert_eq!(codes(&run), [(2, "below_reserved")]);
+}
+
+const SPREADSHEET: &str = "\
+title\tbrand\tdescription\tcategories\toption1_name\toption1_value\tsku\tprice_cz\tprice_sk\tstock\tstatus
+Hrnek modrý\tKeramika\t<p>Dobrý</p><script>x()</script>\tKuchyň > Hrnky | trika\tVelikost\tMalý\tH-1\t199\t7,90\t4\tactive
+Hrnek modrý\t\t\t\tVelikost\tVelký\tH-2\t249\t9,90\t6\t
+Talíř\t\t\tkuchyň\t\t\tT-1\t99\t\t\t
+";
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
+    let c = setup(db).await;
+    let run = c.import(SPREADSHEET).await;
+    let r = run.report.unwrap();
+    assert_eq!(
+        (r.records, r.new, r.counts["new_products"]),
+        (3, 3, 2),
+        "{r:?}"
+    );
+    assert_eq!((run.progress.created, run.progress.done), (3, 3));
+    let cup = c.product_with("H-1").await;
+    assert_eq!((cup.status, cup.variants.len()), (ProductStatus::Active, 2));
+    let t = &cup.translations[0];
+    assert_eq!((t.locale.as_str(), t.slug.as_str()), ("cs", "hrnek-modry"));
+    assert_eq!(t.description_html, "<p>Dobrý</p>");
+    assert_eq!(cup.options[0].name_i18n["cs"], "Velikost");
+    assert!(
+        cup.category_ids.contains(&c.shop.category),
+        "found by its name"
+    );
+    assert_eq!(cup.category_ids.len(), 2);
+    let plate = c.product_with("T-1").await;
+    assert_eq!(plate.status, ProductStatus::Draft);
+    assert_eq!(plate.category_ids.len(), 1);
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let categories: i64 = sqlx::query_scalar("SELECT count(*) FROM categories")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(categories, 3, "Kuchyň and Hrnky are new, once");
+    let history = pricing::price_history(&mut tx, cup.id, Some(c.shop.czk), chrono::Utc::now())
+        .await
+        .unwrap();
+    assert!(
+        history[0].intervals[0].imported,
+        "no reduction claim for 30 days"
+    );
+    drop(tx);
+
+    let before = c.traces().await;
+    let again = c.import(SPREADSHEET).await.report.unwrap();
+    assert_eq!((again.records, again.invalid_rows), (0, 0), "{again:?}");
+    assert_eq!(c.traces().await, before);
+
+    // One more size, and another name for the product.
+    let mut s = c.sheet().await;
+    s.set("H-1", "title", "Hrnek zelený");
+    let mut row = s
+        .rows
+        .iter()
+        .find(|r| r.contains(&"H-2".to_owned()))
+        .unwrap()
+        .clone();
+    for (header, value) in [
+        ("variant_id", ""),
+        ("sku", "H-3"),
+        ("option1_value", "Obří"),
+    ] {
+        let at = s.column(header);
+        row[at] = value.into();
+    }
+    s.rows.push(row);
+    let run = c.import(&s.csv()).await;
+    assert_eq!(codes(&run), []);
+    let cup = c.product_with("H-3").await;
+    assert_eq!(cup.variants.len(), 3);
+    let names: Vec<_> = cup.translations.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["Hrnek zelený"]);
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let level = inventory::get(&mut tx, cup.variants[2].id).await.unwrap();
+    assert_eq!(level.on_hand, 6, "a copied row brings its own stock");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn markets_with_one_price_list_take_the_column_that_changed(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO markets (tenant_id, code, name, country_codes, currency, default_locale,
+                              locales, tax_mode, is_default, price_list_id)
+         SELECT tenant_id, 'b2b', 'B2B', country_codes, currency, default_locale, locales,
+                tax_mode, false, price_list_id FROM markets WHERE id = $1",
+    )
+    .bind(c.shop.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let mut s = c.sheet().await;
+    s.set("TEE-1", "price_b2b", "111");
+    s.set("TEE-2", "price_b2b", "111");
+    s.set("TEE-2", "price_cz", "222");
+    let run = c.import(&s.csv()).await;
+    assert_eq!(codes(&run), [(3, "conflicting_value")]);
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(11_100));
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[1]).await, Some(14_900));
+}

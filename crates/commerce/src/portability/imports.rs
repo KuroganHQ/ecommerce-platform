@@ -1,5 +1,5 @@
-//! CSV imports of customers, historical orders and newsletter subscribers (spec §10.8, §11.5,
-//! A20, A28). The same run lifecycle as feed imports:
+//! CSV imports of customers, historical orders, newsletter subscribers (spec §10.8, §11.5, A20,
+//! A28) and products. The same run lifecycle as feed imports:
 //!
 //! 1. `create` returns a presigned PUT for the CSV (at most 20 MB);
 //! 2. `analyze` (worker) snapshots the upload to a key only the server writes, maps the
@@ -10,7 +10,8 @@
 //!    retried job or a re-imported file converges instead of duplicating.
 //!
 //! Imports have no side effects beyond their own rows: no email, outbox event, stock
-//! movement, payment, invoice or analytics event. The CSV objects are deleted once applied.
+//! movement, payment, invoice or analytics event. The exception is products ([`products`]),
+//! which are written like an edit in the admin. The CSV objects are deleted once applied.
 
 use std::collections::BTreeMap;
 
@@ -30,7 +31,7 @@ use uuid::Uuid;
 
 use super::import_subscribers as subscribers;
 use super::table::{self, Field, Row, Table};
-use super::{import_customers as customers, import_orders as orders};
+use super::{import_customers as customers, import_orders as orders, products};
 use crate::audit;
 use crate::markets::invalid;
 use crate::media::{self, UploadTarget};
@@ -49,6 +50,8 @@ pub enum DataImportKind {
     Orders,
     /// Newsletter subscribers with consent evidence (A20).
     Subscribers,
+    /// Products and variants with prices and stock: the file of the product export.
+    Products,
 }
 
 impl DataImportKind {
@@ -57,6 +60,7 @@ impl DataImportKind {
             Self::Customers => "customers",
             Self::Orders => "orders",
             Self::Subscribers => "subscribers",
+            Self::Products => "products",
         }
     }
 
@@ -64,6 +68,7 @@ impl DataImportKind {
         match s {
             "orders" => Self::Orders,
             "subscribers" => Self::Subscribers,
+            "products" => Self::Products,
             _ => Self::Customers,
         }
     }
@@ -73,6 +78,8 @@ impl DataImportKind {
             Self::Customers => customers::FIELDS,
             Self::Orders => orders::FIELDS,
             Self::Subscribers => subscribers::FIELDS,
+            // The columns are known by name; there is nothing to map.
+            Self::Products => &[],
         }
     }
 }
@@ -152,13 +159,41 @@ pub struct DataImportReport {
     pub new: u32,
     pub existing: u32,
     /// DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
-    /// `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`).
+    /// `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
+    /// `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
+    /// `new_products`, `unchanged`).
     pub counts: BTreeMap<String, u32>,
     pub errors: Vec<RowError>,
     /// More errors than listed (200).
     pub truncated: bool,
     /// The first 10 valid records as they will be imported.
     pub preview: Vec<BTreeMap<String, String>>,
+    /// Products: columns of the file that are not imported.
+    #[serde(default)]
+    pub ignored: Vec<String>,
+    /// Products: what changes in the first 50 rows, prices and stock first.
+    #[serde(default)]
+    pub changes: Vec<RowChange>,
+}
+
+/// What a product import changes in one row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RowChange {
+    pub line: u64,
+    pub sku: String,
+    pub title: String,
+    /// A new variant.
+    pub created: bool,
+    pub fields: Vec<FieldChange>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FieldChange {
+    /// The column: `price_cz`, `stock`, `title`, ...
+    pub field: String,
+    /// Empty when there was no value. Amounts have a decimal point.
+    pub old: String,
+    pub new: String,
 }
 
 impl DataImportReport {
@@ -345,6 +380,9 @@ fn validate(
         DataImportKind::Orders => Records::Orders(orders::validate(&rows, d, &mut report)),
         DataImportKind::Subscribers => {
             Records::Subscribers(subscribers::validate(&rows, d, &mut report))
+        }
+        DataImportKind::Products => {
+            return Err(table::FileError("products have their own reader".into()));
         }
     };
     report.records = u32::try_from(records.len()).unwrap_or(u32::MAX);
@@ -701,6 +739,12 @@ pub async fn run_step(
         )
         .await;
     };
+    if r.kind == DataImportKind::Products {
+        return match products::run(db, tenant_id, &r, bytes, step == "apply").await? {
+            Ok(()) => Ok(()),
+            Err(e) => fail(db, tenant_id, id, &e.0).await,
+        };
+    }
     let (kind, mapping, d2) = (r.kind, r.mapping.clone(), d.clone());
     let parsed = tokio::task::spawn_blocking(move || validate(kind, &bytes, &mapping, &d2))
         .await
@@ -717,15 +761,7 @@ pub async fn run_step(
             Records::Orders(v) => orders::classify(&mut tx, v, &mut report).await?,
             Records::Subscribers(v) => subscribers::classify(&mut tx, v, &mut report).await?,
         }
-        sqlx::query!(
-            "UPDATE data_imports SET status = 'analyzed', report = $2, error = NULL,
-                    updated_at = now()
-             WHERE id = $1 AND status = 'analyzing'",
-            id,
-            serde_json::to_value(&report).map_err(internal)?
-        )
-        .execute(&mut *tx)
-        .await?;
+        analyzed(&mut tx, id, &report).await?;
         tx.commit().await?;
         return Ok(());
     }
@@ -787,19 +823,66 @@ pub async fn run_step(
     }
     if nothing_left {
         let mut tx = tenant_tx(db, tenant_id).await?;
-        sqlx::query!(
-            "UPDATE data_imports SET status = 'applied', applied_at = now(), updated_at = now(),
-                    progress = $2
-             WHERE id = $1",
-            id,
-            serde_json::to_value(&progress).map_err(internal)?
-        )
-        .execute(&mut *tx)
-        .await?;
-        delete_files(&mut tx, id).await?;
+        finish(&mut tx, id, &progress, None).await?;
         tx.commit().await?;
     }
     Ok(())
+}
+
+/// Stores the dry run's report.
+pub(super) async fn analyzed(
+    tx: &mut TenantTx,
+    id: Uuid,
+    report: &DataImportReport,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE data_imports SET status = 'analyzed', report = $2, error = NULL,
+                updated_at = now()
+         WHERE id = $1 AND status = 'analyzing'",
+        id,
+        serde_json::to_value(report).map_err(internal)?
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn save_progress(
+    tx: &mut TenantTx,
+    id: Uuid,
+    progress: &DataImportProgress,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE data_imports SET progress = $2, updated_at = now() WHERE id = $1",
+        id,
+        serde_json::to_value(progress).map_err(internal)?
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Marks the run applied, optionally with a new report, and deletes its files.
+pub(super) async fn finish(
+    tx: &mut TenantTx,
+    id: Uuid,
+    progress: &DataImportProgress,
+    report: Option<&DataImportReport>,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE data_imports SET status = 'applied', applied_at = now(), updated_at = now(),
+                progress = $2, report = coalesce($3, report)
+         WHERE id = $1",
+        id,
+        serde_json::to_value(progress).map_err(internal)?,
+        report
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(internal)?
+    )
+    .execute(&mut **tx)
+    .await?;
+    delete_files(tx, id).await
 }
 
 /// The CSV holds personal data: once the run is applied, both copies are deleted by a queued

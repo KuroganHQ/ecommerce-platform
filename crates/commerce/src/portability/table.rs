@@ -68,15 +68,82 @@ impl Row {
     }
 }
 
-/// `;` when the header line has more semicolons than commas (Czech/Slovak Excel), else `,`.
+/// The separator the header line has most of: `,`, `;` (Czech/Slovak Excel) or a tab.
 fn delimiter(bytes: &[u8]) -> u8 {
     let first = bytes.split(|b| *b == b'\n').next().unwrap_or_default();
     let count = |c: u8| first.iter().filter(|b| **b == c).count();
-    if count(b';') > count(b',') {
-        b';'
-    } else {
-        b','
+    b";\t".iter().copied().fold(
+        b',',
+        |best, c| {
+            if count(c) > count(best) { c } else { best }
+        },
+    )
+}
+
+/// Opens a file: its reader and its unique headers. `flexible`: rows may be longer or shorter
+/// than the header.
+pub(super) fn open(
+    bytes: &[u8],
+    max_columns: usize,
+    flexible: bool,
+) -> Result<(csv::Reader<&[u8]>, Vec<String>), FileError> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    if std::str::from_utf8(bytes).is_err() {
+        return Err(FileError(
+            "the file is not UTF-8 text; save it as CSV UTF-8".into(),
+        ));
     }
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(delimiter(bytes))
+        .has_headers(true)
+        .flexible(flexible)
+        .from_reader(bytes);
+    let headers: Vec<String> = reader
+        .headers()
+        .map_err(|e| FileError(format!("unreadable header row: {e}")))?
+        .iter()
+        .map(|h| h.trim().to_owned())
+        .collect();
+    if headers.iter().all(String::is_empty) {
+        return Err(FileError("the file has no header row".into()));
+    }
+    if headers.len() > max_columns {
+        return Err(FileError(format!("more than {max_columns} columns")));
+    }
+    for (i, h) in headers.iter().enumerate() {
+        if !h.is_empty() && headers[..i].iter().any(|o| o.eq_ignore_ascii_case(h)) {
+            return Err(FileError(format!("the column {h:?} appears twice")));
+        }
+    }
+    Ok((reader, headers))
+}
+
+/// Calls `f` with the line and the cells of every row that is not blank.
+pub(super) fn each_row(
+    mut reader: csv::Reader<&[u8]>,
+    max_cell: usize,
+    mut f: impl FnMut(u64, &csv::StringRecord),
+) -> Result<(), FileError> {
+    let mut rows = 0;
+    for record in reader.records() {
+        let record = record.map_err(|e| FileError(format!("malformed CSV: {e}")))?;
+        if record.iter().all(|c| c.trim().is_empty()) {
+            continue;
+        }
+        if rows == MAX_ROWS {
+            return Err(FileError(format!("more than {MAX_ROWS} rows")));
+        }
+        rows += 1;
+        let line = record.position().map_or(0, csv::Position::line);
+        if let Some(long) = record.iter().find(|c| c.chars().count() > max_cell) {
+            let head: String = long.chars().take(20).collect();
+            return Err(FileError(format!(
+                "line {line}: a cell is longer than {max_cell} characters ({head}...)"
+            )));
+        }
+        f(line, &record);
+    }
+    Ok(())
 }
 
 /// Parses `bytes` and maps its columns to `fields`: `mapping` names the header for a field (an
@@ -88,39 +155,12 @@ pub fn read(
     fields: &[Field],
     mapping: &BTreeMap<String, String>,
 ) -> Result<Table, FileError> {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    if std::str::from_utf8(bytes).is_err() {
-        return Err(FileError(
-            "the file is not UTF-8 text; save it as CSV UTF-8".into(),
-        ));
-    }
     for key in mapping.keys() {
         if !fields.iter().any(|f| f.name == key) {
             return Err(FileError(format!("unknown field {key:?} in the mapping")));
         }
     }
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter(bytes))
-        .has_headers(true)
-        .flexible(false)
-        .from_reader(bytes);
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|e| FileError(format!("unreadable header row: {e}")))?
-        .iter()
-        .map(|h| h.trim().to_owned())
-        .collect();
-    if headers.iter().all(String::is_empty) {
-        return Err(FileError("the file has no header row".into()));
-    }
-    if headers.len() > MAX_COLUMNS {
-        return Err(FileError(format!("more than {MAX_COLUMNS} columns")));
-    }
-    for (i, h) in headers.iter().enumerate() {
-        if !h.is_empty() && headers[..i].iter().any(|o| o.eq_ignore_ascii_case(h)) {
-            return Err(FileError(format!("the column {h:?} appears twice")));
-        }
-    }
+    let (reader, headers) = open(bytes, MAX_COLUMNS, false)?;
     let mut columns: Vec<(&'static str, usize)> = Vec::new();
     for f in fields {
         let wanted = mapping.get(f.name).map_or(f.name, String::as_str);
@@ -155,27 +195,13 @@ pub fn read(
         }
     }
     let mut rows = Vec::new();
-    for record in reader.records() {
-        let record = record.map_err(|e| FileError(format!("malformed CSV: {e}")))?;
-        if record.iter().all(|c| c.trim().is_empty()) {
-            continue;
-        }
-        if rows.len() == MAX_ROWS {
-            return Err(FileError(format!("more than {MAX_ROWS} rows")));
-        }
-        let line = record.position().map_or(0, csv::Position::line);
-        if let Some(long) = record.iter().find(|c| c.chars().count() > MAX_CELL) {
-            let head: String = long.chars().take(20).collect();
-            return Err(FileError(format!(
-                "line {line}: a cell is longer than {MAX_CELL} characters ({head}...)"
-            )));
-        }
+    each_row(reader, MAX_CELL, |line, record| {
         let cells = columns
             .iter()
             .map(|(name, i)| (*name, record.get(*i).unwrap_or_default().to_owned()))
             .collect();
         rows.push(Row { line, cells });
-    }
+    })?;
     Ok(Table { headers, rows })
 }
 
@@ -366,6 +392,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(t.rows[0].get("name"), Some("Bára; Nová"));
+
+        let t = read(b"email\tname\na@x.cz\tAnna, Eva\n", &FIELDS, &map(&[])).unwrap();
+        assert_eq!(t.rows[0].get("name"), Some("Anna, Eva"));
     }
 
     #[test]

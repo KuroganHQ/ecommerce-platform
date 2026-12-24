@@ -32,6 +32,7 @@ mod platform_link_access;
 mod platform_links;
 mod portability;
 mod pricing;
+mod product_csv;
 mod recommendations;
 mod review_summaries;
 mod reviews;
