@@ -78,21 +78,28 @@ pub(super) async fn validate(
         ));
     }
     for p in pictures {
-        match storage.private.head(&key(tenant, p.id)).await {
-            Ok(_) => {}
-            Err(object_store::Error::NotFound { .. }) => {
-                return Err(invalid(
-                    "ai_picture_missing",
-                    format!(
-                        "the picture {} is no longer stored; upload it again",
-                        p.name
-                    ),
-                ));
-            }
+        let stored = match storage.private.head(&key(tenant, p.id)).await {
+            Ok(_) => true,
+            Err(object_store::Error::NotFound { .. }) => false,
             Err(e) => return Err(e.into()),
+        };
+        if !stored || expired(p.id, Utc::now()) {
+            return Err(invalid(
+                "ai_picture_missing",
+                format!(
+                    "the picture {} is no longer stored; upload it again",
+                    p.name
+                ),
+            ));
         }
     }
     Ok(())
+}
+
+fn expired(id: Uuid, now: DateTime<Utc>) -> bool {
+    id.get_timestamp()
+        .and_then(|t| DateTime::from_timestamp(i64::try_from(t.to_unix().0).ok()?, 0))
+        .is_some_and(|uploaded| uploaded + KEEP < now)
 }
 
 pub(crate) async fn expire(
@@ -106,12 +113,11 @@ pub(crate) async fn expire(
         .await?;
     let mut deleted = 0;
     for object in stored.objects {
-        let uploaded = object
+        let id = object
             .location
             .filename()
-            .and_then(|name| Uuid::parse_str(name).ok()?.get_timestamp())
-            .and_then(|t| DateTime::from_timestamp(i64::try_from(t.to_unix().0).ok()?, 0));
-        if uploaded.is_some_and(|at| at + KEEP < now) {
+            .and_then(|name| Uuid::parse_str(name).ok());
+        if id.is_some_and(|id| expired(id, now)) {
             storage.private.delete(&object.location).await?;
             deleted += 1;
         }

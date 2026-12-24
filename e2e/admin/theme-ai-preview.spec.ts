@@ -603,7 +603,8 @@ for (const [locale, say] of Object.entries(chain)) {
     await expect(run.getByText("b.png")).toBeVisible();
     await choose("c.png");
     await expect(file).toHaveCount(0);
-    await expect(run.getByRole("list", { name: say.file }), "the picker is gone").toBeFocused();
+    const chosen = run.getByRole("list").filter({ hasText: "shop.png" });
+    await expect(chosen, "the picker is gone").toBeFocused();
     await page.keyboard.press("Tab");
     await expect(run.getByRole("button", { name: say.remove })).toBeFocused();
     await page.keyboard.press("Enter");

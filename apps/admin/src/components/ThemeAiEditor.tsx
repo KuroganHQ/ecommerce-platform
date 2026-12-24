@@ -20,6 +20,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  Index,
   on,
   type Setter,
   Show,
@@ -138,6 +139,8 @@ function RequestForm(props: {
   ref?: (el: HTMLFormElement) => void;
 }) {
   const fileId = createUniqueId();
+  const picker = () => document.getElementById(fileId);
+  let list: HTMLUListElement | undefined;
   const pictures = () => props.draft.pictures;
   const setPictures = (change: (all: Picture[]) => Picture[]) =>
     props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }));
@@ -174,12 +177,16 @@ function RequestForm(props: {
       );
       return { id, name: file.name };
     },
-    onSuccess: (p: Picture) => setPictures((all) => [...all, p]),
+    onSuccess: (p: Picture) => {
+      const waiting = document.activeElement === picker();
+      setPictures((all) => [...all, p]);
+      if (waiting) (picker() ?? list)?.focus();
+    },
     onError: (e: unknown) => setRefused(errorMessage(e)),
   }));
   const add = (file: File | undefined) => {
     setRefused(undefined);
-    if (!file) return;
+    if (!file || upload.isPending) return;
     const check = checkFile(file);
     if (check === "ok") upload.mutate(file);
     else setRefused(t(`errors.${check}`));
@@ -215,7 +222,13 @@ function RequestForm(props: {
       >
         <div class="flex flex-col gap-2">
           <Show when={pictures().length}>
-            <ul class="flex flex-col gap-1 text-sm">
+            <ul
+              tabIndex={-1}
+              ref={(el) => {
+                list = el;
+              }}
+              class="flex flex-col gap-1 rounded-sm text-sm"
+            >
               <For each={pictures()}>
                 {(p) => (
                   <li class="flex items-center gap-2">
@@ -227,7 +240,10 @@ function RequestForm(props: {
                       icon="close"
                       aria-label={t("themes.ai.removePicture", { name: p.name })}
                       disabled={start.isPending}
-                      onClick={() => setPictures((all) => all.filter((o) => o.id !== p.id))}
+                      onClick={() => {
+                        setPictures((all) => all.filter((o) => o.id !== p.id));
+                        picker()?.focus();
+                      }}
                     />
                   </li>
                 )}
@@ -241,7 +257,11 @@ function RequestForm(props: {
               accept={ACCEPTED_TYPES.join(",")}
               chooseLabel={t("themes.ai.addPicture")}
               emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
-              disabled={upload.isPending || start.isPending}
+              disabled={start.isPending}
+              aria-disabled={upload.isPending}
+              onClick={(e) => {
+                if (upload.isPending) e.preventDefault();
+              }}
               onChange={add}
               reset
             />
@@ -274,6 +294,14 @@ function RequestForm(props: {
     </form>
   );
 }
+
+const stepNote = ({ run, branchedFrom }: ReturnType<typeof chainSteps<Run>>[number]) =>
+  [
+    branchedFrom && t("themes.ai.fromStep", { number: branchedFrom }),
+    run.pictures.length && t("themes.ai.picturesOf", { names: run.pictures.join(", ") }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 function RunRow(props: {
   run: Run;
@@ -467,23 +495,17 @@ export function ThemeAiEditor(props: {
             </h3>
             <p class="mb-2 text-sm text-muted-foreground">{t("themes.ai.chainHint")}</p>
             <ol class="divide-y divide-border rounded-md border border-border">
-              <For each={steps()}>
+              <Index each={steps()}>
                 {(s) => (
                   <RunRow
-                    run={s.run}
-                    number={s.number}
-                    current={s.run.id === current()}
-                    note={[
-                      s.branchedFrom && t("themes.ai.fromStep", { number: s.branchedFrom }),
-                      s.run.pictures.length &&
-                        t("themes.ai.picturesOf", { names: s.run.pictures.join(", ") }),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    onSelect={() => setSelected(s.run.id)}
+                    run={s().run}
+                    number={s().number}
+                    current={s().run.id === current()}
+                    note={stepNote(s())}
+                    onSelect={() => setSelected(s().run.id)}
                   />
                 )}
-              </For>
+              </Index>
             </ol>
           </section>
         </Show>
