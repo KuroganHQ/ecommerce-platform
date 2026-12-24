@@ -1488,14 +1488,9 @@ export const cs: Dictionary = {
     calls: "Datová volání",
     screenshots: "Obrázky verze",
     tokens: "Barvy, písma a zaoblení",
-    tokensHint:
-      "Uložením vznikne nová verze. Asi minutu ji kontrolujeme a pak ji můžete zveřejnit. Do té doby se obchod nezmění.",
     typography: "Písma",
     radius: "Zaoblení rohů",
     pick: "Vybrat barvu: {{ name }}",
-    saveTokens: "Uložit jako novou verzi",
-    draftConflict: "Během úprav se zveřejnila jiná verze. Nejdřív načtěte její barvy a písma.",
-    loadLatestTokens: "Načíst aktuální",
     invalid: {
       color: "Použijte kód barvy, například #2448c9.",
       font: "Použijte jen písmena, číslice, mezery, čárky, uvozovky a pomlčky.",
@@ -1690,8 +1685,6 @@ export const cs: Dictionary = {
       sans: "Ostatní text",
     },
     deviceFont: "Písmo zařízení zákazníka",
-    otherFont: "Jiné písmo…",
-    fontList: "Písma v pořadí, oddělená čárkami",
     radiusNames: {
       sm: "Malé prvky",
       md: "Pole a malé obrázky",
@@ -1705,7 +1698,6 @@ export const cs: Dictionary = {
     parts: "Části stránky",
     pendingShortText:
       "Sestavíme ji, zkontrolujeme přístupnost a velikost skriptů a pořídíme obrázky. Obvykle to trvá asi minutu. Stránku můžete opustit.",
-    changeLook: "Změnit vzhled",
     previewWidth: "Šířka náhledu",
     widths: { phone: "Telefon", computer: "Počítač" },
     newestOther: "Nejnovější verze, která není v obchodě",
@@ -2129,8 +2121,11 @@ export const cs: Dictionary = {
     not_built: "Tato revize nemá sestavení pro náhled.",
     no_domain: "Obchod nemá ověřenou doménu pro náhled.",
     invalid_archive: "Archiv byl odmítnut:",
-    invalid_tokens:
-      "Zkontrolujte návrhové tokeny: barvy, písma a zaoblení musí mít povolený formát.",
+    look_changed: "Podoba obchodu se mezitím změnila.",
+    theme_test_running: "Běží A/B test celého vzhledu. Nejdřív ho ukončete.",
+    no_look: "Obchod nemá zveřejněný vzhled, kterému by šly změnit barvy.",
+    unreadable_look: "Některé z těchto barev se spolu špatně čtou. Jednu z nich změňte.",
+    invalid_look: "Některá hodnota není povolená. Zkontrolujte barvy, písma a zaoblení.",
     market_unpublished:
       "Tento trh zatím nemá ověřenou doménu, takže nemá zákazníky, kterým by se doporučovalo.",
     unknown_product: "Vybraný produkt už neexistuje.",
@@ -4804,5 +4799,33 @@ export const cs: Dictionary = {
     previewDraft: "Vaše změny, zatím neuložené.",
     previewLive: "Tohle teď vidí zákazníci.",
     saved: "Uloženo. Zákazníci to uvidí během několika sekund.",
+  },
+  look: {
+    lead: "Změňte, jak obchod vypadá, a sledujte to už při psaní. Změny jsou v obchodě během několika sekund.",
+    values: "Hodnoty",
+    buyLabel: "Text tlačítka pro nákup",
+    unused: "Vzhled vašeho obchodu nepoužívá: {{values}}. Změna se tu na stránkách neprojeví.",
+    unusedValue: "Váš vzhled tuto hodnotu nepoužívá.",
+    fixedBuyLabel:
+      "Text na tlačítku pro nákup má v této verzi vzhledu pevnou barvu. V náhledu zkontrolujte, že se dobře čte.",
+    usageUnknown: "Nepodařilo se zjistit, které z těchto hodnot váš vzhled používá.",
+    hardToRead: "Tyto barvy se spolu špatně čtou. Než je zveřejníte, jednu z nich změňte.",
+    pair: "{{text}} na podkladu {{on}}: kontrast {{ratio}}, potřeba je alespoň {{min}}",
+    offScreen: "Tuto barvu obrazovky neumějí zobrazit. Zvolte méně sytou.",
+    previewDraft: "Vaše změny, zatím nezveřejněné.",
+    previewLive: "Tohle teď vidí zákazníci.",
+    published: "Zveřejněno. Zákazníci to uvidí během několika sekund.",
+    restored: "Dřívější podoba je znovu v obchodě.",
+    version: "Podoba {{number}}",
+    restoreVersion: "Vrátit podobu {{number}}",
+    lockedTitle: "Běží A/B test celého vzhledu",
+    locked:
+      "Změna by se teď ukázala jen části návštěvníků a zkreslila by výsledek. Barvy, písma a zaoblení půjde změnit, až test {{name}} skončí.",
+    overtakenTitle: "Podoba obchodu se mezitím změnila",
+    overtaken:
+      "Během vašich úprav zveřejnil změny někdo jiný. Vaše změny tu zůstávají. Ostatní hodnoty jsou ty, které jsou teď v obchodě.",
+    overtakenAction: "Pokračovat s mými změnami",
+    versionBrings:
+      "Tato verze má jiné barvy, písma nebo zaoblení než teď váš obchod. Přinese si vlastní. Ty současné se vrátí, když se vrátíte k verzi, kterou má obchod teď.",
   },
 };

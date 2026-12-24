@@ -4,7 +4,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use commerce::tenancy::Role;
-use commerce::themes::{self, LookEditor, LookVersion, NewLook};
+use commerce::themes::{self, LookEditor, LookUsage, LookVersion, NewLook};
 use platform::Error;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -19,6 +19,7 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_look, publish_look))
+        .routes(routes!(get_look_usage))
         .routes(routes!(list_look_versions))
         .routes(routes!(restore_look_version))
 }
@@ -40,6 +41,39 @@ async fn get_look(
     State(s): State<AppState>,
 ) -> Result<Json<LookEditor>, Error> {
     Ok(Json(in_tx(&s, staff.tenant_id, themes::look_editor).await?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct LiveLookUsage {
+    /// Absent when the files of the live theme cannot be read.
+    pub usage: Option<LookUsage>,
+}
+
+/// Which values of the look the pages of the live theme use.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/themes/look/usage",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses(
+        (status = 200, body = LiveLookUsage),
+        (status = 409, description = "no_look", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_look_usage(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<LiveLookUsage>, Error> {
+    let (artifact, look) = in_tx(&s, staff.tenant_id, themes::live_artifact_and_look).await?;
+    let usage = match artifact {
+        Some(artifact) => themes::look_usage(&s.storage, &artifact, &look)
+            .await
+            .inspect_err(|error| tracing::warn!(%error, artifact, "look usage is not known"))
+            .ok(),
+        None => None,
+    };
+    Ok(Json(LiveLookUsage { usage }))
 }
 
 /// Makes a look live without a theme build, then purges the shop's pages (Admin). A pair of

@@ -18,9 +18,7 @@ use commerce::tenancy::Role;
 use commerce::themes::ai_edit::{
     self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
 };
-use commerce::themes::{
-    self, Download, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys, TokensInput,
-};
+use commerce::themes::{self, Download, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys};
 use platform::Error;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -38,7 +36,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_revision))
         .routes(routes!(fork))
         .routes(routes!(reset))
-        .routes(routes!(edit_tokens))
         .routes(routes!(upload))
         .routes(routes!(source))
         .routes(routes!(preview))
@@ -147,37 +144,6 @@ async fn reset(staff: TenantStaff, State(s): State<AppState>) -> Result<Response
     let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
     let rev = in_tx(&s, staff.tenant_id, async |tx| {
         themes::reset(tx, &storage, &actor).await
-    })
-    .await?;
-    Ok((StatusCode::CREATED, Json(rev)).into_response())
-}
-
-/// A revision that changes only the design tokens (`theme.tokens.json`) of a base revision
-/// (default: the active one). Its build skips the type check, Lighthouse and the smoke test;
-/// the JS/calls budgets and axe still run.
-#[utoipa::path(
-    post,
-    path = "/admin/v1/themes/revisions/tokens",
-    tag = "themes",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    request_body = TokensInput,
-    responses(
-        (status = 201, body = RevisionSummary),
-        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_tokens", body = platform::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn edit_tokens(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    body: axum::body::Bytes,
-) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
-    let input: TokensInput = parse_json(&body)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
-        themes::edit_tokens(tx, &storage, &actor, &input).await
     })
     .await?;
     Ok((StatusCode::CREATED, Json(rev)).into_response())

@@ -11,7 +11,7 @@ import {
   Menu,
   showToast,
 } from "@platform/ui";
-import { useLocation, useNavigate } from "@solidjs/router";
+import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Jumps, jumpTo } from "../components/Jumps.tsx";
@@ -19,7 +19,6 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
 import { PreviewFrame, previewLink } from "../components/theme/Preview.tsx";
-import { ThemeColors } from "../components/theme/ThemeColors.tsx";
 import {
   ChecksDialog,
   NewVersion,
@@ -27,10 +26,11 @@ import {
   VersionHistory,
 } from "../components/theme/Versions.tsx";
 import { errorMessage, t } from "../i18n/index.ts";
-import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { changedKeys } from "../lib/look.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { aiReview, newestOther, PENDING, waitingVersion } from "../lib/themes.ts";
+import { aiReview, newestOther, PENDING, tokenGroups, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -85,16 +85,23 @@ export default function Themes() {
   const live = createMemo(() => items().find((r) => r.active));
   const aiRuns = () => runs.data?.items ?? [];
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
-  const liveTokens = createQuery(() => ({
-    queryKey: tenantKey("theme-revision", live()?.id, "tokens"),
-    enabled: Boolean(live()),
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/themes/revisions/{id}", {
-          params: { header: tenantHeader(), path: { id: live()?.id ?? "" } },
-        }),
-      ),
-  }));
+  const tokensOf = (id: () => string | undefined) =>
+    createQuery(() => ({
+      queryKey: tenantKey("theme-revision", id(), "tokens"),
+      enabled: Boolean(publishing() && id()),
+      queryFn: () =>
+        unwrap(
+          api.GET("/admin/v1/themes/revisions/{id}", {
+            params: { header: tenantHeader(), path: { id: id() ?? "" } },
+          }),
+        ),
+    }));
+  const liveTokens = tokensOf(() => live()?.id);
+  const nextTokens = tokensOf(() => publishing()?.id);
+  const bringsOtherLook = () => {
+    const [now, next] = [liveTokens.data?.tokens, nextTokens.data?.tokens];
+    return !!now && !!next && changedKeys(tokenGroups(now), tokenGroups(next)).length > 0;
+  };
   const show = (id: string) =>
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
@@ -181,10 +188,7 @@ export default function Themes() {
       ? () => setPublishing(r)
       : undefined;
   };
-  const parts = () => [
-    ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changeLook") }] : []),
-    { headingId: "ai-edit-h", label: t("themes.ai.title") },
-  ];
+  const parts = [{ headingId: "ai-edit-h", label: t("themes.ai.title") }];
   const MARKS = { running: "info", passed: "success", failed: "error" } as const;
   const otherVersion = () => (
     <Show when={newestOther(items(), aiRuns())}>
@@ -227,8 +231,11 @@ export default function Themes() {
         actions={
           <>
             <Show when={live()}>
+              <A href="/themes/look" class={buttonClass()}>
+                {t("themes.tokens")}
+              </A>
               <span class="hidden @4xl:contents">
-                <For each={parts()}>
+                <For each={parts}>
                   {(part) => <Button onClick={() => jumpTo(part.headingId)}>{part.label}</Button>}
                 </For>
               </span>
@@ -289,7 +296,7 @@ export default function Themes() {
         }
       />
       <Show when={live()}>
-        <Jumps label={t("themes.parts")} to={parts()} />
+        <Jumps label={t("themes.parts")} to={parts} />
       </Show>
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
@@ -344,15 +351,6 @@ export default function Themes() {
               versions={items()}
               publish={toPublish}
             />
-            <Show when={can("admin") && live()}>
-              <ThemeColors
-                tokens={liveTokens.data?.tokens}
-                base={live()?.id}
-                tenant={tenantId()}
-                onCreated={created}
-                onError={failed}
-              />
-            </Show>
             <VersionHistory
               versions={items()}
               waiting={waiting()}
@@ -374,12 +372,15 @@ export default function Themes() {
           publishing()?.status === "superseded" ? "themes.rollbackTitle" : "themes.publishTitle",
           { number: publishing()?.number ?? 0 },
         )}
-        description={t("themes.publishDesc")}
+        description={[
+          t("themes.publishDesc"),
+          ...(bringsOtherLook() ? [t("look.versionBrings")] : []),
+        ].join(" ")}
         confirmLabel={t(
           publishing()?.status === "superseded" ? "themes.rollback" : "themes.publish",
         )}
         cancelLabel={t("common.cancel")}
-        pending={publish.isPending}
+        pending={publish.isPending || liveTokens.isFetching || nextTokens.isFetching}
         onConfirm={() => {
           const r = publishing();
           if (r) publish.mutate(r.id);

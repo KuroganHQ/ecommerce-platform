@@ -16686,6 +16686,53 @@
         ]
       }
     },
+    "/admin/v1/themes/look/usage": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Which values of the look the pages of the live theme use.",
+        "operationId": "get_look_usage",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveLookUsage"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/look/versions": {
       "get": {
         "tags": [
@@ -16904,72 +16951,6 @@
           },
           "409": {
             "description": "builds_in_progress | default_source_missing",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "staff_jwt": []
-          }
-        ]
-      }
-    },
-    "/admin/v1/themes/revisions/tokens": {
-      "post": {
-        "tags": [
-          "themes"
-        ],
-        "summary": "A revision that changes only the design tokens (`theme.tokens.json`) of a base revision\n(default: the active one). Its build skips the type check, Lighthouse and the smoke test;\nthe JS/calls budgets and axe still run.",
-        "operationId": "edit_tokens",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TokensInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RevisionSummary"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "invalid_tokens",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28316,6 +28297,7 @@
           "Coupons",
           "PriceLists",
           "Theme",
+          "Look",
           "HomePage",
           "ContentPages",
           "Blog",
@@ -30815,7 +30797,6 @@
           "number",
           "change",
           "status",
-          "tokens_only",
           "astro_key_hex"
         ],
         "properties": {
@@ -30858,10 +30839,6 @@
           "tenant_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "tokens_only": {
-            "type": "boolean",
-            "description": "Token-only change: the heavy gates (types, Lighthouse, smoke) are skipped."
           }
         }
       },
@@ -38695,6 +38672,22 @@
           }
         }
       },
+      "LiveLookUsage": {
+        "type": "object",
+        "properties": {
+          "usage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LookUsage",
+                "description": "Absent when the files of the live theme cannot be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LocaleContent": {
         "type": "object",
         "description": "The content in one language.",
@@ -38781,6 +38774,27 @@
             ],
             "format": "uuid",
             "description": "The saved look that is live; absent while the theme's own values are."
+          }
+        }
+      },
+      "LookUsage": {
+        "type": "object",
+        "description": "How the pages of the live theme use the look.",
+        "required": [
+          "unused",
+          "fixed_buy_label"
+        ],
+        "properties": {
+          "fixed_buy_label": {
+            "type": "boolean",
+            "description": "The text of the buy button does not follow the colour of the button."
+          },
+          "unused": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Values no page reads, for example `colors.sale-wash`."
           }
         }
       },
@@ -47720,39 +47734,6 @@
         "properties": {
           "token": {
             "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "TokensInput": {
-        "type": "object",
-        "required": [
-          "tokens"
-        ],
-        "properties": {
-          "base_revision_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The revision whose source is edited; default: the active revision."
-          },
-          "tokens": {
-            "type": "object",
-            "description": "`{colors, fonts, radius}`: allowlisted keys and values (A6).",
-            "additionalProperties": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              },
-              "propertyNames": {
-                "type": "string"
-              }
-            },
-            "propertyNames": {
-              "type": "string"
-            }
           }
         },
         "additionalProperties": false

@@ -466,17 +466,6 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
             .code(),
         "ai_run_not_accepted"
     );
-    let tok = themes::TokensInput {
-        base_revision_id: Some(rev),
-        tokens: tokens(),
-    };
-    assert_eq!(
-        themes::edit_tokens(&mut tx, &storage, "owner", &tok)
-            .await
-            .unwrap_err()
-            .code(),
-        "ai_run_not_accepted"
-    );
     drop(tx);
 
     // Metered under its own feature.
@@ -1755,12 +1744,6 @@ async fn a_half_checked_version_cannot_be_a_base(db: PgPool) {
     for stage in STAGES {
         as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
         let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
-        let colours = themes::TokensInput {
-            base_revision_id: Some(h.revision),
-            tokens: tokens(),
-        };
-        let refused = themes::edit_tokens(&mut tx, &h.storage, "owner", &colours).await;
-        assert_eq!(refused.unwrap_err().code(), "base_not_validated", "{stage}");
         let next = NewRun {
             prompt: "next".into(),
             base_revision_id: Some(h.revision),

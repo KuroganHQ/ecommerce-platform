@@ -202,8 +202,8 @@ home page: every version has its own preview host, so the admin cannot see which
 
 Every `run_checks` is a normal revision (`change = 'ai'`, `ai_run_id`, the prompt) so the
 gates, previews and screenshots of WP23 apply unchanged. **An AI revision that was never
-published can be published, or used as the base of a token edit or another AI run, only if it
-is the final revision of an accepted run** (`409 ai_run_not_accepted`). Accepting needs Admin
+published can be published, or used as the base of another AI run, only if it is the final
+revision of an accepted run** (`409 ai_run_not_accepted`). Accepting needs Admin
 and the revision still `ready`; publishing still needs Admin + a fresh login (A9) and moves the
 pointer atomically with an edge purge; rollback is the WP23 one. Discarded runs keep their
 revisions unpublishable.

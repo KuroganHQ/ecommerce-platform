@@ -74,7 +74,6 @@ pub const SCREENSHOTS: [&str; 6] = [
 pub enum Change {
     Default,
     Fork,
-    Tokens,
     Upload,
     Reset,
     Ai,
@@ -85,7 +84,6 @@ impl Change {
         match self {
             Self::Default => "default",
             Self::Fork => "fork",
-            Self::Tokens => "tokens",
             Self::Upload => "upload",
             Self::Reset => "reset",
             Self::Ai => "ai",
@@ -514,49 +512,6 @@ pub async fn reset(
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TokensInput {
-    /// The revision whose source is edited; default: the active revision.
-    pub base_revision_id: Option<Uuid>,
-    /// `{colors, fonts, radius}`: allowlisted keys and values (A6).
-    #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
-    pub tokens: Value,
-}
-
-/// A revision that changes only `theme.tokens.json` (fast-path gates).
-pub async fn edit_tokens(
-    tx: &mut TenantTx,
-    storage: &Storage,
-    actor: &str,
-    input: &TokensInput,
-) -> Result<RevisionSummary, Error> {
-    let tokens = archive::validate_tokens(&input.tokens)
-        .map_err(|e| invalid("invalid_tokens", format!("tokens: {e}")))?;
-    let base = match input.base_revision_id {
-        Some(id) => Some(id),
-        None => active_id(tx).await?,
-    };
-    // The fast path skips the code gates, so the code must already have passed them.
-    if let Some(id) = base {
-        ensure_validated_base(tx, id).await?;
-    }
-    if base != active_id(tx).await? {
-        return Err(invalid(
-            "stale_theme_base",
-            "the active theme changed; load its latest tokens before editing",
-        ));
-    }
-    let mut source = match base {
-        Some(id) => revision_source(tx, storage, id).await?,
-        None => default_source(tx, storage).await?,
-    };
-    set_tokens(&mut source, &tokens);
-    create(tx, storage, actor, Change::Tokens, base, &source, None).await
-}
-
-/// A base for a token edit or an AI run must have passed the gates (ready or published, or
-/// follow the platform's default), and an AI revision must have been accepted by the staff.
 pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let b = fetch(tx, id, false).await?;
     if !(matches!(b.status.as_str(), "ready" | "published" | "superseded") || b.origin == "default")
@@ -862,8 +817,6 @@ pub struct BuildSpec {
     pub number: i32,
     pub change: String,
     pub status: String,
-    /// Token-only change: the heavy gates (types, Lighthouse, smoke) are skipped.
-    pub tokens_only: bool,
     /// `fast` or `full` for an AI version (every gate but Lighthouse, then Lighthouse).
     pub check_stage: Option<String>,
     /// Set for a `full` check: the version is built and passed the fast one.
@@ -900,7 +853,6 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
         tenant_id: tx.tenant_id(),
         revision_id: id,
         number: r.number,
-        tokens_only: r.change == Change::Tokens.as_str(),
         change: r.change,
         status: r.status,
         check_stage: r.check_stage,
@@ -1292,21 +1244,10 @@ async fn delete_artifact(db: &PgPool, storage: &Storage, id: &str) -> Result<boo
     };
     if let Some(m) = manifest {
         let m: Value = serde_json::from_slice(&m).unwrap_or_default();
-        let mut paths: Vec<String> = m["runtime"]["modules"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| p.as_str().map(|p| format!("server/{p}")))
-            .collect();
-        paths.extend(
-            m["assets"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(p, _)| format!("client{p}")),
-        );
-        paths.push("manifest.json".into());
-        for p in paths.iter().filter(|p| super::artifact_path_valid(p)) {
+        for p in super::manifest_paths(&m)
+            .iter()
+            .filter(|p| super::artifact_path_valid(p))
+        {
             match storage.private.delete(&object_key(id, p)).await {
                 Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
                 Err(e) => return Err(e.into()),

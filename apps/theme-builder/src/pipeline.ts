@@ -27,7 +27,6 @@ export interface BuildSpec {
   number: number;
   change: string;
   status: string;
-  tokens_only: boolean;
   check_stage?: string | null;
   full_check?: { preview: CheckSpec; report: Report } | null;
   astro_key_hex: string;
@@ -57,7 +56,7 @@ export interface StepReport {
 }
 
 export interface Report {
-  pipeline: "full" | "tokens";
+  pipeline: "full";
   started_at: string;
   finished_at?: string;
   sandbox: Record<string, unknown>;
@@ -184,9 +183,9 @@ const sandboxStep =
 
 const inMount = (job: string) => ({ target: "/in" as const, subpath: `${job}/in` });
 
-const staticSpec = (job: string, tokensOnly: boolean): Omit<SandboxSpec, "job" | "cmd"> => ({
+const staticSpec = (job: string): Omit<SandboxSpec, "job" | "cmd"> => ({
   step: "static",
-  env: { TOKENS_ONLY: tokensOnly ? "1" : "0", HOME: "/tmp" },
+  env: { HOME: "/tmp" },
   network: "none",
   mounts: [inMount(job)],
   memoryBytes: 2 * GiB,
@@ -239,7 +238,7 @@ export async function quickCheck(
   try {
     await mkdir(path.join(dir, "in"), { recursive: true });
     await writeFile(path.join(dir, "in/source.tar.gz"), source);
-    return readStatic(await sandboxStep(cfg.docker, job)(staticSpec(job, false))).failures;
+    return readStatic(await sandboxStep(cfg.docker, job)(staticSpec(job))).failures;
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -260,10 +259,9 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     log({ level: "info", msg: "revision already handled", revision, status: spec.status });
     return;
   }
-  const tokensOnly = spec.tokens_only;
   const fast = spec.check_stage === "fast";
   const report: Report = full?.report ?? {
-    pipeline: tokensOnly ? "tokens" : "full",
+    pipeline: "full",
     started_at: new Date().toISOString(),
     sandbox: {
       image_steps: ["static", "build", "check", "functional"],
@@ -298,7 +296,6 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         PREVIEW_BASE: `https://${check.preview_host}`,
         PREVIEW_COOKIE: `__Host-preview=${check.preview_token}`,
         PAGES: check.pages.join(","),
-        TOKENS_ONLY: tokensOnly ? "1" : "0",
         LIGHTHOUSE: lighthouse,
         LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
         THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
@@ -365,7 +362,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       return;
     }
     const [staticRun, buildRun] = await Promise.allSettled([
-      step(staticSpec(job, tokensOnly)),
+      step(staticSpec(job)),
       step({
         step: "build",
         env: {
@@ -424,7 +421,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     status = "checking";
 
     // 3. Budgets, axe, smoke, screenshots against the preview (platform code only).
-    const lighthouse = !tokensOnly && !fast;
+    const lighthouse = !fast;
     const { c, out, results, timings, parsed, measuredPaths } = await browserChecks(
       check,
       lighthouse ? "run" : "skip",
@@ -459,19 +456,14 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       pages,
     });
     const smoke = parsed.smoke ?? null;
-    if (tokensOnly) {
-      report.steps.push({ name: "smoke", status: "skipped", ms: smoke?.ms });
-      if (!smoke?.ok) fail(`screenshots: ${smoke?.log.slice(-400) ?? "did not run"}`);
-    } else {
-      report.steps.push({
-        name: "smoke",
-        status: smoke?.ok ? "passed" : "failed",
-        ms: smoke?.ms,
-        log: smoke?.ok ? "" : smoke?.log,
-      });
-      if (!smoke?.ok)
-        fail(`smoke (browse → cart → checkout): ${smoke?.log.slice(-600) ?? "did not run"}`);
-    }
+    report.steps.push({
+      name: "smoke",
+      status: smoke?.ok ? "passed" : "failed",
+      ms: smoke?.ms,
+      log: smoke?.ok ? "" : smoke?.log,
+    });
+    if (!smoke?.ok)
+      fail(`smoke (browse → cart → checkout): ${smoke?.log.slice(-600) ?? "did not run"}`);
     report.screenshots = [];
     const expected = SCREENSHOTS.slice(0, Math.min(check.pages.length, 3) * 2);
     for (const name of SCREENSHOTS) {

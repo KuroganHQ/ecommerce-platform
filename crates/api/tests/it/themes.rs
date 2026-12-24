@@ -152,13 +152,7 @@ async fn fork_build_preview_publish(db: PgPool) {
     let uri = |tail: &str| format!("/internal/v1/themes/revisions/{id}/{tail}");
     let (st, spec, _) = c.builder(Call::get(&uri("build"))).send(&c.s).await;
     assert_eq!(st, StatusCode::OK, "{spec}");
-    assert_eq!(
-        (
-            spec["tokens_only"].as_bool(),
-            spec["astro_key_hex"].as_str().map(str::len)
-        ),
-        (Some(false), Some(64))
-    );
+    assert_eq!(spec["astro_key_hex"].as_str().map(str::len), Some(64));
     // The edge's token is not the builder's (A7); another tenant header finds nothing.
     let (st, _, _) = Call::get(&uri("build"))
         .token(SERVICE_TOKEN)
@@ -367,43 +361,6 @@ async fn uploads_and_token_edits_are_validated(db: PgPool) {
             .unwrap()
             .contains("symbolic links are not allowed"),
         "{body}"
-    );
-
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": tokens("#00ff00") }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["change"].as_str()),
-        (StatusCode::CREATED, Some("tokens"))
-    );
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": { "colors": {"x": "expression(1)"}, "fonts": {}, "radius": {} } }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_tokens"))
-    );
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": tokens("#00ff00"), "css": "x" }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_body"))
     );
 }
 

@@ -1,4 +1,5 @@
 use axum::http::StatusCode;
+use object_store::ObjectStoreExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -99,12 +100,18 @@ async fn a_look_is_refused_when_it_is_unreadable_unlisted_or_out_of_date(db: PgP
         (status, code.as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, "unreadable_look")
     );
-    assert!(detail.contains("buy-label on buy is 3.70:1"), "{detail}");
+    assert!(
+        detail.contains("buy-label on buy is 3.70:1, below 4.5:1"),
+        "{detail}"
+    );
 
     for (group, key, value) in [
         ("colors", "buy", "red;}</style><script>"),
         ("colors", "buy", "url(//evil.example)"),
         ("colors", "buy", "oklch(1.2.3 0 0)"),
+        ("colors", "buy", "oklch(0.35\r\n0.1 25)"),
+        ("colors", "buy", "oklch(0.35\n0.1 25)"),
+        ("colors", "buy", "oklch(0.35\t0.1 25)"),
         ("colors", "extra", "#000000"),
         ("fonts", "sans", "Comic Sans MS"),
         ("fonts", "sans", "Arial, \"Open"),
@@ -208,4 +215,52 @@ async fn the_edge_gets_a_saved_look_with_its_theme_version_only(db: PgPool) {
     .unwrap();
     tx.commit().await.unwrap();
     assert!(preview(&other.to_string()).await.is_null());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_see_how_the_live_theme_uses_the_look(db: PgPool) {
+    let c = setup(&db, "look-usage").await;
+    let artifact: String = sqlx::query_scalar("SELECT id FROM platform.theme_artifacts")
+        .fetch_one(&c.runtime)
+        .await
+        .unwrap();
+    let module = commerce::themes::object_key(&artifact, "server/entry.mjs");
+    let usage = async || {
+        let (status, body) = as_user(&c, "clerk", Call::get("/admin/v1/themes/look/usage")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["usage"].clone()
+    };
+    let files = &c.s.storage.private;
+
+    let old = "a{--radius-md:1px;border-radius:var(--radius-md-x);background:var(--color-buy);\
+               font:var( --font-sans, Arial)}";
+    files.put(&module, old.into()).await.unwrap();
+    let expected = json!({ "unused": ["radius.md"], "fixed_buy_label": true });
+    assert_eq!(usage().await, expected);
+
+    let new = "a{color:oklch(from var(--color-buy) clamp(0, (.6 - l) * 1000, 1) 0 0)}";
+    files.put(&module, new.into()).await.unwrap();
+    let expected = json!({ "unused": ["fonts.sans", "radius.md"], "fixed_buy_label": false });
+    assert_eq!(usage().await, expected);
+
+    files.delete(&module).await.unwrap();
+    assert_eq!(usage().await, Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn colours_no_longer_start_a_theme_build(db: PgPool) {
+    let c = setup(&db, "look-no-build").await;
+    let tokens = editor(&c).await["tokens"].clone();
+    let old = Call::post(
+        "/admin/v1/themes/revisions/tokens",
+        json!({ "tokens": tokens }),
+    );
+    let (status, _) = as_user(&c, "boss", old).await;
+    assert!(status.is_client_error(), "{status}");
+    let builds: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM queue.jobs WHERE kind = 'themes.build'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(builds, 0);
 }

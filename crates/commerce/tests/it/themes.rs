@@ -4,7 +4,7 @@
 use chrono::Utc;
 use commerce::tenancy;
 use commerce::themes::archive::{self, Source};
-use commerce::themes::{self, StatusUpdate, ThemeKeys, TokensInput};
+use commerce::themes::{self, StatusUpdate, ThemeKeys};
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::db::tenant_tx;
@@ -366,18 +366,6 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
     let list = themes::list(&mut tx).await.unwrap();
     let first = list.iter().find(|r| r.number == 1).unwrap();
     assert_eq!(first.status, "superseded");
-    let stale = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "owner",
-        &TokensInput {
-            base_revision_id: Some(first.id),
-            tokens: tokens("#123456"),
-        },
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(stale.code(), "stale_theme_base");
     let rolled = themes::publish(&mut tx, "owner", first.id).await.unwrap();
     assert_eq!(rolled.status, "published");
     let list = themes::list(&mut tx).await.unwrap();
@@ -426,7 +414,7 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn token_edits_uploads_and_limits(db: PgPool) {
+async fn uploads_and_limits(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let storage = testkit::memory_storage();
     let a = testkit::storefront::shop(&runtime, "alpha").await;
@@ -444,46 +432,7 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
     publish_default(&runtime, &storage).await;
 
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let edit = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "o",
-        &TokensInput {
-            base_revision_id: None,
-            tokens: tokens("#00aa00"),
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(edit.change, "tokens");
-    let spec = themes::build_spec(&mut tx, &keys(), edit.id).await.unwrap();
-    assert!(spec.tokens_only);
-    assert!(spec.check_stage.is_none() && spec.full_check.is_none());
-    // Only theme.tokens.json differs from the default source.
-    let src = archive::read(
-        &themes::source_archive(&mut tx, &storage, edit.id)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let mut expected = default_source();
-    expected.files.insert(
-        "theme.tokens.json".into(),
-        archive::tokens_file(&tokens("#00aa00")),
-    );
-    assert_eq!(src, expected);
-    let bad = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "o",
-        &TokensInput {
-            base_revision_id: None,
-            tokens: json!({"colors": {"buy": "url(//evil)"}, "fonts": {}, "radius": {}}),
-        },
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(bad.code(), "invalid_tokens");
+    themes::fork(&mut tx, &storage, "o").await.unwrap();
 
     // Uploads: validated at the boundary with reasons.
     let mut evil = default_source();
@@ -545,21 +494,6 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(f.failures, vec!["lint: foreign fetch".to_owned()]);
-    // The token fast path never builds on code that did not pass the gates.
-    for base in [up.id, edit.id] {
-        let err = themes::edit_tokens(
-            &mut tx,
-            &storage,
-            "o",
-            &TokensInput {
-                base_revision_id: Some(base),
-                tokens: tokens("#010203"),
-            },
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code(), "base_not_validated");
-    }
     assert_eq!(
         themes::publish(&mut tx, "o", up.id)
             .await
@@ -568,6 +502,35 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         "not_publishable"
     );
     tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_made_with_the_old_colour_form_can_still_go_live(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let a = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+
+    let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
+    let old = themes::fork(&mut tx, &storage, "o").await.unwrap().id;
+    sqlx::query("UPDATE theme_revisions SET change = 'tokens' WHERE id = $1")
+        .bind(old)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let waiting = themes::build_spec(&mut tx, &keys(), old).await.unwrap();
+    assert_eq!(waiting.change, "tokens");
+    sqlx::query("UPDATE theme_revisions SET status = 'ready', artifact_id = $2 WHERE id = $1")
+        .bind(old)
+        .bind(DEFAULT)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let live = themes::publish(&mut tx, "o", old).await.unwrap();
+    assert_eq!(
+        (live.change.as_str(), live.status.as_str()),
+        ("tokens", "published")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

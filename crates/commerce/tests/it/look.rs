@@ -278,3 +278,15 @@ async fn a_new_colour_no_screen_colour_matches_is_refused(db: PgPool) {
     c.publish("radius", "md", "4px").await.unwrap();
     c.publish("colors", "card", "oklch(1 0 0)").await.unwrap();
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_line_break_in_a_theme_file_does_not_get_into_a_look(db: PgPool) {
+    let c = setup(&db, "look-line-break").await;
+    let file = tokens("oklch(0.35\r\n0.1 25)", "#575b63");
+    c.default_theme(SECOND, &file).await;
+
+    c.publish("radius", "md", "4px").await.unwrap();
+    assert_eq!(c.live().await["colors"]["buy"], "oklch(0.35 0.1 25)");
+    c.restore(1).await.unwrap();
+    assert_eq!(c.live().await["colors"]["buy"], "oklch(0.35 0.1 25)");
+}

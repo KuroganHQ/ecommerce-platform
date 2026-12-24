@@ -119,7 +119,7 @@ async function staticStep() {
     ...buildTimeCode(files),
   ];
   const checks = files.filter((f) => /^checks\/[A-Za-z0-9_-]+\.spec\.ts$/.test(f));
-  if (violations.length || process.env.TOKENS_ONLY === "1") {
+  if (violations.length) {
     result({ violations, typecheck: null, checks });
     return;
   }
@@ -174,7 +174,6 @@ async function checkStep() {
   const base = required("PREVIEW_BASE");
   const cookie = required("PREVIEW_COOKIE");
   const pages = required("PAGES");
-  const tokensOnly = process.env.TOKENS_ONLY === "1";
   const lighthouse = process.env.LIGHTHOUSE;
   const measure = await run(
     "node",
@@ -214,7 +213,6 @@ async function checkStep() {
       pages,
       "--shots",
       "/out/shots",
-      ...(tokensOnly ? ["--screenshots-only"] : []),
     ],
     { cwd: "/work" },
   );
@@ -222,7 +220,6 @@ async function checkStep() {
     measure: measured,
     smoke: {
       ok: smoke.code === 0,
-      skipped: tokensOnly,
       ms: smoke.ms,
       log: smoke.tail.slice(-2000),
     },
