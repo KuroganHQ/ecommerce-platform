@@ -1204,3 +1204,31 @@ async fn staff_download_the_e_invoice_and_its_credit_note_of_a_slovak_company(db
     assert!(note.contains(&format!("<cbc:ID>{number}</cbc:ID>")));
     assert!(note.contains("<cbc:TaxInclusiveAmount currencyID=\"EUR\">5.20<"));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_e_invoice_without_the_sellers_dic_is_refused_and_says_so(db: PgPool) {
+    let c = setup(db).await;
+    c.seller_moves_to_slovakia(None).await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.invoiced_by_a_slovak_seller().await;
+    let documents = sold.documents().await;
+    assert_eq!(
+        documents[0]["e_invoice"],
+        json!({"missing": ["supplier_tax_id"]})
+    );
+    let (status, body, _) = sold.e_invoice(&documents[0]).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body.contains("e_invoice_incomplete"), "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_private_buyers_invoice_has_no_e_invoice(db: PgPool) {
+    let c = setup(db).await;
+    c.seller_moves_to_slovakia(Some("2020999999")).await;
+    let sold = c.sell(None).await;
+    sold.invoiced_by_a_slovak_seller().await;
+    let documents = sold.documents().await;
+    assert_eq!(documents[0]["e_invoice"], Value::Null);
+    let (status, _, _) = sold.e_invoice(&documents[0]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

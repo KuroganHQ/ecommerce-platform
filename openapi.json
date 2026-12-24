@@ -7394,6 +7394,72 @@
         ]
       }
     },
+    "/admin/v1/invoices/{id}/e-invoice": {
+      "get": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "The Slovak e-invoice (UBL, Peppol BIS Billing 3.0) of an invoice or credit note. The shop\nsends it through its certified provider.",
+        "operationId": "e_invoice",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such document, or it needs no e-invoice",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "e_invoice_incomplete",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/invoices/{id}/pdf": {
       "get": {
         "tags": [
@@ -32474,6 +32540,21 @@
           }
         }
       },
+      "EInvoice": {
+        "type": "object",
+        "required": [
+          "missing"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Missing"
+            },
+            "description": "What the document lacks for the file; empty when it can be downloaded."
+          }
+        }
+      },
       "EmailBlock": {
         "oneOf": [
           {
@@ -35035,6 +35116,17 @@
           "pdf_ready"
         ],
         "properties": {
+          "e_invoice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EInvoice",
+                "description": "Set when the document must also go out as a Slovak e-invoice."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -36380,6 +36472,19 @@
           "bank_transfer",
           "cod",
           "fake"
+        ]
+      },
+      "Missing": {
+        "type": "string",
+        "description": "What the file needs and the document lacks.",
+        "enum": [
+          "supplier_company_id",
+          "supplier_tax_id",
+          "supplier_vat_id",
+          "supplier_address",
+          "customer_company_id",
+          "customer_tax_id",
+          "customer_address"
         ]
       },
       "MoneyView": {
