@@ -3,10 +3,12 @@ import type { Schemas } from "./api.ts";
 import {
   aiReview,
   builtVersions,
+  chainSteps,
   colorSections,
   diffLines,
   hexOf,
   newestOther,
+  otherDesigns,
   parseReport,
   previewMark,
   runPhase,
@@ -342,4 +344,33 @@ test("a version of an AI edit opens itself, like every other version", () => {
     mark: "running",
     next: "checks",
   });
+});
+
+const runOf = (id: string, chain_id: string, continues_run_id?: string) => ({
+  id,
+  chain_id,
+  continues_run_id,
+});
+
+test("the steps of a design are listed oldest first and say where the owner went back", () => {
+  const runs = [
+    runOf("d", "a", "a"),
+    runOf("x", "x"),
+    runOf("c", "a", "b"),
+    runOf("b", "a", "a"),
+    runOf("a", "a"),
+  ];
+  expect(chainSteps(runs, "a").map((s) => [s.number, s.run.id, s.from])).toEqual([
+    [1, "a", undefined],
+    [2, "b", undefined],
+    [3, "c", undefined],
+    [4, "d", 1],
+  ]);
+  expect(chainSteps(runs, undefined)).toEqual([]);
+});
+
+test("other designs are listed once, by their newest step", () => {
+  const runs = [runOf("d", "c", "c"), runOf("c", "c"), runOf("b", "a", "a"), runOf("a", "a")];
+  expect(otherDesigns(runs, undefined).map((r) => r.id)).toEqual(["d", "b"]);
+  expect(otherDesigns(runs, "c").map((r) => r.id)).toEqual(["b"]);
 });
