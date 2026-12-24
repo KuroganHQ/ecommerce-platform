@@ -228,6 +228,21 @@ export function transferGap(came: number, expected: number) {
 
 export const isErased = (email: string) => email === "erased@erased.invalid";
 
+export function companyNumbers(company: Schemas["Company"]) {
+  const { country } = company;
+  const numbers = [
+    [country === "CZ" || country === "SK" ? "ico" : "registration", company.registration_number],
+    ["dic", company.tax_number],
+    [country === "SK" ? "sk_vat" : country === "CZ" ? "cz_vat" : "vat", company.vat_number],
+  ] as const;
+  return numbers.flatMap(([name, value]) =>
+    value ? [{ key: `orders.companyNumbers.${name}` as const, value }] : [],
+  );
+}
+
+export const vatReasonKey = (reason: Schemas["VatReason"]): TextKey | undefined =>
+  reason === "private_buyer" ? undefined : `orders.vatReasons.${reason}`;
+
 const entryKeys = [
   "placed",
   "payment_waiting",

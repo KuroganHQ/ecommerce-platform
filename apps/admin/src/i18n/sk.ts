@@ -1260,6 +1260,31 @@ export const sk: Dictionary = {
     checkRefund: "Zistiť stav",
     refundFailed: "Vrátenie peňazí zlyhalo",
     readyToClose: "Vrátené, možno uzavrieť",
+    company: "Firma",
+    companyNumbers: {
+      ico: "IČO",
+      dic: "DIČ",
+      cz_vat: "DIČ",
+      sk_vat: "IČ DPH",
+      registration: "Registračné číslo",
+      vat: "VAT ID",
+    },
+    vatReasons: {
+      seller_not_vat_payer: "DPH sa neúčtovala, pretože váš obchod nie je platiteľom DPH.",
+      no_vat_number: "DPH sa účtovala, pretože firma neuviedla IČ DPH.",
+      domestic_number: "DPH sa účtovala, pretože firma je z rovnakej krajiny ako váš obchod.",
+      domestic_delivery: "DPH sa účtovala, pretože tovar zostáva v krajine vášho obchodu.",
+      personal_pickup: "DPH sa účtovala, pretože si zákazník tovar vyzdvihne osobne.",
+      delivery_country_unconfirmed:
+        "DPH sa účtovala, pretože dopravca nepotvrdil, že výdajné miesto je v krajine doručenia.",
+      vat_number_invalid:
+        "DPH sa účtovala, pretože IČ DPH nie je podľa európskeho registra VIES platné.",
+      vies_unavailable:
+        "DPH sa účtovala, pretože sa IČ DPH nepodarilo overiť v európskom registri VIES. Neznamená to, že je číslo chybné.",
+      vat_number_confirmed:
+        "DPH sa neúčtovala. Európsky register VIES potvrdil IČ DPH a tovar ide do inej krajiny EÚ.",
+    },
+    viesCheck: "Kontrola vo VIES: {{date}}.",
   },
   orderEvents: {
     placed: "Objednávka vytvorená",

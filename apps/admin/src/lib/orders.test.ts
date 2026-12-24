@@ -1,10 +1,15 @@
+import { flatten } from "@solid-primitives/i18n";
 import { describe, expect, it } from "vitest";
+import { cs } from "../i18n/cs.ts";
+import { en } from "../i18n/en.ts";
+import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
 import {
   acceptEffect,
   archivedLines,
   archivedStatus,
   cancelledOutcome,
+  companyNumbers,
   daysLeft,
   isErased,
   openReturn,
@@ -16,6 +21,7 @@ import {
   shippingState,
   timeline,
   transferGap,
+  vatReasonKey,
   withdrawalSteps,
 } from "./orders.ts";
 
@@ -513,4 +519,77 @@ it("refund reasons written by the server are named, typed ones stay", () => {
 it("an erased customer is recognised by the placeholder address", () => {
   expect(isErased("erased@erased.invalid")).toBe(true);
   expect(isErased("jana@example.test")).toBe(false);
+});
+
+describe("company order", () => {
+  it("names the numbers as the country of the buyer does and leaves out missing ones", () => {
+    const named = (c: Omit<Schemas["Company"], "name">) =>
+      companyNumbers({ name: "Vzor", ...c }).map(({ key, value }) => [flatten(sk)[key], value]);
+    expect(
+      named({
+        country: "SK",
+        registration_number: "50123456",
+        tax_number: "2120123456",
+        vat_number: "SK2120123451",
+      }),
+    ).toEqual([
+      ["IČO", "50123456"],
+      ["DIČ", "2120123456"],
+      ["IČ DPH", "SK2120123451"],
+    ]);
+    expect(
+      named({
+        country: "CZ",
+        registration_number: "12345671",
+        tax_number: null,
+        vat_number: "CZ12345671",
+      }),
+    ).toEqual([
+      ["IČO", "12345671"],
+      ["DIČ", "CZ12345671"],
+    ]);
+    expect(named({ country: "CZ", registration_number: "12345671" })).toEqual([
+      ["IČO", "12345671"],
+    ]);
+    expect(
+      named({ country: "DE", registration_number: "HRB1234", vat_number: "DE123456789" }),
+    ).toEqual([
+      ["Registračné číslo", "HRB1234"],
+      ["VAT ID", "DE123456789"],
+    ]);
+  });
+
+  it("says for every reason whether VAT was charged, and nothing to a private buyer", () => {
+    const charged: Record<Schemas["VatReason"], boolean | undefined> = {
+      private_buyer: undefined,
+      seller_not_vat_payer: false,
+      no_vat_number: true,
+      domestic_number: true,
+      domestic_delivery: true,
+      personal_pickup: true,
+      delivery_country_unconfirmed: true,
+      vat_number_invalid: true,
+      vies_unavailable: true,
+      vat_number_confirmed: false,
+    };
+    const says = (text: string | undefined) =>
+      text && !/^(No VAT was|DPH se neúčtovala|DPH sa neúčtovala)/.test(text);
+    for (const dictionary of [en, cs, sk]) {
+      const texts = flatten(dictionary);
+      const said = Object.keys(charged).map((reason) => {
+        const key = vatReasonKey(reason as Schemas["VatReason"]);
+        return [reason, says(key && texts[key])];
+      });
+      expect(Object.fromEntries(said)).toEqual(charged);
+    }
+  });
+
+  it("does not say that the country of a pickup point is unknown when it is another one", () => {
+    const key = vatReasonKey("delivery_country_unconfirmed");
+    expect([en, cs, sk].map((dictionary) => key && flatten(dictionary)[key])).toEqual([
+      "VAT was charged because the carrier did not confirm that the pickup point is in the country of delivery.",
+      "DPH se účtovala, protože dopravce nepotvrdil, že výdejní místo je v zemi doručení.",
+      "DPH sa účtovala, pretože dopravca nepotvrdil, že výdajné miesto je v krajine doručenia.",
+    ]);
+  });
 });
