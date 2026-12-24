@@ -63,6 +63,7 @@ functional check; `files` are the theme files you can edit (path and size in byt
 is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
 const FULL_CHECK_FAILED: &str = "The full check of your final version did not pass. The reasons \
 are in `failures`. Fix the cause, call `run_checks`, and stop again when it passes.";
+const CHECK_FAILED: &str = "The check failed.";
 const SPEED_NOTE: &str = "Your version passed every check. `notes` names pages that are over the \
 speed target. If a small edit to your own change makes them faster, make it and call `run_checks`; \
 otherwise change nothing. Then reply with the closing message for the merchant and mention the \
@@ -966,8 +967,13 @@ impl Agent<'_> {
             } else {
                 format!("Pictures of this version, in this order: {names}.")
             };
+            let result = if out.is_error {
+                format!("{CHECK_FAILED}\n{}", out.content)
+            } else {
+                out.content
+            };
             let mut blocks = vec![
-                json!({ "type": "text", "text": out.content }),
+                json!({ "type": "text", "text": result }),
                 json!({ "type": "text", "text": told }),
             ];
             blocks.extend(new);

@@ -76,14 +76,19 @@ none and sends none. A result that is returned again for an unchanged source nam
 - The keys are built from the shop and the revision the run just checked, and the names in the report
   only choose from the six known ones.
 - A failed check with pictures is not sent as `is_error`: the API takes only text in an error result. Its
-  text says `"status": "failed"`.
+  text starts with "The check failed." instead. A failed check without pictures keeps `is_error`, and
+  the step in the admin is failed either way.
 - A picture costs `⌈width / 28⌉ × ⌈height / 28⌉` tokens: 495 for a phone, 1,426 for a computer, 5,763 for
   a check. Opus 5.6 is in the high-resolution tier (2,576 px, 4,784 tokens), so nothing is scaled down.
   [Vision docs](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24.
-- They stay PNG. A picture may have 10 MB in base64 and a request
-  [128 MB](https://platform.claude.com/docs/en/api/overview#request-size-limits). Even uncompressed, the
-  24 pictures of four checks are 94 MB in base64. More than 20 pictures in a request may have at most
-  3,000 px a side.
+- They stay PNG. The first-party API takes 10 MB per picture in base64 and
+  [128 MB per request](https://platform.claude.com/docs/en/api/overview#request-size-limits). Even
+  uncompressed, the 24 pictures of four checks are 94 MB in base64. Amazon Bedrock takes 20 MB per
+  request and the other cloud platforms 30 to 32 MB, so a move to one of them needs smaller pictures.
+- Four checks send 24 pictures. Above 20, the API sets a stricter limit per picture, and the vision page
+  says to keep both sides within 3,000 px. Ours have at most 1,280 px.
+- The pictures of a run are at most 71 MB in the worker's memory (24, uncompressed), and a request holds
+  their base64 text twice while it is sent. The memory is free when the run ends.
 - At most, four checks in the first four turns and all 25 turns used, pictures add 519k tokens to a run:
   $0.21 at the prices of Opus 5.6 with the prompt cache, $2.07 if nothing were cached.
 

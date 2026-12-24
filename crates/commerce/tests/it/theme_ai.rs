@@ -2323,6 +2323,13 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
     let d = detail(&runtime, shop.tenant, run.id).await;
     assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
     assert_eq!(d.run.checks_run, 2);
+    let shown_as_passed: Vec<bool> = d
+        .steps
+        .iter()
+        .filter(|s| s.tool == "run_checks")
+        .map(|s| s.ok)
+        .collect();
+    assert_eq!(shown_as_passed, [false, true, true]);
 
     let bodies = seen.lock().unwrap().clone();
     assert_eq!(bodies.len(), 4);
@@ -2339,6 +2346,7 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
         assert!(told.contains(&format!("\"status\":\"{status}\"")), "{told}");
         assert!(told.contains(&themes::SCREENSHOTS.join(", ")), "{told}");
         assert!(!is_error, "the API takes only text in an error result");
+        assert_eq!(told.starts_with("The check failed."), status == "failed");
     }
     let (again, _) = blocks(&messages[6]);
     assert!(sent(&again).is_empty());

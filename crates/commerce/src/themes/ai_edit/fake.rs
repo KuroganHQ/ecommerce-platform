@@ -49,9 +49,8 @@ fn last_result(messages: &[Value]) -> (String, bool) {
     let text = block
         .and_then(|b| b["content"].as_str().or(b["content"][0]["text"].as_str()))
         .unwrap_or_default();
-    let report: Value = serde_json::from_str(text).unwrap_or_default();
     let refused = block.is_some_and(|b| b["is_error"] == true);
-    let check_failed = report["status"] == "failed";
+    let check_failed = text.starts_with(super::CHECK_FAILED);
     (text.to_owned(), refused || check_failed)
 }
 
