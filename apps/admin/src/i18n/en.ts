@@ -1878,18 +1878,20 @@ export const en = {
     field_lines: "Order lines",
     result: "Result",
     importedCount: "{{count}} imported",
-    importedAndSkipped: "{{count}} imported, {{bad}} skipped with errors",
+    importedAndSkipped: "{{count}} imported, rows with errors: {{bad}}",
     toImportCount: "{{count}} to import",
     toImportAndBad: "{{count}} to import, {{bad}} with errors",
     subjectEmailHint: "Enter the person's email to turn on the buttons below.",
     eraseAlso:
       "Also deleted: all exports of shop data listed above and CSV imports that were not run, because they may contain the person.",
-    importedPartly: {
-      one: "Imported, {{count}} row skipped",
-      few: "Imported, {{count}} rows skipped",
-      other: "Imported, {{count}} rows skipped",
+    importedBadRows: {
+      one: "Imported, {{count}} row with errors",
+      few: "Imported, {{count}} rows with errors",
+      other: "Imported, {{count}} rows with errors",
     },
-    seeSkipped: "See the skipped rows",
+    seeBadRows: "See the rows with errors",
+    orderErrorsDesc:
+      "An order with a wrong row is left out as a whole. Correct the rows in the file and upload it again.",
   },
   errors: {
     export_busy: "An export is already being prepared.",
@@ -2971,8 +2973,11 @@ export const en = {
     confirmedAt: "Confirmed {{at}}",
     cashRounding: "Include cash rounding in the VAT base",
     originHint:
-      "Example for a shop in Czechia: an order to Slovakia is charged Czech VAT. Allowed only while sales to consumers in all other EU countries together, without VAT, are not more than €10,000 this year and were not more than that last year.",
-    destinationHint: "Example for a shop in Czechia: an order to Slovakia is charged Slovak VAT.",
+      "Allowed only while sales to consumers in all other EU countries together, without VAT, are not more than €10,000 this year and were not more than that last year.",
+    example_destination:
+      "Example for a shop in Czechia: an order to Slovakia is charged Slovak VAT.",
+    example_origin_threshold:
+      "Example for a shop in Czechia: an order to Slovakia is charged Czech VAT.",
   },
   priceLists: {
     title: "Price lists",
@@ -3373,7 +3378,7 @@ export const en = {
     attestedAt: "{{at}}, statement no. {{version}}",
     recordHistory: "Confirm this address",
     ownerOnly: "Only the shop owner can move the checkout.",
-    historyTitle: "Confirm that {{host}} never served another website",
+    historyTitle: "Confirm that {{host}} never served a website outside this platform",
     attestationText:
       "I know the full history of this exact web address. It never served a website outside this platform, under me or an earlier owner.",
     switchTitle: "Move the checkout to {{host}}?",
@@ -3384,7 +3389,7 @@ export const en = {
     historyRecorded: "{{host}} is confirmed. The checkout has not moved.",
     switched: "The checkout has moved to {{host}}.",
     historyNeeded:
-      "Someone has to confirm that {{host}} never served another website. If you are not sure, leave the checkout where it is.",
+      "Somebody has to confirm that {{host}} never served a website outside this platform. If you are not sure, leave the checkout where it is.",
     showDetails: "Show technical details",
     usedNow: "Customers finish their order at:",
     canMove: "It can move to:",
@@ -3397,15 +3402,15 @@ export const en = {
     missing: "Missing",
     platformReady: "The platform can run the checkout there.",
     platformNotReady:
-      "The platform cannot run the checkout there yet. Its operator has to switch this on; you do not have to do anything.",
-    historyKnown: "It is confirmed that {{host}} never served another website.",
+      "The platform cannot run the checkout there yet. Its operator has to switch this on.",
+    historyKnown: "It is confirmed that {{host}} never served a website outside this platform.",
     needsDns:
       "{{host}} needs its own DNS record and certificate. This page cannot check them: open the address yourself before you move the checkout.",
     move: "Move the checkout",
     historyWhy:
-      "What an earlier website left in customers' browsers could read what they type at the checkout. That is why the checkout may move only to an address that has always belonged to your shop on this platform.",
+      "What a website outside this platform left in customers' browsers could read what they type at the checkout. That is why the checkout may move only to an address where no such website ever ran.",
     historyPlatform:
-      "You got {{host}} from the platform. When you confirm, the platform checks its own records that the address never belonged to anybody else.",
+      "You got {{host}} from the platform. When you confirm, the platform checks this in its own records.",
     historyOwn:
       "{{host}} is your own domain, so only you can know its history. Tick the statement if it is true:",
     historyMovesNothing: "Confirming does not move the checkout. You do that in the next step.",
@@ -3978,6 +3983,8 @@ export const en = {
     insert_shop: "Insert shop name",
     insert_number: "Insert order number",
     sentLater: "sent {{at}}",
+    failedAt: "Failed {{at}}",
+    failedLater: "failed {{at}}",
   },
   reviews: {
     title: "Reviews",

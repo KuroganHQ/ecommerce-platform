@@ -87,18 +87,22 @@ const Problem = (props: { of: Message }) => (
 
 const Times = (props: { of: Message }) => {
   const created = () => formatDateTime(props.of.created_at);
-  const sent = () => props.of.accepted_at && formatDateTime(props.of.accepted_at);
+  const end = () => {
+    const at = props.of.accepted_at ?? props.of.failed_at;
+    return at && formatDateTime(at);
+  };
+  const outcome = () => (props.of.accepted_at ? "sent" : "failed");
   const waits = () => props.of.status === "pending" || props.of.status === "sending";
   return (
     <Show
-      when={sent() !== created()}
-      fallback={<span>{t("emails.sentAt", { at: created() })}</span>}
+      when={end() !== created()}
+      fallback={<span>{t(`emails.${outcome()}At`, { at: created() })}</span>}
     >
       <span class="block">
         {t(waits() ? "emails.waitingSince" : "emails.createdAt", { at: created() })}
       </span>
-      <Show when={sent()}>
-        {(at) => <span class="block">{t("emails.sentLater", { at: at() })}</span>}
+      <Show when={end()}>
+        {(at) => <span class="block">{t(`emails.${outcome()}Later`, { at: at() })}</span>}
       </Show>
     </Show>
   );
@@ -142,6 +146,14 @@ function MessageDetail(props: { id: string }) {
                 <>
                   <dt class="text-muted-foreground">{t("emails.accepted")}</dt>
                   <dd class="figures">{formatDateTime(a())}</dd>
+                </>
+              )}
+            </Show>
+            <Show when={m.failed_at}>
+              {(at) => (
+                <>
+                  <dt class="text-muted-foreground">{t("emails.status_failed")}</dt>
+                  <dd class="figures">{formatDateTime(at())}</dd>
                 </>
               )}
             </Show>

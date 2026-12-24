@@ -1868,18 +1868,20 @@ export const cs: Dictionary = {
     field_lines: "Položky objednávky",
     result: "Výsledek",
     importedCount: "importováno {{count}}",
-    importedAndSkipped: "importováno {{count}}, s chybami vynecháno {{bad}}",
+    importedAndSkipped: "importováno {{count}}, řádky s chybami: {{bad}}",
     toImportCount: "k importu {{count}}",
     toImportAndBad: "k importu {{count}}, s chybami {{bad}}",
     subjectEmailHint: "Zadejte e-mail osoby, tím se zapnou tlačítka níže.",
     eraseAlso:
       "Smažou se také všechny exporty dat obchodu uvedené výše a neprovedené importy z CSV, protože v nich osoba může být.",
-    importedPartly: {
-      one: "Importováno, {{count}} řádek vynechán",
-      few: "Importováno, {{count}} řádky vynechány",
-      other: "Importováno, {{count}} řádků vynecháno",
+    importedBadRows: {
+      one: "Importováno, {{count}} řádek s chybou",
+      few: "Importováno, {{count}} řádky s chybou",
+      other: "Importováno, {{count}} řádků s chybou",
     },
-    seeSkipped: "Zobrazit vynechané řádky",
+    seeBadRows: "Zobrazit řádky s chybami",
+    orderErrorsDesc:
+      "Objednávka s chybným řádkem se vynechá celá. Opravte řádky v souboru a nahrajte ho znovu.",
   },
   errors: {
     export_busy: "Export se už připravuje.",
@@ -2953,8 +2955,9 @@ export const cs: Dictionary = {
     confirmedAt: "Potvrzeno {{at}}",
     cashRounding: "Zahrnout zaokrouhlení hotovosti do základu DPH",
     originHint:
-      "Příklad pro obchod v Česku: objednávka na Slovensko má českou DPH. Platí, jen dokud prodeje spotřebitelům do všech ostatních zemí EU dohromady, bez DPH, letos nepřekročí 10 000 € a nepřekročily je ani loni.",
-    destinationHint: "Příklad pro obchod v Česku: objednávka na Slovensko má slovenskou DPH.",
+      "Platí, jen dokud prodeje spotřebitelům do všech ostatních zemí EU dohromady, bez DPH, letos nepřekročí 10 000 € a nepřekročily je ani loni.",
+    example_destination: "Příklad pro obchod v Česku: objednávka na Slovensko má slovenskou DPH.",
+    example_origin_threshold: "Příklad pro obchod v Česku: objednávka na Slovensko má českou DPH.",
   },
   priceLists: {
     title: "Ceníky",
@@ -3358,7 +3361,7 @@ export const cs: Dictionary = {
     attestedAt: "{{at}}, prohlášení č. {{version}}",
     recordHistory: "Potvrdit tuto adresu",
     ownerOnly: "Pokladnu může přesunout jen majitel obchodu.",
-    historyTitle: "Potvrzení, že na {{host}} nikdy neběžel jiný web",
+    historyTitle: "Potvrzení, že {{host}} nikdy nesloužila webu mimo tuto platformu",
     attestationText:
       "Znám úplnou historii této přesné webové adresy. Nikdy nesloužila webu mimo tuto platformu, ani pode mnou, ani pod dřívějším vlastníkem.",
     switchTitle: "Přesunout pokladnu na {{host}}?",
@@ -3369,7 +3372,7 @@ export const cs: Dictionary = {
     historyRecorded: "Adresa {{host}} je potvrzená. Pokladna se nepřesunula.",
     switched: "Pokladna se přesunula na {{host}}.",
     historyNeeded:
-      "Je potřeba potvrdit, že na {{host}} nikdy neběžel jiný web. Pokud si nejste jistí, nechte pokladnu tam, kde je.",
+      "Je potřeba potvrdit, že {{host}} nikdy nesloužila webu mimo tuto platformu. Pokud si nejste jistí, nechte pokladnu tam, kde je.",
     showDetails: "Zobrazit technické údaje",
     usedNow: "Zákazníci dokončují objednávku na adrese:",
     canMove: "Pokladnu lze přesunout na adresu:",
@@ -3382,15 +3385,15 @@ export const cs: Dictionary = {
     missing: "Chybí",
     platformReady: "Platforma tam pokladnu umí provozovat.",
     platformNotReady:
-      "Platforma tam pokladnu zatím neumí provozovat. Musí to zapnout její provozovatel, vy nemusíte dělat nic.",
-    historyKnown: "Je potvrzeno, že na {{host}} nikdy neběžel jiný web.",
+      "Platforma tam pokladnu zatím neumí provozovat. Musí to zapnout její provozovatel.",
+    historyKnown: "Je potvrzeno, že {{host}} nikdy nesloužila webu mimo tuto platformu.",
     needsDns:
       "{{host}} potřebuje vlastní záznam DNS a certifikát. Tato stránka je ověřit neumí: před přesunem si adresu sami otevřete.",
     move: "Přesunout pokladnu",
     historyWhy:
-      "To, co by v prohlížečích zákazníků nechal dřívější web, by mohlo číst, co vyplňují v pokladně. Proto lze pokladnu přesunout jen na adresu, která vždy patřila vašemu obchodu na této platformě.",
+      "To, co by v prohlížečích zákazníků nechal web mimo tuto platformu, by mohlo číst, co vyplňují v pokladně. Proto lze pokladnu přesunout jen na adresu, na které žádný takový web nikdy neběžel.",
     historyPlatform:
-      "Adresu {{host}} jste dostali od platformy. Po potvrzení platforma ověří ve svých záznamech, že nikdy nepatřila nikomu jinému.",
+      "Adresu {{host}} jste dostali od platformy. Po potvrzení to platforma ověří ve svých záznamech.",
     historyOwn:
       "{{host}} je vaše vlastní doména, takže její historii můžete znát jen vy. Zaškrtněte prohlášení, pokud je pravdivé:",
     historyMovesNothing: "Potvrzením se pokladna nepřesune. To uděláte až v dalším kroku.",
@@ -3958,6 +3961,8 @@ export const cs: Dictionary = {
     insert_shop: "Vložit název obchodu",
     insert_number: "Vložit číslo objednávky",
     sentLater: "odesláno {{at}}",
+    failedAt: "Selhalo {{at}}",
+    failedLater: "selhalo {{at}}",
   },
   reviews: {
     title: "Recenze",

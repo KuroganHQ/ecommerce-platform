@@ -329,7 +329,7 @@ export default function Webhooks() {
         <QueryState query={list}>
           {(data) => (
             <div class="flex flex-col gap-8">
-              <Show when={failed.data?.items.length && status() !== "dead"}>
+              <Show when={failed.data?.items.length && (status() !== "dead" || filter())}>
                 <Alert
                   tone="warning"
                   title={t("webhooks.someFailed")}

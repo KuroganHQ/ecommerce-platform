@@ -211,11 +211,14 @@ export default function TaxProfile() {
                       label={t(
                         mode === "destination" ? "taxProfile.destination" : "taxProfile.origin",
                       )}
-                      description={t(
-                        mode === "destination"
-                          ? "taxProfile.destinationHint"
-                          : "taxProfile.originHint",
-                      )}
+                      description={
+                        [
+                          form().vat_payer && t(`taxProfile.example_${mode}`),
+                          mode === "origin_threshold" && t("taxProfile.originHint"),
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
                       checked={form().distance_sales_mode === mode}
                       disabled={readOnly()}
                       onChange={() => set({ distance_sales_mode: mode })}

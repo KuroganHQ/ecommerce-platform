@@ -121,15 +121,6 @@ export default function CheckoutOrigins() {
       : { tone: "success", label: t("checkoutOrigins.ready") };
   };
 
-  const confirmButton = (o: Origin) => (
-    <Show when={can("owner")}>
-      <Button class="self-start" onClick={() => open({ kind: "history", origin: o })}>
-        {t("checkoutOrigins.recordHistory")}
-        <span class="sr-only">: {shopHost(o)}</span>
-      </Button>
-    </Show>
-  );
-
   const confirming = () => {
     const a = action();
     return a?.kind === "history" ? a.origin : undefined;
@@ -221,20 +212,24 @@ export default function CheckoutOrigins() {
                                   : "checkoutOrigins.platformNotReady",
                               )}
                             </Step>
-                            <Show when={data.same_origin_ready}>
-                              <Step is={needsHistory(o) ? "missing" : "done"}>
-                                {t(
-                                  needsHistory(o)
-                                    ? "checkoutOrigins.historyNeeded"
-                                    : "checkoutOrigins.historyKnown",
-                                  { host: shopHost(o) },
-                                )}
-                              </Step>
-                            </Show>
+                            <Step is={needsHistory(o) ? "missing" : "done"}>
+                              {t(
+                                needsHistory(o)
+                                  ? "checkoutOrigins.historyNeeded"
+                                  : "checkoutOrigins.historyKnown",
+                                { host: shopHost(o) },
+                              )}
+                            </Step>
                           </Show>
                         </ul>
-                        <Show when={data.same_origin_ready && needsHistory(o)}>
-                          {confirmButton(o)}
+                        <Show when={can("owner") && needsHistory(o)}>
+                          <Button
+                            class="self-start"
+                            onClick={() => open({ kind: "history", origin: o })}
+                          >
+                            {t("checkoutOrigins.recordHistory")}
+                            <span class="sr-only">: {shopHost(o)}</span>
+                          </Button>
                         </Show>
                         <Show
                           when={
@@ -280,9 +275,6 @@ export default function CheckoutOrigins() {
                               )}
                             </Show>
                           </dl>
-                          <Show when={!data.same_origin_ready && needsHistory(o)}>
-                            <div class="py-1">{confirmButton(o)}</div>
-                          </Show>
                         </Collapse>
                       </li>
                     )}

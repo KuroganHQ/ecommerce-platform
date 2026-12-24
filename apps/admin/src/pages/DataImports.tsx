@@ -110,12 +110,12 @@ function outcome({ status, report, progress }: Run): string {
     : t("data.toImportCount", { count: report.records });
 }
 
-const skipped = (run: Run) => (run.status === "applied" ? (run.report?.invalid_rows ?? 0) : 0);
+const badRows = (run: Run) => (run.status === "applied" ? (run.report?.invalid_rows ?? 0) : 0);
 
 const StatusBadge = (props: { run: Run }) => (
-  <Badge tone={skipped(props.run) ? "warning" : tone[props.run.status]}>
-    {skipped(props.run)
-      ? plural("data.importedPartly", skipped(props.run))
+  <Badge tone={badRows(props.run) ? "warning" : tone[props.run.status]}>
+    {badRows(props.run)
+      ? plural("data.importedBadRows", badRows(props.run))
       : t(`data.status_${props.run.status}`)}
   </Badge>
 );
@@ -147,7 +147,7 @@ const Fact = (props: { label: string; value: number; bad?: boolean }) => (
   </div>
 );
 
-function Report(props: { report: Schemas["DataImportReport"] }) {
+function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }) {
   const r = () => props.report;
   return (
     <div class="flex flex-col gap-4">
@@ -165,7 +165,12 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
           padding="none"
           labelledBy="row-errors"
           title={t("data.rowErrors")}
-          description={r().truncated ? t("data.truncated") : t("data.rowErrorsDesc")}
+          description={[
+            t(props.kind === "orders" ? "data.orderErrorsDesc" : "data.rowErrorsDesc"),
+            r().truncated && t("data.truncated"),
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <div class="max-h-96 overflow-y-auto">
             <table class={tableClass} aria-labelledby="row-errors">
@@ -331,9 +336,12 @@ function RunDetail() {
             </Show>
             <Show when={run.report}>
               {(report) => (
-                <Show when={run.status === "applied"} fallback={<Report report={report()} />}>
-                  <Collapse open={skipped(run) > 0} summary={t("content.showReport")}>
-                    <Report report={report()} />
+                <Show
+                  when={run.status === "applied"}
+                  fallback={<Report kind={run.kind} report={report()} />}
+                >
+                  <Collapse open={badRows(run) > 0} summary={t("content.showReport")}>
+                    <Report kind={run.kind} report={report()} />
                   </Collapse>
                 </Show>
               )}
@@ -582,12 +590,12 @@ function ImportList() {
                         </td>
                         <td class={`${tdClass} figures text-right`}>
                           {outcome(run)}
-                          <Show when={skipped(run)}>
+                          <Show when={badRows(run)}>
                             <A
                               href={`/data/imports/${run.id}`}
                               class={`relative z-10 block text-xs ${linkClass}`}
                             >
-                              {t("data.seeSkipped")}
+                              {t("data.seeBadRows")}
                             </A>
                           </Show>
                         </td>
