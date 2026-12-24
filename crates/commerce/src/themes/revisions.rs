@@ -33,7 +33,9 @@ use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
+use crate::home::Shown;
 use crate::markets::invalid;
+use crate::storefront::home_limits::{self, SectionText};
 use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
 
@@ -737,7 +739,7 @@ pub async fn home_draft_link(
     .await?
     .ok_or_else(no_domain)?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
-    let token = keys.draft_token(tx.tenant_id(), live.id, expires);
+    let token = keys.home_token(tx.tenant_id(), live.id, expires, Shown::DraftOrLive);
     let base = urls.base(&preview_host(live.number, &shop.hostname));
     let path = locale_path(&shop.default_locale, locale, "/");
     Ok(PreviewLink {
@@ -955,6 +957,11 @@ pub struct CheckSpec {
     /// `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy.
     pub preview_host: String,
     pub preview_token: String,
+    /// Shows a home page with every section at its limits, which is measured in place of the
+    /// shop's own.
+    pub home_token: String,
+    /// What that page has to show; empty for a theme without section files.
+    pub home_texts: Vec<SectionText>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
 }
@@ -966,10 +973,20 @@ async fn check_spec(
     artifact_id: &str,
     now: DateTime<Utc>,
 ) -> Result<CheckSpec, Error> {
+    let expires = now.timestamp() + PREVIEW_TTL_SECS;
+    let supported = sqlx::query_scalar!(
+        "SELECT sections FROM platform.theme_artifacts WHERE id = $1",
+        artifact_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
     Ok(CheckSpec {
         artifact_id: artifact_id.to_owned(),
         preview_host: preview_host(r.number, &primary_host(tx).await?),
-        preview_token: keys.preview_token(tx.tenant_id(), r.id, now.timestamp() + PREVIEW_TTL_SECS),
+        preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
+        home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
+        home_texts: home_limits::texts(&supported.unwrap_or_default()),
         pages: check_pages(tx).await?,
     })
 }
@@ -1008,6 +1025,7 @@ pub async fn attach_artifact(
         files,
     )
     .await?;
+    home_limits::store_picture(storage, tenant).await?;
     let mut tx = tenant_tx(db, tenant).await?;
     let r = fetch(&mut tx, id, true).await?;
     if r.status != "building" {

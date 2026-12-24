@@ -13,13 +13,13 @@ use crate::content::blocks::href_ok;
 use crate::markets::invalid;
 
 const MAX_SECTIONS: usize = 12;
-const MAX_HEADING: usize = 60;
-const MAX_LARGE_CATEGORIES: usize = 3;
-const MAX_SMALL_CATEGORIES: usize = 12;
-const MAX_PRODUCTS: usize = 8;
-const MAX_TEXT: usize = 600;
-const MAX_PARAGRAPHS: usize = 4;
-const MAX_BUTTON: usize = 30;
+pub(crate) const MAX_HEADING: usize = 60;
+pub(crate) const MAX_LARGE_CATEGORIES: usize = 3;
+pub(crate) const MAX_SMALL_CATEGORIES: usize = 12;
+pub(crate) const MAX_PRODUCTS: usize = 8;
+pub(crate) const MAX_TEXT: usize = 600;
+pub(crate) const MAX_PARAGRAPHS: usize = 4;
+pub(crate) const MAX_BUTTON: usize = 30;
 const FOR_YOU_AFTER: usize = 2;
 
 /// One section of the home page. The hero is always the first one.

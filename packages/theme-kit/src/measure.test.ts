@@ -118,3 +118,48 @@ test("Lighthouse alone opens no other browser and gives a page that is gone no n
     ["/gone", "object", null],
   ]);
 });
+
+test("the home page of its own token is measured and has to show the texts and buttons of its sections", {
+  timeout: 60_000,
+}, async () => {
+  const seen: string[] = [];
+  const { code, log, report } = await measure(
+    (req, res) => {
+      seen.push(`${req.url} ${req.headers.cookie?.split(";")[0]}`);
+      res
+        .writeHead(200, { "content-type": "text/html; charset=utf-8", "x-edge-subrequests": "1" })
+        .end(
+          html(`<h2 style="text-transform:uppercase">01 Na
+            <em>léto</em></h2><p hidden>02 Pryč</p>
+          <a href="/x">03 Vybrat</a><p>04 Koupit</p><a href="/y" style="display:none">05 Číst</a>`),
+        );
+    },
+    [
+      ...["--pages", "/,/c/x", "--skip-lighthouse", "--no-fail"],
+      ...["--cookie", "preview=own", "--home-cookie", "preview=fullest"],
+      "--home-texts",
+      JSON.stringify([
+        { section: "products", text: "01 Na léto", button: false },
+        { section: "blog", text: "02 Pryč", button: false },
+        { section: "hero", text: "03 Vybrat", button: true },
+        { section: "text_picture", text: "04 Koupit", button: true },
+        { section: "text_picture", text: "05 Číst", button: true },
+      ]),
+    ],
+  );
+  expect(code, log).toBe(0);
+  expect(report.results.map((r) => [r.path, r.missing])).toEqual([
+    [
+      "/",
+      [
+        'the section blog does not show its text "02 Pryč"',
+        'the section text_picture does not show its button "04 Koupit"',
+        'the section text_picture does not show its button "05 Číst"',
+      ],
+    ],
+    ["/c/x", []],
+  ]);
+  expect(new Set(seen.filter((s) => /^\/ |^\/c/.test(s)))).toEqual(
+    new Set(["/ preview=fullest", "/c/x preview=own"]),
+  );
+});

@@ -22,6 +22,14 @@ export const nearLimit = (r: Pick<PageResult, "lcpMs" | "tbtMs" | "cls">) =>
     r.cls <= BUDGET.cls * NEAR_LIMIT
   );
 
+export interface HomeText {
+  /** The type of the section. */
+  section: string;
+  text: string;
+  /** The text of a button, which has to be a link. */
+  button: boolean;
+}
+
 export interface PageResult {
   path: string;
   kind: "home" | "category" | "product" | "other";
@@ -37,6 +45,8 @@ export interface PageResult {
   cspViolations: string[];
   /** Page-model calls of an uncached render (`x-edge-subrequests`). */
   subrequests: number;
+  /** Texts and buttons of the home page's sections that the page does not show. */
+  missing: string[];
 }
 
 export function judge(r: PageResult): string[] {
@@ -68,6 +78,7 @@ export function judge(r: PageResult): string[] {
   if (r.cspViolations.length) fails.push(`CSP violations: ${r.cspViolations.length}`);
   if (r.subrequests > BUDGET.maxSubrequests)
     fails.push(`${r.subrequests} storefront calls per render > ${BUDGET.maxSubrequests}`);
+  fails.push(...r.missing);
   return fails;
 }
 

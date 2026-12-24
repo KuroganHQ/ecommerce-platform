@@ -120,6 +120,8 @@ impl Content {
 pub enum Shown {
     Live,
     DraftOrLive,
+    /// Every section at its limits, for the check of a theme version.
+    Limits,
 }
 
 async fn stored(tx: &mut TenantTx, shown: Shown) -> Result<Content, Error> {

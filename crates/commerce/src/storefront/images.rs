@@ -26,6 +26,16 @@ pub struct Image {
     pub srcset_fallback: String,
 }
 
+/// The heaviest file the home page serves for a picture outside a product card.
+pub(crate) const MAX_PICTURE_BYTES: u64 = 120_000;
+
+/// The files of at most [`MAX_PICTURE_BYTES`], or only the smallest size when all are heavier.
+pub(super) fn without_heavy(mut variants: Vec<AssetVariant>) -> Vec<AssetVariant> {
+    let smallest = variants.iter().map(|v| v.width).min();
+    variants.retain(|v| v.bytes <= MAX_PICTURE_BYTES || Some(v.width) == smallest);
+    variants
+}
+
 fn url(key: &str) -> String {
     format!("/{key}")
 }

@@ -17,15 +17,13 @@ use crate::catalog::I18n;
 use crate::checkout::i18n_text;
 use crate::home::HomeSection;
 use crate::home::sections::{
-    CategoryLayout, HomeSectionKind, ImageSide, ProductLayout, ProductSource, paragraphs,
+    CategoryLayout, HomeSectionKind, ImageSide, MAX_LARGE_CATEGORIES, MAX_PRODUCTS,
+    MAX_SMALL_CATEGORIES, ProductLayout, ProductSource, paragraphs,
 };
 use crate::recommendations::Strategy;
 
-const LARGE_CATEGORIES: usize = 3;
-const SMALL_CATEGORIES: usize = 12;
-const ROW_PRODUCTS: usize = 8;
 const GRID_PRODUCTS: usize = 5;
-const BLOG_POSTS: i64 = 6;
+pub(super) const BLOG_POSTS: u8 = 6;
 
 /// One section of the home page, ready to render. Sections without content are left out.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -211,7 +209,7 @@ impl<'a> Resolver<'a> {
             HomeSectionKind::ForYou {} => Ok(Some(HomeSectionContent::ForYou {})),
             HomeSectionKind::Blog { heading } => {
                 self.tags.push("blog".into());
-                let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS).await?;
+                let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS.into()).await?;
                 Ok((!posts.is_empty()).then(|| HomeSectionContent::Blog {
                     title: self
                         .own(heading.as_ref())
@@ -263,8 +261,8 @@ impl<'a> Resolver<'a> {
         picked: &[Uuid],
     ) -> Result<Option<HomeSectionContent>, Error> {
         let most = match layout {
-            CategoryLayout::Large => LARGE_CATEGORIES,
-            CategoryLayout::Small => SMALL_CATEGORIES,
+            CategoryLayout::Large => MAX_LARGE_CATEGORIES,
+            CategoryLayout::Small => MAX_SMALL_CATEGORIES,
         };
         let shown: Vec<&Category> = if picked.is_empty() {
             self.categories
@@ -301,7 +299,7 @@ impl<'a> Resolver<'a> {
         source: &ProductSource,
     ) -> Result<Option<Offer>, Error> {
         let most = match layout {
-            ProductLayout::Row => ROW_PRODUCTS,
+            ProductLayout::Row => MAX_PRODUCTS,
             ProductLayout::Grid => GRID_PRODUCTS,
         };
         let category = match source {
@@ -322,7 +320,7 @@ impl<'a> Resolver<'a> {
                 }));
             }
             ProductSource::Picked { product_ids } => {
-                let products = sold(tx, self.ctx, product_ids, ROW_PRODUCTS).await?;
+                let products = sold(tx, self.ctx, product_ids, MAX_PRODUCTS).await?;
                 let title = self.t("home.featured");
                 return Ok(Some(Offer {
                     title,
@@ -387,7 +385,7 @@ impl<'a> Resolver<'a> {
         let mut found = listing::find(tx, self.ctx, self.search, &query).await?;
         self.tags
             .extend(found.product_ids.iter().map(|id| format!("product:{id}")));
-        found.product_ids.truncate(ROW_PRODUCTS);
+        found.product_ids.truncate(MAX_PRODUCTS);
         let products = cards::cards(tx, self.ctx, &found.product_ids).await?;
         self.tags.push(format!("category:{category}"));
         Ok(slot.insert(Shelf {

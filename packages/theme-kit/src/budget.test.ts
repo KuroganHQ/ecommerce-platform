@@ -13,6 +13,7 @@ const ok: PageResult = {
   thirdPartyOrigins: [],
   axe: [],
   cspViolations: [],
+  missing: [],
   subrequests: 2,
 };
 
