@@ -705,52 +705,31 @@ async fn a_product_without_a_text_in_the_main_language_can_be_changed(db: PgPool
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_large_import_lets_waiting_jobs_go_first(db: PgPool) {
+async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPool) {
     let c = setup(db).await;
-    let rows: String = (0..120).map(|n| format!("Zboží {n},Z-{n},10\n")).collect();
+    let rows: String = (0..80).map(|n| format!("Zboží {n},Z-{n},10\n")).collect();
     let run = c.analyzed(&format!("title,sku,price_cz\n{rows}")).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     imports::apply(&mut tx, "boss", run.id).await.unwrap();
     tx.commit().await.unwrap();
-    sqlx::query("UPDATE queue.jobs SET status = 'done'")
-        .execute(&c.owner)
-        .await
-        .unwrap();
-    let waiting: i64 = sqlx::query_scalar(
-        "SELECT queue.enqueue('events.log', '{}', NULL, 'default', now() - interval '1 minute')",
-    )
-    .fetch_one(&c.owner)
-    .await
-    .unwrap();
-    let dispatcher = tokio::spawn({
-        let db = c.owner.clone();
-        async move {
-            loop {
-                sqlx::query(
-                    "UPDATE queue.outbox SET dispatched_at = now() WHERE dispatched_at IS NULL",
-                )
-                .execute(&db)
-                .await
-                .unwrap();
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            }
-        }
-    });
+    let queue = async |sql: &'static str| {
+        sqlx::query(sql).execute(&c.owner).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        c.count("SELECT count(*) FROM products").await
+    };
     let import = tokio::spawn({
         let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
         async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
     });
-    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-    let made = c.count("SELECT count(*) FROM products").await;
-    assert!((2..120).contains(&made), "it waits after a part: {made}");
-    assert!(!import.is_finished());
-
-    sqlx::query("UPDATE queue.jobs SET status = 'done' WHERE id = $1")
-        .bind(waiting)
-        .execute(&c.owner)
-        .await
-        .unwrap();
+    let part = queue("SELECT 1").await;
+    assert_eq!(part, 51, "its events are not dispatched yet");
+    let part = queue(
+        "WITH sent AS (UPDATE queue.outbox SET dispatched_at = now())
+         SELECT queue.enqueue('events.log', '{}')",
+    )
+    .await;
+    assert_eq!(part, 51, "a job of its events still waits");
+    let all = queue("UPDATE queue.jobs SET status = 'done' WHERE kind = 'events.log'").await;
+    assert_eq!(all, 81);
     import.await.unwrap().unwrap();
-    dispatcher.abort();
-    assert_eq!(c.count("SELECT count(*) FROM products").await, 121);
 }

@@ -1131,20 +1131,28 @@ fn skip(report: &mut DataImportReport, rows: &[RowDiff], e: &Error) {
 }
 
 async fn let_waiting_jobs_run(db: &PgPool) -> Result<(), Error> {
-    let started = Instant::now();
-    while started.elapsed() < LONGEST_TURN {
-        let jobs = queue::stats(db)
-            .await?
-            .into_iter()
-            .filter(|s| s.kind == EVENT_JOB)
-            .filter_map(|s| s.oldest_due_seconds)
-            .fold(0.0, f64::max);
-        if jobs.max(queue::outbox_lag(db).await?) < 1.0 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+    let written = Instant::now();
+    while written.elapsed() < LONGEST_TURN
+        && queue::outbox_lag(db).await? >= written.elapsed().as_secs_f64()
+    {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let dispatched = Instant::now();
+    while dispatched.elapsed() < LONGEST_TURN
+        && oldest_event_job(db).await? >= dispatched.elapsed().as_secs_f64()
+    {
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     Ok(())
+}
+
+async fn oldest_event_job(db: &PgPool) -> Result<f64, Error> {
+    Ok(queue::stats(db)
+        .await?
+        .into_iter()
+        .filter(|s| s.kind == EVENT_JOB)
+        .filter_map(|s| s.oldest_due_seconds)
+        .fold(0.0, f64::max))
 }
 
 async fn apply_groups(
