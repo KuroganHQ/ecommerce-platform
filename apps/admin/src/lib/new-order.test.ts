@@ -143,7 +143,7 @@ describe("a customer who already ordered", () => {
   });
 
   test("accounts and guests are one list, each person once", () => {
-    const account = { id: "c1", email: "eva@example.test", name: "Eva", orders: 2 };
+    const account = { id: "c1", email: "eva@example.test", name: "Eva" };
     const placed = (id: string, email: string, customer_name: string) => ({
       id,
       email,
@@ -160,8 +160,8 @@ describe("a customer who already ordered", () => {
         ],
       ),
     ).toEqual([
-      { email: "eva@example.test", name: "Eva", customer_id: "c1", ordered: true },
-      { email: "jana@example.test", name: "Jana Nová", order_id: "o3", ordered: true },
+      { email: "eva@example.test", name: "Eva", customer_id: "c1" },
+      { email: "jana@example.test", name: "Jana Nová", order_id: "o3" },
     ]);
   });
 });
