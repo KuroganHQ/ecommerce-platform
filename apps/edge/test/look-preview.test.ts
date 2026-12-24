@@ -21,7 +21,7 @@ describe("colours shown while the merchant types", () => {
 
   beforeAll(async () => {
     const root = await mkdtemp(path.join(tmpdir(), "shop197-artifacts-"));
-    const artifact = await buildArtifact(root, "theme", theme, {});
+    const artifact = await buildArtifact(root, "theme", theme, { "favicon.svg": "1" });
     const shop = site({ tenant_id: "t-a", shop_host: LIVE, theme_artifact: artifact.id });
     const { locale, ...shown } = shop;
     const upstream = async (req: Request) =>
