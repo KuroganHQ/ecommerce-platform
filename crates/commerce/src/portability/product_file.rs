@@ -312,9 +312,12 @@ mod tests {
             assert_eq!(f.stamp.as_deref(), Some("20261224t1"));
         }
         assert!(read(b"title\nA\n").unwrap_err().0.contains("sku"));
-        // Excel leaves out separators at the end of rows whose last cells are empty.
         let f = read(b"sku,title,stock\nA\nB,x,1,2\n").unwrap();
-        assert_eq!((f.lines[0].too_long, f.lines[1].too_long), (false, true));
+        assert_eq!(
+            (f.lines[0].too_long, f.lines[1].too_long),
+            (false, true),
+            "Excel leaves out the separators of empty last cells"
+        );
     }
 
     #[test]
