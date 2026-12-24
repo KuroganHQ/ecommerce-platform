@@ -74,6 +74,12 @@ test("cash on delivery to a point from the map: a double click makes one order",
   await page.keyboard.press("Enter");
   await expect(page.getByText("Z-BOX Praha 1, Dlouhá, Dlouhá 1, 110 00 Praha")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose another point" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await map.getByRole("button", { name: /Z-BOX Brno/ }).click();
+  await expect(
+    page.getByText("Z-BOX Brno, Náměstí Svobody, Náměstí Svobody 5, 602 00 Brno"),
+  ).toBeVisible();
+  await expect(page.getByText("Z-BOX Praha 1, Dlouhá, Dlouhá 1, 110 00 Praha")).toHaveCount(0);
   await page.getByRole("radio", { name: /Dobírka/ }).check();
   await settled();
   await expectAccessible(page, "new order");
@@ -194,6 +200,29 @@ test("a wrong email and an incomplete company are refused by the server at their
   await label("Phone").focus();
   await accepted("Company ID (IČO)");
   await expect(summary()).toContainText("VAT was charged because the company gave no VAT number.");
+});
+
+test("a sale without VAT shows the prices the customer pays, and no line for VAT", async () => {
+  await start();
+  await page.getByLabel("Market").first().selectOption({ label: "Slovensko (EUR)" });
+  await expect(total()).toContainText("€");
+  await addItem();
+  const row = page.getByRole("listitem").filter({ hasText: SKU });
+  const paid = summary().locator("dd").first();
+  await expect(summary()).toContainText("Of which VAT");
+  const withVat = await paid.innerText();
+  await expect(row).toContainText(withVat);
+  await person(`no-vat-${run}@example.test`);
+  await label("Company").fill("Firma SK s.r.o.");
+  await page.getByText("Buying for a company").click();
+  await label("Company ID (IČO)").fill("36421928");
+  await label("Tax ID (DIČ)").fill("2020123456");
+  await label("VAT ID (IČ DPH)").fill("SK2020123451");
+  await label("Phone").focus();
+  await expect(summary()).toContainText("Total without VAT");
+  await expect(summary()).not.toContainText("Of which VAT");
+  await expect(paid).not.toHaveText(withVat);
+  await expect(row).toContainText(await paid.innerText());
 });
 
 test("a new price is shown before anything is created, and a lost answer makes one order", async () => {

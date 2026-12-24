@@ -198,6 +198,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
 
   const market = () => props.markets.find((m) => m.id === draft.market_id) ?? props.first;
   const checkout = () => shown()?.checkout;
+  const exempt = () => checkout()?.vat_decision.treatment === "intra_eu_exempt";
   const priced = (variantId: string) =>
     checkout()?.cart.lines.find((l) => l.variant_id === variantId);
   const short = (variantId: string) => shown()?.short.find((l) => l.variant_id === variantId);
@@ -374,7 +375,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                         <p class="text-xs text-muted-foreground">
                           <span class="font-mono">{line.sku}</span>
                           <Show when={priced(line.variant_id)}>
-                            {(l) => ` · ${viewMoney(l().unit_price)}`}
+                            {(l) => <span>{` · ${viewMoney(l().unit_price)}`}</span>}
                           </Show>
                         </p>
                       </div>
@@ -460,7 +461,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                 >
                   <p class="min-w-0 flex-1" role="status">
                     <Show when={draft.point} fallback={t("newOrder.noPoint")}>
-                      {(p) => `${p().name}, ${p().street}, ${p().zip} ${p().city}`}
+                      {(p) => <span>{`${p().name}, ${p().street}, ${p().zip} ${p().city}`}</span>}
                     </Show>
                   </p>
                   <Show when={checkout()?.packeta} fallback={<p>{t("newOrder.mapUnavailable")}</p>}>
@@ -543,7 +544,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     <dt>{t("chargeKinds.payment_fee")}</dt>
                     <dd>{viewMoney(view().totals.payment_fee)}</dd>
                   </Show>
-                  <For each={view().totals.vat}>
+                  <For each={exempt() ? [] : view().totals.vat}>
                     {(rate) => (
                       <>
                         <dt class="text-muted-foreground">
@@ -554,11 +555,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     )}
                   </For>
                   <dt class="border-t border-border pt-2 text-base font-semibold text-heading">
-                    {t(
-                      view().vat_decision.treatment === "standard"
-                        ? "newOrder.total"
-                        : "newOrder.totalExempt",
-                    )}
+                    {t(exempt() ? "newOrder.totalExempt" : "newOrder.total")}
                   </dt>
                   <dd
                     data-testid="new-order-total"
