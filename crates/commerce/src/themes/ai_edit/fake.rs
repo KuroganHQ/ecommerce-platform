@@ -41,19 +41,28 @@ fn request(messages: &[Value]) -> String {
         .unwrap_or_default()
 }
 
-/// The last tool result of the last user message.
 fn last_result(messages: &[Value]) -> (String, bool) {
     let block = messages
         .last()
         .and_then(|m| m["content"].as_array())
         .and_then(|c| c.iter().rfind(|b| b["type"] == "tool_result"));
-    (
-        block
-            .and_then(|b| b["content"].as_str())
-            .unwrap_or_default()
-            .to_owned(),
-        block.is_some_and(|b| b["is_error"] == true),
-    )
+    let text = block
+        .and_then(|b| b["content"].as_str().or(b["content"][0]["text"].as_str()))
+        .unwrap_or_default();
+    let refused = block.is_some_and(|b| b["is_error"] == true);
+    let check_failed = text.starts_with(super::CHECK_FAILED);
+    (text.to_owned(), refused || check_failed)
+}
+
+fn pictures_seen(messages: &[Value]) -> usize {
+    messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter_map(|b| b["content"].as_array())
+        .flatten()
+        .filter(|b| b["type"] == "image" && b["source"]["key"].is_string())
+        .count()
 }
 
 /// The note's text: the request, whitespace collapsed, at most 120 characters.
@@ -136,9 +145,10 @@ pub fn agent(messages: &[Value]) -> Value {
         }
         2 => tools(turn, vec![("quick_check", json!({}))]),
         3 => tools(turn, vec![("run_checks", json!({}))]),
-        _ if !check_failed(messages) => done(
-            "Added a note with your request to the home page and a functional check that finds it. All checks passed.",
-        ),
+        _ if !check_failed(messages) => done(&format!(
+            "Added a note with your request to the home page and a functional check that finds it. All checks passed. Pictures seen: {}.",
+            pictures_seen(messages)
+        )),
         _ => {
             let shown = |note: &str| format!("{MARKER}>{{{}}}</p>", js_string(note));
             let plain = shown(PLAIN_NOTE);

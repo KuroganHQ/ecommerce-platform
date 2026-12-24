@@ -16,7 +16,7 @@ worker: agent loop ── converse (Anthropic tool use | fake agent) ──► m
           │ tools on an in-memory copy of the base revision's source
           │ quick_check ─► builder: contract lint + types, answered in the same request
           │ run_checks ─► revision (change = 'ai', ai_run_id) ─► themes.build ─► builder (WP23)
-          │               ◄── poll: fast_passed | failed + failures
+          │               ◄── poll: fast_passed | failed + failures, pictures of the pages
           │ model stops ─► full check of that revision (Lighthouse) ◄── poll: ready | failed
           └─► ai_theme_runs: transcript, steps, counters, diff, report, summary, status
 admin: progress + preview of the newest built version (poll), diff, check report ─► accept ─► normal preview / publish (A9) ─► rollback
@@ -64,6 +64,35 @@ The first message carries the request, the shop's locale and real paths, the edi
 all types these reach. The fields are rendered from the page models' own schemas
 (`ai_edit/page_data.rs`); a test compares the methods with `packages/storefront-sdk/src/server.ts`.
 
+**Pictures.** The result of a `run_checks` that took screenshots carries all of them: up to six (home,
+category and product page, phone 412 × 900 and computer 1280 × 860), whether it passed or failed. The
+purchase test takes them last, also when it fails. A version that does not build has none. The full check
+takes none and sends none. Checking the last checked source again names them and adds no second copy.
+
+- `messages` and the stored transcript hold a storage key per picture. The client puts the bytes in when
+  it builds the request (`with_pictures` in `platform::ai`).
+- A run reads each picture once and keeps it in memory. Opus 5.6 refuses its own thinking blocks when
+  the messages before them changed, so a picture cannot come or go between two turns. One that cannot be read is
+  replaced by a sentence that says so, and the run goes on.
+- The keys are built from the shop and the revision the run just checked, and the names in the report
+  only choose from the six known ones.
+- A failed check with pictures is not sent as `is_error`: the API takes only text in an error result. Its
+  text starts with "The check failed." instead. A failed check without pictures keeps `is_error`, and
+  the step in the admin is failed either way.
+- A picture costs `⌈width / 28⌉ × ⌈height / 28⌉` tokens: 495 for a phone, 1,426 for a computer, 5,763 for
+  a check. Opus 5.6 is in the high-resolution tier (2,576 px, 4,784 tokens), so nothing is scaled down.
+  [Vision docs](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24.
+- They stay PNG. The first-party API takes 10 MB per picture in base64 and
+  [128 MB per request](https://platform.claude.com/docs/en/api/overview#request-size-limits). Even
+  uncompressed, the 24 pictures of four checks are 94 MB in base64. Amazon Bedrock takes 20 MB per
+  request and the other cloud platforms 30 to 32 MB, so a move to one of them needs smaller pictures.
+- Four checks send 24 pictures. Above 20, the API sets a stricter limit per picture, and the vision page
+  says to keep both sides within 3,000 px. Ours have at most 1,280 px.
+- The worker holds the PNG files of a run until it ends, and their base64 text twice more while a request
+  is sent. Uncompressed, 24 pictures are 71 MB, which bounds the files. Six real ones were 1.6 MB.
+- At most, all four checks in the first turn and all 25 turns used, pictures add 553k tokens to a run:
+  $0.22 at the prices of Opus 5.6 when every later turn hits the prompt cache, $2.21 if nothing were cached.
+
 Unknown tools and malformed inputs (`deny_unknown_fields`) become `is_error` tool results the
 model can react to. Every `tool_use` of a turn gets its result in one user message.
 
@@ -78,7 +107,7 @@ model can react to. Every `tool_use` of a turn gets its result in one user messa
 | Wall clock | 45 min, builds included | `failed: timeout` |
 | Tenant monthly quota (WP22) | checked at start (402) and before every call | `failed: ai_quota_exceeded` |
 | Concurrency | one queued/running run per tenant (unique partial index) | `409 ai_run_in_progress` |
-| Output per turn | 32k tokens, shrunk so the call's worst case (estimated input at ~3 characters per token, uncached, plus the output allowance) fits the remaining token and cost budget | `failed: ai_truncated` |
+| Output per turn | 32k tokens, shrunk so the call's worst case (estimated input at ~3 characters per token and the real cost of the pictures, uncached, plus the output allowance) fits the remaining token and cost budget | `failed: ai_truncated` |
 
 An AI version is checked in three levels:
 
@@ -154,6 +183,7 @@ revisions unpublishable.
 | Threat | Control |
 |---|---|
 | Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the seven tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
+| Text in a picture gives the model instructions (a product name, a review) | The system prompt says that a picture is output of the theme and holds none. The rest is the row above: the same tools, the same validation. |
 | Model writes hostile theme code (exfiltration, crypto-mining, XSS) | Same as a hostile upload (WP23 threat model): lint, sandboxed build without network, browser checks on an internal network, CSP at the edge, restricted binding (A7). Functional checks written by the model run as untrusted code in the sandbox (exit code only). |
 | Model forges a passing check | The gate result comes from the builder, not from the model; a check the model writes can only make its own change fail. |
 | Budget abuse (a tenant or an injected prompt burning tokens) | Per-run limits (§3), monthly quota, one active run per tenant, Admin role. |

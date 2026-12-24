@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::ai::{AiError, Conversation, Failure, Turn, Usage, user_content};
+use platform::ai::{AiError, Conversation, Failure, Pictures, Turn, Usage, user_content};
 use platform::db::{TenantTx, tenant_tx};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -294,6 +294,7 @@ async fn call_model(
         system: SYSTEM,
         tools: &tool_defs,
         messages: &messages,
+        pictures: &Pictures::new(),
         max_tokens: limits.max_output_tokens,
         effort: "low",
     };

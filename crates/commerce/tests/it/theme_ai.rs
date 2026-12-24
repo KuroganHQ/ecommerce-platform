@@ -2,8 +2,9 @@
 //! fake provider and scripted agents, a simulated builder answering the WP23 callbacks,
 //! limits, cancellation, accept/discard, the publish gate and tenant isolation.
 
-use std::sync::Arc;
+use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use chrono::{Days, Utc};
@@ -97,6 +98,27 @@ async fn publish_default(runtime: &PgPool, storage: &Storage) {
 }
 
 type Verdict = Arc<dyn Fn(usize, &Source) -> bool + Send + Sync>;
+type StoredPictures = Arc<dyn Fn(usize, &str) -> Option<Vec<u8>> + Send + Sync>;
+
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
+    image::RgbImage::new(width, height)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+fn picture_of_build(n: usize, name: &str) -> Vec<u8> {
+    static PHONE: LazyLock<Vec<u8>> = LazyLock::new(|| png(412, 900));
+    static DESKTOP: LazyLock<Vec<u8>> = LazyLock::new(|| png(1280, 860));
+    let mut picture = if name.ends_with("-mobile") {
+        PHONE.clone()
+    } else {
+        DESKTOP.clone()
+    };
+    picture.push(n as u8);
+    picture
+}
 
 /// The WP23 builder for one tenant: every draft revision is built; `verdict(n, source)` decides
 /// whether the n-th build (from 1) passes the gates.
@@ -125,6 +147,18 @@ fn spawn_builder_with(
     tenant: Uuid,
     verdict: Verdict,
     product_lcp_ms: fn(usize) -> i64,
+) -> tokio::task::JoinHandle<()> {
+    let pictures: StoredPictures = Arc::new(|n, name| Some(picture_of_build(n, name)));
+    spawn_builder_taking(runtime, storage, tenant, verdict, product_lcp_ms, pictures)
+}
+
+fn spawn_builder_taking(
+    runtime: PgPool,
+    storage: Storage,
+    tenant: Uuid,
+    verdict: Verdict,
+    product_lcp_ms: fn(usize) -> i64,
+    pictures: StoredPictures,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut n = 0;
@@ -177,33 +211,40 @@ fn spawn_builder_with(
                 let source = archive::read(&gz).unwrap();
                 tx.commit().await.unwrap();
                 report(&runtime, tenant, id, "building", json!({})).await;
-                if verdict(n, &source) {
-                    let artifact_id = format!("a{n:031x}");
-                    themes::attach_artifact(
-                        &runtime,
-                        &storage,
-                        &keys(),
-                        tenant,
-                        id,
-                        &artifact_id,
-                        artifact(&artifact_id),
-                        Utc::now(),
-                    )
-                    .await
-                    .unwrap();
-                    let checks = json!({ "failures": [], "fast": true });
-                    report(&runtime, tenant, id, "fast_passed", checks).await;
-                } else {
-                    let failures = [format!("functional checks: build {n} failed")];
-                    report(
-                        &runtime,
-                        tenant,
-                        id,
-                        "failed",
-                        json!({ "failures": failures }),
-                    )
-                    .await;
+                let artifact_id = format!("a{n:031x}");
+                themes::attach_artifact(
+                    &runtime,
+                    &storage,
+                    &keys(),
+                    tenant,
+                    id,
+                    &artifact_id,
+                    artifact(&artifact_id),
+                    Utc::now(),
+                )
+                .await
+                .unwrap();
+                let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+                for name in themes::SCREENSHOTS {
+                    if let Some(picture) = pictures(n, name) {
+                        themes::store_screenshot(&mut tx, &storage, id, name, &picture)
+                            .await
+                            .unwrap();
+                    }
                 }
+                tx.commit().await.unwrap();
+                let (status, failures) = if verdict(n, &source) {
+                    ("fast_passed", json!([]))
+                } else {
+                    (
+                        "failed",
+                        json!([format!("functional checks: build {n} failed")]),
+                    )
+                };
+                let checks = json!({
+                    "failures": failures, "fast": true, "screenshots": themes::SCREENSHOTS,
+                });
+                report(&runtime, tenant, id, status, checks).await;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -1200,13 +1241,21 @@ async fn slow_anthropic(
     delay: Duration,
     answer: Value,
 ) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
+    anthropic(delay, move |_| answer.clone()).await
+}
+
+async fn anthropic(
+    delay: Duration,
+    agent: impl Fn(&[Value]) -> Value + Clone + Send + Sync + 'static,
+) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::routing::post;
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = seen.clone();
     let app = axum::Router::new().route(
         "/v1/messages",
         post(move |axum::Json(body): axum::Json<Value>| {
-            let (log, mut answer) = (log.clone(), answer.clone());
+            let log = log.clone();
+            let mut answer = agent(body["messages"].as_array().unwrap());
             async move {
                 log.lock().unwrap().push(body);
                 tokio::time::sleep(delay).await;
@@ -1220,6 +1269,16 @@ async fn slow_anthropic(
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (format!("http://{addr}/").parse().unwrap(), seen)
+}
+
+async fn real_client(
+    agent: impl Fn(&[Value]) -> Value + Clone + Send + Sync + 'static,
+) -> (Ai, Arc<std::sync::Mutex<Vec<Value>>>) {
+    let (url, seen) = anthropic(Duration::ZERO, agent).await;
+    let client =
+        platform::ai::Anthropic::new(&url, "sk-test".into(), Duration::from_secs(60), 0).unwrap();
+    let ai = Ai::fake_with_client(Some(Client::Anthropic(Arc::new(client))));
+    (ai, seen)
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -2197,4 +2256,231 @@ async fn the_full_check_gets_the_report_and_pages_of_the_fast_one(db: PgPool) {
         spec.full_check.unwrap().report["steps"][1]["pages"],
         json!([{ "path": "/" }, { "path": "/p/hidden-since" }])
     );
+}
+
+fn checked_version(n: usize) -> Value {
+    tool_turn(&[
+        (
+            "write_file",
+            json!({"path": "src/x.astro", "content": format!("<p>v{n}</p>\n")}),
+        ),
+        (
+            "write_file",
+            json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
+        ),
+        ("run_checks", json!({})),
+    ])
+}
+
+fn blocks(message: &Value) -> (Vec<Value>, bool) {
+    let result = message["content"].as_array().unwrap().last().unwrap();
+    let content = match &result["content"] {
+        Value::String(text) => vec![json!({ "type": "text", "text": text })],
+        list => list.as_array().unwrap().clone(),
+    };
+    (content, result["is_error"] == true)
+}
+
+fn text_of(blocks: &[Value]) -> String {
+    blocks.iter().filter_map(|b| b["text"].as_str()).collect()
+}
+
+fn sent(blocks: &[Value]) -> Vec<(String, Vec<u8>)> {
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+    blocks
+        .iter()
+        .filter(|b| b["type"] == "image")
+        .map(|b| {
+            assert_eq!(b["source"]["type"], "base64");
+            let data = b["source"]["data"].as_str().unwrap();
+            let media_type = b["source"]["media_type"].as_str().unwrap();
+            (media_type.to_owned(), BASE64_STANDARD.decode(data).unwrap())
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let (ai, seen) = real_client(|messages| match messages.len() {
+        1 => checked_version(1),
+        3 => checked_version(2),
+        5 => tool_turn(&[("run_checks", json!({}))]),
+        _ => end_turn("Done."),
+    })
+    .await;
+    let builder = spawn_builder(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|n, _| n >= 2),
+    );
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    builder.abort();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
+    assert_eq!(d.run.checks_run, 2);
+    let shown_as_passed: Vec<bool> = d
+        .steps
+        .iter()
+        .filter(|s| s.tool == "run_checks")
+        .map(|s| s.ok)
+        .collect();
+    assert_eq!(shown_as_passed, [false, true, true]);
+
+    let bodies = seen.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 4);
+    let messages = bodies[3]["messages"].as_array().unwrap();
+    for (message, n, status) in [(2, 1, "failed"), (4, 2, "passed")] {
+        let (content, is_error) = blocks(&messages[message]);
+        let expected: Vec<(String, Vec<u8>)> = themes::SCREENSHOTS
+            .iter()
+            .map(|name| ("image/png".to_owned(), picture_of_build(n, name)))
+            .collect();
+        assert!(sent(&content) == expected, "pictures of build {n}");
+        assert_eq!(content[0]["type"], "text");
+        let told = text_of(&content);
+        assert!(told.contains(&format!("\"status\":\"{status}\"")), "{told}");
+        assert!(told.contains(&themes::SCREENSHOTS.join(", ")), "{told}");
+        assert!(!is_error, "the API takes only text in an error result");
+        assert_eq!(told.starts_with("The check failed."), status == "failed");
+    }
+    let (again, _) = blocks(&messages[6]);
+    assert!(sent(&again).is_empty());
+    assert!(text_of(&again).contains(&themes::SCREENSHOTS.join(", ")));
+    for pair in bodies.windows(2) {
+        let (before, after) = (&pair[0]["messages"], &pair[1]["messages"]);
+        let before = before.as_array().unwrap();
+        assert!(after.as_array().unwrap().starts_with(before));
+    }
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let stored: String =
+        sqlx::query_scalar("SELECT transcript::text FROM ai_theme_runs WHERE id = $1")
+            .bind(run.id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let last = d.run.revision_id.unwrap();
+    for name in themes::SCREENSHOTS {
+        let key = format!("theme-shots/{}/{last}/{name}.png", shop.tenant);
+        assert_eq!(stored.matches(&key).count(), 1, "{key}");
+    }
+    assert!(!stored.contains("iVBOR") && !stored.contains("base64"));
+}
+
+async fn one_check(
+    (runtime, storage, shop): &(PgPool, Storage, Shop),
+    limits: Limits,
+    pictures: StoredPictures,
+) -> (String, Vec<Value>) {
+    let (ai, seen) = real_client(|messages| match messages.len() {
+        1 => checked_version(1),
+        _ => end_turn("Done."),
+    })
+    .await;
+    let builder = spawn_builder_taking(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+        |_| 1400,
+        pictures,
+    );
+    let run = start(runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(runtime, storage, &ai, None, shop.tenant, run.id, limits)
+        .await
+        .unwrap();
+    builder.abort();
+    let status = detail(runtime, shop.tenant, run.id).await.run.status;
+    let bodies = seen.lock().unwrap().clone();
+    (status, bodies)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_that_cannot_be_read_is_named_and_the_run_goes_on(db: PgPool) {
+    let pictures: StoredPictures = Arc::new(|n, name| match name {
+        "home-desktop" => None,
+        "category-mobile" => Some(b"\x89PNG\r\n\x1a\ncut".to_vec()),
+        _ => Some(picture_of_build(n, name)),
+    });
+    let (status, bodies) = one_check(&setup(&db).await, fast(), pictures).await;
+    assert_eq!(status, "succeeded");
+    let (content, _) = blocks(&bodies[1]["messages"][2]);
+    let kinds: Vec<&str> = content
+        .iter()
+        .map(|b| b["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "text", "text", "image", "text", "text", "image", "image", "image"
+        ]
+    );
+    for missing in [&content[3], &content[4]] {
+        assert_eq!(missing["text"], "(this picture is not available)");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_budget_of_an_edit_counts_its_pictures(db: PgPool) {
+    let limits = Limits {
+        max_tokens: 30_000,
+        ..fast()
+    };
+    let shop = setup(&db).await;
+    let all: StoredPictures = Arc::new(|n, name| Some(picture_of_build(n, name)));
+    let mut allowed = Vec::new();
+    for pictures in [all, Arc::new(|_, _| None)] {
+        let (_, bodies) = one_check(&shop, limits, pictures).await;
+        allowed.push(bodies[1]["max_tokens"].as_i64().unwrap());
+    }
+    let (phone, desktop) = (495, 1_426);
+    assert_eq!(
+        allowed[1] - allowed[0],
+        3 * phone + 3 * desktop,
+        "{allowed:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_pictures_of_the_runs_own_version_are_sent(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let foreign = format!("theme-shots/{}/{}", Uuid::now_v7(), Uuid::now_v7());
+    storage
+        .private
+        .put(
+            &Path::from(format!("{foreign}/home-mobile.png")),
+            PutPayload::from(picture_of_build(99, "home-mobile")),
+        )
+        .await
+        .unwrap();
+    let (ai, seen) = real_client(|messages| match messages.len() {
+        1 => checked_version(1),
+        _ => end_turn("Done."),
+    })
+    .await;
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    let builder = async {
+        let id = stage(&runtime, shop.tenant, run.id, "fast").await;
+        report(&runtime, shop.tenant, id, "building", json!({})).await;
+        let named = [
+            format!("../../../{foreign}/home-mobile"),
+            format!("{foreign}/home-mobile"),
+        ];
+        let checks = json!({ "failures": ["axe"], "screenshots": named });
+        report(&runtime, shop.tenant, id, "failed", checks).await;
+    };
+    let (ended, ()) = tokio::join!(
+        ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()),
+        builder
+    );
+    ended.unwrap();
+    let bodies = seen.lock().unwrap().clone();
+    let (content, is_error) = blocks(&bodies[1]["messages"][2]);
+    assert!(sent(&content).is_empty() && is_error);
+    assert!(!bodies[1].to_string().contains(&foreign));
 }

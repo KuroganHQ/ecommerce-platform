@@ -179,7 +179,7 @@ pub fn user_content(task: &str, data: &Value) -> String {
 /// One turn of a tool-using conversation. The caller owns the loop and the history, which it
 /// only ever appends to: assistant turns go back unchanged (thinking blocks included), and
 /// every `tool_use` gets its `tool_result` in the next user message.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Conversation<'a> {
     pub feature: &'a str,
     pub model: &'a str,
@@ -187,11 +187,75 @@ pub struct Conversation<'a> {
     pub system: &'a str,
     /// Tool definitions (`[{name, description, input_schema}]`), identical on every turn.
     pub tools: &'a Value,
-    /// The history in Messages API shape (`[{role, content}]`).
+    /// The history in Messages API shape (`[{role, content}]`), with a [`picture_ref`] for
+    /// every picture.
     pub messages: &'a [Value],
+    pub pictures: &'a Pictures,
     pub max_tokens: u32,
     /// `low` … `max`.
     pub effort: &'a str,
+}
+
+/// The pictures a history refers to, by storage key. `None`: it could not be read, and the
+/// model is told so.
+pub type Pictures = BTreeMap<String, Option<Picture>>;
+
+#[derive(Clone)]
+pub struct Picture {
+    pub media_type: &'static str,
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Visual tokens: one per started 28 × 28 px patch
+/// (<https://platform.claude.com/docs/en/build-with-claude/vision>).
+pub fn picture_tokens(pictures: &Pictures) -> u64 {
+    pictures
+        .values()
+        .flatten()
+        .map(|p| u64::from(p.width.div_ceil(28)) * u64::from(p.height.div_ceil(28)))
+        .sum()
+}
+
+/// Stands for a picture in the content of a `tool_result`; the request carries its bytes.
+pub fn picture_ref(key: &str) -> Value {
+    json!({ "type": "image", "source": { "type": "storage", "key": key } })
+}
+
+fn with_pictures(messages: &[Value], pictures: &Pictures) -> Vec<Value> {
+    let mut messages = messages.to_vec();
+    let blocks = messages
+        .iter_mut()
+        .filter_map(|m| m["content"].as_array_mut())
+        .flatten()
+        .filter(|b| b["type"] == "tool_result")
+        .filter_map(|b| b["content"].as_array_mut())
+        .flatten();
+    for block in blocks {
+        if block["source"]["type"] != "storage" {
+            continue;
+        }
+        let picture = block["source"]["key"]
+            .as_str()
+            .and_then(|key| pictures.get(key)?.as_ref());
+        *block = match picture {
+            Some(p) => image_block(p.media_type, &p.data),
+            None => json!({ "type": "text", "text": "(this picture is not available)" }),
+        };
+    }
+    messages
+}
+
+fn image_block(media_type: &str, data: &[u8]) -> Value {
+    json!({
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": media_type,
+            "data": BASE64_STANDARD.encode(data),
+        },
+    })
 }
 
 /// The assistant's turn: raw content blocks (untrusted) and why it stopped.
@@ -323,14 +387,7 @@ impl Anthropic {
         let content = match req.image {
             None => json!(text),
             Some(image) => json!([
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": image.media_type,
-                        "data": BASE64_STANDARD.encode(image.data),
-                    },
-                },
+                image_block(image.media_type, image.data),
                 { "type": "text", "text": text },
             ]),
         };
@@ -364,7 +421,7 @@ impl Anthropic {
                 "cache_control": { "type": "ephemeral" },
             }],
             "tools": c.tools,
-            "messages": c.messages,
+            "messages": with_pictures(c.messages, c.pictures),
             "output_config": { "effort": c.effort },
         })
     }
@@ -563,7 +620,8 @@ impl Fake {
             let estimate = |chars: usize| (chars as u64).div_ceil(4).max(1);
             let history: usize = c.messages.iter().map(|m| m.to_string().len()).sum();
             raw["usage"] = json!({
-                "input_tokens": estimate(c.system.len() + c.tools.to_string().len() + history),
+                "input_tokens": estimate(c.system.len() + c.tools.to_string().len() + history)
+                    + picture_tokens(c.pictures),
                 "output_tokens": estimate(raw["content"].to_string().len()),
             });
         }
@@ -914,6 +972,7 @@ mod tests {
             system: "sys",
             tools: &tools,
             messages: &messages,
+            pictures: &Pictures::new(),
             max_tokens: 1000,
             effort: "high",
         });
@@ -923,6 +982,41 @@ mod tests {
         assert_eq!(body["messages"][0]["content"], "hi");
         assert_eq!(body["output_config"]["effort"], "high");
         assert!(body.get("tool_choice").is_none() && body.get("thinking").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_picture_costs_its_started_patches() {
+        let fake = Fake::new([]).unwrap().with_agent(
+            "look",
+            Arc::new(|_: &[Value]| json!({ "stop_reason": "end_turn", "content": [] })),
+        );
+        let client = Client::Fake(Arc::new(fake));
+        let tools = json!([]);
+        let spent = async |pictures: &Pictures| {
+            let c = Conversation {
+                feature: "look",
+                model: "claude-opus-5-6",
+                system: "sys",
+                tools: &tools,
+                messages: &[],
+                pictures,
+                max_tokens: 100,
+                effort: "high",
+            };
+            client.converse(&c).await.unwrap().usage.input_tokens
+        };
+        let picture = |width, height| Picture {
+            media_type: "image/png",
+            data: vec![0; 9_000],
+            width,
+            height,
+        };
+        let text = spent(&Pictures::new()).await;
+        for (width, height, tokens) in [(412, 900, 495), (1280, 860, 1426), (1000, 1000, 1296)] {
+            let one = Pictures::from([("a".into(), Some(picture(width, height)))]);
+            assert_eq!(spent(&one).await - text, tokens, "{width}x{height}");
+        }
+        assert_eq!(spent(&Pictures::from([("a".into(), None)])).await, text);
     }
 
     #[test]
@@ -977,6 +1071,7 @@ mod tests {
             system: "sys",
             tools: &json!([]),
             messages: &messages,
+            pictures: &Pictures::new(),
             max_tokens: 100,
             effort: "high",
         };

@@ -274,10 +274,7 @@ pub async fn detail(
         None => None,
     };
     let mut screenshots = Vec::new();
-    for name in r.checks["screenshots"].as_array().into_iter().flatten() {
-        let Some(name) = name.as_str().filter(|n| SCREENSHOTS.contains(n)) else {
-            continue;
-        };
+    for name in screenshot_names(&r.checks) {
         let url = storage
             .private_signer
             .signed_url(
@@ -303,7 +300,16 @@ fn source_key(tenant: Uuid, revision: Uuid) -> Path {
     Path::from(format!("theme-sources/{tenant}/{revision}.tar.gz"))
 }
 
-fn shot_key(tenant: Uuid, revision: Uuid, name: &str) -> Path {
+pub(super) fn screenshot_names(checks: &Value) -> impl Iterator<Item = &str> {
+    checks["screenshots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|n| SCREENSHOTS.contains(n))
+}
+
+pub(super) fn shot_key(tenant: Uuid, revision: Uuid, name: &str) -> Path {
     Path::from(format!("theme-shots/{tenant}/{revision}/{name}.png"))
 }
 
