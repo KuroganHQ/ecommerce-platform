@@ -351,6 +351,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (answered) void preview.refetch();
     } finally {
       askAgain = answered;
+      if (answered) qc.removeQueries({ queryKey: tenantKey("order-preview"), type: "inactive" });
       if (!done) setCreating(false);
     }
   };

@@ -234,9 +234,10 @@ test("details that arrive after a change of the market are not filled in", async
   await details.done();
 });
 
-for (const [what, gone, other, switched] of [
+for (const [what, stays, gone, other, switched] of [
   [
     "shipping",
+    /převod/,
     /PPL/,
     /na adresu/,
     (on: boolean) =>
@@ -244,6 +245,7 @@ for (const [what, gone, other, switched] of [
   ],
   [
     "payment",
+    /PPL/,
     /převod/,
     /kart/i,
     (on: boolean) =>
@@ -256,9 +258,10 @@ for (const [what, gone, other, switched] of [
     await start();
     await addItem();
     await person(email);
-    await page.getByRole("radio", { name: /PPL/ }).check();
-    await page.getByRole("radio", { name: /převod/ }).check();
-    await settled();
+    for (const method of [stays, gone]) {
+      await page.getByRole("radio", { name: method }).check();
+      await settled();
+    }
     sql(switched(false));
     try {
       await create().click();
