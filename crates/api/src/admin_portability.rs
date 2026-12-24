@@ -15,9 +15,13 @@ use commerce::portability::export::{self, DataExport, DataExportList, ExportDown
 use commerce::portability::imports::{
     self, AnalyzeInput, CreatedDataImport, DataImport, DataImportList, NewDataImport,
 };
+use commerce::portability::product_file::CsvFormat;
+use commerce::portability::products;
 use commerce::privacy::{self, AccessRequest, ErasureReport, ErasureRequest};
 use commerce::tenancy::Role;
 use platform::Error;
+use serde::Deserialize;
+use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -35,6 +39,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_data_import))
         .routes(routes!(analyze_data_import))
         .routes(routes!(apply_data_import))
+        .routes(routes!(export_products))
         .routes(routes!(list_archived_orders))
         .routes(routes!(list_data_exports, create_data_export))
         .routes(routes!(get_data_export))
@@ -62,9 +67,9 @@ async fn list_data_imports(
     ))
 }
 
-/// Starts a CSV import of customers, historical orders (archived, A28) or newsletter
-/// subscribers: PUT the file to `upload`, then call `analyze`. Nothing is written until
-/// `apply`. Honors `Idempotency-Key`.
+/// Starts a CSV import of customers, historical orders (archived, A28), newsletter
+/// subscribers or products: PUT the file to `upload`, then call `analyze`. Nothing is written
+/// until `apply`. Honors `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/admin/v1/data-imports",
@@ -159,7 +164,8 @@ async fn analyze_data_import(
 }
 
 /// Imports the valid rows of an analyzed file in the background. Rows with errors are
-/// skipped; no email, stock movement, payment, invoice or event is ever triggered.
+/// skipped; no email, stock movement, payment, invoice or event is ever triggered, except
+/// that products change like an edit in the admin.
 #[utoipa::path(
     post,
     path = "/admin/v1/data-imports/{id}/apply",
@@ -184,6 +190,50 @@ async fn apply_data_import(
     })
     .await?;
     Ok((StatusCode::ACCEPTED, Json(run)))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ProductExportQuery {
+    /// How the merchant's spreadsheet reads a CSV.
+    #[param(inline)]
+    format: CsvFormat,
+}
+
+/// Every product variant with its prices per market and stock as a CSV file (UTF-8). A product
+/// import takes the same file back. Audited.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/products/export",
+    tag = "portability",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, ProductExportQuery),
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_products(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    query: Result<Query<ProductExportQuery>, QueryRejection>,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let q = query_params(query)?;
+    let actor = &staff.user.user_id;
+    let csv = products::export(&s.db, staff.tenant_id, actor, q.format).await?;
+    let mut res = csv.into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"products.csv\""),
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 /// Imported historical orders (read-only archive), newest first.

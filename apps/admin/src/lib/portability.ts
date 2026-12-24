@@ -53,19 +53,20 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     f("consent_ip"),
     f("consent_text_version"),
   ],
+  products: [],
 };
 
 export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
 /**
- * The header row of a CSV text: `;` when the first line has more semicolons than commas
+ * The header row of a CSV text: separated by what the first line has most of, `,`, `;` or a tab
  * (the server sniffs the same way), quotes honoured, BOM and whitespace stripped.
  */
 export function headerRow(text: string): string[] {
   const body = text.startsWith("﻿") ? text.slice(1) : text;
   const firstLine = body.split(/\r?\n/, 1)[0] ?? "";
   const count = (c: string) => firstLine.split(c).length - 1;
-  const sep = count(";") > count(",") ? ";" : ",";
+  const sep = [";", "\t"].reduce((best, c) => (count(c) > count(best) ? c : best), ",");
   const cells: string[] = [];
   let cell = "";
   let quoted = false;
@@ -150,7 +151,7 @@ export function downloadJson(data: unknown, filename: string): void {
   download(JSON.stringify(data, null, 2), "application/json", filename);
 }
 
-export function download(content: string, type: string, filename: string): void {
+export function download(content: BlobPart, type: string, filename: string): void {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

@@ -818,7 +818,7 @@ struct Group {
     pub existing: Option<Uuid>,
 }
 
-pub(super) fn sku_ok(s: &str) -> bool {
+pub(crate) fn sku_ok(s: &str) -> bool {
     (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_graphic())
 }
 
@@ -1149,7 +1149,7 @@ async fn map(
 
 /// A slug not yet used in `locale` by `table` (`product_translations` or
 /// `category_translations`): `base`, `base-2`, ...
-async fn free_slug(
+pub(crate) async fn free_slug(
     tx: &mut TenantTx,
     categories: bool,
     locale: &str,

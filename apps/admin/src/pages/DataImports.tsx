@@ -19,6 +19,12 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import {
+  ProductChanges,
+  ProductExport,
+  ProductNotes,
+  ProductProblem,
+} from "../components/ProductImport.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -41,7 +47,7 @@ import { putFile } from "../lib/upload.ts";
 type Run = Schemas["DataImport"];
 type RunStatus = Schemas["DataImportStatus"];
 
-const KINDS: ImportKind[] = ["customers", "orders", "subscribers"];
+const KINDS: ImportKind[] = ["customers", "orders", "subscribers", "products"];
 const tone: Record<RunStatus, Tone> = {
   pending: "neutral",
   analyzing: "info",
@@ -58,6 +64,10 @@ const COUNTS = [
   "pending_not_marketable",
   "already_subscribed",
   "kept_unsubscribed",
+  "new_products",
+  "price_changes",
+  "stock_changes",
+  "unchanged",
 ] as const;
 type CountKey = (typeof COUNTS)[number];
 const isCount = (k: string): k is CountKey => (COUNTS as readonly string[]).includes(k);
@@ -147,19 +157,28 @@ const Fact = (props: { label: string; value: number; bad?: boolean }) => (
   </div>
 );
 
-function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }) {
+function Report(props: {
+  kind: ImportKind;
+  report: Schemas["DataImportReport"];
+  applied: boolean;
+}) {
   const r = () => props.report;
   return (
     <div class="flex flex-col gap-4">
-      <Card title={t("data.found")}>
-        <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
-          <Fact label={t("data.records")} value={r().records} />
-          <Fact label={t("data.new")} value={r().new} />
-          <Fact label={t("data.existing")} value={r().existing} />
-          <Fact label={t("data.invalid")} value={r().invalid_rows} bad={r().invalid_rows > 0} />
-          <Counts counts={r().counts} />
-        </dl>
-      </Card>
+      <Show when={props.kind === "products"}>
+        <ProductNotes report={r()} />
+      </Show>
+      <Show when={props.kind !== "products" || !props.applied}>
+        <Card title={t("data.found")}>
+          <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
+            <Fact label={t("data.records")} value={r().records} />
+            <Fact label={t("data.new")} value={r().new} />
+            <Fact label={t("data.existing")} value={r().existing} />
+            <Fact label={t("data.invalid")} value={r().invalid_rows} bad={r().invalid_rows > 0} />
+            <Counts counts={r().counts} />
+          </dl>
+        </Card>
+      </Show>
       <Show when={r().errors.length}>
         <Card
           padding="none"
@@ -172,7 +191,11 @@ function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }
             .filter(Boolean)
             .join(" ")}
         >
-          <div class="max-h-96 overflow-y-auto">
+          <div
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
+            tabIndex={0}
+            class="max-h-96 overflow-y-auto -outline-offset-2"
+          >
             <table class={tableClass} aria-labelledby="row-errors">
               <thead>
                 <tr>
@@ -184,12 +207,23 @@ function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }
                 <For each={r().errors}>
                   {(e) => (
                     <tr class="align-top">
-                      <td class={`${tdClass} figures`}>{e.line}</td>
+                      <td class={`${tdClass} figures`}>{e.rows?.join(", ") || e.line}</td>
                       <td class={`${tdClass} wrap-anywhere`}>
-                        <Show when={e.field}>
-                          {(field) => <span class="font-semibold">{fieldLabel(field())}: </span>}
+                        <Show
+                          when={props.kind === "products"}
+                          fallback={
+                            <>
+                              <Show when={e.field}>
+                                {(field) => (
+                                  <span class="font-semibold">{fieldLabel(field())}: </span>
+                                )}
+                              </Show>
+                              {e.detail}
+                            </>
+                          }
+                        >
+                          <ProductProblem error={e} />
                         </Show>
-                        {e.detail}
                       </td>
                     </tr>
                   )}
@@ -198,6 +232,9 @@ function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }
             </table>
           </div>
         </Card>
+      </Show>
+      <Show when={r().changes?.length}>
+        <ProductChanges report={r()} />
       </Show>
       <Show when={r().preview.length}>
         <Card labelledBy="import-preview" title={t("data.preview")}>
@@ -308,7 +345,12 @@ function RunDetail() {
               </span>
             </div>
             <Show when={run.status === "analyzed"}>
-              <p class="text-sm">{t("data.nothingYet")}</p>
+              <Show
+                when={run.kind === "products" && !run.report?.records && !run.report?.invalid_rows}
+                fallback={<p class="text-sm">{t("data.nothingYet")}</p>}
+              >
+                <Alert tone="info">{t("data.products.nothing")}</Alert>
+              </Show>
             </Show>
             <Show when={run.error}>
               <Alert tone="error">{run.error}</Alert>
@@ -337,11 +379,13 @@ function RunDetail() {
             <Show when={run.report}>
               {(report) => (
                 <Show
-                  when={run.status === "applied"}
-                  fallback={<Report kind={run.kind} report={report()} />}
+                  when={run.status === "applied" && run.kind !== "products"}
+                  fallback={
+                    <Report kind={run.kind} report={report()} applied={run.status === "applied"} />
+                  }
                 >
                   <Collapse open={badRows(run) > 0} summary={t("content.showReport")}>
-                    <Report kind={run.kind} report={report()} />
+                    <Report kind={run.kind} report={report()} applied />
                   </Collapse>
                 </Show>
               )}
@@ -452,7 +496,7 @@ function NewImport() {
             />
             <QueryState query={markets}>
               {(data) => (
-                <Show when={data.items.length > 1}>
+                <Show when={data.items.length > 1 && kind() !== "products"}>
                   <SelectField
                     label={t("data.market")}
                     value={marketId()}
@@ -464,15 +508,17 @@ function NewImport() {
             </QueryState>
           </div>
           <p class="text-sm text-muted-foreground">{t(`data.hint_${kind()}`)}</p>
-          <Button
-            class="self-start"
-            icon="download"
-            onClick={() =>
-              download(sampleCsv(kind()), "text/csv;charset=utf-8", `${kind()}-sample.csv`)
-            }
-          >
-            {t("data.sample")}
-          </Button>
+          <Show when={kind() !== "products"} fallback={<ProductExport />}>
+            <Button
+              class="self-start"
+              icon="download"
+              onClick={() =>
+                download(sampleCsv(kind()), "text/csv;charset=utf-8", `${kind()}-sample.csv`)
+              }
+            >
+              {t("data.sample")}
+            </Button>
+          </Show>
           <FormGroup label={t("data.file")} for={fileId}>
             <FileInput
               id={fileId}
@@ -483,7 +529,7 @@ function NewImport() {
               onChange={(chosen) => void pick(chosen)}
             />
           </FormGroup>
-          <Show when={headers().length}>
+          <Show when={headers().length && IMPORT_FIELDS[kind()].length}>
             <fieldset class="flex flex-col gap-2">
               <legend class={`${labelClass} mb-1`}>{t("data.mapping")}</legend>
               <p class="text-sm text-muted-foreground">{t("data.mappingHint")}</p>
@@ -612,7 +658,7 @@ function ImportList() {
   );
 }
 
-/** CSV imports of customers, historical orders and newsletter subscribers (WP13b). */
+/** CSV imports of customers, historical orders, newsletter subscribers and products (WP13b). */
 export default function DataImports() {
   const { me, can } = useMembership(),
     params = useParams();

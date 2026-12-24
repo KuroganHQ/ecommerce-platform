@@ -31,7 +31,7 @@ use uuid::Uuid;
 use crate::runner::{Ctx, Handlers, JobError};
 
 /// Structured log line per outbox event: the default subscriber of every event type.
-pub const EVENTS_LOG: &str = "events.log";
+pub const EVENTS_LOG: &str = queue::JOB_OF_EVERY_EVENT;
 /// Hourly retention: finished jobs, dispatched events, expired idempotency keys (A12),
 /// zero-result search queries older than 90 days (A20), expired customer sessions and sign-in
 /// links, day-old rate-limit rows and IP salts (§14), day-old processed SNS message ids.
