@@ -95,9 +95,11 @@ The token fast path is only granted on a base revision that passed the full gate
 
 `ready` needs every gate; failures are stored as readable reasons in `checks.failures`
 (`lint: src/x.astro:2 foreign-fetch: …`, `budget /p/x: JS 58.6 kB gz > 30`, build log tail).
-Measured on the local stack (fresh, seeded demo shop): a full pipeline takes ~95 s (static 5.6 s
-incl. `astro check`, build 2.8 s, check 86 s with three Lighthouse runs per page, JS/axe runs,
-smoke and six screenshots); a token-only one ~35 s (check 31 s).
+Measured on the local stack (seeded demo shop, 2026-12-24): a full pipeline takes 35-39 s (static
+beside build 5-6 s, page visits 9 s, Lighthouse 15 s, smoke and six screenshots 5-6 s); a token-only
+one 17-19 s. The serial version took 104-114 s and 40-42 s on the same machine and day. A page near or
+over a limit adds about 10 s for its two extra Lighthouse runs. The report has the time of each part:
+`ms` per step, and `browser_ms` and `lighthouse_ms` on `budget`.
 
 ## 4. Revisions, publish, rollback, reset, GC
 
