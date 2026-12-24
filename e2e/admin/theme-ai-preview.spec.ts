@@ -113,7 +113,7 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
           ? { items: [...edit.versions, live] }
           : pathname.endsWith("/ai-runs")
             ? route.request().method() === "POST"
-              ? summary()
+              ? runs()[0]
               : { items: runs(), provider: "fake" }
             : run
               ? {
