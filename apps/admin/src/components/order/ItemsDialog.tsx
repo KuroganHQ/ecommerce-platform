@@ -6,8 +6,10 @@ import {
   createSignal,
   createUniqueId,
   For,
+  Match,
   onCleanup,
   Show,
+  Switch,
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { errorMessage, t } from "../../i18n/index.ts";
@@ -20,6 +22,7 @@ import {
   itemChanges,
   itemRefusalOf,
   noAnswer,
+  type Refusal,
   refusalOf,
   someChange,
   validKept,
@@ -44,15 +47,17 @@ const askPreview = (id: string, body: Schemas["ItemChanges"]) =>
     }),
   );
 
-const whyLocked = (id: string) =>
-  askPreview(id, {}).then(
-    () => null,
-    (error: unknown) => {
-      if (error instanceof ApiError && error.code === "nothing_to_change") return null;
-      if (error instanceof ApiError && error.status === 409) return refusalOf(error) ?? null;
-      throw error;
-    },
-  );
+async function mayChange(id: string): Promise<"yes" | Refusal> {
+  try {
+    await askPreview(id, {});
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "nothing_to_change") return "yes";
+    const code = refusalOf(error);
+    if (code) return code;
+    throw error;
+  }
+  throw new Error("an empty change got a price");
+}
 
 export function ChangeItems(props: Data) {
   const [open, setOpen] = createSignal(false);
@@ -61,30 +66,35 @@ export function ChangeItems(props: Data) {
     setOpen(false);
     setTimeout(() => opener?.focus());
   };
-  const locked = createQuery(() => ({
-    queryKey: tenantKey("order", props.data.order.id, "items-locked"),
-    queryFn: () => whyLocked(props.data.order.id),
+  const may = createQuery(() => ({
+    queryKey: tenantKey("order", props.data.order.id, "may-change-items"),
+    queryFn: () => mayChange(props.data.order.id),
     refetchOnWindowFocus: "always",
     refetchInterval: (q) => (q.state.data === "invoice_pending" ? 5_000 : false),
   }));
+  const reason = () => (may.data === "yes" ? undefined : may.data);
   return (
     <>
-      <Show
-        when={locked.data}
-        fallback={
-          <Show when={!locked.isPending}>
-            <Button ref={opener} size="small" onClick={() => setOpen(true)}>
-              {t("orderItems.title")}
-            </Button>
-          </Show>
-        }
-      >
-        {(code) => (
-          <p class="text-sm text-muted-foreground">
-            {t("orderItems.locked", { reason: t(`orderItems.refused.${code()}`) })}
-          </p>
-        )}
-      </Show>
+      <Switch>
+        <Match when={may.isError}>
+          <p class="text-sm text-muted-foreground">{t("orderItems.unknown")}</p>
+          <Button size="small" loading={may.isFetching} onClick={() => void may.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </Match>
+        <Match when={may.data === "yes"}>
+          <Button ref={opener} size="small" onClick={() => setOpen(true)}>
+            {t("orderItems.title")}
+          </Button>
+        </Match>
+        <Match when={reason()}>
+          {(code) => (
+            <p class="text-sm text-muted-foreground">
+              {t("orderItems.locked", { reason: t(`orderItems.refused.${code()}`) })}
+            </p>
+          )}
+        </Match>
+      </Switch>
       <Show when={open()}>
         <ItemsDialog data={props.data} onClose={close} />
       </Show>

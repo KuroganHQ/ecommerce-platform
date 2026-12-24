@@ -77,6 +77,8 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     made: new Map<string, unknown>(),
     refuse: undefined as Answer | undefined,
     details: undefined as Promise<void> | undefined,
+    probe: undefined as (() => Promise<Answer>) | undefined,
+    lose: false,
     check: undefined as (() => Promise<void>) | undefined,
     before: undefined as ((route: Route) => Promise<boolean>) | undefined,
   };
@@ -148,7 +150,11 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     };
   };
   const view = (o: Order) => ({
-    actions: {},
+    actions: {
+      create_label: !o.locked,
+      cancel_label: o.locked === "label_exists",
+      cancel: o.locked !== "order_cancelled",
+    },
     attempts: [],
     customer_id: null,
     events: o.events,
@@ -293,14 +299,22 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     if (action === "edits/preview") {
       const change = request.postDataJSON() as Change;
       const probe = !change.lines?.length && !change.add?.length;
+      if (probe && state.probe) return send(await state.probe());
       if (!probe) state.previews.push(change);
       if (!probe && (await state.before?.(route))) return;
       return send(price(order, change));
     }
+    if (action === "shipment")
+      order.locked = request.method() === "POST" ? "label_exists" : undefined;
+    if (action === "cancel") order.locked = "order_cancelled";
     if (action !== "edits") return ok({ items: [] });
     const body = request.postDataJSON() as Record<string, unknown>;
     const key = request.headers()["idempotency-key"];
     state.posts.push({ key, shop: request.headers()["x-tenant-id"], body });
+    if (state.lose) {
+      state.lose = false;
+      return route.abort();
+    }
     const answer = (): Answer => {
       if (key && state.made.has(key)) return { status: 200, json: state.made.get(key) };
       if (state.refuse) return state.refuse;
@@ -558,7 +572,40 @@ test("a lost answer locks the form, and trying again makes the one change", asyn
   await expect(dialog(page)).toHaveCount(0);
   expect(server.posts).toHaveLength(3);
   for (const post of server.posts) expect(post).toEqual(server.posts[0]);
+  expect(server.order.version).toBe(2);
   expect(server.order.items.map((i) => i.name)).toEqual(["Shirt", "Hoodie", "Cap"]);
+});
+
+test("a request that never arrived while the order changed is refused, shown anew and sent once", async ({
+  page,
+}) => {
+  const server = await open(page);
+  server.order.paid = false;
+  await page.reload();
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText(kc(850));
+  server.lose = true;
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("the change may already be made");
+  for (const item of server.order.items) if (item.name === "Hoodie") item.quantity = 2;
+  server.order.version += 1;
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(alert(page)).toContainText("Check the new result and confirm again");
+  await expect(result(page)).toContainText("1,350.00");
+  await expect(quantity(page, "Cap")).toBeEnabled();
+  expect(server.order.version).toBe(2);
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  const [first, retry, confirmed] = server.posts;
+  expect(server.posts).toHaveLength(3);
+  expect(retry).toEqual(first);
+  expect(confirmed?.key).not.toBe(first?.key);
+  expect(server.order.items.map((i) => [i.name, i.quantity])).toEqual([
+    ["Shirt", 2],
+    ["Hoodie", 2],
+    ["Cap", 1],
+  ]);
 });
 
 test("what is sold out is named at its item, and what staff entered stays", async ({ page }) => {
@@ -586,6 +633,74 @@ test("an order that cannot be changed gives the reason instead of the button", a
     "Items cannot be changed. The order has a parcel label. Cancel the label first.",
   );
   await expect(page.getByRole("button", { name: "Change items" })).toHaveCount(0);
+});
+
+const opener = (page: Page) => page.getByRole("button", { name: "Change items" });
+
+for (const [what, answer] of [
+  ["a server error", problem(500, "internal")],
+  ["a refusal nobody knows", problem(409, "something_new")],
+  ["a price instead of a refusal", { status: 200, json: {} }],
+] as const)
+  test(`${what} offers no change, and the rest of the order stays`, async ({ page }) => {
+    const server = await open(page);
+    await expect(opener(page)).toBeVisible();
+    server.probe = async () => answer;
+    await page.reload();
+    await expect(page.getByRole("main")).toContainText("could not find out whether the items");
+    await expect(opener(page)).toHaveCount(0);
+    await expect(page.getByRole("main")).toContainText("HOODIE-1");
+    server.probe = undefined;
+    await page.getByRole("main").getByRole("button", { name: "Try again" }).click();
+    await expect(opener(page)).toBeVisible();
+  });
+
+test("a slow check holds up nothing and does not land on another order", async ({ page }) => {
+  const server = await open(page);
+  await expect(opener(page)).toBeVisible();
+  const slow = held();
+  server.probe = async () => {
+    server.probe = undefined;
+    await slow.until;
+    return problem(422, "nothing_to_change");
+  };
+  await page.reload();
+  await expect(page.getByRole("main")).toContainText("HOODIE-1");
+  await expect(opener(page)).toHaveCount(0);
+  const second = server.orders[1];
+  if (second) second.locked = "order_shipped";
+  await follow(page, "/orders/o2");
+  await expect(page.getByRole("main")).toContainText("The parcel has already left.");
+  const answered = page.waitForResponse(/\/orders\/o1\/edits\/preview$/);
+  slow.release();
+  await answered;
+  await page.waitForTimeout(300);
+  expect(await opener(page).count()).toBe(0);
+});
+
+test("a change, a label and a cancellation on the page ask again", async ({ page }) => {
+  const server = await open(page);
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Create label" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create label" }).click();
+  await expect(main).toContainText("Cancel the label first.");
+  await expect(opener(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel label" }).click();
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await expect(result(page)).toContainText(kc(600));
+  server.before = async () => {
+    server.before = undefined;
+    server.order.locked = "invoice_pending";
+    return false;
+  };
+  await confirm(page).click();
+  await expect(main).toContainText("An invoice of this order is just being issued.");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel order" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel order" }).click();
+  await expect(main).toContainText("Items cannot be changed. The order is cancelled.");
 });
 
 test("a label made meanwhile is a refusal in the dialog, not a lost form", async ({ page }) => {
