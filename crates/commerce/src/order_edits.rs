@@ -226,7 +226,29 @@ impl Item {
     }
 }
 
-async fn check_editable(tx: &mut TenantTx, o: &OrderRow) -> Result<(), Error> {
+struct Agreed {
+    market_id: Uuid,
+    locale: String,
+    ship_to_country: String,
+    vat_payer: bool,
+    vat_decision: Option<Value>,
+    shipping_method_id: Option<Uuid>,
+    open_exception: bool,
+}
+
+async fn agreed(tx: &mut TenantTx, order_id: Uuid) -> Result<Agreed, Error> {
+    Ok(sqlx::query_as!(
+        Agreed,
+        r#"SELECT market_id, locale, ship_to_country, vat_payer, vat_decision, shipping_method_id,
+                  exception IS NOT NULL AND exception_resolved_at IS NULL AS "open_exception!"
+           FROM orders WHERE id = $1"#,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Result<(), Error> {
     match o.status.as_str() {
         "cancelled" => return Err(conflict("order_cancelled", "the order is cancelled")),
         "shipped" | "delivered" | "returned" => {
@@ -236,6 +258,12 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow) -> Result<(), Error> {
     }
     if !matches!(o.payment_status.as_str(), "unpaid" | "failed") {
         return Err(conflict("order_paid", "the order is already paid"));
+    }
+    if agreed.open_exception {
+        return Err(conflict(
+            "payment_exception",
+            "the order holds money it cannot keep; settle that first",
+        ));
     }
     if o.payment_expires_at.is_some_and(|e| e <= Utc::now()) {
         return Err(conflict(
@@ -290,7 +318,7 @@ async fn items(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Item>, Error> {
 async fn todays_items(
     tx: &mut TenantTx,
     ctx: &Context,
-    order_id: Uuid,
+    agreed: &Agreed,
     add: &[NewLine],
 ) -> Result<Vec<Item>, Error> {
     if add.is_empty() {
@@ -300,13 +328,12 @@ async fn todays_items(
         .execute(&mut **tx)
         .await?;
     let (id, _) = cart::create(tx, ctx).await?;
-    let taxed = sqlx::query!(
-        "UPDATE carts SET ship_to_country = o.ship_to_country FROM orders o
-         WHERE carts.id = $1 AND o.id = $2 RETURNING o.vat_payer, o.vat_decision",
+    sqlx::query!(
+        "UPDATE carts SET ship_to_country = $2 WHERE id = $1",
         id,
-        order_id
+        agreed.ship_to_country
     )
-    .fetch_one(&mut **tx)
+    .execute(&mut **tx)
     .await?;
     let cart = CartRef {
         id,
@@ -319,13 +346,14 @@ async fn todays_items(
     sqlx::query("ROLLBACK TO SAVEPOINT todays_items")
         .execute(&mut **tx)
         .await?;
-    let decision: Option<VatDecision> = taxed
+    let decision: Option<VatDecision> = agreed
         .vat_decision
+        .clone()
         .map(serde_json::from_value)
         .transpose()
         .map_err(|e| Error::Internal(format!("stored VAT decision: {e}")))?;
     let mut priced = price_cart(&CartInput {
-        vat_payer: taxed.vat_payer,
+        vat_payer: agreed.vat_payer,
         ..today.input
     })?;
     if decision.is_some_and(|d| !d.treatment.is_standard()) {
@@ -356,10 +384,7 @@ async fn todays_items(
         .collect()
 }
 
-async fn fees(tx: &mut TenantTx, order: &OrderRow) -> Result<Fees, Error> {
-    let vat_payer = sqlx::query_scalar!("SELECT vat_payer FROM orders WHERE id = $1", order.id)
-        .fetch_one(&mut **tx)
-        .await?;
+async fn fees(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Fees, Error> {
     let mut fees = Fees {
         currency: Currency::parse(&order.currency)
             .ok_or_else(|| Error::Internal(format!("stored currency {}", order.currency)))?,
@@ -380,29 +405,27 @@ async fn fees(tx: &mut TenantTx, order: &OrderRow) -> Result<Fees, Error> {
         if let Some(rate) = c.rate {
             fees.fallback_rate = orders::stored(&rate)?;
         }
-        if c.kind == "shipping" {
-            fees.shipping = Some(ShippingFee {
-                base_minor: c.base_minor,
-                discount_minor: c.discount_minor,
-            });
-        } else {
-            fees.payment_fee_minor = Some(c.base_minor);
+        match c.kind.as_str() {
+            "shipping" => {
+                fees.shipping = Some(ShippingFee {
+                    base_minor: c.base_minor,
+                    discount_minor: c.discount_minor,
+                });
+            }
+            "payment_fee" => fees.payment_fee_minor = Some(c.base_minor),
+            _ => {
+                return Err(conflict(
+                    "charge_not_supported",
+                    "the order has a charge that a change of the items cannot price",
+                ));
+            }
         }
     }
     Ok(fees)
 }
 
-async fn check_weight(tx: &mut TenantTx, order_id: Uuid, edit: &Edit) -> Result<(), Error> {
-    if edit.added.is_empty() {
-        return Ok(());
-    }
-    let method = sqlx::query_scalar!(
-        "SELECT shipping_method_id FROM orders WHERE id = $1",
-        order_id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    let Some(method) = method else {
+async fn check_weight(tx: &mut TenantTx, method: Option<Uuid>, edit: &Edit) -> Result<(), Error> {
+    let Some(method) = method.filter(|_| !edit.added.is_empty()) else {
         return Ok(());
     };
     let (variants, pieces): (Vec<Uuid>, Vec<i32>) = pieces(&edit.items).into_iter().unzip();
@@ -441,7 +464,8 @@ async fn prepare(
     changes: &ItemChanges,
 ) -> Result<Prepared, Error> {
     let order = orders::lock(tx, order_id).await?;
-    check_editable(tx, &order).await?;
+    let agreed = agreed(tx, order_id).await?;
+    check_editable(tx, &order, &agreed).await?;
     let old = items(tx, order_id).await?;
     let mut removed = BTreeMap::new();
     let mut add = changes.add.clone();
@@ -475,13 +499,8 @@ async fn prepare(
             "the order already has these items",
         ));
     }
-    let o = sqlx::query!(
-        "SELECT market_id, locale FROM orders WHERE id = $1",
-        order_id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    let mut ctx = storefront::context(tx, urls, o.market_id, Some(&o.locale), Utc::now()).await?;
+    let locale = Some(agreed.locale.as_str());
+    let mut ctx = storefront::context(tx, urls, agreed.market_id, locale, Utc::now()).await?;
     ctx.origin = orders::origin(tx, order_id).await?;
     if !add.is_empty() && ctx.market.currency.code() != order.currency {
         return Err(conflict(
@@ -489,15 +508,20 @@ async fn prepare(
             "the market now sells in another currency than this order",
         ));
     }
-    let added = todays_items(tx, &ctx, order_id, &add).await?;
-    let edit = price_edit(&old, &removed, added, fees(tx, &order).await?)?;
+    let added = todays_items(tx, &ctx, &agreed, &add).await?;
+    let edit = price_edit(
+        &old,
+        &removed,
+        added,
+        fees(tx, &order, agreed.vat_payer).await?,
+    )?;
     if edit.items.is_empty() {
         return Err(conflict(
             "last_item",
             "an order needs at least one item; cancel the order instead",
         ));
     }
-    check_weight(tx, order_id, &edit).await?;
+    check_weight(tx, agreed.shipping_method_id, &edit).await?;
     Ok(Prepared {
         order,
         ctx,

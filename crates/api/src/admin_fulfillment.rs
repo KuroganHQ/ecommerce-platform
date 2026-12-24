@@ -490,7 +490,7 @@ async fn update_address(
     request_body = ItemChanges,
     responses(
         (status = 200, body = OrderEditPreview),
-        (status = 409, description = "order_paid | order_shipped | order_cancelled | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "order_paid | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]

@@ -23,17 +23,17 @@ use crate::common::*;
 
 const CZ_IBAN: &str = "CZ6508000000192000145399";
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
-    runtime: PgPool,
-    home: Uuid,
+pub(crate) struct Ctx {
+    pub(crate) s: api::AppState,
+    pub(crate) shop: Shop,
+    pub(crate) runtime: PgPool,
+    pub(crate) home: Uuid,
     owner: String,
-    employee: String,
+    pub(crate) employee: String,
     _jwks: Jwks,
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "pay").await;
@@ -104,7 +104,7 @@ fn sf<'a>(call: Call<'a>, shop: &Shop) -> Call<'a> {
 }
 
 impl Ctx {
-    async fn admin(&self, call: Call<'_>, token: &str) -> (StatusCode, Value) {
+    pub(crate) async fn admin(&self, call: Call<'_>, token: &str) -> (StatusCode, Value) {
         let (status, body, _) = call
             .token(token)
             .tenant(self.shop.tenant)
@@ -113,13 +113,13 @@ impl Ctx {
         (status, body)
     }
 
-    async fn sf(&self, call: Call<'_>) -> (StatusCode, Value, axum::response::Response) {
+    pub(crate) async fn sf(&self, call: Call<'_>) -> (StatusCode, Value, axum::response::Response) {
         sf(call, &self.shop).send(&self.s).await
     }
 
     /// Places a one-unit order paid with `method` through the storefront API; returns the
     /// placement response and the checkout capability.
-    async fn place(&self, method: &str) -> (Value, String) {
+    pub(crate) async fn place(&self, method: &str) -> (Value, String) {
         let (_, _, res) = self.sf(Call::post("/storefront/v1/cart", json!({}))).await;
         let shop_token = res.headers()["x-cart-token"].to_str().unwrap().to_owned();
         self.sf(Call::post(
@@ -177,7 +177,7 @@ impl Ctx {
     }
 
     /// What the worker does: process every stored, unprocessed provider event.
-    async fn process_events(&self) {
+    pub(crate) async fn process_events(&self) {
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM platform.provider_events WHERE processed_at IS NULL ORDER BY received_at",
         )
