@@ -330,6 +330,9 @@ const quantity = (page: Page, name: string) =>
 const confirm = (page: Page) => dialog(page).getByRole("button", { name: "Confirm change" });
 const result = (page: Page) => dialog(page).getByRole("region", { name: "After the change" });
 
+const goesBack = (page: Page) =>
+  result(page).locator("dt", { hasText: "Goes back" }).locator("xpath=following-sibling::dd[1]");
+
 async function change(page: Page) {
   await page.getByRole("button", { name: "Change items" }).click();
   await expect(dialog(page)).toBeVisible();
@@ -351,10 +354,16 @@ test("a lower quantity shows the totals, the refund and the documents, and is ma
   await expect(result(page)).toContainText(kc(700));
   await expect(result(page)).toContainText(kc(600));
   await expect(result(page)).toContainText("Goes back to the card");
+  await expect(goesBack(page)).toHaveText(kc(100));
+  await quantity(page, "Shirt").fill("0");
+  await expect(goesBack(page)).toHaveText(kc(200));
+  await quantity(page, "Shirt").fill("1");
+  await expect(goesBack(page)).toHaveText(kc(100));
   await expect(result(page)).toContainText("Credit note for invoice F-77");
   await expectAccessible(page, "change items");
   await confirm(page).dblclick();
   await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText("Items changed", { exact: true })).toBeVisible();
   expect(server.posts).toHaveLength(1);
   expect(server.posts[0]?.body.changes).toEqual({
     lines: [{ order_line_id: "o1-shirt", quantity: 1 }],
@@ -622,10 +631,12 @@ test("a late answer does not reach another order in another shop", async ({ page
   await change(page);
   await quantity(page, "Hoodie").fill("0");
   await expect(result(page)).toContainText(kc(200));
+  const answered = page.waitForResponse(/\/orders\/o1\/edits$/);
   slow.release();
+  await answered;
   await page.waitForTimeout(400);
   await expect(quantity(page, "Hoodie")).toHaveValue("0");
-  await expect(page.getByText("Items changed", { exact: true })).toHaveCount(0);
+  expect(await page.getByText("Items changed", { exact: true }).count()).toBe(0);
   expect(server.posts.map((post) => post.shop)).toEqual(["a"]);
 });
 
@@ -635,7 +646,7 @@ for (const [lang, title, field, note] of [
   ["sk", "Zmeniť položky", "Počet kusov: Shirt", "Vráti sa na kartu"],
 ] as const)
   test(`on a phone, by keyboard alone, in ${lang}`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 664 });
     const server = await open(page, { lang });
     const box = page.getByRole("dialog", { name: title });
     await page.getByRole("button", { name: title }).focus();
@@ -647,6 +658,7 @@ for (const [lang, title, field, note] of [
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type("1");
     await expect(box).toContainText(note);
+    await expect(box.getByRole("button").last()).toBeInViewport({ ratio: 1 });
     await expectAccessible(page, `change items ${lang}`);
     const wide = await box.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(0);

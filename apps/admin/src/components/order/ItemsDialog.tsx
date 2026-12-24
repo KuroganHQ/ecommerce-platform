@@ -254,7 +254,6 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
       open
       onOpenChange={(open) => !open && close()}
       title={t("orderItems.title")}
-      placement="top"
       footer={
         <>
           <Button aria-disabled={sending()} onClick={close}>
@@ -418,7 +417,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
                 </dt>
                 <dd>
                   <Show when={now().refund} fallback={t("orderItems.none")}>
-                    {(back) => viewMoney(back())}
+                    {(back) => <>{viewMoney(back())}</>}
                   </Show>
                 </dd>
                 <Show
