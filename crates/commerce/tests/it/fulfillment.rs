@@ -1816,7 +1816,12 @@ async fn a_label_after_the_keys_were_saved_shows_that_the_carrier_accepts_them(d
         "a refused label proves nothing"
     );
     assert_eq!(
-        labels("UPDATE shipments SET carrier_ref = 'Z1'").await,
+        labels("UPDATE shipments SET carrier_ref = 'Z1', status = 'cancelled'").await,
+        [false, false],
+        "a batch the carrier took and refused later has no label"
+    );
+    assert_eq!(
+        labels("UPDATE shipments SET label_key = 'labels/z1.pdf', status = 'label_created'").await,
         [true, false]
     );
     assert_eq!(

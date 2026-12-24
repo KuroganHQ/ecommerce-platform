@@ -12796,8 +12796,8 @@ export interface operations {
                 actor?: string;
                 area?: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
                 /**
-                 * @description Text in the change or in the name of its record: an order number, a product name or SKU,
-                 *     a page title, an email address, a code.
+                 * @description Text in the change or in the name of its record: an order number, a product name, a SKU
+                 *     (a whole one finds only its variant), a page title, an email address, a code.
                  */
                 q?: string;
                 /** @description Only changes at this moment or later. */

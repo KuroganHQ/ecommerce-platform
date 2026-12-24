@@ -2019,7 +2019,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Text in the change or in the name of its record: an order number, a product name or SKU,\na page title, an email address, a code.",
+            "description": "Text in the change or in the name of its record: an order number, a product name, a SKU\n(a whole one finds only its variant), a page title, an email address, a code.",
             "required": false,
             "schema": {
               "type": "string",

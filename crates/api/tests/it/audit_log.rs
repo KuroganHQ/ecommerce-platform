@@ -334,3 +334,49 @@ async fn the_log_filters_by_time(db: PgPool) {
         2
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sku_finds_its_variant_and_a_name_finds_all_of_them(db: PgPool) {
+    let log = Log::new(&db, "log").await;
+    let mut tx = platform::db::tenant_tx(&log.s.db, log.shop.tenant)
+        .await
+        .unwrap();
+    for sku in ["LN-1-S", "LN-1-SM"] {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO variants (tenant_id, product_id, sku, position, option_values)
+             VALUES ($1, $2, $3, 90, jsonb_build_object('size', $3::text)) RETURNING id",
+        )
+        .bind(log.shop.tenant)
+        .bind(log.shop.product)
+        .bind(sku)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        commerce::audit::record(
+            &mut tx,
+            "petr",
+            "inventory.adjusted",
+            "variant",
+            Some(&id.to_string()),
+            &json!({ "note": sku.to_lowercase().replace('-', " ") }),
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let notes = async |q: &str| {
+        let (status, body) = log.get("anna", &format!("actor=petr&q={q}")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["diff"]["note"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(notes("ln-1-s").await, ["ln 1 s"], "the exact SKU");
+    assert_eq!(notes("LN-1-SM").await, ["ln 1 sm"]);
+    assert_eq!(notes("LN-1").await, ["ln 1 sm", "ln 1 s"], "a part of it");
+    assert_eq!(notes("product%20tee").await, ["ln 1 sm", "ln 1 s"]);
+}

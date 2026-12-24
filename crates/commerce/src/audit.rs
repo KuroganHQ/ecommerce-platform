@@ -306,8 +306,8 @@ pub struct AuditFilter {
     pub actor: Option<String>,
     #[param(inline)]
     pub area: Option<AuditArea>,
-    /// Text in the change or in the name of its record: an order number, a product name or SKU,
-    /// a page title, an email address, a code.
+    /// Text in the change or in the name of its record: an order number, a product name, a SKU
+    /// (a whole one finds only its variant), a page title, an email address, a code.
     #[param(max_length = 100)]
     pub q: Option<String>,
     /// Only changes at this moment or later.
@@ -356,12 +356,20 @@ pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error
                         a.diff, 'strict $.** ? (@.type() == "string")') v) texts
                 WHERE value ILIKE $7 AND value !~ '^[0-9a-f-]{32,}$')
              OR a.entity_id IN (
-                WITH found AS (SELECT platform.search_product_ids($7) AS id)
+                WITH products AS (
+                    SELECT product_id AS id FROM product_translations WHERE name ILIKE $7),
+                skus AS (
+                    SELECT id, product_id FROM variants
+                    WHERE sku ILIKE $7 AND (lower(sku) = lower($8) OR NOT EXISTS (
+                        SELECT 1 FROM variants WHERE lower(sku) = lower($8))))
                 SELECT id::text FROM (
                     SELECT id FROM orders WHERE number::text LIKE $7
-                    UNION ALL SELECT id FROM found
-                    UNION ALL SELECT id FROM variants WHERE product_id IN (SELECT id FROM found)
-                    UNION ALL SELECT id FROM reviews WHERE product_id IN (SELECT id FROM found)
+                    UNION ALL SELECT id FROM products
+                    UNION ALL SELECT id FROM variants
+                              WHERE product_id IN (SELECT id FROM products)
+                    UNION ALL SELECT id FROM reviews WHERE product_id IN (SELECT id FROM products)
+                    UNION ALL SELECT id FROM skus
+                    UNION ALL SELECT product_id FROM skus
                     UNION ALL SELECT id FROM price_lists WHERE name ILIKE $7
                     UNION ALL SELECT id FROM segments WHERE name ILIKE $7
                     UNION ALL SELECT id FROM campaigns WHERE name ILIKE $7
@@ -379,7 +387,8 @@ pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error
         limit + 1,
         f.from,
         f.to,
-        pattern
+        pattern,
+        f.q.as_deref().map(str::trim)
     )
     .fetch_all(&mut **tx)
     .await?;

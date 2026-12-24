@@ -205,7 +205,7 @@ pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
     let rows = sqlx::query!(
         "SELECT carrier, public_key, sender_label, updated_at,
                 (SELECT max(s.created_at) FROM shipments s
-                 WHERE s.carrier LIKE a.carrier || '%' AND s.carrier_ref IS NOT NULL
+                 WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL
                    AND s.created_at >= a.updated_at) AS last_label_at
          FROM carrier_accounts a"
     )
