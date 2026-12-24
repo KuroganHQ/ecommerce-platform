@@ -130,3 +130,55 @@ test("without the logo the name is back, on a phone too", async () => {
   await button("Save").click();
   await shows((h) => h.name === "Kočka a pes" && !h.logo);
 });
+
+const pendingRename = async () => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/brand/name", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/admin/v1/brand/name");
+  await name().press("Enter");
+  await asked;
+  return async () => {
+    const shopsRead = page.waitForResponse("**/admin/v1/me");
+    answer();
+    await shopsRead;
+    await page.unroute("**/admin/v1/brand/name");
+  };
+};
+
+test("what the owner changes while a save is pending stays", async () => {
+  const chosen = page.getByLabel("Choose image");
+  await name().fill("First");
+  await chosen.selectOption({ index: 1 });
+  const answer = await pendingRename();
+  await name().fill("First and more");
+  await chosen.selectOption({ label: "None" });
+  await answer();
+  await expect(button("Save")).toHaveAttribute("aria-busy", "false");
+  await expect(name()).toHaveValue("First and more");
+  await expect(chosen).toHaveValue("");
+  await state(DRAFT);
+  await shows((h) => h.name === undefined && !!h.logo);
+});
+
+test("a save that answers after a change of shop leaves the other shop alone", async () => {
+  createTenant(`${slug}-b`, "Other shop", owner);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.reload();
+  await name().fill("Late");
+  const answer = await pendingRename();
+  await page.getByRole("button", { name: /^Shop: / }).click();
+  await page.getByRole("menuitem", { name: "Other shop", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await openPage(page, "Settings", "Shop", "Name and logo");
+  await expect(name()).toHaveValue("Other shop");
+  await answer();
+  await expect(name()).toHaveValue("Other shop");
+  await expect(page.getByText("Saved. Shoppers see it within seconds.")).toHaveCount(0);
+  expect(sql(`SELECT name FROM platform.tenants WHERE id = ${TENANT}`)).toBe("Late");
+});
