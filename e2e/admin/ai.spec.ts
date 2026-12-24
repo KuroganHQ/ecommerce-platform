@@ -296,6 +296,10 @@ test("a reload that fails after a save gives the form back", async () => {
   const saveButton = page.getByRole("button", { name: "Save", exact: true });
   await expect(saveButton).toBeDisabled();
   reload.answer({ refuse: true });
+  await expect(
+    changedNotice().filter({ hasText: "may have changed this product" }),
+    "the approved text is not in the form",
+  ).toContainText("can overwrite an approved text");
   await expect(saveButton).toBeEnabled();
   await expect(saveButton).toBeFocused();
   await expect(price()).toHaveValue(Number(typed).toFixed(2));

@@ -314,8 +314,10 @@ function Editor(props: { id: string }) {
         setTypedPrices(reconcile({}));
         setRefusedPrices([]);
       }
-    } else
+    } else {
       showToast({ title: errorMessage(r.error), tone: "error", closeLabel: t("common.close") });
+      setSeenPlans(-1);
+    }
     setReloading(false);
   };
   useOpenRecord(() => {
