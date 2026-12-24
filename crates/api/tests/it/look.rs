@@ -1,4 +1,5 @@
 use axum::http::StatusCode;
+use object_store::ObjectStoreExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -208,4 +209,43 @@ async fn the_edge_gets_a_saved_look_with_its_theme_version_only(db: PgPool) {
     .unwrap();
     tx.commit().await.unwrap();
     assert!(preview(&other.to_string()).await.is_null());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_editor_names_the_values_the_live_theme_never_reads(db: PgPool) {
+    let c = setup(&db, "look-unused").await;
+    let artifact: String = sqlx::query_scalar("SELECT id FROM platform.theme_artifacts")
+        .fetch_one(&c.runtime)
+        .await
+        .unwrap();
+    let module = "a{--radius-md:1px;border-radius:var(--radius-md-x);color:var(--color-buy);\
+                  font:var( --font-sans, Arial)}";
+    c.s.storage
+        .private
+        .put(
+            &commerce::themes::object_key(&artifact, "server/entry.mjs"),
+            module.into(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(editor(&c).await["unused"], json!(["radius.md"]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn colours_no_longer_start_a_theme_build(db: PgPool) {
+    let c = setup(&db, "look-no-build").await;
+    let tokens = editor(&c).await["tokens"].clone();
+    let old = Call::post(
+        "/admin/v1/themes/revisions/tokens",
+        json!({ "tokens": tokens }),
+    );
+    let (status, _) = as_user(&c, "boss", old).await;
+    assert!(status.is_client_error(), "{status}");
+    let builds: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM queue.jobs WHERE kind = 'themes.build'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(builds, 0);
 }
