@@ -246,7 +246,8 @@ const SHOTS = [
   "product-desktop",
 ] as const;
 
-const stepName = (name: string) => {
+const stepName = (name: string, short: boolean) => {
+  if (short && name === "budget") return t("themes.stepNames.budgetShort");
   const known = STEPS.find((s) => s === name);
   return known ? t(`themes.stepNames.${known}`) : name;
 };
@@ -293,7 +294,7 @@ function Report(props: { detail: Schemas["RevisionDetail"] }) {
             <For each={report().steps}>
               {(s) => (
                 <tr>
-                  <td class={tdClass}>{stepName(s.name)}</td>
+                  <td class={tdClass}>{stepName(s.name, report().pipeline === "tokens")}</td>
                   <td class={tdClass}>
                     <Badge
                       tone={

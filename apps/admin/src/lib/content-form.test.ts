@@ -230,7 +230,10 @@ describe("publishing a page now", () => {
   it("sends the present time when there is no date", () => {
     expect(publishable(page(null), "draft", now).published_at).toBe("2026-03-03T10:00:00.000Z");
     expect(publishable(page(null), "scheduled", now).published_at).toBe("2026-03-03T10:00:00.000Z");
-    expect(publishable(page(null), undefined, now).published_at).toBe("2026-03-03T10:00:00.000Z");
+  });
+
+  it("leaves the time of a page nobody saved yet to the server", () => {
+    expect(publishable(page(null), undefined, now).published_at).toBeNull();
   });
 
   it("leaves a chosen date and a page that is already public alone", () => {

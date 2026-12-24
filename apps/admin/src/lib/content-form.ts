@@ -103,7 +103,7 @@ export const publishable = <P extends Schedule>(
   saved: PageState | undefined,
   now = new Date(),
 ): P =>
-  !page.published_at && saveEffect(saved, pageState(page, now)) === "publishNow"
+  saved && !page.published_at && saveEffect(saved, pageState(page, now)) === "publishNow"
     ? { ...page, published_at: now.toISOString() }
     : page;
 

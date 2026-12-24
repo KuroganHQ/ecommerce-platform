@@ -1227,6 +1227,7 @@ export const sk: Dictionary = {
       budget: "Rýchlosť a prístupnosť",
       smoke: "Skúšobný nákup",
       functional: "Testy zmeny",
+      budgetShort: "Prístupnosť a veľkosť skriptov",
     },
     measured: "Zobraziť namerané hodnoty",
     budgetCaption:
@@ -1378,7 +1379,7 @@ export const sk: Dictionary = {
     notPublished: "Nezverejnená",
     parts: "Časti stránky",
     pendingShortText:
-      "Zostavíme ju a vyskúšame rýchlosť a prístupnosť. Zvyčajne to trvá asi minútu. Stránku môžete opustiť.",
+      "Zostavíme ju, skontrolujeme prístupnosť a veľkosť skriptov a spravíme obrázky. Zvyčajne to trvá asi minútu. Stránku môžete opustiť.",
   },
   nav: {
     themes: "Vzhľad obchodu",
@@ -3058,7 +3059,7 @@ export const sk: Dictionary = {
     title: "Postrehy",
     description: "Možné problémy, zoradené podľa počtu návštev, ktorých sa týkajú.",
     list: "Postrehy",
-    empty: "Nenašiel sa žiadny problém",
+    empty: "Teraz nie je čo ukázať",
     emptyHint: "Každá kontrola potrebuje dosť návštev, kým môže niečo povedať.",
     affected: "Týka sa asi {{n}} návštev týždenne",
     since: "Od {{date}}",

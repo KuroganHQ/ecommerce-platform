@@ -138,7 +138,7 @@ export default function ContentEditor() {
   const save = createMutation(() => ({
     mutationFn: async (sent: Schemas["PageInput"]) => {
       setError(undefined);
-      const body = pageInput(sent);
+      const body = pageInput(publishable(sent, savedState()));
       const header = params.id ? tenantHeader() : creation.header(body);
       const key = tenantKey("content-pages");
       const detailKey = tenantKey("content-page");
@@ -171,10 +171,7 @@ export default function ContentEditor() {
   const submit = () => {
     const written = pageInput(draft()).translations;
     const untitled = written.length ? written.find((tr) => !tr.title.trim()) : { locale: "cs" };
-    if (!untitled) {
-      setDraft((d) => publishable(d, savedState()));
-      return save.mutate(draft());
-    }
+    if (!untitled) return save.mutate(draft());
     setLocale(untitled.locale);
     setError(
       t("content.titleMissing", {

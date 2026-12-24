@@ -1228,6 +1228,7 @@ export const en = {
       budget: "Speed and accessibility",
       smoke: "Test purchase",
       functional: "Tests of the change",
+      budgetShort: "Accessibility and size of scripts",
     },
     measured: "Show measured values",
     budgetCaption:
@@ -1380,7 +1381,7 @@ export const en = {
     notPublished: "Not published",
     parts: "Parts of the page",
     pendingShortText:
-      "We build it and test its speed and accessibility. It usually takes about a minute. You can leave this page.",
+      "We build it, check its accessibility and the size of its scripts, and take pictures of it. It usually takes about a minute. You can leave this page.",
   },
   nav: {
     themes: "Theme",
@@ -3057,7 +3058,7 @@ export const en = {
     title: "Insights",
     description: "Possible problems, by the number of visits they touch.",
     list: "Insights",
-    empty: "No problem was found",
+    empty: "Nothing to look at now",
     emptyHint: "Each check needs enough visits before it can say anything.",
     affected: "Affects about {{n}} visits a week",
     since: "Since {{date}}",

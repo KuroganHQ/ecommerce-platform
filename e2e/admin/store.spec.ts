@@ -185,6 +185,37 @@ test("an article whose later date was cleared is public after Publish now", asyn
     .toBe(200);
 });
 
+test("a refused Publish now takes the time of the next try", async () => {
+  await page.goto("/content/blog/new");
+  await page.getByLabel("Title", { exact: true }).fill("Jarní novinky");
+  await save("Save draft");
+  const url = "**/admin/v1/pages/*";
+  const times: string[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    times.push((route.request().postDataJSON() as { published_at: string }).published_at);
+    if (times.length > 1) return route.fallback();
+    await route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "slug_taken" },
+    });
+  });
+  await page.getByLabel("Status", { exact: true }).selectOption("published");
+  const publish = page.getByRole("button", { name: "Publish now" });
+  await publish.click();
+  await expect(page.getByRole("alert")).toHaveText("This URL slug is already used.");
+  const date = page.getByLabel("Date of the article");
+  await expect(date).toHaveValue("");
+  await publish.click();
+  await saved();
+  await page.unroute(url);
+  await expect(date).not.toHaveValue("");
+  expect(times).toHaveLength(2);
+  const [first = "", second = ""] = times;
+  expect(Date.parse(second)).toBeGreaterThan(Date.parse(first));
+});
+
 test("on a phone the visibility of a page is one tap away", async () => {
   await page.goto("/content/blog/new");
   await page.setViewportSize({ width: 390, height: 500 });
@@ -521,7 +552,7 @@ test("a recommendation switched while the settings are being saved stays switche
 
 test("an empty list of insights says what it does not know", async () => {
   await page.goto("/insights");
-  await expect(page.getByText("No problem was found")).toBeVisible();
+  await expect(page.getByText("Nothing to look at now")).toBeVisible();
   await expect(
     page.getByText("Each check needs enough visits before it can say anything."),
   ).toBeVisible();
