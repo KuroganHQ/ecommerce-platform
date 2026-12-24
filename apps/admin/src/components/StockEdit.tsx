@@ -7,6 +7,8 @@ import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from ".
 import { tenantKey } from "../lib/me.ts";
 import { STOCK_REASONS, type StockReason, stockChange, usualReason } from "../lib/stock.ts";
 
+export const stackedCell = "px-3 py-2 align-middle @lg:table-cell @lg:h-row";
+
 export type StockLevel = Schemas["LevelRow"];
 interface TypedChange {
   count: string;
@@ -140,7 +142,7 @@ export function StockChangeRow(props: {
   stacked?: boolean;
 }) {
   const row = () => `bg-subtle ${props.stacked ? "block @lg:table-row" : ""}`;
-  const cell = () => `${tdClass} text-left ${props.stacked ? "block @lg:table-cell" : ""}`;
+  const cell = () => `${props.stacked ? `${stackedCell} block` : tdClass} text-left`;
   const entry = () => props.stock.typed[props.level.variant_id];
   const change = () => stockChange(entry()?.count ?? "", props.level.on_hand);
   return (

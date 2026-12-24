@@ -486,7 +486,9 @@ export default function CampaignEditor() {
         <div class="mt-4">
           <Reach
             rules={
-              segments.data && (segments.data.items.find((x) => x.id === segmentId())?.rules ?? {})
+              segments.data
+                ? (segments.data.items.find((x) => x.id === segmentId())?.rules ?? {})
+                : undefined
             }
             written={Object.keys(body().content)}
           />

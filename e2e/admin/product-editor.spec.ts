@@ -246,6 +246,10 @@ test("on a phone the page jumps to price and visibility", async () => {
   await expect(priced).toContainText("CZK 520.00");
   await expect(priced).toContainText(/In stock: \d+/);
   await expect(price("M / Red")).toBeHidden();
+  const spills = await prices()
+    .getByRole("row")
+    .evaluateAll((rows) => rows.filter((r) => r.scrollHeight > r.clientHeight + 1).length);
+  expect(spills, "a closed row holds all of its text").toBe(0);
   await priced.click();
   await price("M / Red").fill("521");
   await priced.click();

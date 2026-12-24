@@ -298,9 +298,11 @@ function OrderTable(props: {
                     </div>
                     <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 @2xl:hidden">
                       {paymentBadge()}
-                      <span class="text-xs text-muted-foreground">
-                        {t(`paymentKinds.${order.payment_method}`)}
-                      </span>
+                      <Show when={payment.key !== "on_delivery"}>
+                        <span class="text-xs text-muted-foreground">
+                          {t(`paymentKinds.${order.payment_method}`)}
+                        </span>
+                      </Show>
                       {shippingBadge()}
                     </p>
                   </div>

@@ -228,11 +228,16 @@ test("a new campaign names who has no version yet, and its preview is one tap aw
     route.fulfill({ json: { count: 42, by_locale: { cs: 30, sk: 12 }, sample: [] } }),
   );
   await page.setViewportSize({ width: 390, height: 844 });
+  const asked: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/segments/preview")) asked.push(r.postDataJSON());
+  });
   await page.goto("/marketing/campaigns/new");
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Ahoj");
   const reach = page.getByRole("status").filter({ hasText: "can get your emails now" });
   await expect(reach).toContainText("42 people can get your emails now: Czech (30), Slovak (12)");
   await expect(reach).toContainText("No version yet for: Slovak (12).");
+  expect(asked, "asked once the segments are known").toEqual([{}]);
   const preview = page.getByRole("heading", { name: "Preview", exact: true });
   await expect(preview).not.toBeInViewport();
   await page.getByRole("button", { name: "Preview", exact: true }).click();

@@ -25,7 +25,7 @@ import {
 } from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
-import { StockChangeRow, type StockEdit, StockInput } from "./StockEdit.tsx";
+import { StockChangeRow, type StockEdit, StockInput, stackedCell } from "./StockEdit.tsx";
 
 type PriceList = Schemas["PriceList"];
 type History = Schemas["VariantPriceHistory"];
@@ -295,7 +295,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                     <tr class="block border-t border-border first:border-t-0 @lg:table-row @lg:border-0">
                       <th
                         scope="row"
-                        class={`${tdClass} block text-left font-semibold text-heading @lg:table-cell`}
+                        class={`${stackedCell} block text-left font-semibold text-heading`}
                       >
                         <Show when={props.variants.length > 1}>
                           <button
@@ -330,7 +330,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                         </Show>
                       </th>
                       <Show when={props.lists.length > 0}>
-                        <td class={`${tdClass} @lg:table-cell ${open(v.id) ? "block" : "hidden"}`}>
+                        <td class={`${stackedCell} ${open(v.id) ? "block" : "hidden"}`}>
                           <p class="mb-1 text-sm font-semibold text-heading @lg:hidden">
                             {t("prices.priceWithTax")}
                           </p>
@@ -355,7 +355,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                         </td>
                       </Show>
                       <td
-                        class={`${tdClass} items-center justify-between gap-3 text-right @lg:table-cell ${open(v.id) ? "flex" : "hidden"}`}
+                        class={`${stackedCell} items-center justify-between gap-3 text-right ${open(v.id) ? "flex" : "hidden"}`}
                       >
                         <span
                           aria-hidden="true"
