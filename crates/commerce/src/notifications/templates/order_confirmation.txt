@@ -2,7 +2,7 @@
 {% block intro %}{{ t("order_confirmation.intro", shop=brand.shop_name) }}
 {% endblock %}
 {% block after_summary %}{% for row in vat %}
-{{ t("order_confirmation.vat_rate") }} {{ row.rate }} %: {{ t("order_confirmation.vat_net") }} {{ row.net }}, {{ t("order_confirmation.vat_amount") }} {{ row.vat }}
+{{ t("order_confirmation.vat_rate") }} {{ t("order_confirmation.vat_exempt") if vat_exempt else row.rate ~ " %" }}: {{ t("order_confirmation.vat_net") }} {{ row.net }}, {{ t("order_confirmation.vat_amount") }} {{ row.vat }}
 {%- endfor %}
 
 {{ t("order_confirmation.delivery") }}: {{ shipping.method }}{% if shipping.pickup_point %}

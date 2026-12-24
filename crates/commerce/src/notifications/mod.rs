@@ -1064,6 +1064,13 @@ mod tests {
                 );
             }
         }
+        let mut exempt = vars.clone();
+        exempt["vat_exempt"] = json!(true);
+        exempt["vat"][0]["rate"] = json!("0");
+        let exempt = render(Template::OrderConfirmation, "sk", &brand(), &exempt).unwrap();
+        for body in [&exempt.html, &exempt.text] {
+            assert!(body.contains("oslobodené") && !body.contains("0 %"));
+        }
         let order = render(Template::Order, "cs", &brand(), &vars).unwrap();
         assert_eq!(order.subject, "Objednávka 2026000123");
         assert!(order.html.contains("Zelená") && order.html.contains("877 Kč"));
