@@ -12,7 +12,7 @@ use super::archive;
 use crate::audit;
 use crate::experiments;
 use crate::markets::invalid;
-use crate::notifications::brand::{oklch_lightness, to_hex, wcag_contrast};
+use crate::notifications::brand::{in_srgb, oklch_lightness, to_hex, wcag_contrast};
 
 const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
 const SYSTEM: &str = "system";
@@ -96,7 +96,8 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
 /// Two colours that meet on a page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
 pub struct ContrastPair {
-    /// A colour of the look, or `buy-label`: black or white, whichever the button picks for `buy`.
+    /// A colour of the look, or `buy-label`: the button's own, `oklch(from <buy> clamp(0, (0.6 - l)
+    /// * 1000, 1) 0 0)`, which is black, white or, where it turns, a grey.
     pub text: &'static str,
     /// The colour behind it.
     pub on: &'static str,
@@ -112,12 +113,12 @@ fn pairs() -> impl Iterator<Item = ContrastPair> {
 }
 
 fn color(tokens: &Value, key: &str) -> Option<String> {
+    let value = |key: &str| tokens["colors"][key].as_str();
     if key == BUY_LABEL {
-        let buy = color(tokens, "buy")?;
-        let white = oklch_lightness(&buy) < BUY_LABEL_TURNS;
-        return Some(if white { "#ffffff" } else { "#000000" }.into());
+        let label = ((BUY_LABEL_TURNS - oklch_lightness(value("buy")?)?) * 1000.0).clamp(0.0, 1.0);
+        return to_hex(&format!("oklch({label} 0 0)"));
     }
-    tokens["colors"][key].as_str().and_then(to_hex)
+    value(key).and_then(to_hex)
 }
 
 fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
@@ -319,8 +320,8 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
         }
     }
     for (key, value) in tokens["colors"].as_object().into_iter().flatten() {
-        if value.as_str().and_then(to_hex).is_none() {
-            return Err(bad(format!("colors.{key}: invalid value {value}")));
+        if *value != live["colors"][key] && !value.as_str().is_some_and(in_srgb) {
+            return Err(bad(format!("colors.{key}: {value} is not an sRGB colour")));
         }
     }
     let in_use: Vec<&Value> = live["fonts"]
@@ -351,6 +352,10 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
 }
 
 async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
+    let tenant = tx.tenant_id();
+    sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
+        .execute(&mut **tx)
+        .await?;
     let revision = sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
         .fetch_optional(&mut **tx)
         .await?;

@@ -94,12 +94,12 @@ async fn a_look_is_refused_when_it_is_unreadable_unlisted_or_out_of_date(db: PgP
     let (status, ..) = refused(&c, "clerk", good.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    let (status, code, detail) = refused(&c, "boss", with_buy(&start, "#0f9b23")).await;
+    let (status, code, detail) = refused(&c, "boss", with_buy(&start, "#309900")).await;
     assert_eq!(
         (status, code.as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, "unreadable_look")
     );
-    assert!(detail.contains("buy-label on buy is 3.66:1"), "{detail}");
+    assert!(detail.contains("buy-label on buy is 3.70:1"), "{detail}");
 
     for (group, key, value) in [
         ("colors", "buy", "red;}</style><script>"),
