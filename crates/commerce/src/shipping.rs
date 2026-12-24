@@ -300,7 +300,6 @@ pub async fn lowest_free_threshold(
     .await?)
 }
 
-/// The duty of the shop's own country (tax profile), whichever market it sells in.
 pub async fn counter_recording(tx: &mut TenantTx) -> Result<Option<CounterRecording>, Error> {
     let profile = tax::get(tx).await?;
     Ok(
@@ -312,7 +311,6 @@ pub async fn counter_recording(tx: &mut TenantTx) -> Result<Option<CounterRecord
     )
 }
 
-/// Whether this save confirms the recording; refuses to turn the payment on without it.
 async fn confirms_recording(
     tx: &mut TenantTx,
     before: Option<&ShippingMethod>,

@@ -22,7 +22,6 @@ export const recordingUnconfirmed = (method: Schemas["ShippingMethod"]) =>
   takesCounterPayment(method.carrier, method.cod_allowed, method.active) &&
   !method.counter_recording_confirmed_at;
 
-/** What the form must ask about recording: nothing, a confirmation it can wait for, or one it needs. */
 export function recordingAsk(
   form: ShippingForm,
   method?: Schemas["ShippingMethod"],
