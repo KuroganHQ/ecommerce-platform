@@ -4881,7 +4881,7 @@
         "tags": [
           "portability"
         ],
-        "summary": "Starts a CSV import of customers, historical orders (archived, A28) or newsletter\nsubscribers: PUT the file to `upload`, then call `analyze`. Nothing is written until\n`apply`. Honors `Idempotency-Key`.",
+        "summary": "Starts a CSV import of customers, historical orders (archived, A28), newsletter\nsubscribers or products: PUT the file to `upload`, then call `analyze`. Nothing is written\nuntil `apply`. Honors `Idempotency-Key`.",
         "operationId": "create_data_import",
         "parameters": [
           {
@@ -5086,7 +5086,7 @@
         "tags": [
           "portability"
         ],
-        "summary": "Imports the valid rows of an analyzed file in the background. Rows with errors are\nskipped; no email, stock movement, payment, invoice or event is ever triggered.",
+        "summary": "Imports the valid rows of an analyzed file in the background. Rows with errors are\nskipped; no email, stock movement, payment, invoice or event is ever triggered, except\nthat products change like an edit in the admin.",
         "operationId": "apply_data_import",
         "parameters": [
           {
@@ -12249,6 +12249,66 @@
             }
           },
           "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/products/export": {
+      "get": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Every product variant with its prices per market and stock as a CSV file (UTF-8). A product\nimport takes the same file back. Audited.",
+        "operationId": "export_products",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "How the merchant's spreadsheet reads a CSV.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "How the spreadsheet of the merchant's region reads a CSV.",
+              "enum": [
+                "semicolon",
+                "comma"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33165,7 +33225,8 @@
         "enum": [
           "customers",
           "orders",
-          "subscribers"
+          "subscribers",
+          "products"
         ]
       },
       "DataImportList": {
@@ -33242,9 +33303,16 @@
           "preview"
         ],
         "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowChange"
+            },
+            "description": "Products: what changes in the first 50 rows, prices and stock first."
+          },
           "counts": {
             "type": "object",
-            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`).",
+            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`new_products`, `unchanged`).",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -33272,6 +33340,13 @@
             },
             "description": "The file's column headers (for the mapping UI)."
           },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Products: columns of the file that are not imported."
+          },
           "invalid_rows": {
             "type": "integer",
             "format": "int32",
@@ -33283,6 +33358,13 @@
             "format": "int32",
             "description": "Records that do not exist yet / already exist (by email or order number).",
             "minimum": 0
+          },
+          "new_products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewProduct"
+            },
+            "description": "Products: the first 10 products the file would create (`counts.new_products` in all)."
           },
           "preview": {
             "type": "array",
@@ -34828,6 +34910,27 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "FieldChange": {
+        "type": "object",
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The column: `price_cz`, `stock`, `title`, ..."
+          },
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string",
+            "description": "Empty when there was no value. Amounts have a decimal point."
           }
         }
       },
@@ -38488,6 +38591,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "NewProduct": {
+        "type": "object",
+        "description": "A product a file would create, by its first row.",
+        "required": [
+          "line",
+          "sku",
+          "title"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sku": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "NewProposal": {
         "type": "object",
@@ -43424,6 +43549,40 @@
         },
         "additionalProperties": false
       },
+      "RowChange": {
+        "type": "object",
+        "description": "What a product import changes in one row.",
+        "required": [
+          "line",
+          "sku",
+          "title",
+          "created",
+          "fields"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "A new variant."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            }
+          },
+          "line": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sku": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "RowError": {
         "type": "object",
         "required": [
@@ -43448,7 +43607,7 @@
           "line": {
             "type": "integer",
             "format": "int64",
-            "description": "Line in the file (the header is line 1).",
+            "description": "Line in the file (the header is line 1); for products the row of the spreadsheet.",
             "minimum": 0
           }
         }

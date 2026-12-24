@@ -1069,9 +1069,9 @@ export interface paths {
         get: operations["list_data_imports"];
         put?: never;
         /**
-         * Starts a CSV import of customers, historical orders (archived, A28) or newsletter
-         *     subscribers: PUT the file to `upload`, then call `analyze`. Nothing is written until
-         *     `apply`. Honors `Idempotency-Key`.
+         * Starts a CSV import of customers, historical orders (archived, A28), newsletter
+         *     subscribers or products: PUT the file to `upload`, then call `analyze`. Nothing is written
+         *     until `apply`. Honors `Idempotency-Key`.
          */
         post: operations["create_data_import"];
         delete?: never;
@@ -1127,7 +1127,8 @@ export interface paths {
         put?: never;
         /**
          * Imports the valid rows of an analyzed file in the background. Rows with errors are
-         *     skipped; no email, stock movement, payment, invoice or event is ever triggered.
+         *     skipped; no email, stock movement, payment, invoice or event is ever triggered, except
+         *     that products change like an edit in the admin.
          */
         post: operations["apply_data_import"];
         delete?: never;
@@ -2808,6 +2809,26 @@ export interface paths {
          *     media, parameter values, tax categories). Honors `Idempotency-Key`.
          */
         post: operations["create_product"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every product variant with its prices per market and stock as a CSV file (UTF-8). A product
+         *     import takes the same file back. Audited.
+         */
+        get: operations["export_products"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7717,7 +7738,7 @@ export interface components {
             updated_at: string;
         };
         /** @enum {string} */
-        DataImportKind: "customers" | "orders" | "subscribers";
+        DataImportKind: "customers" | "orders" | "subscribers" | "products";
         DataImportList: {
             items: components["schemas"]["DataImport"][];
         };
@@ -7737,9 +7758,13 @@ export interface components {
         };
         /** @description Dry-run report (the apply step adds its outcome to `progress`). */
         DataImportReport: {
+            /** @description Products: what changes in the first 50 rows, prices and stock first. */
+            changes?: components["schemas"]["RowChange"][];
             /**
              * @description DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
-             *     `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`).
+             *     `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
+             *     `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
+             *     `new_products`, `unchanged`).
              */
             counts: {
                 [key: string]: number;
@@ -7749,6 +7774,8 @@ export interface components {
             existing: number;
             /** @description The file's column headers (for the mapping UI). */
             headers: string[];
+            /** @description Products: columns of the file that are not imported. */
+            ignored?: string[];
             /**
              * Format: int32
              * @description Rows with at least one error; they are skipped (a bad line drops its whole order).
@@ -7759,6 +7786,8 @@ export interface components {
              * @description Records that do not exist yet / already exist (by email or order number).
              */
             new: number;
+            /** @description Products: the first 10 products the file would create (`counts.new_products` in all). */
+            new_products?: components["schemas"]["NewProduct"][];
             /** @description The first 10 valid records as they will be imported. */
             preview: {
                 [key: string]: string;
@@ -8228,6 +8257,13 @@ export interface components {
         FeedHint: {
             source: components["schemas"]["Source"];
             url: string;
+        };
+        FieldChange: {
+            /** @description The column: `price_cz`, `stock`, `title`, ... */
+            field: string;
+            new: string;
+            /** @description Empty when there was no value. Amounts have a decimal point. */
+            old: string;
         };
         FieldRef: {
             field: string;
@@ -9417,6 +9453,13 @@ export interface components {
             market_ids?: string[];
             /** @example Česko – maloobchod */
             name: string;
+        };
+        /** @description A product a file would create, by its first row. */
+        NewProduct: {
+            /** Format: int64 */
+            line: number;
+            sku: string;
+            title: string;
         };
         NewProposal: {
             /** @description The entity's id (a menu's handle). */
@@ -10998,6 +11041,16 @@ export interface components {
         RoleChange: {
             role: components["schemas"]["Role"];
         };
+        /** @description What a product import changes in one row. */
+        RowChange: {
+            /** @description A new variant. */
+            created: boolean;
+            fields: components["schemas"]["FieldChange"][];
+            /** Format: int64 */
+            line: number;
+            sku: string;
+            title: string;
+        };
         RowError: {
             /**
              * @description `missing`, `invalid_email`, `invalid_date`, `in_future`, `duplicate`,
@@ -11008,7 +11061,7 @@ export interface components {
             field?: string | null;
             /**
              * Format: int64
-             * @description Line in the file (the header is line 1).
+             * @description Line in the file (the header is line 1); for products the row of the spreadsheet.
              */
             line: number;
         };
@@ -19723,6 +19776,39 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_products: {
+        parameters: {
+            query: {
+                /** @description How the merchant's spreadsheet reads a CSV. */
+                format: "semicolon" | "comma";
+            };
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
