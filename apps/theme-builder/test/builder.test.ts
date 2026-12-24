@@ -306,7 +306,7 @@ describe("pipeline", () => {
           preview_host: "preview-2--demo.localhost",
           preview_token: "tok",
           home_token: "fullest",
-          home_texts: [{ section: "hero", text: "01 Léto", button: false }],
+          home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
           pages: ["/"],
         };
       },
@@ -472,7 +472,7 @@ describe("pipeline", () => {
       expect(s.env.PREVIEW_COOKIE).toBe("__Host-preview=tok");
       expect(s.env.HOME_COOKIE).toBe("__Host-preview=fullest");
       expect(JSON.parse(s.env.HOME_TEXTS ?? "")).toEqual([
-        { section: "hero", text: "01 Léto", button: false },
+        { section: "hero", part: "heading", text: "01 Léto" },
       ]);
       expect(s.env.THEME_KIT_CHROMIUM_ARGS).toContain("MAP *.localhost caddy");
       return { exitCode: opts.exitCode ?? 0 };
@@ -535,7 +535,7 @@ describe("pipeline", () => {
         preview_host: "preview-2--demo.localhost",
         preview_token: "tok",
         home_token: "fullest",
-        home_texts: [{ section: "hero", text: "01 Léto", button: false }],
+        home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
         pages: ["/"],
       },
       report: {
@@ -737,7 +737,7 @@ describe("pipeline", () => {
   });
 
   test("a version that loses a text of a section fails and says on which page", async () => {
-    const missingTexts = ['the section hero does not show its text "01 Léto"'];
+    const missingTexts = ["the hero section does not show its heading"];
     const h = await harness({
       static: passedStatic,
       build: tinyBuild,
@@ -747,7 +747,7 @@ describe("pipeline", () => {
     const [status, report] = h.statuses.at(-1) ?? [];
     expect(status).toBe("failed");
     expect(report?.failures).toEqual([
-      'budget /: the section hero does not show its text "01 Léto" (home page with every section at its limits)',
+      "budget /: the hero section does not show its heading (home page with every section at its limits)",
     ]);
     const functional = h.specs.find((s) => s.step === "functional");
     expect(functional?.env).toMatchObject({ PREVIEW_COOKIE: "__Host-preview=tok" });

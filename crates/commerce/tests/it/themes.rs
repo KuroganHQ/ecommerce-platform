@@ -224,7 +224,10 @@ async fn a_version_is_checked_for_the_texts_of_the_sections_it_renders(db: PgPoo
         (
             "a0000000000000000000000000000002",
             json!(["for_you", "hero", "text_picture"]),
-            json!({"hero": [2, 1], "text_picture": [20, 4]}),
+            json!({
+                "hero heading": 1, "hero text": 1, "hero button": 1,
+                "text_picture heading": 4, "text_picture text": 16, "text_picture button": 4,
+            }),
         ),
     ] {
         let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
@@ -255,15 +258,13 @@ async fn a_version_is_checked_for_the_texts_of_the_sections_it_renders(db: PgPoo
         .await
         .unwrap();
 
-        let mut counted = json!({});
+        let mut counted: std::collections::BTreeMap<String, usize> = Default::default();
         for text in &check.home_texts {
-            let of_section = &mut counted[&text.section];
-            if of_section.is_null() {
-                *of_section = json!([0, 0]);
-            }
-            let count = &mut of_section[usize::from(text.button)];
-            *count = json!(count.as_i64().unwrap() + 1);
+            let part = json!(text.part);
+            let name = format!("{} {}", text.section, part.as_str().unwrap());
+            *counted.entry(name).or_default() += 1;
         }
+        let counted = json!(counted);
         assert_eq!(counted, expected);
         let shown = |token| keys().verify_preview(shop.tenant, token, now.timestamp());
         assert_eq!(shown(&check.home_token).unwrap().home, Shown::Limits);

@@ -139,11 +139,11 @@ test("the home page of its own token is measured and has to show the texts and b
       ...["--cookie", "preview=own", "--home-cookie", "preview=fullest"],
       "--home-texts",
       JSON.stringify([
-        { section: "products", text: "01 Na léto", button: false },
-        { section: "blog", text: "02 Pryč", button: false },
-        { section: "hero", text: "03 Vybrat", button: true },
-        { section: "text_picture", text: "04 Koupit", button: true },
-        { section: "text_picture", text: "05 Číst", button: true },
+        { section: "products", part: "heading", text: "01 Na léto" },
+        { section: "blog", part: "heading", text: "02 Pryč" },
+        { section: "hero", part: "button", text: "03 Vybrat" },
+        { section: "text_picture", part: "button", text: "04 Koupit" },
+        { section: "text_picture", part: "button", text: "05 Číst" },
       ]),
     ],
   );
@@ -152,9 +152,8 @@ test("the home page of its own token is measured and has to show the texts and b
     [
       "/",
       [
-        'the section blog does not show its text "02 Pryč"',
-        'the section text_picture does not show its button "04 Koupit"',
-        'the section text_picture does not show its button "05 Číst"',
+        "the blog section does not show its heading",
+        "the text_picture section does not show its button",
       ],
     ],
     ["/c/x", []],

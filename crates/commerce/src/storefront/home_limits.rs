@@ -47,14 +47,21 @@ pub(crate) async fn store_picture(storage: &Storage, tenant: Uuid) -> Result<(),
     Ok(())
 }
 
-/// A text of a section that the page of every theme has to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SectionPart {
+    Heading,
+    Text,
+    Button,
+}
+
+/// A text of a section that the page of every theme has to show. A button has to be a link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SectionText {
     /// The type of the section.
     pub section: String,
+    pub part: SectionPart,
     pub text: String,
-    /// The text of a button, which has to be a link.
-    pub button: bool,
 }
 
 struct Filler {
@@ -259,36 +266,45 @@ pub(super) async fn fill(
 }
 
 pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
+    use SectionPart::{Button, Heading, Text};
     let mut found = Vec::new();
     for view in Filler::new(Uuid::nil()).sections(&[], &[], &[]) {
-        let (section, texts, button) = match view.content {
-            HomeSectionContent::Hero(h) => ("hero", vec![h.title, h.subtitle], Some(h.cta)),
-            HomeSectionContent::Categories { title, .. } => {
-                ("categories", title.into_iter().collect(), None)
-            }
-            HomeSectionContent::Products { title, .. } => ("products", vec![title], None),
+        let (section, texts) = match view.content {
+            HomeSectionContent::Hero(h) => (
+                "hero",
+                vec![
+                    (Heading, h.title),
+                    (Text, h.subtitle),
+                    (Button, h.cta.label),
+                ],
+            ),
+            HomeSectionContent::Categories { title, .. } => (
+                "categories",
+                title.into_iter().map(|title| (Heading, title)).collect(),
+            ),
+            HomeSectionContent::Products { title, .. } => ("products", vec![(Heading, title)]),
             HomeSectionContent::ForYou {} => continue,
-            HomeSectionContent::Blog { title, .. } => ("blog", vec![title], None),
+            HomeSectionContent::Blog { title, .. } => ("blog", vec![(Heading, title)]),
             HomeSectionContent::TextPicture {
                 title,
-                mut paragraphs,
+                paragraphs,
                 button,
                 ..
-            } => {
-                paragraphs.insert(0, title);
-                ("text_picture", paragraphs, button)
-            }
+            } => (
+                "text_picture",
+                std::iter::once((Heading, title))
+                    .chain(paragraphs.into_iter().map(|p| (Text, p)))
+                    .chain(button.map(|b| (Button, b.label)))
+                    .collect(),
+            ),
         };
-        if !supported.iter().any(|s| s == section) {
-            continue;
+        if supported.iter().any(|s| s == section) {
+            found.extend(texts.into_iter().map(|(part, text)| SectionText {
+                section: section.to_owned(),
+                part,
+                text,
+            }));
         }
-        let of = |text, button| SectionText {
-            section: section.to_owned(),
-            text,
-            button,
-        };
-        found.extend(texts.into_iter().map(|text| of(text, false)));
-        found.extend(button.map(|b| of(b.label, true)));
     }
     found
 }
@@ -312,7 +328,8 @@ mod tests {
         let all = ["hero", "categories", "products", "blog", "text_picture"].map(str::to_owned);
         let texts = required_texts(&all);
         assert_eq!(texts.len(), 3 + 2 + 3 + 1 + 4 * 6);
-        assert_eq!(texts.iter().filter(|t| t.button).count(), 5);
+        let buttons = texts.iter().filter(|t| t.part == SectionPart::Button);
+        assert_eq!(buttons.count(), 5);
         for (i, a) in texts.iter().enumerate() {
             for (j, b) in texts.iter().enumerate() {
                 assert!(

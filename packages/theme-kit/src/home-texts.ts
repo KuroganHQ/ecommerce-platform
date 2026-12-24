@@ -12,12 +12,8 @@ export async function missingTexts(page: Page, texts: HomeText[]): Promise<strin
   const plain = (s: string) => s.replace(/\s+/g, "").toLowerCase();
   const all = plain(shown.page);
   const links = shown.links.map(plain);
-  return texts
-    .filter(({ text, button }) =>
-      button ? !links.some((l) => l.includes(plain(text))) : !all.includes(plain(text)),
-    )
-    .map(
-      ({ section, text, button }) =>
-        `the section ${section} does not show its ${button ? "button" : "text"} "${text}"`,
-    );
+  const missing = texts.filter(({ part, text }) =>
+    part === "button" ? !links.some((l) => l.includes(plain(text))) : !all.includes(plain(text)),
+  );
+  return [...new Set(missing.map((m) => `the ${m.section} section does not show its ${m.part}`))];
 }
