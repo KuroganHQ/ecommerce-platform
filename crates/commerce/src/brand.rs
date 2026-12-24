@@ -80,7 +80,7 @@ pub async fn set_logo(tx: &mut TenantTx, actor: &str, asset: Option<Uuid>) -> Re
     .execute(&mut **tx)
     .await?;
     let diff = json!({ "logo_asset_id": { "old": old, "new": asset } });
-    audit::record(tx, actor, "brand.logo_updated", "brand", None, &diff).await?;
+    audit::record(tx, actor, "email_branding.update", "brand", None, &diff).await?;
     changed(tx).await
 }
 
