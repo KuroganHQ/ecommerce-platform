@@ -1,5 +1,6 @@
+import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { run, sql } from "../admin/support";
+import { run, signInOwner, sql } from "../admin/support";
 import {
   acceptAndPlace,
   CZ,
@@ -152,7 +153,7 @@ for (const [size, viewport] of Object.entries({ phone: PHONE, desktop: DESKTOP }
       city: "Bratislava",
     });
     await expect(form.getByRole("textbox", { name: "IČO" })).toBeHidden();
-    await form.getByText("Nakupujem na firmu").click();
+    await form.getByRole("checkbox", { name: "Nakupujem na firmu" }).check();
     await form.locator('[name="billing_company"]').fill("Vzor s.r.o.");
     await form.getByRole("textbox", { name: "IČO" }).fill("50123456");
     await form.locator('[name="company_tax"]').fill("2120123456");
@@ -181,3 +182,81 @@ for (const [size, viewport] of Object.entries({ phone: PHONE, desktop: DESKTOP }
     await context.close();
   });
 }
+
+interface Papers {
+  invoices: { id: string; kind: string; pdf_ready: boolean; total: { amount_minor: number } }[];
+  order: { lines: { id: string }[]; total: { amount_minor: number } };
+}
+
+test("an exempt order is invoiced at dispatch and a refund credits it without VAT", async ({
+  browser,
+}) => {
+  const buyer = await newPage(browser, "sk-SK");
+  const email = `company-papers-${run}@example.test`;
+  await toCheckout(buyer, SK, "tricko-oversize", 2);
+  await fillContactAndAddress(buyer, email, "Bratislava");
+  await buyer.locator('input[autocomplete="organization"]').fill("Vzor s.r.o.");
+  await buyer.getByText("Nakupujem na firmu", { exact: true }).click();
+  await buyer.getByRole("textbox", { name: "IČO" }).fill("50123456");
+  await buyer.locator('[name="company_tax"]').fill("2120123456");
+  await buyer.getByRole("textbox", { name: "IČ DPH (nepovinné)" }).fill("SK2120123451");
+  await buyer.getByRole("radio", { name: /Packeta – na adresu/ }).check();
+  const pay = buyer.getByRole("radio", { name: /Testovacia platba/ });
+  await expect(pay).toBeEnabled();
+  await pay.check();
+  await acceptAndPlace(buyer, "Objednať s povinnosťou platby");
+  await expect(buyer.getByTestId("vat-note")).toContainText("Cena je bez DPH");
+  await buyer.getByRole("button", { name: "Objednať s povinnosťou platby" }).click();
+  await fakePay(buyer, "Pay");
+
+  const [id, tenant] = sql(
+    `SELECT id || '|' || tenant_id FROM orders WHERE email = '${email}'`,
+  ).split("|");
+  const admin = await signInOwner(browser);
+  const { token } = (await (await admin.request.get("/api/auth/token")).json()) as {
+    token: string;
+  };
+  const origin = `http://api.localhost:${process.env.HTTP_PORT ?? "8080"}`;
+  const call = async (method: string, path: string, data?: unknown) => {
+    const res = await admin.request.fetch(`${origin}/admin/v1/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "x-tenant-id": tenant ?? "" },
+      ...(data ? { data } : {}),
+    });
+    expect(res.ok(), `${method} ${path}: ${await res.text()}`).toBe(true);
+    return res;
+  };
+  const papers = async () => (await (await call("GET", `orders/${id}`)).json()) as Papers;
+  expect((await papers()).invoices, "no invoice before dispatch").toEqual([]);
+
+  sql(`INSERT INTO platform.exchange_rates (currency, fixing_date, amount, rate_milli)
+       VALUES ('EUR', (now() AT TIME ZONE 'Europe/Prague')::date, 1, 24305)
+       ON CONFLICT DO NOTHING`);
+  await call("POST", `orders/${id}/shipment`, {});
+  await call("POST", `orders/${id}/ship`);
+  const ready = async (kind: string) =>
+    (await papers()).invoices.find((i) => i.kind === kind && i.pdf_ready);
+  await expect.poll(() => ready("invoice"), { timeout: 30_000 }).toBeTruthy();
+  const { order: sold } = await papers();
+  expect((await ready("invoice"))?.total.amount_minor).toBe(sold.total.amount_minor);
+
+  await call("POST", `orders/${id}/refunds`, {
+    lines: [{ order_line_id: sold.lines[0]?.id, quantity: 1 }],
+  });
+  await expect.poll(() => ready("credit_note"), { timeout: 30_000 }).toBeTruthy();
+  expect(
+    sql(`SELECT string_agg(concat_ws(' ', kind, document->>'vat_treatment',
+                document->'totals'->>'vat_minor',
+                document->'customer'->'buyer_company'->>'vat_number'), '|' ORDER BY created_at)
+         FROM invoices WHERE order_id = '${id}'`),
+  ).toBe("invoice intra_eu_exempt 0 SK2120123451|credit_note intra_eu_exempt 0 SK2120123451");
+  for (const kind of ["invoice", "credit_note"]) {
+    const doc = await ready(kind);
+    const { url } = (await (await call("GET", `invoices/${doc?.id}/pdf`)).json()) as {
+      url: string;
+    };
+    const pdf = await admin.request.get(url);
+    expect(pdf.ok()).toBe(true);
+    writeFileSync(test.info().outputPath(`${kind}.pdf`), await pdf.body());
+  }
+});

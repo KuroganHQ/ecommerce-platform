@@ -80,10 +80,10 @@ export const companyInput = (c: CompanyValues, country: string) =>
 
 export function companyLine(c: Company, m: Record<string, string>): string {
   const vat =
-    c.country === "SK" ? "company.ic_dph" : c.country === "CZ" ? "company.dic" : "company.vat_id";
+    c.country === "SK" ? "checkout.company_ic_dph" : c.country === "CZ" ? "checkout.company_dic" : "checkout.company_vat_id";
   return [
     ["checkout.company_registration", c.registration_number],
-    ["company.dic", c.tax_number],
+    ["checkout.company_dic", c.tax_number],
     [vat, c.vat_number],
   ]
     .flatMap(([label, value]) => (label && value ? [`${t(m, label)} ${value}`] : []))

@@ -561,8 +561,8 @@ describe("buying for a company", () => {
   test("numbers are named as in the company's country", () => {
     const m = {
       "checkout.company_registration": "IČO",
-      "company.dic": "DIČ",
-      "company.ic_dph": "IČ DPH",
+      "checkout.company_dic": "DIČ",
+      "checkout.company_ic_dph": "IČ DPH",
     };
     expect(companyLine(VZOR, m)).toBe("IČO 50123456, DIČ 2120123456, IČ DPH SK2120123456");
     expect(
