@@ -8,6 +8,7 @@ import {
   contrast,
   hardToRead,
   inScreenColours,
+  realChanges,
   refusedPairs,
   withChanges,
 } from "./look.ts";
@@ -79,6 +80,11 @@ describe("what the merchant typed", () => {
     expect(shown).toEqual({ ...live, colors: { ...live.colors, buy: "#aa0000" } });
     expect(changedKeys(live, shown)).toEqual(["colors.buy"]);
     expect(changedKeys(live, structuredClone(live))).toEqual([]);
+  });
+
+  it("and put back to its start is no change", () => {
+    const typed = { "colors.buy": " #2448c9", "radius.md": "8px" };
+    expect(realChanges(typed, live)).toEqual({ "radius.md": "8px" });
   });
 
   it("during a save stays, also when it is the value from before the save", () => {

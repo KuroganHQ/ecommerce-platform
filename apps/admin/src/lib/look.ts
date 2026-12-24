@@ -17,6 +17,12 @@ export function withChanges(live: TokenGroups, changes: Changes): TokenGroups {
 export const trimmed = (changes: Changes): Changes =>
   Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, value.trim()]));
 
+/** Without what was typed and put back to its value in `start`. */
+export const realChanges = (changes: Changes, start: TokenGroups): Changes => {
+  const differs = new Set(changedKeys(start, withChanges(start, trimmed(changes))));
+  return Object.fromEntries(Object.entries(changes).filter(([key]) => differs.has(key)));
+};
+
 export const changedKeys = (a: TokenGroups, b: TokenGroups): string[] =>
   GROUPS.flatMap((g) =>
     [...new Set([...Object.keys(a[g]), ...Object.keys(b[g])])]

@@ -293,6 +293,7 @@ test("a theme version cannot be published before the page knows its colours", as
   await expect(confirm).toBeEnabled();
   await expect(dialog).not.toContainText(sentence);
 
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.unroute(`${list}/${id}`);
   await page.unroute(list);
   await openPage(page, "Online store", PAGE);

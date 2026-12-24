@@ -380,7 +380,7 @@ export default function Themes() {
           publishing()?.status === "superseded" ? "themes.rollback" : "themes.publish",
         )}
         cancelLabel={t("common.cancel")}
-        pending={publish.isPending}
+        pending={publish.isPending || liveTokens.isFetching || nextTokens.isFetching}
         onConfirm={() => {
           const r = publishing();
           if (r) publish.mutate(r.id);

@@ -18,6 +18,7 @@ import {
   type HardToRead,
   hardToRead,
   inScreenColours,
+  realChanges,
   refusedPairs,
   trimmed,
   withChanges,
@@ -27,11 +28,9 @@ import { COLOR_SECTIONS, type TokenGroups, tokenErrors, tokenGroups } from "../l
 
 type Editor = Schemas["LookEditor"];
 type Version = Schemas["LookVersion"];
-type Base = Pick<Editor, "revision_id" | "version">;
-type Edits = { changes: Changes; base: Base };
+type Edits = { changes: Changes; start: Editor };
 
-const baseOf = ({ revision_id, version }: Editor): Base => ({ revision_id, version });
-const sameBase = (a: Base, b: Base) =>
+const sameLook = (a: Editor, b: Editor) =>
   a.revision_id === b.revision_id && (a.version ?? null) === (b.version ?? null);
 const shownRatio = (ratio: number) => String(Math.floor(ratio * 100) / 100);
 
@@ -76,7 +75,7 @@ export default function Look() {
     const now = qc.getQueryData<Editor>(editorKey);
     setEdits((typed) => {
       const changes = after(typed?.changes ?? {}, sent);
-      return now && Object.keys(changes).length > 0 ? { changes, base: baseOf(now) } : undefined;
+      return now && Object.keys(changes).length > 0 ? { changes, start: now } : undefined;
     });
     showToast({ title: message, closeLabel: t("common.close") });
   };
@@ -87,10 +86,17 @@ export default function Look() {
     void qc.invalidateQueries({ queryKey: tenantKey("look") });
   };
   const publish = createMutation(() => ({
-    mutationFn: ({ changes, base, tokens }: Edits & { tokens: TokenGroups }) =>
+    mutationFn: ({
+      changes,
+      start: { revision_id, version },
+      tokens,
+    }: Edits & { tokens: TokenGroups }) =>
       goLive(changes, t("look.published"), (header) =>
         unwrap(
-          api.POST("/admin/v1/themes/look", { params: { header }, body: { ...base, tokens } }),
+          api.POST("/admin/v1/themes/look", {
+            params: { header },
+            body: { revision_id, version, tokens },
+          }),
         ),
       ),
     onError: failed,
@@ -110,7 +116,12 @@ export default function Look() {
 
   const page = (data: Accessor<Editor>) => {
     const saved = createMemo(() => tokenGroups(data().tokens));
-    const changes = () => edits()?.changes ?? {};
+    const changes = () => {
+      const now = edits();
+      if (!now) return {};
+      return busy() ? now.changes : realChanges(now.changes, tokenGroups(now.start.tokens));
+    };
+    const editing = () => Object.keys(changes()).length > 0;
     const typed = createMemo(() => withChanges(saved(), changes()));
     const shown = createMemo(() => withChanges(saved(), trimmed(changes())));
     const changed = createMemo(() => changedKeys(saved(), shown()));
@@ -141,8 +152,8 @@ export default function Look() {
       return found;
     });
     const overtaken = () => {
-      const base = edits()?.base;
-      return !!base && !busy() && !sameBase(base, baseOf(data()));
+      const start = edits()?.start;
+      return !!start && editing() && !busy() && !sameLook(start, data());
     };
     const locked = () => !can("admin") || !!data().theme_test;
     const ready = () =>
@@ -157,10 +168,8 @@ export default function Look() {
     const change = (value: string, to: string) => {
       if (locked()) return;
       setRefused(undefined);
-      setEdits((now) => ({
-        changes: { ...now?.changes, [value]: to },
-        base: now?.base ?? baseOf(data()),
-      }));
+      const start = (editing() && edits()?.start) || data();
+      setEdits({ changes: { ...changes(), [value]: to }, start });
     };
     return (
       <>
@@ -193,7 +202,7 @@ export default function Look() {
                 <Button
                   onClick={() => {
                     setError(undefined);
-                    setEdits((now) => now && { ...now, base: baseOf(data()) });
+                    setEdits({ changes: changes(), start: data() });
                     document.getElementById("look-publish")?.querySelector("button")?.focus();
                   }}
                 >
