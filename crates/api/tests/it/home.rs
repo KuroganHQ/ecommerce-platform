@@ -17,14 +17,14 @@ const DRAFT: &str = "/admin/v1/home/draft";
 const PUBLISH: &str = "/admin/v1/home/publish";
 const VERSIONS: &str = "/admin/v1/home/versions";
 
-struct Ctx {
-    s: api::AppState,
-    runtime: PgPool,
-    shop: Shop,
-    clerk: String,
+pub struct Ctx {
+    pub s: api::AppState,
+    pub runtime: PgPool,
+    pub shop: Shop,
+    pub clerk: String,
 }
 
-async fn setup(db: &PgPool, slug: &str) -> Ctx {
+pub async fn setup(db: &PgPool, slug: &str) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(db, 8).await;
     let shop = testkit::storefront::shop(&runtime, slug).await;
@@ -89,7 +89,7 @@ impl Ctx {
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     }
 
-    async fn asset(&self, tenant: Uuid, status: &str) -> Uuid {
+    pub async fn asset(&self, tenant: Uuid, status: &str) -> Uuid {
         let mut tx = tenant_tx(&self.runtime, tenant).await.unwrap();
         let id = sqlx::query_scalar(
             "INSERT INTO assets (tenant_id, key, status, variants) VALUES ($1, 'o', $2, $3)
