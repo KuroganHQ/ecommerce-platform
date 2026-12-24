@@ -1739,6 +1739,7 @@ export const en = {
     flows: "Automated emails",
     emails: "Emails",
     emailBranding: "Email branding",
+    staffEmails: "Emails to staff",
     home: "Home",
     discounts: "Discounts",
     onlineStore: "Online store",
@@ -1754,7 +1755,7 @@ export const en = {
       payments: "Payments and tax",
       paymentsDesc: "How customers pay, and VAT",
       shippingDesc: "Delivery options and carrier accounts",
-      emailsDesc: "What customers receive and how it looks",
+      emailsDesc: "What customers and staff receive and how it looks",
       team: "Team and security",
       teamDesc: "Who has access and what they did",
       integrations: "Integrations",
@@ -2781,6 +2782,18 @@ export const en = {
     person: "Person",
     since: "since {{date}}",
   },
+  staffEmails: {
+    lead: "Who gets an email about a new order or low stock. A card order counts once it is paid.",
+    newOrder: "New order",
+    lowStock: "Low stock",
+    lowStockDesc:
+      "One email in the morning, only when something newly sold out or fell under the limit.",
+    limit: "Limit in pieces",
+    limitHint: "Products with fewer pieces left are in the email. Empty: only sold-out ones.",
+    limitSaved: "Limit saved",
+    limitIs: "The email names products with fewer than {{limit}} pieces left.",
+    noLimit: "The shop has no limit, so the email names only sold-out products.",
+  },
   audit: {
     title: "Activity log",
     description: "Who changed what in the shop, newest first.",
@@ -3031,6 +3044,8 @@ export const en = {
         invited: "Invited team member",
         role_changed: "Changed the role of team member",
         removed: "Removed team member",
+        emails_changed: "Changed the emails of team member",
+        low_stock_limit_changed: "Changed the low-stock limit",
       },
       import: {
         created: "Started an import from",
@@ -4095,6 +4110,8 @@ export const en = {
     template_magic_link: "Sign-in link",
     template_password_changed: "Password changed",
     template_staff_invite: "Staff invitation",
+    template_staff_order: "New order (to staff)",
+    template_staff_stock: "Low stock (to staff)",
     placeholders: "{shop} becomes the name of your shop when the email is sent.",
     placeholdersOrder:
       "When the email is sent, {shop} becomes the name of your shop and {number} the order number.",

@@ -13,6 +13,7 @@ use commerce::payments::{bank, stripe};
 use commerce::portability::{export as data_export, imports as data_imports};
 use commerce::pricing::intervals;
 use commerce::search::{self, Meili, index::Rebuilt};
+use commerce::staff_mail;
 use commerce::storefront::PublicUrls;
 use commerce::storefront::purge::{self, Purge};
 use commerce::themes;
@@ -65,6 +66,7 @@ pub struct Extra {
     pub theme_builder: Option<ThemeBuilder>,
     /// WP12: carriers (tracking), the ČNB client and the Typst renderer.
     pub fulfillment: Option<Fulfillment>,
+    pub admin_origin: String,
 }
 
 /// Carrier tracking, ČNB rates, PDF rendering and refund payouts (WP12).
@@ -99,6 +101,7 @@ impl Extra {
             theme_builder: None,
             fulfillment: None,
             ads: None,
+            admin_origin: "http://admin.localhost".into(),
         })
     }
 }
@@ -137,6 +140,7 @@ pub fn all(
     let webhooks = extra.webhooks.clone();
     let wp12 = extra.fulfillment.clone();
     let ads = extra.ads.clone();
+    let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
     let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8) = (
         extra.ai.clone(),
         extra.ai.clone(),
@@ -207,6 +211,13 @@ pub fn all(
         })
         .register(STAFF_INVITE_MAIL, move |ctx, job| {
             staff_invite_mail(ctx, job, auth.clone())
+        })
+        .register(staff_mail::ORDER_JOB, move |ctx, job| {
+            staff_order_mail(ctx, job, admin1.clone())
+        })
+        .register(staff_mail::STOCK_SWEEP_JOB, staff_stock_sweep)
+        .register(staff_mail::STOCK_JOB, move |ctx, job| {
+            staff_stock_mail(ctx, job, admin2.clone())
         })
         .register(search::INDEX_PRODUCT_JOB, move |ctx, job| {
             search_index_product(ctx, job, m1.clone())
@@ -586,6 +597,56 @@ async fn staff_invite_mail(ctx: Ctx, job: Job, auth: Option<AuthService>) -> Res
     // Retried until the auth service is configured and reachable.
     let auth = auth.ok_or_else(|| JobError::Retry("AUTH_INTERNAL_URL is not configured".into()))?;
     commerce::staff::send_invitation(&ctx.db, &auth, tenant, member, callback)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
+async fn staff_order_mail(ctx: Ctx, job: Job, admin: String) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("new order without tenant".into()))?;
+    let order = job
+        .payload
+        .pointer("/payload/order_id")
+        .and_then(|v| v.as_str())
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| JobError::Permanent("payload has no order_id".into()))?;
+    let event = job.payload["type"].as_str().unwrap_or_default();
+    staff_mail::new_order(&ctx.db, &admin, tenant, order, event)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
+async fn staff_stock_sweep(ctx: Ctx, job: Job) -> Result<(), JobError> {
+    let at = job
+        .payload
+        .get("slot")
+        .and_then(serde_json::Value::as_i64)
+        .and_then(|slot| chrono::DateTime::from_timestamp(slot.checked_mul(3600)?, 0))
+        .ok_or_else(|| JobError::Permanent("payload has no slot".into()))?;
+    let tenants =
+        sqlx::query_scalar!("SELECT id FROM platform.tenants WHERE status = 'active' ORDER BY id")
+            .fetch_all(&ctx.db)
+            .await?;
+    for shop_job in tenants
+        .into_iter()
+        .filter_map(|t| staff_mail::morning_stock_job(t, at))
+    {
+        queue::enqueue(&ctx.db, &shop_job).await?;
+    }
+    Ok(())
+}
+
+async fn staff_stock_mail(ctx: Ctx, job: Job, admin: String) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("stock email without tenant".into()))?;
+    let day = job
+        .payload
+        .get("day")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .ok_or_else(|| JobError::Permanent("payload has no day".into()))?;
+    staff_mail::stock(&ctx.db, &admin, tenant, day)
         .await
         .map_err(|e| JobError::Retry(e.to_string()))
 }

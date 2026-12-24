@@ -262,7 +262,7 @@ pub async fn set_low_stock_limit(
     Ok(limit)
 }
 
-pub fn stock_job(tenant: Uuid, now: DateTime<Utc>) -> Option<NewJob<'static>> {
+pub fn morning_stock_job(tenant: Uuid, now: DateTime<Utc>) -> Option<NewJob<'static>> {
     let local = prague::local(now);
     if !STOCK_HOURS.contains(&local.hour()) {
         return None;
@@ -379,7 +379,8 @@ mod tests {
         let shop = Uuid::from_u128(7);
         let key = |at: &str| {
             let now = at.parse().unwrap();
-            stock_job(shop, now).map(|j| (j.idempotency_key.unwrap(), j.payload["day"].clone()))
+            morning_stock_job(shop, now)
+                .map(|j| (j.idempotency_key.unwrap(), j.payload["day"].clone()))
         };
         let morning = |day: &str| Some((format!("staff.stock_mail:{shop}:{day}"), json!(day)));
         assert_eq!(key("2026-07-01T04:59:00Z"), None);

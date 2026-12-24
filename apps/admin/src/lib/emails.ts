@@ -18,6 +18,8 @@ const TEMPLATES = [
   "payment_reminder",
   "review_invite",
   "staff_invite",
+  "staff_order",
+  "staff_stock",
   "watch_alert",
   "watch_confirm",
   "withdrawal_link",

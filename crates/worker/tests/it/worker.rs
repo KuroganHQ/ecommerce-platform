@@ -2025,3 +2025,37 @@ async fn a_new_order_emails_the_owner_once_without_the_customers_contact(db: PgP
     }
     assert!(!mail.contains("buyer@example.com"));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn low_stock_is_emailed_once_on_a_prague_morning(db: PgPool) {
+    use testkit::smtp::{FakeSmtp, Mode};
+
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "stock-mail").await;
+    testkit::staff(&runtime, shop.tenant, "owner", "owner").await;
+    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
+        .await
+        .unwrap();
+    commerce::staff_mail::set_low_stock_limit(&mut tx, "owner", Some(20))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let smtp = FakeSmtp::start(Mode::Accept).await;
+    let (stop, task) = start(&runtime, staff_mail_handlers(&smtp), fast_config());
+    for (hour, emails) in [(4, 0), (5, 1), (6, 1)] {
+        let at = Utc.with_ymd_and_hms(2026, 7, 1, hour, 0, 0).unwrap();
+        let slot = at.timestamp() / 3600;
+        let cron = NewJob::new(
+            commerce::staff_mail::STOCK_SWEEP_JOB,
+            json!({ "slot": slot }),
+        );
+        let id = queue::enqueue(&runtime, &cron).await.unwrap();
+        wait_for_status(&db, id, "done").await;
+        drain(&db, &runtime, shop.tenant).await;
+        assert_eq!(smtp.received().len(), emails, "{hour}:00 UTC");
+    }
+    stop.send(true).unwrap();
+    task.await.unwrap();
+    assert!(smtp.received()[0].contains("TEE-1"));
+}

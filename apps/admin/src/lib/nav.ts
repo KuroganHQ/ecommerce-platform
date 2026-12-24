@@ -249,6 +249,12 @@ export const sections: readonly NavSection[] = [
         label: "nav.emailBranding",
         min: "staff",
       },
+      {
+        href: "/settings/staff-emails",
+        chatPage: "staff_emails",
+        label: "nav.staffEmails",
+        min: "staff",
+      },
     ],
   },
   {

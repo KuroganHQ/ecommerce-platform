@@ -71,6 +71,7 @@ admin_pages! {
     Carriers "carriers" "/settings/carriers" Admin "carrier accounts",
     Emails "emails" "/settings/emails" Admin "log of emails the shop sent, and addresses it never mails",
     EmailBranding "email_branding" "/settings/email-branding" Staff "logo and texts of the emails customers get",
+    StaffEmails "staff_emails" "/settings/staff-emails" Staff "who on the team is emailed about new orders and low stock, and the low-stock limit",
     Staff "staff" "/staff" Admin "staff members and their roles",
     AuditLog "audit_log" "/audit-log" Admin "who changed what",
     Privacy "privacy" "/data/privacy" Admin "data export and customer data erasure",

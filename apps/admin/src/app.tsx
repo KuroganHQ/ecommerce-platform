@@ -20,6 +20,7 @@ const Categories = lazy(() => import("./pages/Categories.tsx"));
 const Parameters = lazy(() => import("./pages/Parameters.tsx"));
 const Markets = lazy(() => import("./pages/Markets.tsx"));
 const Staff = lazy(() => import("./pages/Staff.tsx"));
+const StaffEmails = lazy(() => import("./pages/StaffEmails.tsx"));
 const AuditLog = lazy(() => import("./pages/AuditLog.tsx"));
 const Security = lazy(() => import("./pages/Security.tsx"));
 const PriceLists = lazy(() => import("./pages/PriceLists.tsx"));
@@ -170,6 +171,7 @@ export function App() {
           <Route path="/settings/checkout-origins" component={CheckoutOrigins} />
           <Route path="/settings/emails" component={Emails} />
           <Route path="/settings/email-branding" component={EmailBranding} />
+          <Route path="/settings/staff-emails" component={StaffEmails} />
           <Route path="/marketing/subscribers" component={Subscribers} />
           <Route path="/marketing/reviews" component={Reviews} />
           <Route path="/marketing/flows" component={Flows} />

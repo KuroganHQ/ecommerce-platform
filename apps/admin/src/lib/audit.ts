@@ -55,6 +55,7 @@ const LIST_PAGES: Record<string, string> = {
   flow: "/marketing/flows",
   insight_signal: "/insights",
   legal_entity: "/content/legal",
+  low_stock_limit: "/settings/staff-emails",
   market: "/markets",
   menu: "/content/menus",
   parameter: "/parameters",
