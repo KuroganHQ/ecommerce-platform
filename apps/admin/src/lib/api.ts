@@ -52,11 +52,13 @@ export async function unwrap<T>(
     if (typeof e === "object" && e !== null) {
       const code = Reflect.get(e, "code");
       const detail = Reflect.get(e, "detail");
+      const field = Reflect.get(e, "field");
       if (typeof code === "string") {
         throw new ApiError(
           r.response.status,
           code,
           typeof detail === "string" ? detail : undefined,
+          typeof field === "string" ? field : undefined,
         );
       }
     }

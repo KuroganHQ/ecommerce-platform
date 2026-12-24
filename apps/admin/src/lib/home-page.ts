@@ -1,35 +1,196 @@
 import type { Schemas } from "./api.ts";
+import { ApiError } from "./authed-fetch.ts";
 import { HERO_FIELDS } from "./experiments.ts";
 import { compactI18n } from "./product-form.ts";
 
-type Texts = Record<string, string>;
+export type Texts = Record<string, string>;
+export type Home = Schemas["HomeEditor"];
+type Section = Schemas["HomeSection"];
+type Image = Schemas["HomeImage"];
+type Source = Schemas["ProductSource"];
+export type SectionType = Exclude<Section["type"], "hero">;
 
-export interface HeroForm {
+export interface PictureForm {
+  image: string;
+  alt: Texts;
+  decorative: boolean;
+}
+
+export interface HeroForm extends PictureForm {
   title: Texts;
   subtitle: Texts;
   cta: Texts;
-  image: string;
-  alt: Texts;
+}
+
+export interface SectionForm extends PictureForm {
+  id: string;
+  type: SectionType;
+  hidden: boolean;
+  markets: string[];
+  layout: Schemas["CategoryLayout"] | Schemas["ProductLayout"];
+  heading: Texts;
+  text: Texts;
+  label: Texts;
+  href: string;
+  imageSide: Schemas["ImageSide"];
+  categoryIds: string[];
+  source: Source["kind"];
+  sourceId: string;
+  productIds: string[];
+}
+
+export interface PageForm {
+  hero: HeroForm;
+  sections: SectionForm[];
 }
 
 export const HERO_LIMITS = { title: 80, subtitle: 200, cta: 30 } as const;
+export const TEXT_LIMITS: Record<string, number> = {
+  ...HERO_LIMITS,
+  heading: 60,
+  text: 600,
+  label: 30,
+  alt: 300,
+};
+export const MAX_PARAGRAPHS = 4;
+export const MAX_PRODUCTS = 8;
+export const MAX_CATEGORIES = { large: 3, small: 12 };
+export const MAX_SECTIONS = 12;
+export const MOST: Record<SectionType, number> = {
+  categories: 2,
+  products: 3,
+  for_you: 1,
+  blog: 1,
+  text_picture: 4,
+};
+export const SECTION_TYPES = Object.keys(MOST) as SectionType[];
+
+const pictureForm = (image: Image | null | undefined): PictureForm => ({
+  image: image?.asset_id ?? "",
+  alt: image?.alt ?? {},
+  decorative: image?.decorative ?? false,
+});
+
+const pictureInput = ({ image, alt, decorative }: PictureForm): { image?: Image } => {
+  if (!image) return {};
+  if (decorative) return { image: { asset_id: image, alt: {}, decorative } };
+  return { image: { asset_id: image, alt: compactI18n(alt) } };
+};
 
 export const heroForm = (hero: Schemas["HomeHero"]): HeroForm => ({
   title: hero.title ?? {},
   subtitle: hero.subtitle ?? {},
   cta: hero.cta ?? {},
-  image: hero.image?.asset_id ?? "",
-  alt: hero.image?.alt ?? {},
+  ...pictureForm(hero.image),
 });
 
+const filled = (texts: Texts) => Object.keys(compactI18n(texts)).length > 0;
+
 export function heroInput(form: HeroForm): Schemas["HomeHero"] {
-  const input: Schemas["HomeHero"] = {};
-  for (const field of HERO_FIELDS) {
-    const texts = compactI18n(form[field]);
-    if (Object.keys(texts).length > 0) input[field] = texts;
-  }
-  if (form.image) input.image = { asset_id: form.image, alt: compactI18n(form.alt) };
+  const input: Schemas["HomeHero"] = pictureInput(form);
+  for (const field of HERO_FIELDS) if (filled(form[field])) input[field] = compactI18n(form[field]);
   return input;
+}
+
+export const blankSection = (type: SectionType): SectionForm => ({
+  id: `s-${crypto.randomUUID().replaceAll("-", "")}`,
+  type,
+  hidden: false,
+  markets: [],
+  layout: type === "categories" ? "large" : "row",
+  heading: {},
+  text: {},
+  label: {},
+  href: "",
+  ...pictureForm(undefined),
+  imageSide: "right",
+  categoryIds: [],
+  source: "automatic",
+  sourceId: "",
+  productIds: [],
+});
+
+export function sectionForm(section: Section): SectionForm {
+  if (section.type === "hero") throw new Error("The hero is not one of the sections under it");
+  const { id, type, hidden = false, markets = [] } = section;
+  const form = { ...blankSection(type), id, hidden, markets };
+  if ("heading" in section) form.heading = section.heading ?? {};
+  if ("layout" in section) form.layout = section.layout;
+  if (section.type === "categories") form.categoryIds = section.category_ids ?? [];
+  if (section.type === "products") {
+    const { source } = section;
+    form.source = source.kind;
+    if ("id" in source) form.sourceId = source.id;
+    if ("product_ids" in source) form.productIds = source.product_ids;
+  }
+  if (section.type === "text_picture") {
+    Object.assign(form, pictureForm(section.image));
+    form.text = section.text;
+    form.imageSide = section.image_side ?? "right";
+    form.label = section.button?.label ?? {};
+    form.href = section.button?.href ?? "";
+  }
+  return form;
+}
+
+const sourceInput = (form: SectionForm): Source => {
+  const { source: kind, sourceId: id, productIds: product_ids } = form;
+  if (kind === "picked") return { kind, product_ids };
+  return kind === "category" || kind === "collection" ? { kind, id } : { kind };
+};
+
+export function sectionInput(form: SectionForm): Section {
+  const { id, type, layout } = form;
+  const base = {
+    id,
+    ...(form.hidden && { hidden: true }),
+    ...(form.markets.length > 0 && { markets: form.markets }),
+  };
+  const heading = filled(form.heading) ? { heading: compactI18n(form.heading) } : {};
+  switch (type) {
+    case "categories": {
+      const picked = form.categoryIds.length > 0 && { category_ids: form.categoryIds };
+      return {
+        ...base,
+        ...heading,
+        ...picked,
+        type,
+        layout: layout === "small" ? layout : "large",
+      };
+    }
+    case "products":
+      return {
+        ...base,
+        ...heading,
+        type,
+        layout: layout === "grid" ? layout : "row",
+        source: sourceInput(form),
+      };
+    case "for_you":
+      return { ...base, type };
+    case "blog":
+      return { ...base, ...heading, type };
+    case "text_picture": {
+      const href = form.href.trim();
+      const button = (filled(form.label) || href) && {
+        button: { label: compactI18n(form.label), href },
+      };
+      return {
+        ...base,
+        ...pictureInput(form),
+        ...button,
+        type,
+        heading: compactI18n(form.heading),
+        text: compactI18n(form.text),
+        image_side: form.imageSide,
+      };
+    }
+  }
+}
+
+export function pageForm(home: Home): PageForm {
+  const { hero, sections } = home.draft ?? home;
+  return { hero: heroForm(hero), sections: sections.map(sectionForm) };
 }
 
 const ordered = (hero: Schemas["HomeHero"]) =>
@@ -44,4 +205,36 @@ export function emptyShows(texts: Texts, locale: string): "standard" | "other" |
   const { [locale]: own, ...others } = compactI18n(texts);
   if (Object.keys(others).length === 0) return "standard";
   return own ? undefined : "other";
+}
+
+export interface Place {
+  section: string;
+  field?: string;
+  locale?: string;
+}
+
+export function refusedPlace(error: unknown): Place | undefined {
+  if (!(error instanceof ApiError) || !error.field) return undefined;
+  const [section = "", field, locale] = error.field.split(".");
+  return { section, ...(field && { field }), ...(locale && { locale }) };
+}
+
+export const textLength = (text: string) => [...text.trim()].length;
+
+export function textProblem(field: string, text: string) {
+  const max = TEXT_LIMITS[field] ?? 0;
+  if (textLength(text) > max) return { key: "homePage.tooLong", max } as const;
+  if (text.split("\n").filter((line) => line.trim()).length > MAX_PARAGRAPHS)
+    return { key: "homePage.tooManyParagraphs", max: MAX_PARAGRAPHS } as const;
+  return { key: field === "alt" ? "homePage.describe" : "homePage.fillIn", max } as const;
+}
+
+export function toggleMarket(
+  chosen: readonly string[],
+  all: readonly string[],
+  id: string,
+  on: boolean,
+): string[] {
+  const shown = all.filter((m) => (m === id ? on : chosen.length === 0 || chosen.includes(m)));
+  return shown.length === all.length ? [] : shown;
 }

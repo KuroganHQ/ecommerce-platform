@@ -19,7 +19,7 @@ import { SaveBar } from "../components/SaveBar.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { categoryOptions, useCategoryTree, useMarkets } from "../lib/queries.ts";
+import { categoryOptions, useCategoryTree, useCollections, useMarkets } from "../lib/queries.ts";
 
 type Settings = Schemas["RecommendationSettings"];
 type Toggle = "bestsellers" | "bought_together" | "seasonal" | "recently_viewed" | "personalized";
@@ -95,10 +95,7 @@ export default function Recommendations() {
   const [collection, setCollection] = createSignal<string>("");
   const [customer, setCustomer] = createSignal("");
   const [asked, setAsked] = createSignal<Record<string, string | number> | null>(null);
-  const collections = createQuery(() => ({
-    queryKey: tenantKey("collections"),
-    queryFn: () => unwrap(api.GET("/admin/v1/collections", { params: { header: tenantHeader() } })),
-  }));
+  const collections = useCollections();
   const anyProduct = createQuery(() => ({
     queryKey: tenantKey("any-product"),
     queryFn: () =>

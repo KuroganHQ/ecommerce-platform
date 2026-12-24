@@ -12,6 +12,15 @@ import { Icon, type IconName } from "./icon.tsx";
 const closeButtonClass =
   "grid size-control shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground";
 
+type ReturnFocus = () => HTMLElement | null | undefined;
+
+const focusOnClose = (to: ReturnFocus | undefined) => () => {
+  const target = to?.();
+  if (!target) return;
+  // Kobalte's menu focuses its trigger after this event, even when it is prevented.
+  setTimeout(() => target.focus());
+};
+
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -27,6 +36,7 @@ export interface DialogProps {
   placement?: "center" | "top";
   /** Localised label of the header's close (X) button; the button is omitted without it. */
   closeLabel?: string;
+  returnFocus?: ReturnFocus;
 }
 
 /** Pajamas modal: focus trap, Escape closes, labelled by its title (Kobalte Dialog). */
@@ -43,6 +53,7 @@ export function Dialog(props: DialogProps) {
           }}
         >
           <KDialog.Content
+            onCloseAutoFocus={focusOnClose(props.returnFocus)}
             class="flex w-full flex-col rounded-xl bg-card shadow-overlay"
             classList={{
               "max-w-lg": props.size === "sm",
@@ -95,6 +106,7 @@ export interface ConfirmProps {
   onConfirm: () => void;
   pending?: boolean;
   danger?: boolean;
+  returnFocus?: ReturnFocus;
 }
 
 export function ConfirmDialog(props: ConfirmProps) {
@@ -105,6 +117,7 @@ export function ConfirmDialog(props: ConfirmProps) {
       title={props.title}
       description={props.description}
       size="sm"
+      returnFocus={props.returnFocus}
       footer={
         <>
           <Button onClick={() => props.onOpenChange(false)}>{props.cancelLabel}</Button>
@@ -284,6 +297,7 @@ export function Menu(props: {
   header?: JSX.Element;
   triggerClass?: string;
   placement?: "bottom-start" | "bottom-end" | "right-start" | "top-start";
+  returnFocus?: ReturnFocus;
 }) {
   return (
     <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={4}>
@@ -297,7 +311,10 @@ export function Menu(props: {
         {props.trigger}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content class={menuPanelClass}>
+        <DropdownMenu.Content
+          class={menuPanelClass}
+          onCloseAutoFocus={focusOnClose(props.returnFocus)}
+        >
           <Show when={props.header}>
             <div class="px-2 py-2 text-sm text-muted-foreground">{props.header}</div>
             <DropdownMenu.Separator class="-mx-1 my-1 border-border" />

@@ -28,7 +28,7 @@ import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.
 import { type Collection, collectionState, homeCounts } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
 import { instant, toLocalInput } from "../lib/money.ts";
-import { useMarkets } from "../lib/queries.ts";
+import { useCollections, useMarkets } from "../lib/queries.ts";
 
 type Kind = Schemas["CollectionKind"];
 
@@ -81,10 +81,7 @@ export default function Collections() {
   const [error, setError] = createSignal<string>();
   const set = (patch: Partial<Form>) => setForm({ ...form(), ...patch });
 
-  const list = createQuery(() => ({
-    queryKey: tenantKey("collections"),
-    queryFn: () => unwrap(api.GET("/admin/v1/collections", { params: { header: tenantHeader() } })),
-  }));
+  const list = useCollections();
   const rows = () => list.data?.items ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("collections") });
 

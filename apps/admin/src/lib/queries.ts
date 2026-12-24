@@ -96,6 +96,13 @@ export function useThemeAiRuns() {
   }));
 }
 
+export function useCollections() {
+  return createQuery(() => ({
+    queryKey: tenantKey("collections"),
+    queryFn: () => unwrap(api.GET("/admin/v1/collections", { params: { header: tenantHeader() } })),
+  }));
+}
+
 /** Campaign recipient segments (WP18). */
 export function useSegments() {
   return createQuery(() => ({

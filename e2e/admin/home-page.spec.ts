@@ -24,8 +24,13 @@ let shop = "";
 const heading = () => page.getByRole("textbox", { name: "Heading", exact: true });
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const picture = () => page.getByLabel("Upload image");
-const shows = (text: string) => expect(page.getByTestId("preview-state")).toHaveText(text);
-const OUTDATED = "This preview is out of date. Press Preview to see the current state.";
+const saved = () =>
+  expect(page.getByTestId("save-state")).toHaveText("Draft saved. Shoppers do not see it yet.", {
+    timeout: 30_000,
+  });
+const allLive = () =>
+  expect(page.getByTestId("save-state")).toHaveText("Shoppers see all your changes.");
+const frame = () => page.locator('iframe[title="Preview"]').contentFrame();
 const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 const hero = async (path = "/") => {
   const html = await (await page.request.get(`${shop}${path}`)).text();
@@ -66,7 +71,8 @@ test.afterAll(async () => {
 test("the owner sees the hero in the shop before shoppers do, in each language", async () => {
   const before = await eventually(() => hero());
   await openPage(page, "Online store", "Home page");
-  await expect(page.getByText(`Empty shows: ${before}`)).toBeVisible();
+  await button(/^Main banner/).click();
+  await expect(heading()).toHaveAccessibleDescription(new RegExp(`^Empty shows: ${before}`));
   await expect(button("Publish")).toBeDisabled();
 
   await heading().fill("Teplo na zimu");
@@ -75,38 +81,68 @@ test("the owner sees the hero in the shop before shoppers do, in each language",
     mimeType: "image/png",
     buffer: pngFixture(1200, 900),
   });
-  await expect(page.getByLabel("Picture description")).toBeVisible();
   await page.getByLabel("Picture description").fill("Vlněná čepice");
+  await saved();
+  await expect(frame().getByRole("heading", { level: 1 })).toHaveText("Teplo na zimu");
+  await expect(frame().getByRole("img", { name: "Vlněná čepice" })).toBeVisible();
+
   await page.getByRole("tab", { name: "Slovak" }).click();
   await expect(heading()).toHaveAccessibleDescription(
-    "Shoppers in this language see the text of another language until you fill this in.",
+    /^Shoppers in this language see the text of another language until you fill this in\./,
   );
   await heading().fill("Teplo na zimu po slovensky");
-
-  const frame = page.locator('iframe[title="Preview"]');
-  await expect(async () => {
-    await button("Preview").click();
-    await expect(frame.contentFrame().getByRole("heading", { level: 1 })).toHaveText(
-      "Teplo na zimu po slovensky",
-      { timeout: 5_000 },
-    );
-  }).toPass({ timeout: 45_000 });
-  await expect(button("Preview")).toBeFocused();
-  await shows("Shop language: Slovak. Your changes, not published yet.");
-  await expect(frame.contentFrame().getByRole("img", { name: "Vlněná čepice" })).toBeVisible();
+  await saved();
+  await expect(frame().getByRole("heading", { level: 1 })).toHaveText("Teplo na zimu po slovensky");
+  await expect(heading()).toBeFocused();
+  await expect(page.getByTestId("preview-state")).toContainText("Your changes, not published yet.");
   expect(await hero(), "shoppers still see the old page").toBe(before);
   await expectAccessible(page, "home page editor");
 
-  await heading().fill("Teplo na zimu SK");
-  await shows(OUTDATED);
-  await heading().fill("Teplo na zimu po slovensky");
   await button("Publish").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("The home page is live.")).toBeVisible();
   await expect(button("Publish")).toBeFocused();
-  await shows("Shop language: Slovak. This is what shoppers see now.");
+  await allLive();
   await live("Teplo na zimu");
   await live("Teplo na zimu po slovensky", "/sk");
+});
+
+test("a new section goes live with its picture described, and out again when hidden", async () => {
+  await button("Add section").click();
+  await page.getByRole("menuitem", { name: /^Text and picture/ }).click();
+  await page.getByRole("tab", { name: "Czech" }).click();
+  await heading().fill("Naše dílna");
+  await page
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("Šijeme doma.\nOd roku 1990.");
+  await picture()
+    .last()
+    .setInputFiles({
+      name: "dilna.png",
+      mimeType: "image/png",
+      buffer: pngFixture(800, 600),
+    });
+  await saved();
+  await expect(frame().getByRole("heading", { name: "Naše dílna" })).toBeVisible();
+
+  await button("Publish").click();
+  await expect(page.getByTestId("save-state")).toHaveText(
+    "This did not work. Text and picture: Naše dílna: Describe the picture, or tick that it is only decoration.",
+  );
+  await page.getByRole("checkbox", { name: "Only decoration" }).check();
+  await saved();
+  await button("Publish").click();
+  await allLive();
+  const home = async () => (await page.request.get(`${shop}/`)).text();
+  await eventually(async () => (await home()).includes("Naše dílna"));
+
+  await button("More actions: Text and picture: Naše dílna").click();
+  await page.getByRole("menuitem", { name: "Hide" }).click();
+  await saved();
+  await button("Publish").click();
+  await allLive();
+  await eventually(async () => !(await home()).includes("Naše dílna"));
+  await button(/^Main banner/).click();
 });
 
 test("a refused picture is explained and leaves the focus on the field", async () => {
@@ -130,52 +166,34 @@ test("a refused picture is explained and leaves the focus on the field", async (
   await expect(chosen).not.toHaveValue(before);
   await expect(picture()).toBeFocused();
   await chosen.selectOption(before);
+  await saved();
 });
 
-test("an earlier version is put back by keyboard", async () => {
+test("an earlier version is put back by keyboard, a draft is discarded", async () => {
   await page.getByRole("tab", { name: "Czech" }).click();
   await heading().fill("Jaro");
   await heading().press("Enter");
   await live("Jaro");
   await expect(heading()).toBeFocused();
-  await expect(heading()).toHaveValue("Jaro");
-  await shows(OUTDATED);
+  await allLive();
 
   const history = page.getByRole("main").locator("summary").filter({ hasText: "Earlier versions" });
   await history.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("listitem").filter({ hasText: "Jaro" })).toContainText("Live now");
+  await expect(page.getByRole("listitem").filter({ hasText: "Live now" })).toContainText("Jaro");
   const putBack = button(/^Put back the version from/).first();
   await putBack.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("The earlier version is live again.")).toBeVisible();
-  await expect(page.locator(":focus")).toHaveAccessibleName(/^Put back the version from/);
   await live("Teplo na zimu");
-});
+  await expect(heading()).toHaveValue("Teplo na zimu");
 
-test("a draft somebody else saved in the meantime is not published, and the text stays", async () => {
-  const before = await hero();
-  await heading().fill("Moje verze");
-  await page.route("**/admin/v1/home/publish", async (route) => {
-    sql(
-      `UPDATE home_versions SET id = platform.uuid_v7() WHERE number IS NULL AND tenant_id = ${TENANT}`,
-    );
-    await route.continue();
-    await page.unroute("**/admin/v1/home/publish");
-  });
-  await button("Publish").click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Somebody else saved the home page in the meantime.",
-  );
-  await expect(heading()).toHaveValue("Moje verze");
-  await expect(button("Publish")).toBeFocused();
-  expect(await hero()).toBe(before);
-
-  await button("Publish").click();
-  await live("Moje verze");
-  await heading().fill("Teplo na zimu");
-  await button("Publish").click();
-  await live("Teplo na zimu");
+  await heading().fill("Omyl");
+  await saved();
+  await button("Discard draft").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
+  await expect(heading()).toHaveValue("Teplo na zimu");
+  await allLive();
 });
 
 test("the page fits a phone", async () => {
@@ -185,18 +203,16 @@ test("the page fits a phone", async () => {
   await page.setViewportSize({ width: 1280, height: 860 });
 });
 
-test("a running A/B test of the hero locks it, and its winner replaces an open draft", async () => {
-  await heading().fill("Rozepsané");
+test("a running A/B test of the hero locks only the hero, and its winner is announced", async () => {
   const id = startHeroTest("Vítěz");
-  await button("Publish").click();
+  await heading().fill("Rozepsané");
   await expect(
     page.getByText("An A/B test of the banner is running", { exact: true }),
   ).toBeVisible();
-  await expect(button("Publish")).toBeFocused();
   await expect(heading()).not.toBeEditable();
-  await expect(button("Publish")).toBeDisabled();
+  await button("Move down: Categories: Large cards").click();
+  await saved();
   await expectAccessible(page, "locked home page editor");
-  expect(await hero()).toBe("Teplo na zimu");
 
   const other = await page.context().newPage();
   await other.goto(`/experiments/${id}`);
@@ -206,12 +222,9 @@ test("a running A/B test of the hero locks it, and its winner replaces an open d
   await live("Vítěz");
   await other.close();
 
-  await heading().focus();
   await comeBack();
   await expect(page.getByText("The winner of an A/B test is live")).toBeVisible();
-  await expect(heading()).toBeFocused();
-  await button("Show the live banner").click();
-  await expect(heading()).toBeFocused();
+  await button("Load the saved version").click();
   await expect(heading()).toHaveValue("Vítěz");
-  expect(await hero()).toBe("Vítěz");
+  await expect(page.locator("#home-list > li").nth(1)).toContainText("Small tiles");
 });
