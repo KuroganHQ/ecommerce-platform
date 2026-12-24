@@ -48,6 +48,7 @@ const PaymentMethods = lazy(() => import("./pages/PaymentMethods.tsx"));
 const PaymentExceptions = lazy(() => import("./pages/PaymentExceptions.tsx"));
 const BankTransactions = lazy(() => import("./pages/BankTransactions.tsx"));
 const Orders = lazy(() => import("./pages/Orders.tsx"));
+const NewOrder = lazy(() => import("./pages/NewOrder.tsx"));
 const Withdrawals = lazy(() => import("./pages/Withdrawals.tsx"));
 const Carriers = lazy(() => import("./pages/Carriers.tsx"));
 const OrderDetail = lazy(() => import("./pages/OrderDetail.tsx"));
@@ -160,6 +161,7 @@ export function App() {
           <Route path="/settings/recommendations" component={Recommendations} />
           <Route path="/settings/ai" component={AiSettings} />
           <Route path="/orders" component={Orders} />
+          <Route path="/orders/new" component={NewOrder} />
           <Route path="/customers" component={Customers} />
           <Route path="/customers/:id" component={CustomerDetail} />
           <Route path="/withdrawals" component={Withdrawals} />

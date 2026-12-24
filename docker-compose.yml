@@ -247,6 +247,7 @@ services:
       MEDIA_ORIGIN: http://s3.localhost:${HTTP_PORT:-8080}
       # WP23: the theme preview iframe (`preview-<n>--<shop>` hosts, A21).
       PREVIEW_FRAME_SRC: http://*.localhost:${HTTP_PORT:-8080}
+      PACKETA_FRAME_SRC: ${PACKETA_FRAME_SRC:-http://mocks.localhost:${HTTP_PORT:-8080}}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s

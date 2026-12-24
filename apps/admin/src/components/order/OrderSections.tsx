@@ -508,7 +508,7 @@ function Detail(props: { entry: TimelineEntry; text: string }) {
   );
 }
 
-const countryName = (code: string) =>
+export const countryName = (code: string) =>
   new Intl.DisplayNames(locale(), { type: "region" }).of(code) ?? code;
 
 export function Address(props: { address: Omit<Schemas["OrderAddress"], "phone"> }) {

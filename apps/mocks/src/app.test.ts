@@ -67,6 +67,15 @@ test("packeta widget mock: library entry point and a list that answers only the 
   expect(await bad.text()).toContain("const target = null");
 });
 
+test("packeta map without the library: the page of the real widget and its message", async () => {
+  const start = await app.request("/v6/");
+  expect(start.status).toBe(200);
+  expect(await start.text()).toContain("location.hash");
+  const map = await (await app.request("/packeta/widget?message=v6&country=sk")).text();
+  expect(map).toContain("Z-BOX Bratislava");
+  expect(map).toContain("packetaWidgetMessage");
+});
+
 test("dns stub rejects malformed input", async () => {
   expect((await app.request("/dns/query?name=bad%20name&type=A")).status).toBe(400);
   expect((await app.request("/dns/query?name=x.cz&type=MX")).status).toBe(400);

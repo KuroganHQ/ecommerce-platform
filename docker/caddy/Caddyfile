@@ -43,6 +43,9 @@ http://mocks.localhost {
 	handle /packeta/* {
 		reverse_proxy mocks:4010
 	}
+	handle /v6/ {
+		reverse_proxy mocks:4010
+	}
 	handle /webhooks/* {
 		reverse_proxy mocks:4010
 	}
