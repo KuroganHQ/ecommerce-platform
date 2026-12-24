@@ -29,8 +29,8 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { changedKeys } from "../lib/look.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets } from "../lib/queries.ts";
-import { aiReview, newestOther, PENDING, tokenGroups, waitingVersion } from "../lib/themes.ts";
+import { useMarkets, useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
+import { aiReview, newestOther, tokenGroups, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -67,23 +67,12 @@ export default function Themes() {
   const [checksOf, setChecksOf] = createSignal<string>();
   const [preview, setPreview] = createSignal<{ id: string; number: number; url: string }>();
 
-  const list = createQuery(() => ({
-    queryKey: tenantKey("theme-revisions"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/themes/revisions", { params: { header: tenantHeader() } })),
-    // Builds take a minute or two: poll while one is moving.
-    refetchInterval: (q: { state: { data?: { items: Version[] } } }) =>
-      q.state.data?.items.some((r) => PENDING.has(r.status)) ? 3000 : false,
-  }));
-  const runs = createQuery(() => ({
-    queryKey: tenantKey("theme-ai-runs"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() } })),
-  }));
+  const list = useThemeVersions();
+  const runs = useThemeAiRuns();
   const items = () => list.data?.items ?? [];
   const byId = (id: string | undefined) => items().find((r) => r.id === id);
   const live = createMemo(() => items().find((r) => r.active));
-  const aiRuns = () => runs.data?.items ?? [];
+  const aiRuns = createMemo(() => (runs.data?.items ?? []).filter((r) => !r.test_goal));
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
   const tokensOf = (id: () => string | undefined) =>
     createQuery(() => ({
