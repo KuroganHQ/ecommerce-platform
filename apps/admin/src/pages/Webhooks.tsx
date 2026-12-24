@@ -478,7 +478,7 @@ export default function Webhooks() {
                       <Button
                         icon="retry"
                         loading={deliveries.isRefetching && !deliveries.isFetchingNextPage}
-                        onClick={() => void deliveries.refetch()}
+                        onClick={() => void refreshDeliveries()}
                       >
                         {t("webhooks.refresh")}
                       </Button>

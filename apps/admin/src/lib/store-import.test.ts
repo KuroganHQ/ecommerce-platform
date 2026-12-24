@@ -96,8 +96,8 @@ describe("an import that waits for its confirmation", () => {
     ).toBe("2");
   });
 
-  it("is over once a later import finished", () => {
-    expect(waitingImport([run("2", "applied"), run("1", "analyzed")])).toBeUndefined();
-    expect(waitingImport([])).toBeUndefined();
+  it("still waits when a later import finished", () => {
+    expect(waitingImport([run("2", "applied"), run("1", "analyzed")])?.id).toBe("1");
+    expect(waitingImport([run("1", "applied")])).toBeUndefined();
   });
 });

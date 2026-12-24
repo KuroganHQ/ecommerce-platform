@@ -31,13 +31,19 @@ const shopHost = (o: Origin) => new URL(o.origin).host;
 const checkoutAt = (o: Origin, mode: Mode) =>
   mode === "isolated" ? `checkout.${shopHost(o)}` : shopHost(o);
 
-function Step(props: { ok: boolean; children: JSX.Element }) {
+const STEP = {
+  done: { icon: "check-circle", color: "text-success-600", label: "checkoutOrigins.done" },
+  missing: { icon: "warning", color: "text-warning-600", label: "checkoutOrigins.missing" },
+  later: { icon: "information-o", color: "text-info-600", label: "checkoutOrigins.notYet" },
+} as const;
+
+function Step(props: { is: keyof typeof STEP; children: JSX.Element }) {
   return (
     <li class="flex items-start gap-2 text-sm">
       <Icon
-        name={props.ok ? "check-circle" : "warning"}
-        label={t(props.ok ? "checkoutOrigins.done" : "checkoutOrigins.missing")}
-        class={`mt-0.5 ${props.ok ? "text-success-600" : "text-warning-600"}`}
+        name={STEP[props.is].icon}
+        label={t(STEP[props.is].label)}
+        class={`mt-0.5 ${STEP[props.is].color}`}
       />
       <span class="min-w-0 wrap-anywhere">{props.children}</span>
     </li>
@@ -203,12 +209,12 @@ export default function CheckoutOrigins() {
                           <Show
                             when={o.mode === "isolated"}
                             fallback={
-                              <Step ok={false}>
+                              <Step is="missing">
                                 {t("checkoutOrigins.needsDns", { host: checkoutAt(o, "isolated") })}
                               </Step>
                             }
                           >
-                            <Step ok={data.same_origin_ready}>
+                            <Step is={data.same_origin_ready ? "done" : "later"}>
                               {t(
                                 data.same_origin_ready
                                   ? "checkoutOrigins.platformReady"
@@ -216,7 +222,7 @@ export default function CheckoutOrigins() {
                               )}
                             </Step>
                             <Show when={data.same_origin_ready}>
-                              <Step ok={!needsHistory(o)}>
+                              <Step is={needsHistory(o) ? "missing" : "done"}>
                                 {t(
                                   needsHistory(o)
                                     ? "checkoutOrigins.historyNeeded"

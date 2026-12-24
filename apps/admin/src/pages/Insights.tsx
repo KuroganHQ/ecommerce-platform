@@ -3,14 +3,13 @@ import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { errorMessage, languageInText, locale, say, t } from "../i18n/index.ts";
+import { errorMessage, locale, say, t } from "../i18n/index.ts";
 import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
 import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
 import { detectionParams, measureText, reportLink, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets } from "../lib/queries.ts";
 
 type Insight = Schemas["Insight"];
 
@@ -103,7 +102,6 @@ function InsightCard(props: {
   insight: Insight;
   admin: boolean;
   dismissing: boolean;
-  writtenIn: string | undefined;
   onDismiss: () => void;
   onOpenEditor?: (prompt: string, insightId: string) => void;
 }) {
@@ -224,13 +222,6 @@ function InsightCard(props: {
                   {h().theme_prompt}
                 </blockquote>
               </figure>
-              <Show when={props.writtenIn}>
-                {(language) => (
-                  <p class="text-xs text-muted-foreground">
-                    {t("insights.language", { language: languageInText(language()) })}
-                  </p>
-                )}
-              </Show>
               <p class="text-xs text-muted-foreground">
                 {t("insights.written", {
                   date: day(h().generated_at.slice(0, 10)),
@@ -313,11 +304,6 @@ export default function Insights() {
     onError: (e: unknown) =>
       showToast({ title: errorMessage(e), tone: "error", closeLabel: t("common.close") }),
   }));
-  const markets = useMarkets();
-  const otherLanguage = () => {
-    const main = markets.data?.items.find((m) => m.is_default)?.default_locale;
-    return main === locale() ? undefined : main;
-  };
   const openEditor = (aiPrompt: string, insightId: string) =>
     navigate("/themes", { state: { aiPrompt, insightId } });
 
@@ -345,7 +331,6 @@ export default function Insights() {
                     <InsightCard
                       insight={insight}
                       admin={can("admin")}
-                      writtenIn={otherLanguage()}
                       dismissing={dismiss.isPending && dismiss.variables === insight.id}
                       onDismiss={() => dismiss.mutate(insight.id)}
                       onOpenEditor={can("admin") ? openEditor : undefined}

@@ -408,7 +408,7 @@ export const en = {
     missing: "Missing",
     fix: "Fill in",
     legal_entity: "Company details",
-    tax_profile: "Tax settings",
+    tax_profile: "Tax",
     legal_pages: "Legal pages",
     gpsr: "Product safety (GPSR)",
     company_name: "Company name",
@@ -830,6 +830,8 @@ export const en = {
     lastTest:
       "Only test payments would stay. Customers could still order, but you would not get any money.",
     switchOff: "Switch off",
+    lastUnknown:
+      "It could not be checked whether customers of this market can still pay in another way. Switch it off only if you are sure.",
   },
   pay: {
     exceptionsTitle: "Payment exceptions",
@@ -987,6 +989,8 @@ export const en = {
         "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
       paid: "The order is cancelled and its payment has already come in.",
     },
+    stripeTest:
+      "Stripe runs with test keys: customers can go through a card payment, but no money moves. Real cards need the live keys, which the platform operator adds to the server.",
   },
   codStates: {
     pending: "Not paid yet",
@@ -3973,6 +3977,7 @@ export const en = {
     when: "When",
     insert_shop: "Insert shop name",
     insert_number: "Insert order number",
+    sentLater: "sent {{at}}",
   },
   reviews: {
     title: "Reviews",
@@ -4201,7 +4206,6 @@ export const en = {
     rarelyAdded: "rarely added to the cart",
     inReports: "Show “{{part}}” in Reports",
     openProduct: "Open the product",
-    language: "AI writes in the main language of the shop, {{language}}.",
   },
   experiments: {
     title: "Experiments",

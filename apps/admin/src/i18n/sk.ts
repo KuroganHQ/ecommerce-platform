@@ -410,7 +410,7 @@ export const sk: Dictionary = {
     missing: "Chýba",
     fix: "Doplniť",
     legal_entity: "Údaje predávajúceho",
-    tax_profile: "Nastavenie daní",
+    tax_profile: "Dane",
     legal_pages: "Právne stránky",
     gpsr: "Bezpečnosť produktov (GPSR)",
     company_name: "Názov spoločnosti",
@@ -835,6 +835,8 @@ export const sk: Dictionary = {
     lastTest:
       "Zostali by len testovacie platby. Zákazníci by mohli ďalej objednávať, ale nedostali by ste žiadne peniaze.",
     switchOff: "Vypnúť",
+    lastUnknown:
+      "Nepodarilo sa overiť, či zákazníci na tomto trhu môžu zaplatiť aj inak. Vypnite ju, len ak ste si istí.",
   },
   pay: {
     exceptionsTitle: "Platobné výnimky",
@@ -991,6 +993,8 @@ export const sk: Dictionary = {
         "Objednávka je zrušená a suma nesúhlasí. Platba zostane v tomto zozname: potom ju zaraďte na vrátenie.",
       paid: "Objednávka je zrušená a jej platba už prišla.",
     },
+    stripeTest:
+      "Stripe beží s testovacími kľúčmi: zákazníci prejdú platbou kartou, ale žiadne peniaze sa neprevedú. Skutočné karty potrebujú ostré kľúče, ktoré na server doplní prevádzkovateľ platformy.",
   },
   codStates: {
     pending: "Zatiaľ nezaplatené",
@@ -3972,6 +3976,7 @@ export const sk: Dictionary = {
     when: "Kedy",
     insert_shop: "Vložiť názov obchodu",
     insert_number: "Vložiť číslo objednávky",
+    sentLater: "odoslané {{at}}",
   },
   reviews: {
     title: "Recenzie",
@@ -4200,7 +4205,6 @@ export const sk: Dictionary = {
     rarelyAdded: "málokto ho dá do košíka",
     inReports: "Zobraziť „{{part}}“ v Prehľadoch",
     openProduct: "Otvoriť produkt",
-    language: "AI píše v hlavnom jazyku obchodu. Tým je {{language}}.",
   },
   experiments: {
     title: "Experimenty",

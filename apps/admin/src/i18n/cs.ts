@@ -407,7 +407,7 @@ export const cs: Dictionary = {
     missing: "Chybí",
     fix: "Doplnit",
     legal_entity: "Údaje prodávajícího",
-    tax_profile: "Nastavení daní",
+    tax_profile: "Daně",
     legal_pages: "Právní stránky",
     gpsr: "Bezpečnost produktů (GPSR)",
     company_name: "Název společnosti",
@@ -826,6 +826,8 @@ export const cs: Dictionary = {
     lastTest:
       "Zůstaly by jen testovací platby. Zákazníci by mohli dál objednávat, ale nedostali byste žádné peníze.",
     switchOff: "Vypnout",
+    lastUnknown:
+      "Nepodařilo se ověřit, jestli zákazníci na tomto trhu mohou zaplatit i jinak. Vypněte ji, jen když si jste jistí.",
   },
   pay: {
     exceptionsTitle: "Platební výjimky",
@@ -981,6 +983,8 @@ export const cs: Dictionary = {
         "Objednávka je zrušená a částka nesouhlasí. Platba zůstane v tomto seznamu: pak ji zařaďte k vrácení.",
       paid: "Objednávka je zrušená a její platba už dorazila.",
     },
+    stripeTest:
+      "Stripe běží s testovacími klíči: zákazníci projdou platbou kartou, ale žádné peníze se nepřevedou. Skutečné karty potřebují ostré klíče, které na server doplní provozovatel platformy.",
   },
   codStates: {
     pending: "Zatím nezaplaceno",
@@ -3953,6 +3957,7 @@ export const cs: Dictionary = {
     when: "Kdy",
     insert_shop: "Vložit název obchodu",
     insert_number: "Vložit číslo objednávky",
+    sentLater: "odesláno {{at}}",
   },
   reviews: {
     title: "Recenze",
@@ -4181,7 +4186,6 @@ export const cs: Dictionary = {
     rarelyAdded: "málokdo ho dá do košíku",
     inReports: "Zobrazit „{{part}}“ v Přehledech",
     openProduct: "Otevřít produkt",
-    language: "AI píše v hlavním jazyce obchodu. Tím je {{language}}.",
   },
   experiments: {
     title: "Experimenty",

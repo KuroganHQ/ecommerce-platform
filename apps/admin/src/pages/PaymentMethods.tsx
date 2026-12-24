@@ -14,7 +14,7 @@ import {
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
-import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, createQuery, useIsMutating, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
@@ -105,6 +105,9 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
   </Collapse>
 );
 
+const testCards = (mode: Schemas["StripeStatus"]["mode"]) =>
+  mode === "simulator" || mode === "test";
+
 const useStripe = () =>
   createQuery(() => ({
     queryKey: tenantKey("stripe"),
@@ -132,13 +135,14 @@ function Methods(props: { market: Market; editable: boolean }) {
   };
   const kinds = () => query.data?.items.map((m) => m.kind) ?? [];
   const method = (kind: Method["kind"]) => query.data?.items.find((m) => m.kind === kind);
-  const simulated = (kind: Method["kind"]) =>
-    kind === "stripe" && stripe.data?.mode === "simulator";
+  const simulated = (kind: Method["kind"]) => kind === "stripe" && testCards(stripe.data?.mode);
+  const checked = () => !stripe.isPending && !shipping.isPending;
   const offered = () =>
     (query.data?.items ?? []).map((m) => ({
       kind: m.kind,
       offered: m.enabled && !problem(m),
       test: m.kind === "fake" || simulated(m.kind),
+      sure: !(m.kind === "stripe" ? stripe : m.kind === "cod" ? shipping : query).isError,
     }));
   const offers = (kind: Method["kind"]) => offered().some((m) => m.kind === kind && m.offered);
   const simulatedCards = () => simulated("stripe") && offers("stripe");
@@ -180,6 +184,7 @@ function Methods(props: { market: Market; editable: boolean }) {
                       problem={problem(m())}
                       testMode={simulated(kind)}
                       market={props.market.name}
+                      ready={checked()}
                       leaves={leftWithout(kind, offered())}
                     />
                   )}
@@ -192,6 +197,12 @@ function Methods(props: { market: Market; editable: boolean }) {
     </>
   );
 }
+
+const LAST = {
+  nothing: "payments.lastNothing",
+  test: "payments.lastTest",
+  unknown: "payments.lastUnknown",
+} as const;
 
 const FIX = {
   not_configured: undefined,
@@ -228,6 +239,7 @@ function MethodRow(props: {
   problem: string | undefined;
   testMode: boolean;
   market: string;
+  ready: boolean;
   leaves: ReturnType<typeof leftWithout>;
 }) {
   const qc = useQueryClient();
@@ -242,7 +254,10 @@ function MethodRow(props: {
       }),
     );
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) });
+  const switching = () => tenantKey("payment-method-switch", marketId);
+  const saving = useIsMutating(() => ({ mutationKey: switching() }));
   const flip = createMutation(() => ({
+    mutationKey: switching(),
     scope: { id: `payment-method-${marketId}-${kind}` },
     mutationFn: (enabled: boolean) => change({ enabled }),
     onSuccess: (_, on) =>
@@ -279,7 +294,7 @@ function MethodRow(props: {
           hideLabel
           label={t("payments.offer", { method: name })}
           checked={enabled()}
-          disabled={!props.editable}
+          disabled={!props.editable || !props.ready || (saving() > 0 && !flip.isPending)}
           onChange={(on) => {
             if (!on && props.leaves) setAsking(props.leaves);
             else flip.mutate(on);
@@ -307,7 +322,7 @@ function MethodRow(props: {
         open={asking() !== undefined}
         onOpenChange={(open) => !open && setAsking(undefined)}
         title={t("payments.lastTitle", { method: name, market: props.market })}
-        description={t(asking() === "test" ? "payments.lastTest" : "payments.lastNothing")}
+        description={t(LAST[asking() ?? "nothing"])}
         confirmLabel={t("payments.switchOff")}
         cancelLabel={t("common.cancel")}
         danger
@@ -672,7 +687,7 @@ function StripeRow(props: { editable: boolean }) {
     if (!status.data?.mode) return { tone: "neutral", label: t("payments.accountMissing") };
     if (!a) return { tone: "neutral", label: t("pay.stripeNotConnected") };
     if (!a.ready) return { tone: "warning", label: t("pay.stripeNotReady") };
-    return status.data.mode === "simulator"
+    return testCards(status.data.mode)
       ? { tone: "warning", label: t("payments.testMode") }
       : { tone: "success", label: t("pay.stripeReady") };
   };
@@ -680,6 +695,7 @@ function StripeRow(props: { editable: boolean }) {
     if (!status.data?.mode) return t("pay.stripeNotConfigured");
     if (!account()) return t("pay.stripeNoAccount");
     if (status.data.mode === "simulator") return t("pay.stripeSimulator");
+    if (account()?.ready && status.data.mode === "test") return t("pay.stripeTest");
     return t(account()?.ready ? "pay.stripeReadyDesc" : "pay.stripeNotReadyDesc");
   };
   const cardState = (state: string) => {

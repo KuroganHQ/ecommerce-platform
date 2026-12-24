@@ -286,10 +286,9 @@ export function Shell(props: { children: JSX.Element }) {
                     href: location.pathname === href ? undefined : href,
                   });
                 if (area === "settings") link("nav.settings", settingsOverview.href);
-                if (section && page) {
-                  if (section.label !== page.label) items.push({ label: t(section.label) });
-                  link(page.label, page.href);
-                }
+                if (section && section.label !== page?.label)
+                  items.push({ label: t(section.label) });
+                if (page && page !== settingsOverview) link(page.label, page.href);
                 return items;
               };
               return (

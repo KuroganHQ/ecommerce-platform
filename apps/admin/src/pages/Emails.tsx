@@ -85,15 +85,24 @@ const Problem = (props: { of: Message }) => (
   </Show>
 );
 
-const when = (m: Message) =>
-  m.accepted_at
-    ? t("emails.sentAt", { at: formatDateTime(m.accepted_at) })
-    : t(
-        m.status === "pending" || m.status === "sending"
-          ? "emails.waitingSince"
-          : "emails.createdAt",
-        { at: formatDateTime(m.created_at) },
-      );
+const Times = (props: { of: Message }) => {
+  const created = () => formatDateTime(props.of.created_at);
+  const sent = () => props.of.accepted_at && formatDateTime(props.of.accepted_at);
+  const waits = () => props.of.status === "pending" || props.of.status === "sending";
+  return (
+    <Show
+      when={sent() !== created()}
+      fallback={<span>{t("emails.sentAt", { at: created() })}</span>}
+    >
+      <span class="block">
+        {t(waits() ? "emails.waitingSince" : "emails.createdAt", { at: created() })}
+      </span>
+      <Show when={sent()}>
+        {(at) => <span class="block">{t("emails.sentLater", { at: at() })}</span>}
+      </Show>
+    </Show>
+  );
+};
 
 const wide = "hidden @2xl:table-cell";
 
@@ -303,7 +312,9 @@ function MessageLog() {
                           </p>
                           <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <StatusBadge status={m.status} />
-                            {when(m)}
+                            <span>
+                              <Times of={m} />
+                            </span>
                           </div>
                           <div class="@2xl:hidden">
                             <Problem of={m} />
@@ -319,7 +330,7 @@ function MessageLog() {
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
                         >
-                          {when(m)}
+                          <Times of={m} />
                         </td>
                       </tr>
                     )}

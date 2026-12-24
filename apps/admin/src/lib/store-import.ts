@@ -21,8 +21,7 @@ export function feedPrefill(search: string): { source: FeedSource; url: string }
 export function waitingImport<R extends Pick<Schemas["ImportRun"], "status">>(
   newestFirst: readonly R[],
 ): R | undefined {
-  const next = newestFirst.find((run) => run.status === "analyzed" || run.status === "applied");
-  return next?.status === "analyzed" ? next : undefined;
+  return newestFirst.find((run) => run.status === "analyzed");
 }
 
 /** Products only: one product groups several items of the source (its variants). */

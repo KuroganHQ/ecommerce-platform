@@ -27,13 +27,22 @@ export function toPosition(value: string): number | undefined {
 
 export const spacedIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");
 
+interface OfferedMethod {
+  kind: string;
+  offered: boolean;
+  test: boolean;
+  /** False when what decides `offered` or `test` could not be loaded. */
+  sure: boolean;
+}
+
 export function leftWithout(
   kind: string,
-  methods: readonly { kind: string; offered: boolean; test: boolean }[],
-): "nothing" | "test" | undefined {
+  methods: readonly OfferedMethod[],
+): "nothing" | "test" | "unknown" | undefined {
   const going = methods.find((m) => m.kind === kind);
   const left = methods.filter((m) => m.kind !== kind && m.offered);
-  if (!going?.offered || left.some((m) => !m.test)) return undefined;
+  if (!going?.offered || left.some((m) => m.sure && !m.test)) return undefined;
+  if (left.some((m) => !m.sure)) return "unknown";
   if (left.length === 0) return "nothing";
   return going.test ? undefined : "test";
 }

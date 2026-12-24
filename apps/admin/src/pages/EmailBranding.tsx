@@ -169,7 +169,7 @@ function Texts(props: { admin: boolean; logo: string | undefined }) {
     <QueryState query={texts}>
       {() => (
         <form
-          class="min-w-0"
+          class="flex min-w-0 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate({
