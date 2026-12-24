@@ -76,6 +76,7 @@ import {
   REVIEW_PAGE,
   WITHDRAWAL_PAGE,
 } from "./link-exchange.ts";
+import { LOOK_PREVIEW_PATH, LOOK_PREVIEW_TAG, lookPreviewScript } from "./look-preview.ts";
 import { mainDomainRedirect } from "./main-domain.ts";
 import {
   CLIENT_PAGE_TOKEN_HEADER,
@@ -740,7 +741,10 @@ export function createGateway(opts: GatewayOptions) {
         scope: site.tenant_id,
         experiment: assignment,
       });
-      const r = look ? { ...rendered, body: withLook(rendered.body, look) } : rendered;
+      const framed =
+        site.preview && opts.adminOrigin && req.headers.get("sec-fetch-dest") !== "document";
+      const added = `${look?.style ?? ""}${framed ? LOOK_PREVIEW_TAG : ""}`;
+      const r = added ? { ...rendered, body: inHead(rendered.body, added) } : rendered;
       const rv = responseVerdict({
         status: r.status,
         headers: r.rawHeaders,
@@ -2454,6 +2458,13 @@ ${
           },
         });
       if (p === "/_p/e" || p === "/_p/newsletter") return new Response(null, { status: 204 });
+      if (p === LOOK_PREVIEW_PATH && opts.adminOrigin)
+        return new Response(lookPreviewScript(opts.adminOrigin), {
+          headers: {
+            "content-type": "text/javascript; charset=utf-8",
+            "x-content-type-options": "nosniff",
+          },
+        });
     }
     if (p === "/_p/checkout/start")
       return sameOrigin ? sameOriginStart(site, req) : checkoutStart(site, req, host, port);
@@ -2979,7 +2990,7 @@ const MAX_RENDER_BYTES = 5 * 1024 * 1024;
 
 interface Look {
   css: string;
-  style: Buffer;
+  style: string;
   cspSource: string;
 }
 
@@ -2989,15 +3000,17 @@ function styleOf(css: string): Look {
   const beatsThemeRoot = `:root${css.trim()}`;
   return {
     css,
-    style: Buffer.from(`<style>${beatsThemeRoot}</style>`),
+    style: `<style>${beatsThemeRoot}</style>`,
     cspSource: `sha256-${sha256(beatsThemeRoot)}`,
   };
 }
 
-function withLook(body: Uint8Array<ArrayBuffer>, look: Look): Uint8Array<ArrayBuffer> {
+function inHead(body: Uint8Array<ArrayBuffer>, added: string): Uint8Array<ArrayBuffer> {
   const html = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
   const at = html.indexOf("</head>");
-  return at < 0 ? body : Buffer.concat([html.subarray(0, at), look.style, html.subarray(at)]);
+  return at < 0
+    ? body
+    : Buffer.concat([html.subarray(0, at), Buffer.from(added), html.subarray(at)]);
 }
 
 const ASSET_CSP =
