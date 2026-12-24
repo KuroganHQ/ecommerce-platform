@@ -4645,7 +4645,7 @@ export const en = {
       },
       measure: "Number",
       draftHint:
-        "After you start it, half of the visitors who agreed to experiments will see the new version. The first result is possible after about three weeks.",
+        "After you start it, half of the visitors who agreed to experiments will see the new version.",
       risk: "Estimated risk if you publish now",
       riskValue: "about {{loss}} lost purchases per 1,000 visitors",
       riskNone: "almost none",
@@ -4704,6 +4704,13 @@ export const en = {
     textNow: "Now",
     textNew: "New text",
     stoppedOn: "Stopped on {{date}}",
+    estimate: {
+      none: "No estimate is possible yet: in the last 56 days, nobody who agreed to statistics bought anything.",
+      fits: "Estimate: the first result is possible after about {{weeks}} weeks.",
+      tooLong:
+        "Estimate: the first result would take about {{weeks}} weeks, but every test stops after 56 days. It would most likely end without a result. You can still start it.",
+      how: "Counted from your recent orders by visitors who agreed to statistics. Each version needs at least 100 buyers. A small difference can stay unclear even then.",
+    },
   },
   homePage: {
     pageTitle: "Home page",

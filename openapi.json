@@ -6291,7 +6291,7 @@
         "tags": [
           "experiments"
         ],
-        "summary": "Creates a draft that splits visitors 50/50 between the shop as it is (`control`) and the\nchange (`variant`), as the next version of its name (owner/admin). Honors\n`Idempotency-Key`.",
+        "summary": "Creates a draft that splits visitors 50/50 between the shop as it is (`control`) and the\nchange (`variant`), as the next version of its name (owner/admin). A change of kind `ai_run`\naccepts the AI edit too, and answers with the experiment that tests its version if there is one.\nHonors `Idempotency-Key`.",
         "operationId": "create_experiment",
         "parameters": [
           {
@@ -6346,8 +6346,18 @@
               }
             }
           },
+          "404": {
+            "description": "unknown AI edit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "experiment_exists, idempotency_conflict, idempotency_in_progress",
+            "description": "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, idempotency_conflict, idempotency_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6358,6 +6368,52 @@
           },
           "422": {
             "description": "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/experiments/estimate": {
+      "get": {
+        "tags": [
+          "experiments"
+        ],
+        "summary": "How long a new experiment would take in this shop (owner/admin).",
+        "operationId": "estimate_experiment",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentEstimate"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6573,7 +6629,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready",
+            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28962,7 +29018,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "A follow-up: the run to continue, from its last built or checked version, also when it\nfailed. Not together with `base_revision_id` or `insight_id`."
+            "description": "A follow-up: the run to continue, from its last built or checked version, also when it\nfailed. Not together with `base_revision_id`, `insight_id` or `test_goal`."
           },
           "insight_id": {
             "type": [
@@ -28982,6 +29038,17 @@
           "prompt": {
             "type": "string",
             "description": "What the merchant wants changed (1–4000 characters)."
+          },
+          "test_goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiThemeTestGoal",
+                "description": "The run builds the new version of an A/B test with this goal."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -29213,6 +29280,17 @@
             "type": "string",
             "description": "`queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`."
           },
+          "test_goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiThemeTestGoal",
+                "description": "The goal of the A/B test the run, or the first run of its chain, builds a version for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tokens": {
             "type": "integer",
             "format": "int64"
@@ -29258,6 +29336,16 @@
             "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, or `full_check` (started by the platform)."
           }
         }
+      },
+      "AiThemeTestGoal": {
+        "type": "string",
+        "description": "What the A/B test that a run builds the new version for should improve.",
+        "enum": [
+          "add_to_cart",
+          "reach_checkout",
+          "find_products",
+          "other"
+        ]
       },
       "Alternate": {
         "type": "object",
@@ -35281,6 +35369,42 @@
           }
         }
       },
+      "ExperimentEstimate": {
+        "type": "object",
+        "description": "How long a new experiment would take to its first possible result, from the shop's own\npurchases.",
+        "required": [
+          "buyers",
+          "days",
+          "fits"
+        ],
+        "properties": {
+          "buyers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Different visitors with analytics consent who bought in the last `days` days, without\ncancelled and refunded orders.",
+            "minimum": 0
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "56, or the days since the shop's first purchase by such a visitor, at least 14.",
+            "minimum": 0
+          },
+          "fits": {
+            "type": "boolean",
+            "description": "The result comes by the 56th day, when the limit stops the experiment."
+          },
+          "weeks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Rounded up; null without buyers.",
+            "minimum": 0
+          }
+        }
+      },
       "ExperimentList": {
         "type": "object",
         "required": [
@@ -40024,6 +40148,26 @@
                 ]
               },
               "revision_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The final version of a succeeded AI theme edit, which this accepts.",
+            "required": [
+              "run_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ai_run"
+                ]
+              },
+              "run_id": {
                 "type": "string",
                 "format": "uuid"
               }

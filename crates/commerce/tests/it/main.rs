@@ -14,6 +14,7 @@ mod consent;
 mod customers;
 mod domains;
 mod e_invoice;
+mod experiment_estimate;
 mod experiment_guardrails;
 mod experiment_lifecycle;
 mod experiment_readout;

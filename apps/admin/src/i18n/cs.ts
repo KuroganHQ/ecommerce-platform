@@ -4619,7 +4619,7 @@ export const cs: Dictionary = {
       },
       measure: "Údaj",
       draftHint:
-        "Po spuštění uvidí novou verzi polovina návštěvníků, kteří souhlasili s experimenty. První výsledek je možný asi po třech týdnech.",
+        "Po spuštění uvidí novou verzi polovina návštěvníků, kteří souhlasili s experimenty.",
       risk: "Odhad rizika, když novou verzi zveřejníte teď",
       riskValue: "asi {{loss}} ztracených nákupů na 1 000 návštěvníků",
       riskNone: "skoro žádné",
@@ -4677,6 +4677,13 @@ export const cs: Dictionary = {
     textNow: "Teď",
     textNew: "Nový text",
     stoppedOn: "Zastaveno {{date}}",
+    estimate: {
+      none: "Odhad zatím není možný: za posledních 56 dní nenakoupil nikdo, kdo souhlasil se statistikami.",
+      fits: "Odhad: první výsledek je možný asi po {{weeks}} týdnech.",
+      tooLong:
+        "Odhad: první výsledek by byl možný asi po {{weeks}} týdnech, každý test se ale po 56 dnech zastaví. Nejspíš by skončil bez výsledku. Spustit ho můžete i tak.",
+      how: "Počítáme z vašich nedávných objednávek od návštěvníků, kteří souhlasili se statistikami. Každá verze potřebuje alespoň 100 kupujících. Malý rozdíl může i potom zůstat nejasný.",
+    },
   },
   homePage: {
     pageTitle: "Úvodní stránka",

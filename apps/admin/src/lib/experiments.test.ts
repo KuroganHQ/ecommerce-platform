@@ -6,11 +6,13 @@ import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
 import {
   changeMessage,
+  estimateMessage,
   heroCopy,
   type Message,
   perThousand,
   readoutMessage,
   stopMessage,
+  testableVersions,
 } from "./experiments.ts";
 
 const dictionaries = { cs, sk, en };
@@ -343,5 +345,60 @@ describe("hero copy from the form", () => {
       "sk",
     ]);
     expect("missing" in untouched && Object.keys(untouched.missing)).toEqual(["sk"]);
+  });
+});
+
+describe("estimateMessage", () => {
+  const estimate = (weeks: number | null, fits: boolean) =>
+    sentences((locale) =>
+      estimateMessage({ buyers: weeks ? 100 : 0, days: 56, weeks, fits }, locale),
+    );
+
+  it("names the weeks to the first possible result", () => {
+    expect(estimate(4, true)).toEqual({
+      en: "Estimate: the first result is possible after about 4 weeks.",
+      cs: "Odhad: první výsledek je možný asi po 4 týdnech.",
+      sk: "Odhad: prvý výsledok je možný asi po 4 týždňoch.",
+    });
+  });
+
+  it("says when the 56-day limit comes first, and that the test may still start", () => {
+    const { en } = estimate(17, false);
+    expect(en).toContain("about 17 weeks, but every test stops after 56 days");
+    expect(en).toContain("You can still start it.");
+  });
+
+  it("gives no number to a shop without buyers", () => {
+    expect(estimate(null, false).en).toMatch(/^No estimate is possible yet/);
+  });
+});
+
+describe("testableVersions", () => {
+  const version = (id: string, change: string): Schemas["RevisionSummary"] => ({
+    id,
+    number: 1,
+    change,
+    status: "ready",
+    artifact_id: "a1",
+    active: false,
+    origin: "upload",
+    has_source: true,
+    failures: [],
+    created_by: "",
+    created_at: "2026-12-24T10:00:00Z",
+    status_changed_at: "2026-12-24T10:00:00Z",
+  });
+  const versions = [version("ai", "ai"), version("upload", "upload")];
+
+  it("offers nothing until both the versions and the AI runs are known", () => {
+    expect(testableVersions(versions, undefined)).toBeUndefined();
+    expect(testableVersions(undefined, [])).toBeUndefined();
+  });
+
+  it("offers an AI version once its run is accepted", () => {
+    const offered = (status: string) =>
+      testableVersions(versions, [{ revision_id: "ai", status }])?.map((v) => v.id);
+    expect(offered("succeeded")).toEqual(["upload"]);
+    expect(offered("accepted")).toEqual(["ai", "upload"]);
   });
 });

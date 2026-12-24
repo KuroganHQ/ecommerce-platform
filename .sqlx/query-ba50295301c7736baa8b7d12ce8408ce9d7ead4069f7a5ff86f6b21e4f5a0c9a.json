@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai_theme_runs (id, tenant_id, base_revision_id, prompt, created_by,\n                                    insight_id, continues_run_id, chain_id, start_revision_id,\n                                    pictures, test_goal)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)\n         ON CONFLICT (tenant_id) WHERE status IN ('queued', 'running') DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ba50295301c7736baa8b7d12ce8408ce9d7ead4069f7a5ff86f6b21e4f5a0c9a"
+}

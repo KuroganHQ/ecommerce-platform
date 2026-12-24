@@ -540,6 +540,15 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, list),
         (StatusCode::OK, json!({"items": [created]}))
     );
+    let estimate = format!("{EXPERIMENTS}/estimate");
+    let (status, estimate, _) = admin(Call::get(&estimate)).send(&s).await;
+    assert_eq!(
+        (status, estimate),
+        (
+            StatusCode::OK,
+            json!({"buyers": 0, "days": 56, "weeks": null, "fits": false})
+        )
+    );
     let id = created["id"].as_str().unwrap();
     let one = format!("{EXPERIMENTS}/{id}");
     let (status, detail, _) = admin(Call::get(&one)).send(&s).await;
@@ -720,6 +729,7 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
     let routes = [
         ("POST", EXPERIMENTS.to_owned()),
         ("GET", EXPERIMENTS.to_owned()),
+        ("GET", format!("{EXPERIMENTS}/estimate")),
         ("GET", one.clone()),
         ("POST", format!("{one}/start")),
         ("POST", format!("{one}/stop")),
@@ -745,7 +755,7 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
             "{method} {uri}"
         );
     }
-    for (method, uri) in &routes[2..] {
+    for (method, uri) in &routes[3..] {
         let (status, _, _) = call(method, uri, &body)
             .token(&rival)
             .tenant(other)

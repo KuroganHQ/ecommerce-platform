@@ -97,7 +97,7 @@ export function statusTone(status: string): Tone {
 
 type Revision = Schemas["RevisionSummary"];
 
-type AiRun = { revision_id?: string | null; status: string };
+export type AiRun = { revision_id?: string | null; status: string };
 
 const DAY_MS = 86_400_000;
 
