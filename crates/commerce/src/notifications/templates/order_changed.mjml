@@ -15,5 +15,8 @@
 {%- if replaced %}
         <mj-text>{{ t("order_changed.replaced") }}</mj-text>
 {%- endif %}
+{%- if refund %}
+        <mj-text>{{ t("order_changed.refund", amount=refund.amount) }} {{ t("order_refunded.method_" ~ refund.method, iban=refund.iban) }}</mj-text>
+{%- endif %}
 {% endblock %}
 {% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}

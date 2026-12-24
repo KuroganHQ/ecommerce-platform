@@ -25,10 +25,7 @@ use uuid::Uuid;
 
 use crate::invoicing::{
     self,
-    document::{
-        DocLine, LineKind, RefundLine, Reversed, refunded_charge_lines, refunded_goods_line,
-        reverse_units,
-    },
+    document::{OrderSource, RefundLine, Reversed, reverse_units},
 };
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
@@ -78,8 +75,6 @@ pub struct RefundPlan {
     /// Everything the customer paid is refunded after this.
     pub full: bool,
     #[serde(skip)]
-    doc_lines: Vec<DocLine>,
-    #[serde(skip)]
     ledger: Value,
 }
 
@@ -92,7 +87,7 @@ pub struct RefundOutcome {
 
 /// What earlier refunds (not rejected, or with a credit note) already reversed: per order line
 /// and per charge.
-async fn reversed(
+pub(crate) async fn reversed(
     tx: &mut TenantTx,
     order_id: Uuid,
 ) -> Result<(HashMap<Uuid, Reversed>, Vec<String>), Error> {
@@ -134,13 +129,16 @@ fn tally(ledgers: &[Value]) -> (HashMap<Uuid, Reversed>, Vec<String>) {
 pub(crate) async fn leave_out_refunded(
     tx: &mut TenantTx,
     order_id: Uuid,
-    src: &mut invoicing::document::OrderSource,
+    src: &mut OrderSource,
+    also: Option<Uuid>,
 ) -> Result<(), Error> {
     let finalized = sqlx::query_scalar!(
         r#"SELECT lines AS "lines!" FROM refunds
            WHERE order_id = $1 AND lines IS NOT NULL
-             AND status <> 'failed' AND finalized_at IS NOT NULL"#,
-        order_id
+             AND (id = $2 OR credit_note_id IS NOT NULL
+                  OR (status <> 'failed' AND finalized_at IS NOT NULL))"#,
+        order_id,
+        also
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -169,7 +167,6 @@ pub async fn plan(
     let (done, charges_done) = reversed(tx, order_id).await?;
     let mut seen = std::collections::HashSet::new();
     let mut planned = Vec::new();
-    let mut doc_lines = Vec::new();
     let mut ledger = Vec::new();
     for r in &input.lines {
         if !seen.insert(r.order_line_id) {
@@ -199,7 +196,6 @@ pub async fn plan(
             quantity: r.quantity,
             amount: money(gross),
         });
-        doc_lines.push(refunded_goods_line(l, r.quantity, gross, vat));
         ledger.push(json!({ "order_line_id": l.id, "quantity": r.quantity,
                             "gross_minor": gross, "vat_minor": vat }));
     }
@@ -254,13 +250,12 @@ pub async fn plan(
             quantity: 1,
             amount: money(c.total_minor),
         });
-        doc_lines.extend(refunded_charge_lines(c, &src.locale, src.vat_payer));
         ledger.push(
             json!({ "charge": name_of(c.kind), "gross_minor": c.total_minor,
                             "vat_minor": c.tax_minor }),
         );
     }
-    let chosen: i64 = doc_lines.iter().map(|l| l.gross_minor).sum();
+    let chosen: i64 = planned.iter().map(|l| l.amount.amount_minor).sum();
     if planned.is_empty() {
         return Err(invalid("invalid_refund", "choose what to refund"));
     }
@@ -275,12 +270,11 @@ pub async fn plan(
         amount: money(amount),
         limited_from: (amount < chosen).then(|| money(chosen)),
         full: full || short_left == Some(amount),
-        doc_lines,
         ledger: Value::Array(ledger),
     })
 }
 
-fn clean_iban(iban: Option<&str>) -> Result<Option<String>, Error> {
+pub(crate) fn clean_iban(iban: Option<&str>) -> Result<Option<String>, Error> {
     match iban.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(raw) => payments::bank::normalize_iban(raw)
@@ -292,6 +286,41 @@ fn clean_iban(iban: Option<&str>) -> Result<Option<String>, Error> {
 /// Finalizes a refund whose inline completion did not run (a crash after the payout was
 /// recorded): payload `{refund_id}`; idempotent.
 pub const FINALIZE_JOB: &str = "refunds.finalize";
+
+async fn finalize_later(tx: &mut TenantTx, refund_id: Uuid) -> Result<(), Error> {
+    let mut job = NewJob::new(FINALIZE_JOB, json!({ "refund_id": refund_id }));
+    job.tenant_id = Some(tx.tenant_id());
+    job.run_at = Some(Utc::now() + Duration::minutes(5));
+    job.idempotency_key = Some(format!("refund_finalize:{refund_id}"));
+    queue::enqueue(&mut **tx, &job).await?;
+    Ok(())
+}
+
+pub(crate) async fn edit_refund_pending(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM refunds
+               WHERE order_id = $1 AND edit_id IS NOT NULL AND status = 'pending') AS "pending!""#,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+pub(crate) async fn record_edit_refund(
+    tx: &mut TenantTx,
+    order: &mut orders::OrderRow,
+    attempt: Uuid,
+    amount_minor: i64,
+    reason: &str,
+    actor: &str,
+    details: &RefundDetails,
+) -> Result<Uuid, Error> {
+    let reason = Some(reason);
+    let (id, _) =
+        payments::record_refund(tx, order, attempt, amount_minor, reason, actor, details).await?;
+    finalize_later(tx, id).await?;
+    Ok(id)
+}
 
 /// A recorded refund, not yet paid out and finalized.
 pub(crate) struct Prepared {
@@ -326,14 +355,7 @@ pub(crate) async fn prepare(
             detail: "the order has no retained payment".into(),
         })?;
     // The credit note needs the invoice: refuse before any money moves (A17).
-    if invoicing::invoice_of(tx, order_id).await?.is_none()
-        && invoicing::expects_invoice(tx, order_id).await?
-    {
-        return Err(Error::Conflict {
-            code: "invoice_pending",
-            detail: "the order's invoice is being issued; retry in a moment".into(),
-        });
-    }
+    invoicing::ensure_no_invoice_pending(tx, order_id).await?;
     let plan = plan(tx, order_id, input).await?;
     let recorded = payments::record_refund(
         tx,
@@ -346,6 +368,7 @@ pub(crate) async fn prepare(
             lines: Some(plan.ledger.clone()),
             withdrawal_id,
             iban,
+            ..RefundDetails::default()
         },
     )
     .await;
@@ -358,11 +381,7 @@ pub(crate) async fn prepare(
         }
         other => other?,
     };
-    let mut job = NewJob::new(FINALIZE_JOB, json!({ "refund_id": refund_id }));
-    job.tenant_id = Some(tx.tenant_id());
-    job.run_at = Some(Utc::now() + Duration::minutes(5));
-    job.idempotency_key = Some(format!("refund_finalize:{refund_id}"));
-    queue::enqueue(&mut **tx, &job).await?;
+    finalize_later(tx, refund_id).await?;
     Ok(Prepared {
         refund_id,
         manual,
@@ -406,8 +425,8 @@ pub(crate) async fn complete(
 
 /// The refund's credit note, email and (for a withdrawal) completion, once, unless the payout
 /// failed. Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
-/// [`FINALIZE_JOB`]. A credit note reverses only what the original invoice carried (the cash
-/// rounding of a COD collection happens after its dispatch invoice).
+/// [`FINALIZE_JOB`]. A credit note reverses only what its invoice carried. Without an invoice there
+/// is none: the invoice issued later leaves the refund out.
 pub async fn finalize(
     db: &sqlx::PgPool,
     urls: &PublicUrls,
@@ -461,8 +480,8 @@ pub async fn finalize(
     };
     let src = invoicing::order_source(&mut tx, order_id).await?;
     let loc = Locale::from_tag(&src.locale);
-    let money = |m: i64| Money::new(m, src.currency).format(loc);
-    let mut doc_lines = Vec::new();
+    let currency = src.currency;
+    let money = |m: i64| Money::new(m, currency).format(loc);
     let mut email_lines = Vec::new();
     for entry in ledger.as_array().into_iter().flatten() {
         let n = |k: &str| entry.get(k).and_then(Value::as_i64).unwrap_or(0);
@@ -474,7 +493,6 @@ pub async fn finalize(
                     .and_then(Value::as_str)
                     == Some(charge)
             }) {
-                doc_lines.extend(refunded_charge_lines(c, &src.locale, src.vat_payer));
                 email_lines.push(json!({ "name": c.name, "quantity": 1,
                                          "amount": money(n("gross_minor")) }));
             }
@@ -486,28 +504,18 @@ pub async fn finalize(
             .and_then(|s| s.parse::<Uuid>().ok());
         if let Some(l) = src.lines.iter().find(|l| Some(l.id) == line_id) {
             let q = i32::try_from(n("quantity")).unwrap_or(0);
-            doc_lines.push(refunded_goods_line(l, q, n("gross_minor"), n("vat_minor")));
             email_lines.push(json!({ "name": l.name, "quantity": q,
                                      "amount": money(n("gross_minor")) }));
         }
     }
-    // Only what the original invoice documented is reversed by the credit note.
-    if let Some(original) = invoicing::invoice_of(&mut tx, order_id).await? {
-        let (_, doc, _) = invoicing::get(&mut tx, original).await?;
-        let invoiced_rounding = doc.lines.iter().any(|l| l.kind == LineKind::Rounding);
-        if !invoiced_rounding {
-            doc_lines.retain(|l| l.kind != LineKind::Rounding);
-        }
-    }
-    let credit_note = invoicing::issue_credit_note(
-        &mut tx,
-        order_id,
-        doc_lines,
-        r.reason.clone(),
-        actor,
-        Utc::now(),
-    )
-    .await?;
+    let mut kept = src;
+    leave_out_refunded(&mut tx, order_id, &mut kept, Some(refund_id)).await?;
+    let (reason, now) = (r.reason.as_deref(), Utc::now());
+    let credit_note =
+        invoicing::issue_credit_notes(&mut tx, order_id, &kept, None, reason, actor, now)
+            .await?
+            .first()
+            .copied();
     finish(&mut tx, credit_note).await?;
     orders::event(
         &mut tx,
@@ -578,7 +586,8 @@ pub async fn check(
 
 /// Retries a refund: a `pending` Stripe refund is resubmitted with the same idempotency key and
 /// then finalized; a refund whose payout `failed` after its credit note was issued is paid out
-/// again against that credit note (no second accounting correction). Every payout of such a
+/// again against that credit note (no second accounting correction), and so is the refund of a
+/// change of the items, which no other refund can make up for. Every payout of such a
 /// chain points to its first refund, and at most one of them may be live (not failed): a
 /// second retry while one is pending or succeeded is `409 retry_in_progress`.
 pub async fn retry(
@@ -596,7 +605,7 @@ pub async fn retry(
         .ok_or(Error::NotFound)?;
     let mut order = orders::lock(&mut tx, order_id).await?;
     let r = sqlx::query!(
-        "SELECT attempt_id, amount_minor, status, credit_note_id, iban, reason, retry_of
+        "SELECT attempt_id, amount_minor, status, credit_note_id, iban, reason, retry_of, edit_id
          FROM refunds WHERE id = $1",
         refund_id
     )
@@ -608,14 +617,14 @@ pub async fn retry(
         finalize(db, urls, tenant_id, refund_id, actor).await?;
         return Ok(out);
     }
-    let Some(credit_note) = r.credit_note_id.filter(|_| r.status == "failed") else {
+    if r.status != "failed" || (r.credit_note_id.is_none() && r.edit_id.is_none()) {
         return Err(Error::Conflict {
             code: "not_retryable",
             detail:
                 "only pending refunds, or failed payouts of a documented refund, can be retried"
                     .into(),
         });
-    };
+    }
     let root = r.retry_of.unwrap_or(refund_id);
     let recorded = payments::record_refund(
         &mut tx,
@@ -628,18 +637,15 @@ pub async fn retry(
             lines: None,
             withdrawal_id: None,
             iban: r.iban,
+            credit_note_id: r.credit_note_id,
+            edit_id: r.edit_id,
         },
     )
     .await?;
     let (id, manual) = recorded;
-    let linked = sqlx::query!(
-        "UPDATE refunds SET credit_note_id = $2, retry_of = $3 WHERE id = $1",
-        id,
-        credit_note,
-        root
-    )
-    .execute(&mut *tx)
-    .await;
+    let linked = sqlx::query!("UPDATE refunds SET retry_of = $2 WHERE id = $1", id, root)
+        .execute(&mut *tx)
+        .await;
     match linked {
         Err(e) if crate::unique_violation(&e) => {
             return Err(Error::Conflict {
@@ -652,11 +658,7 @@ pub async fn retry(
         }
     }
     // The replacement is submitted below; the backstop resumes it after a crash.
-    let mut job = NewJob::new(FINALIZE_JOB, json!({ "refund_id": id }));
-    job.tenant_id = Some(tenant_id);
-    job.run_at = Some(Utc::now() + Duration::minutes(5));
-    job.idempotency_key = Some(format!("refund_finalize:{id}"));
-    queue::enqueue(&mut *tx, &job).await?;
+    finalize_later(&mut tx, id).await?;
     tx.commit().await?;
     if manual {
         finalize(db, urls, tenant_id, id, actor).await?;
@@ -930,15 +932,7 @@ pub async fn cancel(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut o = orders::lock(&mut tx, order_id).await?;
     let paid = matches!(o.payment_status.as_str(), "paid" | "partially_refunded");
-    if paid
-        && invoicing::invoice_of(&mut tx, order_id).await?.is_none()
-        && invoicing::expects_invoice(&mut tx, order_id).await?
-    {
-        return Err(Error::Conflict {
-            code: "invoice_pending",
-            detail: "the order's invoice is being issued; retry in a moment".into(),
-        });
-    }
+    invoicing::ensure_no_invoice_pending(&mut tx, order_id).await?;
     let live = sqlx::query!(
         "SELECT id, status FROM shipments WHERE order_id = $1 AND status <> 'cancelled'",
         order_id
@@ -1032,9 +1026,9 @@ async fn credit_rest(
     }
     let plan = plan(tx, order_id, &rest).await?;
     if plan.limited_from.is_some() {
-        let reason = Some(reason.unwrap_or("order cancelled").to_owned());
-        invoicing::issue_credit_note(tx, order_id, plan.doc_lines, reason, actor, Utc::now())
-            .await?;
+        let reason = Some(reason.unwrap_or("order cancelled"));
+        let kept = invoicing::order_source(tx, order_id).await?.emptied();
+        invoicing::issue_credit_notes(tx, order_id, &kept, None, reason, actor, Utc::now()).await?;
     }
     Ok(())
 }
@@ -1128,11 +1122,7 @@ pub async fn refund_exception(
             &RefundDetails::default(),
         )
         .await?;
-        let mut job = NewJob::new(FINALIZE_JOB, json!({ "refund_id": id }));
-        job.tenant_id = Some(tenant_id);
-        job.run_at = Some(Utc::now() + Duration::minutes(5));
-        job.idempotency_key = Some(format!("refund_finalize:{id}"));
-        queue::enqueue(&mut *tx, &job).await?;
+        finalize_later(&mut tx, id).await?;
         if !manual {
             submit.push(id);
         }
@@ -1208,7 +1198,7 @@ pub async fn list(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<RefundView>, 
         .ok_or(Error::NotFound)?;
     sqlx::query!(
         "SELECT id, amount_minor, currency, status, reason, iban, credit_note_id, withdrawal_id,
-                created_by, created_at
+                edit_id, created_by, created_at
          FROM refunds WHERE order_id = $1 ORDER BY created_at, id",
         order_id
     )
@@ -1226,6 +1216,7 @@ pub async fn list(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<RefundView>, 
             iban: r.iban,
             credit_note_id: r.credit_note_id,
             withdrawal_id: r.withdrawal_id,
+            edit_id: r.edit_id,
             created_by: r.created_by,
             created_at: r.created_at,
         })
@@ -1244,6 +1235,8 @@ pub struct RefundView {
     pub iban: Option<String>,
     pub credit_note_id: Option<Uuid>,
     pub withdrawal_id: Option<Uuid>,
+    /// The change of the order's items that gave the money back.
+    pub edit_id: Option<Uuid>,
     pub created_by: String,
     pub created_at: chrono::DateTime<Utc>,
 }

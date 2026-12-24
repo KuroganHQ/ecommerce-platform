@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT number, issued_on, document FROM invoices WHERE id = $1",
+  "query": "SELECT id, number, issued_on, original_id, document FROM invoices WHERE order_id = $1\n         ORDER BY created_at, id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "number",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "issued_on",
         "type_info": "Date",
         "origin": {
@@ -26,7 +37,18 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
+        "name": "original_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "original_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "document",
         "type_info": "Jsonb",
         "origin": {
@@ -45,8 +67,10 @@
     "nullable": [
       false,
       false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "6f37c1d1c69a8ac3848bc15639f7c5880b0f30b9baac8eae2e8d0987f7fa72f9"
+  "hash": "f39422a3b72b1afd6111ebc8a8912fd2e453295e07b9fa807c83ae0aa48dcba4"
 }

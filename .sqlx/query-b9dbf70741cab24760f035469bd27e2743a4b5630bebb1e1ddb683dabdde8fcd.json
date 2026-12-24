@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invoices (id, tenant_id, series_id, kind, number, order_id, original_id,\n             issued_on, taxable_supply_date, due_on, currency, vat_payer, document, total_minor,\n             created_by, edit_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Date",
+        "Date",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Int8",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9dbf70741cab24760f035469bd27e2743a4b5630bebb1e1ddb683dabdde8fcd"
+}

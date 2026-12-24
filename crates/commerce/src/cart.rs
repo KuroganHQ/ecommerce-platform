@@ -308,6 +308,10 @@ pub(crate) fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
     }
 }
 
+pub(crate) fn too_many_lines() -> Error {
+    invalid("too_many_lines", format!("at most {MAX_LINES} lines"))
+}
+
 async fn ensure_stock(tx: &mut TenantTx, variant_id: Uuid, quantity: i32) -> Result<(), Error> {
     if let Some(available) = sellable(tx, variant_id).await?
         && quantity > available
@@ -362,10 +366,7 @@ pub async fn add_line(
         .fetch_one(&mut **tx)
         .await?;
         if count >= MAX_LINES {
-            return Err(invalid(
-                "too_many_lines",
-                format!("at most {MAX_LINES} lines"),
-            ));
+            return Err(too_many_lines());
         }
     }
     let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);

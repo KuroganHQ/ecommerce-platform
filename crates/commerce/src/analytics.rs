@@ -654,7 +654,7 @@ async fn sales_totals(
                         CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
                         o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
                             WHERE r.order_id = o.id AND r.attempt_id = o.paid_attempt_id
-                              AND r.status = 'succeeded'), 0) END AS net
+                              AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
                  FROM orders o) orders
            WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
              AND ($3::uuid IS NULL OR market_id = $3)
@@ -761,7 +761,7 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
                         CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
                         o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
                             WHERE r.order_id = o.id AND r.attempt_id = o.paid_attempt_id
-                              AND r.status = 'succeeded'), 0) END AS net
+                              AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
                  FROM orders o) orders
            WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
              AND ($3::uuid IS NULL OR market_id = $3)

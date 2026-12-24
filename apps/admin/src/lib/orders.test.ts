@@ -308,6 +308,7 @@ describe("refund action", () => {
   it("only a failed refund is tried again, a pending one is asked about", () => {
     expect(refundAction({ status: "pending" })).toBe("check");
     expect(refundAction({ status: "failed", credit_note_id: credited })).toBe("retry");
+    expect(refundAction({ status: "failed", edit_id: "e1" })).toBe("retry");
     expect(refundAction({ status: "failed" })).toBeUndefined();
     expect(refundAction({ status: "succeeded", credit_note_id: credited })).toBeUndefined();
   });

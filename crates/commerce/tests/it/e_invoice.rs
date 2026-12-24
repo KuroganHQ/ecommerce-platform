@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
     self, Customer, DocLine, Document, Issue, OrderSource, OriginalRef, PaymentInfo, SourceCharge,
-    SourceLine, Supplier, refunded_charge_lines, refunded_goods_line,
+    SourceLine, Supplier, to_credit,
 };
 use commerce::invoicing::ubl::{self, Missing};
 use commerce::money::Currency;
@@ -200,13 +200,19 @@ fn a_partial_refund() {
     let src = order();
     let gross = 1_111;
     let vat = vat_from_gross(gross, src.lines[0].tax_rate);
-    let goods = refunded_goods_line(&src.lines[0], 1, gross, vat);
-    has_the_document_totals_and_matches_golden("credit-note", &credit_note(vec![goods]));
+    let mut kept = src.clone();
+    kept.lines[0].quantity -= 1;
+    kept.lines[0].total_minor -= gross;
+    kept.lines[0].tax_minor -= vat;
+    let lines = to_credit(&prepaid(), &[], &kept);
+    has_the_document_totals_and_matches_golden("credit-note", &credit_note(lines));
 }
 
 #[test]
 fn a_refund_of_the_shipping_alone() {
-    let lines = refunded_charge_lines(&order().charges[0], "sk", true);
+    let mut kept = order();
+    kept.charges.clear();
+    let lines = to_credit(&prepaid(), &[], &kept);
     has_the_document_totals_and_matches_golden("credit-note-shipping", &credit_note(lines));
 }
 

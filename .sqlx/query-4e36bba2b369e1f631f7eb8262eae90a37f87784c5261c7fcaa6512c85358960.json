@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, base_minor, discount_minor, total_minor, tax_minor, net_minor, portions\n         FROM order_charges WHERE order_id = $1 ORDER BY kind DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "base_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "base_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "discount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "discount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "total_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tax_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "tax_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "net_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "net_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "portions",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "portions"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4e36bba2b369e1f631f7eb8262eae90a37f87784c5261c7fcaa6512c85358960"
+}

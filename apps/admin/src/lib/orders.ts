@@ -175,10 +175,11 @@ export function archivedStatus(label: string): TextKey | undefined {
 }
 
 export function refundAction(
-  refund: Pick<Schemas["RefundView"], "status" | "credit_note_id">,
+  refund: Pick<Schemas["RefundView"], "status" | "credit_note_id" | "edit_id">,
 ): "check" | "retry" | undefined {
   if (refund.status === "pending") return "check";
-  return refund.status === "failed" && refund.credit_note_id ? "retry" : undefined;
+  const owed = refund.credit_note_id || refund.edit_id;
+  return refund.status === "failed" && owed ? "retry" : undefined;
 }
 
 export function refundReason(

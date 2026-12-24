@@ -7,5 +7,6 @@
 {% if pay_until %}{{ t("order_confirmation.pay_until", date=pay_until) }}
 {% elif cod %}{{ t("order_confirmation.cod") }}
 {% endif %}{% if replaced %}{{ t("order_changed.replaced") }}
+{% endif %}{% if refund %}{{ t("order_changed.refund", amount=refund.amount) }} {{ t("order_refunded.method_" ~ refund.method, iban=refund.iban) }}
 {% endif %}{% endblock %}
 {% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}
