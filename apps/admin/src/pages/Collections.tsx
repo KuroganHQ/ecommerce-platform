@@ -227,6 +227,22 @@ export default function Collections() {
     if (count === undefined) return undefined;
     return count > 0 ? plural("collections.onHome", count) : t("collections.notOnHome");
   };
+  const leftOut = (c: Collection) => {
+    if (!onHome().has(c.id)) return undefined;
+    const skipped = home.data?.result.skipped ?? [];
+    return (["not_sold", "out_of_stock", "excluded"] as const)
+      .flatMap((reason) => {
+        const n = skipped.filter(
+          (s) =>
+            s.strategy === "seasonal" &&
+            s.reason === reason &&
+            c.product_ids.includes(s.product_id),
+        ).length;
+        const why = t(`recommendations.reason_${reason}`).toLocaleLowerCase();
+        return n > 0 ? [t("collections.leftOut", { count: n, reason: why })] : [];
+      })
+      .join(", ");
+  };
   const schedule = (c: Collection) => (
     <Show when={c.starts_at || c.ends_at} fallback={t("collections.always")}>
       <Show when={c.starts_at}>
@@ -320,6 +336,7 @@ export default function Collections() {
                                   </>
                                 )}
                               </Show>
+                              <Show when={leftOut(c)}>{(text) => <>{`, ${text()}`}</>}</Show>
                             </span>
                             <span class="mt-1 block @2xl:hidden">{state(c)}</span>
                             <span class="figures block text-xs text-muted-foreground @3xl:hidden">

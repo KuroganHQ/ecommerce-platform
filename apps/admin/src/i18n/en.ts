@@ -36,9 +36,9 @@ export const en = {
     selected: "{{count}} selected (at most 100)",
     generating: "Preparing document…",
     documentReady: "Document ready",
-    refundException: "Return {{amount}}",
+    refundException: "Refund {{amount}}",
     refundExceptionConfirm:
-      "{{amount}} goes back to the customer the way it came. If it came by bank transfer, send it from your bank yourself: the shop only records the return.",
+      "{{amount}} goes back to the customer the way it came. If it came by bank transfer, send it from your bank yourself: the shop only records the refund.",
     receive: "Confirm goods received",
     proof: "Record proof of dispatch",
     refundDue: "Refund due",
@@ -825,7 +825,7 @@ export const en = {
     orderNumber: "Order number",
     note: "Note",
     noteRequired: "Write what was done with the money.",
-    resolve: "Mark as settled",
+    resolve: "Record the refund",
     resolved: "Resolved",
     upload: "Import a statement",
     uploadDesc: "A file from your bank. Payments that are already here are skipped.",
@@ -884,15 +884,16 @@ export const en = {
     fromStatement: "from a statement",
     openOrder: "Open order {{number}}",
     resolveHint:
-      "Closes the problem and saves your note in the timeline of the order. No money is returned.",
+      "The shop moves no money: this closes the problem and saves your note in the timeline of the order.",
     problem: {
-      late_payment: "{{amount}} came after the order was cancelled and is still to be returned.",
-      duplicate_payment: "The customer paid twice. {{amount}} is still to be returned.",
+      late_payment: "{{amount}} came after the order was cancelled and is still to be refunded.",
+      duplicate_payment: "The customer paid twice. {{amount}} is still to be refunded.",
       no_variable_symbol: "The payment has no variable symbol, so its order is not known.",
       unknown_variable_symbol: "No order has the number {{order}}.",
-      currency_mismatch: "Order {{order}} is in another currency.",
+      currency_mismatch:
+        "Order {{order}} is in another currency, so this payment cannot pay it. Both stay open.",
       already_paid:
-        "Order {{order}} was already paid. This is a second payment: the whole {{amount}} goes back to the customer.",
+        "Order {{order}} was already paid. This is a second payment: the whole {{amount}} is to be refunded.",
       amount_short: "{{difference}} is missing for order {{order}}.",
       amount_over: "Order {{order}} was overpaid by {{difference}}.",
       order_cancelled: "{{amount}} came for order {{order}}, which is cancelled.",
@@ -907,7 +908,7 @@ export const en = {
       over: "The order will count as paid ({{total}}). The extra {{difference}} stays in your account: the shop does not return it, send it back yourself.",
       full: "With the {{received}} that came earlier, the order is paid in full ({{total}}).",
       to_return:
-        "The order is cancelled or already paid, so this money does not pay it. The {{amount}} will stay in this list as money to return.",
+        "The order is cancelled or already paid, so this money does not pay it. The {{amount}} will stay in this list as money to refund; nothing is sent now.",
     },
     stripeNotConnected: "Not connected",
     stripeReadyDesc:
@@ -918,9 +919,8 @@ export const en = {
     cards_pending: "Waiting for Stripe",
     cards_inactive: "Off",
     returned: {
-      late_payment:
-        "{{amount}} came after the order was cancelled and was sent back to the customer.",
-      duplicate_payment: "The customer paid twice. The extra {{amount}} was sent back.",
+      late_payment: "{{amount}} came after the order was cancelled and was refunded.",
+      duplicate_payment: "The customer paid twice. The extra {{amount}} was refunded.",
     },
     search: "Search payer, account, order number or variable symbol",
     review: "Review",
@@ -930,29 +930,29 @@ export const en = {
       short: "Accept, write off {{amount}}",
       over: "Accept with {{amount}} overpaid",
       full: "Accept as paid",
-      to_return: "Record {{amount}} to be returned",
+      to_return: "Record {{amount}} for a refund",
     },
     short: "{{amount}} short",
     over: "{{amount}} too much",
     otherTransfers: "{{amount}} in other transfers",
-    settledElsewhere: "Settled another way",
+    settledElsewhere: "Record a refund made elsewhere",
     close: "Close",
     closeHint: "The problem leaves the list. Your note stays in the timeline of the order.",
-    returnFailed: "The money was not returned",
-    onItsWay: "{{amount}} is on its way back, waiting for the card processor.",
+    returnFailed: "The refund failed",
+    onItsWay: "The refund of {{amount}} is on its way, waiting for the card processor.",
     byHand: {
       late_payment:
-        "{{amount}} came in after the order was cancelled. Send it back from your bank, then mark this as settled.",
+        "{{amount}} came in after the order was cancelled. Send it back from your bank, then record the refund here.",
       duplicate_payment:
-        "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then mark this as settled.",
+        "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then record the refund here.",
     },
     unavailable_no_cod_shipping: "No active shipping method of this market allows it yet.",
     seeTransfer: "See the transfer",
     cancelled: {
       to_return:
-        "The order is cancelled. If the transfer can be assigned, the payment is recorded to be returned.",
+        "The order is cancelled. If the transfer can be assigned, the payment is recorded for a refund.",
       decide:
-        "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
+        "The order is cancelled and the amount differs. The payment stays in this list: record it for a refund next.",
       paid: "The order is cancelled and its payment has already come in.",
     },
     groups: {
@@ -963,6 +963,9 @@ export const en = {
     refundNeeded: "Refund needed",
     matchedTo: "Matched to order {{order}}",
     solve: "Solve it",
+    otherCurrency:
+      "This payment is in {{currency}} and cannot pay the order: both stay open. Send it back from your bank, then set it aside with a note.",
+    matchedByHand: "Matched by hand to order {{order}}",
   },
   codStates: {
     pending: "Not paid yet",
@@ -994,7 +997,7 @@ export const en = {
     already_paid: "Order already paid",
     amount_short: "Less than the order total",
     amount_over: "More than the order total",
-    manual: "Resolved manually",
+    manual: "Matched by hand",
   },
   statementFormats: {
     camt053: "XML (camt.053)",
@@ -1184,14 +1187,15 @@ export const en = {
       late_payment: "For the late payment",
       duplicate_payment: "For the second payment",
     },
-    toReturn: "{{amount}} to return",
-    onItsWay: "Money on its way back",
-    moneyReturned: "Money returned",
+    toReturn: "{{amount}} to refund",
+    onItsWay: "Refund on its way",
+    moneyReturned: "Refunded",
     shortAccepted: "{{amount}} shortfall accepted",
     overAccepted: "{{amount}} overpaid",
     booked: "Booked by the bank on {{date}}",
     checkRefund: "Check the status",
     refundFailed: "The refund failed",
+    readyToClose: "Refunded, ready to close",
   },
   orderEvents: {
     placed: "Order placed",
@@ -1248,7 +1252,7 @@ export const en = {
       other: "{{count}} withdrawals to settle",
     },
     none: {
-      open: "No returns to settle",
+      open: "No withdrawals to settle",
       all: "No withdrawals yet",
     },
     noneDesc:
@@ -1281,20 +1285,21 @@ export const en = {
       refundTo: "Send the money to the customer's account {{iban}}.",
     },
     alreadyRefunded: "These goods were already refunded in another way.",
-    nothingLeft: "The order has no money left to return.",
+    nothingLeft: "The order has no money left to refund.",
     seeRefunds: "See the refunds",
     partlyRefunded: "The money for {{done}} of {{total}} pieces was already refunded.",
     refundRest: "Refund the rest from the order",
-    partlyOnItsWay: "The money for {{done}} of {{total}} pieces is on its way back.",
+    partlyOnItsWay: "The refund for {{done}} of {{total}} pieces is on its way.",
     refundRemaining: {
       one: "Refund the remaining piece",
       few: "Refund the remaining {{count}} pieces",
       other: "Refund the remaining {{count}} pieces",
     },
-    partlyFailed: "The refund of {{done}} of {{total}} pieces failed.",
     tryAgain: "Try it again in the order",
-    openReturn: "Open return",
-    stillToRefund: "still to refund, {{done}} of {{total}} pieces.",
+    openReturn: "Open withdrawal",
+    stillToRefund: "Still to refund",
+    failedRefund: "Failed refund",
+    forPieces: "for {{done}} of {{total}} pieces.",
   },
   orderStatuses: {
     pending: "Pending",
@@ -2316,13 +2321,14 @@ export const en = {
     priceEach: "{{price}} each",
     regularPrice: "regular price {{price}}",
     priceNow: "Price now {{price}}",
+    pricesIn: "Prices in {{market}}",
   },
   editor: {
     outdated:
       "A bulk change or an approved text may have changed this product. Saving keeps a bulk change, except in fields you edited yourself, but can overwrite an approved text. Loading the saved version drops your edits.",
     loadSaved: "Load the saved version",
     titleNew: "New product",
-    save: "Save",
+    save: "Save product",
     created: "Product created",
     deleteProduct: "Delete product",
     deleteTitle: "Delete this product?",
@@ -2495,6 +2501,9 @@ export const en = {
     saving: "Saving…",
     waitForUpload: "You can save when the pictures are uploaded.",
     stockHint: "Empty means 0: shoppers see it as out of stock.",
+    removeVariant: "Delete variant",
+    variantsInPrices:
+      "SKU, EAN, weight and the default variant are in the rows of Price and stock above.",
   },
   rte: {
     toolbar: "Text formatting",
@@ -2981,9 +2990,9 @@ export const en = {
     noMatch: "No product found",
     noMatchDesc: "Try another name or SKU.",
     allVariants: {
-      one: "{{count}} variant",
-      few: "All {{count}} variants",
-      other: "All {{count}} variants",
+      one: "Price for {{count}} variant",
+      few: "Price for all {{count}} variants",
+      other: "Price for all {{count}} variants",
     },
     showVariants: "Show variants ({{n}})",
     hideVariants: "Hide variants",
@@ -3000,7 +3009,7 @@ export const en = {
       other: "Show the first one",
     },
     changeCode: "Set the code yourself",
-    howSaved: "Typed prices are saved with “Save prices” below the list.",
+    howSaved: "Type new prices, then save them together.",
     changesAll: {
       one: "Changes {{count}} variant",
       few: "Changes all {{count}} variants",
@@ -3016,15 +3025,14 @@ export const en = {
   },
   prices: {
     title: "Price and stock",
-    lead: "The compare-at price is shown crossed out. A sale lowers the regular price, and its percentage is counted from the lowest price of the last 30 days.",
+    lead: "The compare-at price is shown crossed out. A sale lowers the regular price, and its percentage is counted from the lowest price of the 30 days before the reduction.",
     noLists: "Prices need a price list first.",
     saveFirst: "Add a variant and save the product, then set its price and stock.",
     price: "Regular price ({{currency}})",
     compareAt: "Compare-at ({{currency}})",
     current: "Price now",
-    omnibus: "Lowest price of the last 30 days",
-    onSaleNoClaim: "On sale",
-    onSale: "On sale (−{{percent}} %)",
+    omnibus: "Lowest price of the 30 days before the reduction",
+    onSale: "On sale",
     history: "Price history",
     asOf: "As of",
     from: "From",
@@ -3041,7 +3049,8 @@ export const en = {
     priceWithTax: "Regular price with VAT",
     withTax: "With VAT",
     details: "Compare-at prices and price history",
-    asOfHint: "Shows the price and the lowest price of the last 30 days at that moment.",
+    asOfHint:
+      "Shows the price at that moment, and the lowest price of the 30 days before the reduction that ran then.",
     newVariants: "Save to create the variants, then enter their prices and quantities.",
     createList: "Create a price list",
     count: {
@@ -3058,9 +3067,8 @@ export const en = {
     save: "Save prices",
     saved: "Prices saved",
     priceNow: "Price now {{price}}",
-    lowestWas: "Lowest price of the last 30 days {{price}}",
-    percentHint:
-      "The percentage compares the price now with the lowest price of the last 30 days, not with the regular price. The shop shows the same percentage.",
+    percentOf:
+      "−{{percent}} % from the lowest price of the 30 days before the reduction, {{price}}",
   },
   sales: {
     title: "Sale prices",
@@ -3088,7 +3096,7 @@ export const en = {
     state_ended: "Ended",
     emptyTitle: "No sales yet",
     emptyDesc:
-      "Lower the prices of all products or just some for a while. The shop shows the sale price and the lowest price of the last 30 days, as the law requires.",
+      "Lower the prices of all products or just some for a while. The shop shows the sale price and the lowest price of the 30 days before the reduction, as the law requires.",
     deleteTitle: "Delete the sale {{name}}?",
     deleteDesc: "If it is active, it ends now and the prices go back.",
     desc: "Discounts that lower the prices in the shop by themselves for as long as they run. When two sales cover the same product, the lower price applies.",
@@ -3106,8 +3114,14 @@ export const en = {
     andMore: "and {{n}} more",
     deletedTargets: "Deleted products or categories",
     locked:
-      "This sale is active, so its discount and start cannot change: the shop has already shown these prices and must count them in the lowest price of the last 30 days. You can change the end, or end the sale and create a new one.",
-    overlaps: "Overlaps with: {{names}}. On products in both, shoppers pay the lower price.",
+      "This sale is active, so its discount and start cannot change: the shop has already shown these prices, and they count into the lowest price of the 30 days before the next reduction. You can change the end, or end the sale and create a new one.",
+    overlapsWith: "Overlaps with",
+    wins: {
+      this: "On products in both, the price of this sale applies.",
+      other: "On products in both, the price of that sale applies.",
+      same: "On products in both, both give the same price.",
+      lower: "On products in both, the lower price applies.",
+    },
   },
   coupons: {
     title: "Coupons",
@@ -3136,7 +3150,7 @@ export const en = {
     usedOf: "Used {{n}} of {{limit}} times",
     from: "For orders from {{amount}}",
     publishedHint:
-      "The discount then counts into the lowest price of the last 30 days the shop must show.",
+      "The discount then counts into the lowest price of the 30 days before a later reduction, which the shop must show.",
     limits: "Conditions and limits",
     endsHint: "Empty: no end.",
     advertised: "Advertised publicly",
@@ -3545,6 +3559,7 @@ export const en = {
       other: "{{count}} products on the home page now",
     },
     notOnHome: "not on the home page now",
+    leftOut: "{{count}} left out: {{reason}}",
   },
   recommendations: {
     title: "Recommendations",
@@ -3730,7 +3745,7 @@ export const en = {
     nameHint: "Only you see the name; recipients see the subject.",
     recipients: "Recipients",
     languagesHint:
-      "Write the email in one or more languages; leave the others empty. A subscriber gets their language, else the market's language, else the first one written.",
+      "Write the email in one or more languages; leave the others empty. A subscriber gets their language, else the market's language, else the first of Czech, English and Slovak that is written.",
     subject: "Subject",
     preheader: "Inbox preview line",
     preheaderHint:
@@ -3842,13 +3857,16 @@ export const en = {
     matchingWithout: "Blocked addresses and people without consent are left out.",
     reachNow: "Can be emailed now",
     details: "Language, market and consent",
-    soFar: "so far, still sending",
-    sendingSoFar: "Sent so far: {{sent}}, still sending",
+    sendingSoFar: "{{accepted}} of {{sent}} handed over, still sending",
     previewTyped: "What you are writing now, in {{language}}.",
-    previewIncomplete: "{{language}}: write the subject and complete every block to see the email.",
     counting: "Counting who can get it now",
     withoutVersion:
-      "No version yet for: {{languages}}. They get the language of their market, otherwise the first one you write.",
+      "No version yet for: {{languages}}. They get the language of their market; if that is missing too, {{last}}.",
+    saveDraft: "Save draft",
+    stillMissing: "Still missing: {{parts}}.",
+    missingBlock: "block {{n}} ({{type}})",
+    previewMarket: "Shop, products and prices of the market {{market}}.",
+    handedOverOf: "of {{sent}} handed over",
   },
   emails: {
     title: "Emails",
@@ -4116,6 +4134,12 @@ export const en = {
     at_watch: "Asked for the alert",
     openEmail: "Open the email",
     whyNotDelivered: "Not delivered: {{reason}}",
+    tried: {
+      one: "Tried once, it will be tried again",
+      few: "Tried {{count}} times, it will be tried again",
+      other: "Tried {{count}} times, it will be tried again",
+    },
+    stillGoes: "It is still sent, although an earlier one was not delivered.",
   },
   insights: {
     title: "Insights",

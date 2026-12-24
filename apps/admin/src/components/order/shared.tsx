@@ -51,7 +51,7 @@ export function ProblemBadge(props: { money: Schemas["ExceptionMoney"] }) {
         <Badge tone="info">{t("orders.onItsWay")}</Badge>
       </Match>
       <Match when={state() === "returned"}>
-        <Badge>{t("orders.moneyReturned")}</Badge>
+        <Badge>{t("orders.readyToClose")}</Badge>
       </Match>
     </Switch>
   );

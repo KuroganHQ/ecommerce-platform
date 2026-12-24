@@ -18,7 +18,7 @@ const cap = `Čepice ${run}`;
 let page: Page;
 
 const row = (name: string | RegExp) => page.getByRole("row", { name });
-const saveButton = () => page.getByRole("button", { name: "Save", exact: true });
+const saveButton = () => page.getByRole("button", { name: "Save product" });
 
 test.beforeAll(async ({ browser }) => {
   page = await newShop(browser, `products-${run}`);
@@ -180,7 +180,7 @@ test("several products change status, and a refused one is named", async () => {
 
 test("collections promise no place on the home page, and a schedule names its last year", async () => {
   const at = (iso: string) => page.evaluate((local) => new Date(local).toISOString(), iso);
-  const [product] = await ids();
+  const [product, second] = await ids();
   const seasonal = async (name: string, from: string, to: string) =>
     adminApi(page, "POST", "/collections", {
       name,
@@ -188,7 +188,7 @@ test("collections promise no place on the home page, and a schedule names its la
       kind: "seasonal",
       starts_at: await at(from),
       ends_at: await at(to),
-      product_ids: [product],
+      product_ids: [product, second],
     });
   await seasonal("Older", "2026-01-01T00:00", "2099-02-28T00:00");
   await seasonal("Newer", "2026-02-01T00:00", "2099-03-31T10:00");
@@ -197,7 +197,8 @@ test("collections promise no place on the home page, and a schedule names its la
       json: {
         ...{ personalization: false, affinity: null, names: {} },
         result: {
-          ...{ chain: ["seasonal"], strategy: "seasonal", title: "Newer", skipped: [] },
+          ...{ chain: ["seasonal"], strategy: "seasonal", title: "Newer" },
+          skipped: [{ product_id: second, strategy: "seasonal", reason: "out_of_stock" }],
           items: [{ product: { id: product }, strategy: "seasonal", score: 1 }],
         },
       },
@@ -206,7 +207,9 @@ test("collections promise no place on the home page, and a schedule names its la
   await page.goto("/collections");
   await expect(row("Older")).toContainText("Open now");
   await expect(row("Older")).toContainText("Ends at the start of Feb 28, 2099");
-  await expect(row("Newer")).toContainText("1 product on the home page now");
+  await expect(row("Newer")).toContainText(
+    "1 product on the home page now, 1 left out: out of stock",
+  );
   await expect(row("Older")).toContainText("not on the home page now");
   await expect(
     page.getByText(

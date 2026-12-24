@@ -117,6 +117,7 @@ export async function expectAccessible(
   name: string,
   { withoutFrame }: { withoutFrame?: string } = {},
 ): Promise<void> {
+  await expect(page.locator("body"), `${name}: every text got its values`).not.toContainText("{{");
   const scan = new AxeBuilder({ page });
   if (withoutFrame) scan.exclude(`iframe[title="${withoutFrame}"]`);
   const result = await scan

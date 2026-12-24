@@ -129,10 +129,15 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await page.getByRole("button", { name: "Remove: 4", exact: true }).click();
   const typed = page.frameLocator('iframe[title="Email preview"]');
   await expect(typed.getByText("Podzim je tu").first()).toBeVisible();
+  await expect(page.getByText("Still missing", { exact: false })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("");
+  await expect(page.getByText("Still missing: block 1 (Heading).")).toBeVisible();
+  await expect(typed.getByText("Podzim je tu")).toHaveCount(0);
+  await expect(typed.getByText("Vybrali jsme pro vás teplé kousky").first()).toBeVisible();
+  await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Podzim je tu");
   await page.getByRole("tab", { name: "Slovak" }).click();
-  await expect(
-    page.getByText("Slovak: write the subject and complete every block to see the email."),
-  ).toBeVisible();
+  await expect(page.getByText(/^Still missing: subject\./)).toBeVisible();
+  await expect(typed.getByText("Podzim je tu")).toHaveCount(0);
   await page.getByRole("tab", { name: "Czech" }).click();
   await expect(typed.getByText("Podzim je tu").first()).toBeVisible();
   await expect(
@@ -140,7 +145,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   ).toContainText(/^\d+ (person|people) can get your emails now/);
   expect(sql(`SELECT count(*) FROM campaigns WHERE name = '${campaign}'`)).toBe("0");
   await expectAccessible(page, "campaign editor", { withoutFrame: "Email preview" });
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
   await expect(page.getByText("Draft", { exact: true })).toBeVisible();
 
@@ -212,7 +217,7 @@ test("a campaign in Slovak alone can be saved", async ({ page }) => {
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Zľavy začínajú");
   await addBlock(page, "Heading");
   await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Zľavy");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
   expect(sql(`SELECT jsonb_object_keys(content) FROM campaigns WHERE name = '${campaign}'`)).toBe(
     "sk",
@@ -232,16 +237,28 @@ test("a new campaign names who has no version yet, and its preview is one tap aw
   page.on("request", (r) => {
     if (r.url().endsWith("/segments/preview")) asked.push(r.postDataJSON());
   });
+  let previews = 0;
+  await page.route("**/admin/v1/campaigns/preview", (route) => {
+    previews += 1;
+    return route.continue();
+  });
   await page.goto("/marketing/campaigns/new");
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Ahoj");
   const reach = page.getByRole("status").filter({ hasText: "can get your emails now" });
   await expect(reach).toContainText("42 people can get your emails now: Czech (30), Slovak (12)");
-  await expect(reach).toContainText("No version yet for: Slovak (12).");
+  await expect(reach).toContainText(
+    "No version yet for: Slovak (12). They get the language of their market; if that is missing too, Czech.",
+  );
   expect(asked, "asked once the segments are known").toEqual([{}]);
   const preview = page.getByRole("heading", { name: "Preview", exact: true });
-  await expect(preview).not.toBeInViewport();
+  await expect(preview).toHaveCount(0);
+  expect(previews, "nothing is rendered before it is asked for").toBe(0);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await expect(preview).toBeInViewport();
+  await expect(
+    page.getByText(/^Still missing: block 1 \(Heading\), block 2 \(Text\)\.$/),
+  ).toBeVisible();
+  await expect(page.getByText(/^Shop, products and prices of the market /)).toBeVisible();
   expect(await tooWide(page)).toEqual([]);
 });
 
@@ -260,6 +277,8 @@ test("subscribers are counted by status, and a phone row opens to language and c
   await expect(count).toContainText(/undeliverable \d+/);
   await page.getByRole("searchbox").fill(email);
   await expect(count).toHaveText("1 subscriber: undeliverable 1");
+  await page.getByRole("button", { name: "undeliverable 1" }).click();
+  await expect(page.getByLabel("Status")).toHaveValue("bounced");
   const row = page.getByRole("row", { name: new RegExp(email) });
   await row.getByText("Language, market and consent").click();
   await expect(row.getByRole("definition").first()).toHaveText("Slovak");

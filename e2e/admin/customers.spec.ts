@@ -100,6 +100,7 @@ test("on a phone an order with a late refund fits and says so", async () => {
     const list: { items: Record<string, unknown>[] } = await response.json();
     for (const order of list.items) {
       order.payment_status = "paid";
+      order.open_return = true;
       order.return_due_at = new Date(Date.now() - 2 * 86_400_000).toISOString();
     }
     await route.fulfill({ response, json: list });

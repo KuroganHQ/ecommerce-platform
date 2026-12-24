@@ -824,7 +824,7 @@ export const sk: Dictionary = {
     orderNumber: "Číslo objednávky",
     note: "Poznámka",
     noteRequired: "Napíšte, čo sa s peniazmi stalo.",
-    resolve: "Označiť ako vybavené",
+    resolve: "Zaznamenať vrátenie",
     resolved: "Vybavené",
     upload: "Import výpisu",
     uploadDesc: "Súbor z vašej banky. Platby, ktoré už tu sú, sa preskočia.",
@@ -882,14 +882,15 @@ export const sk: Dictionary = {
     fromStatement: "z výpisu",
     openOrder: "Otvoriť objednávku {{number}}",
     resolveHint:
-      "Uzavrie problém a uloží vašu poznámku do priebehu objednávky. Žiadne peniaze sa nevracajú.",
+      "Obchod žiadne peniaze neposiela: problém sa uzavrie a vaša poznámka sa uloží do priebehu objednávky.",
     problem: {
       late_payment: "{{amount}} prišlo až po zrušení objednávky a ešte ich treba vrátiť.",
       duplicate_payment: "Zákazník zaplatil dvakrát. Ešte treba vrátiť {{amount}}.",
       no_variable_symbol:
         "Platba nemá variabilný symbol, takže nie je jasné, ku ktorej objednávke patrí.",
       unknown_variable_symbol: "Objednávka s číslom {{order}} neexistuje.",
-      currency_mismatch: "Objednávka {{order}} je v inej mene.",
+      currency_mismatch:
+        "Objednávka {{order}} je v inej mene, takže ju táto platba nezaplatí. Obe zostávajú otvorené.",
       already_paid:
         "Objednávka {{order}} už bola zaplatená. Toto je druhá platba: zákazníkovi sa vracia celých {{amount}}.",
       amount_short: "Pri objednávke {{order}} chýba {{difference}}.",
@@ -907,7 +908,7 @@ export const sk: Dictionary = {
       over: "Objednávka sa bude považovať za zaplatenú ({{total}}). Prebytok {{difference}} zostane na vašom účte: obchod ho nevráti, pošlite ho späť sami.",
       full: "So skôr prijatými {{received}} je objednávka zaplatená celá ({{total}}).",
       to_return:
-        "Objednávka je zrušená alebo už zaplatená, takže ju tieto peniaze nezaplatia. {{amount}} zostane v tomto zozname ako peniaze na vrátenie.",
+        "Objednávka je zrušená alebo už zaplatená, takže ju tieto peniaze nezaplatia. {{amount}} zostane v tomto zozname ako peniaze na vrátenie; teraz sa nič neposiela.",
     },
     stripeNotConnected: "Nepripojené",
     stripeReadyDesc:
@@ -918,9 +919,8 @@ export const sk: Dictionary = {
     cards_pending: "Čaká na Stripe",
     cards_inactive: "Vypnuté",
     returned: {
-      late_payment:
-        "{{amount}} prišlo až po zrušení objednávky a zákazníkovi už bolo poslané späť.",
-      duplicate_payment: "Zákazník zaplatil dvakrát. Prebytok {{amount}} už bol poslaný späť.",
+      late_payment: "{{amount}} prišlo až po zrušení objednávky a zákazníkovi už bolo vrátené.",
+      duplicate_payment: "Zákazník zaplatil dvakrát. Prebytok {{amount}} už bol vrátený.",
     },
     search: "Hľadať platiteľa, účet, číslo objednávky alebo variabilný symbol",
     review: "Skontrolovať",
@@ -935,16 +935,16 @@ export const sk: Dictionary = {
     short: "Chýba {{amount}}",
     over: "O {{amount}} viac",
     otherTransfers: "{{amount}} v ďalších prevodoch",
-    settledElsewhere: "Vybavené inak",
+    settledElsewhere: "Zaznamenať vrátenie urobené inde",
     close: "Uzavrieť",
     closeHint: "Problém zmizne zo zoznamu. Vaša poznámka zostane v priebehu objednávky.",
     returnFailed: "Peniaze sa nepodarilo vrátiť",
-    onItsWay: "{{amount}} je na ceste späť, čaká sa na potvrdenie platobnej brány.",
+    onItsWay: "Vrátenie {{amount}} je na ceste, čaká sa na potvrdenie platobnej brány.",
     byHand: {
       late_payment:
-        "{{amount}} prišlo až po zrušení objednávky. Pošlite peniaze späť zo svojej banky a potom to označte ako vybavené.",
+        "{{amount}} prišlo až po zrušení objednávky. Pošlite peniaze späť zo svojej banky a potom tu vrátenie zaznamenajte.",
       duplicate_payment:
-        "Zákazník zaplatil dvakrát, {{amount}} prišlo navyše. Pošlite peniaze späť zo svojej banky a potom to označte ako vybavené.",
+        "Zákazník zaplatil dvakrát, {{amount}} prišlo navyše. Pošlite peniaze späť zo svojej banky a potom tu vrátenie zaznamenajte.",
     },
     unavailable_no_cod_shipping:
       "Zatiaľ ju neumožňuje žiadny aktívny spôsob dopravy na tomto trhu.",
@@ -963,6 +963,9 @@ export const sk: Dictionary = {
     refundNeeded: "Vráťte peniaze",
     matchedTo: "Spárované s objednávkou {{order}}",
     solve: "Vyriešiť",
+    otherCurrency:
+      "Táto platba je v {{currency}} a objednávku nezaplatí: obe zostanú otvorené. Pošlite ju späť zo svojej banky a potom ju odložte s poznámkou.",
+    matchedByHand: "Ručne spárované s objednávkou {{order}}",
   },
   codStates: {
     pending: "Zatiaľ nezaplatené",
@@ -994,7 +997,7 @@ export const sk: Dictionary = {
     already_paid: "Objednávka je už zaplatená",
     amount_short: "Menej ako suma objednávky",
     amount_over: "Viac ako suma objednávky",
-    manual: "Vybavené ručne",
+    manual: "Ručne spárované",
   },
   statementFormats: {
     camt053: "XML (camt.053)",
@@ -1192,6 +1195,7 @@ export const sk: Dictionary = {
     booked: "Banka zaúčtovala {{date}}",
     checkRefund: "Zistiť stav",
     refundFailed: "Vrátenie peňazí zlyhalo",
+    readyToClose: "Vrátené, možno uzavrieť",
   },
   orderEvents: {
     placed: "Objednávka vytvorená",
@@ -1247,7 +1251,7 @@ export const sk: Dictionary = {
       other: "{{count}} odstúpení na vybavenie",
     },
     none: {
-      open: "Žiadne vrátenie na vybavenie",
+      open: "Žiadne odstúpenie na vybavenie",
       all: "Zatiaľ žiadne odstúpenia",
     },
     noneDesc:
@@ -1290,10 +1294,11 @@ export const sk: Dictionary = {
       few: "Vrátiť peniaze za zvyšné {{count}} kusy",
       other: "Vrátiť peniaze za zvyšných {{count}} kusov",
     },
-    partlyFailed: "Vrátenie peňazí za {{done}} z {{total}} kusov zlyhalo.",
     tryAgain: "Skúste to znova v objednávke",
-    openReturn: "Otvorené vrátenie",
-    stillToRefund: "ešte vrátiť, {{done}} z {{total}} kusov.",
+    openReturn: "Otvorené odstúpenie",
+    stillToRefund: "Ešte vrátiť",
+    failedRefund: "Nepodarené vrátenie",
+    forPieces: "za {{done}} z {{total}} kusov.",
   },
   orderStatuses: {
     pending: "Čaká na potvrdenie",
@@ -2314,13 +2319,14 @@ export const sk: Dictionary = {
     priceEach: "{{price}} každý",
     regularPrice: "bežná cena {{price}}",
     priceNow: "Cena teraz {{price}}",
+    pricesIn: "Ceny na trhu {{market}}",
   },
   editor: {
     outdated:
       "Tento produkt mohla upraviť hromadná zmena alebo schválený text. Uložením o hromadnú zmenu neprídete, len polia, ktoré ste sami upravili, sa uložia podľa vás. Schválený text sa tým však môže prepísať. Načítaním uloženej verzie prídete o svoje úpravy.",
     loadSaved: "Načítať uloženú verziu",
     titleNew: "Nový produkt",
-    save: "Uložiť",
+    save: "Uložiť produkt",
     created: "Produkt vytvorený",
     deleteProduct: "Zmazať produkt",
     deleteTitle: "Zmazať tento produkt?",
@@ -2489,6 +2495,9 @@ export const sk: Dictionary = {
     saving: "Ukladá sa…",
     waitForUpload: "Uložiť pôjde, keď sa obrázky nahrajú.",
     stockHint: "Prázdne znamená 0: zákazníci uvidia, že je vypredané.",
+    removeVariant: "Zmazať variant",
+    variantsInPrices:
+      "SKU, EAN, hmotnosť a predvolený variant sú v riadkoch časti Cena a sklad vyššie.",
   },
   rte: {
     toolbar: "Formátovanie textu",
@@ -2975,9 +2984,9 @@ export const sk: Dictionary = {
     noMatch: "Žiadny produkt sme nenašli",
     noMatchDesc: "Skúste iný názov alebo SKU.",
     allVariants: {
-      one: "{{count}} variant",
-      few: "Všetky {{count}} varianty",
-      other: "Všetkých {{count}} variantov",
+      one: "Cena pre {{count}} variant",
+      few: "Cena pre všetky {{count}} varianty",
+      other: "Cena pre všetkých {{count}} variantov",
     },
     showVariants: "Zobraziť varianty ({{n}})",
     hideVariants: "Skryť varianty",
@@ -2993,7 +3002,7 @@ export const sk: Dictionary = {
       other: "Ukázať prvú",
     },
     changeCode: "Zadať vlastný kód",
-    howSaved: "Napísané ceny uložíte tlačidlom „Uložiť ceny“ pod zoznamom.",
+    howSaved: "Napíšte nové ceny a uložte ich naraz.",
     changesAll: {
       one: "Zmení {{count}} variant",
       few: "Zmení všetky {{count}} varianty",
@@ -3009,15 +3018,14 @@ export const sk: Dictionary = {
   },
   prices: {
     title: "Cena a sklad",
-    lead: "Pôvodná cena sa zobrazí prečiarknutá. Akcia znižuje bežnú cenu a jej percentá sa počítajú z najnižšej ceny za 30 dní.",
+    lead: "Pôvodná cena sa zobrazí prečiarknutá. Akcia znižuje bežnú cenu a jej percentá sa počítajú z najnižšej ceny za 30 dní pred zľavou.",
     noLists: "Pre ceny je najprv potrebný cenník.",
     saveFirst: "Pridajte variant a uložte produkt, potom nastavíte cenu a sklad.",
     price: "Bežná cena ({{currency}})",
     compareAt: "Pôvodná cena ({{currency}})",
     current: "Cena teraz",
-    omnibus: "Najnižšia cena za 30 dní",
-    onSaleNoClaim: "V akcii",
-    onSale: "V akcii (−{{percent}} %)",
+    omnibus: "Najnižšia cena za 30 dní pred zľavou",
+    onSale: "V akcii",
     history: "Vývoj ceny",
     asOf: "K dátumu",
     from: "Od",
@@ -3034,7 +3042,8 @@ export const sk: Dictionary = {
     priceWithTax: "Bežná cena s DPH",
     withTax: "S DPH",
     details: "Pôvodné ceny a vývoj ceny",
-    asOfHint: "Zobrazí cenu a najnižšiu cenu za 30 dní k tomuto okamihu.",
+    asOfHint:
+      "Zobrazí cenu k tomuto okamihu a najnižšiu cenu za 30 dní pred zľavou, ktorá vtedy platila.",
     newVariants: "Uložením varianty vytvoríte, potom zadáte ich ceny a množstvo.",
     createList: "Vytvoriť cenník",
     count: {
@@ -3051,9 +3060,7 @@ export const sk: Dictionary = {
     save: "Uložiť ceny",
     saved: "Ceny uložené",
     priceNow: "Cena teraz {{price}}",
-    lowestWas: "Najnižšia cena za 30 dní {{price}}",
-    percentHint:
-      "Percentá porovnávajú cenu teraz s najnižšou cenou za 30 dní, nie s bežnou cenou. Rovnaké percentá ukazuje aj obchod.",
+    percentOf: "−{{percent}} % z najnižšej ceny za 30 dní pred zľavou, {{price}}",
   },
   sales: {
     title: "Akciové ceny",
@@ -3081,7 +3088,7 @@ export const sk: Dictionary = {
     state_ended: "Skončilo",
     emptyTitle: "Zatiaľ žiadne akcie",
     emptyDesc:
-      "Znížte na čas ceny všetkých produktov alebo len niektorých. Obchod ukáže akciovú cenu aj najnižšiu cenu za posledných 30 dní, ako to vyžaduje zákon.",
+      "Znížte na čas ceny všetkých produktov alebo len niektorých. Obchod ukáže akciovú cenu aj najnižšiu cenu za 30 dní pred zľavou, ako to vyžaduje zákon.",
     deleteTitle: "Zmazať akciu {{name}}?",
     deleteDesc: "Ak prebieha, skončí sa hneď a ceny sa vrátia späť.",
     desc: "Zľavy, ktoré samy znížia ceny v obchode po čas, keď platia. Keď sa na produkt vzťahujú dve akcie, platí nižšia cena.",
@@ -3099,8 +3106,14 @@ export const sk: Dictionary = {
     andMore: "a ďalšie: {{n}}",
     deletedTargets: "Zmazané produkty alebo kategórie",
     locked:
-      "Akcia už prebieha, preto jej zľavu ani začiatok nemožno zmeniť: obchod tieto ceny už ukázal a musí ich počítať do najnižšej ceny za posledných 30 dní. Môžete zmeniť koniec, alebo akciu ukončiť a založiť novú.",
-    overlaps: "Prekrýva sa s: {{names}}. Pri spoločných produktoch platí nižšia cena.",
+      "Akcia už prebieha, preto jej zľavu ani začiatok nemožno zmeniť: obchod tieto ceny už ukázal a počítajú sa do najnižšej ceny za 30 dní pred ďalšou zľavou. Môžete zmeniť koniec, alebo akciu ukončiť a založiť novú.",
+    overlapsWith: "Prekrýva sa s akciou",
+    wins: {
+      this: "Pri spoločných produktoch platí cena z tejto akcie.",
+      other: "Pri spoločných produktoch platí cena z tej druhej akcie.",
+      same: "Pri spoločných produktoch vychádza cena rovnako.",
+      lower: "Pri spoločných produktoch platí nižšia cena.",
+    },
   },
   coupons: {
     title: "Kupóny",
@@ -3129,7 +3142,7 @@ export const sk: Dictionary = {
     usedOf: "Použité {{n}}× z {{limit}}",
     from: "Od {{amount}}",
     publishedHint:
-      "Zľava sa potom započíta do najnižšej ceny za posledných 30 dní, ktorú musí obchod ukazovať.",
+      "Zľava sa potom započíta do najnižšej ceny za 30 dní pred ďalšou zľavou, ktorú musí obchod ukazovať.",
     limits: "Podmienky a obmedzenia",
     endsHint: "Prázdne: bez konca.",
     advertised: "Verejne propagovaný",
@@ -3545,6 +3558,7 @@ export const sk: Dictionary = {
       other: "teraz {{count}} produktov na úvodnej stránke",
     },
     notOnHome: "teraz nie je na úvodnej stránke",
+    leftOut: "{{count}} vynechané: {{reason}}",
   },
   recommendations: {
     title: "Odporúčania",
@@ -3728,7 +3742,7 @@ export const sk: Dictionary = {
     nameHint: "Názov vidíte len vy; príjemcovia vidia predmet.",
     recipients: "Príjemcovia",
     languagesHint:
-      "Napíšte e-mail v jednom alebo viacerých jazykoch, ostatné nechajte prázdne. Odberateľ dostane svoj jazyk, inak jazyk trhu, inak prvý napísaný.",
+      "Napíšte e-mail v jednom alebo viacerých jazykoch, ostatné nechajte prázdne. Odberateľ dostane svoj jazyk, inak jazyk trhu, inak prvý vyplnený v poradí čeština, angličtina, slovenčina.",
     subject: "Predmet",
     preheader: "Úvodný riadok v schránke",
     preheaderHint:
@@ -3839,14 +3853,16 @@ export const sk: Dictionary = {
     matchingWithout: "Blokované adresy a ľudia bez súhlasu sa nepočítajú.",
     reachNow: "Teraz možno osloviť",
     details: "Jazyk, trh a súhlas",
-    soFar: "zatiaľ, odosiela sa ďalej",
-    sendingSoFar: "Zatiaľ odoslané: {{sent}}, odosiela sa ďalej",
+    sendingSoFar: "Odovzdané {{accepted}} z {{sent}}, odosiela sa ďalej",
     previewTyped: "To, čo práve píšete. Jazyk: {{language}}.",
-    previewIncomplete:
-      "{{language}}: keď napíšete predmet a doplníte všetky bloky, uvidíte tu e-mail.",
     counting: "Zisťuje sa, kto ho teraz môže dostať",
     withoutVersion:
-      "Zatiaľ chýba verzia pre: {{languages}}. Dostanú ju v jazyku svojho trhu, inak v prvom napísanom.",
+      "Zatiaľ chýba verzia pre: {{languages}}. Dostanú ju v jazyku svojho trhu; keď chýba aj ten, potom: {{last}}.",
+    saveDraft: "Uložiť koncept",
+    stillMissing: "Ešte chýba: {{parts}}.",
+    missingBlock: "blok {{n}} ({{type}})",
+    previewMarket: "Obchod, produkty a ceny trhu {{market}}.",
+    handedOverOf: "z {{sent}} odovzdané",
   },
   emails: {
     title: "E-maily",
@@ -4113,6 +4129,12 @@ export const sk: Dictionary = {
     at_watch: "Žiadosť o upozornenie",
     openEmail: "Otvoriť e-mail",
     whyNotDelivered: "Nedoručené: {{reason}}",
+    tried: {
+      one: "Skúšalo sa raz, skúsi sa znova",
+      few: "Skúšalo sa {{count}}-krát, skúsi sa znova",
+      other: "Skúšalo sa {{count}}-krát, skúsi sa znova",
+    },
+    stillGoes: "Odíde aj tak, hoci skorší e-mail nedorazil.",
   },
   insights: {
     title: "Postrehy",

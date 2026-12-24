@@ -19,7 +19,7 @@ import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
-import { contentLocales, errorMessage, locale, productName, t } from "../i18n/index.ts";
+import { contentLocales, errorMessage, formatDate, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { discountState } from "../lib/discounts.ts";
@@ -127,16 +127,37 @@ export default function Sales() {
   const rows = () => sales.data?.pages.flatMap((p) => p.items) ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("sales") });
 
-  const overlap = (s: Sale) => (
-    <Show when={overlaps()[s.id]}>
-      {(names) => (
-        <p class="mt-1 wrap-anywhere text-xs text-warning-700">
-          {t("sales.overlaps", { names: names().join(", ") })}
-        </p>
-      )}
-    </Show>
-  );
   const overlaps = () => sales.data?.pages[0]?.overlaps ?? {};
+  const winner = (mine: Sale["discount"], other: Sale["discount"]) => {
+    if (mine.type !== "percent" || other.type !== "percent") return "lower";
+    if (mine.basis_points === other.basis_points) return "same";
+    return mine.basis_points > other.basis_points ? "this" : "other";
+  };
+  const overlap = (s: Sale) => (
+    <For each={overlaps()[s.id]}>
+      {(other) => {
+        const row = rows().find((r) => r.id === other.id);
+        return (
+          <p class="mt-1 wrap-anywhere text-xs text-warning-700">
+            {t("sales.overlapsWith")}{" "}
+            <Show when={row} fallback={other.name}>
+              {(target) => (
+                <button
+                  type="button"
+                  class={`relative z-10 ${linkClass}`}
+                  onClick={() => open(target())}
+                >
+                  {other.name}
+                </button>
+              )}
+            </Show>{" "}
+            ({formatDate(other.starts_at)} – {other.ends_at ? formatDate(other.ends_at) : "…"}).{" "}
+            {t(`sales.wins.${winner(s.discount, other.discount)}`)}
+          </p>
+        );
+      }}
+    </For>
+  );
 
   const discountText = (s: Sale) =>
     s.discount.type === "percent"

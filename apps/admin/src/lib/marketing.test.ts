@@ -10,6 +10,7 @@ import {
   contentProblem,
   EMAIL_BLOCK_TYPES,
   type EmailBlock,
+  finishedContent,
   fromCondition,
   parseEmails,
   resultsKnown,
@@ -225,5 +226,25 @@ describe("email preview", () => {
     expect(withBucketPictures("http://s3.test/public/", html)).toBe(
       '<a href="http://shop.test/media/x"><img alt="a" src="http://s3.test/public/media/t/1.jpg" /></a><img src="https://other.test/logo.png">',
     );
+  });
+});
+
+describe("a preview of what is written so far", () => {
+  const heading = { type: "heading", text: "Zima" } as const;
+  const bare = { type: "heading", text: " " } as const;
+
+  it("takes the finished blocks and names the rest by their place", () => {
+    const { content, missing } = finishedContent({
+      subject: " ",
+      preheader: " Teplo ",
+      blocks: [bare, heading, { type: "button", label: "", href: "/" }],
+    });
+    expect(content).toEqual({ subject: "", preheader: "Teplo", blocks: [heading] });
+    expect(missing).toEqual(["subject", { n: 1, type: "heading" }, { n: 3, type: "button" }]);
+  });
+
+  it("misses nothing once all is written", () => {
+    const written = { subject: "Zima", preheader: "", blocks: [heading] };
+    expect(finishedContent(written)).toEqual({ content: written, missing: [] });
   });
 });

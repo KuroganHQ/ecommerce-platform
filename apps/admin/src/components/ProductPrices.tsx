@@ -11,7 +11,7 @@ import {
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -25,7 +25,14 @@ import {
 } from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
-import { StockChangeRow, type StockEdit, StockInput, stackedCell } from "./StockEdit.tsx";
+import {
+  StockChange,
+  StockChangeRow,
+  type StockEdit,
+  StockInput,
+  stackedCell,
+  stockNews,
+} from "./StockEdit.tsx";
 
 type PriceList = Schemas["PriceList"];
 type History = Schemas["VariantPriceHistory"];
@@ -146,6 +153,9 @@ interface PricesProps {
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
   refused: PriceRefusal[];
+  narrow: boolean;
+  details: (variant: string) => JSX.Element;
+  mustOpen: (variant: string) => boolean;
 }
 
 export const priceFieldId = (list: string, variant: string, field: keyof PriceFields) =>
@@ -224,19 +234,18 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
     <Show when={h?.omnibus.on_sale}>
       <div class="grid gap-0.5 text-xs">
         <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          {/* A percentage may only be advertised when the Omnibus claim holds. */}
-          <Badge tone="info">
-            {claims(h)
-              ? t("prices.onSale", { percent: String(h?.omnibus.discount_percent) })
-              : t("prices.onSaleNoClaim")}
-          </Badge>
+          <Badge tone="info">{t("prices.onSale")}</Badge>
           <span class="figures font-semibold text-heading">
             {t("prices.priceNow", { price: money(list, h?.omnibus.current_minor ?? 0) })}
           </span>
         </p>
         <Show when={claims(h)}>
+          {/* A percentage may only be advertised when the Omnibus claim holds. */}
           <p class="figures text-muted-foreground">
-            {t("prices.lowestWas", { price: lowest(list, h) })}
+            {t("prices.percentOf", {
+              percent: String(h?.omnibus.discount_percent),
+              price: lowest(list, h),
+            })}
           </p>
         </Show>
       </div>
@@ -252,12 +261,21 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
       (l) =>
         typedFields(props.typed[priceKey(l.id, id)], entry(l, id)?.price ?? undefined).length > 0,
     );
-  const open = (id: string) => props.variants.length === 1 || opened().has(id) || unsaved(id);
+  const open = (id: string) =>
+    props.variants.length === 1 || opened().has(id) || unsaved(id) || props.mustOpen(id);
   const toggle = (id: string) => {
     const next = new Set(opened());
     if (unsaved(id) || !next.delete(id)) next.add(id);
     setOpened(next);
   };
+  const stockText = (l: Schemas["LevelRow"]) =>
+    [
+      `${t("inventory.onHand")}: ${l.on_hand}`,
+      l.track && t("inventory.availableShort", { n: String(l.available) }),
+      l.track && l.reserved > 0 && t("inventory.reservedShort", { n: String(l.reserved) }),
+    ]
+      .filter(Boolean)
+      .join(", ");
   const summary = (id: string) => {
     const l = level(id);
     return [
@@ -268,7 +286,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
         const now = h.omnibus.on_sale ? money(list, h.omnibus.current_minor ?? 0) : undefined;
         return [now ? `${regular} · ${t("prices.priceNow", { price: now })}` : regular];
       }),
-      ...(l ? [`${t("inventory.onHand")}: ${l.on_hand}`] : []),
+      ...(l ? [stockText(l)] : []),
     ];
   };
   const current = (list: PriceList, h: History | undefined) =>
@@ -378,11 +396,22 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                           )}
                         </Show>
                       </td>
+                      <Show when={props.narrow && !v.removed && open(v.id)}>
+                        <Show when={level(v.id)}>
+                          {(l) => (
+                            <Show when={stockNews(props.stock, l())}>
+                              <td class="block bg-subtle px-3 py-2">
+                                <StockChange stock={props.stock} level={l()} name={v.label} />
+                              </td>
+                            </Show>
+                          )}
+                        </Show>
+                        <td class="block px-3 py-2">{props.details(v.id)}</td>
+                      </Show>
                     </tr>
-                    <Show when={!v.removed && level(v.id)}>
+                    <Show when={!props.narrow && !v.removed && level(v.id)}>
                       {(l) => (
                         <StockChangeRow
-                          stacked
                           stock={props.stock}
                           level={l()}
                           name={v.label}
@@ -396,9 +425,6 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
             </tbody>
           </table>
         </div>
-        <Show when={today.data?.items.some(claims)}>
-          <p class="text-sm text-muted-foreground">{t("prices.percentHint")}</p>
-        </Show>
         <p class="text-sm text-muted-foreground">
           {t("inventory.typeHint")}{" "}
           <A href={`/inventory?product=${props.productId}`} class={linkClass}>

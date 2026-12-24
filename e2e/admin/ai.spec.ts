@@ -185,7 +185,7 @@ test("writes a description that is approved per field and shown in the open form
   const own = `Own short text ${run}`;
   await field("Short description").fill(own);
   await field("Description").fill(`Own description ${run}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   const saves: string[] = [];
@@ -235,7 +235,7 @@ test("a text changed in the meantime is reported and not overwritten", async () 
     timeout: 30_000,
   });
   await field("SEO title").fill(`Own title ${run}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
 
   await card().getByRole("button", { name: "Approve selected (2)" }).click();
@@ -257,7 +257,7 @@ async function approveDuringSave(refuse: boolean) {
   const id = await openProduct();
   await unfold("Search engines");
   await field("SEO title").fill(`Before approval ${run}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await sendRequest(SEO_LINK, SEO_REQUEST);
   const approve = card().getByRole("button", { name: /^Approve selected/ });
@@ -266,7 +266,7 @@ async function approveDuringSave(refuse: boolean) {
   const puts = await hold(page, "**/price-lists/*/prices", "PUT");
   const typed = String(Number(await price().inputValue()) + 1);
   await price().fill(typed);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await puts.asked();
   await approve.click();
   await expect(card()).toContainText("The approved texts are saved.");
@@ -281,7 +281,7 @@ test("a text approved while a refused save runs is shown, and nothing typed mean
   const brand = await field("Brand").inputValue();
   await typeAt(page, field("Brand"), "XYZ");
   await expect(field("Brand"), "locked until the reload is answered").toHaveValue(brand);
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save product" })).toBeDisabled();
   await expect(price()).toHaveValue(typed);
   reload.answer();
   await expect(field("SEO title")).not.toHaveValue(`Before approval ${run}`);
@@ -293,7 +293,7 @@ test("a text approved while a refused save runs is shown, and nothing typed mean
 
 test("a reload that fails after a save gives the form back", async () => {
   const { reload, typed } = await approveDuringSave(false);
-  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saveButton = page.getByRole("button", { name: "Save product" });
   await expect(saveButton).toBeDisabled();
   reload.answer({ refuse: true });
   await expect(
@@ -312,7 +312,7 @@ test("a text approved while the product itself is refused is announced before th
   const id = await openProduct();
   await unfold("Search engines");
   await field("SEO title").fill(`Before refusal ${run}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await sendRequest(SEO_LINK, SEO_REQUEST);
   const approve = card().getByRole("button", { name: /^Approve selected/ });
@@ -321,7 +321,7 @@ test("a text approved while the product itself is refused is announced before th
   const notice = changedNotice().filter({ hasText: "may have changed this product" });
   const puts = await hold(page, `**/admin/v1/products/${id}`, "PUT");
   await field("Short description").fill(`Kept text ${run}`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await puts.asked();
   await approve.click();
   await expect(card()).toContainText("The approved texts are saved.");
@@ -511,7 +511,7 @@ test("a bulk change that ends with the panel closed is announced on the open pro
   await expect(changedNotice()).toContainText("may have changed this product");
   await expect(price()).toHaveValue(shown);
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(
     price(),
     "a typed compare-at price does not hold on to the old price",
@@ -573,7 +573,7 @@ test("the end of a bulk change keeps unsaved edits and says the product may have
   await expect(price()).toHaveValue("77.70");
   await expectAccessible(page, "product that may have changed");
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(price(), "saving keeps the typed price").toHaveValue("77.70");
   await expect(brand).toHaveValue(`Changed elsewhere ${run}`);

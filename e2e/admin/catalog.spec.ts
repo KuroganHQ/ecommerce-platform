@@ -172,7 +172,7 @@ test("creates a product with variants and an uploaded image", async () => {
   await image.getByText("Edit alt texts").click();
   await image.getByLabel("Alt text (en)").fill("Red T-shirt");
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(image.getByLabel("Alt text (en)")).toBeVisible();
   await expectAccessible(page, "product-editor");
@@ -207,7 +207,7 @@ test("keyboard only: edits and saves a product", async () => {
   await tabTo(page, brand);
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Acme Keyboard");
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save product" });
   await tabTo(page, save);
   const saved = page.waitForResponse(
     (response) =>
@@ -250,7 +250,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await prices.getByLabel("Regular price (CZK): S", { exact: true }).fill("499");
   await prices.getByLabel("Regular price (CZK): M", { exact: true }).fill("549,90");
   await expect(page.getByText("Unsaved changes: 2 prices")).toBeVisible();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await prices.getByText("Compare-at prices and price history").click();
   const details = prices.getByRole("region", { name: "Retail CZ" });
@@ -267,12 +267,11 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await expectAccessible(page, "sales");
   await screenshot(page, "12-sales");
   await page.goto(productUrl);
-  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("On sale (−10 %)");
+  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("On sale");
   await expect(prices.getByRole("row", { name: /^S/ })).toContainText("Price now CZK 449.10");
   await expect(prices.getByRole("row", { name: /^S/ })).toContainText(
-    "Lowest price of the last 30 days CZK 499.00",
+    "−10 % from the lowest price of the 30 days before the reduction, CZK 499.00",
   );
-  await expect(prices).toContainText("compares the price now with the lowest price");
   await prices.getByText("Compare-at prices and price history").click();
   await prices.getByText("Price history: S").click();
   await expect(prices.getByRole("cell", { name: "Sale", exact: true }).first()).toBeVisible();
@@ -323,13 +322,13 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   await expect(page.getByText("The variants below do not match the options yet.")).toBeVisible();
   await values.getByLabel("Size: Values 3 (en)").fill("L");
   await page.getByRole("button", { name: "Update variants" }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   const large = prices.getByLabel("Regular price (CZK): L", { exact: true });
   await expect(large).toBeVisible();
   await expect(small).toHaveValue("510.00");
 
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save product" });
   const unsaved = page.getByText(/^Unsaved changes/);
   await large.fill("610");
   await expect(unsaved).toHaveText("Unsaved changes: 1 price");

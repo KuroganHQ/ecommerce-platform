@@ -26,7 +26,7 @@ const update = () => page.getByRole("button", { name: /^Update variants/ });
 const dialog = () => page.getByRole("dialog");
 
 async function save(): Promise<void> {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(unsaved()).toHaveCount(0);
 }
@@ -168,7 +168,7 @@ test("a mistake in a folded price opens the details and stands on the field", as
   await compareAt.fill("400");
   await page.getByText("Compare-at prices and price history").click();
   await expect(compareAt).toBeHidden();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(compareAt).toBeFocused();
   await expect(compareAt).toHaveAccessibleDescription(
     "The compare-at price must be higher than the price.",
@@ -202,7 +202,7 @@ test("a refused price leaves the product saved, and the next save sends only the
   await price("M / Red").fill("520");
   await price("M / Blue").fill("530");
   await expect(unsaved()).toHaveText("Unsaved changes: brand, 2 prices");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   const refused = prices().getByRole("alert");
   await expect(refused).toContainText("The product is saved, but these prices are not.");
   await expect(refused).toContainText("Regular price (CZK): M / Red, M / Blue");
@@ -244,7 +244,7 @@ test("on a phone the page jumps to price and visibility", async () => {
   const priced = prices().getByRole("button", { name: /^M \/ Red/ });
   await expect(prices().getByRole("button").first()).toBeInViewport();
   await expect(priced).toContainText("CZK 520.00");
-  await expect(priced).toContainText(/In stock: \d+/);
+  await expect(priced).toContainText(/In stock: \d+, \d+ available/);
   await expect(price("M / Red")).toBeHidden();
   const spills = await prices()
     .getByRole("row")
@@ -259,19 +259,23 @@ test("on a phone the page jumps to price and visibility", async () => {
   await priced.click();
   await expect(price("M / Red")).toBeHidden();
   await expectAccessible(page, "prices on a phone");
-  const variant = page
-    .getByRole("table", { name: "Options and variants" })
-    .getByRole("row", { name: /^M \/ Red/ });
-  const opener = variant.getByRole("button", { name: /^M \/ Red/ });
-  await expect(opener).toContainText("CZK 520.00");
-  await expect(opener).toContainText(/\d+ pieces?|nothing in stock/);
-  await expect(variant.getByRole("textbox")).toHaveCount(0);
-  await opener.click();
-  await expect(opener).toHaveAttribute("aria-expanded", "true");
-  await expect(variant.getByRole("textbox", { name: "SKU: M / Red" })).toBeVisible();
-  await expect(variant.getByRole("textbox", { name: "EAN: M / Red" })).toBeVisible();
-  await expect(variant.getByRole("radio")).toBeVisible();
-  await expectAccessible(page, "variants on a phone");
+  await expect(page.getByRole("table", { name: "Options and variants" })).toBeHidden();
+  await expect(prices().getByRole("button", { name: /^M \/ Red/ })).toHaveCount(1);
+  await expect(prices().getByRole("textbox", { name: "SKU: M / Red" })).toHaveCount(0);
+  await priced.click();
+  const row = prices().getByRole("row", { name: /^M \/ Red/ });
+  for (const field of ["SKU: M / Red", "EAN: M / Red", "Weight (g): M / Red"])
+    await expect(row.getByRole("textbox", { name: field })).toBeVisible();
+  await expect(row.getByRole("radio", { name: "Default: M / Red" })).toBeVisible();
+  await stock("M / Red").fill("+1");
+  await expect(row.getByRole("button", { name: /^Save stock/ })).toBeVisible();
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await row.getByRole("textbox", { name: "EAN: M / Red" }).fill("12");
+  await priced.click();
+  await expect(row.getByText("Invalid EAN"), "a mistake keeps the row open").toBeVisible();
+  await row.getByRole("textbox", { name: "EAN: M / Red" }).fill("");
+  await expect(unsaved()).toHaveCount(0);
+  await expectAccessible(page, "a variant on a phone");
   await jumps.getByRole("button", { name: "Visibility" }).click();
   await expect(page.getByLabel("Status")).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 860 });
@@ -477,7 +481,7 @@ test("removing the last option asks which variant stays", async () => {
 test("the form is locked while a save runs and keeps what was typed, refused or accepted", async () => {
   await twoSizes("Ponozky");
   const brand = page.getByLabel("Brand", { exact: true });
-  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saveButton = page.getByRole("button", { name: "Save product" });
   const saving = page.getByRole("button", { name: "Saving…" });
   const putPrices = await hold(page, `**/price-lists/${list}/prices`, "PUT");
 
@@ -524,7 +528,7 @@ test("a picture that is still uploading is waited for, and saved", async () => {
   page.on("request", (r) => {
     if (r.method() === "PUT" && r.url().endsWith(`/products/${id}`)) saves.push(r.url());
   });
-  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const saveButton = page.getByRole("button", { name: "Save product" });
   await page.getByLabel("Brand", { exact: true }).fill("Lnen");
   await page.locator("#media-upload").setInputFiles({
     name: "bag.png",
@@ -556,7 +560,7 @@ test("a category a bulk change adds during a save stays after the next save", as
   const get = await hold(page, `**/admin/v1/products/${id}`, "GET");
 
   await box("Warm").press("Space");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await get.asked();
   sql(`INSERT INTO product_categories (tenant_id, product_id, category_id)
        SELECT tenant_id, id, '${bulk}' FROM products WHERE id = '${id}'`);
@@ -580,7 +584,7 @@ test("a compare-at price is checked against the price stored now", async () => {
     prices().getByLabel(`Compare-at (CZK): ${size}`, { exact: true });
   await compareAt("S").fill("400");
   await compareAt("M").fill("550");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save product" }).click();
   await expect(prices().getByRole("alert")).toContainText("Regular price (CZK): M.");
   await expect(compareAt("M")).toBeFocused();
   await expect(compareAt("S")).toHaveValue("400.00");

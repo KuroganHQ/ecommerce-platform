@@ -72,7 +72,7 @@ function txProblem(tx: Schemas["BankTransaction"]): string {
       difference: adminMoney(effect.minor, tx.currency),
     });
   }
-  return t(`pay.problem.${tx.reason}`, { order });
+  return t(`pay.problem.${tx.reason}`, { order, amount: viewTx(tx) });
 }
 
 const viewTx = (tx: Schemas["BankTransaction"]) => adminMoney(tx.amount_minor, tx.currency);
@@ -213,7 +213,8 @@ function OrderCase(props: { order: Schemas["AdminOrderSummary"] }) {
 }
 
 function TransferCase(props: { tx: Schemas["BankTransaction"] }) {
-  const goesBack = () => acceptEffect(props.tx).key === "to_return";
+  const goesBack = () =>
+    props.tx.reason === "already_paid" || acceptEffect(props.tx).key === "to_return";
   return (
     <li>
       <article id={`tx-${props.tx.id}`} class={rowClass} data-testid="bank-tx">
@@ -382,7 +383,7 @@ function ResolveTransaction(props: { tx: Schemas["BankTransaction"] }) {
               form={formId}
               variant="confirm"
               loading={resolve.isPending}
-              disabled={asked() === "assign" && !target()}
+              disabled={asked() === "assign" && target()?.total.currency !== props.tx.currency}
             >
               {label(asked() ?? first)}
             </Button>
@@ -470,7 +471,10 @@ function AssignTarget(props: {
         {" · "}
         {t(`paymentStatuses.${paymentState(props.order).key}`)}
       </p>
-      <Show when={props.order.total.currency === props.tx.currency}>
+      <Show
+        when={props.order.total.currency === props.tx.currency}
+        fallback={<p>{t("pay.otherCurrency", { currency: props.tx.currency })}</p>}
+      >
         <p class="text-muted-foreground empty:hidden">{said()}</p>
       </Show>
     </>

@@ -6,7 +6,6 @@ import {
   Collapse,
   ConfirmDialog,
   Dialog,
-  EmptyState,
   LoadingState,
   SelectField,
   showToast,
@@ -20,6 +19,7 @@ import {
   createMemo,
   createSignal,
   For,
+  type JSX,
   Match,
   onCleanup,
   Show,
@@ -39,6 +39,7 @@ import {
   campaignTimes,
   campaignTone,
   contentProblem,
+  finishedContent,
   type LocaleContent,
   parseEmails,
   resultsKnown,
@@ -153,44 +154,76 @@ function CampaignPreview(props: { campaign: Campaign }) {
 
 const PREVIEW_PAUSE_MS = 500;
 
-function DraftPreview(props: { content: Content; locale: string }) {
-  const typed = createMemo(() => {
-    const only = { [props.locale]: props.content[props.locale] ?? blankContent() };
-    return contentProblem(only) ? "" : JSON.stringify(campaignInput("", "", only).content);
-  });
-  const [shown, setShown] = createSignal({ locale: props.locale, body: typed() });
+function PreviewPane(props: { asked: boolean; children: JSX.Element }) {
+  const [displayed, setDisplayed] = createSignal(false);
+  const watch = (el: HTMLElement) => {
+    const observer = new ResizeObserver(
+      ([entry]) => entry && setDisplayed(entry.contentRect.width > 0),
+    );
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  };
   createEffect(() => {
-    const next = { locale: props.locale, body: typed() };
+    if (props.asked && displayed()) requestAnimationFrame(() => showSection("campaign-preview"));
+  });
+  return (
+    <div ref={watch} class="min-w-0" classList={{ "@max-5xl:hidden": !props.asked }}>
+      <Show when={displayed()}>{props.children}</Show>
+    </div>
+  );
+}
+
+function DraftPreview(props: { content: Content; locale: string }) {
+  const typed = createMemo(() => finishedContent(props.content[props.locale] ?? blankContent()));
+  const now = () => ({ locale: props.locale, body: JSON.stringify(typed().content) });
+  const [shown, setShown] = createSignal(now());
+  createEffect(() => {
+    const next = now();
     const pause = untrack(shown).locale === next.locale ? PREVIEW_PAUSE_MS : 0;
     const timer = setTimeout(() => setShown(next), pause);
     onCleanup(() => clearTimeout(timer));
   });
-  const rendered = createQuery(() => ({
-    queryKey: tenantKey("campaign-draft-preview", shown().locale, shown().body),
-    enabled: shown().body !== "",
-    queryFn: () =>
-      unwrap(
-        api.POST("/admin/v1/campaigns/preview", {
-          params: { header: tenantHeader() },
-          body: { locale: shown().locale, content: JSON.parse(shown().body)[shown().locale] },
-        }),
-      ),
-    placeholderData: (previous: Schemas["RenderedEmail"] | undefined) => previous,
-  }));
+  const rendered = createQuery(() => {
+    const { locale, body } = shown();
+    return {
+      queryKey: tenantKey("campaign-draft-preview", body, locale),
+      queryFn: () =>
+        unwrap(
+          api.POST("/admin/v1/campaigns/preview", {
+            params: { header: tenantHeader() },
+            body: { locale, content: JSON.parse(body) },
+          }),
+        ),
+      placeholderData: (
+        previous: Schemas["RenderedEmail"] | undefined,
+        of: { queryKey: readonly unknown[] } | undefined,
+      ) => (of?.queryKey.at(-1) === locale ? previous : undefined),
+    };
+  });
+  const missing = () =>
+    typed()
+      .missing.map((m) =>
+        m === "subject"
+          ? t("marketing.subject").toLocaleLowerCase()
+          : t("marketing.missingBlock", { n: m.n, type: t(`marketing.block_${m.type}`) }),
+      )
+      .join(", ");
   return (
     <Card
       labelledBy="campaign-preview"
       title={t("marketing.preview")}
       description={t("marketing.previewTyped", { language: languageName(props.locale) })}
     >
+      <Show when={missing()}>
+        {(parts) => (
+          <p role="status" class="mb-3 text-sm text-warning-700">
+            {t("marketing.stillMissing", { parts: parts() })}
+          </p>
+        )}
+      </Show>
       <Show
-        when={typed() !== ""}
-        fallback={
-          <EmptyState
-            icon="mail"
-            title={t("marketing.previewIncomplete", { language: languageName(props.locale) })}
-          />
-        }
+        when={shown().locale === props.locale}
+        fallback={<LoadingState label={t("common.loading")} />}
       >
         <QueryState query={rendered}>{(email) => <RenderedEmail email={email} />}</QueryState>
       </Show>
@@ -203,7 +236,10 @@ function RenderedEmail(props: { email: Schemas["RenderedEmail"] }) {
     <div class="flex flex-col gap-3">
       <p class="text-sm">
         <span class="text-muted-foreground">{t("marketing.subject")}: </span>
-        <span class="font-semibold text-heading">{props.email.subject}</span>
+        <span class="font-semibold text-heading">{props.email.subject || "—"}</span>
+      </p>
+      <p class="text-sm text-muted-foreground">
+        {t("marketing.previewMarket", { market: props.email.market })}
       </p>
       <iframe
         title={t("marketing.previewFrame")}
@@ -231,6 +267,8 @@ function Reach(props: { rules: Schemas["Rules"] | undefined; written: string[] }
     Object.entries(audience.data?.by_locale ?? {}).filter(
       ([code]) => !props.written.includes(code),
     );
+  /** As the sender does: without the person's and the market's language, the first by its code. */
+  const last = () => props.written.toSorted()[0];
   return (
     <div role="status" class="grid gap-1 text-sm">
       <Show
@@ -249,10 +287,15 @@ function Reach(props: { rules: Schemas["Rules"] | undefined; written: string[] }
               </strong>
               <Show when={data().count > 0}>{`: ${named(Object.entries(data().by_locale))}`}</Show>
             </p>
-            <Show when={props.written.length > 0 && missing().length > 0}>
-              <p class="text-muted-foreground">
-                {t("marketing.withoutVersion", { languages: named(missing()) })}
-              </p>
+            <Show when={missing().length > 0 && last()}>
+              {(code) => (
+                <p class="text-muted-foreground">
+                  {t("marketing.withoutVersion", {
+                    languages: named(missing()),
+                    last: languageName(code()),
+                  })}
+                </p>
+              )}
             </Show>
           </>
         )}
@@ -451,6 +494,11 @@ export default function CampaignEditor() {
     sid
       ? (segments.data?.items.find((s) => s.id === sid)?.name ?? "—")
       : t("marketing.allSubscribers");
+  const [previewAsked, setPreviewAsked] = createSignal(false);
+  const askForPreview = () => {
+    setPreviewAsked(true);
+    showSection("campaign-preview");
+  };
   const isDraft = () => !params.id || campaign.data?.status === "draft";
 
   const unsaved = () => isDraft() && dirty();
@@ -544,9 +592,9 @@ export default function CampaignEditor() {
           loading={save.isPending}
           disabled={!unsaved()}
         >
-          {t("common.save")}
+          {t("marketing.saveDraft")}
         </Button>
-        <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
+        <Button class="@5xl:hidden" onClick={askForPreview}>
           {t("marketing.preview")}
         </Button>
         <Show when={params.id && unsaved()}>
@@ -656,7 +704,7 @@ export default function CampaignEditor() {
       {(c) => (
         <>
           <Show when={!isDraft()}>
-            <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
+            <Button class="@5xl:hidden" onClick={askForPreview}>
               {t("marketing.preview")}
             </Button>
           </Show>
@@ -714,7 +762,9 @@ export default function CampaignEditor() {
           <Show when={loaded()} fallback={<LoadingState label={t("common.loading")} />}>
             <div class={beside}>
               {editor()}
-              <DraftPreview content={content()} locale={locale()} />
+              <PreviewPane asked={previewAsked()}>
+                <DraftPreview content={content()} locale={locale()} />
+              </PreviewPane>
             </div>
           </Show>
         </Match>
@@ -725,9 +775,11 @@ export default function CampaignEditor() {
                 <Show when={c.status === "draft"} fallback={summary(c)}>
                   {editor()}
                 </Show>
-                <Show when={unsaved()} fallback={<CampaignPreview campaign={c} />}>
-                  <DraftPreview content={content()} locale={locale()} />
-                </Show>
+                <PreviewPane asked={previewAsked()}>
+                  <Show when={unsaved()} fallback={<CampaignPreview campaign={c} />}>
+                    <DraftPreview content={content()} locale={locale()} />
+                  </Show>
+                </PreviewPane>
               </div>
             )}
           </QueryState>

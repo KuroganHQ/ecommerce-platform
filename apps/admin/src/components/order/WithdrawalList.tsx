@@ -32,23 +32,27 @@ type Withdrawal = Schemas["Withdrawal"];
 export function Deadline(props: { withdrawal: Withdrawal }) {
   const left = () => daysLeft(props.withdrawal.refund_due_at);
   return (
-    <Show
-      when={props.withdrawal.status === "open"}
-      fallback={
-        <Badge tone="success">
-          {props.withdrawal.refunded_at
-            ? t("withdrawals.refundedOn", { date: formatDate(props.withdrawal.refunded_at) })
-            : t("fulfillment.states.refunded")}
-        </Badge>
-      }
-    >
+    <Show when={props.withdrawal.status !== "open" || props.withdrawal.owed}>
       <Show
-        when={!props.withdrawal.overdue}
-        fallback={<Badge tone="error">{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>}
+        when={props.withdrawal.status === "open"}
+        fallback={
+          <Badge tone="success">
+            {props.withdrawal.refunded_at
+              ? t("withdrawals.refundedOn", { date: formatDate(props.withdrawal.refunded_at) })
+              : t("fulfillment.states.refunded")}
+          </Badge>
+        }
       >
-        <Badge tone={left() > 3 ? "neutral" : "warning"}>
-          {left() > 0 ? plural("withdrawals.daysLeft", left()) : t("withdrawals.dueToday")}
-        </Badge>
+        <Show
+          when={!props.withdrawal.overdue}
+          fallback={
+            <Badge tone="error">{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>
+          }
+        >
+          <Badge tone={left() > 3 ? "neutral" : "warning"}>
+            {left() > 0 ? plural("withdrawals.daysLeft", left()) : t("withdrawals.dueToday")}
+          </Badge>
+        </Show>
       </Show>
     </Show>
   );
@@ -203,11 +207,14 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         <Show when={failed() > 0 && props.withdrawal.failed_amount}>
           {(minor) => (
             <p class="basis-full text-balance">
-              <span class={figure}>{viewMoney(minor())}</span>{" "}
+              <span class="block text-xs text-muted-foreground">
+                {t("withdrawals.failedRefund")}
+              </span>
+              <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
               <Show when={!props.withdrawal.amount}>
                 <Deadline withdrawal={props.withdrawal} />{" "}
               </Show>
-              {t("withdrawals.partlyFailed", count(failed()))}{" "}
+              {t("withdrawals.forPieces", count(failed()))}{" "}
               <A class={linkClass} href={`${order()}#refunds`}>
                 {t(can("admin") ? "withdrawals.tryAgain" : "withdrawals.seeRefunds")}
               </A>
@@ -217,9 +224,11 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         <Show when={left() > 0 && props.withdrawal.amount}>
           {(minor) => (
             <p class="basis-full text-balance">
+              <span class="block text-xs text-muted-foreground">
+                {t("withdrawals.stillToRefund")}
+              </span>
               <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
-              <Deadline withdrawal={props.withdrawal} />{" "}
-              {t("withdrawals.stillToRefund", count(left()))}{" "}
+              <Deadline withdrawal={props.withdrawal} /> {t("withdrawals.forPieces", count(left()))}{" "}
               <Show when={!props.inOrder}>
                 <A class={linkClass} href={order()}>
                   {t("withdrawals.refundRest")}

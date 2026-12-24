@@ -69,7 +69,13 @@ const answer = (body: Partial<typeof waiting>) => (p: Page) =>
 
 async function listed(): Promise<number> {
   const main = page.getByRole("main");
-  const rows = main.locator("tbody tr:not(:has(td[colspan])), article");
+  const rows = main
+    .locator("tbody tr:not(:has(td[colspan])), article")
+    .and(
+      page.locator(
+        ":not([aria-labelledby=exceptions-waiting] *, [aria-labelledby=exceptions-to_close] *)",
+      ),
+    );
   await expect(rows.first()).toBeVisible();
   const more = main.getByRole("button", { name: "Load more" });
   while (await more.isVisible()) {

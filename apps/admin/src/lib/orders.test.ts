@@ -218,14 +218,14 @@ it("days left count calendar days", () => {
 });
 
 it.each([
-  ["no open return", null, "paid", undefined],
-  ["in time", "2026-12-23T19:00:00", "paid", { key: "open" }],
-  ["past the deadline the same day", "2026-12-23T17:00:00", "paid", { key: "late", days: 0 }],
-  ["past the deadline", "2026-12-21T17:00:00", "partially_refunded", { key: "late", days: 2 }],
-  ["nothing was paid", "2026-12-21T17:00:00", "unpaid", { key: "open" }],
-] as const)("the return of an order in a list: %s", (_, return_due_at, payment_status, said) => {
+  ["none is open", false, null, undefined],
+  ["in time", true, "2026-12-23T19:00:00", { key: "open" }],
+  ["past the deadline the same day", true, "2026-12-23T17:00:00", { key: "late", days: 0 }],
+  ["past the deadline", true, "2026-12-21T17:00:00", { key: "late", days: 2 }],
+  ["no money is owed for it", true, null, { key: "open" }],
+] as const)("the return of an order in a list: %s", (_, open_return, return_due_at, said) => {
   const now = new Date("2026-12-23T18:00:00");
-  expect(openReturn({ return_due_at, payment_status }, now)).toEqual(said);
+  expect(openReturn({ open_return, return_due_at }, now)).toEqual(said);
 });
 
 describe("payment problem", () => {

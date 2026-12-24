@@ -12,16 +12,26 @@ import { A, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { mailProblem } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { MessageDetail } from "./Emails.tsx";
 import { kindLabel, RunState, reasonLabel, recipient } from "./Flows.tsx";
 
-const stepTone: Record<string, Tone> = { sent: "success", skipped: "neutral", failed: "error" };
-const stepLabel = (s: string) =>
-  s === "sent" || s === "skipped" || s === "failed" ? t(`flows.stepStatus_${s}`) : s;
+const stepTone: Record<string, Tone> = {
+  sent: "success",
+  skipped: "neutral",
+  failed: "error",
+  waiting: "info",
+  uncertain: "warning",
+};
+const STEP_STATES = ["sent", "skipped", "failed", "waiting"] as const;
+const stepLabel = (state: string) => {
+  if (state === "uncertain") return t("emails.status_uncertain");
+  const known = STEP_STATES.find((s) => s === state);
+  return known ? t(`flows.stepStatus_${known}`) : state;
+};
 
 export default function FlowRun() {
   const params = useParams();
@@ -153,8 +163,10 @@ const stepTitle = (s: Step) =>
     ? reasonLabel(s.reason)
     : t("flows.step", { n: String(s.step_number + 1) }));
 
-const stepState = (s: Step) =>
-  s.status === "sent" && s.email_status === "failed" ? "failed" : s.status;
+const stepState = (s: Step) => {
+  if (s.status !== "sent" || !s.email_status || s.email_status === "accepted") return s.status;
+  return s.email_status === "failed" || s.email_status === "uncertain" ? s.email_status : "waiting";
+};
 
 function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
   const { can } = useMembership();
@@ -190,7 +202,12 @@ function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
                   .filter(Boolean)
                   .join(" · "),
                 <>
-                  <Show when={s.email_error}>
+                  <Show when={stepState(s) === "waiting" && s.email_attempts}>
+                    {(tried) => (
+                      <p class="text-muted-foreground">{plural("flows.tried", tried())}</p>
+                    )}
+                  </Show>
+                  <Show when={stepState(s) === "failed" && s.email_error}>
                     {(error) => (
                       <p class="wrap-anywhere text-error-700">
                         {t("flows.whyNotDelivered", { reason: mailProblem(error()) })}
@@ -212,6 +229,9 @@ function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
               t("flows.step", { n: String(props.detail.run.next_step + 1) }),
               <Badge tone="info">{t("flows.stepStatus_waiting")}</Badge>,
               t("flows.goesOut", { date: formatDateTime(props.detail.run.due_at) }),
+              <Show when={props.detail.steps.some((s) => stepState(s) === "failed")}>
+                <p class="text-muted-foreground">{t("flows.stillGoes")}</p>
+              </Show>,
             )}
           </Show>
         </ul>

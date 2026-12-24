@@ -20,7 +20,7 @@ import { contentLocales, errorMessage, locale, plural, productName, t } from "..
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { categoryOptions, useCategoryTree } from "../lib/queries.ts";
+import { categoryOptions, useCategoryTree, useMarkets } from "../lib/queries.ts";
 
 type Status = Schemas["ProductStatus"];
 type Product = Schemas["ProductSummary"];
@@ -87,6 +87,13 @@ export default function Products() {
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
   const categories = useCategoryTree();
+  const markets = useMarkets();
+  const pricedMarket = () => {
+    const all = markets.data?.items ?? [];
+    return new Set(all.map((m) => m.currency)).size > 1
+      ? all.find((m) => m.is_default)?.name
+      : undefined;
+  };
 
   // Debounce the search box into the URL (the URL drives the query).
   createEffect(
@@ -308,7 +315,7 @@ export default function Products() {
                 </Show>
               }
             >
-              <div class="border-b border-border bg-subtle px-3 py-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2.5">
                 <Checkbox
                   label={
                     products.hasNextPage
@@ -323,6 +330,13 @@ export default function Products() {
                     )
                   }
                 />
+                <Show when={pricedMarket()}>
+                  {(market) => (
+                    <p class="text-sm text-muted-foreground">
+                      {t("products.pricesIn", { market: market() })}
+                    </p>
+                  )}
+                </Show>
               </div>
               <div class="overflow-x-auto">
                 <table class={tableClass}>

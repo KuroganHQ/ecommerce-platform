@@ -169,7 +169,11 @@ export default function Campaigns() {
                                           : resultsKnown(c.stats)
                                             ? "marketing.sentClicked"
                                             : "marketing.sentWaiting",
-                                        { sent: c.stats.sent, clicked: c.stats.clicked },
+                                        {
+                                          sent: c.stats.sent,
+                                          clicked: c.stats.clicked,
+                                          accepted: c.stats.accepted,
+                                        },
                                       )
                                     : t("marketing.notSentYet")}
                                 </p>
@@ -195,10 +199,10 @@ export default function Campaigns() {
                               <td
                                 class={`${tdClass} figures hidden text-right font-semibold text-heading @2xl:table-cell`}
                               >
-                                {c.stats.sent}
+                                {c.status === "sending" ? c.stats.accepted : c.stats.sent}
                                 <Show when={c.status === "sending"}>
                                   <p class="text-xs font-normal text-muted-foreground">
-                                    {t("marketing.soFar")}
+                                    {t("marketing.handedOverOf", { sent: c.stats.sent })}
                                   </p>
                                 </Show>
                               </td>

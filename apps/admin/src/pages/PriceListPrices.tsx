@@ -266,15 +266,12 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
     const said = () => {
-      if (variants.every((v) => typed()[v.id] !== undefined))
-        return variants.length > 1
-          ? plural("priceLists.changesAll", variants.length)
-          : t("priceLists.notSavedYet");
-      if (variants.some((v) => typed()[v.id] !== undefined || !justSaved().has(v.id)))
-        return undefined;
-      return variants.length > 1
-        ? plural("priceLists.savedAll", variants.length)
-        : t("priceLists.savedOne");
+      const all = variants.length > 1;
+      if (shared() === undefined) return undefined;
+      if (variants.some((v) => typed()[v.id] !== undefined))
+        return all ? plural("priceLists.changesAll", variants.length) : t("priceLists.notSavedYet");
+      if (!variants.some((v) => justSaved().has(v.id))) return undefined;
+      return all ? plural("priceLists.savedAll", variants.length) : t("priceLists.savedOne");
     };
     return (
       <div
@@ -470,10 +467,12 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
                 ) : undefined
               }
             >
-              <div class="flex flex-wrap gap-x-3 gap-y-1 border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground">
-                <p role="status">{plural("priceLists.products", data.pages[0]?.total ?? 0)}</p>
-                <p>{t("priceLists.howSaved")}</p>
-              </div>
+              <p
+                role="status"
+                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
+              >
+                {plural("priceLists.products", data.pages[0]?.total ?? 0)}
+              </p>
               <table class={tableClass}>
                 <thead>
                   <tr>
@@ -519,25 +518,32 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           content: table,
         }))}
       />
-      <Show when={changed() > 0}>
+      <Show when={products().length > 0 || changed() > 0}>
         <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
           <div class="flex flex-wrap items-center gap-2">
-            <span role="status" class="figures mr-auto text-sm font-semibold text-heading">
-              {plural("priceLists.changed", changed())}
-            </span>
-            <Button
-              disabled={save.isPending}
-              onClick={() => {
-                save.reset();
-                setTyped({});
-              }}
+            <Show
+              when={changed() > 0}
+              fallback={
+                <p class="mr-auto text-sm text-muted-foreground">{t("priceLists.howSaved")}</p>
+              }
             >
-              {t("priceLists.discard")}
-            </Button>
+              <span role="status" class="figures mr-auto text-sm font-semibold text-heading">
+                {plural("priceLists.changed", changed())}
+              </span>
+              <Button
+                disabled={save.isPending}
+                onClick={() => {
+                  save.reset();
+                  setTyped({});
+                }}
+              >
+                {t("priceLists.discard")}
+              </Button>
+            </Show>
             <Button
               variant="confirm"
               loading={save.isPending}
-              disabled={problems().length > 0}
+              disabled={changed() === 0 || problems().length > 0}
               onClick={() => save.mutate(changes().items)}
             >
               {t("prices.save")}

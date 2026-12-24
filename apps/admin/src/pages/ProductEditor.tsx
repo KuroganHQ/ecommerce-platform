@@ -44,7 +44,12 @@ import {
 import { RemoveVariants } from "../components/RemoveVariants.tsx";
 import { RichText } from "../components/RichText.tsx";
 import { createStockEdit } from "../components/StockEdit.tsx";
-import { VariantsEditor, variantLabel } from "../components/VariantsEditor.tsx";
+import {
+  eanWrong,
+  VariantDetails,
+  VariantsEditor,
+  variantLabel,
+} from "../components/VariantsEditor.tsx";
 import { contentLocales, errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
@@ -114,6 +119,9 @@ function Section(props: {
     </Card>
   );
 }
+
+/** Tailwind's `@lg`, where the table of prices and stock becomes one column. */
+const ONE_COLUMN_PX = 512;
 
 const FOLDED_PARTS = ["seo", "parameters", "pricing", "compliance", "feeds"] as const;
 type FoldedPart = (typeof FOLDED_PARTS)[number];
@@ -346,6 +354,17 @@ function Editor(props: { id: string }) {
     setDraft("media", reconcile(parts.media));
     setDraft("parameters", reconcile(parts.parameters));
     setNextVariants(undefined);
+  };
+
+  const changeVariants = (next: VariantDraft[]) =>
+    removedVariants(draft, next).length > 0 ? setNextVariants(next) : setVariants(next);
+  const [narrow, setNarrow] = createSignal(false);
+  const watchWidth = (el: HTMLElement) => {
+    const observer = new ResizeObserver(
+      ([entry]) => entry && setNarrow(entry.contentRect.width < ONE_COLUMN_PX),
+    );
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
   };
 
   const currency = (list: string) => {
@@ -812,21 +831,52 @@ function Editor(props: { id: string }) {
               when={pricedVariants().length > 0}
               fallback={<p class="text-sm text-muted-foreground">{t("prices.saveFirst")}</p>}
             >
-              <ProductPrices
-                productId={props.id}
-                typed={typedPrices}
-                setTyped={(key, fields) => {
-                  setTypedPrices(key, fields);
-                  setRefusedPrices((list) =>
-                    list.filter((r) => priceKey(r.list, r.variant) !== key),
-                  );
-                }}
-                stock={stock}
-                detailsOpen={open.prices ?? false}
-                onDetails={(on) => setOpen("prices", on)}
-                refused={refusedPrices()}
-                variants={pricedVariants()}
-              />
+              <div ref={watchWidth}>
+                <ProductPrices
+                  narrow={narrow()}
+                  mustOpen={(id) => {
+                    const v = draft.variants.find((x) => x.key === id);
+                    return saveError()?.part === "variants" || (v !== undefined && eanWrong(v));
+                  }}
+                  details={(id) => (
+                    <Show when={draft.variants.find((x) => x.key === id)}>
+                      {(v) => (
+                        <VariantDetails
+                          variant={v()}
+                          name={variantName(v())}
+                          sku={skus().get(id)}
+                          onChange={(patch) =>
+                            changeVariants(
+                              draft.variants.map((x) => (x.key === id ? { ...x, ...patch } : x)),
+                            )
+                          }
+                          onDefault={() =>
+                            changeVariants(
+                              draft.variants.map((x) => ({ ...x, is_default: x.key === id })),
+                            )
+                          }
+                          onRemove={() =>
+                            changeVariants(draft.variants.filter((x) => x.key !== id))
+                          }
+                        />
+                      )}
+                    </Show>
+                  )}
+                  productId={props.id}
+                  typed={typedPrices}
+                  setTyped={(key, fields) => {
+                    setTypedPrices(key, fields);
+                    setRefusedPrices((list) =>
+                      list.filter((r) => priceKey(r.list, r.variant) !== key),
+                    );
+                  }}
+                  stock={stock}
+                  detailsOpen={open.prices ?? false}
+                  onDetails={(on) => setOpen("prices", on)}
+                  refused={refusedPrices()}
+                  variants={pricedVariants()}
+                />
+              </div>
             </Show>
             <Show when={pricedVariants().length > 0 && draft.variants.some((v) => isNew(v.key))}>
               <p class="mt-4 text-sm text-muted-foreground">{t("prices.newVariants")}</p>
@@ -845,11 +895,8 @@ function Editor(props: { id: string }) {
                 holdings={holdings}
                 afterSaving={afterSaving}
                 onOptions={(o) => setDraft("options", reconcile(o))}
-                onVariants={(next) =>
-                  removedVariants(draft, next).length > 0
-                    ? setNextVariants(next)
-                    : setVariants(next)
-                }
+                savedElsewhere={narrow() && pricedVariants().length > 0}
+                onVariants={changeVariants}
               />
             </Section>
           </div>
