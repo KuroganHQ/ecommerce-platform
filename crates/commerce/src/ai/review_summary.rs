@@ -318,7 +318,7 @@ async fn summarize(
             task: &task,
             data: &data,
             schema: &prompts::review_summary_schema(),
-            max_tokens: 2000,
+            max_tokens: 8000,
             image: None,
         };
         let (output, m) = super::call(db, ai, tenant, ACTOR, &call).await?;
