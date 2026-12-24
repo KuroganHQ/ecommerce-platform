@@ -1,4 +1,5 @@
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -26,6 +27,7 @@ import {
   timeline,
   transferGap,
 } from "../../lib/orders.ts";
+import { download } from "../../lib/portability.ts";
 import { useMarkets } from "../../lib/queries.ts";
 import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
@@ -717,6 +719,63 @@ export function Payment(props: Data & { cash?: CashStep }) {
   );
 }
 
+function EInvoice(props: { id: string; number: string; missing: Schemas["EInvoice"]["missing"] }) {
+  const save = createMutation(() => ({
+    mutationFn: () =>
+      unwrap(
+        api.GET("/admin/v1/invoices/{id}/e-invoice", {
+          params: { header: tenantHeader(), path: { id: props.id } },
+          parseAs: "text",
+        }),
+      ),
+    onSuccess: (xml) => download(xml, "application/xml", `${props.number}.xml`),
+  }));
+  return (
+    <div class="grid basis-full gap-2">
+      <Show
+        when={props.missing.length}
+        fallback={
+          <>
+            <p>{t("fulfillment.eInvoiceSend")}</p>
+            <div>
+              <Button
+                size="small"
+                icon="download"
+                loading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t("fulfillment.eInvoice")}
+              </Button>
+            </div>
+            <ApiProblem error={save.error} />
+          </>
+        }
+      >
+        <Alert tone="warning">
+          <p>
+            {t("fulfillment.eInvoiceIncomplete", {
+              fields: props.missing.map((f) => t(`fulfillment.eInvoiceMissing.${f}`)).join(", "),
+            })}
+          </p>
+          <p>{t("fulfillment.eInvoiceByHand")}</p>
+          <Show when={props.missing.some((f) => f.startsWith("supplier_"))}>
+            <p>
+              {t("fulfillment.eInvoiceOwnNumbers")}{" "}
+              <A class={linkClass} href="/settings/tax">
+                {t("nav.taxProfile")}
+              </A>
+              {", "}
+              <A class={linkClass} href="/content/legal">
+                {t("content.legal")}
+              </A>
+            </p>
+          </Show>
+        </Alert>
+      </Show>
+    </div>
+  );
+}
+
 export function Documents(props: Data) {
   return (
     <Card class={afterDelivery} title={t("fulfillment.documents")} padding="none">
@@ -751,6 +810,11 @@ export function Documents(props: Data) {
                     )
                   }
                 />
+              </Show>
+              <Show when={invoice.e_invoice}>
+                {(eInvoice) => (
+                  <EInvoice id={invoice.id} number={invoice.number} missing={eInvoice().missing} />
+                )}
               </Show>
             </li>
           )}

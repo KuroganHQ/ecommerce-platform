@@ -11,7 +11,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use commerce::carriers::{self, CarrierAccount, CarrierAccountInput, CarrierKind};
 use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
@@ -49,6 +50,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(retry_refund))
         .routes(routes!(refund_exception))
         .routes(routes!(invoice_url))
+        .routes(routes!(e_invoice))
         .routes(routes!(create_document))
         .routes(routes!(get_document))
         .routes(routes!(list_withdrawals))
@@ -637,6 +639,42 @@ async fn invoice_url(
     Ok(Json(DownloadLink {
         url: documents::download_url(&s.storage, &key, &format!("{number}.pdf")).await?,
     }))
+}
+
+/// The Slovak e-invoice (UBL, Peppol BIS Billing 3.0) of an invoice or credit note. The shop
+/// sends it through its certified provider.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/invoices/{id}/e-invoice",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, content_type = "application/xml", body = String),
+        (status = 404, description = "no such document, or it needs no e-invoice", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "e_invoice_incomplete", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn e_invoice(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, Error> {
+    let id = path_id(id)?;
+    let (number, xml) = in_tx(&s, staff.tenant_id, async |tx| {
+        invoicing::e_invoice(tx, id).await
+    })
+    .await?;
+    let file = format!("attachment; filename=\"{number}.xml\"");
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/xml"),
+            (header::CONTENT_DISPOSITION, file.as_str()),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        xml,
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------------------

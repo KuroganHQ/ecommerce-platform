@@ -92,6 +92,22 @@ export const cs: Dictionary = {
     name_ppl: "PPL",
     pplHint:
       "PPL vydává client ID a secret ke svému CPL API na vyžádání: požádejte svůj kontakt v PPL.",
+    eInvoice: "E-faktura (XML)",
+    eInvoiceSend: "Musí být odeslána přes vašeho certifikovaného poskytovatele do 15 dnů.",
+    eInvoiceIncomplete: "Soubor e-faktury nelze vytvořit. Chybí nebo není platné: {{fields}}.",
+    eInvoiceByHand:
+      "Vystavený doklad se už nemění. Vytvořte tuto e-fakturu přímo u svého certifikovaného poskytovatele, do 15 dnů.",
+    eInvoiceOwnNumbers: "Doplňte své údaje, ať je mají další doklady:",
+    eInvoiceMissing: {
+      supplier_company_id: "vaše IČO",
+      supplier_tax_id: "vaše DIČ",
+      supplier_vat_id: "vaše IČ DPH",
+      supplier_address: "vaše ulice, město nebo PSČ",
+      customer_company_id: "IČO zákazníka",
+      customer_tax_id: "DIČ zákazníka",
+      customer_address: "ulice, město nebo PSČ zákazníka",
+      vat_in_euros: "DPH v eurech, protože prodej je v jiné měně",
+    },
   },
   assistant: {
     title: "Asistent",

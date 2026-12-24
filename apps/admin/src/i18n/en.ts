@@ -93,6 +93,22 @@ export const en = {
     name_ppl: "PPL",
     pplHint:
       "PPL issues the client ID and the secret for its CPL API on request: ask your contact at PPL.",
+    eInvoice: "E-invoice (XML)",
+    eInvoiceSend: "Must be sent through your certified provider within 15 days.",
+    eInvoiceIncomplete: "The e-invoice file cannot be made. Missing or not valid: {{fields}}.",
+    eInvoiceByHand:
+      "An issued document does not change. Create this e-invoice directly with your certified provider, within 15 days.",
+    eInvoiceOwnNumbers: "Complete your own details, so the next documents have them:",
+    eInvoiceMissing: {
+      supplier_company_id: "your company ID (IČO)",
+      supplier_tax_id: "your tax ID (DIČ)",
+      supplier_vat_id: "your VAT ID (IČ DPH)",
+      supplier_address: "your street, city or postcode",
+      customer_company_id: "the customer's company ID (IČO)",
+      customer_tax_id: "the customer's tax ID (DIČ)",
+      customer_address: "the customer's street, city or postcode",
+      vat_in_euros: "the VAT in euros, because the sale is in another currency",
+    },
   },
   assistant: {
     title: "Assistant",
