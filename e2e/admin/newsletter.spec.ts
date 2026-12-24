@@ -127,6 +127,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(page.getByText("3. Personalized products")).toBeVisible();
   await addBlock(page, "Heading");
   await page.getByRole("button", { name: "Remove: 4", exact: true }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
   const typed = page.frameLocator('iframe[title="Email preview"]');
   await expect(typed.getByText("Podzim je tu").first()).toBeVisible();
   await expect(page.getByText("Still missing", { exact: false })).toHaveCount(0);
@@ -150,6 +151,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(page.getByText("Draft", { exact: true })).toBeVisible();
 
   // The saved version rendered in a sandboxed frame.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
   const frame = page.locator('iframe[title="Email preview"]');
   await expect(frame).toBeVisible();
   await expect(frame).toHaveAttribute("sandbox", "");

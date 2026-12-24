@@ -876,7 +876,7 @@ test("on a phone what matters stands above the details", async () => {
   await expect(row).toContainText("Requested after the 14-day period");
   const partly = main().getByRole("article").last();
   await expect(partly).toContainText("The money for 1 of 2 pieces was already refunded.");
-  await expect(partly).toContainText(`${adminMoney(placed.total)}5 days left to refund`);
+  await expect(partly).toContainText(`${adminMoney(placed.total)} 5 days left to refund`);
   await expect(main().getByRole("article").nth(1)).toContainText(
     "The refund for 1 of 2 pieces is on its way.",
   );

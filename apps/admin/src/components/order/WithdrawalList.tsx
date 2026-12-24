@@ -218,7 +218,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
               <span class="block text-xs text-muted-foreground">
                 {t("withdrawals.failedRefund")}
               </span>
-              <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
+              <span class={figure}>{viewMoney(minor())}</span>{" "}
               <Show when={!props.withdrawal.amount}>
                 <Deadline withdrawal={props.withdrawal} />{" "}
               </Show>
@@ -235,7 +235,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
               <span class="block text-xs text-muted-foreground">
                 {t("withdrawals.stillToRefund")}
               </span>
-              <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
+              <span class={figure}>{viewMoney(minor())}</span>{" "}
               <Deadline withdrawal={props.withdrawal} /> {forWhat(left())}{" "}
               <Show when={!props.inOrder}>
                 <A class={linkClass} href={order()}>
