@@ -1,43 +1,53 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use platform::Error;
 use platform::db::{TenantTx, tenant_snapshot, tenant_tx};
+use platform::http::SafeClient;
 use platform::queue;
+use platform::storage::Storage;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::imports::{
     self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange, RowError,
+    ShopifyFile,
 };
-use super::product_file::{self as file, Col, CsvFormat, File, Line};
+use super::product_file::{self as file, Col, CsvFormat, File, Line, Picture, Problem};
 use super::table;
 use crate::ai::proposals::i18n_get;
 use crate::audit;
 use crate::catalog::categories::{self, CategoryTranslation, NewCategory};
 use crate::catalog::products::{
-    self, OptionValue, Product, ProductInput, ProductOption, ProductStatus, ProductTranslation,
-    VariantInput,
+    self, OptionValue, Product, ProductInput, ProductMedia, ProductOption, ProductStatus,
+    ProductTranslation, VariantInput,
 };
 use crate::catalog::{I18n, ean_valid, sanitize_html};
 use crate::feeds::export::category_paths;
 use crate::feeds::import::{free_slug, sku_ok};
 use crate::feeds::slugify;
-use crate::inventory::{self, Adjustment, MAX_QUANTITY};
+use crate::inventory::{self, Adjustment, LevelSettings, MAX_QUANTITY};
 use crate::markets::invalid;
+use crate::media::{self, AssetVariant, FromUrl};
 use crate::pricing::{self, PriceItem, PriceUpsert, cart::MAX_AMOUNT};
 
 const CHUNK: usize = 500;
 const PREVIEW_ROWS: usize = 50;
 const PREVIEW_CHARS: usize = 200;
 const PREVIEW_NEW: usize = 10;
+const MAX_PICTURES: usize = 100;
+const PICTURE_SOURCE: &str = "csv";
 const ROWS_PER_TURN: u32 = 50;
 const LONGEST_TURN: Duration = Duration::from_secs(30);
 
 struct Shop {
     locale: String,
+    main_code: String,
+    main_market: ShopifyFile,
+    media_base: String,
     price_lists: Vec<(Uuid, Vec<String>)>,
     categories: HashMap<Uuid, String>,
 }
@@ -49,6 +59,31 @@ impl Shop {
             .filter(|(_, codes)| codes.iter().any(|c| markets.contains(c)))
             .map(|(list, _)| *list)
     }
+
+    fn main_market_codes(&self) -> Vec<String> {
+        let lists = self.price_lists.iter().map(|(_, codes)| codes);
+        lists
+            .filter(|codes| codes.contains(&self.main_code))
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    fn own_picture(&self, url: &str) -> Option<Uuid> {
+        let key = url.strip_prefix(&self.media_base)?;
+        key.split('/').next()?.parse().ok()
+    }
+}
+
+type Pictures = HashMap<String, Option<Uuid>>;
+
+struct Import<'a> {
+    db: &'a PgPool,
+    storage: &'a Storage,
+    fetch: &'a SafeClient,
+    tenant_id: Uuid,
+    shop: Shop,
+    file: File,
 }
 
 struct Item {
@@ -58,6 +93,7 @@ struct Item {
     description: String,
     categories: Vec<String>,
     options: Vec<String>,
+    pictures: Vec<(Uuid, Option<String>)>,
     variants: Vec<Variant>,
 }
 
@@ -85,11 +121,13 @@ fn internal(e: impl std::fmt::Display) -> Error {
     Error::Internal(e.to_string())
 }
 
-async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
-    let locale = sqlx::query_scalar!("SELECT default_locale FROM markets WHERE is_default")
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or_else(|| invalid("no_market", "the shop has no default market"))?;
+async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
+    let main =
+        sqlx::query!("SELECT code, name, currency, default_locale FROM markets WHERE is_default")
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(|| invalid("no_market", "the shop has no default market"))?;
+    let locale = main.default_locale;
     let mut price_lists: Vec<(Uuid, Vec<String>)> = Vec::new();
     for m in sqlx::query!(
         r#"SELECT code, price_list_id AS "list!" FROM markets WHERE price_list_id IS NOT NULL
@@ -110,6 +148,12 @@ async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
         .collect();
     Ok(Shop {
         locale,
+        main_code: main.code,
+        main_market: ShopifyFile {
+            price_market: main.name,
+            currency: main.currency,
+        },
+        media_base: storage.media_url(&format!("media/{}/", tx.tenant_id())),
         price_lists,
         categories,
     })
@@ -149,6 +193,7 @@ async fn load(
                     .filter_map(|id| shop.categories.get(id).cloned())
                     .collect(),
                 options: Vec::new(),
+                pictures: Vec::new(),
                 variants: Vec::new(),
             },
         )
@@ -174,6 +219,24 @@ async fn load(
                     .map(|v| (v.code, label(&v.name_i18n, &shop.locale)))
                     .collect(),
             ));
+        }
+    }
+    for r in sqlx::query!(
+        "SELECT m.product_id, m.asset_id, a.variants FROM product_media m
+         JOIN assets a ON a.id = m.asset_id
+         WHERE m.product_id = ANY($1) ORDER BY m.position",
+        ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        let files: Vec<AssetVariant> = serde_json::from_value(r.variants).map_err(internal)?;
+        let largest = files
+            .into_iter()
+            .filter(|f| f.format == "jpeg" || f.format == "png")
+            .max_by_key(|f| f.width);
+        if let Some(i) = items.get_mut(&r.product_id) {
+            i.pictures.push((r.asset_id, largest.map(|f| f.key)));
         }
     }
     let variants = sqlx::query!(
@@ -247,13 +310,14 @@ fn movements_of_export(stamp: &str) -> String {
 
 pub async fn export(
     db: &PgPool,
+    storage: &Storage,
     tenant_id: Uuid,
     actor: &str,
     format: CsvFormat,
 ) -> Result<Vec<u8>, Error> {
     let mut owned = tenant_snapshot(db, tenant_id).await?;
     let tx = &mut owned;
-    let shop = shop(tx).await?;
+    let shop = shop(tx, storage).await?;
     let options = sqlx::query_scalar!(
         r#"SELECT coalesce(max(n), 0)::int AS "n!"
            FROM (SELECT count(*) AS n FROM product_options GROUP BY product_id) o"#
@@ -273,7 +337,7 @@ pub async fn export(
     cols.extend((0..options).flat_map(|n| [Col::OptionName(n), Col::OptionValue(n)]));
     cols.extend([Col::Sku, Col::Gtin, Col::Weight]);
     cols.extend((0..shop.price_lists.len()).map(Col::Price));
-    cols.extend([Col::Stock, Col::StockExported]);
+    cols.extend([Col::Stock, Col::StockExported, Col::Images]);
 
     let stamp = Utc::now().format("%Y%m%dt%H%M%S%3fz").to_string();
     let mut out = csv::WriterBuilder::new()
@@ -301,6 +365,12 @@ pub async fn export(
                             .get(&shop.price_lists[*i].0)
                             .map(|p| format.amount(p.0))
                             .unwrap_or_default(),
+                        Col::Images if n == 0 => {
+                            let keys = item.pictures.iter().filter_map(|(_, key)| key.as_ref());
+                            let urls: Vec<String> =
+                                keys.map(|key| storage.media_url(key)).collect();
+                            urls.join(" | ")
+                        }
                         col => exported(item, *id, v, n == 0, *col),
                     };
                     file::cell(*col, &text)
@@ -328,7 +398,7 @@ fn exported(item: &Item, id: Uuid, v: &Variant, first: bool, col: Col) -> String
         Col::ProductId => id.to_string(),
         Col::VariantId => v.id.to_string(),
         Col::Stock | Col::StockExported if v.track => v.on_hand.to_string(),
-        col if of_product(col) && !first => String::new(),
+        col if col.is_of_product() && !first => String::new(),
         Col::Description if item.description.encode_utf16().count() > file::EXCEL_CELL => {
             String::new()
         }
@@ -373,8 +443,6 @@ struct GroupRow {
     index: usize,
     variant: Option<Uuid>,
 }
-
-type Problem = (Col, &'static str, String);
 
 fn refuse(report: &mut DataImportReport, file: &File, line: &Line, problem: Problem) {
     let (col, code, detail) = problem;
@@ -432,7 +500,10 @@ impl Known {
         let missing = || (Col::Title, "missing", "a new product needs a title".into());
         match product {
             Some(p) => Ok((Ok(p), None)),
-            None => Ok((Err(line.get(Col::Title).ok_or_else(missing)?), None)),
+            None => {
+                let title = line.get(Col::Title).ok_or_else(missing)?;
+                Ok((Err(line.get(Col::Handle).unwrap_or(title)), None))
+            }
         }
     }
 }
@@ -480,12 +551,12 @@ async fn resolve(
 
     let (mut seen_skus, mut seen_variants) = (HashSet::new(), HashSet::new());
     let mut rows: Vec<(Result<Uuid, &str>, GroupRow)> = Vec::new();
-    let mut product_by_title: HashMap<&str, Uuid> = HashMap::new();
+    let mut product_by_name: HashMap<&str, Uuid> = HashMap::new();
     for (index, line) in file.lines.iter().enumerate() {
-        if line.too_long {
+        if let Some((col, code, detail)) = &line.refused {
             report.invalid_rows += 1;
-            let detail = "the row has more cells than the header";
-            report.error(line.line, None, "malformed_row", detail);
+            let field = col.map(|c| file.header(c));
+            report.error(line.line, field.as_deref(), code, detail);
             continue;
         }
         let found = if line.get(Col::Sku).is_some_and(|s| !seen_skus.insert(s)) {
@@ -514,8 +585,14 @@ async fn resolve(
                 continue;
             }
         };
-        if let (Ok(product), Some(_), Some(title)) = (owner, variant, line.get(Col::Title)) {
-            product_by_title.entry(title).or_insert(product);
+        let name = line.get(Col::Handle).or(line.get(Col::Title));
+        if let (Ok(product), Some(_), Some(name)) = (owner, variant, name) {
+            let of_name = *product_by_name.entry(name).or_insert(product);
+            if line.get(Col::Handle).is_some() && of_name != product {
+                let detail = "another product has this SKU";
+                refuse(report, file, line, (Col::Sku, "sku_taken", detail.into()));
+                continue;
+            }
         }
         rows.push((owner, GroupRow { index, variant }));
     }
@@ -523,7 +600,7 @@ async fn resolve(
     let mut groups: Vec<Group> = Vec::new();
     let mut index: HashMap<Result<Uuid, &str>, usize> = HashMap::new();
     for (owner, row) in rows {
-        let key = owner.or_else(|title| product_by_title.get(title).copied().ok_or(title));
+        let key = owner.or_else(|name| product_by_name.get(name).copied().ok_or(name));
         let at = *index.entry(key).or_insert_with(|| {
             groups.push(Group {
                 product: key.ok(),
@@ -550,6 +627,8 @@ struct RowDiff {
     changes: Vec<Change>,
     prices: Vec<(Uuid, i64)>,
     stock: Option<Adjustment>,
+    untracked: bool,
+    pictures: Vec<(Option<Uuid>, Picture)>,
 }
 
 impl RowDiff {
@@ -564,16 +643,60 @@ impl RowDiff {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Downloads {
+    Follow,
+    Done,
+}
+
+fn new_pictures(
+    file: &File,
+    group: &Group,
+    accepted: &HashSet<u64>,
+    item: Option<&Item>,
+    (known, downloads): (&Pictures, Downloads),
+    report: &mut DataImportReport,
+) -> Vec<(Option<Uuid>, Picture)> {
+    let mut taken: HashSet<Uuid> = item
+        .iter()
+        .flat_map(|i| i.pictures.iter().map(|(id, _)| *id))
+        .collect();
+    let room = MAX_PICTURES.saturating_sub(taken.len());
+    let mut urls = HashSet::new();
+    let mut new = Vec::new();
+    for p in group
+        .rows
+        .iter()
+        .flat_map(|r| file.lines[r.index].pictures.iter())
+        .filter(|p| !p.of_variant_row || accepted.contains(&p.line))
+        .filter(|p| urls.insert(p.url.as_str()))
+    {
+        let asset = match known.get(&p.url) {
+            None => None,
+            Some(Some(id)) if taken.insert(*id) => Some(*id),
+            Some(_) => continue,
+        };
+        if new.len() < room && (asset.is_some() || downloads == Downloads::Follow) {
+            new.push((asset, p.clone()));
+        } else {
+            let field = file.header(Col::Images);
+            report.error(p.line, Some(&field), "too_many_images", p.url.as_str());
+        }
+    }
+    new
+}
+
 fn diff(
     shop: &Shop,
     file: &File,
     group: &Group,
     item: Option<&Item>,
+    pictures: (&Pictures, Downloads),
     report: &mut DataImportReport,
 ) -> Vec<RowDiff> {
     let mut stated: BTreeMap<Col, &str> = BTreeMap::new();
     for line in group.rows.iter().map(|r| &file.lines[r.index]) {
-        for col in Col::compared().filter(|c| of_product(*c)) {
+        for col in Col::compared().filter(|c| c.is_of_product()) {
             if let Some(cell) = line.get(col) {
                 stated.entry(col).or_insert(cell);
             }
@@ -589,27 +712,31 @@ fn diff(
                 if variant.is_some() && sets_stock(line) {
                     report.count("stock_set", 1);
                 }
-                taken.extend(d.document().map(|c| c.col).filter(|c| of_product(*c)));
-                if variant.is_none() || !d.changes.is_empty() {
-                    out.push(d);
-                }
+                taken.extend(d.document().map(|c| c.col).filter(|c| c.is_of_product()));
+                out.push(d);
             }
             Err(problem) => refuse(report, file, line, problem),
         }
     }
+    let accepted: HashSet<u64> = out.iter().map(|d| d.line).collect();
+    if let Some(first) = out.first_mut() {
+        let new = new_pictures(file, group, &accepted, item, pictures, report);
+        if !new.is_empty() {
+            let old = item.map_or(0, |i| i.pictures.len());
+            first.changes.push(Change {
+                col: Col::Images,
+                old: if old == 0 {
+                    String::new()
+                } else {
+                    old.to_string()
+                },
+                new: (old + new.len()).to_string(),
+            });
+            first.pictures = new;
+        }
+    }
+    out.retain(|d| d.variant.is_none() || !d.changes.is_empty());
     out
-}
-
-fn of_product(col: Col) -> bool {
-    matches!(
-        col,
-        Col::Title
-            | Col::Status
-            | Col::Brand
-            | Col::Description
-            | Col::Categories
-            | Col::OptionName(_)
-    )
 }
 
 fn row_diff(
@@ -656,6 +783,8 @@ fn row_diff(
         changes,
         prices,
         stock,
+        untracked: variant.is_none() && line.untracked,
+        pictures: Vec::new(),
     })
 }
 
@@ -944,6 +1073,20 @@ fn document(
             }
         }
     }
+    for (asset, picture) in rows.iter().flat_map(|r| &r.pictures) {
+        let Some(asset_id) = *asset else { continue };
+        let of_variant = |sku: &&Arc<str>| p.variants.iter().any(|v| v.sku == ***sku);
+        let alt = Some(picture.alt.clone()).filter(|alt| !alt.is_empty());
+        p.media.push(ProductMedia {
+            asset_id,
+            variant_sku: picture
+                .sku
+                .as_ref()
+                .filter(of_variant)
+                .map(|s| s.to_string()),
+            alt_i18n: alt.map(|alt| name(&alt)).unwrap_or_default(),
+        });
+    }
     for id in category_ids {
         if !p.category_ids.contains(id) {
             p.category_ids.push(*id);
@@ -996,16 +1139,44 @@ async fn category(
     Ok(parent)
 }
 
-async fn chunk_items(
-    db: &PgPool,
-    tenant_id: Uuid,
-    shop: &Shop,
-    file: &File,
-    groups: &[Group],
-) -> Result<HashMap<Uuid, Item>, Error> {
+async fn chunk_items(import: &Import<'_>, groups: &[Group]) -> Result<HashMap<Uuid, Item>, Error> {
     let ids: Vec<Uuid> = groups.iter().filter_map(|g| g.product).collect();
-    let mut tx = tenant_tx(db, tenant_id).await?;
-    load(&mut tx, shop, &ids, file.stamp.as_deref()).await
+    let mut tx = tenant_tx(import.db, import.tenant_id).await?;
+    load(&mut tx, &import.shop, &ids, import.file.stamp.as_deref()).await
+}
+
+async fn known_pictures(tx: &mut TenantTx, shop: &Shop, file: &File) -> Result<Pictures, Error> {
+    let urls: HashSet<&str> = file
+        .lines
+        .iter()
+        .flat_map(|l| l.pictures.iter().map(|p| p.url.as_str()))
+        .collect();
+    let own: Vec<(&str, Uuid)> = urls
+        .iter()
+        .filter_map(|url| Some((*url, shop.own_picture(url)?)))
+        .collect();
+    let ids: Vec<Uuid> = own.iter().map(|(_, id)| *id).collect();
+    let existing: HashSet<Uuid> =
+        sqlx::query_scalar!("SELECT id FROM assets WHERE id = ANY($1)", &ids)
+            .fetch_all(&mut **tx)
+            .await?
+            .into_iter()
+            .collect();
+    let urls: Vec<String> = urls.into_iter().map(str::to_owned).collect();
+    let mut known: Pictures = sqlx::query!(
+        "SELECT m.external_id, a.id FROM import_mappings m JOIN assets a ON a.id = m.entity_id
+         WHERE m.source = $1 AND m.entity_type = 'asset' AND m.external_id = ANY($2)",
+        PICTURE_SOURCE,
+        &urls
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.external_id, Some(r.id)))
+    .collect();
+    let own = own.into_iter().filter(|(_, id)| existing.contains(id));
+    known.extend(own.map(|(url, id)| (url.to_owned(), Some(id))));
+    Ok(known)
 }
 
 fn excerpts(old: &str, new: &str) -> (String, String) {
@@ -1048,24 +1219,35 @@ fn preview(file: &File, d: &RowDiff) -> RowChange {
 
 pub(super) async fn run(
     db: &PgPool,
+    storage: &Storage,
+    fetch: &SafeClient,
     tenant_id: Uuid,
     run: &DataImport,
     bytes: Vec<u8>,
     apply: bool,
 ) -> Result<(), Error> {
-    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes))
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    let shop = shop(&mut tx, storage).await?;
+    let main = shop.main_market_codes();
+    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes, &main))
         .await
         .map_err(internal)?;
     let file = match parsed {
         Ok(f) => f,
         Err(e) => return imports::fail(db, tenant_id, run.id, &e.0).await,
     };
-    let mut tx = tenant_tx(db, tenant_id).await?;
-    let shop = shop(&mut tx).await?;
+    if file.shopify && file.markets.iter().all(Vec::is_empty) {
+        let detail = format!(
+            "the main market {} has no price list for the prices of this file; create one and check the file again",
+            shop.main_market.price_market
+        );
+        return imports::fail(db, tenant_id, run.id, &detail).await;
+    }
     let mut report = DataImportReport {
         headers: file.headers.clone(),
         ignored: file.ignored.clone(),
         rows: u32::try_from(file.lines.len()).unwrap_or(u32::MAX),
+        shopify: file.shopify.then(|| shop.main_market.clone()),
         ..DataImportReport::default()
     };
     let unknown = |markets: &&Vec<String>| shop.price_lists_of(markets).next().is_none();
@@ -1075,13 +1257,25 @@ pub(super) async fn run(
             .filter(unknown)
             .map(|markets| file::price_header(markets)),
     );
+    for (line, (col, code, detail)) in &file.problems {
+        report.error(*line, Some(&file.header(*col)), code, detail.as_str());
+    }
     let groups = resolve(&mut tx, &file, &mut report).await?;
+    let mut pictures = known_pictures(&mut tx, &shop, &file).await?;
     tx.commit().await?;
 
+    let import = Import {
+        db,
+        storage,
+        fetch,
+        tenant_id,
+        shop,
+        file,
+    };
     if apply {
-        return apply_groups(db, tenant_id, run, &shop, &file, &groups, report).await;
+        return apply_groups(&import, run, &groups, &mut pictures, report).await;
     }
-    analyze(db, tenant_id, &shop, &file, &groups, &mut report).await?;
+    analyze(&import, &groups, &pictures, &mut report).await?;
     let mut tx = tenant_tx(db, tenant_id).await?;
     imports::analyzed(&mut tx, run.id, &report).await?;
     tx.commit().await?;
@@ -1089,34 +1283,24 @@ pub(super) async fn run(
 }
 
 async fn analyze(
-    db: &PgPool,
-    tenant_id: Uuid,
-    shop: &Shop,
-    file: &File,
+    import: &Import<'_>,
     groups: &[Group],
+    pictures: &Pictures,
     report: &mut DataImportReport,
 ) -> Result<(), Error> {
     let (mut first, mut then) = (Vec::new(), Vec::new());
     for chunk in groups.chunks(CHUNK) {
-        let items = chunk_items(db, tenant_id, shop, file, chunk).await?;
+        let items = chunk_items(import, chunk).await?;
         for group in chunk {
             let item = group.product.and_then(|id| items.get(&id));
-            let rows = diff(shop, file, group, item, report);
+            let known = (pictures, Downloads::Follow);
+            let rows = diff(&import.shop, &import.file, group, item, known, report);
             if rows.is_empty() {
                 continue;
             }
-            if rows.iter().any(RowDiff::saves_product) {
-                let before = match group.product {
-                    Some(id) => {
-                        let mut tx = tenant_tx(db, tenant_id).await?;
-                        Some(products::get(&mut tx, id).await?)
-                    }
-                    None => None,
-                };
-                if let Err(e) = document(shop, before.as_ref(), &rows, &[], "new") {
-                    skip(report, &rows, &e);
-                    continue;
-                }
+            if let Err(e) = check(import, group, &rows).await? {
+                skip(report, &rows, &e);
+                continue;
             }
             if group.product.is_none() {
                 report.count("new_products", 1);
@@ -1137,10 +1321,12 @@ async fn analyze(
                 }
                 report.count("price_changes", r.prices.len());
                 report.count("stock_changes", usize::from(r.stock.is_some()));
+                report.count("new_pictures", r.pictures.len());
+                report.count("untracked", usize::from(r.untracked));
                 let urgent = !r.prices.is_empty() || r.stock.is_some();
                 let list = if urgent { &mut first } else { &mut then };
                 if list.len() < PREVIEW_ROWS {
-                    list.push(preview(file, r));
+                    list.push(preview(&import.file, r));
                 }
             }
         }
@@ -1151,6 +1337,58 @@ async fn analyze(
     report.errors.sort_by_key(|e| e.line);
     let unchanged = report.rows - report.records - report.invalid_rows;
     report.count("unchanged", usize::try_from(unchanged).unwrap_or(0));
+    Ok(())
+}
+
+async fn check(
+    import: &Import<'_>,
+    group: &Group,
+    rows: &[RowDiff],
+) -> Result<Result<(), Error>, Error> {
+    if !rows.iter().any(RowDiff::saves_product) {
+        return Ok(Ok(()));
+    }
+    let before = match group.product {
+        Some(id) => {
+            let mut tx = tenant_tx(import.db, import.tenant_id).await?;
+            Some(products::get(&mut tx, id).await?)
+        }
+        None => None,
+    };
+    Ok(document(&import.shop, before.as_ref(), rows, &[], "new").map(|_| ()))
+}
+
+async fn download(
+    import: &Import<'_>,
+    actor: &str,
+    rows: &[RowDiff],
+    pictures: &mut Pictures,
+    problems: &mut DataImportReport,
+) -> Result<(), Error> {
+    for (_, picture) in rows.iter().flat_map(|r| &r.pictures) {
+        if pictures.contains_key(&picture.url) {
+            continue;
+        }
+        let got = media::from_url(
+            import.db,
+            import.storage,
+            import.fetch,
+            (import.tenant_id, actor),
+            PICTURE_SOURCE,
+            &picture.url,
+        )
+        .await?;
+        let got = match got {
+            FromUrl::Known(id) | FromUrl::Downloaded(id) => Some(id),
+            FromUrl::Refused(why) => {
+                let field = import.file.header(Col::Images);
+                let detail = format!("{}: {why}", picture.url);
+                problems.error(picture.line, Some(&field), "image_failed", detail);
+                None
+            }
+        };
+        pictures.insert(picture.url.clone(), got);
+    }
     Ok(())
 }
 
@@ -1191,12 +1429,10 @@ async fn oldest_event_job(db: &PgPool) -> Result<f64, Error> {
 }
 
 async fn apply_groups(
-    db: &PgPool,
-    tenant_id: Uuid,
+    import: &Import<'_>,
     run: &DataImport,
-    shop: &Shop,
-    file: &File,
     groups: &[Group],
+    pictures: &mut Pictures,
     mut report: DataImportReport,
 ) -> Result<(), Error> {
     let mut progress = DataImportProgress {
@@ -1205,19 +1441,35 @@ async fn apply_groups(
     };
     let mut next_turn = progress.done + ROWS_PER_TURN;
     for chunk in groups.chunks(CHUNK) {
-        let items = chunk_items(db, tenant_id, shop, file, chunk).await?;
+        let items = chunk_items(import, chunk).await?;
         for group in chunk {
             if progress.done >= next_turn {
-                let_waiting_jobs_run(db).await?;
+                let_waiting_jobs_run(import.db).await?;
                 next_turn = progress.done + ROWS_PER_TURN;
             }
             let item = group.product.and_then(|id| items.get(&id));
             let quiet = &mut DataImportReport::default();
-            if diff(shop, file, group, item, quiet).is_empty() && quiet.invalid_rows == 0 {
+            let known = (&*pictures, Downloads::Follow);
+            let rows = diff(&import.shop, &import.file, group, item, known, quiet);
+            if rows.is_empty() && quiet.errors.is_empty() {
                 continue;
             }
-            let problems =
-                apply_group(db, tenant_id, run.id, shop, file, group, &mut progress).await?;
+            let brings_pictures = rows.iter().any(|r| !r.pictures.is_empty());
+            let refused = if brings_pictures {
+                check(import, group, &rows).await?.err()
+            } else {
+                None
+            };
+            let mut problems = DataImportReport::default();
+            if let Some(e) = refused {
+                skip(quiet, &rows, &e);
+                problems = std::mem::take(quiet);
+            } else {
+                let actor = &format!("import:{}", run.id);
+                download(import, actor, &rows, pictures, &mut problems).await?;
+                let done = &mut progress;
+                apply_group(import, run.id, group, pictures, done, &mut problems).await?;
+            }
             report.invalid_rows += problems.invalid_rows;
             report.truncated |= problems.truncated;
             for e in problems.errors {
@@ -1231,23 +1483,22 @@ async fn apply_groups(
     report.new = progress.created;
     report.existing = progress.updated;
     report.counts.clear();
-    let mut tx = tenant_tx(db, tenant_id).await?;
+    let mut tx = tenant_tx(import.db, import.tenant_id).await?;
     imports::finish(&mut tx, run.id, &progress, Some(&report)).await?;
     tx.commit().await?;
     Ok(())
 }
 
 async fn apply_group(
-    db: &PgPool,
-    tenant_id: Uuid,
+    import: &Import<'_>,
     import_id: Uuid,
-    shop: &Shop,
-    file: &File,
     group: &Group,
+    pictures: &Pictures,
     progress: &mut DataImportProgress,
-) -> Result<DataImportReport, Error> {
-    let mut problems = DataImportReport::default();
-    let mut tx = tenant_tx(db, tenant_id).await?;
+    problems: &mut DataImportReport,
+) -> Result<(), Error> {
+    let (shop, file) = (&import.shop, &import.file);
+    let mut tx = tenant_tx(import.db, import.tenant_id).await?;
     let item = match group.product {
         Some(id) => {
             sqlx::query_scalar!("SELECT id FROM products WHERE id = $1 FOR UPDATE", id)
@@ -1259,16 +1510,27 @@ async fn apply_group(
         }
         None => None,
     };
-    let rows = diff(shop, file, group, item.as_ref(), &mut problems);
+    let known = (pictures, Downloads::Done);
+    let rows = diff(shop, file, group, item.as_ref(), known, problems);
     if rows.is_empty() {
-        return Ok(problems);
+        return Ok(());
     }
     let stamp = file.stamp.as_deref();
-    match write(&mut tx, import_id, shop, stamp, group.product, &rows).await {
+    let address = file.lines[group.rows[0].index].get(Col::Handle);
+    match write(
+        &mut tx,
+        import_id,
+        shop,
+        stamp,
+        (group.product, address),
+        &rows,
+    )
+    .await
+    {
         Ok(()) => {}
         Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
-            skip(&mut problems, &rows, &e);
-            return Ok(problems);
+            skip(problems, &rows, &e);
+            return Ok(());
         }
         Err(e) => return Err(e),
     }
@@ -1284,6 +1546,7 @@ async fn apply_group(
         "stock_changes",
         rows.iter().filter(|r| r.stock.is_some()).count(),
     );
+    written("new_pictures", rows.iter().map(|r| r.pictures.len()).sum());
     for r in &rows {
         after.done += 1;
         if r.variant.is_none() {
@@ -1295,7 +1558,7 @@ async fn apply_group(
     imports::save_progress(&mut tx, import_id, &after).await?;
     tx.commit().await?;
     *progress = after;
-    Ok(problems)
+    Ok(())
 }
 
 async fn write(
@@ -1303,7 +1566,7 @@ async fn write(
     import_id: Uuid,
     shop: &Shop,
     stamp: Option<&str>,
-    product: Option<Uuid>,
+    (product, address): (Option<Uuid>, Option<&str>),
     rows: &[RowDiff],
 ) -> Result<(), Error> {
     let actor = &format!("import:{import_id}");
@@ -1325,8 +1588,8 @@ async fn write(
                 }
             }
         }
-        let title = rows.first().map_or("", |r| &r.title);
-        let slug = free_slug(tx, false, &shop.locale, &slugify(title, 200)).await?;
+        let address = address.unwrap_or(rows.first().map_or("", |r| &r.title));
+        let slug = free_slug(tx, false, &shop.locale, &slugify(address, 200)).await?;
         let input = document(shop, before.as_ref(), rows, &category_ids, &slug)?;
         let saved = match product {
             Some(id) => products::replace(tx, actor, id, &input).await?,
@@ -1355,6 +1618,13 @@ async fn write(
         pricing::upsert_prices(tx, actor, list, &input).await?;
     }
     for r in rows {
+        if r.untracked {
+            let untracked = LevelSettings {
+                track: false,
+                allow_backorder: false,
+            };
+            inventory::update_settings(tx, actor, id_of(&r.sku)?, &untracked).await?;
+        }
         if let Some(adjustment) = &r.stock {
             let reference = match stamp {
                 Some(stamp) if adjustment.delta.is_some() => {

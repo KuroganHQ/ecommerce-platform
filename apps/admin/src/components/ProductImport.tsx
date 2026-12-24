@@ -23,7 +23,11 @@ const FIELDS = [
   "gtin",
   "weight_g",
   "stock",
+  "images",
+  "handle",
 ] as const;
+
+const PICTURE_PROBLEMS = ["invalid_image", "image_failed", "too_many_images"] as const;
 
 const PROBLEMS = [
   "duplicate_sku",
@@ -48,6 +52,8 @@ const PROBLEMS = [
   "invalid_text",
   "missing_option_name",
   "invalid_variants",
+  "gift_card",
+  ...PICTURE_PROBLEMS,
 ] as const;
 
 const STATUSES = ["draft", "active", "archived"] as const;
@@ -94,6 +100,9 @@ export function ProductProblem(props: { error: Schemas["RowError"] }) {
       <Show when={known()} fallback={props.error.detail}>
         {(code) => t(`data.products.error_${code()}`)}
       </Show>
+      <Show when={PICTURE_PROBLEMS.some((code) => code === props.error.code)}>
+        <p class="text-xs text-muted-foreground">{props.error.detail}</p>
+      </Show>
     </>
   );
 }
@@ -135,6 +144,7 @@ export function ProductExport() {
         </Button>
       </div>
       <p class="text-sm text-muted-foreground">{t("data.products.notInFile")}</p>
+      <p class="text-sm text-muted-foreground">{t("data.products.shopifyHint")}</p>
     </div>
   );
 }
@@ -143,8 +153,24 @@ export function ProductNotes(props: { report: Report }) {
   const stockSetRows = () => (props.report.records ? (props.report.counts.stock_set ?? 0) : 0);
   const newProducts = () => props.report.counts.new_products ?? 0;
   const firstNewProducts = () => props.report.new_products ?? [];
+  const untracked = () => props.report.counts.untracked ?? 0;
   return (
     <>
+      <Show when={props.report.shopify}>
+        {(file) => (
+          <Alert tone="info" title={t("data.products.shopifyTitle")}>
+            <p>
+              {t("data.products.shopifyPrices", {
+                market: file().price_market,
+                currency: file().currency,
+              })}
+            </p>
+            <Show when={untracked()}>
+              <p class="mt-2">{plural("data.products.untracked", untracked())}</p>
+            </Show>
+          </Alert>
+        )}
+      </Show>
       <Show when={newProducts()}>
         <Alert tone="warning" title={plural("data.products.newProducts", newProducts())}>
           <ul class="list-disc ps-4">

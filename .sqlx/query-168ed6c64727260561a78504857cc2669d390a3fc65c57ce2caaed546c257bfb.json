@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM assets WHERE id = $1",
+  "query": "SELECT a.id FROM import_mappings m JOIN assets a ON a.id = m.entity_id\n         WHERE m.source = $1 AND m.entity_type = 'asset' AND m.external_id = $2",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "53d304b5ed52d5d946837a89256d9ff6bfd92629b4be61f6e2db4f60b77f5245"
+  "hash": "168ed6c64727260561a78504857cc2669d390a3fc65c57ce2caaed546c257bfb"
 }

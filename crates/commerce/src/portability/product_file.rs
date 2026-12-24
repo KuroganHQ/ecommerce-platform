@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use utoipa::ToSchema;
 
+use super::shopify;
 use super::table::{self, FileError};
 use crate::catalog::products::MAX_OPTIONS;
 
@@ -10,6 +12,7 @@ const MAX_COLUMNS: usize = 500;
 const MAX_CELL: usize = crate::catalog::MAX_HTML;
 /// Excel cuts longer cells when it opens a file.
 pub const EXCEL_CELL: usize = 32_767;
+const MAX_URL: usize = 2000;
 const STOCK_EXPORTED: &str = "stock_exported_";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -29,6 +32,8 @@ pub enum Col {
     Price(usize),
     Stock,
     StockExported,
+    Images,
+    Handle,
 }
 
 impl Col {
@@ -49,6 +54,8 @@ impl Col {
             Self::Price(_) => "price".into(),
             Self::Stock => "stock".into(),
             Self::StockExported => "stock_exported".into(),
+            Self::Images => "images".into(),
+            Self::Handle => "handle".into(),
         }
     }
 
@@ -65,14 +72,29 @@ impl Col {
             Self::Gtin,
             Self::Weight,
             Self::Stock,
+            Self::Images,
         ]
         .into_iter()
         .chain((0..MAX_OPTIONS).flat_map(|n| [Self::OptionName(n), Self::OptionValue(n)]))
     }
 
     pub fn compared() -> impl Iterator<Item = Self> {
-        let other = [Self::ProductId, Self::VariantId, Self::Stock];
+        let other = [Self::ProductId, Self::VariantId, Self::Stock, Self::Images];
         Self::fixed().filter(move |c| !other.contains(c))
+    }
+
+    pub fn is_of_product(self) -> bool {
+        matches!(
+            self,
+            Self::Title
+                | Self::Status
+                | Self::Brand
+                | Self::Description
+                | Self::Categories
+                | Self::OptionName(_)
+                | Self::Images
+                | Self::Handle
+        )
     }
 
     fn is_text(self) -> bool {
@@ -156,7 +178,7 @@ fn guard(v: &str) -> String {
     }
 }
 
-fn unguard(v: &str) -> &str {
+pub(super) fn unguard(v: &str) -> &str {
     match v.strip_prefix('\'') {
         Some(rest) if rewritten(rest) => rest,
         _ => v,
@@ -171,16 +193,49 @@ pub fn cell(col: Col, v: &str) -> String {
     }
 }
 
+pub type Problem = (Col, &'static str, String);
+
+#[derive(Debug, Clone)]
+pub struct Picture {
+    pub line: u64,
+    pub of_variant_row: bool,
+    pub url: String,
+    pub alt: String,
+    pub sku: Option<Arc<str>>,
+}
+
+pub(super) fn picture_url(v: &str) -> Result<String, Problem> {
+    let valid = v.len() <= MAX_URL
+        && reqwest::Url::parse(v).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+    if valid {
+        Ok(v.to_owned())
+    } else {
+        let start = v.chars().take(200).collect();
+        Err((Col::Images, "invalid_image", start))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Line {
     pub line: u64,
-    pub too_long: bool,
-    cells: BTreeMap<Col, String>,
+    pub refused: Option<(Option<Col>, &'static str, String)>,
+    pub(super) cells: BTreeMap<Col, Arc<str>>,
+    pub untracked: bool,
+    pub pictures: Arc<[Picture]>,
 }
 
 impl Line {
     pub fn get(&self, col: Col) -> Option<&str> {
-        self.cells.get(&col).map(String::as_str)
+        self.cells.get(&col).map(AsRef::as_ref)
+    }
+
+    pub(super) fn is_too_long(record: &csv::StringRecord, columns: usize) -> bool {
+        record.iter().skip(columns).any(|c| !c.trim().is_empty())
+    }
+
+    pub(super) fn too_long() -> (Option<Col>, &'static str, String) {
+        let detail = "the row has more cells than the header";
+        (None, "malformed_row", detail.into())
     }
 }
 
@@ -190,6 +245,8 @@ pub struct File {
     pub ignored: Vec<String>,
     pub markets: Vec<Vec<String>>,
     pub stamp: Option<String>,
+    pub shopify: bool,
+    pub problems: Vec<(u64, Problem)>,
     pub lines: Vec<Line>,
 }
 
@@ -202,8 +259,11 @@ impl File {
     }
 }
 
-pub fn read(bytes: &[u8]) -> Result<File, FileError> {
+pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, FileError> {
     let (reader, headers) = table::open(bytes, MAX_COLUMNS, true)?;
+    if shopify::is_export(&headers) {
+        return shopify::read(reader, headers, shopify_price_markets);
+    }
     let mut columns: Vec<(usize, Col)> = Vec::new();
     let (mut ignored, mut markets, mut stamp) = (Vec::new(), Vec::new(), None);
     for (i, header) in headers.iter().enumerate() {
@@ -236,23 +296,39 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
             "the file has no column named sku or variant_id".into(),
         ));
     }
-    let mut lines = Vec::new();
+    let (mut lines, mut problems) = (Vec::new(), Vec::new());
     table::each_row(reader, MAX_CELL, |position, record| {
-        let cells = columns
+        let line = position.record() + 1;
+        let cells: BTreeMap<Col, Arc<str>> = columns
             .iter()
             .filter_map(|(i, col)| {
                 let raw = record.get(*i)?.trim();
                 let v = if col.is_text() { unguard(raw) } else { raw };
-                (!v.is_empty()).then(|| (*col, v.replace("\r\n", "\n")))
+                (!v.is_empty()).then(|| (*col, v.replace("\r\n", "\n").into()))
             })
             .collect();
+        let mut pictures = Vec::new();
+        let addresses = cells.get(&Col::Images).map_or("", AsRef::as_ref);
+        for address in addresses.split(|c: char| c.is_whitespace() || c == '|') {
+            let address = address.trim_end_matches([',', ';']);
+            match picture_url(address) {
+                _ if address.is_empty() => {}
+                Ok(url) => pictures.push(Picture {
+                    line,
+                    of_variant_row: true,
+                    url,
+                    alt: String::new(),
+                    sku: None,
+                }),
+                Err(problem) => problems.push((line, problem)),
+            }
+        }
         lines.push(Line {
-            line: position.record() + 1,
-            too_long: record
-                .iter()
-                .skip(headers.len())
-                .any(|c| !c.trim().is_empty()),
+            line,
+            refused: Line::is_too_long(record, headers.len()).then(Line::too_long),
             cells,
+            untracked: false,
+            pictures: pictures.into(),
         });
     })?;
     Ok(File {
@@ -260,6 +336,8 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
         ignored,
         markets,
         stamp,
+        shopify: false,
+        problems,
         lines,
     })
 }
@@ -315,7 +393,7 @@ mod tests {
                 "{bom}SKU{sep}title{sep}Price_CZ{sep}stock_exported_20261224T1{sep}note\r\n\
                  '0012{sep}\"Šálek\r\nmodrý\"{sep}5{sep}3{sep}x\r\n"
             );
-            let f = read(text.as_bytes()).unwrap();
+            let f = read(text.as_bytes(), &[]).unwrap();
             assert_eq!(f.lines[0].get(Col::Sku), Some("0012"));
             assert_eq!(f.lines[0].get(Col::Title), Some("Šálek\nmodrý"));
             assert_eq!(f.lines[0].get(Col::Price(0)), Some("5"));
@@ -325,10 +403,10 @@ mod tests {
             );
             assert_eq!(f.stamp.as_deref(), Some("20261224t1"));
         }
-        assert!(read(b"title\nA\n").unwrap_err().0.contains("sku"));
-        let f = read(b"sku,title,stock\nA\nB,x,1,2\n").unwrap();
+        assert!(read(b"title\nA\n", &[]).unwrap_err().0.contains("sku"));
+        let f = read(b"sku,title,stock\nA\nB,x,1,2\n", &[]).unwrap();
         assert_eq!(
-            (f.lines[0].too_long, f.lines[1].too_long),
+            (f.lines[0].refused.is_some(), f.lines[1].refused.is_some()),
             (false, true),
             "Excel leaves out the separators of empty last cells"
         );

@@ -102,6 +102,7 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
     commerce::portability::imports::run_step(
         &c.runtime,
         &c.s.storage,
+        &c.s.fetch,
         c.shop.tenant,
         id,
         "analyze",
@@ -123,9 +124,16 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    commerce::portability::imports::run_step(&c.runtime, &c.s.storage, c.shop.tenant, id, "apply")
-        .await
-        .unwrap();
+    commerce::portability::imports::run_step(
+        &c.runtime,
+        &c.s.storage,
+        &c.s.fetch,
+        c.shop.tenant,
+        id,
+        "apply",
+    )
+    .await
+    .unwrap();
     let (_, run, _) = Call::get(&get)
         .tenant(c.shop.tenant)
         .token(&boss)
@@ -343,9 +351,16 @@ async fn import_products(c: &Ctx, token: &str, csv: &str, apply: bool) -> serde_
                 .send(&c.s)
                 .await;
         assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-        commerce::portability::imports::run_step(&c.runtime, &c.s.storage, c.shop.tenant, id, step)
-            .await
-            .unwrap();
+        commerce::portability::imports::run_step(
+            &c.runtime,
+            &c.s.storage,
+            &c.s.fetch,
+            c.shop.tenant,
+            id,
+            step,
+        )
+        .await
+        .unwrap();
     }
     let (_, run, _) = Call::get(&format!("/admin/v1/data-imports/{id}"))
         .tenant(c.shop.tenant)

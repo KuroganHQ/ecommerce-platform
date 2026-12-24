@@ -33489,7 +33489,7 @@
           },
           "outcomes": {
             "type": "object",
-            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.\nProducts: `price_changes`, `stock_changes` and `new_products` as written.",
+            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.\nProducts: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -33536,7 +33536,7 @@
           },
           "counts": {
             "type": "object",
-            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`new_products`, `unchanged`).",
+            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`untracked` (new variants without stock tracking), `new_products`, `new_pictures`,\n`unchanged`).",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -33614,6 +33614,17 @@
             "format": "int32",
             "description": "Data rows in the file.",
             "minimum": 0
+          },
+          "shopify": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShopifyFile",
+                "description": "Products: set when the file is Shopify's product export."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "truncated": {
             "type": "boolean",
@@ -45066,6 +45077,23 @@
           "withdrawal_url": {
             "type": "string",
             "description": "The public withdrawal form (`/withdraw`, A19) of the shop's checkout mode."
+          }
+        }
+      },
+      "ShopifyFile": {
+        "type": "object",
+        "description": "Where the prices of a Shopify file go: it names no currency.",
+        "required": [
+          "price_market",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "price_market": {
+            "type": "string",
+            "description": "The name of the shop's main market."
           }
         }
       },

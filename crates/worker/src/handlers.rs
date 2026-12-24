@@ -159,6 +159,7 @@ pub fn all(
     let (theme_storage, ai_storage, alt_storage) =
         (storage.clone(), storage.clone(), storage.clone());
     let (e1, e2, e3, e4) = (extra.clone(), extra.clone(), extra.clone(), extra);
+    let data_import_fetch = e2.fetch.clone();
     let urls = e4.urls.clone();
     let (urls2, urls3, urls4, urls5) = (urls.clone(), urls.clone(), urls.clone(), urls.clone());
     let (f1, f2, f3, f4) = (wp12.clone(), wp12.clone(), wp12.clone(), wp12.clone());
@@ -181,7 +182,12 @@ pub fn all(
         })
         .register(export::ALL_JOB, feed_export_all)
         .register(data_imports::JOB, move |ctx, job| {
-            data_import(ctx, job, data_import_storage.clone())
+            data_import(
+                ctx,
+                job,
+                data_import_storage.clone(),
+                data_import_fetch.clone(),
+            )
         })
         .register(data_export::JOB, move |ctx, job| {
             data_export_job(ctx, job, data_export_storage.clone())
@@ -725,7 +731,12 @@ async fn feed_import(
 }
 
 /// CSV import step (WP13b): `analyze` or `apply`.
-async fn data_import(ctx: Ctx, job: Job, storage: Storage) -> Result<(), JobError> {
+async fn data_import(
+    ctx: Ctx,
+    job: Job,
+    storage: Storage,
+    fetch: SafeClient,
+) -> Result<(), JobError> {
     let (tenant, id) = tenant_and(&job, "import_id")?;
     let step = job
         .payload
@@ -733,7 +744,7 @@ async fn data_import(ctx: Ctx, job: Job, storage: Storage) -> Result<(), JobErro
         .and_then(|s| s.as_str())
         .unwrap_or("analyze")
         .to_owned();
-    match data_imports::run_step(&ctx.db, &storage, tenant, id, &step).await {
+    match data_imports::run_step(&ctx.db, &storage, &fetch, tenant, id, &step).await {
         Ok(()) => Ok(()),
         Err(e) if job.attempts >= job.max_attempts => {
             tracing::error!(%id, error = %e, "data import gave up");

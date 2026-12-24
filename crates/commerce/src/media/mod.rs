@@ -21,6 +21,7 @@ use object_store::signer::{HeaderValue, Method, SignedUrlOptions};
 use object_store::{Attribute, Attributes, ObjectStoreExt, PutOptions, PutPayload};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use platform::http::{FetchError, Limits, SafeClient};
 use platform::queue::{self, NewJob};
 use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
@@ -417,6 +418,67 @@ pub async fn ingest(
     )
     .await?;
     Ok(asset)
+}
+
+pub enum FromUrl {
+    Known(Uuid),
+    Downloaded(Uuid),
+    Refused(String),
+}
+
+pub async fn from_url(
+    db: &PgPool,
+    storage: &Storage,
+    fetch: &SafeClient,
+    (tenant_id, actor): (Uuid, &str),
+    source: &str,
+    url: &str,
+) -> Result<FromUrl, Error> {
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    let known = sqlx::query_scalar!(
+        "SELECT a.id FROM import_mappings m JOIN assets a ON a.id = m.entity_id
+         WHERE m.source = $1 AND m.entity_type = 'asset' AND m.external_id = $2",
+        source,
+        url
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if let Some(id) = known {
+        return Ok(FromUrl::Known(id));
+    }
+    let fetched = match fetch.get(url, Limits::IMAGE).await {
+        Ok(f) => f,
+        Err(FetchError::Blocked(_) | FetchError::Request(_)) => {
+            return Ok(FromUrl::Refused("no answer from a public address".into()));
+        }
+        Err(e) => return Ok(FromUrl::Refused(e.to_string())),
+    };
+    let filename = fetched
+        .url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .map(str::to_owned);
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    let id = match ingest(&mut tx, storage, actor, filename.as_deref(), fetched.bytes).await {
+        Ok(asset) => asset.id,
+        Err(e @ Error::Validation { .. }) => return Ok(FromUrl::Refused(e.to_string())),
+        Err(e) => return Err(e),
+    };
+    sqlx::query!(
+        "INSERT INTO import_mappings (tenant_id, source, entity_type, external_id, entity_id)
+         VALUES ($1, $2, 'asset', $3, $4)
+         ON CONFLICT (tenant_id, source, entity_type, external_id)
+         DO UPDATE SET entity_id = $4, updated_at = now()",
+        tenant_id,
+        source,
+        url,
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(FromUrl::Downloaded(id))
 }
 
 /// Queues [`PROCESS_JOB`]. The caller holds the asset row lock and has checked the status,

@@ -9,16 +9,18 @@ use commerce::pricing;
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::db::tenant_tx;
+use platform::http::SafeClient;
 use platform::storage::Storage;
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
-struct Ctx {
-    owner: PgPool,
-    runtime: PgPool,
-    storage: Storage,
-    shop: Shop,
+pub(crate) struct Ctx {
+    pub(crate) owner: PgPool,
+    pub(crate) runtime: PgPool,
+    pub(crate) storage: Storage,
+    pub(crate) shop: Shop,
+    pub(crate) fetch: SafeClient,
 }
 
 struct Sheet {
@@ -62,7 +64,7 @@ impl Sheet {
     }
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
     Ctx {
@@ -70,14 +72,21 @@ async fn setup(db: PgPool) -> Ctx {
         runtime,
         storage: testkit::memory_storage(),
         shop,
+        fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
     }
 }
 
 impl Ctx {
-    async fn export(&self, format: CsvFormat) -> String {
-        let bytes = export(&self.runtime, self.shop.tenant, "boss", format)
-            .await
-            .unwrap();
+    pub(crate) async fn export(&self, format: CsvFormat) -> String {
+        let bytes = export(
+            &self.runtime,
+            &self.storage,
+            self.shop.tenant,
+            "boss",
+            format,
+        )
+        .await
+        .unwrap();
         String::from_utf8(bytes).unwrap()
     }
 
@@ -91,7 +100,14 @@ impl Ctx {
         }
     }
 
-    async fn step(&self, id: Uuid, step: &str) -> DataImport {
+    pub(crate) async fn run_step(&self, id: Uuid, step: &str) {
+        let (db, tenant) = (&self.runtime, self.shop.tenant);
+        imports::run_step(db, &self.storage, &self.fetch, tenant, id, step)
+            .await
+            .unwrap();
+    }
+
+    pub(crate) async fn step(&self, id: Uuid, step: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         match step {
             "analyze" => imports::analyze(&mut tx, "boss", id, &AnalyzeInput::default())
@@ -100,14 +116,12 @@ impl Ctx {
             _ => imports::apply(&mut tx, "boss", id).await.unwrap(),
         };
         tx.commit().await.unwrap();
-        imports::run_step(&self.runtime, &self.storage, self.shop.tenant, id, step)
-            .await
-            .unwrap();
+        self.run_step(id, step).await;
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         imports::get(&mut tx, id).await.unwrap()
     }
 
-    async fn analyzed(&self, csv: &str) -> DataImport {
+    pub(crate) async fn analyzed(&self, csv: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let input = NewDataImport {
             kind: DataImportKind::Products,
@@ -130,7 +144,7 @@ impl Ctx {
         self.step(id, "analyze").await
     }
 
-    async fn import(&self, csv: &str) -> DataImport {
+    pub(crate) async fn import(&self, csv: &str) -> DataImport {
         let run = self.analyzed(csv).await;
         assert_eq!(run.status, DataImportStatus::Analyzed, "{:?}", run.error);
         let run = self.step(run.id, "apply").await;
@@ -140,7 +154,7 @@ impl Ctx {
         run
     }
 
-    async fn traces(&self) -> [i64; 4] {
+    pub(crate) async fn traces(&self) -> [i64; 4] {
         let events = sqlx::query_scalar("SELECT count(*) FROM queue.outbox")
             .fetch_one(&self.owner)
             .await
@@ -164,8 +178,14 @@ impl Ctx {
         out
     }
 
-    async fn count(&self, sql: &'static str) -> i64 {
+    pub(crate) async fn count(&self, sql: &'static str) -> i64 {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
+    }
+
+    pub(crate) async fn sum(&self, sql: &str) -> i64 {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let sql = sqlx::AssertSqlSafe(sql.to_owned());
         sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
     }
 
@@ -189,7 +209,7 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    async fn product_with(&self, sku: &str) -> Product {
+    pub(crate) async fn product_with(&self, sku: &str) -> Product {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let id: Uuid = sqlx::query_scalar("SELECT product_id FROM variants WHERE sku = $1")
             .bind(sku)
@@ -199,7 +219,7 @@ impl Ctx {
         products::get(&mut tx, id).await.unwrap()
     }
 
-    async fn price(&self, list: Uuid, variant: Uuid) -> Option<i64> {
+    pub(crate) async fn price(&self, list: Uuid, variant: Uuid) -> Option<i64> {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         pricing::list_prices(&mut tx, list, None, 1000)
             .await
@@ -211,7 +231,7 @@ impl Ctx {
     }
 }
 
-fn codes(run: &DataImport) -> Vec<(u64, &str)> {
+pub(crate) fn codes(run: &DataImport) -> Vec<(u64, &str)> {
     let report = run.report.as_ref().unwrap();
     report
         .errors
@@ -280,9 +300,7 @@ async fn stock_moves_by_the_difference_and_only_once(db: PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    imports::run_step(&c.runtime, &c.storage, c.shop.tenant, run.id, "apply")
-        .await
-        .unwrap();
+    c.run_step(run.id, "apply").await;
     assert_eq!(c.stock().await, 14, "a retried job does not move it again");
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let retried = imports::get(&mut tx, run.id).await.unwrap();
@@ -629,7 +647,8 @@ async fn an_import_waits_for_a_save_in_the_admin_and_keeps_it(db: PgPool) {
         .unwrap();
     let import = tokio::spawn({
         let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
-        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+        let fetch = c.fetch.clone();
+        async move { imports::run_step(&db, &storage, &fetch, tenant, run.id, "apply").await }
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(!import.is_finished(), "the save holds the product");
@@ -728,6 +747,7 @@ async fn the_export_stamp_of_another_shop_means_nothing_here(db: PgPool) {
         runtime: c.runtime.clone(),
         storage: c.storage.clone(),
         shop: testkit::storefront::shop(&c.runtime, "other").await,
+        fetch: c.fetch.clone(),
     };
     let mut s = theirs.sheet().await;
     s.set("TEE-1", "stock", "17");
@@ -780,7 +800,8 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
     };
     let import = tokio::spawn({
         let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
-        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+        let fetch = c.fetch.clone();
+        async move { imports::run_step(&db, &storage, &fetch, tenant, run.id, "apply").await }
     });
     let part = queue("SELECT 1").await;
     assert_eq!(part, 51, "its events are not dispatched yet");
