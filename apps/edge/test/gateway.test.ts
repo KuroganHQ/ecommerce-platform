@@ -1044,6 +1044,8 @@ describe("platform routes backed by the real API (WP6)", () => {
     expect(moved.headers.get("cache-control")).toBe("no-store");
     const temp = await get("http://demo.localhost/docasne");
     expect([temp.status, temp.headers.get("location")]).toEqual([302, "/c/akce?x=1"]);
+    const removedLanguage = await get("http://demo.localhost/en/search?q=tri");
+    expect(removedLanguage.headers.get("location")).toBe("/search?q=tri");
     const smuggled = await get("http://demo.localhost/podvrh");
     expect(smuggled.status).toBe(404);
     expect(smuggled.headers.get("location")).toBeNull();

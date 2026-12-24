@@ -1,4 +1,5 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { tabTo } from "../keyboard";
 import { testContext } from "../rate-client";
 import {
   createTenant,
@@ -308,11 +309,66 @@ test("a market is made of countries and languages picked by name", async () => {
   await fitsPhone();
 });
 
+test("a market is corrected by keyboard until its first order fixes the currency", async () => {
+  await openPage(page, "Settings", "Shop", "Markets");
+  const row = page.getByRole("row", { name: /Slovensko/ });
+  const dialog = page.getByRole("dialog", { name: "Edit market Slovensko" });
+  const press = async (target: Locator, key = "Enter") => {
+    await tabTo(page, target);
+    await page.keyboard.press(key);
+  };
+  const edit = async () => {
+    await press(row.getByRole("button", { name: /^Open/ }));
+    await press(page.getByRole("dialog").getByRole("button", { name: "Edit" }));
+    await expect(dialog).toBeVisible();
+  };
+  const market = () =>
+    sql(`SELECT country_codes, currency, default_locale, locales FROM markets
+      WHERE tenant_id = '${tenant}' AND name = 'Slovensko'`);
+
+  await edit();
+  await expectAccessible(page, "edit market");
+  sql(`UPDATE markets SET country_codes = '{SK,CZ}'
+    WHERE tenant_id = '${tenant}' AND name = 'Slovensko'`);
+  await dialog.getByLabel("Currency").selectOption("PLN");
+  await press(dialog.getByRole("checkbox", { name: "Czech" }), "Space");
+  await expect(dialog.getByRole("status").last()).toContainText("stay saved");
+  await press(dialog.getByRole("button", { name: "Save" }));
+  await expect(dialog).toBeHidden();
+  await expect(row.getByText("Slovensko", { exact: true })).toBeFocused();
+  await expect(row).toContainText("PLN");
+  expect(market(), "another admin added a country meanwhile").toBe("{SK,CZ}|PLN|sk|{sk}");
+
+  sql(`WITH m AS (SELECT * FROM markets WHERE tenant_id = '${tenant}' AND name = 'Slovensko'),
+    c AS (INSERT INTO carts (tenant_id, market_id, locale, currency, status)
+      SELECT tenant_id, id, 'sk', currency, 'converted' FROM m RETURNING *)
+    INSERT INTO orders (tenant_id, number, market_id, cart_id, email, locale, currency, status,
+      payment_status, fulfillment_status, ship_to_country, vat_payer, subtotal_minor,
+      discount_minor, shipping_minor, payment_fee_minor, tax_minor, rounding_minor, total_minor,
+      vat_recap, shipping_method_snapshot, payment_method)
+    SELECT tenant_id, 1, market_id, id, 'buyer@example.test', 'sk', currency, 'cancelled',
+      'unpaid', 'unfulfilled', 'SK', true, 100, 0, 0, 0, 0, 0, 100, '[]', '{}', 'cod' FROM c`);
+  await edit();
+  await dialog.getByLabel("Currency").selectOption("EUR");
+  await press(dialog.getByRole("button", { name: "Save" }));
+  await expect(dialog.getByRole("alert")).toContainText("already has orders");
+  await expect(dialog.getByText(/can no longer change/)).toBeVisible();
+  await expect(dialog.getByLabel("Currency")).toHaveCount(0);
+  await expect(dialog).toContainText("Currency: PLN");
+  await expectAccessible(page, "market with orders");
+  await press(dialog.getByRole("checkbox", { name: "Czech" }), "Space");
+  await press(dialog.getByRole("button", { name: "Save" }));
+  await expect(dialog).toBeHidden();
+  expect(market()).toBe("{SK,CZ}|PLN|sk|{cs,sk}");
+  await fitsPhone();
+});
+
 test("the activity log tells all of it in sentences", async () => {
   await openPage(page, "Settings", "Team and security", "Activity log");
   const log = page.getByRole("table", { name: "Activity log" });
   for (const sentence of [
     "Created market Slovensko",
+    "Changed market Slovensko",
     "Created shipping method Courier",
     "Changed the bank account",
     "Changed payment method Bank transfer · On",

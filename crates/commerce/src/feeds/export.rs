@@ -820,6 +820,7 @@ pub fn job_for_event(
             | "category.moved"
             | "category.deleted"
             | "asset.ready"
+            | "market.updated"
             | storefront::purge::DOMAIN_CHANGED_EVENT
     );
     affects.then_some(())?;
@@ -855,6 +856,7 @@ mod tests {
         assert!(job_for_event(Some(t), "coupon.created", now).is_none());
         assert!(job_for_event(None, "price.changed", now).is_none());
         assert!(job_for_event(Some(t), "domain.changed", now).is_some());
+        assert!(job_for_event(Some(t), "market.updated", now).is_some());
     }
 
     fn sample() -> Vec<ExportItem> {

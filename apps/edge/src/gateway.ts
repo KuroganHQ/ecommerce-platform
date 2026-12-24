@@ -761,7 +761,7 @@ export function createGateway(opts: GatewayOptions) {
     if (r.status === 404) {
       const redirect =
         (prefix ? await redirectFor(site, `${prefix}${url.pathname}`) : null) ??
-        (await redirectFor(site, url.pathname, prefix));
+        (await redirectFor(site, url.pathname + url.search, prefix));
       if (redirect) return redirect;
     }
     return respond(
