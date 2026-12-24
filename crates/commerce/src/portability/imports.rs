@@ -750,10 +750,7 @@ pub async fn run_step(
         .await;
     };
     if r.kind == DataImportKind::Products {
-        return match products::run(db, tenant_id, &r, bytes, step == "apply").await? {
-            Ok(()) => Ok(()),
-            Err(e) => fail(db, tenant_id, id, &e.0).await,
-        };
+        return products::run(db, tenant_id, &r, bytes, step == "apply").await;
     }
     let (kind, mapping, d2) = (r.kind, r.mapping.clone(), d.clone());
     let parsed = tokio::task::spawn_blocking(move || validate(kind, &bytes, &mapping, &d2))

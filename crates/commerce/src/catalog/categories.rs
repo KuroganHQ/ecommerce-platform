@@ -19,7 +19,7 @@ use crate::markets::{invalid, is_locale};
 /// Deepest allowed tree (root = depth 1).
 pub const MAX_DEPTH: i32 = 10;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CategoryTranslation {
     #[schema(example = "cs")]
@@ -35,7 +35,7 @@ pub struct CategoryTranslation {
     pub seo_description: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewCategory {
     /// `null` for a root category. The new category is appended to its siblings.

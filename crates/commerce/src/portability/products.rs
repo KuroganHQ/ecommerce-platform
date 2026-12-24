@@ -12,13 +12,15 @@ use super::imports::{
 };
 use super::product_file::{self as file, Col, CsvFormat, File, Line};
 use super::table;
+use crate::ai::proposals::i18n_get;
 use crate::audit;
-use crate::catalog::categories::{self, CategoryNode, CategoryTranslation, NewCategory};
+use crate::catalog::categories::{self, CategoryTranslation, NewCategory};
 use crate::catalog::products::{
     self, OptionValue, Product, ProductInput, ProductOption, ProductStatus, ProductTranslation,
     VariantInput,
 };
 use crate::catalog::{I18n, ean_valid, sanitize_html};
+use crate::feeds::export::category_paths;
 use crate::feeds::import::{free_slug, sku_ok};
 use crate::feeds::slugify;
 use crate::inventory::{self, Adjustment, MAX_QUANTITY};
@@ -63,11 +65,7 @@ struct Variant {
 type OptionLabels = (String, HashMap<String, String>);
 
 fn label(names: &I18n, locale: &str) -> String {
-    names
-        .get(locale)
-        .or_else(|| names.values().next())
-        .cloned()
-        .unwrap_or_default()
+    i18n_get(names, locale).unwrap_or_default()
 }
 
 fn internal(e: impl std::fmt::Display) -> Error {
@@ -88,29 +86,15 @@ async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
     .into_iter()
     .map(|r| (r.code, r.list))
     .collect();
-    let mut paths = HashMap::new();
-    fn walk(nodes: Vec<CategoryNode>, parent: &str, locale: &str, out: &mut HashMap<Uuid, String>) {
-        for n in nodes {
-            let t = &n.category.translations;
-            let name = t
-                .iter()
-                .find(|t| t.locale == locale)
-                .or(t.first())
-                .map_or("", |t| t.name.as_str());
-            let path = if parent.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{parent} > {name}")
-            };
-            walk(n.children, &path, locale, out);
-            out.insert(n.category.id, path);
-        }
-    }
-    walk(categories::tree(tx).await?, "", &locale, &mut paths);
+    let categories = category_paths(tx, &locale, &locale)
+        .await?
+        .into_iter()
+        .map(|(id, path)| (id, path.join(" > ")))
+        .collect();
     Ok(Shop {
         locale,
         markets,
-        categories: paths,
+        categories,
     })
 }
 
@@ -122,7 +106,9 @@ async fn load(
 ) -> Result<HashMap<Uuid, Item>, Error> {
     let mut items: HashMap<Uuid, Item> = sqlx::query!(
         r#"SELECT p.id, p.status, p.brand, t.name AS "name?",
-                  t.description_html AS "description?"
+                  t.description_html AS "description?",
+                  ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
+                        ORDER BY c.category_id) AS "categories!"
            FROM products p
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
            WHERE p.id = ANY($1)"#,
@@ -140,28 +126,17 @@ async fn load(
                 brand: r.brand.unwrap_or_default(),
                 title: r.name.unwrap_or_default(),
                 description: r.description.unwrap_or_default(),
-                categories: Vec::new(),
+                categories: r
+                    .categories
+                    .iter()
+                    .filter_map(|id| shop.categories.get(id).cloned())
+                    .collect(),
                 options: Vec::new(),
                 variants: Vec::new(),
             },
         )
     })
     .collect();
-    for r in sqlx::query!(
-        "SELECT product_id, category_id FROM product_categories WHERE product_id = ANY($1)
-         ORDER BY category_id",
-        ids
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    {
-        if let (Some(i), Some(path)) = (
-            items.get_mut(&r.product_id),
-            shop.categories.get(&r.category_id),
-        ) {
-            i.categories.push(path.clone());
-        }
-    }
     let mut options: HashMap<Uuid, Vec<OptionLabels>> = HashMap::new();
     for r in sqlx::query!(
         r#"SELECT product_id, code, name_i18n, "values" AS vals FROM product_options
@@ -188,10 +163,15 @@ async fn load(
         r#"SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.weight_g,
                   coalesce(l.on_hand, 0) AS "on_hand!", coalesce(l.reserved, 0) AS "reserved!",
                   coalesce(l.track, true) AS "track!",
-                  coalesce(l.allow_backorder, false) AS "allow_backorder!"
+                  coalesce(l.allow_backorder, false) AS "allow_backorder!",
+                  coalesce((SELECT sum(m.quantity) FROM stock_movements m
+                            WHERE $2::text IS NOT NULL AND m.variant_id = v.id
+                              AND m.kind = 'adjust' AND m.ref_type = 'manual'
+                              AND starts_with(m.ref_id, $2)), 0)::int AS "moved_since_export!"
            FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
            WHERE v.product_id = ANY($1) ORDER BY v.position"#,
-        ids
+        ids,
+        stamp.map(movements_of_export)
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -210,22 +190,6 @@ async fn load(
             .or_default()
             .insert(r.price_list_id, (r.amount_minor, r.compare_at_minor));
     }
-    let moved: HashMap<Uuid, i32> = match stamp {
-        None => HashMap::new(),
-        Some(stamp) => sqlx::query!(
-            r#"SELECT variant_id, sum(quantity)::int AS "moved!" FROM stock_movements
-               WHERE variant_id = ANY($1) AND kind = 'adjust' AND ref_type = 'manual'
-                 AND starts_with(ref_id, $2)
-               GROUP BY variant_id"#,
-            &variant_ids,
-            movements_of_export(stamp)
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .map(|r| (r.variant_id, r.moved))
-        .collect(),
-    };
     for r in variants {
         let codes: HashMap<String, String> =
             serde_json::from_value(r.option_values).map_err(internal)?;
@@ -253,7 +217,7 @@ async fn load(
                 reserved: r.reserved,
                 track: r.track,
                 allow_backorder: r.allow_backorder,
-                moved_since_export: moved.get(&r.id).copied().unwrap_or(0),
+                moved_since_export: r.moved_since_export,
             });
         }
     }
@@ -320,7 +284,7 @@ pub async fn export(
                             .get(&shop.markets[*i].1)
                             .map(|p| format.amount(p.0))
                             .unwrap_or_default(),
-                        col => cell_text(item, *id, v, n == 0, *col),
+                        col => exported(item, *id, v, n == 0, *col),
                     };
                     file::cell(*col, &text)
                 }))
@@ -342,26 +306,44 @@ pub async fn export(
     out.into_inner().map_err(internal)
 }
 
-fn cell_text(item: &Item, id: Uuid, v: &Variant, first: bool, col: Col) -> String {
-    let once = |s: &str| if first { s.to_owned() } else { String::new() };
+fn exported(item: &Item, id: Uuid, v: &Variant, first: bool, col: Col) -> String {
     match col {
         Col::ProductId => id.to_string(),
         Col::VariantId => v.id.to_string(),
-        Col::Title => item.title.clone(),
-        Col::Status => once(item.status.as_str()),
-        Col::Brand => once(&item.brand),
+        Col::Stock | Col::StockExported if v.track => v.on_hand.to_string(),
+        Col::Status | Col::Brand | Col::Description | Col::Categories if !first => String::new(),
         Col::Description if item.description.encode_utf16().count() > file::EXCEL_CELL => {
             String::new()
         }
-        Col::Description => once(&item.description),
-        Col::Categories => once(&item.categories.join(" | ")),
-        Col::OptionName(n) => item.options.get(n).cloned().unwrap_or_default(),
-        Col::OptionValue(n) => v.values.get(n).cloned().unwrap_or_default(),
-        Col::Sku => v.sku.clone(),
-        Col::Gtin => v.gtin.clone(),
-        Col::Weight => v.weight_g.map(|w| w.to_string()).unwrap_or_default(),
-        Col::Stock | Col::StockExported if v.track => v.on_hand.to_string(),
-        Col::Price(_) | Col::Stock | Col::StockExported => String::new(),
+        col => current(Some(item), Some(v), col),
+    }
+}
+
+fn current(item: Option<&Item>, variant: Option<&Variant>, col: Col) -> String {
+    let of_item = |f: fn(&Item) -> &str| item.map_or("", f).to_owned();
+    let of_variant = |f: fn(&Variant) -> &str| variant.map_or("", f).to_owned();
+    match col {
+        Col::Title => of_item(|i| &i.title),
+        Col::Status => item
+            .map_or(ProductStatus::Draft, |i| i.status)
+            .as_str()
+            .to_owned(),
+        Col::Brand => of_item(|i| &i.brand),
+        Col::Description => of_item(|i| &i.description),
+        Col::Categories => item.map_or_else(String::new, |i| i.categories.join(" | ")),
+        Col::OptionName(n) => item
+            .and_then(|i| i.options.get(n).cloned())
+            .unwrap_or_default(),
+        Col::OptionValue(n) => variant
+            .and_then(|v| v.values.get(n).cloned())
+            .unwrap_or_default(),
+        Col::Sku => of_variant(|v| &v.sku),
+        Col::Gtin => of_variant(|v| &v.gtin),
+        Col::Weight => variant
+            .and_then(|v| v.weight_g)
+            .map(|w| w.to_string())
+            .unwrap_or_default(),
+        _ => String::new(),
     }
 }
 
@@ -375,16 +357,70 @@ struct GroupRow {
     variant: Option<Uuid>,
 }
 
-fn bad(
-    report: &mut DataImportReport,
-    line: &Line,
-    field: Option<&str>,
-    code: &str,
-    detail: impl Into<String>,
-) {
+type Problem = (Col, &'static str, String);
+
+fn refuse(report: &mut DataImportReport, file: &File, line: &Line, problem: Problem) {
+    let (col, code, detail) = problem;
     report.invalid_rows += 1;
-    report.error(line.line, field, code, detail);
+    report.error(line.line, Some(&file.header(col)), code, detail);
 }
+
+#[derive(Default)]
+struct Known {
+    products: HashSet<Uuid>,
+    by_id: HashMap<Uuid, Uuid>,
+    by_sku: HashMap<String, (Uuid, Uuid)>,
+}
+
+impl Known {
+    fn find<'a>(&self, line: &'a Line) -> Result<Found<'a>, Problem> {
+        let owner = line.get(Col::Sku).and_then(|s| self.by_sku.get(s).copied());
+        let product = match line.get(Col::ProductId) {
+            None => None,
+            Some(id) => Some(
+                id.parse()
+                    .ok()
+                    .filter(|id| self.products.contains(id))
+                    .ok_or_else(|| {
+                        let detail = "this shop has no such product";
+                        (Col::ProductId, "unknown_product", detail.into())
+                    })?,
+            ),
+        };
+        let variant = match line.get(Col::VariantId) {
+            None => owner,
+            Some(id) => Some(
+                id.parse()
+                    .ok()
+                    .and_then(|id: Uuid| Some((id, *self.by_id.get(&id)?)))
+                    .filter(|v| product.is_none_or(|p| p == v.1))
+                    .ok_or_else(|| {
+                        let detail = "this shop has no such variant";
+                        (Col::VariantId, "unknown_variant", detail.into())
+                    })?,
+            ),
+        };
+        if let (Some(v), Some(o)) = (variant, owner)
+            && (v.0 != o.0 || product.is_some_and(|p| p != o.1))
+        {
+            let detail = "another variant has this SKU";
+            return Err((Col::Sku, "sku_taken", detail.into()));
+        }
+        if let Some((id, product)) = variant {
+            return Ok((Ok(product), Some(id)));
+        }
+        if line.get(Col::Sku).is_none() {
+            return Err((Col::Sku, "missing", "a row needs a SKU".into()));
+        }
+        let missing = || (Col::Title, "missing", "a new product needs a title".into());
+        match product {
+            Some(p) => Ok((Ok(p), None)),
+            None => Ok((Err(line.get(Col::Title).ok_or_else(missing)?), None)),
+        }
+    }
+}
+
+type Found<'a> = (Result<Uuid, &'a str>, Option<Uuid>);
 
 async fn resolve(
     tx: &mut TenantTx,
@@ -402,114 +438,69 @@ async fn resolve(
         .iter()
         .filter_map(|l| l.get(Col::Sku).map(str::to_owned))
         .collect();
-    let known = sqlx::query!(
+    let mut known = Known {
+        products: sqlx::query_scalar!(
+            "SELECT id FROM products WHERE id = ANY($1)",
+            &ids(Col::ProductId)
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .collect(),
+        ..Known::default()
+    };
+    for v in sqlx::query!(
         "SELECT id, product_id, sku FROM variants WHERE id = ANY($1) OR sku = ANY($2)",
         &ids(Col::VariantId),
         &skus
     )
     .fetch_all(&mut **tx)
-    .await?;
-    let by_id: HashMap<Uuid, Uuid> = known.iter().map(|v| (v.id, v.product_id)).collect();
-    let by_sku: HashMap<&str, (Uuid, Uuid)> = known
-        .iter()
-        .map(|v| (v.sku.as_str(), (v.id, v.product_id)))
-        .collect();
-    let products: HashSet<Uuid> = sqlx::query_scalar!(
-        "SELECT id FROM products WHERE id = ANY($1)",
-        &ids(Col::ProductId)
-    )
-    .fetch_all(&mut **tx)
     .await?
-    .into_iter()
-    .collect();
+    {
+        known.by_id.insert(v.id, v.product_id);
+        known.by_sku.insert(v.sku, (v.id, v.product_id));
+    }
 
     let (mut seen_skus, mut seen_variants) = (HashSet::new(), HashSet::new());
     let mut rows: Vec<(Result<Uuid, &str>, GroupRow)> = Vec::new();
     let mut product_by_title: HashMap<&str, Uuid> = HashMap::new();
     for (index, line) in file.lines.iter().enumerate() {
         if line.too_long {
+            report.invalid_rows += 1;
             let detail = "the row has more cells than the header";
-            bad(report, line, None, "malformed_row", detail);
+            report.error(line.line, None, "malformed_row", detail);
             continue;
         }
-        let sku = line.get(Col::Sku);
-        if let Some(sku) = sku
-            && !seen_skus.insert(sku)
-        {
-            let detail = format!("the SKU {sku} is on an earlier line");
-            bad(report, line, Some("sku"), "duplicate_sku", detail);
-            continue;
-        }
-        let owner = sku.and_then(|s| by_sku.get(s).copied());
-        let product = match line.get(Col::ProductId) {
-            None => None,
-            Some(id) => match id.parse().ok().filter(|id| products.contains(id)) {
-                Some(id) => Some(id),
-                None => {
-                    let detail = "this shop has no such product";
-                    bad(report, line, Some("product_id"), "unknown_product", detail);
-                    continue;
-                }
-            },
+        let found = if line.get(Col::Sku).is_some_and(|s| !seen_skus.insert(s)) {
+            Err((
+                Col::Sku,
+                "duplicate_sku",
+                "the SKU is on an earlier line".into(),
+            ))
+        } else {
+            known.find(line)
         };
-        let variant = match line.get(Col::VariantId) {
-            Some(id) => match id
-                .parse::<Uuid>()
-                .ok()
-                .and_then(|id| Some((id, *by_id.get(&id)?)))
-            {
-                Some(v) if product.is_none_or(|p| p == v.1) => Some(v),
-                _ => {
-                    let detail = "this shop has no such variant";
-                    bad(report, line, Some("variant_id"), "unknown_variant", detail);
-                    continue;
-                }
-            },
-            None => owner,
-        };
-        let taken = match (variant, owner) {
-            (Some(v), Some(o)) => v.0 != o.0 || product.is_some_and(|p| p != o.1),
-            _ => false,
-        };
-        if taken {
-            let detail = "another variant has this SKU";
-            bad(report, line, Some("sku"), "sku_taken", detail);
-            continue;
-        }
-        let title = line.get(Col::Title);
-        let owner = match (variant, product) {
-            (Some((id, p)), _) => {
-                if !seen_variants.insert(id) {
-                    let detail = "this variant is on an earlier line";
-                    bad(report, line, Some("sku"), "duplicate_sku", detail);
-                    continue;
-                }
-                if let Some(t) = title {
-                    product_by_title.entry(t).or_insert(p);
-                }
-                Ok(p)
-            }
-            _ if sku.is_none() => {
-                bad(report, line, Some("sku"), "missing", "a row needs a SKU");
+        let (owner, variant) = match found {
+            Ok((_, Some(id))) if !seen_variants.insert(id) => {
+                let detail = "this variant is on an earlier line";
+                refuse(
+                    report,
+                    file,
+                    line,
+                    (Col::Sku, "duplicate_sku", detail.into()),
+                );
                 continue;
             }
-            (None, Some(p)) => Ok(p),
-            (None, None) => match title {
-                Some(t) => Err(t),
-                None => {
-                    let detail = "a new product needs a title";
-                    bad(report, line, Some("title"), "missing", detail);
-                    continue;
-                }
-            },
+            Ok(found) => found,
+            Err(problem) => {
+                refuse(report, file, line, problem);
+                continue;
+            }
         };
-        rows.push((
-            owner,
-            GroupRow {
-                index,
-                variant: variant.map(|v| v.0),
-            },
-        ));
+        if let (Ok(product), Some(_), Some(title)) = (owner, variant, line.get(Col::Title)) {
+            product_by_title.entry(title).or_insert(product);
+        }
+        rows.push((owner, GroupRow { index, variant }));
     }
 
     let mut groups: Vec<Group> = Vec::new();
@@ -556,8 +547,6 @@ impl RowDiff {
     }
 }
 
-type Problem = (Col, &'static str, String);
-
 fn diff(
     shop: &Shop,
     file: &File,
@@ -579,13 +568,7 @@ fn diff(
                     out.push(d);
                 }
             }
-            Err((col, code, detail)) => {
-                let field = match col {
-                    Col::Price(n) => file::price_header(&file.markets[n]),
-                    col => col.header(),
-                };
-                bad(report, line, Some(&field), code, detail);
-            }
+            Err(problem) => refuse(report, file, line, problem),
         }
     }
     out
@@ -612,106 +595,22 @@ fn row_diff(
     taken: &BTreeMap<Col, String>,
 ) -> Result<RowDiff, Problem> {
     let mut changes: Vec<Change> = Vec::new();
-    let mut text = |col: Col,
-                    old: &str,
-                    parse: &dyn Fn(&str) -> table::CellResult<String>|
-     -> Result<(), Problem> {
-        let shown = old.replace("\r\n", "\n");
-        let Some(cell) = line.get(col).filter(|c| *c != shown.trim()) else {
-            return Ok(());
-        };
-        let new = parse(cell).map_err(|(code, detail)| (col, code, detail))?;
+    for col in Col::compared() {
+        let Some(cell) = line.get(col) else { continue };
+        let old = current(item, variant, col);
+        if cell == old.replace("\r\n", "\n").trim() {
+            continue;
+        }
+        let new = parse(col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
         if new == old || taken.get(&col) == Some(&new) {
-            return Ok(());
+            continue;
         }
         if taken.contains_key(&col) {
             let detail = "an earlier line gives this product another value";
             return Err((col, "conflicting_value", detail.into()));
         }
-        changes.push(Change {
-            col,
-            old: old.to_owned(),
-            new,
-        });
-        Ok(())
-    };
-    let short = |max: usize| move |v: &str| table::text(v, max);
-
-    text(Col::Title, item.map_or("", |i| &i.title), &short(300))?;
-    text(
-        Col::Status,
-        item.map_or(ProductStatus::Draft, |i| i.status).as_str(),
-        &|v| {
-            let v = v.to_lowercase();
-            if ProductStatus::parse(&v).as_str() == v {
-                Ok(v)
-            } else {
-                Err((
-                    "invalid_status",
-                    format!("{v:?} is not draft, active or archived"),
-                ))
-            }
-        },
-    )?;
-    text(Col::Brand, item.map_or("", |i| &i.brand), &short(200))?;
-    text(
-        Col::Description,
-        item.map_or("", |i| &i.description),
-        &|v| Ok(sanitize_html(v)),
-    )?;
-    let current = item.map_or(&[][..], |i| &i.categories);
-    text(Col::Categories, &current.join(" | "), &|v| {
-        let mut all = current.to_vec();
-        for path in file::category_paths(v) {
-            let valid = path.len() <= categories::MAX_DEPTH as usize
-                && path.iter().all(|n| n.chars().count() <= 200);
-            if !valid {
-                let detail = "a category has at most 10 levels of 200 characters";
-                return Err(("invalid_category", detail.into()));
-            }
-            let path = path.join(" > ");
-            if !all.iter().any(|p| p.to_lowercase() == path.to_lowercase()) {
-                all.push(path);
-            }
-        }
-        Ok(all.join(" | "))
-    })?;
-    for n in 0..products::MAX_OPTIONS {
-        let name = item.and_then(|i| i.options.get(n)).map_or("", |s| s);
-        let value = variant.and_then(|v| v.values.get(n)).map_or("", |s| s);
-        text(Col::OptionName(n), name, &short(100))?;
-        text(Col::OptionValue(n), value, &short(100))?;
+        changes.push(Change { col, old, new });
     }
-    text(Col::Sku, variant.map_or("", |v| &v.sku), &|v| {
-        if sku_ok(v) {
-            Ok(v.to_owned())
-        } else {
-            Err((
-                "invalid_sku",
-                "a SKU is 1-64 letters, digits or signs without spaces and accents".into(),
-            ))
-        }
-    })?;
-    text(Col::Gtin, variant.map_or("", |v| &v.gtin), &|v| {
-        let digits: String = v.chars().filter(|c| !c.is_whitespace()).collect();
-        if ean_valid(&digits) {
-            Ok(digits)
-        } else {
-            Err(("invalid_gtin", format!("{v:?} is not a valid GTIN (EAN)")))
-        }
-    })?;
-    let weight = variant.and_then(|v| v.weight_g).map(|w| w.to_string());
-    text(
-        Col::Weight,
-        weight.as_deref().unwrap_or_default(),
-        &|v| match v.parse::<i32>() {
-            Ok(w) if (0..=10_000_000).contains(&w) => Ok(w.to_string()),
-            _ => Err((
-                "invalid_weight",
-                format!("{v:?} is not a weight in whole grams"),
-            )),
-        },
-    )?;
 
     let prices = price_changes(shop, file, line, variant, &mut changes)?;
     let stock = stock_change(line, variant, &mut changes)?;
@@ -732,6 +631,51 @@ fn row_diff(
         prices,
         stock,
     })
+}
+
+fn parse(col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
+    match col {
+        Col::Title => table::text(v, 300),
+        Col::Brand => table::text(v, 200),
+        Col::OptionName(_) | Col::OptionValue(_) => table::text(v, 100),
+        Col::Description => Ok(sanitize_html(v)),
+        Col::Status => Some(v.to_lowercase())
+            .filter(|v| ProductStatus::parse(v).as_str() == v)
+            .ok_or_else(|| {
+                let detail = format!("{v:?} is not draft, active or archived");
+                ("invalid_status", detail)
+            }),
+        Col::Categories => with_categories(item.map_or(&[], |i| &i.categories), v),
+        Col::Sku if !sku_ok(v) => {
+            let detail = "a SKU is 1-64 letters, digits or signs without spaces and accents";
+            Err(("invalid_sku", detail.into()))
+        }
+        Col::Gtin => Some(v.split_whitespace().collect::<String>())
+            .filter(|digits| ean_valid(digits))
+            .ok_or_else(|| ("invalid_gtin", format!("{v:?} is not a valid GTIN (EAN)"))),
+        Col::Weight if !v.parse().is_ok_and(|w: i32| (0..=10_000_000).contains(&w)) => {
+            let detail = format!("{v:?} is not a weight in whole grams");
+            Err(("invalid_weight", detail))
+        }
+        _ => Ok(v.to_owned()),
+    }
+}
+
+fn with_categories(current: &[String], v: &str) -> table::CellResult<String> {
+    let mut all = current.to_vec();
+    for path in file::category_paths(v) {
+        let valid = path.len() <= categories::MAX_DEPTH as usize
+            && path.iter().all(|n| n.chars().count() <= 200);
+        if !valid {
+            let detail = "a category has at most 10 levels of 200 characters";
+            return Err(("invalid_category", detail.into()));
+        }
+        let path = path.join(" > ");
+        if !all.iter().any(|p| p.to_lowercase() == path.to_lowercase()) {
+            all.push(path);
+        }
+    }
+    Ok(all.join(" | "))
 }
 
 fn price_changes(
@@ -865,25 +809,7 @@ fn document(
     slug_if_untranslated: &str,
 ) -> Result<ProductInput, Error> {
     let name = |text: &str| I18n::from([(shop.locale.clone(), text.to_owned())]);
-    let mut p = match before {
-        Some(p) => products::product_input(p),
-        None => ProductInput {
-            status: ProductStatus::Draft,
-            brand: None,
-            gpsr: Default::default(),
-            unit_measure: None,
-            unit_quantity: None,
-            heureka_category: None,
-            google_category: None,
-            translations: Vec::new(),
-            options: Vec::new(),
-            variants: Vec::new(),
-            category_ids: Vec::new(),
-            media: Vec::new(),
-            parameters: Vec::new(),
-            tax_categories: BTreeMap::new(),
-        },
-    };
+    let mut p = before.map(products::product_input).unwrap_or_default();
     let title = rows.first().map_or("", |r| &r.title);
     let has_text = p.translations.iter().any(|t| t.locale == shop.locale);
     if !has_text && !title.is_empty() {
@@ -891,10 +817,7 @@ fn document(
             locale: shop.locale.clone(),
             name: title.to_owned(),
             slug: slug_if_untranslated.to_owned(),
-            description_html: String::new(),
-            short_description: String::new(),
-            seo_title: None,
-            seo_description: None,
+            ..ProductTranslation::default()
         });
     }
     let missing_title = || {
@@ -940,12 +863,8 @@ fn document(
             Some(id) => p.variants.iter().position(|v| v.id == Some(id)),
             None => {
                 p.variants.push(VariantInput {
-                    id: None,
                     sku: r.sku.clone(),
-                    ean: None,
-                    option_values: BTreeMap::new(),
-                    weight_g: None,
-                    is_default: false,
+                    ..VariantInput::default()
                 });
                 Some(p.variants.len() - 1)
             }
@@ -1036,14 +955,12 @@ async fn category(
                     locale: locale.to_owned(),
                     name: name.clone(),
                     slug,
-                    description_html: String::new(),
-                    seo_title: None,
-                    seo_description: None,
+                    ..CategoryTranslation::default()
                 };
                 let new = NewCategory {
                     parent_id: parent,
-                    image_asset_id: None,
                     translations: vec![translation],
+                    ..NewCategory::default()
                 };
                 categories::create(tx, actor, &new).await?.id
             }
@@ -1061,9 +978,7 @@ async fn chunk_items(
 ) -> Result<HashMap<Uuid, Item>, Error> {
     let ids: Vec<Uuid> = groups.iter().filter_map(|g| g.product).collect();
     let mut tx = tenant_tx(db, tenant_id).await?;
-    let items = load(&mut tx, shop, &ids, file.stamp.as_deref()).await?;
-    tx.commit().await?;
-    Ok(items)
+    load(&mut tx, shop, &ids, file.stamp.as_deref()).await
 }
 
 fn preview(file: &File, d: &RowDiff) -> RowChange {
@@ -1078,10 +993,7 @@ fn preview(file: &File, d: &RowDiff) -> RowChange {
         fields: changes
             .into_iter()
             .map(|c| imports::FieldChange {
-                field: match c.col {
-                    Col::Price(n) => file::price_header(&file.markets[n]),
-                    col => col.header(),
-                },
+                field: file.header(c.col),
                 old: short(&c.old),
                 new: short(&c.new),
             })
@@ -1095,13 +1007,13 @@ pub(super) async fn run(
     run: &DataImport,
     bytes: Vec<u8>,
     apply: bool,
-) -> Result<Result<(), table::FileError>, Error> {
+) -> Result<(), Error> {
     let parsed = tokio::task::spawn_blocking(move || file::read(&bytes))
         .await
         .map_err(internal)?;
     let file = match parsed {
         Ok(f) => f,
-        Err(e) => return Ok(Err(e)),
+        Err(e) => return imports::fail(db, tenant_id, run.id, &e.0).await,
     };
     let mut tx = tenant_tx(db, tenant_id).await?;
     let shop = shop(&mut tx).await?;
@@ -1126,14 +1038,13 @@ pub(super) async fn run(
     tx.commit().await?;
 
     if apply {
-        apply_groups(db, tenant_id, run, &shop, &file, &groups, report).await?;
-    } else {
-        analyze(db, tenant_id, &shop, &file, &groups, &mut report).await?;
-        let mut tx = tenant_tx(db, tenant_id).await?;
-        imports::analyzed(&mut tx, run.id, &report).await?;
-        tx.commit().await?;
+        return apply_groups(db, tenant_id, run, &shop, &file, &groups, report).await;
     }
-    Ok(Ok(()))
+    analyze(db, tenant_id, &shop, &file, &groups, &mut report).await?;
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    imports::analyzed(&mut tx, run.id, &report).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn analyze(

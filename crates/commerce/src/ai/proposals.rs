@@ -660,7 +660,7 @@ fn plain(html: &str, max: usize) -> String {
     crate::storefront::plain_excerpt(html, max)
 }
 
-fn i18n_get(m: &I18n, locale: &str) -> Option<String> {
+pub(crate) fn i18n_get(m: &I18n, locale: &str) -> Option<String> {
     m.get(locale).or_else(|| m.values().next()).cloned()
 }
 

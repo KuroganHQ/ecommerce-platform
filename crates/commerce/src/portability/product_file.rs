@@ -70,6 +70,11 @@ impl Col {
         .chain((0..MAX_OPTIONS).flat_map(|n| [Self::OptionName(n), Self::OptionValue(n)]))
     }
 
+    pub fn compared() -> impl Iterator<Item = Self> {
+        let other = [Self::ProductId, Self::VariantId, Self::Stock];
+        Self::fixed().filter(move |c| !other.contains(c))
+    }
+
     fn is_text(self) -> bool {
         matches!(
             self,
@@ -186,6 +191,15 @@ pub struct File {
     pub markets: Vec<String>,
     pub stamp: Option<String>,
     pub lines: Vec<Line>,
+}
+
+impl File {
+    pub fn header(&self, col: Col) -> String {
+        match col {
+            Col::Price(n) => price_header(&self.markets[n]),
+            col => col.header(),
+        }
+    }
 }
 
 pub fn read(bytes: &[u8]) -> Result<File, FileError> {

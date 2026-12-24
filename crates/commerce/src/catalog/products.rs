@@ -144,7 +144,7 @@ impl Gpsr {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProductTranslation {
     #[schema(example = "cs")]
@@ -185,7 +185,7 @@ pub struct OptionValue {
     pub swatch: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VariantInput {
     /// Existing variant to update; omit for a new variant.
@@ -235,7 +235,7 @@ pub struct ParameterValue {
 }
 
 /// A product document, as written by `POST /products` and `PUT /products/{id}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProductInput {
     #[serde(default)]

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.weight_g,\n                  coalesce(l.on_hand, 0) AS \"on_hand!\", coalesce(l.reserved, 0) AS \"reserved!\",\n                  coalesce(l.track, true) AS \"track!\",\n                  coalesce(l.allow_backorder, false) AS \"allow_backorder!\"\n           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n           WHERE v.product_id = ANY($1) ORDER BY v.position",
+  "query": "SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.weight_g,\n                  coalesce(l.on_hand, 0) AS \"on_hand!\", coalesce(l.reserved, 0) AS \"reserved!\",\n                  coalesce(l.track, true) AS \"track!\",\n                  coalesce(l.allow_backorder, false) AS \"allow_backorder!\",\n                  coalesce((SELECT sum(m.quantity) FROM stock_movements m\n                            WHERE $2::text IS NOT NULL AND m.variant_id = v.id\n                              AND m.kind = 'adjust' AND m.ref_type = 'manual'\n                              AND starts_with(m.ref_id, $2)), 0)::int AS \"moved_since_export!\"\n           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n           WHERE v.product_id = ANY($1) ORDER BY v.position",
   "describe": {
     "columns": [
       {
@@ -92,11 +92,18 @@
         "name": "allow_backorder!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "moved_since_export!",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "UuidArray",
+        "Text"
       ]
     },
     "nullable": [
@@ -109,8 +116,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "2b25ac82bf4e4f0c147ed586288e8bafd2fe9efce6e803d3446b73d92f823063"
+  "hash": "1fe51bbcf0803f671dc8b19d567501758918e5926f9e05d3ce650e8a1f55d216"
 }

@@ -474,7 +474,7 @@ async fn items_of(
             .or_default()
             .push((r.code, name, labels));
     }
-    let paths = category_paths(tx, ctx).await?;
+    let paths = category_paths(tx, &ctx.locale, &ctx.market.default_locale).await?;
     let mut counts: HashMap<Uuid, usize> = HashMap::new();
     for v in &variants {
         *counts.entry(v.product_id).or_default() += 1;
@@ -571,10 +571,11 @@ async fn items_of(
     Ok(out)
 }
 
-/// Category id -> names from the root, in the request locale.
-async fn category_paths(
+/// Category id -> names from the root, in `locale`, else in `fallback`.
+pub(crate) async fn category_paths(
     tx: &mut TenantTx,
-    ctx: &Context,
+    locale: &str,
+    fallback: &str,
 ) -> Result<HashMap<Uuid, Vec<String>>, Error> {
     let rows = sqlx::query!(
         r#"SELECT c.id, c.parent_id, t.name AS "name!" FROM categories c
@@ -582,8 +583,8 @@ async fn category_paths(
                SELECT name FROM category_translations ct WHERE ct.category_id = c.id
                ORDER BY (ct.locale = $1) DESC, (ct.locale = $2) DESC, ct.locale LIMIT 1
            ) t"#,
-        ctx.locale,
-        ctx.market.default_locale
+        locale,
+        fallback
     )
     .fetch_all(&mut **tx)
     .await?;
