@@ -1,6 +1,3 @@
-//! Staff change the items of an order without an invoice: the money, the stock and the payment
-//! request follow.
-
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -117,8 +114,6 @@ impl Ctx {
             .await;
         (status, body)
     }
-
-    /// A shopper orders `quantity` pieces of the first variant.
     async fn place(&self, method: &str, quantity: i32) -> Uuid {
         let (_, res) = self.sf(Call::post("/storefront/v1/cart", json!({}))).await;
         let shop_token = res.headers()["x-cart-token"].to_str().unwrap().to_owned();
@@ -186,8 +181,6 @@ impl Ctx {
         ))
         .await
     }
-
-    /// Confirms `changes` with the totals staff were shown.
     async fn confirm(
         &self,
         id: Uuid,
@@ -203,8 +196,6 @@ impl Ctx {
         self.admin(Call::post(&format!("/admin/v1/orders/{id}/edits"), body).key(key))
             .await
     }
-
-    /// Reserved pieces of both variants.
     async fn reserved(&self) -> [i32; 2] {
         let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
             .await
@@ -216,8 +207,6 @@ impl Ctx {
         out
     }
 }
-
-/// `[quantity, unit price, total]` of every line of an order.
 fn lines(order: &Value) -> Vec<[i64; 3]> {
     order["order"]["lines"]
         .as_array()
