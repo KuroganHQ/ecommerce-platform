@@ -25,7 +25,9 @@ export const SCREENS = {
   phone: { width: 390, height: 844 },
   computer: { width: 1280, height: 1100 },
 };
-type Screen = keyof typeof SCREENS;
+export type Screen = keyof typeof SCREENS;
+
+export const fittingScreen = (width: number): Screen => (width < 520 ? "phone" : "computer");
 
 export function useWidth() {
   const [width, setWidth] = createSignal(0);
@@ -34,7 +36,7 @@ export function useWidth() {
     watch.observe(el);
     onCleanup(() => watch.disconnect());
   };
-  return { width, measure, screen: (): Screen => (width() < 520 ? "phone" : "computer") };
+  return { width, measure, screen: () => fittingScreen(width()) };
 }
 
 function useLookInFrame(
@@ -56,29 +58,38 @@ function useLookInFrame(
   });
 }
 
+export function ScreenSwitch(props: { value: Screen; onChange: (screen: Screen) => void }) {
+  return (
+    <SegmentedControl
+      label={t("themes.previewWidth")}
+      hideLabel
+      value={props.value}
+      options={[
+        { value: "phone", label: t("themes.widths.phone") },
+        { value: "computer", label: t("themes.widths.computer") },
+      ]}
+      onChange={(v) => props.onChange(v === "phone" ? "phone" : "computer")}
+    />
+  );
+}
+
 export function PreviewFrame(props: {
   title: string;
   url: string | undefined;
+  screen?: Screen;
   tokens?: TokenGroups;
 }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
-  const screen = () => chosen() ?? fitting();
+  const screen = () => props.screen ?? chosen() ?? fitting();
   let frame: HTMLIFrameElement | undefined;
   useLookInFrame(() => frame, props);
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
     <div class="flex flex-col gap-3">
-      <SegmentedControl
-        label={t("themes.previewWidth")}
-        hideLabel
-        value={screen()}
-        options={[
-          { value: "phone", label: t("themes.widths.phone") },
-          { value: "computer", label: t("themes.widths.computer") },
-        ]}
-        onChange={(v) => setChosen(v === "phone" ? "phone" : "computer")}
-      />
+      <Show when={!props.screen}>
+        <ScreenSwitch value={screen()} onChange={setChosen} />
+      </Show>
       <div
         ref={measure}
         class="relative h-[42rem] overflow-hidden rounded-md border border-border bg-subtle"

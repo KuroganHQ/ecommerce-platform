@@ -3,6 +3,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { api, type Schemas, tenantHeader, unwrap } from "./api.ts";
 import { type CategoryNode, categoryName, flatten } from "./category-tree.ts";
 import { tenantKey } from "./me.ts";
+import { PENDING, RUN_ACTIVE } from "./themes.ts";
 
 export function useCategoryTree() {
   return createQuery(() => ({
@@ -70,6 +71,28 @@ export function useMarkets() {
   return createQuery(() => ({
     queryKey: tenantKey("markets"),
     queryFn: () => unwrap(api.GET("/admin/v1/markets", { params: { header: tenantHeader() } })),
+  }));
+}
+
+const POLL_MS = 3000;
+
+export function useThemeVersions() {
+  return createQuery(() => ({
+    queryKey: tenantKey("theme-revisions"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/themes/revisions", { params: { header: tenantHeader() } })),
+    refetchInterval: (q: { state: { data?: Schemas["RevisionList"] } }) =>
+      q.state.data?.items.some((r) => PENDING.has(r.status)) ? POLL_MS : false,
+  }));
+}
+
+export function useThemeAiRuns() {
+  return createQuery(() => ({
+    queryKey: tenantKey("theme-ai-runs"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() } })),
+    refetchInterval: (q: { state: { data?: Schemas["AiThemeRunList"] } }) =>
+      q.state.data?.items.some((r) => RUN_ACTIVE.has(r.status)) ? POLL_MS : false,
   }));
 }
 
