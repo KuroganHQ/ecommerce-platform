@@ -1,10 +1,12 @@
 import {
   Alert,
-  Badge,
   Button,
+  buttonClass,
   Card,
   ConfirmDialog,
   EmptyState,
+  Icon,
+  Menu,
   SelectField,
   showToast,
   TextField,
@@ -14,16 +16,14 @@ import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { contentError } from "../lib/content-api.ts";
+import { refusal } from "../lib/content-api.ts";
 import { tenantKey } from "../lib/me.ts";
 
 type Redirect = Schemas["Redirect"];
 
-/**
- * Redirects (spec §9.5): old shop paths answered with 301/302 by the edge. Imports create
- * them from old product URLs; merchants add or remove their own here. Newest first, with
- * "load more" over the cursor pages.
- */
+const wide = "hidden @2xl:table-cell";
+const kind = (r: Redirect) => t(r.code === 301 ? "redirects.permanent" : "redirects.temporary");
+
 export default function Redirects() {
   const qc = useQueryClient();
   const [pages, setPages] = createSignal(1);
@@ -49,6 +49,17 @@ export default function Redirects() {
   const [code, setCode] = createSignal("301");
   const [error, setError] = createSignal<string>();
   const [deleting, setDeleting] = createSignal<Redirect>();
+  const [adding, setAdding] = createSignal(false);
+  let form: HTMLFormElement | undefined;
+  const none = () => list.data?.items.length === 0;
+  const openForm = () => {
+    setAdding(true);
+    form?.querySelector("input")?.focus();
+  };
+  const closeForm = () => {
+    setAdding(false);
+    setError(undefined);
+  };
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("redirects") });
   const creation = submission();
 
@@ -63,11 +74,11 @@ export default function Redirects() {
       creation.done();
       setFrom("");
       setTo("");
-      setError(undefined);
+      closeForm();
       await refresh();
       showToast({ title: t("common.created"), closeLabel: t("common.close") });
     },
-    onError: (e: unknown) => setError(contentError(e)),
+    onError: (e: unknown) => setError(refusal(e)),
   }));
   const remove = createMutation(() => ({
     mutationFn: (id: string) =>
@@ -83,57 +94,87 @@ export default function Redirects() {
     },
     onError: (e: unknown) => {
       setDeleting(undefined);
-      setError(contentError(e));
+      setError(refusal(e));
     },
   }));
 
   return (
     <>
-      <PageHeader title={t("redirects.title")} description={t("redirects.description")} />
-      <Card class="mb-6" title={t("redirects.new")}>
-        <form
-          aria-label={t("redirects.new")}
-          class="grid gap-4 sm:grid-cols-[1fr_1fr_12rem_auto] sm:items-start"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <TextField
-            label={t("redirects.from")}
-            placeholder="/stary-produkt"
-            required
-            value={from()}
-            onChange={setFrom}
-            inputClass="figures"
-          />
-          <TextField
-            label={t("redirects.to")}
-            placeholder="/p/novy-produkt"
-            required
-            value={to()}
-            onChange={setTo}
-            inputClass="figures"
-          />
-          <SelectField
-            label={t("redirects.code")}
-            value={code()}
-            options={[
-              { value: "301", label: t("redirects.permanent") },
-              { value: "302", label: t("redirects.temporary") },
-            ]}
-            onChange={setCode}
-          />
-          <Button type="submit" variant="confirm" class="sm:mt-7" loading={create.isPending}>
-            {t("common.create")}
-          </Button>
-        </form>
-        <Show when={error()}>
-          <Alert tone="error" class="mt-4">
-            {error()}
-          </Alert>
-        </Show>
-      </Card>
+      <PageHeader
+        title={t("redirects.title")}
+        description={t("redirects.description")}
+        actions={
+          <Show when={list.data && !none() && !adding()}>
+            <Button variant="confirm" icon="plus" onClick={openForm}>
+              {t("redirects.new")}
+            </Button>
+          </Show>
+        }
+      />
+      <Show when={error() && !adding() && !none()}>
+        <Alert tone="error" class="mb-4">
+          {error()}
+        </Alert>
+      </Show>
+      <Show when={adding() || none()}>
+        <Card class="mb-6" title={t("redirects.new")}>
+          <form
+            ref={form}
+            aria-label={t("redirects.new")}
+            class="grid gap-4 @3xl:grid-cols-[1fr_1fr_15rem_auto] @3xl:items-start"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate();
+            }}
+          >
+            <TextField
+              label={t("redirects.from")}
+              description={t("redirects.pathHint")}
+              placeholder="/stary-produkt"
+              required
+              value={from()}
+              onChange={setFrom}
+              inputClass="figures"
+            />
+            <TextField
+              label={t("redirects.to")}
+              description={t("redirects.pathHint")}
+              placeholder="/p/novy-produkt"
+              required
+              value={to()}
+              onChange={setTo}
+              inputClass="figures"
+            />
+            <SelectField
+              label={t("redirects.code")}
+              description={t(
+                code() === "301" ? "redirects.permanentHint" : "redirects.temporaryHint",
+              )}
+              value={code()}
+              options={[
+                { value: "301", label: t("redirects.permanent") },
+                { value: "302", label: t("redirects.temporary") },
+              ]}
+              onChange={setCode}
+            />
+            <div class="flex gap-2 @3xl:mt-7">
+              <Button type="submit" variant="confirm" loading={create.isPending}>
+                {t("common.add")}
+              </Button>
+              <Show when={!none()}>
+                <Button category="tertiary" onClick={closeForm}>
+                  {t("common.cancel")}
+                </Button>
+              </Show>
+            </div>
+          </form>
+          <Show when={error()}>
+            <Alert tone="error" class="mt-4">
+              {error()}
+            </Alert>
+          </Show>
+        </Card>
+      </Show>
       <QueryState query={list}>
         {(data) => (
           <Show
@@ -154,46 +195,56 @@ export default function Redirects() {
                 ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("redirects.title")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("redirects.from")}</Th>
-                      <Th>{t("redirects.to")}</Th>
-                      <Th>{t("redirects.code")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(r) => (
-                        <tr>
-                          <td
-                            class={`${tdClass} font-mono text-xs font-semibold break-all text-heading`}
-                          >
+              <table class={tableClass} aria-label={t("redirects.title")}>
+                <thead>
+                  <tr>
+                    <Th>{t("redirects.from")}</Th>
+                    <Th class={wide}>{t("redirects.to")}</Th>
+                    <Th class={wide}>{t("redirects.code")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(r) => (
+                      <tr class="hover:bg-subtle">
+                        <td class={tdClass}>
+                          <span class="font-semibold text-heading wrap-anywhere">
                             {r.from_path}
-                          </td>
-                          <td class={`${tdClass} font-mono text-xs break-all`}>{r.to_path}</td>
-                          <td class={tdClass}>
-                            <Badge tone={r.code === 301 ? "info" : "neutral"}>{r.code}</Badge>
-                          </td>
-                          <td class={`${tdClass} text-right`}>
-                            <Button
-                              variant="danger"
-                              category="tertiary"
-                              size="small"
-                              onClick={() => setDeleting(r)}
-                            >
-                              {t("common.delete")}
-                              <span class="sr-only">: {r.from_path}</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                          <span class="block text-muted-foreground wrap-anywhere @2xl:hidden">
+                            → {r.to_path}
+                          </span>
+                          <span class="block text-xs text-muted-foreground @2xl:hidden">
+                            {kind(r)}
+                          </span>
+                        </td>
+                        <td class={`${tdClass} ${wide} wrap-anywhere`}>{r.to_path}</td>
+                        <td class={`${tdClass} ${wide} text-muted-foreground`}>{kind(r)}</td>
+                        <td class={`${tdClass} w-10 pl-0 text-right`}>
+                          <Menu
+                            triggerLabel={`${t("common.actions")}: ${r.from_path}`}
+                            trigger={<Icon name="ellipsis_v" />}
+                            triggerClass={buttonClass({
+                              category: "tertiary",
+                              size: "small",
+                              iconOnly: true,
+                            })}
+                            items={[
+                              {
+                                label: t("common.delete"),
+                                icon: "remove",
+                                danger: true,
+                                onSelect: () => setDeleting(r),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

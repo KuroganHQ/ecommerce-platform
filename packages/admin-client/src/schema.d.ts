@@ -7234,6 +7234,8 @@ export interface components {
             from: string;
             /** Format: uuid */
             market_id?: string | null;
+            /** @description The period of the same length that ended the day before `from`. */
+            previous: components["schemas"]["PeriodTotals"];
             sales: components["schemas"]["SalesTotals"][];
             /** Format: date */
             to: string;
@@ -7627,6 +7629,7 @@ export interface components {
         /** @description An experiment and its readout; a draft has none. */
         ExperimentDetail: {
             experiment: components["schemas"]["Experiment"];
+            hero_now?: components["schemas"]["HeroCopy"] | null;
             readout?: components["schemas"]["Readout"] | null;
         };
         ExperimentList: {
@@ -8603,6 +8606,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             items: components["schemas"]["MenuEntry"][];
+            /** @description What the entries link to; a target that no longer exists is missing here. */
+            targets: components["schemas"]["MenuTarget"][];
             /** Format: date-time */
             updated_at: string;
         };
@@ -8643,6 +8648,12 @@ export interface components {
         };
         MenuList: {
             items: components["schemas"]["Menu"][];
+        };
+        /** @description A category, product or page an entry links to, by the names the shop gave it. */
+        MenuTarget: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["BTreeMap"];
         };
         Menus: {
             footer: components["schemas"]["MenuItem"][];
@@ -9421,6 +9432,20 @@ export interface components {
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
             status: components["schemas"]["PaymentStatus"];
+        };
+        /** @description The main numbers of a period, to compare another period with. */
+        PeriodTotals: {
+            /** Format: int64 */
+            consented_sessions: number;
+            /** Format: double */
+            conversion_rate?: number | null;
+            /** Format: date */
+            from: string;
+            /** Format: int64 */
+            page_requests: number;
+            sales: components["schemas"]["SalesTotals"][];
+            /** Format: date */
+            to: string;
         };
         /** @description A pickup point as chosen in the carrier's widget (snapshot). */
         PickupPoint: {

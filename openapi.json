@@ -31282,6 +31282,7 @@
         "required": [
           "from",
           "to",
+          "previous",
           "sales",
           "daily_sales",
           "daily_traffic",
@@ -31314,6 +31315,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PeriodTotals",
+            "description": "The period of the same length that ended the day before `from`."
           },
           "sales": {
             "type": "array",
@@ -32570,6 +32575,17 @@
         "properties": {
           "experiment": {
             "$ref": "#/components/schemas/Experiment"
+          },
+          "hero_now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeroCopy",
+                "description": "What the home page says now where a `hero` change has a text of its own."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "readout": {
             "oneOf": [
@@ -35648,6 +35664,7 @@
           "id",
           "handle",
           "items",
+          "targets",
           "updated_at"
         ],
         "properties": {
@@ -35664,6 +35681,13 @@
             "items": {
               "$ref": "#/components/schemas/MenuEntry"
             }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MenuTarget"
+            },
+            "description": "What the entries link to; a target that no longer exists is missing here."
           },
           "updated_at": {
             "type": "string",
@@ -35823,6 +35847,23 @@
             "items": {
               "$ref": "#/components/schemas/Menu"
             }
+          }
+        }
+      },
+      "MenuTarget": {
+        "type": "object",
+        "description": "A category, product or page an entry links to, by the names the shop gave it.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap"
           }
         }
       },
@@ -38185,6 +38226,48 @@
           },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
+          }
+        }
+      },
+      "PeriodTotals": {
+        "type": "object",
+        "description": "The main numbers of a period, to compare another period with.",
+        "required": [
+          "from",
+          "to",
+          "sales",
+          "page_requests",
+          "consented_sessions"
+        ],
+        "properties": {
+          "consented_sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conversion_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "page_requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTotals"
+            }
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

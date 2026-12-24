@@ -39,8 +39,8 @@ const localDay = (iso: string, locale: string) =>
 export const flooredChance = (p: number, locale: string) =>
   formatPercent(Math.floor(p * 1000) / 1000, locale);
 
-export const points = (rate: number, locale: string) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(rate * 100);
+export const perThousand = (rate: number, locale: string) =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rate * 1000);
 
 const COLLECTING: Record<Schemas["Need"], (r: Pending, locale: string) => Message> = {
   time: (r, locale) => state("tooEarly", { date: snapshotDay(r.decides_from, locale) }),

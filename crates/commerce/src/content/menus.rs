@@ -2,7 +2,7 @@
 //! Entries link to a category, product, page or URL, at most two levels deep. Targets are
 //! resolved when the storefront renders (a deleted or unpublished target drops the entry).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use platform::Error;
@@ -57,12 +57,21 @@ pub struct MenuInput {
     pub items: Vec<MenuEntry>,
 }
 
+/// A category, product or page an entry links to, by the names the shop gave it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MenuTarget {
+    pub id: Uuid,
+    pub name: I18n,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Menu {
     pub id: Uuid,
     #[schema(example = "main")]
     pub handle: String,
     pub items: Vec<MenuEntry>,
+    /// What the entries link to; a target that no longer exists is missing here.
+    pub targets: Vec<MenuTarget>,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -103,26 +112,78 @@ impl MenuInput {
     pub fn validate(&self) -> Result<(), Error> {
         check_entries(&self.items, 0)
     }
+}
 
-    fn targets(&self) -> (Vec<Uuid>, Vec<Uuid>, Vec<Uuid>) {
-        let (mut c, mut p, mut g) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        let all = self
-            .items
+#[derive(Default)]
+struct Linked {
+    categories: BTreeSet<Uuid>,
+    products: BTreeSet<Uuid>,
+    pages: BTreeSet<Uuid>,
+}
+
+impl Linked {
+    fn of(entries: &[MenuEntry]) -> Self {
+        let mut linked = Self::default();
+        for e in entries
             .iter()
-            .flat_map(|e| std::iter::once(e).chain(&e.children));
-        for e in all {
+            .flat_map(|e| std::iter::once(e).chain(&e.children))
+        {
             match &e.link {
-                MenuLink::Category { id } => c.insert(*id),
-                MenuLink::Product { id } => p.insert(*id),
-                MenuLink::Page { id } => g.insert(*id),
+                MenuLink::Category { id } => linked.categories.insert(*id),
+                MenuLink::Product { id } => linked.products.insert(*id),
+                MenuLink::Page { id } => linked.pages.insert(*id),
                 MenuLink::Url { .. } => false,
             };
         }
-        (
-            c.into_iter().collect(),
-            p.into_iter().collect(),
-            g.into_iter().collect(),
+        linked
+    }
+
+    fn extend(&mut self, other: Self) {
+        self.categories.extend(other.categories);
+        self.products.extend(other.products);
+        self.pages.extend(other.pages);
+    }
+
+    fn len(&self) -> usize {
+        self.categories.len() + self.products.len() + self.pages.len()
+    }
+
+    fn named(&self, names: &BTreeMap<Uuid, I18n>) -> Vec<MenuTarget> {
+        [&self.categories, &self.products, &self.pages]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| {
+                let name = names.get(id)?.clone();
+                Some(MenuTarget { id: *id, name })
+            })
+            .collect()
+    }
+
+    async fn names(&self, tx: &mut TenantTx) -> Result<BTreeMap<Uuid, I18n>, Error> {
+        let ids = |set: &BTreeSet<Uuid>| set.iter().copied().collect::<Vec<_>>();
+        sqlx::query!(
+            r#"SELECT c.id AS "id!",
+                      coalesce((SELECT jsonb_object_agg(t.locale, t.name)
+                                FROM category_translations t WHERE t.category_id = c.id), '{}')
+                          AS "name!"
+               FROM categories c WHERE c.id = ANY($1)
+               UNION ALL
+               SELECT p.id, coalesce((SELECT jsonb_object_agg(t.locale, t.name)
+                                      FROM product_translations t WHERE t.product_id = p.id), '{}')
+               FROM products p WHERE p.id = ANY($2)
+               UNION ALL
+               SELECT g.id, coalesce((SELECT jsonb_object_agg(t.locale, t.title)
+                                      FROM page_translations t WHERE t.page_id = g.id), '{}')
+               FROM pages g WHERE g.id = ANY($3)"#,
+            &ids(&self.categories),
+            &ids(&self.products),
+            &ids(&self.pages)
         )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| Ok((r.id, serde_json::from_value(r.name).map_err(internal)?)))
+        .collect()
     }
 }
 
@@ -142,7 +203,7 @@ fn internal(e: serde_json::Error) -> Error {
 }
 
 pub async fn list(tx: &mut TenantTx) -> Result<MenuList, Error> {
-    let items = sqlx::query!("SELECT id, handle, items, updated_at FROM menus ORDER BY handle")
+    let mut items = sqlx::query!("SELECT id, handle, items, updated_at FROM menus ORDER BY handle")
         .fetch_all(&mut **tx)
         .await?
         .into_iter()
@@ -151,10 +212,19 @@ pub async fn list(tx: &mut TenantTx) -> Result<MenuList, Error> {
                 id: r.id,
                 handle: r.handle,
                 items: serde_json::from_value(r.items).map_err(internal)?,
+                targets: Vec::new(),
                 updated_at: r.updated_at,
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
+    let mut linked = Linked::default();
+    for menu in &items {
+        linked.extend(Linked::of(&menu.items));
+    }
+    let names = linked.names(tx).await?;
+    for menu in &mut items {
+        menu.targets = Linked::of(&menu.items).named(&names);
+    }
     Ok(MenuList { items })
 }
 
@@ -176,18 +246,9 @@ pub async fn put(
 ) -> Result<Menu, Error> {
     check_handle(handle)?;
     input.validate()?;
-    let (categories, products, pages) = input.targets();
-    let known = sqlx::query_scalar!(
-        r#"SELECT (SELECT count(*) FROM categories WHERE id = ANY($1))
-                + (SELECT count(*) FROM products WHERE id = ANY($2))
-                + (SELECT count(*) FROM pages WHERE id = ANY($3)) AS "n!""#,
-        &categories,
-        &products,
-        &pages
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    if usize::try_from(known).ok() != Some(categories.len() + products.len() + pages.len()) {
+    let linked = Linked::of(&input.items);
+    let names = linked.names(tx).await?;
+    if names.len() != linked.len() {
         return Err(invalid(
             "unknown_reference",
             "a menu entry links to a category, product or page that does not exist",
@@ -208,6 +269,7 @@ pub async fn put(
         id: row.id,
         handle: handle.to_owned(),
         items: input.items.clone(),
+        targets: linked.named(&names),
         updated_at: row.updated_at,
     };
     audit::record(
@@ -216,7 +278,12 @@ pub async fn put(
         "menu.saved",
         "menu",
         Some(&row.id.to_string()),
-        &json!({ "after": menu }),
+        &json!({ "after": {
+            "id": menu.id,
+            "handle": menu.handle,
+            "items": menu.items,
+            "updated_at": menu.updated_at,
+        } }),
     )
     .await?;
     platform::queue::publish(
@@ -267,7 +334,7 @@ mod tests {
         ]}))
         .unwrap();
         assert!(ok.validate().is_ok());
-        assert_eq!(ok.targets().0.len(), 1);
+        assert_eq!(Linked::of(&ok.items).categories.len(), 1);
 
         let deep: MenuInput = serde_json::from_value(json!({ "items": [
             { "label_i18n": { "cs": "a" }, "link": { "type": "url", "url": "/a" }, "children": [

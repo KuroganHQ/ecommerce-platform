@@ -7,6 +7,12 @@ import { CONTENT_LOCALES } from "./product-form.ts";
 export function contentError(error: unknown): string {
   return error instanceof ApiError && error.detail ? error.detail : errorMessage(error);
 }
+export function refusal(error: unknown): string {
+  const text = errorMessage(error);
+  return error instanceof ApiError && text === t("errors.generic", { code: error.code })
+    ? contentError(error)
+    : text;
+}
 export function firstContent(map: Record<string, string>): string {
   return CONTENT_LOCALES.map((l) => map[l]).find(Boolean) ?? Object.values(map)[0] ?? "—";
 }

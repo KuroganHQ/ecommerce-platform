@@ -485,7 +485,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
     let admin = |call| as_owner(call, &owner, shop.tenant);
     let input = json!({
         "name": "homepage",
-        "change": {"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}},
+        "change": {"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}},
     });
 
     let (status, created, res) = admin(Call::post(EXPERIMENTS, input.clone()).key("exp-1"))
@@ -519,7 +519,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
             &json!("homepage"),
             &json!(1),
             &json!("draft"),
-            &json!({"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}})
+            &json!({"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}})
         )
     );
     let (status, replayed, res) = admin(Call::post(EXPERIMENTS, input).key("exp-1"))
@@ -540,7 +540,11 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, detail),
         (
             StatusCode::OK,
-            json!({"experiment": created, "readout": null})
+            json!({
+                "experiment": created,
+                "readout": null,
+                "hero_now": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}},
+            })
         )
     );
 
@@ -615,6 +619,80 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (&json!("stopped"), &json!("manual"))
     );
     assert!(promoted["promoted_at"].is_string(), "{promoted}");
+
+    let next = json!({
+        "name": "next",
+        "change": {"kind": "hero", "hero": {
+            "title": {"cs": "Jaro", "sk": "Jar"},
+            "subtitle": {"cs": "Lehké bundy", "sk": "Ľahké bundy"},
+        }},
+    });
+    let (_, next, _) = admin(Call::post(EXPERIMENTS, next).key("exp-2"))
+        .send(&s)
+        .await;
+    let one = format!("{EXPERIMENTS}/{}", next["id"].as_str().unwrap());
+    let (_, detail, _) = admin(Call::get(&one)).send(&s).await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Zimní výprodej", "sk": "Zimný výpredaj"})
+    );
+    let (_, home, _) = Call::get("/storefront/v1/pages/home")
+        .header("x-storefront-token", shop.token.clone())
+        .header("x-market", shop.cz.to_string())
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["subtitle"]["cs"], home["hero"]["subtitle"],
+        "{home}"
+    );
+    assert_eq!(detail["hero_now"]["cta"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_language_without_a_home_page_text_of_its_own_has_none_now(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "exp-now").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("boss"));
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET default_locale = 'sk', locales = '{sk,cs,en}' WHERE id = $1")
+        .bind(shop.cz)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
+        .bind(shop.tenant)
+        .bind(json!({"title": {"cs": "Česky", "sk": "Slovensky"}}))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let texts = json!({"cs": "Nově", "sk": "Nové", "en": "New"});
+    let input = json!({
+        "name": "now",
+        "change": {"kind": "hero", "hero": {"title": texts, "cta": texts}},
+    });
+    let (status, created, _) = as_owner(
+        Call::post(EXPERIMENTS, input).key("exp-now"),
+        &owner,
+        shop.tenant,
+    )
+    .send(&s)
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let one = format!("{EXPERIMENTS}/{}", created["id"].as_str().unwrap());
+    let (_, detail, _) = as_owner(Call::get(&one), &owner, shop.tenant)
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Česky", "sk": "Slovensky"}),
+        "English visitors do not see the Czech text"
+    );
+    assert_eq!(detail["hero_now"]["cta"]["en"], "Shop now");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -38,29 +38,108 @@ export function moveItem<T>(items: readonly T[], index: number, delta: number): 
 export function removeItem<T>(items: readonly T[], index: number): T[] {
   return items.filter((_, i) => i !== index);
 }
-export function parseSynonyms(text: string): {
-  groups: string[][];
-  error?: "groups" | "terms" | "length";
-  line?: number;
-} {
-  const lines = text
-    .split(/\r?\n/)
-    .map((raw, i) => ({ raw, line: i + 1 }))
-    .filter((x) => x.raw.trim());
-  const groups = lines.map((x) => x.raw.split(",").map((t) => t.trim()));
-  if (groups.length > 500) return { groups, error: "groups" };
-  for (let i = 0; i < groups.length; i++) {
-    const g = groups[i] ?? [];
-    if (g.length < 2 || g.length > 20 || new Set(g.map((t) => t.toLowerCase())).size !== g.length)
-      return { groups, error: "terms", line: lines[i]?.line };
-    if (g.some((t) => !t || [...t].length > 50) || /[\p{Cc}]/u.test(lines[i]?.raw ?? ""))
-      return { groups, error: "length", line: lines[i]?.line };
-  }
-  return { groups };
+const MAX_WORDS = 20;
+const MAX_WORD_LENGTH = 50;
+
+export function addWords(group: readonly string[], typed: string): string[] {
+  const words = [...group];
+  for (const word of typed.split(/[,\p{Cc}]/u).map((w) => w.trim()))
+    if (word && !words.some((w) => w.toLowerCase() === word.toLowerCase())) words.push(word);
+  return words;
 }
-export function synonymsText(groups: string[][]): string {
-  return groups.map((g) => g.join(", ")).join("\n");
+
+export function synonymProblem(
+  group: readonly string[],
+): "tooFew" | "tooMany" | "tooLong" | undefined {
+  if (group.length < 2) return "tooFew";
+  if (group.length > MAX_WORDS) return "tooMany";
+  return group.some((w) => [...w].length > MAX_WORD_LENGTH) ? "tooLong" : undefined;
 }
+
+export type SearchState = "new" | "unsaved" | "saved";
+
+export function searchState(
+  search: string,
+  groups: readonly (readonly string[])[],
+  saved: readonly (readonly string[])[],
+): SearchState {
+  const used = (list: readonly (readonly string[])[]) =>
+    list.some((g) => g.some((w) => w.toLowerCase() === search.toLowerCase()));
+  if (!used(groups)) return "new";
+  return used(saved) ? "saved" : "unsaved";
+}
+
+type Schedule = Pick<Schemas["PageInput"], "status" | "published_at">;
+export type PageState = "draft" | "published" | "scheduled";
+
+const isLater = (at: string | null | undefined, now: Date) =>
+  !!at && Date.parse(at) > now.getTime();
+
+export function pageState(page: Schedule, now = new Date()): PageState {
+  if (page.status !== "published") return "draft";
+  return isLater(page.published_at, now) ? "scheduled" : "published";
+}
+
+export function inState(page: Schedule, state: PageState, now = new Date()): Schedule {
+  const later = isLater(page.published_at, now);
+  if (state === "draft") return { status: "draft", published_at: page.published_at };
+  if (state === "published")
+    return { status: "published", published_at: later ? now.toISOString() : page.published_at };
+  if (later) return { status: "published", published_at: page.published_at };
+  const morning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
+  return { status: "published", published_at: morning.toISOString() };
+}
+
+export type SaveEffect = "saveDraft" | "publishNow" | "publishLater" | "updateLive" | "takeDown";
+
+export function saveEffect(saved: PageState | undefined, next: PageState): SaveEffect {
+  if (next === "scheduled") return "publishLater";
+  if (next === "published") return saved === "published" ? "updateLive" : "publishNow";
+  return saved === "published" ? "takeDown" : "saveDraft";
+}
+
+export const publishable = <P extends Schedule>(
+  page: P,
+  saved: PageState | undefined,
+  now = new Date(),
+): P =>
+  saved && !page.published_at && saveEffect(saved, pageState(page, now)) === "publishNow"
+    ? { ...page, published_at: now.toISOString() }
+    : page;
+
+interface ShopAddress {
+  shop_url?: string | null;
+  items: readonly { is_default: boolean; default_locale: string }[];
+}
+
+export function pageShopUrl(
+  page: Pick<Schemas["PageSummary"], "kind" | "status" | "published_at" | "slug">,
+  markets: ShopAddress | undefined,
+): string | undefined {
+  if (pageState(page) !== "published" || !markets?.shop_url) return undefined;
+  const shopLanguage = markets.items.find((m) => m.is_default)?.default_locale;
+  const slug = shopLanguage && page.slug[shopLanguage];
+  const folder = page.kind === "blog_post" ? "blog" : "pages";
+  return slug ? `${markets.shop_url}/${folder}/${slug}` : undefined;
+}
+
+interface TreeNode {
+  id: string;
+  children: readonly { id: string }[];
+}
+
+export const menuFromCategories = (tree: readonly TreeNode[]): MenuEntry[] =>
+  tree.map((c) => ({
+    ...categoryEntry(c.id),
+    children: c.children.map((child) => categoryEntry(child.id)),
+  }));
+
+const categoryEntry = (id: string): MenuEntry => ({
+  link: { type: "category", id },
+  label_i18n: {},
+  children: [],
+});
+
 export function updateMenu(
   items: MenuEntry[],
   path: [number] | [number, number],
@@ -78,9 +157,6 @@ export function updateMenu(
             ),
           },
   );
-}
-export function countMenu(items: MenuEntry[]): number {
-  return items.reduce((sum, e) => sum + 1 + (e.children?.length ?? 0), 0);
 }
 export function missingLabel(value: string, labels: Record<string, string>): string {
   const [type, locale] = value.split(":");

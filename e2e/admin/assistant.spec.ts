@@ -166,7 +166,7 @@ test("an insight can be asked about", async () => {
   await page.goto("/insights");
   const panel = await newChat(page);
   await main()
-    .getByRole("region", { name: "Search for “batoh”" })
+    .getByRole("region", { name: "“batoh” is searched for but not found" })
     .getByRole("button", { name: "Ask about this" })
     .click();
   const question = /what can I do about it\?.*“batoh”.*12 searches/;

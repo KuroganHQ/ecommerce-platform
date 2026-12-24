@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeOf,
   dailySeries,
+  formatChange,
   groupEvents,
+  longerRange,
   niceMax,
   presetRange,
+  rateDigits,
   resolveRange,
+  salesMeasures,
   validRange,
+  visitMeasures,
   vitalRating,
 } from "./analytics.ts";
 
@@ -100,5 +106,114 @@ describe("groupEvents", () => {
       { group: "product", events: ["product.created"] },
       { group: "ping", events: ["ping"] },
     ]);
+  });
+});
+
+describe("comparison with the period before", () => {
+  const sold = (currency: string, orders: number, revenue_minor: number) => ({
+    currency,
+    orders,
+    revenue_minor,
+    aov_minor: orders ? Math.floor(revenue_minor / orders) : 0,
+  });
+  const visits = (page_requests: number, consented_sessions: number, rate: number | null) => ({
+    page_requests,
+    consented_sessions,
+    conversion_rate: rate,
+  });
+
+  it("compares the raw numbers, also when they read the same", () => {
+    expect(changeOf({ now: 150, before: 100 })).toBeCloseTo(0.5);
+    expect(changeOf({ now: 0, before: 100 })).toBe(-1);
+    expect(changeOf({ now: 0.0304, before: 0.0296 })).toBeCloseTo(0.027);
+    expect(changeOf({ now: 20, before: 0 })).toBeNull();
+    expect(changeOf({ now: 20, before: undefined })).toBeNull();
+  });
+
+  it("carries a sign except for no change", () => {
+    const text = (n: number, locale: string) => formatChange(n, locale).replaceAll("\u00a0", " ");
+    expect(text(0.123, "en")).toBe("+12%");
+    expect(text(-0.08, "cs")).toBe("-8 %");
+    expect(text(0.001, "en")).toBe("0%");
+  });
+
+  it("shows sales that fell to zero, per currency", () => {
+    expect(salesMeasures([], [sold("CZK", 4, 100_000)])).toEqual([
+      {
+        currency: "CZK",
+        revenue: { now: 0, before: 100_000 },
+        orders: { now: 0, before: 4 },
+        average: { now: null, before: 25_000 },
+      },
+    ]);
+  });
+
+  it("knows no average for a period without orders", () => {
+    const [, euro] = salesMeasures(
+      [sold("CZK", 1, 500), sold("EUR", 2, 3_000)],
+      [sold("CZK", 1, 400)],
+    );
+    expect(euro).toEqual({
+      currency: "EUR",
+      revenue: { now: 3_000, before: 0 },
+      orders: { now: 2, before: 0 },
+      average: { now: 1_500, before: null },
+    });
+    expect(changeOf({ now: 1_500, before: null })).toBeNull();
+    expect(changeOf({ now: null, before: 25_000 })).toBeNull();
+  });
+
+  it("compares sales with nothing when nothing was sold before", () => {
+    expect(salesMeasures([sold("CZK", 1, 500)], [])[0]?.revenue).toEqual({
+      now: 500,
+      before: undefined,
+    });
+    expect(salesMeasures([], [])).toEqual([]);
+  });
+
+  it("shows visits that fell to zero", () => {
+    expect(visitMeasures(visits(0, 0, null), visits(900, 200, 0.05))).toEqual({
+      pages: { now: 0, before: 900 },
+      visits: { now: 0, before: 200 },
+      conversion: { now: null, before: 0.05 },
+    });
+    expect(visitMeasures(visits(0, 0, null), visits(0, 0, null))).toBeUndefined();
+    expect(visitMeasures(visits(40, 0, null), visits(0, 0, null))?.pages).toEqual({
+      now: 40,
+      before: undefined,
+    });
+  });
+});
+
+describe("a longer period", () => {
+  it("is the next preset, then a year up to the same day, then nothing", () => {
+    expect(longerRange({ preset: 7, ...presetRange(7, now) })).toEqual({ range: "30" });
+    expect(longerRange({ preset: 30, ...presetRange(30, now) })).toEqual({ range: "90" });
+    expect(longerRange({ preset: 90, ...presetRange(90, now) })).toEqual(presetRange(365, now));
+    expect(longerRange({ preset: null, ...presetRange(365, now) })).toBeUndefined();
+  });
+
+  it("keeps the end of the dates somebody chose", () => {
+    expect(longerRange({ preset: null, from: "2024-02-01", to: "2024-02-10" })).toEqual({
+      from: "2024-01-12",
+      to: "2024-02-10",
+    });
+    expect(longerRange({ preset: null, from: "2024-01-01", to: "2024-03-30" })).toEqual({
+      from: "2023-04-01",
+      to: "2024-03-30",
+    });
+  });
+});
+
+describe("two rates beside each other", () => {
+  it("have enough digits to differ when they do", () => {
+    expect(rateDigits({ now: 0.0269, before: 0.0272 }, "en")).toBe(2);
+    expect(rateDigits({ now: 0.05, before: 0.04 }, "en")).toBe(1);
+    expect(rateDigits({ now: 0.05, before: 0.05 }, "en")).toBe(1);
+    expect(rateDigits({ now: 0.05, before: null }, "en")).toBe(1);
+  });
+
+  it("name their change with a digit more", () => {
+    expect(formatChange(0.0269 / 0.0272 - 1, "en", 1)).toBe("-1.1%");
   });
 });
