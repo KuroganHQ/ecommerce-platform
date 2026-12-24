@@ -468,8 +468,10 @@ test("an accepted AI revision from an insight is tested instead of published", a
     .getByRole("region", { name: "Result" })
     .locator("[aria-live=polite]")
     .first();
-  await expect(readout).toHaveText(/^Still collecting data\./);
+  await expect(readout).toHaveText(/^Look again on .+still collecting data/);
   const sentence = (await readout.textContent()) ?? "";
+  const early = admin.getByRole("region", { name: "End the test early" });
+  await expect(early.getByRole("button", { name: "Stop" })).toBeVisible();
 
   await admin.goto("/insights");
   const card = admin.getByRole("list", { name: "Insights" }).getByRole("region", { name: SLOW });

@@ -136,7 +136,7 @@ function ExperimentList() {
                         <td class={tdClass}>
                           <A
                             href={`/experiments/${e.id}`}
-                            class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                            class="font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline"
                           >
                             {fullName(e)}
                           </A>
@@ -708,6 +708,9 @@ function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
   const num = (n: number) => formatNumber(n, locale());
   const rate = (r: number | null | undefined) => (r == null ? "—" : formatPercent(r, locale()));
   type Arm = Schemas["Readout"]["control"];
+  const undecided = () =>
+    props.detail.experiment.status === "running" &&
+    (props.detail.readout?.state.state ?? "collecting") === "collecting";
   const loss = (a: Arm) => perThousand(a.expected_loss, locale());
   const rows = (r: Schemas["Readout"]) =>
     (
@@ -728,7 +731,7 @@ function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
         <Show when={props.detail.experiment.status === "draft"}>
           <p class="text-sm text-muted-foreground">{t("experiments.readout.draftHint")}</p>
         </Show>
-        {props.decide}
+        <Show when={!undecided()}>{props.decide}</Show>
         <Show when={props.detail.readout}>
           {(r) => (
             <>
@@ -736,6 +739,11 @@ function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
                 {t("experiments.readout.asOf", { date: formatDateTime(r().as_of) })}{" "}
                 {t("experiments.readout.countedHint")}
               </p>
+              <Show when={props.detail.experiment.status === "running"}>
+                <p class="text-sm font-semibold text-heading">
+                  {t("experiments.readout.preliminary")}
+                </p>
+              </Show>
               <div class="overflow-hidden rounded-md border border-border">
                 <table class={tableClass}>
                   <caption class="sr-only">{t("experiments.readout.caption")}</caption>
@@ -792,6 +800,17 @@ function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
               </Show>
             </>
           )}
+        </Show>
+        <Show when={undecided()}>
+          <section
+            aria-labelledby="end-early-h"
+            class="flex flex-col gap-2 border-t border-border pt-4"
+          >
+            <h3 id="end-early-h" class="text-sm font-semibold text-heading">
+              {t("experiments.actions.endEarly")}
+            </h3>
+            {props.decide}
+          </section>
         </Show>
       </div>
     </Card>

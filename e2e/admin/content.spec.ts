@@ -117,7 +117,7 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
   await expectAccessible(page, "content-page-editor");
   await publish();
   await expect(page.getByRole("heading", { level: 1, name: "Doprava" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "View in shop" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "View published page" })).toHaveAttribute(
     "href",
     new RegExp(`^http://content-${run}\\.localhost(:\\d+)?/pages/doprava$`),
   );

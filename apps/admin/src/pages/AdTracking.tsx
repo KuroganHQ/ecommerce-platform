@@ -24,6 +24,7 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
+import { jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
@@ -373,6 +374,26 @@ export default function AdTracking() {
                                   </p>
                                 )}
                               </Show>
+                            </Show>
+                            <Show
+                              when={rows().some(
+                                (d) => d.platform === c.platform && d.status === "dead",
+                              )}
+                            >
+                              <p class="mt-1 text-xs text-error-700">
+                                {t("adTracking.someFailed")}{" "}
+                                <button
+                                  type="button"
+                                  class={linkClass}
+                                  onClick={() => {
+                                    setParams({ platform: c.platform, status: "dead" });
+                                    jumpTo("ad-deliveries");
+                                  }}
+                                >
+                                  {t("adTracking.showFailed")}
+                                  <span class="sr-only">: {platformName(c.platform)}</span>
+                                </button>
+                              </p>
                             </Show>
                             <div class="mt-1 text-xs text-muted-foreground @2xl:hidden">
                               <StateBadge config={c} />

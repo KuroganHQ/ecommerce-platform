@@ -121,6 +121,12 @@ export default function CheckoutOrigins() {
       : { tone: "success", label: t("checkoutOrigins.ready") };
   };
 
+  const stays = (o: Origin) =>
+    t(
+      origins.data?.same_origin_ready ? "checkoutOrigins.staysReady" : "checkoutOrigins.staysLater",
+      { host: checkoutAt(o, o.mode) },
+    );
+
   const confirming = () => {
     const a = action();
     return a?.kind === "history" ? a.origin : undefined;
@@ -222,6 +228,9 @@ export default function CheckoutOrigins() {
                             </Step>
                           </Show>
                         </ul>
+                        <Show when={needsHistory(o)}>
+                          <p class="text-sm text-muted-foreground">{stays(o)}</p>
+                        </Show>
                         <Show when={can("owner") && needsHistory(o)}>
                           <Button
                             class="self-start"
@@ -315,9 +324,7 @@ export default function CheckoutOrigins() {
                       {t("checkoutOrigins.historyPlatform", { host: shopHost(o()) })}
                     </p>
                   </Show>
-                  <p class="text-sm font-semibold text-heading">
-                    {t("checkoutOrigins.historyMovesNothing")}
-                  </p>
+                  <p class="text-sm font-semibold text-heading">{stays(o())}</p>
                 </>
               )}
             </Match>

@@ -95,7 +95,7 @@ export const sk: Dictionary = {
       "PPL vydáva client ID a secret k svojmu CPL API na vyžiadanie: požiadajte svoj kontakt v PPL.",
     notChecked: "Zatiaľ neoverené",
     accepted: "Kľúče fungujú",
-    acceptedOn: "Dopravca kľúče prijal: posledný štítok {{date}}.",
+    acceptedOn: "Dopravca kľúče prijal. Posledný štítok: zásielka z {{date}}.",
     eInvoice: "E-faktúra (XML)",
     eInvoiceSend: "Musí byť odoslaná cez vášho certifikovaného poskytovateľa do 15 dní.",
     eInvoiceIncomplete: "Súbor e-faktúry sa nedá vytvoriť. Chýba alebo nie je platné: {{fields}}.",
@@ -291,14 +291,14 @@ export const sk: Dictionary = {
     shopFeatures: "AI v obchode",
     reviewSummaries: "Zhrnutia recenzií",
     reviewSummariesDesc:
-      "Krátke zhrnutie na stránke produktov s 5 a viac overenými recenziami, označené ako vytvorené AI.",
+      "V obchode: krátke zhrnutie na stránke produktov s 5 a viac overenými recenziami, označené ako vytvorené AI.",
     insights: "Možné príčiny postrehov",
     insightsDesc:
-      "Každú noc možná príčina a návrh zmeny až pre 3 postrehy, označené ako vytvorené AI. Objavia sa po najbližšom nočnom behu, nie hneď.",
+      "Len v administrácii, na stránke Postrehy: každú noc možná príčina a návrh zmeny až pre 3 postrehy, označené ako vytvorené AI. Objavia sa po najbližšom nočnom behu, nie hneď.",
     adminOnly: "Tieto nastavenia môžu meniť len vlastníci a správcovia.",
     altTexts: "Popisy nových obrázkov produktov",
     altTextsDesc:
-      "Popisy nových obrázkov pre nevidiacich a vyhľadávače, v každom jazyku, kde chýbajú. Vaše texty zostanú.",
+      "V obchode: popisy nových obrázkov pre nevidiacich a vyhľadávače, v každom jazyku, kde chýbajú. Vaše texty zostanú.",
     altTextsBackfill: "Doplniť chýbajúce popisy",
     altTextsBackfillDesc: "Doplní popisy aj pri skôr nahraných obrázkoch.",
     altTextsQueued: "Produkty čakajúce na popisy obrázkov: {{n}}",
@@ -325,9 +325,11 @@ export const sk: Dictionary = {
     fixedBlank: "zostane „{{term}}“",
     demoTitle: "Ukážkový režim: nie je pripojená žiadna skutočná AI",
     demoSwitchOn:
-      "Skutočnú AI zapne prevádzkovateľ platformy tým, že na server doplní kľúč k Anthropic API (ANTHROPIC_API_KEY). Na tejto stránke sa nič nenastavuje.",
+      "Skutočnú AI zapína prevádzkovateľ platformy. Na tejto stránke sa nič nenastavuje.",
     shopFeaturesDemo:
-      "V ukážkovom režime ich nechajte vypnuté: zákazníci by videli len pripravené ukážky. Prepínač platí hneď.",
+      "V ukážkovom režime nechajte zhrnutia recenzií a popisy obrázkov vypnuté: zákazníci by dostali len pripravené ukážky. Prepínač platí hneď.",
+    demoForServer: "Pre toho, kto spravuje server",
+    demoServerKey: "Doplňte na server kľúč k Anthropic API ako ANTHROPIC_API_KEY.",
   },
   redirects: {
     title: "Presmerovania",
@@ -726,15 +728,26 @@ export const sk: Dictionary = {
     orderHint: "Šípky posúvajú odkazy v rámci ich úrovne.",
     noEntries: "Zatiaľ žiadne položky",
     beyondLegal:
-      "Tento zoznam stráži len to, čo vyžaduje zákon. Pred prvou objednávkou skontrolujte aj",
-    toPayments: "ako zákazníci platia",
+      "Tento zoznam platby nekontroluje. Či zákazníci naozaj môžu zaplatiť, ukazuje stránka",
     installTitle: "Právne stránky zo šablón",
     publishedOn: "{{date}}",
     trySearch: "Vyskúšať v obchode",
     waitingImport: "Import čaká na vás",
+    viewPublishedPage: "Zobraziť zverejnenú stránku",
+    viewPublishedPost: "Zobraziť zverejnený článok",
+    noText: "(bez textu)",
+    menuLanguage:
+      "Zoznam ukazuje názvy v tomto jazyku: {{language}}, a kde chýba, v inom. Všetky uvidíte po otvorení položky.",
+    toDrafts: "Prejsť ku konceptom",
+    address: "Adresa",
+    checkedOn: "Skontrolované",
     waitingImportText:
-      "{{source}}, skontrolované {{date}}. Pozrite sa, čo by sa prenieslo, a potvrďte to: zatiaľ sa nič neimportovalo.",
-    continue: "Pokračovať",
+      "Pozrite sa, čo by sa prenieslo, a potvrďte to. Zatiaľ sa nič neimportovalo.",
+    reviewProducts: {
+      one: "Skontrolovať {{count}} produkt",
+      few: "Skontrolovať {{count}} produkty",
+      other: "Skontrolovať {{count}} produktov",
+    },
   },
   checkout: {
     market: "Trh",
@@ -1630,6 +1643,8 @@ export const sk: Dictionary = {
     changeLook: "Zmeniť vzhľad",
     previewWidth: "Šírka náhľadu",
     widths: { phone: "Telefón", computer: "Počítač" },
+    newestOther: "Najnovšia verzia, ktorá nie je v obchode",
+    toAiEdit: "Prejsť k úprave od AI",
   },
   nav: {
     themes: "Vzhľad obchodu",
@@ -3360,7 +3375,7 @@ export const sk: Dictionary = {
     },
     redeliverTitle: "Poslať „{{event}}“ znova?",
     redeliverDesc: "Raz už dorazila. Príjemca ju môže spracovať dvakrát.",
-    someFailed: "Niektoré doručenia zlyhali",
+    someFailed: "Doručenia, ktorým sa minuli pokusy",
     someFailedText:
       "Druhý systém ich neprijal a znova sa už neskúšajú. Môžete ich poslať ešte raz.",
     showFailed: "Zobraziť neúspešné doručenia",
@@ -3408,7 +3423,7 @@ export const sk: Dictionary = {
       merchant_attested_never_served: "Potvrdili ste ju",
     },
     attestedAt: "{{at}}, vyhlásenie č. {{version}}",
-    recordHistory: "Potvrdiť túto adresu",
+    recordHistory: "Potvrdiť históriu domény",
     ownerOnly: "Pokladňu môže presunúť len majiteľ obchodu.",
     historyTitle: "Potvrdenie, že {{host}} nikdy neslúžila webu mimo tejto platformy",
     attestationText:
@@ -3445,7 +3460,10 @@ export const sk: Dictionary = {
       "Adresu {{host}} ste dostali od platformy. Po potvrdení to platforma overí vo svojich záznamoch.",
     historyOwn:
       "{{host}} je vaša vlastná doména, takže jej históriu môžete poznať len vy. Zaškrtnite vyhlásenie, ak je pravdivé:",
-    historyMovesNothing: "Potvrdením sa pokladňa nepresunie. To urobíte až v ďalšom kroku.",
+    staysReady:
+      "Potvrdením sa pokladňa nepresunie. Zostane na {{host}}, kým ju majiteľ obchodu nepresunie.",
+    staysLater:
+      "Potvrdením sa pokladňa nepresunie. Zostane na {{host}}, kým prevádzkovateľ platformy novú adresu nezapne a majiteľ obchodu pokladňu nepresunie.",
   },
   adTracking: {
     title: "Reklamné meranie",
@@ -3547,6 +3565,8 @@ export const sk: Dictionary = {
     openSettings: "Skontrolovať nastavenia",
     noKeyNeeded: "Prístupový kľúč nie je potrebný",
     queuedAt: "Zaznamenané {{at}}",
+    someFailed: "Niektoré udalosti sa nepodarilo doručiť.",
+    showFailed: "Zobraziť neúspešné",
   },
   jobs: {
     title: "Úlohy na pozadí",
@@ -4323,10 +4343,11 @@ export const sk: Dictionary = {
       riskHow: "Ako sa riziko počíta",
       riskMethod:
         "Prejdeme všetky výsledky, ktoré číslam vyššie ešte zodpovedajú. Kde je lepšia druhá verzia, započítame nákupy, o ktoré by ste prišli, inde nulu. Riziko je priemer: {{control}} na 1 000 návštevníkov, ak necháte súčasnú verziu, a {{variant}}, ak zverejníte novú.",
+      preliminary: "Predbežné čísla: kým test beží, ešte sa menia.",
     },
     state: {
       draft: "Experiment ešte nebeží.",
-      tooEarly: "Údaje sa ešte zbierajú. Pozrite sa znova {{date}}, skôr výsledok nebude.",
+      tooEarly: "Pozrite sa znova {{date}}. Údaje sa ešte zbierajú, skôr výsledok nebude.",
       fewBuyers:
         "Zbierajú sa údaje. Každá verzia potrebuje aspoň {{min}} kupujúcich, zatiaľ ich má súčasná verzia {{control}} a nová {{variant}}.",
       unclear: "Zbierajú sa údaje. Zatiaľ nie je jasné, ktorá verzia je lepšia.",
@@ -4366,6 +4387,7 @@ export const sk: Dictionary = {
       promoted: "Nová verzia zverejnená",
       endsTest: "Ukončí experiment",
       endsUndecided: "Zverejnenie teraz ukončí experiment skôr, než bude výsledok.",
+      endEarly: "Ukončiť test predčasne",
     },
     cookieLink: "Otvoriť právne údaje",
     textNow: "Teraz",

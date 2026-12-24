@@ -6,6 +6,7 @@ import {
   colorSections,
   diffLines,
   hexOf,
+  newestOther,
   parseReport,
   previewMark,
   runPhase,
@@ -263,4 +264,37 @@ test.each([
   ["checking", "cancelled", "failed"],
 ])("a version that is %s in an edit that is %s is marked %s", (version, run, mark) => {
   expect(previewMark(version, run)).toBe(mark);
+});
+
+test("the newest version beside the live one is any newer or older one that no other card shows", () => {
+  const live = version(2, "published", { active: true });
+  const older = version(1, "superseded", { artifact_id: "a1" });
+  expect(newestOther([live], [])).toBeUndefined();
+  expect(newestOther([live, older], [], now)).toMatchObject({
+    version: { number: 1 },
+    mark: "passed",
+    next: "preview",
+  });
+  expect(newestOther([version(3, "ready"), live, older], [], now), "it waits above").toBe(
+    undefined,
+  );
+  const old = "2020-01-01T00:00:00Z";
+  expect(
+    newestOther([version(3, "failed", { status_changed_at: old }), live], [], now),
+  ).toMatchObject({ version: { number: 3 }, mark: "failed", next: "checks" });
+});
+
+test("a version of an AI edit that waits for its approval leads to that edit", () => {
+  const items = [
+    version(3, "ready", { change: "ai", artifact_id: "a3" }),
+    version(2, "published", { active: true }),
+  ];
+  const run = (status: string) => [{ revision_id: items[0]?.id, status }];
+  expect(newestOther(items, run("succeeded"), now)).toMatchObject({ mark: "passed", next: "ai" });
+  expect(newestOther(items, run("discarded"), now)?.next).toBe("preview");
+  const building = [version(3, "building", { change: "ai" }), ...items.slice(1)];
+  expect(newestOther(building, run("running"), now)).toMatchObject({ mark: "running", next: "ai" });
+  expect(newestOther(building, run("cancelled"), now), "nothing to look at yet").toMatchObject({
+    next: "checks",
+  });
 });

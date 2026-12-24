@@ -386,6 +386,12 @@ export default function AiSettings() {
               {t("ai.demoHint")} {t("ai.demoReach")}
             </p>
             <p class="mt-2">{t("ai.demoSwitchOn")}</p>
+            <Collapse
+              class="mt-1"
+              summary={<span class="font-normal">{t("ai.demoForServer")}</span>}
+            >
+              <p>{t("ai.demoServerKey")}</p>
+            </Collapse>
           </Alert>
         </Show>
         <QueryState query={usage}>{(u) => <Usage u={u} />}</QueryState>

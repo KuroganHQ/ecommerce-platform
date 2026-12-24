@@ -177,12 +177,14 @@ test("owner confirms a platform address; a statement about it is refused", async
   expect(refused.status()).toBe(409);
   expect(await refused.json()).toMatchObject({ code: "platform_hostname" });
 
-  await row().getByRole("button", { name: "Confirm this address" }).click();
+  await row().getByRole("button", { name: "Confirm the domain's history" }).click();
   await expect(dialog()).toContainText(`You got ${SHOP} from the platform.`);
-  await expect(dialog()).toContainText("Confirming does not move the checkout.");
+  await expect(dialog()).toContainText(
+    `Confirming does not move the checkout. It stays at checkout.${SHOP} until`,
+  );
   await expect(dialog().getByRole("checkbox")).toHaveCount(0);
   await expectAccessible(page, "checkout-origins-confirm");
-  await tabTo(page, dialog().getByRole("button", { name: "Confirm this address" }));
+  await tabTo(page, dialog().getByRole("button", { name: "Confirm the domain's history" }));
   await page.keyboard.press("Enter");
   await expect(dialog()).toBeHidden();
   await expect(fact("History of the address")).toHaveText("Address from the platform");
@@ -203,14 +205,14 @@ test("an own domain needs the statement in full", async ({ request }) => {
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { name: own, exact: true }) });
   await mine.getByText("Show technical details").click();
-  await mine.getByRole("button", { name: "Confirm this address" }).click();
+  await mine.getByRole("button", { name: "Confirm the domain's history" }).click();
   const box = dialog().getByRole("checkbox", { name: ATTESTATION });
-  await dialog().getByRole("button", { name: "Confirm this address" }).click();
+  await dialog().getByRole("button", { name: "Confirm the domain's history" }).click();
   await expect(dialog().getByRole("alert")).toContainText("Tick the statement");
   await tabTo(page, box);
   await page.keyboard.press("Space");
   await expect(box).toBeChecked();
-  await dialog().getByRole("button", { name: "Confirm this address" }).click();
+  await dialog().getByRole("button", { name: "Confirm the domain's history" }).click();
   await expect(dialog()).toBeHidden();
   await expect(mine.locator("dt", { hasText: "Confirmed" }).locator("+ dd")).toContainText(
     "statement no. 1",

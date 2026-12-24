@@ -133,7 +133,7 @@ export default function ContentLegal() {
                 <p class="text-sm text-muted-foreground">
                   {t("content.beyondLegal")}{" "}
                   <A href="/settings/payments" class={linkClass}>
-                    {t("content.toPayments")}
+                    {t("payments.title")}
                   </A>
                   .
                 </p>
@@ -157,14 +157,19 @@ export default function ContentLegal() {
                         </Badge>
                         <Show when={!check.ok}>
                           <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
-                            {t("content.fix")}
+                            {t(check.code === "legal_pages" ? "content.toDrafts" : "content.fix")}
                             <span class="sr-only">: {t(`content.${check.code}`)}</span>
                           </A>
                         </Show>
                         <Show when={check.ok && check.code === "legal_pages"}>
-                          <A class={`ml-auto text-sm ${linkClass}`} href="/content/pages">
-                            {t("content.viewPages")}
-                          </A>
+                          <span class="ml-auto flex flex-wrap gap-x-4 text-sm">
+                            <A class={`@2xl:hidden ${linkClass}`} href={FIX.legal_pages}>
+                              {t("content.toDrafts")}
+                            </A>
+                            <A class={linkClass} href="/content/pages">
+                              {t("content.viewPages")}
+                            </A>
+                          </span>
                         </Show>
                       </div>
                       <ul class="mt-1 list-inside list-disc text-sm text-muted-foreground">

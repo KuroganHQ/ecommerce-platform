@@ -316,6 +316,9 @@ test("publishing changes the storefront; rolling back restores it", async () => 
   await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
     `Version ${tokens}`,
   );
+  await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
+    /Newest version that is not live.*Version \d+/,
+  );
   await expect(editor.getByRole("alert")).toContainText("Another version went live");
   await expect(editor.getByRole("button", { name: "Save as a new version" })).toBeDisabled();
   await editor.getByRole("button", { name: "Load the current ones" }).click();

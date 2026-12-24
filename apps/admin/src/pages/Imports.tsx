@@ -26,7 +26,7 @@ import { Fact, ImportReport } from "../components/ImportReport.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { StoreFindings } from "../components/StoreFindings.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -351,22 +351,31 @@ function ImportList() {
       <Show when={waiting()}>
         {(run) => (
           <Card class="mb-4 max-w-2xl" title={t("content.waitingImport")}>
-            <p class="text-sm">
-              {t("content.waitingImportText", {
-                source: sourceLabel(run().source),
-                date: formatDateTime(run().created_at),
-              })}
-              <Show when={productCounts(run())}>
-                {(counts) => (
-                  <span class="figures">
-                    {" "}
-                    {t("nav.products")}: {t("content.foundCount", { count: counts().found })}.
-                  </span>
+            <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm [&_dt]:text-muted-foreground">
+              <dt>{t("content.source")}</dt>
+              <dd>{sourceLabel(run().source)}</dd>
+              <Show when={run().url}>
+                {(address) => (
+                  <>
+                    <dt>{t("content.address")}</dt>
+                    <dd class="wrap-anywhere">{address()}</dd>
+                  </>
                 )}
               </Show>
-            </p>
+              <Show when={markets.data?.items.find((m) => m.id === run().market_id)}>
+                {(m) => (
+                  <>
+                    <dt>{t("content.market")}</dt>
+                    <dd>{m().name}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{t("content.checkedOn")}</dt>
+              <dd class="figures">{formatDateTime(run().created_at)}</dd>
+            </dl>
+            <p class="mt-3 text-sm">{t("content.waitingImportText")}</p>
             <A href={`/imports/${run().id}`} class={`mt-4 ${buttonClass({ variant: "confirm" })}`}>
-              {t("content.continue")}
+              {plural("content.reviewProducts", productCounts(run())?.found ?? 0)}
             </A>
           </Card>
         )}

@@ -234,7 +234,10 @@ export default function ContentEditor() {
               label: (
                 <>
                   {t(`common.locale_${l}`)}
-                  <Show when={translation(l).title.trim()}>
+                  <Show
+                    when={translation(l).title.trim() || translation(l).blocks?.length}
+                    fallback={<span class="ml-1 text-xs">{t("content.noText")}</span>}
+                  >
                     <span class="ml-1 text-success-700" aria-hidden="true">
                       •
                     </span>
@@ -410,7 +413,7 @@ export default function ContentEditor() {
             {(href) => (
               <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
                 <Icon name="external-link" />
-                {t("content.viewInShop")}
+                {t(blog() ? "content.viewPublishedPost" : "content.viewPublishedPage")}
               </a>
             )}
           </Show>

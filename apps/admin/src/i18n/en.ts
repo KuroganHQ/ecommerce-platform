@@ -94,7 +94,7 @@ export const en = {
       "PPL issues the client ID and the secret for its CPL API on request: ask your contact at PPL.",
     notChecked: "Not checked yet",
     accepted: "Keys work",
-    acceptedOn: "The carrier accepted the keys: last label {{date}}.",
+    acceptedOn: "The carrier accepted the keys. Last label: shipment of {{date}}.",
     eInvoice: "E-invoice (XML)",
     eInvoiceSend: "Must be sent through your certified provider within 15 days.",
     eInvoiceIncomplete: "The e-invoice file cannot be made. Missing or not valid: {{fields}}.",
@@ -291,14 +291,14 @@ export const en = {
     shopFeatures: "AI on the shop",
     reviewSummaries: "Review summaries",
     reviewSummariesDesc:
-      "A short summary on the page of products with 5 or more verified reviews, marked as made by AI.",
+      "In the shop: a short summary on the page of products with 5 or more verified reviews, marked as made by AI.",
     insights: "Possible causes of insights",
     insightsDesc:
-      "Each night a possible cause and a suggested change for up to 3 insights, marked as made by AI. They appear after the next nightly run, not right away.",
+      "Only in the admin, on the Insights page: each night a possible cause and a suggested change for up to 3 insights, marked as made by AI. They appear after the next nightly run, not right away.",
     adminOnly: "Only owners and admins can change these settings.",
     altTexts: "Alt texts for new product images",
     altTextsDesc:
-      "Descriptions of new pictures for blind shoppers and search engines, in every language that has none. Your own texts stay.",
+      "In the shop: descriptions of new pictures for blind shoppers and search engines, in every language that has none. Your own texts stay.",
     altTextsBackfill: "Generate missing alt texts",
     altTextsBackfillDesc: "Also fills the missing alt texts of images uploaded earlier.",
     altTextsQueued: "Products queued for alt texts: {{n}}",
@@ -326,9 +326,11 @@ export const en = {
     fixedBlank: "stays “{{term}}”",
     demoTitle: "Demo mode: no real AI is connected",
     demoSwitchOn:
-      "To switch on the real AI, the platform operator adds an Anthropic API key to the server (ANTHROPIC_API_KEY). There is nothing to set on this page.",
+      "The platform operator switches the real AI on. There is nothing to set on this page.",
     shopFeaturesDemo:
-      "Leave these off in demo mode: customers would see made-up samples. A switch applies at once.",
+      "In demo mode leave review summaries and alt texts off: customers would get made-up samples. A switch applies at once.",
+    demoForServer: "For the person who runs the server",
+    demoServerKey: "Add an Anthropic API key to the server as ANTHROPIC_API_KEY.",
   },
   redirects: {
     title: "Redirects",
@@ -721,15 +723,27 @@ export const en = {
     postDateHint: "Shown with the article. Empty means the day you publish it.",
     orderHint: "Arrows move links within their level.",
     noEntries: "No entries yet",
-    beyondLegal: "This list covers only what the law asks for. Before the first order, also check",
-    toPayments: "how customers pay",
+    beyondLegal:
+      "This list does not check payments. Whether customers can really pay is on the page",
     installTitle: "Legal pages from templates",
     publishedOn: "on {{date}}",
     trySearch: "Try it in the shop",
     waitingImport: "An import waits for you",
+    viewPublishedPage: "View published page",
+    viewPublishedPost: "View published article",
+    noText: "(no text)",
+    menuLanguage:
+      "The list shows the names in {{language}}, or in another language where that one is missing. Open an entry to see all of them.",
+    toDrafts: "Go to the drafts",
+    address: "Address",
+    checkedOn: "Checked",
     waitingImportText:
-      "{{source}}, checked {{date}}. Look at what would come over and confirm it: nothing has been imported yet.",
-    continue: "Continue",
+      "Look at what would come over and confirm it. Nothing has been imported yet.",
+    reviewProducts: {
+      one: "Review {{count}} product",
+      few: "Review {{count}} products",
+      other: "Review {{count}} products",
+    },
   },
   checkout: {
     market: "Market",
@@ -1628,6 +1642,8 @@ export const en = {
     changeLook: "Change the look",
     previewWidth: "Preview width",
     widths: { phone: "Phone", computer: "Computer" },
+    newestOther: "Newest version that is not live",
+    toAiEdit: "Go to the AI edit",
   },
   nav: {
     themes: "Theme",
@@ -3358,7 +3374,7 @@ export const en = {
     },
     redeliverTitle: "Send “{{event}}” again?",
     redeliverDesc: "It has already arrived once. The receiver may process it twice.",
-    someFailed: "Some deliveries failed",
+    someFailed: "Deliveries that ran out of retries",
     someFailedText:
       "The other system did not take them and they are not tried again. You can send them once more.",
     showFailed: "Show failed deliveries",
@@ -3406,7 +3422,7 @@ export const en = {
       merchant_attested_never_served: "Confirmed by you",
     },
     attestedAt: "{{at}}, statement no. {{version}}",
-    recordHistory: "Confirm this address",
+    recordHistory: "Confirm the domain's history",
     ownerOnly: "Only the shop owner can move the checkout.",
     historyTitle: "Confirm that {{host}} never served a website outside this platform",
     attestationText:
@@ -3443,7 +3459,10 @@ export const en = {
       "You got {{host}} from the platform. When you confirm, the platform checks this in its own records.",
     historyOwn:
       "{{host}} is your own domain, so only you can know its history. Tick the statement if it is true:",
-    historyMovesNothing: "Confirming does not move the checkout. You do that in the next step.",
+    staysReady:
+      "Confirming does not move the checkout. It stays at {{host}} until the shop owner moves it.",
+    staysLater:
+      "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
   },
   adTracking: {
     title: "Ad tracking",
@@ -3545,6 +3564,8 @@ export const en = {
     openSettings: "Check the settings",
     noKeyNeeded: "No access key needed",
     queuedAt: "Recorded {{at}}",
+    someFailed: "Some events could not be delivered.",
+    showFailed: "Show the failed ones",
   },
   jobs: {
     title: "Background jobs",
@@ -4323,10 +4344,12 @@ export const en = {
       riskHow: "How the risk is calculated",
       riskMethod:
         "We go through every outcome that still fits the numbers above. Where the other version is better, we count the purchases you would lose; where it is not, we count zero. The risk is the average: {{control}} per 1,000 visitors if you keep the current version, {{variant}} if you publish the new one.",
+      preliminary: "Preliminary figures: they still change while the test runs.",
     },
     state: {
       draft: "Not started yet.",
-      tooEarly: "Still collecting data. Look again on {{date}}, there is no result before that.",
+      tooEarly:
+        "Look again on {{date}}. The test is still collecting data, there is no result before that.",
       fewBuyers:
         "Collecting data. Each version needs at least {{min}} buyers; so far the current version has {{control}} and the new one {{variant}}.",
       unclear: "Collecting data. Neither version is clearly ahead yet.",
@@ -4365,6 +4388,7 @@ export const en = {
       promoted: "New version published",
       endsTest: "Ends the test",
       endsUndecided: "Publishing now ends the test before there is a result.",
+      endEarly: "End the test early",
     },
     cookieLink: "Open legal pages",
     textNow: "Now",

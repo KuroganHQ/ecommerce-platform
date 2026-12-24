@@ -22,7 +22,7 @@ import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
-import { contentLocales, productName, t } from "../i18n/index.ts";
+import { contentLocales, languageInText, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
@@ -363,6 +363,10 @@ export default function ContentMenus() {
               ? "content.footerLead"
               : "content.otherMenuLead",
         )}
+        <Show when={items().length}>
+          {" "}
+          {t("content.menuLanguage", { language: languageInText(locale()) })}
+        </Show>
       </p>
       <Show when={error()}>
         <Alert tone="error">{error()}</Alert>
