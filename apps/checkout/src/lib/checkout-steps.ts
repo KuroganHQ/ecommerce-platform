@@ -80,7 +80,11 @@ export const companyInput = (c: CompanyValues, country: string) =>
 
 export function companyLine(c: Company, m: Record<string, string>): string {
   const vat =
-    c.country === "SK" ? "checkout.company_ic_dph" : c.country === "CZ" ? "checkout.company_dic" : "checkout.company_vat_id";
+    c.country === "SK"
+      ? "checkout.company_ic_dph"
+      : c.country === "CZ"
+        ? "checkout.company_dic"
+        : "checkout.company_vat_id";
   return [
     ["checkout.company_registration", c.registration_number],
     ["checkout.company_dic", c.tax_number],
