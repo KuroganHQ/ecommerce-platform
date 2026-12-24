@@ -67,6 +67,7 @@ export async function freshSubrequests(page: Page, url: string): Promise<number>
     const n = res?.headers()["x-edge-subrequests"];
     return n === undefined ? Number.NaN : Number(n);
   } finally {
-    await probe.close();
+    // Not awaited: Chromium sometimes never confirms closing a stopped page. The context ends it.
+    probe.close().catch(() => {});
   }
 }
