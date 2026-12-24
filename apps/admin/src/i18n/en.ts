@@ -1500,15 +1500,9 @@ export const en = {
     calls: "Data calls",
     screenshots: "Pictures of the version",
     tokens: "Colours, fonts and corners",
-    tokensHint:
-      "Saving makes a new version. We check it for about a minute, then you can publish it. Until then your shop stays as it is.",
     typography: "Fonts",
     radius: "Rounded corners",
     pick: "Pick a colour: {{ name }}",
-    saveTokens: "Save as a new version",
-    draftConflict:
-      "Another version went live while you were editing. Load its colours and fonts first.",
-    loadLatestTokens: "Load the current ones",
     invalid: {
       color: "Use a colour code like #2448c9.",
       font: "Use only letters, digits, spaces, commas, quotes and hyphens.",
@@ -1702,8 +1696,6 @@ export const en = {
       sans: "Other text",
     },
     deviceFont: "The font of the customer's device",
-    otherFont: "Another font…",
-    fontList: "Fonts in order, separated by commas",
     radiusNames: {
       sm: "Small parts",
       md: "Fields and small pictures",
@@ -1717,7 +1709,6 @@ export const en = {
     parts: "Parts of the page",
     pendingShortText:
       "We build it, check its accessibility and the size of its scripts, and take pictures of it. It usually takes about a minute. You can leave this page.",
-    changeLook: "Change the look",
     previewWidth: "Preview width",
     widths: { phone: "Phone", computer: "Computer" },
     newestOther: "Newest version that is not live",
@@ -2143,8 +2134,11 @@ export const en = {
     not_built: "This revision has no build to preview.",
     no_domain: "The shop has no verified domain to preview on.",
     invalid_archive: "The archive was refused:",
-    invalid_tokens:
-      "Check the design tokens: colours, fonts and radii must use the allowed formats.",
+    look_changed: "The look of the shop changed in the meantime.",
+    theme_test_running: "An A/B test of the whole theme is running. End it first.",
+    no_look: "The shop has no live theme whose colours can be changed.",
+    unreadable_look: "Some of these colours are hard to read together. Change one of them.",
+    invalid_look: "Some value is not allowed. Check colours, fonts and corners.",
     market_unpublished:
       "This market has no verified domain yet, so it has no shoppers to recommend to.",
     unknown_product: "A selected product no longer exists.",
@@ -4833,6 +4827,35 @@ export const en = {
     previewDraft: "Your changes, not saved yet.",
     previewLive: "This is what shoppers see now.",
     saved: "Saved. Shoppers see it within seconds.",
+  },
+  look: {
+    lead: "Change how your shop looks and see it while you type. Changes go live in seconds.",
+    values: "Values",
+    buyLabel: "Text of the buy button",
+    unused:
+      "The theme of your shop does not use: {{values}}. A change here does not show on its pages.",
+    unusedValue: "Your theme does not use this.",
+    fixedBuyLabel:
+      "The text on the buy button has a fixed colour in this version of your theme. Check in the preview that it is easy to read.",
+    usageUnknown: "We could not find out which of these values your theme uses.",
+    hardToRead: "These colours are hard to read together. Change one of them to publish.",
+    pair: "{{text}} on {{on}}: contrast {{ratio}}, at least {{min}} is needed",
+    offScreen: "Screens cannot show this colour. Choose a paler one.",
+    previewDraft: "Your changes, not published yet.",
+    previewLive: "This is what shoppers see now.",
+    published: "Published. Shoppers see it within seconds.",
+    restored: "The earlier look is live again.",
+    version: "Look {{number}}",
+    restoreVersion: "Put back look {{number}}",
+    lockedTitle: "An A/B test of the whole theme is running",
+    locked:
+      "A change now would reach only some of the visitors and spoil the result. You can change colours, fonts and corners after the test {{name}} ends.",
+    overtakenTitle: "The look of the shop changed in the meantime",
+    overtaken:
+      "Somebody else published while you were editing. Your changes stay here. The other values are the ones that are live now.",
+    overtakenAction: "Continue with my changes",
+    versionBrings:
+      "This version has other colours, fonts or corners than your shop has now. It brings its own. The current ones come back when you go back to the version your shop has now.",
   },
 };
 

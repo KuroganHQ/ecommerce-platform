@@ -3677,6 +3677,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/look/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which values of the look the pages of the live theme use. */
+        get: operations["get_look_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/look/versions": {
         parameters: {
             query?: never;
@@ -3756,27 +3773,6 @@ export interface paths {
         put?: never;
         /** A new revision from the latest default theme with the shop's current design tokens. */
         post: operations["reset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/v1/themes/revisions/tokens": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * A revision that changes only the design tokens (`theme.tokens.json`) of a base revision
-         *     (default: the active one). Its build skips the type check, Lighthouse and the smoke test;
-         *     the JS/calls budgets and axe still run.
-         */
-        post: operations["edit_tokens"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6214,7 +6210,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -6959,8 +6955,6 @@ export interface components {
             status: string;
             /** Format: uuid */
             tenant_id: string;
-            /** @description Token-only change: the heavy gates (types, Lighthouse, smoke) are skipped. */
-            tokens_only: boolean;
         };
         BulkPlan: {
             /** Format: date-time */
@@ -9393,6 +9387,9 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
+        LiveLookUsage: {
+            usage?: components["schemas"]["LookUsage"] | null;
+        };
         /** @description The content in one language. */
         LocaleContent: {
             blocks: components["schemas"]["EmailBlock"][];
@@ -9423,6 +9420,13 @@ export interface components {
              * @description The saved look that is live; absent while the theme's own values are.
              */
             version?: string | null;
+        };
+        /** @description How the pages of the live theme use the look. */
+        LookUsage: {
+            /** @description The text of the buy button does not follow the colour of the button. */
+            fixed_buy_label: boolean;
+            /** @description Values no page reads, for example `colors.sale-wash`. */
+            unused: string[];
         };
         LookVersion: {
             /** @description Absent for a look the platform saved and for people who left the team. */
@@ -12348,19 +12352,6 @@ export interface components {
         };
         TokenInput: {
             token: string;
-        };
-        TokensInput: {
-            /**
-             * Format: uuid
-             * @description The revision whose source is edited; default: the active revision.
-             */
-            base_revision_id?: string | null;
-            /** @description `{colors, fonts, radius}`: allowlisted keys and values (A6). */
-            tokens: {
-                [key: string]: {
-                    [key: string]: string;
-                };
-            };
         };
         /**
          * @description Voice of generated descriptions.
@@ -22968,6 +22959,37 @@ export interface operations {
             };
         };
     };
+    get_look_usage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveLookUsage"];
+                };
+            };
+            /** @description no_look */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_look_versions: {
         parameters: {
             query?: never;
@@ -23112,49 +23134,6 @@ export interface operations {
             };
             /** @description builds_in_progress | default_source_missing */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    edit_tokens: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TokensInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RevisionSummary"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description invalid_tokens */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
