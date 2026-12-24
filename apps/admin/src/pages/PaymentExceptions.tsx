@@ -16,7 +16,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
-import { adminMoney, customerName, useHashTarget } from "../components/order/shared.tsx";
+import { adminMoney, customerName, useHashTarget, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -30,27 +30,24 @@ import {
 } from "../lib/orders.ts";
 import { orderSide, TxOrigin } from "./BankTransactions.tsx";
 
-type Money = Schemas["MoneyView"];
-
 export function problemText(
   exception: string | null | undefined,
   money: Schemas["ExceptionMoney"],
-  show: (money: Money) => string,
 ): string {
   const kind = exception === "duplicate_payment" ? "duplicate_payment" : "late_payment";
   const onItsWay =
     money.on_its_way.amount_minor > 0
-      ? t("pay.onItsWay", { amount: show(money.on_its_way) })
+      ? t("pay.onItsWay", { amount: viewMoney(money.on_its_way) })
       : undefined;
   switch (problemState(money)) {
     case "to_return":
-      return [t(`pay.problem.${kind}`, { amount: show(money.to_return) }), onItsWay]
+      return [t(`pay.problem.${kind}`, { amount: viewMoney(money.to_return) }), onItsWay]
         .filter(Boolean)
         .join(" ");
     case "by_hand":
-      return t(`pay.byHand.${kind}`, { amount: show(money.to_return) });
+      return t(`pay.byHand.${kind}`, { amount: viewMoney(money.to_return) });
     default:
-      return onItsWay ?? t(`pay.returned.${kind}`, { amount: show(money.amount) });
+      return onItsWay ?? t(`pay.returned.${kind}`, { amount: viewMoney(money.amount) });
   }
 }
 
@@ -60,8 +57,6 @@ export const TransferLink = (props: { number: string }) => (
   </A>
 );
 
-const viewMoney = (money: Money) => adminMoney(money.amount_minor, money.currency);
-
 function txProblem(tx: Schemas["BankTransaction"]): string {
   const order = tx.order_number ?? tx.variable_symbol ?? "";
   if (!tx.reason || tx.reason === "manual") return t(`txStatuses.${tx.status}`);
@@ -70,7 +65,7 @@ function txProblem(tx: Schemas["BankTransaction"]): string {
     if (effect.key === "to_return")
       return tx.order_status === "cancelled"
         ? t("pay.problem.order_cancelled", { order, amount: viewTx(tx) })
-        : t("pay.problem.already_paid", { order });
+        : t("pay.problem.already_paid", { order, amount: viewTx(tx) });
     if (effect.key === "full") return t("pay.problem.completes", { order, received: received(tx) });
     return t(`pay.problem.amount_${effect.key}`, {
       order,
@@ -84,6 +79,14 @@ const viewTx = (tx: Schemas["BankTransaction"]) => adminMoney(tx.amount_minor, t
 const received = (tx: Schemas["BankTransaction"]) => orderSide(tx, tx.received_minor);
 
 const known = (rows: readonly unknown[]) => (rows.length < 100 ? rows.length : undefined);
+
+const groups = ["needs_you", "waiting", "to_close"] as const;
+
+const groupOf = (order: Schemas["AdminOrderSummary"]): (typeof groups)[number] => {
+  const state = order.exception_money ? problemState(order.exception_money) : "to_return";
+  if (state === "on_its_way") return "waiting";
+  return state === "returned" ? "to_close" : "needs_you";
+};
 
 const rowClass =
   "grid gap-3 px-4 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_21rem] @4xl:items-start @4xl:gap-6";
@@ -122,145 +125,147 @@ export default function PaymentExceptions() {
             }
           >
             <div class="grid gap-6">
-              <Show when={data.orders.length}>
-                <Card
-                  labelledBy="orders-money"
-                  title={t("pay.ordersWithMoney")}
-                  count={known(data.orders)}
-                  padding="none"
-                >
-                  <ul class="divide-y divide-border">
-                    <For each={data.orders}>
-                      {(o) => (
-                        <li>
-                          <article class={rowClass} data-testid="exception-order">
-                            <div class="min-w-0">
-                              <p>
-                                <A
-                                  class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                                  href={`/orders/${o.id}`}
-                                >
-                                  {t("assistant.order", { number: o.number })}
-                                </A>
-                                <span class="break-words">
-                                  {" · "}
-                                  {customerName(o.customer_name, o.email)}
-                                </span>
-                              </p>
-                              <Show when={o.exception_money}>
-                                {(money) => (
-                                  <p>
-                                    {problemText(o.exception, money(), viewMoney)}{" "}
-                                    <Show when={problemState(money()) === "by_hand"}>
-                                      <TransferLink number={o.number} />
-                                    </Show>
-                                  </p>
-                                )}
-                              </Show>
-                              <p class="text-muted-foreground">
-                                {t("orders.placedOn", { date: formatDateTime(o.placed_at) })}
-                              </p>
-                            </div>
-                            <Show when={o.exception_money}>
-                              {(money) => (
-                                <>
-                                  <p class={amountClass}>{viewMoney(money().amount)}</p>
-                                  <div class="flex flex-wrap gap-2 @4xl:justify-end">
-                                    <Show when={problemState(money()) === "to_return"}>
-                                      <RefundException
-                                        orderId={o.id}
-                                        amount={viewMoney(money().to_return)}
-                                      />
-                                    </Show>
-                                    <ResolveOrderException
-                                      orderId={o.id}
-                                      state={problemState(money())}
-                                      text={problemText(o.exception, money(), viewMoney)}
-                                    />
-                                  </div>
-                                </>
-                              )}
-                            </Show>
-                          </article>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Card>
-              </Show>
-              <Show when={data.bank_transactions.length}>
-                <Card
-                  labelledBy="transfers"
-                  title={t("pay.transfers")}
-                  count={known(data.bank_transactions)}
-                  padding="none"
-                >
-                  <ul class="divide-y divide-border">
-                    <For each={data.bank_transactions}>
-                      {(tx) => (
-                        <li>
-                          <article id={`tx-${tx.id}`} class={rowClass} data-testid="bank-tx">
-                            <div class="min-w-0">
-                              <p class="flex flex-wrap items-center gap-2">
-                                <span class="font-semibold text-heading">{txProblem(tx)}</span>
-                                <Badge tone="warning">{t(`txStatuses.${tx.status}`)}</Badge>
-                              </p>
-                              <p class="break-words">
-                                {tx.counterparty_name ?? t("pay.unknownSender")}
-                                <span class="text-muted-foreground">
-                                  {" · "}
-                                  {formatDate(tx.booked_on)}
-                                </span>
-                              </p>
-                              <TxOrigin tx={tx} />
-                              <Show when={tx.message}>
-                                {(message) => (
-                                  <p class="break-words">
-                                    {t("pay.message")}: {message()}
-                                  </p>
-                                )}
-                              </Show>
-                              <Show when={tx.note}>
-                                {(note) => (
-                                  <p class="break-words">
-                                    {t("pay.note")}: {note()}
-                                  </p>
-                                )}
-                              </Show>
-                              <Show when={tx.order_id}>
-                                <A class={linkClass} href={`/orders/${tx.order_id}`}>
-                                  {t("pay.openOrder", { number: tx.order_number ?? "" })}
-                                </A>
-                              </Show>
-                            </div>
-                            <div class="@4xl:text-right">
-                              <p class={amountClass}>{viewTx(tx)}</p>
-                              <Show when={tx.expected_minor != null}>
-                                <p class="figures text-xs text-muted-foreground">
-                                  {t("pay.expected", {
-                                    amount: orderSide(tx, tx.expected_minor ?? 0),
-                                  })}
-                                </p>
-                              </Show>
-                              <Show when={tx.received_minor > 0}>
-                                <p class="figures text-xs text-muted-foreground">
-                                  {t("pay.otherTransfers", { amount: received(tx) })}
-                                </p>
-                              </Show>
-                            </div>
-                            <ResolveTransaction tx={tx} />
-                          </article>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Card>
-              </Show>
+              <For each={groups}>
+                {(group) => {
+                  const orders = () => data.orders.filter((o) => groupOf(o) === group);
+                  const transfers = () => (group === "needs_you" ? data.bank_transactions : []);
+                  return (
+                    <Show when={orders().length || transfers().length}>
+                      <Card
+                        labelledBy={`exceptions-${group}`}
+                        title={t(`pay.groups.${group}`)}
+                        count={
+                          known(data.orders) === undefined ||
+                          known(data.bank_transactions) === undefined
+                            ? undefined
+                            : orders().length + transfers().length
+                        }
+                        padding="none"
+                      >
+                        <ul class="divide-y divide-border">
+                          <For each={orders()}>{(o) => <OrderCase order={o} />}</For>
+                          <For each={transfers()}>{(tx) => <TransferCase tx={tx} />}</For>
+                        </ul>
+                      </Card>
+                    </Show>
+                  );
+                }}
+              </For>
             </div>
           </Show>
         )}
       </QueryState>
     </>
+  );
+}
+
+function OrderCase(props: { order: Schemas["AdminOrderSummary"] }) {
+  return (
+    <li>
+      <article id={`order-${props.order.id}`} class={rowClass} data-testid="exception-order">
+        <div class="min-w-0">
+          <p>
+            <A
+              class="font-semibold text-heading hover:text-accent-700 hover:underline"
+              href={`/orders/${props.order.id}`}
+            >
+              {t("assistant.order", { number: props.order.number })}
+            </A>
+            <span class="break-words">
+              {" · "}
+              {customerName(props.order.customer_name, props.order.email)}
+            </span>
+          </p>
+          <Show when={props.order.exception_money}>
+            {(money) => (
+              <p>
+                {problemText(props.order.exception, money())}{" "}
+                <Show when={problemState(money()) === "by_hand"}>
+                  <TransferLink number={props.order.number} />
+                </Show>
+              </p>
+            )}
+          </Show>
+          <p class="text-muted-foreground">
+            {t("orders.placedOn", { date: formatDateTime(props.order.placed_at) })}
+          </p>
+        </div>
+        <Show when={props.order.exception_money}>
+          {(money) => (
+            <>
+              <p class={amountClass}>{viewMoney(money().amount)}</p>
+              <div class="flex flex-wrap gap-2 @4xl:justify-end">
+                <Show when={problemState(money()) === "to_return"}>
+                  <RefundException orderId={props.order.id} amount={viewMoney(money().to_return)} />
+                </Show>
+                <ResolveOrderException
+                  orderId={props.order.id}
+                  state={problemState(money())}
+                  text={problemText(props.order.exception, money())}
+                />
+              </div>
+            </>
+          )}
+        </Show>
+      </article>
+    </li>
+  );
+}
+
+function TransferCase(props: { tx: Schemas["BankTransaction"] }) {
+  const goesBack = () => acceptEffect(props.tx).key === "to_return";
+  return (
+    <li>
+      <article id={`tx-${props.tx.id}`} class={rowClass} data-testid="bank-tx">
+        <div class="min-w-0">
+          <p class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold text-heading">{txProblem(props.tx)}</span>
+            <Badge tone="warning">{t(`txStatuses.${props.tx.status}`)}</Badge>
+          </p>
+          <p class="break-words">
+            {props.tx.counterparty_name ?? t("pay.unknownSender")}
+            <span class="text-muted-foreground">
+              {" · "}
+              {formatDate(props.tx.booked_on)}
+            </span>
+          </p>
+          <TxOrigin tx={props.tx} />
+          <Show when={props.tx.message}>
+            {(message) => (
+              <p class="break-words">
+                {t("pay.message")}: {message()}
+              </p>
+            )}
+          </Show>
+          <Show when={props.tx.note}>
+            {(note) => (
+              <p class="break-words">
+                {t("pay.note")}: {note()}
+              </p>
+            )}
+          </Show>
+          <Show when={props.tx.order_id}>
+            <A class={linkClass} href={`/orders/${props.tx.order_id}`}>
+              {t("pay.openOrder", { number: props.tx.order_number ?? "" })}
+            </A>
+          </Show>
+        </div>
+        <div class="@4xl:text-right">
+          <p class={amountClass}>{viewTx(props.tx)}</p>
+          <Show when={props.tx.expected_minor != null && !goesBack()}>
+            <p class="figures text-xs text-muted-foreground">
+              {t("pay.expected", { amount: orderSide(props.tx, props.tx.expected_minor ?? 0) })}
+            </p>
+          </Show>
+          <Show when={props.tx.received_minor > 0 && !goesBack()}>
+            <p class="figures text-xs text-muted-foreground">
+              {t("pay.otherTransfers", { amount: received(props.tx) })}
+            </p>
+          </Show>
+        </div>
+        <ResolveTransaction tx={props.tx} />
+      </article>
+    </li>
   );
 }
 
@@ -447,7 +452,11 @@ function AssignTarget(props: {
     const { key } = effect();
     if (props.order.status === "cancelled")
       return t(`pay.cancelled.${cancelledOutcome(props.tx, props.order)}`);
-    if (key === "to_return") return t("pay.problem.already_paid", { order: props.order.number });
+    if (key === "to_return")
+      return t("pay.problem.already_paid", {
+        order: props.order.number,
+        amount: viewTx(props.tx),
+      });
     return key === "full" ? undefined : t(`pay.${key}`, { amount: amount() });
   };
   return (

@@ -6,7 +6,15 @@
  * returned) from the withdrawals queue.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { eventually, expectAccessible, openPage, run, signInOwner, sql } from "../admin/support";
+import {
+  adminMoney,
+  eventually,
+  expectAccessible,
+  openPage,
+  run,
+  signInOwner,
+  sql,
+} from "../admin/support";
 import {
   acceptAndPlace,
   CZ,
@@ -129,10 +137,10 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
         ),
       ) > restocksBefore,
   );
-  await row.getByRole("button", { name: `Refund ${o.total.formatted}` }).click();
+  await row.getByRole("button", { name: `Refund ${adminMoney(o.total)}` }).click();
   await admin
     .getByRole("dialog")
-    .getByRole("button", { name: `Refund ${o.total.formatted}` })
+    .getByRole("button", { name: `Refund ${adminMoney(o.total)}` })
     .click();
   await eventually(async () => (await order(page, CZ, token)).status === "returned");
   // Return state commits before the refund job settles the payment; assert that transition too.

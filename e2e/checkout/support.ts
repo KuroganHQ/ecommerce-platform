@@ -103,6 +103,7 @@ export async function deferHydration(page: Page): Promise<() => void> {
 
 export interface Money {
   amount_minor: number;
+  currency: string;
   formatted: string;
 }
 export interface CartModel {

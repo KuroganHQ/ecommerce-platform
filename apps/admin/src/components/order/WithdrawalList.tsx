@@ -15,10 +15,17 @@ import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatDate, formatDateTime, plural, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
-import { daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
+import { daysLate, daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { RefundDialog } from "./RefundDialog.tsx";
-import { customerName, FulfillmentState, Picture, useFulfillmentRefresh } from "./shared.tsx";
+import {
+  customerName,
+  FulfillmentState,
+  lateText,
+  Picture,
+  useFulfillmentRefresh,
+  viewMoney,
+} from "./shared.tsx";
 
 type Withdrawal = Schemas["Withdrawal"];
 
@@ -37,11 +44,7 @@ export function Deadline(props: { withdrawal: Withdrawal }) {
     >
       <Show
         when={!props.withdrawal.overdue}
-        fallback={
-          <Badge tone="error">
-            {left() < 0 ? plural("withdrawals.daysLate", -left()) : t("fulfillment.overdue")}
-          </Badge>
-        }
+        fallback={<Badge tone="error">{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>}
       >
         <Badge tone={left() > 3 ? "neutral" : "warning"}>
           {left() > 0 ? plural("withdrawals.daysLeft", left()) : t("withdrawals.dueToday")}
@@ -165,6 +168,8 @@ function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
   );
 }
 
+const figure = "figures text-base font-semibold text-heading";
+
 function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
   const { can } = useMembership();
   const pieces = () => props.withdrawal.lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -177,7 +182,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
     <Show when={props.withdrawal.amount}>
       {(amount) => (
         <>
-          <span class="figures text-base font-semibold text-heading">{amount().formatted}</span>
+          <span class={figure}>{viewMoney(amount())}</span>
           <Deadline withdrawal={props.withdrawal} />
         </>
       )}
@@ -195,22 +200,43 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
       <Match
         when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() + failed() > 0)}
       >
-        {amount()}
-        <span class="text-balance">
+        <Show when={failed() > 0 && props.withdrawal.failed_amount}>
+          {(minor) => (
+            <p class="basis-full text-balance">
+              <span class={figure}>{viewMoney(minor())}</span>{" "}
+              <Show when={!props.withdrawal.amount}>
+                <Deadline withdrawal={props.withdrawal} />{" "}
+              </Show>
+              {t("withdrawals.partlyFailed", count(failed()))}{" "}
+              <A class={linkClass} href={`${order()}#refunds`}>
+                {t(can("admin") ? "withdrawals.tryAgain" : "withdrawals.seeRefunds")}
+              </A>
+            </p>
+          )}
+        </Show>
+        <Show when={left() > 0 && props.withdrawal.amount}>
+          {(minor) => (
+            <p class="basis-full text-balance">
+              <span class={figure}>{viewMoney(minor())}</span>
+              <Deadline withdrawal={props.withdrawal} />{" "}
+              {t("withdrawals.stillToRefund", count(left()))}{" "}
+              <Show when={!props.inOrder}>
+                <A class={linkClass} href={order()}>
+                  {t("withdrawals.refundRest")}
+                </A>
+              </Show>
+            </p>
+          )}
+        </Show>
+        <p class="basis-full text-balance empty:hidden">
           <Show when={refunded() > 0}>{t("withdrawals.partlyRefunded", count(refunded()))} </Show>
           <Show when={onItsWay() > 0}>{t("withdrawals.partlyOnItsWay", count(onItsWay()))} </Show>
-          <Show when={failed() > 0}>
-            {t("withdrawals.partlyFailed", count(failed()))}{" "}
-            <A class={linkClass} href={`${order()}#refunds`}>
-              {t(can("admin") ? "withdrawals.tryAgain" : "withdrawals.seeRefunds")}
-            </A>{" "}
-          </Show>
-          <Show when={!props.inOrder && (left() > 0 || failed() === 0)}>
+          <Show when={!props.inOrder && left() <= 0 && failed() === 0}>
             <A class={linkClass} href={order()}>
-              {left() > 0 ? t("withdrawals.refundRest") : t("withdrawals.seeRefunds")}
+              {t("withdrawals.seeRefunds")}
             </A>
           </Show>
-        </span>
+        </p>
       </Match>
       <Match when={props.withdrawal.amount}>{amount()}</Match>
       <Match when={props.withdrawal.refund === "already_refunded"}>
@@ -281,7 +307,7 @@ export function WithdrawalActions(props: {
   const { can } = useMembership();
   const [asked, setAsked] = createSignal<WithdrawalStep>();
   const steps = () => withdrawalSteps(props.withdrawal, can("admin"));
-  const amount = () => props.withdrawal.amount?.formatted;
+  const amount = () => props.withdrawal.amount && viewMoney(props.withdrawal.amount);
   const label = (action: WithdrawalStep) =>
     action === "refund"
       ? t("withdrawals.refund", { amount: amount() ?? "" })
@@ -306,7 +332,7 @@ export function WithdrawalActions(props: {
       setAsked(undefined);
       showToast({
         title: outcome
-          ? t("fulfillment.refundResult", { amount: outcome.plan.amount.formatted })
+          ? t("fulfillment.refundResult", { amount: viewMoney(outcome.plan.amount) })
           : t("common.saved"),
         closeLabel: t("common.close"),
       });

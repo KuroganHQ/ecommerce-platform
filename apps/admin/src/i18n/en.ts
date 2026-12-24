@@ -813,15 +813,13 @@ export const en = {
     noTransactions: "No bank transactions yet",
     noTransactionsDesc:
       "Import a bank statement and the shop will match the payments to the orders.",
-    ordersWithMoney: "Orders paid late or twice",
-    transfers: "Bank transfers to review",
     amount: "Amount",
     expected: "Expected {{amount}}",
     vs: "Variable symbol",
     counterparty: "Payer",
     order: "Order",
-    status: "State",
-    allStatuses: "All states",
+    status: "Status",
+    allStatuses: "All statuses",
     assign: "Assign to order",
     dismiss: "Set aside",
     orderNumber: "Order number",
@@ -893,7 +891,8 @@ export const en = {
       no_variable_symbol: "The payment has no variable symbol, so its order is not known.",
       unknown_variable_symbol: "No order has the number {{order}}.",
       currency_mismatch: "Order {{order}} is in another currency.",
-      already_paid: "Order {{order}} was already paid.",
+      already_paid:
+        "Order {{order}} was already paid. This is a second payment: the whole {{amount}} goes back to the customer.",
       amount_short: "{{difference}} is missing for order {{order}}.",
       amount_over: "Order {{order}} was overpaid by {{difference}}.",
       order_cancelled: "{{amount}} came for order {{order}}, which is cancelled.",
@@ -949,7 +948,6 @@ export const en = {
     },
     unavailable_no_cod_shipping: "No active shipping method of this market allows it yet.",
     seeTransfer: "See the transfer",
-    toBeReturned: "To be returned",
     cancelled: {
       to_return:
         "The order is cancelled. If the transfer can be assigned, the payment is recorded to be returned.",
@@ -957,6 +955,14 @@ export const en = {
         "The order is cancelled and the amount differs. The payment stays in this list: record it to be returned next.",
       paid: "The order is cancelled and its payment has already come in.",
     },
+    groups: {
+      needs_you: "Needs you",
+      waiting: "Waiting for the card processor",
+      to_close: "Ready to close",
+    },
+    refundNeeded: "Refund needed",
+    matchedTo: "Matched to order {{order}}",
+    solve: "Solve it",
   },
   codStates: {
     pending: "Not paid yet",
@@ -1184,7 +1190,7 @@ export const en = {
     shortAccepted: "{{amount}} shortfall accepted",
     overAccepted: "{{amount}} overpaid",
     booked: "Booked by the bank on {{date}}",
-    checkRefund: "Check the state",
+    checkRefund: "Check the status",
     refundFailed: "The refund failed",
   },
   orderEvents: {
@@ -1258,9 +1264,9 @@ export const en = {
       other: "{{count}} days left to refund",
     },
     daysLate: {
-      one: "Refund {{count}} day late",
-      few: "Refund {{count}} days late",
-      other: "Refund {{count}} days late",
+      one: "Refund {{count}} day overdue",
+      few: "Refund {{count}} days overdue",
+      other: "Refund {{count}} days overdue",
     },
     dueToday: "Refund today",
     refundedOn: "Refunded {{date}}",
@@ -1287,6 +1293,8 @@ export const en = {
     },
     partlyFailed: "The refund of {{done}} of {{total}} pieces failed.",
     tryAgain: "Try it again in the order",
+    openReturn: "Open return",
+    stillToRefund: "still to refund, {{done}} of {{total}} pieces.",
   },
   orderStatuses: {
     pending: "Pending",
@@ -1598,10 +1606,6 @@ export const en = {
     emails: "Emails",
     emailBranding: "Email branding",
     home: "Home",
-    allOrders: "All orders",
-    archive: "Archive",
-    allProducts: "All products",
-    allCustomers: "All customers",
     discounts: "Discounts",
     onlineStore: "Online store",
     analytics: "Analytics",
@@ -1850,6 +1854,7 @@ export const en = {
     subjectEmailHint: "Enter the person's email to turn on the buttons below.",
     eraseAlso:
       "Also deleted: all exports of shop data listed above and CSV imports that were not run, because they may contain the person.",
+    noItems: "No items in this archive entry",
   },
   errors: {
     export_busy: "An export is already being prepared.",
@@ -2117,9 +2122,9 @@ export const en = {
     todo: "To do",
     nothing: "Nothing is waiting for you.",
     ordersToShip: {
-      one: "{{count}} order to fulfil",
-      few: "{{count}} orders to fulfil",
-      other: "{{count}} orders to fulfil",
+      one: "{{count}} order to ship",
+      few: "{{count}} orders to ship",
+      other: "{{count}} orders to ship",
     },
     paymentExceptions: {
       one: "{{count}} payment exception",
@@ -2309,6 +2314,8 @@ export const en = {
       other: "in {{count}} variants",
     },
     priceEach: "{{price}} each",
+    regularPrice: "regular price {{price}}",
+    priceNow: "Price now {{price}}",
   },
   editor: {
     outdated:
@@ -2487,6 +2494,7 @@ export const en = {
     afterSaving: "After saving {{prices}}",
     saving: "Saving…",
     waitForUpload: "You can save when the pictures are uploaded.",
+    stockHint: "Empty means 0: shoppers see it as out of stock.",
   },
   rte: {
     toolbar: "Text formatting",
@@ -2567,6 +2575,7 @@ export const en = {
       other: "Its values are removed from {{count}} products.",
     },
     onProductAndFilter: "On the product and in filters",
+    whereFilled: "You fill in the values on each product, under Parameters.",
   },
   markets: {
     title: "Markets",
@@ -2929,11 +2938,12 @@ export const en = {
     emptyTitle: "No price lists yet",
     emptyDesc:
       "Create a price list, assign it to a market and set the prices of your products in it.",
-    desc: "Each market sells for the prices of one list. Open a list to see and change its prices.",
+    desc: "Regular prices by market. Each market sells for the prices of one list; while a sale runs, shoppers can pay less.",
     usedIn: "Used in",
     notUsed: "Not used in any market",
     settings: "Name and markets",
-    about: "Prices with VAT in {{currency}}. {{markets}}",
+    about:
+      "Regular prices with VAT in {{currency}}. {{markets}} A running sale can make the price in the shop lower.",
     forMarkets: "Used in: {{markets}}.",
     search: "Search products or SKU",
     views: {
@@ -2951,7 +2961,7 @@ export const en = {
     priceOfAll: "Price of all variants: {{name}}",
     varies: "Differs",
     notSold: "Not sold",
-    before: "Before discount {{amount}}",
+    before: "Compare-at {{amount}}",
     draft: "Draft",
     changed: {
       one: "{{count}} price changed",
@@ -2978,7 +2988,7 @@ export const en = {
     showVariants: "Show variants ({{n}})",
     hideVariants: "Hide variants",
     notBelowBefore:
-      "Must be below the price before the discount, {{amount}}. Change that one on the product.",
+      "Must be below the compare-at price, {{amount}}. Change that one on the product.",
     problems: {
       one: "{{count}} price cannot be saved",
       few: "{{count}} prices cannot be saved",
@@ -2990,16 +3000,29 @@ export const en = {
       other: "Show the first one",
     },
     changeCode: "Set the code yourself",
+    howSaved: "Typed prices are saved with “Save prices” below the list.",
+    changesAll: {
+      one: "Changes {{count}} variant",
+      few: "Changes all {{count}} variants",
+      other: "Changes all {{count}} variants",
+    },
+    notSavedYet: "Not saved yet",
+    savedAll: {
+      one: "Saved for {{count}} variant",
+      few: "Saved for all {{count}} variants",
+      other: "Saved for all {{count}} variants",
+    },
+    savedOne: "Saved",
   },
   prices: {
     title: "Price and stock",
-    lead: "The compare-at price is shown crossed out. Sales apply on top of your price, and the discount is counted from the lowest price of the last 30 days.",
+    lead: "The compare-at price is shown crossed out. A sale lowers the regular price, and its percentage is counted from the lowest price of the last 30 days.",
     noLists: "Prices need a price list first.",
     saveFirst: "Add a variant and save the product, then set its price and stock.",
-    price: "Price ({{currency}})",
+    price: "Regular price ({{currency}})",
     compareAt: "Compare-at ({{currency}})",
-    current: "Current price",
-    omnibus: "30-day lowest",
+    current: "Price now",
+    omnibus: "Lowest price of the last 30 days",
     onSaleNoClaim: "On sale",
     onSale: "On sale (−{{percent}} %)",
     history: "Price history",
@@ -3008,17 +3031,17 @@ export const en = {
     to: "To",
     amount: "Amount",
     cause: "Cause",
-    cause_base: "Base price",
+    cause_base: "Regular price",
     cause_sale: "Sale",
     cause_tax: "Tax change",
     stop: "Stop selling",
     notSold: "Not sold",
     noHistory: "No price changes yet.",
     now: "now",
-    priceWithTax: "Price with tax",
-    withTax: "With tax",
+    priceWithTax: "Regular price with VAT",
+    withTax: "With VAT",
     details: "Compare-at prices and price history",
-    asOfHint: "Shows the current price and the 30-day lowest at that moment.",
+    asOfHint: "Shows the price and the lowest price of the last 30 days at that moment.",
     newVariants: "Save to create the variants, then enter their prices and quantities.",
     createList: "Create a price list",
     count: {
@@ -3031,9 +3054,13 @@ export const en = {
     noPrice: "No price",
     cleared: "cleared ({{currency}})",
     typedCompareAt: "compare-at {{price}}",
-    withTaxOptional: "With tax. Left empty, it is not sold in: {{markets}}.",
+    withTaxOptional: "With VAT. Left empty, the product is not sold in: {{markets}}.",
     save: "Save prices",
     saved: "Prices saved",
+    priceNow: "Price now {{price}}",
+    lowestWas: "Lowest price of the last 30 days {{price}}",
+    percentHint:
+      "The percentage compares the price now with the lowest price of the last 30 days, not with the regular price. The shop shows the same percentage.",
   },
   sales: {
     title: "Sale prices",
@@ -3055,7 +3082,7 @@ export const en = {
     targetSelected: "Selected categories and products",
     targetCategories: "Selected categories",
     productSearch: "Find products",
-    state: "State",
+    state: "Status",
     state_scheduled: "Scheduled",
     state_running: "Active",
     state_ended: "Ended",
@@ -3080,6 +3107,7 @@ export const en = {
     deletedTargets: "Deleted products or categories",
     locked:
       "This sale is active, so its discount and start cannot change: the shop has already shown these prices and must count them in the lowest price of the last 30 days. You can change the end, or end the sale and create a new one.",
+    overlaps: "Overlaps with: {{names}}. On products in both, shoppers pay the lower price.",
   },
   coupons: {
     title: "Coupons",
@@ -3114,6 +3142,7 @@ export const en = {
     advertised: "Advertised publicly",
     minHint:
       "Counts the goods at their current prices, sales included, before this coupon and without shipping.",
+    validIn: "Valid in: {{markets}}",
   },
   inventory: {
     title: "Inventory",
@@ -3149,7 +3178,7 @@ export const en = {
     untracked: "Not tracked",
     reservedShort: "{{n}} reserved",
     availableShort: "{{n}} available",
-    typeHint: "In stock: enter the new total, or +5 or −3.",
+    typeHint: "In stock: enter the new total, or +5 or −3. It is saved with “Save stock” or Enter.",
     saveStock: "Save stock",
     openProduct: "Open the product",
     trackOn: "Track stock",
@@ -3176,6 +3205,8 @@ export const en = {
     tooLow:
       "Not saved. There are {{stock}} in stock now and {{reserved}} of them reserved for orders, so it cannot go that low.",
     filterHint: "Low: 5 or fewer available, out of stock included.",
+    savedNow: "Saved. In stock {{stock}}, available {{available}}",
+    savedNowUntracked: "Saved. In stock {{stock}}",
   },
   webhooks: {
     title: "Webhooks",
@@ -3489,7 +3520,7 @@ export const en = {
     always: "No end date",
     products: "Products",
     nSelected: "{{n}} products selected",
-    state: "State",
+    state: "Status",
     state_open: "Open now",
     state_scheduled: "Scheduled",
     state_ended: "Ended",
@@ -3507,6 +3538,13 @@ export const en = {
     home: "The home page shows up to eight products that can be bought, from the newest open seasonal collection first.",
     off: "Seasonal collections are switched off, so none of them is on the home page.",
     untilStartOf: "Ends at the start of {{date}}",
+    whereManual: "shown where your theme has a place for it",
+    onHome: {
+      one: "{{count}} product on the home page now",
+      few: "{{count}} products on the home page now",
+      other: "{{count}} products on the home page now",
+    },
+    notOnHome: "not on the home page now",
   },
   recommendations: {
     title: "Recommendations",
@@ -3701,7 +3739,7 @@ export const en = {
     problemSubject: "{{locale}}: enter a subject of 1–200 characters.",
     problemBlocks: "{{locale}}: add 1–50 blocks.",
     problemBlock: "{{locale}}: block {{n}} is incomplete.",
-    unsavedHint: "Save your changes to preview, test or send them.",
+    unsavedHint: "Save your changes to test or send them.",
     scheduledAt: "Planned for",
     startedAt: "Sending started",
     finishedAt: "Sending finished",
@@ -3757,7 +3795,6 @@ export const en = {
     to: "To: {{name}}",
     sentClicked: "{{sent}} sent, {{clicked}} clicked",
     problems: "Show undelivered and skipped ({{n}})",
-    previewAfterSave: "Save the campaign to see how the email will look.",
     previewOptions: "See it as a certain subscriber",
     scheduleTitle: "Send the campaign",
     scheduleSet: "Schedule",
@@ -3790,7 +3827,7 @@ export const en = {
     consentHow: "How",
     consentVersion: "Version of the consent text",
     allCampaigns: "All campaigns",
-    noCampaignMatch: "No campaign in this state",
+    noCampaignMatch: "No campaign with this status",
     notSentYet: "Not sent yet",
     waitingResults: "Waiting for results",
     cancelledAt: "Cancelled",
@@ -3801,8 +3838,17 @@ export const en = {
     },
     clickers: "Recipients who clicked",
     countFailed: "The number could not be loaded.",
-    sentWaiting: "{{sent}} being sent, waiting for results",
+    sentWaiting: "{{sent}} sent, waiting for results",
     matchingWithout: "Blocked addresses and people without consent are left out.",
+    reachNow: "Can be emailed now",
+    details: "Language, market and consent",
+    soFar: "so far, still sending",
+    sendingSoFar: "Sent so far: {{sent}}, still sending",
+    previewTyped: "What you are writing now, in {{language}}.",
+    previewIncomplete: "{{language}}: write the subject and complete every block to see the email.",
+    counting: "Counting who can get it now",
+    withoutVersion:
+      "No version yet for: {{languages}}. They get the language of their market, otherwise the first one you write.",
   },
   emails: {
     title: "Emails",
@@ -3906,7 +3952,7 @@ export const en = {
   reviews: {
     title: "Reviews",
     description:
-      "What buyers wrote about your products. Nothing appears in the shop until you publish it.",
+      "What buyers wrote about your products. A review appears in the shop only when you publish it, and your public reply appears with it.",
     status_pending: "Waiting",
     status_published: "Published",
     status_rejected: "Rejected",
@@ -3921,7 +3967,7 @@ export const en = {
     rejected: "Review rejected",
     hidden: "Review hidden",
     reply: "Public reply",
-    replyHint: "Shown below the review in the shop. Leave empty to remove it.",
+    replyHint: "Everyone sees it below the review in the shop. Leave empty to remove it.",
     saveReply: "Save reply",
     replySaved: "Reply saved",
     policy:
@@ -4068,6 +4114,8 @@ export const en = {
     at_cart: "Left the cart",
     at_order: "Order delivered",
     at_watch: "Asked for the alert",
+    openEmail: "Open the email",
+    whyNotDelivered: "Not delivered: {{reason}}",
   },
   insights: {
     title: "Insights",

@@ -269,7 +269,6 @@ export function TxOrigin(props: { tx: Schemas["BankTransaction"] }) {
 function State(props: { tx: Schemas["BankTransaction"] }) {
   const difference = () => {
     const { tx } = props;
-    if (tx.to_return) return t("pay.toBeReturned");
     if (tx.status === "matched") {
       const gap =
         tx.order_status !== "cancelled" &&
@@ -284,7 +283,24 @@ function State(props: { tx: Schemas["BankTransaction"] }) {
   };
   return (
     <div>
-      <Badge tone={txTone[props.tx.status]}>{t(`txStatuses.${props.tx.status}`)}</Badge>
+      <Show
+        when={props.tx.to_return && props.tx.order_id}
+        fallback={
+          <Badge tone={txTone[props.tx.status]}>{t(`txStatuses.${props.tx.status}`)}</Badge>
+        }
+      >
+        {(order) => (
+          <>
+            <Badge tone="warning">{t("pay.refundNeeded")}</Badge>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {t("pay.matchedTo", { order: props.tx.order_number ?? "" })}
+            </p>
+            <A class={`text-sm ${linkClass}`} href={`/payments/exceptions#order-${order()}`}>
+              {t("pay.solve")}
+            </A>
+          </>
+        )}
+      </Show>
       <Show when={difference() ?? (props.tx.reason && t(`txReasons.${props.tx.reason}`))}>
         {(said) => <p class="mt-1 text-xs text-muted-foreground">{said()}</p>}
       </Show>

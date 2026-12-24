@@ -18,7 +18,8 @@ let productUrl = "";
 let list = "";
 
 const prices = () => page.getByRole("region", { name: "Price and stock" });
-const price = (variant: string) => prices().getByLabel(`Price (CZK): ${variant}`, { exact: true });
+const price = (variant: string) =>
+  prices().getByLabel(`Regular price (CZK): ${variant}`, { exact: true });
 const stock = (variant: string) => prices().getByLabel(`In stock: ${variant}`, { exact: true });
 const unsaved = () => page.getByText(/^Unsaved changes/);
 const update = () => page.getByRole("button", { name: /^Update variants/ });
@@ -204,7 +205,7 @@ test("a refused price leaves the product saved, and the next save sends only the
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const refused = prices().getByRole("alert");
   await expect(refused).toContainText("The product is saved, but these prices are not.");
-  await expect(refused).toContainText("Price (CZK): M / Red, M / Blue");
+  await expect(refused).toContainText("Regular price (CZK): M / Red, M / Blue");
   await expect(price("M / Red")).toHaveValue("520");
   await expect(unsaved()).toHaveText("Unsaved changes: 2 prices");
   expect(puts).toEqual(["/admin/v1/products/*", "/admin/v1/price-lists/*/prices"]);
@@ -241,6 +242,19 @@ test("on a phone the page jumps to price and visibility", async () => {
     await expect(jumps.getByRole("button", { name: part })).toBeVisible();
   await jumps.getByRole("button", { name: "Price and stock" }).click();
   await expect(prices().getByRole("columnheader", { name: "In stock" })).toBeInViewport();
+  const variant = page
+    .getByRole("table", { name: "Options and variants" })
+    .getByRole("row", { name: /^M \/ Red/ });
+  const opener = variant.getByRole("button", { name: /^M \/ Red/ });
+  await expect(opener).toContainText("CZK 520.00");
+  await expect(opener).toContainText(/\d+ pieces?|nothing in stock/);
+  await expect(variant.getByRole("textbox")).toHaveCount(0);
+  await opener.click();
+  await expect(opener).toHaveAttribute("aria-expanded", "true");
+  await expect(variant.getByRole("textbox", { name: "SKU: M / Red" })).toBeVisible();
+  await expect(variant.getByRole("textbox", { name: "EAN: M / Red" })).toBeVisible();
+  await expect(variant.getByRole("radio")).toBeVisible();
+  await expectAccessible(page, "variants on a phone");
   await jumps.getByRole("button", { name: "Visibility" }).click();
   await expect(page.getByLabel("Status")).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 860 });
@@ -550,7 +564,7 @@ test("a compare-at price is checked against the price stored now", async () => {
   await compareAt("S").fill("400");
   await compareAt("M").fill("550");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(prices().getByRole("alert")).toContainText("Price (CZK): M.");
+  await expect(prices().getByRole("alert")).toContainText("Regular price (CZK): M.");
   await expect(compareAt("M")).toBeFocused();
   await expect(compareAt("S")).toHaveValue("400.00");
   await expect(price("S")).toHaveValue("300.00");
@@ -616,7 +630,7 @@ test("two price lists in one currency fit on a phone", async () => {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/products/${id}`);
-  await expect(prices().getByLabel("Price (Velkoobchodní odběratelé): M")).toBeVisible();
+  await expect(prices().getByLabel("Regular price (Velkoobchodní odběratelé): M")).toBeVisible();
   await page.getByText("Compare-at prices and price history").click();
   const over = await prices()
     .getByRole("table")

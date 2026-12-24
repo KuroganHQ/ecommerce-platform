@@ -192,23 +192,38 @@ test("collections promise no place on the home page, and a schedule names its la
     });
   await seasonal("Older", "2026-01-01T00:00", "2099-02-28T00:00");
   await seasonal("Newer", "2026-02-01T00:00", "2099-03-31T10:00");
+  await page.route("**/recommendations/explain?*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ personalization: false, affinity: null, names: {} },
+        result: {
+          ...{ chain: ["seasonal"], strategy: "seasonal", title: "Newer", skipped: [] },
+          items: [{ product: { id: product }, strategy: "seasonal", score: 1 }],
+        },
+      },
+    }),
+  );
   await page.goto("/collections");
   await expect(row("Older")).toContainText("Open now");
   await expect(row("Older")).toContainText("Ends at the start of Feb 28, 2099");
-  await expect(page.getByRole("table")).not.toContainText("home page");
+  await expect(row("Newer")).toContainText("1 product on the home page now");
+  await expect(row("Older")).toContainText("not on the home page now");
   await expect(
     page.getByText(
       "The home page shows up to eight products that can be bought, from the newest open seasonal collection first.",
     ),
   ).toBeVisible();
   await expectAccessible(page, "collections");
+  await page.unroute("**/recommendations/explain?*");
 });
 
 test("stock is found by name and changed in the row with a reason", async () => {
   await page.goto("/products");
   await expect(page.getByRole("columnheader", { name: "Total stock" })).toBeVisible();
   await page.goto("/inventory");
-  await expect(page.getByText("In stock: enter the new total, or +5 or −3.")).toBeVisible();
+  await expect(
+    page.getByText("In stock: enter the new total, or +5 or −3.", { exact: false }),
+  ).toBeVisible();
   await expect(row(mat)).toBeVisible();
   await page.getByLabel("Search by name or SKU").fill("jógu");
   await expect(row(mat)).toHaveCount(0);
@@ -233,6 +248,7 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await expect(count).toHaveValue("17");
   await expect(count).toBeFocused();
   await expect(reason).toHaveCount(0);
+  await expect(page.getByText("Saved. In stock 17, available 17")).toBeVisible();
 
   await count.fill("-40");
   await count.press("Enter");
@@ -384,6 +400,6 @@ test("the hint of a second price names the markets it is for, not its currency",
   });
   await page.goto("/products/new");
   await expect(page.getByLabel("Price (Second)")).toHaveAccessibleDescription(
-    "With tax. Left empty, it is not sold in: Polsko.",
+    "With VAT. Left empty, the product is not sold in: Polsko.",
   );
 });

@@ -3,6 +3,7 @@ import {
   Button,
   Checkbox,
   Collapse,
+  Icon,
   radioClass,
   SelectField,
   TextField,
@@ -40,10 +41,10 @@ export function variantLabel(
   return values.map((x) => label(x?.name_i18n ?? {}) || "…").join(" / ");
 }
 
-function Cell(props: { name: string; class?: string; children: JSX.Element }) {
+function Cell(props: { name: string; class?: string; folded?: boolean; children: JSX.Element }) {
   return (
     <td
-      class={`flex items-center gap-3 py-1 @xl:table-cell @xl:px-3 @xl:py-1 ${props.class ?? ""}`}
+      class={`${props.folded ? "hidden" : "flex"} items-center gap-3 py-1 @xl:table-cell @xl:px-3 @xl:py-1 ${props.class ?? ""}`}
     >
       <span aria-hidden="true" class="w-20 shrink-0 text-sm text-muted-foreground @xl:hidden">
         {props.name}
@@ -243,6 +244,12 @@ export function VariantsEditor(props: {
   onVariants: (v: VariantDraft[]) => void;
 }) {
   const [heir, setHeir] = createSignal<number>();
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) => {
+    const next = new Set(opened());
+    if (!next.delete(key)) next.add(key);
+    setOpened(next);
+  };
   const next = createMemo((): { variants: VariantDraft[]; error?: string } => {
     try {
       return { variants: variantMatrix(props.options, props.variants, heir()) };
@@ -398,31 +405,49 @@ export function VariantsEditor(props: {
                 {(v, i) => {
                   const name = () => props.name(v());
                   const eanError = () => v().ean.trim() !== "" && !eanValid(v().ean.trim());
+                  const open = () => props.invalid || eanError() || opened().has(v().key);
+                  const has = () => {
+                    if (isNew(v().key)) return t("editor.newVariant");
+                    const h = props.holdings(v().key);
+                    return h && holdingsText(h);
+                  };
+                  const about = () => (
+                    <span class="block text-xs font-normal text-muted-foreground">
+                      {has()}
+                      <Show when={props.afterSaving(v().key)}>
+                        {(prices) => (
+                          <span class="block">{t("editor.afterSaving", { prices: prices() })}</span>
+                        )}
+                      </Show>
+                    </span>
+                  );
                   return (
                     <tr class={rowClass}>
                       <th
                         scope="row"
                         class="block pr-10 pb-1 text-left font-semibold text-heading @xl:table-cell @xl:px-3 @xl:py-2"
                       >
-                        {name()}
-                        <Show when={mixed()}>
-                          <span class="block text-xs font-normal text-muted-foreground">
-                            {(() => {
-                              if (isNew(v().key)) return t("editor.newVariant");
-                              const h = props.holdings(v().key);
-                              return h && holdingsText(h);
-                            })()}
-                            <Show when={props.afterSaving(v().key)}>
-                              {(prices) => (
-                                <span class="block">
-                                  {t("editor.afterSaving", { prices: prices() })}
-                                </span>
-                              )}
-                            </Show>
+                        <button
+                          type="button"
+                          class="flex w-full items-start gap-1.5 rounded-sm text-left @xl:hidden"
+                          aria-expanded={open()}
+                          onClick={() => toggle(v().key)}
+                        >
+                          <Icon
+                            name={open() ? "chevron-down" : "chevron-right"}
+                            class="mt-0.5 shrink-0 text-muted-foreground"
+                          />
+                          <span class="min-w-0">
+                            {name()}
+                            {about()}
                           </span>
-                        </Show>
+                        </button>
+                        <span class="hidden @xl:block">
+                          {name()}
+                          <Show when={mixed()}>{about()}</Show>
+                        </span>
                       </th>
-                      <Cell name={t("editor.sku")}>
+                      <Cell name={t("editor.sku")} folded={!open()}>
                         <TextField
                           hideLabel
                           label={`${t("editor.sku")}: ${name()}`}
@@ -433,7 +458,7 @@ export function VariantsEditor(props: {
                           maxLength={64}
                         />
                       </Cell>
-                      <Cell name={t("editor.ean")}>
+                      <Cell name={t("editor.ean")} folded={!open()}>
                         <TextField
                           hideLabel
                           label={`${t("editor.ean")}: ${name()}`}
@@ -445,7 +470,7 @@ export function VariantsEditor(props: {
                           error={eanError() && t("editor.invalidEan")}
                         />
                       </Cell>
-                      <Cell name={t("editor.weight")} class="@xl:w-32">
+                      <Cell name={t("editor.weight")} class="@xl:w-32" folded={!open()}>
                         <TextField
                           hideLabel
                           label={`${t("editor.weight")}: ${name()}`}
@@ -455,7 +480,7 @@ export function VariantsEditor(props: {
                           inputClass="figures text-right"
                         />
                       </Cell>
-                      <Cell name={t("editor.isDefault")}>
+                      <Cell name={t("editor.isDefault")} folded={!open()}>
                         <input
                           type="radio"
                           name="default-variant"

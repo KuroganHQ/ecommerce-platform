@@ -1,11 +1,22 @@
-import { Badge, Button, Card, ConfirmDialog, linkClass, showToast, type Tone } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Dialog,
+  linkClass,
+  showToast,
+  type Tone,
+} from "@platform/ui";
 import { A, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { mailProblem } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { MessageDetail } from "./Emails.tsx";
 import { kindLabel, RunState, reasonLabel, recipient } from "./Flows.tsx";
 
 const stepTone: Record<string, Tone> = { sent: "success", skipped: "neutral", failed: "error" };
@@ -134,45 +145,89 @@ function Source(props: { run: Schemas["FlowRun"] }) {
   );
 }
 
+type Step = Schemas["FlowStep"];
+
+const stepTitle = (s: Step) =>
+  s.subject ??
+  (s.reason === "review_invites"
+    ? reasonLabel(s.reason)
+    : t("flows.step", { n: String(s.step_number + 1) }));
+
+const stepState = (s: Step) =>
+  s.status === "sent" && s.email_status === "failed" ? "failed" : s.status;
+
 function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
-  const email = (n: number, badge: JSX.Element, text: string) => (
-    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
-      <span class="font-semibold text-heading">{t("flows.step", { n: String(n + 1) })}</span>
-      <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="figures text-muted-foreground">{text}</span>
-        {badge}
-      </span>
+  const { can } = useMembership();
+  const [reading, setReading] = createSignal<Step>();
+  const email = (title: string, badge: JSX.Element, text: string, more?: JSX.Element) => (
+    <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
+      <div class="min-w-0">
+        <p class="wrap-anywhere font-semibold text-heading">{title}</p>
+        <p class="figures text-muted-foreground">{text}</p>
+        {more}
+      </div>
+      {badge}
     </li>
   );
   const waiting = () => props.detail.run.status === "active";
   return (
-    <Show
-      when={props.detail.steps.length > 0 || waiting()}
-      fallback={<p class="p-4 text-sm text-muted-foreground">{t("flows.noSteps")}</p>}
-    >
-      <ul class="divide-y divide-border text-sm">
-        <For each={props.detail.steps}>
-          {(s) =>
-            email(
-              s.step_number,
-              <Badge tone={stepTone[s.status] ?? "neutral"}>{stepLabel(s.status)}</Badge>,
-              s.status === "sent"
-                ? formatDateTime(s.executed_at)
-                : [reasonLabel(s.reason), formatDateTime(s.executed_at)]
-                    .filter(Boolean)
-                    .join(" · "),
-            )
-          }
-        </For>
-        <Show when={waiting()}>
-          {email(
-            props.detail.run.next_step,
-            <Badge tone="info">{t("flows.stepStatus_waiting")}</Badge>,
-            t("flows.goesOut", { date: formatDateTime(props.detail.run.due_at) }),
-          )}
-        </Show>
-      </ul>
-    </Show>
+    <>
+      <Show
+        when={props.detail.steps.length > 0 || waiting()}
+        fallback={<p class="p-4 text-sm text-muted-foreground">{t("flows.noSteps")}</p>}
+      >
+        <ul class="divide-y divide-border text-sm">
+          <For each={props.detail.steps}>
+            {(s) =>
+              email(
+                stepTitle(s),
+                <Badge tone={stepTone[stepState(s)] ?? "neutral"}>{stepLabel(stepState(s))}</Badge>,
+                [
+                  s.subject && t("flows.step", { n: String(s.step_number + 1) }),
+                  s.status !== "sent" && reasonLabel(s.reason),
+                  formatDateTime(s.executed_at),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                <>
+                  <Show when={s.email_error}>
+                    {(error) => (
+                      <p class="wrap-anywhere text-error-700">
+                        {t("flows.whyNotDelivered", { reason: mailProblem(error()) })}
+                      </p>
+                    )}
+                  </Show>
+                  <Show when={can("admin") && s.message_id}>
+                    <button type="button" class={linkClass} onClick={() => setReading(s)}>
+                      {t("flows.openEmail")}
+                      <span class="sr-only">: {stepTitle(s)}</span>
+                    </button>
+                  </Show>
+                </>,
+              )
+            }
+          </For>
+          <Show when={waiting()}>
+            {email(
+              t("flows.step", { n: String(props.detail.run.next_step + 1) }),
+              <Badge tone="info">{t("flows.stepStatus_waiting")}</Badge>,
+              t("flows.goesOut", { date: formatDateTime(props.detail.run.due_at) }),
+            )}
+          </Show>
+        </ul>
+      </Show>
+      <Dialog
+        open={reading() !== undefined}
+        onOpenChange={(open) => !open && setReading(undefined)}
+        title={(() => {
+          const step = reading();
+          return step ? stepTitle(step) : "";
+        })()}
+        closeLabel={t("common.close")}
+      >
+        <Show when={reading()?.message_id}>{(id) => <MessageDetail id={id()} />}</Show>
+      </Dialog>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@ import { Avatar, Button, Card, EmptyState, linkClass, SearchBox } from "@platfor
 import { A } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
+import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, plural, t } from "../i18n/index.ts";
@@ -12,7 +13,7 @@ import { useSearchText } from "../lib/search-text.ts";
 export function Spent(props: { amounts: Schemas["MoneyView"][] }) {
   return (
     <For each={props.amounts} fallback="0">
-      {(amount) => <span class="block whitespace-nowrap">{amount.formatted}</span>}
+      {(amount) => <span class="block whitespace-nowrap">{viewMoney(amount)}</span>}
     </For>
   );
 }
@@ -127,9 +128,13 @@ export default function Customers() {
                         </td>
                         <td class={`${tdClass} figures text-right ${wide}`}>{c.orders}</td>
                         <td class={`${tdClass} figures text-right font-semibold text-heading`}>
-                          <Spent amounts={c.spent} />
+                          <Show when={c.orders > 0} fallback={<span class={wide}>0</span>}>
+                            <Spent amounts={c.spent} />
+                          </Show>
                           <p class="text-xs font-normal text-muted-foreground @2xl:hidden">
-                            {plural("orders.count", c.orders)}
+                            {c.orders > 0
+                              ? plural("orders.count", c.orders)
+                              : t("customers.noOrder")}
                           </p>
                           <Show when={c.last_order_at}>
                             {(at) => (

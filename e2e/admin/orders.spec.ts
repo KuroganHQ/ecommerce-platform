@@ -12,6 +12,7 @@ import {
   toCheckout,
 } from "../checkout/support";
 import {
+  adminMoney,
   assistant,
   eventually,
   expectAccessible,
@@ -209,7 +210,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   ).toBeVisible();
   await expect(main()).toContainText("For the second payment");
   await expect(main()).not.toContainText(/was sent back|returned/);
-  await expect(main().getByRole("button", { name: "Check the state" })).toBeVisible();
+  await expect(main().getByRole("button", { name: "Check the status" })).toBeVisible();
   await expect(main().getByRole("button", { name: "Try again" })).toHaveCount(0);
   await expect(main().getByRole("button", { name: /^Return|settled|^Close/i })).toHaveCount(0);
   await page.goto("/payments/exceptions");
@@ -321,7 +322,7 @@ test("checking a refund never asks for a payout, trying again does", async () =>
     return route.fulfill({ json: { status } });
   });
   await page.goto(`/orders/${id}`);
-  await main().getByRole("button", { name: "Check the state" }).click();
+  await main().getByRole("button", { name: "Check the status" }).click();
   await expect(page.getByText("The refund failed")).toBeVisible();
   await main().getByRole("button", { name: "Try again" }).click();
   await expect(main().getByRole("button", { name: "Try again" })).toHaveCount(0);
@@ -534,6 +535,7 @@ test("bank transfers show where they came from, can be found and lead to their d
         ...{ amount_minor: 6_300, currency: "EUR", received_minor: 151_200 },
         ...{ status: "unmatched", reason: "currency_mismatch" },
       },
+      { amount_minor: 200_000, status: "overpaid", order_status: "confirmed" },
     ].map((change, i) => ({ ...second, ...change, id: `t${i}`, counterparty_name: `Payer ${i}` }));
     const czk = (amount_minor: number) => ({ amount_minor, currency: "CZK", formatted: "" });
     const byHand = {
@@ -543,11 +545,22 @@ test("bank transfers show where they came from, can be found and lead to their d
         ...{ amount: czk(80_000), to_return: czk(80_000), on_its_way: czk(0), by_hand: true },
       },
     };
-    return route.fulfill({ json: { bank_transactions: [transfer, ...others], orders: [byHand] } });
+    const settling = (name: string, on_its_way: number) => ({
+      ...{ ...byHand, id: name, number: name, customer_name: name },
+      exception_money: {
+        ...{ amount: czk(80_000), to_return: czk(0), by_hand: false, on_its_way: czk(on_its_way) },
+      },
+    });
+    const orders = [byHand, settling("Travels", 80_000), settling("Returned", 0)];
+    return route.fulfill({ json: { bank_transactions: [transfer, ...others], orders } });
   });
   await page.goto("/payments/bank");
   await expect(rows()).toHaveCount(3);
-  await expect(rows().nth(1)).toContainText("MatchedTo be returned");
+  await expect(rows().nth(1)).toContainText("Refund neededMatched to order 100205");
+  await expect(rows().nth(1).getByRole("link", { name: "Solve it" })).toHaveAttribute(
+    "href",
+    `/payments/exceptions#order-${transfer.order_id}`,
+  );
   for (const row of [rows().first(), rows().last()]) {
     await expect(row).toContainText("2000145399/0800");
     await expect(row).toContainText("Variable symbol 100205");
@@ -601,6 +614,19 @@ test("bank transfers show where they came from, can be found and lead to their d
     from("Lucie Dvořáková").getByRole("link", { name: "See the transfer" }),
   ).toHaveAttribute("href", "/payments/bank?q=100203");
 
+  const twice = from("Payer 4");
+  await expect(twice).toContainText(
+    "Order 100205 was already paid. This is a second payment: the whole CZK 2,000.00 goes back",
+  );
+  await expect(twice).not.toContainText("Expected");
+  const group = (name: string) => page.getByRole("region", { name });
+  await expect(group("Needs you").getByRole("article")).toHaveCount(7);
+  await expect(group("Waiting for the card processor").getByRole("article")).toContainText(
+    "Travels",
+  );
+  await expect(group("Ready to close").getByRole("article")).toContainText("Returned");
+  await expect(group("Ready to close").getByRole("button", { name: "Close" })).toBeVisible();
+
   await row.getByRole("button", { name: "Actions" }).click();
   await page.getByRole("menuitem", { name: "Assign to order" }).click();
   const assign = page.getByRole("dialog");
@@ -611,11 +637,7 @@ test("bank transfers show where they came from, can be found and lead to their d
   await assign.getByLabel("Order number").fill(`00${placed.number}`);
   await expect(assign).toContainText("Jana Nováková");
   await expect(assign).toContainText("The order is cancelled and the amount differs.");
-  await expect(assign).toContainText(
-    new Intl.NumberFormat("en", { style: "currency", currency: "CZK" }).format(
-      placed.total.amount_minor / 100,
-    ),
-  );
+  await expect(assign).toContainText(adminMoney(placed.total));
   await expect(confirm).toBeEnabled();
   await expectAccessible(page, "assign a transfer");
   await page.keyboard.press("Escape");
@@ -668,11 +690,51 @@ test("the archive translates known statuses, hides placeholders and wraps long n
     main().getByText(`Original status: ${label}`).filter({ visible: true });
   await expect(original("Vyřízeno")).toHaveCount(1);
   await expect(original("Stornováno")).toHaveCount(1);
+  await expect(rows().nth(1)).toContainText("No items in this archive entry");
   await row.getByText("Show items (4)").click();
   await expect(row.getByText("Tričko")).toBeVisible();
   await expectAccessible(page, "archive on a phone");
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.unrouteAll();
+});
+
+test("an open return is named in the lists, with how late its refund is", async () => {
+  const day = 86_400_000;
+  await page.route("**/admin/v1/orders?*", async (route) => {
+    const response = await route.fetch();
+    const list: { items: Record<string, unknown>[] } = await response.json();
+    const [late, open] = list.items;
+    if (late) {
+      late.return_due_at = new Date(Date.now() - 2 * day).toISOString();
+      late.payment_status = "paid";
+    }
+    if (open) open.return_due_at = new Date(Date.now() + 5 * day).toISOString();
+    await route.fulfill({ response, json: list });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/orders");
+  await expect(rows().first()).toContainText("Refund 2 days overdue");
+  await expect(rows().nth(1)).toContainText("Open return");
+  await expect(rows().first()).toContainText(
+    /Paid(Bank transfer|Cash on delivery|Card|Test payment)/,
+  );
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "orders with returns on a phone");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.unrouteAll();
+});
+
+test("on a phone the delivery follows the items", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/orders/${id}`);
+  const top = async (name: string) =>
+    (await main().getByRole("heading", { name, level: 2 }).first().boundingBox())?.y ?? Number.NaN;
+  const delivery = await top("Delivery");
+  expect(await top("Items")).toBeLessThan(delivery);
+  expect(delivery).toBeLessThan(await top("Customer"));
+  expect(delivery).toBeLessThan(await top("Timeline"));
+  expect(await tooWide(page)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 860 });
 });
 
 test("on a phone what matters stands above the details", async () => {
@@ -744,6 +806,7 @@ test("on a phone what matters stands above the details", async () => {
               refunded_elsewhere: 1,
               refund_on_its_way: 0,
               refund_failed: 1,
+              failed_amount: { amount_minor: 45_000, currency: "CZK", formatted: "450,00 Kč" },
               amount: placed.total,
               overdue: false,
               goods_received_at: new Date().toISOString(),
@@ -782,19 +845,23 @@ test("on a phone what matters stands above the details", async () => {
   const top = async (text: string | RegExp) =>
     (await row.getByText(text).first().boundingBox())?.y ?? Number.NaN;
   const goods = await top("Tričko Henley");
-  expect(await top(placed.total.formatted)).toBeLessThan(goods);
+  expect(await top(adminMoney(placed.total))).toBeLessThan(goods);
   expect(await top("5 days left to refund")).toBeLessThan(goods);
   expect(await top("Confirm goods received")).toBeLessThan(goods);
   await expect(row).toContainText("Requested after the 14-day period");
   const partly = main().getByRole("article").last();
   await expect(partly).toContainText("The money for 1 of 2 pieces was already refunded.");
-  await expect(partly).toContainText(`${placed.total.formatted}5 days left to refund`);
+  await expect(partly).toContainText(`${adminMoney(placed.total)}5 days left to refund`);
   await expect(main().getByRole("article").nth(1)).toContainText(
     "The money for 1 of 2 pieces is on its way back.",
   );
   await expect(main().getByRole("article").nth(1)).not.toContainText("already");
   const failed = main().getByRole("article").nth(2);
-  await expect(failed).toContainText("The refund of 1 of 2 pieces failed.");
+  await expect(failed).toContainText("CZK 450.00 The refund of 1 of 2 pieces failed.");
+  await expect(failed).toContainText("still to refund, 1 of 2 pieces.");
+  await expect(
+    failed.getByRole("link", { name: "Refund the rest from the order" }),
+  ).toHaveAttribute("href", `/orders/${id}`);
   await expect(failed).not.toContainText(/already|on its way/);
   await expect(failed.getByRole("link", { name: "Try it again in the order" })).toHaveAttribute(
     "href",

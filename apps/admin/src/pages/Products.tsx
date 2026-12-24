@@ -45,6 +45,11 @@ function price(p: Product): string {
     : amount;
 }
 
+const regularPrice = (p: Product) =>
+  p.regular_from != null &&
+  p.currency &&
+  t("products.regularPrice", { price: formatMoney(p.regular_from, p.currency, locale()) });
+
 function Stock(props: { product: Product }) {
   const stock = () => props.product.stock;
   return (
@@ -328,7 +333,7 @@ export default function Products() {
                       </Th>
                       <Th>{t("products.colName")}</Th>
                       <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
-                      <Th class="hidden text-right @2xl:table-cell">{t("products.colPrice")}</Th>
+                      <Th class="hidden text-right @2xl:table-cell">{t("prices.current")}</Th>
                       <Th class="text-right">{t("products.colStock")}</Th>
                     </tr>
                   </thead>
@@ -373,7 +378,12 @@ export default function Products() {
                                   </span>
                                 </div>
                                 <span class="figures mt-1 block text-sm text-muted-foreground @2xl:hidden">
-                                  {price(p)}
+                                  {p.regular_from == null
+                                    ? price(p)
+                                    : t("products.priceNow", { price: price(p) })}
+                                  <Show when={regularPrice(p)}>
+                                    {(text) => <span class="block text-xs">{text()}</span>}
+                                  </Show>
                                 </span>
                               </div>
                             </div>
@@ -386,6 +396,11 @@ export default function Products() {
                             classList={{ "text-muted-foreground": p.price_from == null }}
                           >
                             {price(p)}
+                            <Show when={regularPrice(p)}>
+                              {(text) => (
+                                <span class="block text-xs text-muted-foreground">{text()}</span>
+                              )}
+                            </Show>
                           </td>
                           <td class={`${tdClass} figures text-right`}>
                             <Stock product={p} />

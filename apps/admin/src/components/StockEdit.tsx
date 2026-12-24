@@ -1,4 +1,4 @@
-import { Alert, Button, SelectField, showToast, TextField, tdClass } from "@platform/ui";
+import { Alert, Button, Icon, SelectField, showToast, TextField, tdClass } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -33,6 +33,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
   const qc = useQueryClient();
   const [typed, setTyped] = createStore<TypedStock>({ ...initial });
   const [error, setError] = createSignal<{ variant: string; message: string }>();
+  const [saved, setSaved] = createSignal<ReadonlySet<string>>(new Set());
   const adjustment = submission();
   const save = createMutation(() => ({
     mutationFn: async (level: StockLevel) => {
@@ -59,6 +60,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
       adjustment.done();
       const typedOn = JSON.stringify(typed[level.variant_id]) !== sent;
       if (!typedOn) setTyped(level.variant_id, undefined);
+      setSaved(new Set([...saved(), level.variant_id]));
       setError(undefined);
       onSaved?.();
       void qc.invalidateQueries({ queryKey: tenantKey("movements", level.variant_id) });
@@ -83,6 +85,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
   return {
     typed,
     save,
+    saved: (variant: string) => saved().has(variant),
     error: (variant: string) => (error()?.variant === variant ? error()?.message : undefined),
     set: (level: StockLevel, patch: Partial<TypedChange>) => {
       const next = { count: String(level.on_hand), ...typed[level.variant_id], ...patch };
@@ -138,7 +141,26 @@ export function StockChangeRow(props: {
   const entry = () => props.stock.typed[props.level.variant_id];
   const change = () => stockChange(entry()?.count ?? "", props.level.on_hand);
   return (
-    <Show when={entry()}>
+    <Show
+      when={entry()}
+      fallback={
+        <Show when={props.stock.saved(props.level.variant_id)}>
+          <tr class="bg-subtle">
+            <td colspan={props.columns} class={`${tdClass} text-left`}>
+              <p class="figures flex items-center gap-2 text-sm">
+                <Icon name="check-circle" class="shrink-0 text-success-600" />
+                {props.level.track
+                  ? t("inventory.savedNow", {
+                      stock: String(props.level.on_hand),
+                      available: String(props.level.available),
+                    })
+                  : t("inventory.savedNowUntracked", { stock: String(props.level.on_hand) })}
+              </p>
+            </td>
+          </tr>
+        </Show>
+      }
+    >
       {(typed) => (
         <tr class="bg-subtle">
           <td colspan={props.columns} class={`${tdClass} text-left`}>

@@ -270,6 +270,11 @@ export async function openPage(page: Page, ...path: string[]): Promise<void> {
     await menu.getByRole("link", { name, exact: true }).click();
 }
 
+export const adminMoney = (money: { amount_minor: number; currency: string }) =>
+  new Intl.NumberFormat("en", { style: "currency", currency: money.currency }).format(
+    money.amount_minor / 100,
+  );
+
 export const assistant = (page: Page) =>
   page
     .getByRole("region", { name: "Assistant", exact: true })

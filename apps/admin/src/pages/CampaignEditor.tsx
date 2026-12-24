@@ -15,7 +15,16 @@ import {
 } from "@platform/ui";
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { EmailBlockEditor } from "../components/EmailBlockEditor.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
@@ -136,28 +145,117 @@ function CampaignPreview(props: { campaign: Campaign }) {
           </div>
         </Collapse>
       </div>
-      <QueryState query={rendered}>
-        {(r) => (
-          <div class="flex flex-col gap-3">
-            <p class="text-sm">
-              <span class="text-muted-foreground">{t("marketing.subject")}: </span>
-              <span class="font-semibold text-heading">{r.subject}</span>
-            </p>
-            <iframe
-              title={t("marketing.previewFrame")}
-              sandbox=""
-              srcdoc={withBucketPictures(MEDIA_BASE, r.html)}
-              class="h-[36rem] w-full rounded-md border border-border bg-white"
-            />
-            <Collapse summary={t("marketing.plainText")}>
-              <pre class="max-h-96 overflow-auto rounded-md border border-border bg-subtle p-3 font-mono text-xs whitespace-pre-wrap">
-                {r.text}
-              </pre>
-            </Collapse>
-          </div>
-        )}
-      </QueryState>
+      <QueryState query={rendered}>{(r) => <RenderedEmail email={r} />}</QueryState>
     </Card>
+  );
+}
+
+const PREVIEW_PAUSE_MS = 500;
+
+function DraftPreview(props: { content: Content; locale: string }) {
+  const typed = createMemo(() => {
+    const only = { [props.locale]: props.content[props.locale] ?? blankContent() };
+    return contentProblem(only) ? "" : JSON.stringify(campaignInput("", "", only).content);
+  });
+  const [shown, setShown] = createSignal({ locale: props.locale, body: typed() });
+  createEffect(() => {
+    const next = { locale: props.locale, body: typed() };
+    const timer = setTimeout(() => setShown(next), PREVIEW_PAUSE_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const rendered = createQuery(() => ({
+    queryKey: tenantKey("campaign-draft-preview", shown().locale, shown().body),
+    enabled: shown().body !== "",
+    queryFn: () =>
+      unwrap(
+        api.POST("/admin/v1/campaigns/preview", {
+          params: { header: tenantHeader() },
+          body: { locale: shown().locale, content: JSON.parse(shown().body)[shown().locale] },
+        }),
+      ),
+    placeholderData: (previous: Schemas["RenderedEmail"] | undefined) => previous,
+  }));
+  return (
+    <Card
+      labelledBy="campaign-preview"
+      title={t("marketing.preview")}
+      description={t("marketing.previewTyped", { language: languageName(props.locale) })}
+    >
+      <Show
+        when={typed() !== ""}
+        fallback={
+          <EmptyState
+            icon="mail"
+            title={t("marketing.previewIncomplete", { language: languageName(props.locale) })}
+          />
+        }
+      >
+        <QueryState query={rendered}>{(email) => <RenderedEmail email={email} />}</QueryState>
+      </Show>
+    </Card>
+  );
+}
+
+function RenderedEmail(props: { email: Schemas["RenderedEmail"] }) {
+  return (
+    <div class="flex flex-col gap-3">
+      <p class="text-sm">
+        <span class="text-muted-foreground">{t("marketing.subject")}: </span>
+        <span class="font-semibold text-heading">{props.email.subject}</span>
+      </p>
+      <iframe
+        title={t("marketing.previewFrame")}
+        sandbox=""
+        srcdoc={withBucketPictures(MEDIA_BASE, props.email.html)}
+        class="h-[36rem] w-full rounded-md border border-border bg-white"
+      />
+      <Collapse summary={t("marketing.plainText")}>
+        <pre class="max-h-96 overflow-auto rounded-md border border-border bg-subtle p-3 font-mono text-xs whitespace-pre-wrap">
+          {props.email.text}
+        </pre>
+      </Collapse>
+    </div>
+  );
+}
+
+function Reach(props: { rules: Schemas["Rules"] | undefined; written: string[] }) {
+  const audience = useAudience(
+    () => props.rules ?? { match: "all", conditions: [] },
+    () => props.rules !== undefined,
+  );
+  const named = (codes: [string, number][]) =>
+    codes.map(([code, count]) => `${languageName(code)} (${count})`).join(", ");
+  const missing = () =>
+    Object.entries(audience.data?.by_locale ?? {}).filter(
+      ([code]) => !props.written.includes(code),
+    );
+  return (
+    <div role="status" class="grid gap-1 text-sm">
+      <Show
+        when={audience.data}
+        fallback={
+          <p class="text-muted-foreground">
+            {audience.isError ? t("marketing.countFailed") : t("marketing.counting")}
+          </p>
+        }
+      >
+        {(data) => (
+          <>
+            <p>
+              <strong class="font-semibold text-heading">
+                {plural("marketing.matching", data().count)}
+              </strong>
+              <Show when={data().count > 0}>{`: ${named(Object.entries(data().by_locale))}`}</Show>
+            </p>
+            <Show when={props.written.length > 0 && missing().length > 0}>
+              <p class="text-muted-foreground">
+                {t("marketing.withoutVersion", { languages: named(missing()) })}
+              </p>
+            </Show>
+          </>
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -383,6 +481,14 @@ export default function CampaignEditor() {
             onChange={setSegmentId}
           />
         </div>
+        <div class="mt-4">
+          <Reach
+            rules={
+              segments.data && (segments.data.items.find((x) => x.id === segmentId())?.rules ?? {})
+            }
+            written={Object.keys(body().content)}
+          />
+        </div>
       </Card>
       <Card title={t("marketing.contentTitle")} description={t("marketing.languagesHint")}>
         <Tabs
@@ -435,6 +541,9 @@ export default function CampaignEditor() {
           disabled={!unsaved()}
         >
           {t("common.save")}
+        </Button>
+        <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
+          {t("marketing.preview")}
         </Button>
         <Show when={params.id && unsaved()}>
           <p class="text-sm text-muted-foreground">{t("marketing.unsavedHint")}</p>
@@ -542,9 +651,11 @@ export default function CampaignEditor() {
     <Show when={campaign.data}>
       {(c) => (
         <>
-          <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
-            {t("marketing.preview")}
-          </Button>
+          <Show when={!isDraft()}>
+            <Button class="@5xl:hidden" onClick={() => showSection("campaign-preview")}>
+              {t("marketing.preview")}
+            </Button>
+          </Show>
           <Button
             disabled={unsaved()}
             onClick={() => {
@@ -599,9 +710,7 @@ export default function CampaignEditor() {
           <Show when={loaded()} fallback={<LoadingState label={t("common.loading")} />}>
             <div class={beside}>
               {editor()}
-              <Card title={t("marketing.preview")}>
-                <EmptyState icon="mail" title={t("marketing.previewAfterSave")} />
-              </Card>
+              <DraftPreview content={content()} locale={locale()} />
             </div>
           </Show>
         </Match>
@@ -612,7 +721,9 @@ export default function CampaignEditor() {
                 <Show when={c.status === "draft"} fallback={summary(c)}>
                   {editor()}
                 </Show>
-                <CampaignPreview campaign={c} />
+                <Show when={unsaved()} fallback={<CampaignPreview campaign={c} />}>
+                  <DraftPreview content={content()} locale={locale()} />
+                </Show>
               </div>
             )}
           </QueryState>

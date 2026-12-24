@@ -16,7 +16,6 @@ import { formatDate, formatDateTime, locale, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
-import { formatMoney } from "../../lib/money.ts";
 import {
   type CashStep,
   isErased,
@@ -33,6 +32,7 @@ import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
 import {
+  adminMoney,
   customerName,
   DownloadButton,
   FulfillmentState,
@@ -40,9 +40,12 @@ import {
   labelReady,
   Picture,
   useFulfillmentRefresh,
+  viewMoney,
 } from "./shared.tsx";
 
 type Data = { data: Schemas["AdminOrder"] };
+
+export const afterDelivery = "@max-xl:order-2";
 
 const figureCell = `${tdClass} figures whitespace-nowrap text-right`;
 
@@ -53,7 +56,7 @@ export function Items(props: Data) {
   const price = (line: Schemas["OrderLineView"]) => (
     <>
       <span classList={{ "font-semibold text-heading": line.quantity > 1 }}>{line.quantity}</span> ×{" "}
-      {line.unit_price.formatted}
+      {viewMoney(line.unit_price)}
     </>
   );
   return (
@@ -96,7 +99,7 @@ export function Items(props: Data) {
                       <p class="figures text-sm @xl:hidden">{price(line)}</p>
                       <Show when={line.discount.amount_minor !== 0}>
                         <p class="figures text-xs text-muted-foreground">
-                          {t("orders.discount")}: {line.discount.formatted}
+                          {t("orders.discount")}: {viewMoney(line.discount)}
                         </p>
                       </Show>
                     </div>
@@ -104,7 +107,7 @@ export function Items(props: Data) {
                 </td>
                 <td class={`${figureCell} hidden @xl:table-cell`}>{price(line)}</td>
                 <td class={`${figureCell} pr-4 font-semibold text-heading`}>
-                  {line.total.formatted}
+                  {viewMoney(line.total)}
                 </td>
               </tr>
             )}
@@ -138,14 +141,14 @@ function Totals(props: { order: Schemas["OrderView"] }) {
                 {(code) => <> ({code()})</>}
               </Show>
             </dt>
-            <dd class="figures">{props.order[key].formatted}</dd>
+            <dd class="figures">{viewMoney(props.order[key])}</dd>
           </>
         )}
       </For>
       <dt class="text-base font-semibold text-heading!">{t("orderTotals.total")}</dt>
-      <dd class="figures text-base font-semibold text-heading">{props.order.total.formatted}</dd>
+      <dd class="figures text-base font-semibold text-heading">{viewMoney(props.order.total)}</dd>
       <dt>{t("orders.includesVat")}</dt>
-      <dd class="figures text-muted-foreground">{props.order.vat_total.formatted}</dd>
+      <dd class="figures text-muted-foreground">{viewMoney(props.order.vat_total)}</dd>
     </dl>
   );
 }
@@ -167,9 +170,9 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
             {(row) => (
               <tr>
                 <td class={tdClass}>{row.rate} %</td>
-                <td class={figureCell}>{row.net.formatted}</td>
-                <td class={figureCell}>{row.vat.formatted}</td>
-                <td class={`${figureCell} hidden @xl:table-cell`}>{row.gross.formatted}</td>
+                <td class={figureCell}>{viewMoney(row.net)}</td>
+                <td class={figureCell}>{viewMoney(row.vat)}</td>
+                <td class={`${figureCell} hidden @xl:table-cell`}>{viewMoney(row.gross)}</td>
               </tr>
             )}
           </For>
@@ -180,8 +183,8 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
           <p class="px-3 text-sm text-muted-foreground">
             {t("orders.chargeVat", {
               charge: t(`chargeKinds.${charge.kind}`),
-              total: charge.total.formatted,
-              vat: charge.tax.formatted,
+              total: viewMoney(charge.total),
+              vat: viewMoney(charge.tax),
             })}
           </p>
         )}
@@ -194,7 +197,7 @@ const rowClass = "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-
 
 export function Shipments(props: Data) {
   return (
-    <Card title={t("fulfillment.shipments")} padding="none">
+    <Card class={afterDelivery} title={t("fulfillment.shipments")} padding="none">
       <ul class="divide-y divide-border">
         <For each={props.data.shipments}>
           {(shipment) => (
@@ -258,14 +261,14 @@ const reasonText = (reason: NonNullable<ReturnType<typeof refundReason>>) =>
 export function Refunds(props: Data) {
   const note = (id: string) => props.data.invoices.find((i) => i.id === id)?.number;
   return (
-    <Card id="refunds" title={t("fulfillment.refunds")} padding="none">
+    <Card id="refunds" class={afterDelivery} title={t("fulfillment.refunds")} padding="none">
       <ul class="divide-y divide-border">
         <For each={props.data.refunds}>
           {(refund) => (
             <li class={rowClass}>
               <div class="grid min-w-0 gap-0.5">
                 <p class="flex flex-wrap items-center gap-2">
-                  <span class="figures font-semibold text-heading">{refund.amount.formatted}</span>
+                  <span class="figures font-semibold text-heading">{viewMoney(refund.amount)}</span>
                   <FulfillmentState value={refund.status} />
                 </p>
                 <Show when={refundReason(refund)}>
@@ -401,7 +404,7 @@ function useActorName() {
 }
 
 const orderMoney = (order: Schemas["OrderView"], minor: number) =>
-  formatMoney(minor, order.currency, order.locale);
+  adminMoney(minor, order.currency);
 
 export function Timeline(props: Data) {
   const actorName = useActorName();
@@ -412,7 +415,7 @@ export function Timeline(props: Data) {
       number: entry.number ?? "",
     });
   return (
-    <Card title={t("orders.events")}>
+    <Card class={afterDelivery} title={t("orders.events")}>
       <OrderNote orderId={props.data.order.id} />
       <ol class="mt-5 flex flex-col">
         <For each={timeline(props.data)}>
@@ -522,7 +525,7 @@ export function Customer(props: Data) {
   const name = () =>
     customerName((order().billing_address ?? order().shipping_address)?.name, order().email);
   return (
-    <Card title={t("orders.customer")}>
+    <Card class={afterDelivery} title={t("orders.customer")}>
       <div class="grid gap-3 break-words text-sm">
         <div>
           <Show
@@ -589,7 +592,11 @@ export function Delivery(props: Data) {
       ? undefined
       : (props.data.order.shipping_address ?? props.data.order.billing_address);
   return (
-    <Card title={t("orders.delivery")} actions={<EditShippingAddress data={props.data} />}>
+    <Card
+      class="@max-xl:order-1"
+      title={t("orders.delivery")}
+      actions={<EditShippingAddress data={props.data} />}
+    >
       <div class="grid gap-3 text-sm">
         <div>
           <p class="font-semibold text-heading">{shipping().name}</p>
@@ -649,7 +656,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
       : undefined;
   };
   return (
-    <Card title={t("orders.payment")}>
+    <Card class={afterDelivery} title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
         <p class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-heading">{t(`paymentKinds.${payment().method}`)}</span>
@@ -712,7 +719,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
 
 export function Documents(props: Data) {
   return (
-    <Card title={t("fulfillment.documents")} padding="none">
+    <Card class={afterDelivery} title={t("fulfillment.documents")} padding="none">
       <ul class="divide-y divide-border">
         <For each={props.data.invoices}>
           {(invoice) => (
@@ -725,7 +732,7 @@ export function Documents(props: Data) {
                   <span class="figures font-semibold text-heading">{invoice.number}</span>
                 </p>
                 <p class="figures text-muted-foreground">
-                  {formatDate(invoice.issued_on)} · {invoice.total.formatted}
+                  {formatDate(invoice.issued_on)} · {viewMoney(invoice.total)}
                 </p>
                 <Show when={!invoice.pdf_ready}>
                   <p class="text-xs text-muted-foreground">{t("fulfillment.pdfPending")}</p>

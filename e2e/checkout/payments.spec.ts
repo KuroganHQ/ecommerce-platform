@@ -222,7 +222,7 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   await expectAccessible(admin, "accept a short payment");
   await accept.getByRole("button", { name: "Accept, write off CZK 100.00" }).click();
   await expect(row).toHaveCount(0);
-  await openPage(admin, "Orders", "All orders");
+  await openPage(admin, "Orders");
   await admin.getByRole("link", { name: s.number, exact: true }).click();
   const came = new Intl.NumberFormat("cs", { style: "currency", currency: "CZK" }).format(
     (s.total.amount_minor - 10_000) / 100,
@@ -260,7 +260,7 @@ test("COD: delivered, collected in cash with rounding, remitted", async ({ brows
   expect(o.status).toBe("confirmed");
   expect(o.total.amount_minor % 100).not.toBe(0);
 
-  await openPage(admin, "Orders", "All orders");
+  await openPage(admin, "Orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   await expect(admin.getByText("Pays on delivery").first()).toBeVisible();
   await moreAction(admin, "Mark as delivered");

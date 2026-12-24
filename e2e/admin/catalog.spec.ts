@@ -247,8 +247,8 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   // Per-variant prices in the product editor.
   await page.goto(productUrl);
   const prices = page.getByRole("region", { name: "Price and stock" });
-  await prices.getByLabel("Price (CZK): S", { exact: true }).fill("499");
-  await prices.getByLabel("Price (CZK): M", { exact: true }).fill("549,90");
+  await prices.getByLabel("Regular price (CZK): S", { exact: true }).fill("499");
+  await prices.getByLabel("Regular price (CZK): M", { exact: true }).fill("549,90");
   await expect(page.getByText("Unsaved changes: 2 prices")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
@@ -268,7 +268,11 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await screenshot(page, "12-sales");
   await page.goto(productUrl);
   await expect(prices.getByRole("row", { name: /^S/ })).toContainText("On sale (−10 %)");
-  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("CZK 449.10");
+  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("Price now CZK 449.10");
+  await expect(prices.getByRole("row", { name: /^S/ })).toContainText(
+    "Lowest price of the last 30 days CZK 499.00",
+  );
+  await expect(prices).toContainText("compares the price now with the lowest price");
   await prices.getByText("Compare-at prices and price history").click();
   await prices.getByText("Price history: S").click();
   await expect(prices.getByRole("cell", { name: "Sale", exact: true }).first()).toBeVisible();
@@ -311,7 +315,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
 test("saving the product keeps typed prices, and a new variant can be priced", async () => {
   await page.goto(productUrl);
   const prices = page.getByRole("region", { name: "Price and stock" });
-  const small = prices.getByLabel("Price (CZK): S", { exact: true });
+  const small = prices.getByLabel("Regular price (CZK): S", { exact: true });
   await small.fill("510");
   await page.getByText("Size · S, M").click();
   const values = page.getByRole("group", { name: "Size" });
@@ -321,7 +325,7 @@ test("saving the product keeps typed prices, and a new variant can be priced", a
   await page.getByRole("button", { name: "Update variants" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
-  const large = prices.getByLabel("Price (CZK): L", { exact: true });
+  const large = prices.getByLabel("Regular price (CZK): L", { exact: true });
   await expect(large).toBeVisible();
   await expect(small).toHaveValue("510.00");
 

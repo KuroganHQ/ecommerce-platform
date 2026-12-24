@@ -164,9 +164,11 @@ export default function Campaigns() {
                                 <p class="figures">
                                   {finished
                                     ? t(
-                                        resultsKnown(c.stats)
-                                          ? "marketing.sentClicked"
-                                          : "marketing.sentWaiting",
+                                        c.status === "sending"
+                                          ? "marketing.sendingSoFar"
+                                          : resultsKnown(c.stats)
+                                            ? "marketing.sentClicked"
+                                            : "marketing.sentWaiting",
                                         { sent: c.stats.sent, clicked: c.stats.clicked },
                                       )
                                     : t("marketing.notSentYet")}
@@ -194,6 +196,11 @@ export default function Campaigns() {
                                 class={`${tdClass} figures hidden text-right font-semibold text-heading @2xl:table-cell`}
                               >
                                 {c.stats.sent}
+                                <Show when={c.status === "sending"}>
+                                  <p class="text-xs font-normal text-muted-foreground">
+                                    {t("marketing.soFar")}
+                                  </p>
+                                </Show>
                               </td>
                               <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
                                 <Show

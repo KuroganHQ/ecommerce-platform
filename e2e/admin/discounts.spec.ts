@@ -53,6 +53,7 @@ test("typed prices survive a search and are saved together", async () => {
   await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await henley.fill("499,90");
   await expect(bar()).toBeVisible();
+  await expect(row("Tričko Henley")).toContainText(/Changes all \d+ variants/);
 
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
@@ -73,6 +74,7 @@ test("typed prices survive a search and are saved together", async () => {
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(page.getByText("Prices saved")).toBeVisible();
   await expect(bar()).toHaveCount(0);
+  await expect(row("Tričko Henley")).toContainText(/Saved for all \d+ variants/);
   const saved = prices().split("\n");
   expect(saved[0]).toBe("29900|1");
   expect(saved[1]).toMatch(/^49990\|\d+$/);
@@ -148,7 +150,7 @@ test("saving an amount leaves the price before the discount alone", async () => 
   ).toBe("70000");
   await page.reload();
   await henley.fill("700");
-  await expect(row("Tričko Henley")).toContainText("Must be below the price before the discount");
+  await expect(row("Tričko Henley")).toContainText("Must be below the compare-at price");
   await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await page.getByRole("button", { name: "Discard" }).click();
   sql(`UPDATE variant_prices SET compare_at_minor = NULL, amount_minor = 49990
@@ -344,7 +346,7 @@ test("a coupon says how often it was used and when it ends", async () => {
   await page.goto("/coupons");
   await expect(row(code)).toContainText("Used 12 times");
   await expect(row(code)).toContainText("Active");
-  await expect(row(code)).toContainText("Ends in 3 days");
+  await expect(row(code)).toContainText(/Ends in 3 days, \w{3} \d+, \d{4}/);
   await row(code).getByRole("button", { name: code, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: code });
   await dialog.getByText("Conditions and limits").click();
@@ -401,4 +403,25 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   await page.setViewportSize({ width: 1280, height: 860 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   sql(`DELETE FROM sales WHERE name = '${name}'`);
+});
+
+test("sales that meet on a product say so, with the rule", async () => {
+  const [wide, narrow, alone] = ["Celý", "Část", "Jinde"].map((n) => `${n} ${run}`);
+  const start = "now() + interval '400 days'";
+  sql(`INSERT INTO sales (tenant_id, name, kind, value, starts_at, ends_at, targets)
+       SELECT ${demo}, v.name, 'percent', 500, v.starts, v.starts + interval '1 day', v.targets
+       FROM (VALUES
+         ('${wide}', ${start}, '{"all": true}'::jsonb),
+         ('${narrow}', ${start}, jsonb_build_object('product_ids', (SELECT jsonb_agg(id) FROM
+           (SELECT id FROM products WHERE tenant_id = ${demo} ORDER BY id LIMIT 1) p))),
+         ('${alone}', ${start} + interval '2 days', '{"all": true}'::jsonb)
+       ) AS v (name, starts, targets)`);
+  await page.goto("/sales");
+  await expect(row(narrow ?? "")).toContainText(
+    `Overlaps with: ${wide}. On products in both, shoppers pay the lower price.`,
+  );
+  await expect(row(wide ?? "").first()).toContainText(narrow ?? "");
+  await expect(row(alone ?? "")).not.toContainText("Overlaps");
+  await expectAccessible(page, "overlapping sales");
+  sql(`DELETE FROM sales WHERE name IN ('${wide}', '${narrow}', '${alone}')`);
 });

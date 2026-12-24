@@ -102,6 +102,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const [stopping, setStopping] = createSignal<Goods>();
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const [target, setTarget] = createSignal<string>();
+  const [justSaved, setJustSaved] = createSignal<ReadonlySet<string>>(new Set());
   const key = () => tenantKey("price-list-prices", props.list.id);
 
   const pages = createInfiniteQuery(() => ({
@@ -211,6 +212,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           known(),
         ),
       );
+      setJustSaved(new Set(saved.items.map((p) => p.variant_id)));
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
       await reload();
     },
@@ -263,6 +265,17 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   };
   const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
+    const said = () => {
+      if (variants.every((v) => typed()[v.id] !== undefined))
+        return variants.length > 1
+          ? plural("priceLists.changesAll", variants.length)
+          : t("priceLists.notSavedYet");
+      if (variants.some((v) => typed()[v.id] !== undefined || !justSaved().has(v.id)))
+        return undefined;
+      return variants.length > 1
+        ? plural("priceLists.savedAll", variants.length)
+        : t("priceLists.savedOne");
+    };
     return (
       <div
         id={fieldId(id)}
@@ -280,10 +293,17 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           inputMode="decimal"
           inputClass="figures w-28 text-right"
         />
-        <Show when={variants.length > 1}>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {plural("priceLists.allVariants", variants.length)}
-          </p>
+        <Show
+          when={said()}
+          fallback={
+            <Show when={variants.length > 1}>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {plural("priceLists.allVariants", variants.length)}
+              </p>
+            </Show>
+          }
+        >
+          {(text) => <p class="mt-0.5 text-xs font-semibold text-heading">{text()}</p>}
         </Show>
       </div>
     );
@@ -450,12 +470,10 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
                 ) : undefined
               }
             >
-              <p
-                role="status"
-                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
-              >
-                {plural("priceLists.products", data.pages[0]?.total ?? 0)}
-              </p>
+              <div class="flex flex-wrap gap-x-3 gap-y-1 border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground">
+                <p role="status">{plural("priceLists.products", data.pages[0]?.total ?? 0)}</p>
+                <p>{t("priceLists.howSaved")}</p>
+              </div>
               <table class={tableClass}>
                 <thead>
                   <tr>

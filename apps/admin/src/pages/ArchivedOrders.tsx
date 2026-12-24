@@ -154,7 +154,10 @@ function Customer(props: { order: Schemas["ArchivedOrder"] }) {
 function Goods(props: { order: Schemas["ArchivedOrder"] }) {
   const lines = () => archivedLines(props.order.lines);
   return (
-    <Show when={lines().length}>
+    <Show
+      when={lines().length}
+      fallback={<p class="text-xs text-muted-foreground">{t("data.noItems")}</p>}
+    >
       <Collapse
         summary={t("data.showItems", {
           count: lines().reduce((sum, line) => sum + line.quantity, 0),

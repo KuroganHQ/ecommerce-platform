@@ -1,13 +1,13 @@
 import { Badge, Button, type ButtonSize, Icon, type Tone } from "@platform/ui";
 import { useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { locale, t } from "../../i18n/index.ts";
+import { createEffect, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { locale, plural, t } from "../../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { mediaUrl } from "../../lib/config.ts";
 import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { formatMoney } from "../../lib/money.ts";
-import { isErased } from "../../lib/orders.ts";
+import { isErased, openReturn, problemState } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 
 export const customerName = (name: string | null | undefined, email: string) =>
@@ -15,6 +15,47 @@ export const customerName = (name: string | null | undefined, email: string) =>
 
 export const adminMoney = (minor: number, currency: string) =>
   formatMoney(minor, currency, locale());
+
+export const viewMoney = (money: Pick<Schemas["MoneyView"], "amount_minor" | "currency">) =>
+  adminMoney(money.amount_minor, money.currency);
+
+export const lateText = (days: number) =>
+  days > 0 ? plural("withdrawals.daysLate", days) : t("fulfillment.overdue");
+
+export function ReturnBadge(props: { order: Schemas["AdminOrderSummary"] }) {
+  return (
+    <Show when={openReturn(props.order)}>
+      {(state) => {
+        const now = state();
+        return now.key === "late" ? (
+          <Badge tone="error">{lateText(now.days)}</Badge>
+        ) : (
+          <Badge tone="warning">{t("withdrawals.openReturn")}</Badge>
+        );
+      }}
+    </Show>
+  );
+}
+
+export function ProblemBadge(props: { money: Schemas["ExceptionMoney"] }) {
+  const state = () => problemState(props.money);
+  return (
+    <Switch
+      fallback={
+        <Badge tone="warning" icon="warning">
+          {t("orders.toReturn", { amount: viewMoney(props.money.to_return) })}
+        </Badge>
+      }
+    >
+      <Match when={state() === "on_its_way"}>
+        <Badge tone="info">{t("orders.onItsWay")}</Badge>
+      </Match>
+      <Match when={state() === "returned"}>
+        <Badge>{t("orders.moneyReturned")}</Badge>
+      </Match>
+    </Switch>
+  );
+}
 
 export function useHashTarget(ready: () => unknown) {
   let done = false;

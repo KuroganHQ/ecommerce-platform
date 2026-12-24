@@ -42,7 +42,7 @@ test.afterAll(async () => {
 });
 
 const main = () => page.getByRole("main");
-const paid = /1\s000,00\sKč/;
+const paid = /CZK\s1,000\.00/;
 
 test("the list names the customer and what they spent, and opens their page", async () => {
   await page.goto("/customers");

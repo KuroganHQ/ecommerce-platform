@@ -81,7 +81,7 @@ async function listed(): Promise<number> {
 }
 
 for (const { text, url } of [
-  { text: /orders? to fulfil/, url: "/orders?to_ship=true" },
+  { text: /orders? to ship/, url: "/orders?to_ship=true" },
   { text: /payment exceptions?/, url: "/payments/exceptions" },
   { text: /open withdrawals?/, url: "/withdrawals" },
   { text: /reviews? to approve/, url: "/marketing/reviews" },
@@ -129,7 +129,7 @@ test("the order list shows and clears the filter Home opened", async () => {
   await page.goto("/orders?to_ship=true");
   const view = (name: string) => page.getByRole("tab", { name, exact: true });
   await expect(view("To ship")).toHaveAttribute("aria-selected", "true");
-  await expectAccessible(page, "orders to fulfil");
+  await expectAccessible(page, "orders to ship");
   await view("All").click();
   await expect(page).toHaveURL("/orders");
   await expect(page.getByRole("cell", { name: "Delivered" }).first()).toBeVisible();
@@ -148,17 +148,24 @@ test("the last 30 days show each currency on its own and lead to the report", as
 test("Home asks again when it is opened again", async () => {
   await answer({ orders_to_ship: 1 })(page);
   await page.goto("/");
-  await expect(row(/^1 order to fulfil/)).toBeVisible();
+  await expect(row(/^1 order to ship/)).toBeVisible();
   await openPage(page, "Products");
   await answer({ orders_to_ship: 2 })(page);
   await openPage(page, "Home");
-  await expect(row(/^2 orders to fulfil/)).toBeVisible();
+  await expect(row(/^2 orders to ship/)).toBeVisible();
+});
+
+test("a refund past its deadline says how many days", async () => {
+  const due = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  await answer({ withdrawals: 1, next_refund_due_at: due })(page);
+  await page.goto("/");
+  await expect(row(/^1 open withdrawal/)).toContainText("Refund 2 days overdue");
 });
 
 test("only what waits is listed, and nothing waiting says so", async () => {
   await answer({ payment_exceptions: 0, reviews: 0 })(page);
   await page.goto("/");
-  await expect(todo().getByRole("link")).toHaveText([/^7 orders to fulfil/, /^1 open withdrawal/]);
+  await expect(todo().getByRole("link")).toHaveText([/^7 orders to ship/, /^1 open withdrawal/]);
   await answer({ orders_to_ship: 0, payment_exceptions: 0, withdrawals: 0, reviews: 0 })(page);
   await page.goto("/");
   await expect(todo().getByText("Nothing is waiting for you.")).toBeVisible();
@@ -188,9 +195,9 @@ test("one failing source does not hide the other", async () => {
 test("counts read right in Czech, Slovak and English", async () => {
   await page.goto("/");
   for (const [locale, one, few, many] of [
-    ["cs", "1 objednávka k vyřízení", "3 objednávky k vyřízení", "5 objednávek k vyřízení"],
-    ["sk", "1 objednávka na vybavenie", "3 objednávky na vybavenie", "5 objednávok na vybavenie"],
-    ["en", "1 order to fulfil", "3 orders to fulfil", "5 orders to fulfil"],
+    ["cs", "1 objednávka k odeslání", "3 objednávky k odeslání", "5 objednávek k odeslání"],
+    ["sk", "1 objednávka na odoslanie", "3 objednávky na odoslanie", "5 objednávok na odoslanie"],
+    ["en", "1 order to ship", "3 orders to ship", "5 orders to ship"],
   ] as const) {
     const ctx = page.context();
     const p = await ctx.newPage();

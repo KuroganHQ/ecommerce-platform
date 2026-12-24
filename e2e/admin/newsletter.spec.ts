@@ -95,8 +95,14 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expectAccessible(page, "segment dialog");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row", { name: new RegExp(segment) })).toContainText(
-    "Language: Czech",
+  const listed = page.getByRole("row", { name: new RegExp(segment) });
+  await expect(listed).toContainText("Language: Czech");
+  const reach =
+    sql(`SELECT count(*) FROM subscribers s JOIN platform.tenants t ON t.id = s.tenant_id
+    WHERE t.slug = 'demo' AND s.status = 'subscribed' AND s.locale = 'cs'`);
+  await expect(listed.getByRole("cell").nth(2)).toHaveText(/^[\d,]+$/);
+  expect(Number(await listed.getByRole("cell").nth(2).innerText())).toBeLessThanOrEqual(
+    Number(reach),
   );
   await rowAction(page, segment, "Check audience");
   const audience = page.getByRole("dialog", { name: segment });
@@ -121,8 +127,19 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(page.getByText("3. Personalized products")).toBeVisible();
   await addBlock(page, "Heading");
   await page.getByRole("button", { name: "Remove: 4", exact: true }).click();
-  await expect(page.getByText("Save the campaign to see how the email will look.")).toBeVisible();
-  await expectAccessible(page, "campaign editor");
+  const typed = page.frameLocator('iframe[title="Email preview"]');
+  await expect(typed.getByText("Podzim je tu").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Slovak" }).click();
+  await expect(
+    page.getByText("Slovak: write the subject and complete every block to see the email."),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Czech" }).click();
+  await expect(typed.getByText("Podzim je tu").first()).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: /can get your emails now/ }),
+  ).toContainText(/^\d+ (person|people) can get your emails now/);
+  expect(sql(`SELECT count(*) FROM campaigns WHERE name = '${campaign}'`)).toBe("0");
+  await expectAccessible(page, "campaign editor", { withoutFrame: "Email preview" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
   await expect(page.getByText("Draft", { exact: true })).toBeVisible();
@@ -203,6 +220,50 @@ test("a campaign in Slovak alone can be saved", async ({ page }) => {
   sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
 });
 
+test("a new campaign names who has no version yet, and its preview is one tap away on a phone", async ({
+  page,
+}) => {
+  await signIn(page, "owner@lnen.example");
+  await page.route("**/admin/v1/segments/preview", (route) =>
+    route.fulfill({ json: { count: 42, by_locale: { cs: 30, sk: 12 }, sample: [] } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/marketing/campaigns/new");
+  await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Ahoj");
+  const reach = page.getByRole("status").filter({ hasText: "can get your emails now" });
+  await expect(reach).toContainText("42 people can get your emails now: Czech (30), Slovak (12)");
+  await expect(reach).toContainText("No version yet for: Slovak (12).");
+  const preview = page.getByRole("heading", { name: "Preview", exact: true });
+  await expect(preview).not.toBeInViewport();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(preview).toBeInViewport();
+  expect(await tooWide(page)).toEqual([]);
+});
+
+test("subscribers are counted by status, and a phone row opens to language and consent", async ({
+  page,
+}) => {
+  const email = `pocty-${run}@example.test`;
+  sql(`INSERT INTO subscribers (tenant_id, email, status, locale, market_id, text_version, source)
+    SELECT t.id, '${email}', 'bounced', 'sk', m.id, 'v1', 'form'
+    FROM platform.tenants t JOIN markets m ON m.tenant_id = t.id AND m.is_default
+    WHERE t.slug = 'demo'`);
+  await signIn(page, "owner@lnen.example");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/marketing/subscribers");
+  const count = page.getByRole("status").filter({ hasText: /subscribers?/ });
+  await expect(count).toContainText(/undeliverable \d+/);
+  await page.getByRole("searchbox").fill(email);
+  await expect(count).toHaveText("1 subscriber: undeliverable 1");
+  const row = page.getByRole("row", { name: new RegExp(email) });
+  await row.getByText("Language, market and consent").click();
+  await expect(row.getByRole("definition").first()).toHaveText("Slovak");
+  await expect(row).toContainText("in the shop");
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "subscribers on a phone");
+  sql(`DELETE FROM subscribers WHERE email = '${email}'`);
+});
+
 test("a cancelled campaign says so and keeps its times and numbers", async ({ page }) => {
   const campaign = `Zrušená ${run}`;
   const id = sql(`INSERT INTO campaigns (tenant_id, name, content, status, scheduled_at, started_at,
@@ -273,7 +334,7 @@ test("on a phone a campaign without results yet says that it waits for them", as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/marketing/campaigns");
   const row = page.getByRole("row", { name: new RegExp(campaign) });
-  await expect(row).toContainText("1 being sent, waiting for results");
+  await expect(row).toContainText("1 sent, waiting for results");
   await expect(row).not.toContainText("0 clicked");
   sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
   sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);

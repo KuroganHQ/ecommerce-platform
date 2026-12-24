@@ -209,17 +209,28 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") }),
   }));
 
+  const claims = (h: History | undefined) =>
+    h?.omnibus.on_sale && h.omnibus.claim && h.omnibus.discount_percent != null;
   const onSale = (list: PriceList, h: History | undefined) => (
     <Show when={h?.omnibus.on_sale}>
-      {/* A percentage may only be advertised when the Omnibus claim holds. */}
-      <Badge tone="info">
-        {h?.omnibus.claim && h?.omnibus.discount_percent != null
-          ? t("prices.onSale", { percent: String(h?.omnibus.discount_percent) })
-          : t("prices.onSaleNoClaim")}
-      </Badge>
-      <span class="figures text-xs text-muted-foreground">
-        {money(list, h?.omnibus.current_minor ?? 0)}
-      </span>
+      <div class="grid gap-0.5 text-xs">
+        <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          {/* A percentage may only be advertised when the Omnibus claim holds. */}
+          <Badge tone="info">
+            {claims(h)
+              ? t("prices.onSale", { percent: String(h?.omnibus.discount_percent) })
+              : t("prices.onSaleNoClaim")}
+          </Badge>
+          <span class="figures font-semibold text-heading">
+            {t("prices.priceNow", { price: money(list, h?.omnibus.current_minor ?? 0) })}
+          </span>
+        </p>
+        <Show when={claims(h)}>
+          <p class="figures text-muted-foreground">
+            {t("prices.lowestWas", { price: lowest(list, h) })}
+          </p>
+        </Show>
+      </div>
     </Show>
   );
   const lowest = (list: PriceList, h: History | undefined) =>
@@ -312,6 +323,9 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
             </tbody>
           </table>
         </div>
+        <Show when={today.data?.items.some(claims)}>
+          <p class="text-sm text-muted-foreground">{t("prices.percentHint")}</p>
+        </Show>
         <p class="text-sm text-muted-foreground">
           {t("inventory.typeHint")}{" "}
           <A href={`/inventory?product=${props.productId}`} class={linkClass}>

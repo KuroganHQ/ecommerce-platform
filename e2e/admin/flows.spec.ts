@@ -285,3 +285,46 @@ test("a run shows its details and can be cancelled", async () => {
     "cancelled:manual",
   );
 });
+
+test("a run names its emails by subject, says why one failed and opens it", async () => {
+  const id = "01a2a451-8e10-72bd-97cd-4c4322ec6f91";
+  const step = {
+    ...{ step_number: 0, status: "sent", message_id: id, reason: null },
+    ...{ email_status: "accepted", subject: "Zapomněli jste košík", email_error: null },
+    executed_at: "2026-12-01T10:00:00Z",
+  };
+  const failed = {
+    ...{ ...step, step_number: 1, subject: "Košík pořád čeká" },
+    ...{ email_status: "failed", email_error: "550 5.1.1 no such user" },
+  };
+  await page.route(`**/admin/v1/flows/runs/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        run: {
+          ...{ id, kind: "abandoned_cart", source_kind: "cart", source_id: id },
+          ...{ customer_id: null, customer_name: null, email: "eva@example.test" },
+          ...{ source_at: null, status: "completed", next_step: 2, due_at: step.executed_at },
+          ...{ exit_reason: "all_steps", attempts: 0, last_error: null },
+        },
+        steps: [step, failed],
+      },
+    }),
+  );
+  await page.goto(`/marketing/flows/runs/${id}`);
+  const emails = page.getByRole("region", { name: "Emails" }).getByRole("listitem");
+  await expect(emails.first()).toContainText("Zapomněli jste košík");
+  await expect(emails.first()).toContainText("Sent");
+  await expect(emails.last()).toContainText("Košík pořád čeká");
+  await expect(emails.last()).toContainText("Failed");
+  await expect(emails.last()).toContainText("Not delivered: ");
+  await expectAccessible(page, "the emails of a run");
+  const asked = page.waitForRequest(`**/admin/v1/emails/${id}`);
+  await emails
+    .last()
+    .getByRole("button", { name: /^Open the email/ })
+    .click();
+  await asked;
+  await expect(page.getByRole("dialog", { name: "Košík pořád čeká" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.unroute(`**/admin/v1/flows/runs/${id}`);
+});

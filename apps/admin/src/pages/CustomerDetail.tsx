@@ -12,6 +12,7 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, type JSX, Show } from "solid-js";
 import { Address } from "../components/order/OrderSections.tsx";
+import { ProblemBadge, ReturnBadge, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, tableClass, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, languageName, plural, t } from "../i18n/index.ts";
@@ -187,10 +188,14 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
                   <span class="flex flex-wrap gap-1">
                     <Badge tone={payment.tone}>{t(`paymentStatuses.${payment.key}`)}</Badge>
                     <Badge tone={shipping.tone}>{t(`shippingStates.${shipping.key}`)}</Badge>
+                    <ReturnBadge order={order} />
+                    <Show when={order.exception_money}>
+                      {(money) => <ProblemBadge money={money()} />}
+                    </Show>
                   </span>
                 </td>
                 <td class={`${tdClass} figures whitespace-nowrap pr-4 text-right`}>
-                  <span class="font-semibold text-heading">{order.total.formatted}</span>
+                  <span class="font-semibold text-heading">{viewMoney(order.total)}</span>
                   <p class="text-xs text-muted-foreground">
                     {plural("orders.pieces", order.item_count)}
                   </p>

@@ -79,7 +79,7 @@ test("a customer without orders opens their page, and the list keeps no old sear
   await expect(page.getByRole("heading", { name: newcomer, level: 1 })).toBeVisible();
   await expect(page.getByText("No order yet")).toBeVisible();
 
-  await openPage(page, "Customers", "All customers");
+  await openPage(page, "Customers");
   await expect(box).toHaveValue("");
   await expect(rows.filter({ hasText: customer.email })).toHaveCount(1);
 });
@@ -127,7 +127,7 @@ test("arrow keys walk through all groups, five results at most in each", async (
 
   await search("customers");
   await expect(dialog().getByRole("group").first()).toHaveAccessibleName("Pages");
-  await expect(selected()).toHaveText(/^All customers/);
+  await expect(selected()).toHaveText(/^Customers/);
   await page.keyboard.press("Escape");
 });
 
@@ -224,7 +224,7 @@ test("the order list is searched by number or email and keeps the text in the ad
   await expect(group("Customers").getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/customers\/[^?]+$/);
-  await openPage(page, "Orders", "All orders");
+  await openPage(page, "Orders");
   await expect(box).toHaveValue("");
   await expect(page.getByLabel("Status")).toHaveValue("");
 });

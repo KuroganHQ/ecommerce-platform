@@ -127,6 +127,17 @@ export default function Sales() {
   const rows = () => sales.data?.pages.flatMap((p) => p.items) ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("sales") });
 
+  const overlap = (s: Sale) => (
+    <Show when={overlaps()[s.id]}>
+      {(names) => (
+        <p class="mt-1 wrap-anywhere text-xs text-warning-700">
+          {t("sales.overlaps", { names: names().join(", ") })}
+        </p>
+      )}
+    </Show>
+  );
+  const overlaps = () => sales.data?.pages[0]?.overlaps ?? {};
+
   const discountText = (s: Sale) =>
     s.discount.type === "percent"
       ? `−${s.discount.basis_points / 100} %`
@@ -282,6 +293,7 @@ export default function Sales() {
                             <Targets names={targetNames(s)} />
                             <DiscountStatus of={s} />
                           </div>
+                          {overlap(s)}
                         </td>
                         <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
                           <Targets names={targetNames(s)} />

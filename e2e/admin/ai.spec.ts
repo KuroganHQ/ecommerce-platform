@@ -626,14 +626,14 @@ test("a field's request waits in the message box with the product it belongs to"
   await expect(card().getByRole("link", { name: productName })).toBeVisible({ timeout: 30_000 });
 
   await openPage(page, "Orders");
-  await expect(chip).toHaveText("Sees: All orders");
+  await expect(chip).toHaveText("Sees: Orders");
   await page.goBack();
   await unfold("Search engines");
   await page.getByRole("button", { name: SEO_LINK }).click();
   await openPage(page, "Orders");
   await expect(chip).toHaveText(`Sees: ${next}`);
   await message().fill("");
-  await expect(chip).toHaveText("Sees: All orders");
+  await expect(chip).toHaveText("Sees: Orders");
   page.off("request", record);
 });
 

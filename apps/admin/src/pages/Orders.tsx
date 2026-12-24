@@ -11,14 +11,14 @@ import {
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
-import { customerName } from "../components/order/shared.tsx";
+import { customerName, ProblemBadge, ReturnBadge, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import { isErased, paymentState, problemState, shippingState } from "../lib/orders.ts";
+import { isErased, paymentState, shippingState } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 const statuses: Schemas["OrderStatus"][] = [
@@ -227,26 +227,6 @@ export default function Orders() {
   );
 }
 
-function Problem(props: { money: Schemas["ExceptionMoney"] }) {
-  const state = () => problemState(props.money);
-  return (
-    <Switch
-      fallback={
-        <Badge tone="warning" icon="warning">
-          {t("orders.toReturn", { amount: props.money.to_return.formatted })}
-        </Badge>
-      }
-    >
-      <Match when={state() === "on_its_way"}>
-        <Badge tone="info">{t("orders.onItsWay")}</Badge>
-      </Match>
-      <Match when={state() === "returned"}>
-        <Badge>{t("orders.moneyReturned")}</Badge>
-      </Match>
-    </Switch>
-  );
-}
-
 function OrderTable(props: {
   rows: Schemas["AdminOrderSummary"][];
   selected: Set<string>;
@@ -302,8 +282,9 @@ function OrderTable(props: {
                       {order.number}
                     </A>
                     <Show when={order.exception_money}>
-                      {(money) => <Problem money={money()} />}
+                      {(money) => <ProblemBadge money={money()} />}
                     </Show>
+                    <ReturnBadge order={order} />
                   </div>
                   <p class="figures text-xs text-muted-foreground">
                     {formatDateTime(order.placed_at)}
@@ -315,8 +296,11 @@ function OrderTable(props: {
                         <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
                       </Show>
                     </div>
-                    <p class="flex flex-wrap gap-1 @2xl:hidden">
+                    <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 @2xl:hidden">
                       {paymentBadge()}
+                      <span class="text-xs text-muted-foreground">
+                        {t(`paymentKinds.${order.payment_method}`)}
+                      </span>
                       {shippingBadge()}
                     </p>
                   </div>
@@ -340,7 +324,7 @@ function OrderTable(props: {
                 <td
                   class={`${tdClass} figures whitespace-nowrap text-right align-top @max-3xl:pl-1 @3xl:align-middle`}
                 >
-                  <span class="font-semibold text-heading">{order.total.formatted}</span>
+                  <span class="font-semibold text-heading">{viewMoney(order.total)}</span>
                   <p class="text-xs text-muted-foreground @4xl:hidden">
                     {plural("orders.pieces", order.item_count)}
                   </p>
