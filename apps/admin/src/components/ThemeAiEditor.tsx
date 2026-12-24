@@ -18,7 +18,7 @@ import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
-  builtVersion,
+  builtVersions,
   diffLines,
   parseReport,
   previewMark,
@@ -27,7 +27,7 @@ import {
   runTone,
 } from "../lib/themes.ts";
 import { QueryState } from "./Page.tsx";
-import { PreviewFrame, usePreviewLink } from "./theme/Preview.tsx";
+import { PreviewFrame, previewLinkQuery } from "./theme/Preview.tsx";
 
 type Run = Schemas["AiThemeRunSummary"];
 type Version = Schemas["RevisionSummary"];
@@ -351,8 +351,19 @@ function RunView(props: {
       ? t(`themes.ai.phases.${runPhase(run(), props.detail.steps, props.versions)}`)
       : t(`themes.ai.statuses.${run().status as "queued"}`),
   );
-  const built = () =>
-    run().status === "discarded" ? undefined : builtVersion(run(), props.versions);
+  const built = () => (run().status === "discarded" ? [] : builtVersions(run(), props.versions));
+  const link = createQuery(() => ({
+    ...previewLinkQuery(built()[0]?.id),
+    placeholderData: (previous: { id: string | undefined; url: string } | undefined) => previous,
+  }));
+  const shown = () => {
+    const version = built().find((v) => v.id === link.data?.id);
+    return version && link.data ? { version, url: link.data.url } : undefined;
+  };
+  const acceptable = () => {
+    const version = shown()?.version;
+    return version && version.id === run().revision_id && previewMark(version.status) === "passed";
+  };
   return (
     <article aria-labelledby="ai-run-h" class="flex flex-col gap-4">
       <h3
@@ -366,7 +377,7 @@ function RunView(props: {
       </h3>
       <div
         class="grid gap-4"
-        classList={{ "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6": Boolean(built()) }}
+        classList={{ "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6": Boolean(shown()) }}
       >
         <div class="flex min-w-0 flex-col gap-4">
           <div class="text-sm">
@@ -403,7 +414,7 @@ function RunView(props: {
             <Show
               when={report().failures.length}
               fallback={
-                <Show when={previewMark(run().status) === "passed"}>
+                <Show when={run().status === "succeeded" || run().status === "accepted"}>
                   <p class="flex items-center gap-1.5 text-sm text-success-700">
                     <Icon name="check-circle" class="text-success-600" />
                     {t("themes.ai.checksPassed", { number: run().revision_number ?? 0 })}
@@ -466,13 +477,15 @@ function RunView(props: {
             <div class="flex flex-col gap-3 border-t border-border pt-4">
               <p class="text-sm text-muted-foreground">{t("themes.ai.acceptHint")}</p>
               <div class="flex flex-wrap gap-2">
-                <Button
-                  variant="confirm"
-                  loading={props.pending}
-                  onClick={() => props.onAction("accept")}
-                >
-                  {t("themes.ai.accept")}
-                </Button>
+                <Show when={acceptable()}>
+                  <Button
+                    variant="confirm"
+                    loading={props.pending}
+                    onClick={() => props.onAction("accept")}
+                  >
+                    {t("themes.ai.accept")}
+                  </Button>
+                </Show>
                 <Button
                   category="tertiary"
                   disabled={props.pending}
@@ -484,9 +497,10 @@ function RunView(props: {
             </div>
           </Show>
         </div>
-        <Show when={built()}>
-          {(v) => <RunPreview version={v()} mark={previewMark(run().status)} />}
+        <Show when={link.isError}>
+          <Alert tone="error">{errorMessage(link.error)}</Alert>
         </Show>
+        <Show when={shown()}>{(s) => <RunPreview version={s().version} url={s().url} />}</Show>
       </div>
       <Collapse summary={t("themes.ai.details")}>
         <div class="-ml-5 flex flex-col gap-4">
@@ -539,33 +553,29 @@ function RunView(props: {
 
 const markTone = { running: "info", passed: "success", failed: "error" } as const;
 
-function RunPreview(props: { version: Version; mark: ReturnType<typeof previewMark> }) {
-  const link = usePreviewLink(() => props.version);
+function RunPreview(props: { version: Version; url: string }) {
+  const mark = () => previewMark(props.version.status);
   const title = () => t("themes.previewOf", { number: props.version.number });
   return (
     <section aria-labelledby="ai-preview-h" class="flex min-w-0 flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h4 id="ai-preview-h" class="flex flex-wrap items-center gap-2 font-semibold text-heading">
-          {title()}
-          <Badge tone={markTone[props.mark]}>{t(`themes.ai.marks.${props.mark}`)}</Badge>
-        </h4>
-        <Show when={link.data}>
-          {(l) => (
-            <a
-              class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
-              href={l().url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t("themes.openTab")}
-              <Icon name="external-link" />
-            </a>
-          )}
-        </Show>
+        <div class="flex flex-wrap items-center gap-2">
+          <h4 id="ai-preview-h" class="font-semibold text-heading">
+            {title()}
+          </h4>
+          <Badge tone={markTone[mark()]}>{t(`themes.ai.marks.${mark()}`)}</Badge>
+        </div>
+        <a
+          class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
+          href={props.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("themes.openTab")}
+          <Icon name="external-link" />
+        </a>
       </div>
-      <Show when={!link.isError} fallback={<Alert tone="error">{errorMessage(link.error)}</Alert>}>
-        <PreviewFrame title={title()} url={link.data?.url} />
-      </Show>
+      <PreviewFrame title={title()} url={props.url} />
       <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
     </section>
   );

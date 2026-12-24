@@ -1,8 +1,7 @@
 import { SegmentedControl } from "@platform/ui";
-import { createQuery } from "@tanstack/solid-query";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
+import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
 
 const LINK_FRESH_MS = 50 * 60_000;
@@ -14,14 +13,12 @@ export const previewLink = (id: string) =>
     }),
   );
 
-export const usePreviewLink = (version: () => Schemas["RevisionSummary"]) =>
-  createQuery(() => ({
-    queryKey: tenantKey("theme-preview-link", version().id),
-    enabled: Boolean(version().artifact_id),
-    queryFn: () => previewLink(version().id),
-    staleTime: LINK_FRESH_MS,
-    placeholderData: (previous: Schemas["PreviewLink"] | undefined) => previous,
-  }));
+export const previewLinkQuery = (id: string | undefined) => ({
+  queryKey: tenantKey("theme-preview-link", id),
+  enabled: Boolean(id),
+  queryFn: async () => ({ id, url: (await previewLink(id ?? "")).url }),
+  staleTime: LINK_FRESH_MS,
+});
 
 export const SCREENS = {
   phone: { width: 390, height: 844 },
@@ -42,6 +39,7 @@ export function useWidth() {
 export function PreviewFrame(props: { title: string; url: string | undefined }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
+  const [loaded, setLoaded] = createSignal<string>();
   const screen = () => chosen() ?? fitting();
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
@@ -67,7 +65,9 @@ export function PreviewFrame(props: { title: string; url: string | undefined }) 
             src={props.url}
             sandbox="allow-scripts allow-same-origin allow-forms"
             referrerpolicy="no-referrer"
+            onLoad={() => setLoaded(props.url)}
             class="absolute top-0 max-w-none origin-top-left bg-card"
+            classList={{ "opacity-0": loaded() !== props.url }}
             style={{
               left: `${(width() - SCREENS[screen()].width * scale()) / 2}px`,
               width: `${SCREENS[screen()].width}px`,

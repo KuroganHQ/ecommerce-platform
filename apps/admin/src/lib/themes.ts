@@ -233,10 +233,10 @@ export function runPhase(
   return last?.tool === "write_file" || last?.tool === "delete_file" ? "changing" : "reading";
 }
 
-export function builtVersion(
+export function builtVersions(
   run: Pick<Schemas["AiThemeRunSummary"], "created_at" | "revision_number">,
   versions: readonly Revision[],
-): Revision | undefined {
+): Revision[] {
   const last = run.revision_number ?? 0;
   return versions
     .filter(
@@ -246,12 +246,12 @@ export function builtVersion(
         v.number <= last &&
         Date.parse(v.created_at) >= Date.parse(run.created_at),
     )
-    .sort((a, b) => b.number - a.number)[0];
+    .sort((a, b) => b.number - a.number);
 }
 
-export function previewMark(runStatus: string): "running" | "passed" | "failed" {
-  if (RUN_ACTIVE.has(runStatus)) return "running";
-  return runStatus === "succeeded" || runStatus === "accepted" ? "passed" : "failed";
+export function previewMark(versionStatus: string): "running" | "passed" | "failed" {
+  if (PENDING.has(versionStatus)) return "running";
+  return versionStatus === "failed" ? "failed" : "passed";
 }
 
 export type DiffKind = "file" | "hunk" | "add" | "del" | "ctx";

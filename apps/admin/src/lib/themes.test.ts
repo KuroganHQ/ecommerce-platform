@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Schemas } from "./api.ts";
 import {
   aiReview,
-  builtVersion,
+  builtVersions,
   colorSections,
   diffLines,
   hexOf,
@@ -230,7 +230,7 @@ test.each([
   expect(runPhase({ status, revision_id: id }, steps, versions)).toBe(phase);
 });
 
-test("the preview of an AI edit is its newest built version", () => {
+test("the built versions of an AI edit are its own, newest first", () => {
   const run = { created_at: "2026-12-23T10:00:30Z", revision_number: 4 };
   const before = version(2, "ready", {
     change: "ai",
@@ -238,24 +238,23 @@ test("the preview of an AI edit is its newest built version", () => {
     created_at: "2026-12-23T10:00:00Z",
   });
   const first = aiVersion(3, "failed", "02:30");
-  const shown = (...items: Schemas["RevisionSummary"][]) => builtVersion(run, items)?.number;
+  const built = (...items: Schemas["RevisionSummary"][]) =>
+    builtVersions(run, items).map((v) => v.number);
 
-  expect(builtVersion({ ...run, revision_number: null }, [before])).toBeUndefined();
-  expect(shown(before, aiVersion(4, "building", "03:00", false))).toBeUndefined();
-  expect(shown(aiVersion(4, "building", "03:00", false), first, before)).toBe(3);
-  expect(shown(before, first, aiVersion(4, "checking", "03:10"))).toBe(4);
-  expect(shown(aiVersion(5, "checking", "04:00"), first, before)).toBe(3);
-  expect(shown(version(4, "ready", { artifact_id: "a4", created_at: run.created_at }))).toBe(
-    undefined,
-  );
+  expect(builtVersions({ ...run, revision_number: null }, [before])).toEqual([]);
+  expect(built(before, aiVersion(4, "building", "03:00", false))).toEqual([]);
+  expect(built(aiVersion(4, "building", "03:00", false), first, before)).toEqual([3]);
+  expect(built(before, first, aiVersion(4, "checking", "03:10"))).toEqual([4, 3]);
+  expect(built(aiVersion(5, "checking", "04:00"), first, before)).toEqual([3]);
+  expect(built(version(4, "ready", { artifact_id: "a4", created_at: run.created_at }))).toEqual([]);
 });
 
 test.each([
-  ["running", "running"],
-  ["succeeded", "passed"],
-  ["accepted", "passed"],
+  ["checking", "running"],
+  ["ready", "passed"],
+  ["published", "passed"],
+  ["superseded", "passed"],
   ["failed", "failed"],
-  ["cancelled", "failed"],
-])("the preview of an AI edit that is %s is marked %s", (status, mark) => {
+])("a previewed version that is %s is marked %s", (status, mark) => {
   expect(previewMark(status)).toBe(mark);
 });

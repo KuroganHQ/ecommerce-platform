@@ -1,9 +1,10 @@
 import { Card, linkClass } from "@platform/ui";
+import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import { shopOfPreview } from "../../lib/themes.ts";
-import { SCREENS, usePreviewLink, useWidth } from "./Preview.tsx";
+import { previewLinkQuery, SCREENS, useWidth } from "./Preview.tsx";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -36,7 +37,9 @@ function ShopPicture(props: { url: string | undefined }) {
 }
 
 export function LiveShop(props: { version: Version; address: string | null | undefined }) {
-  const view = usePreviewLink(() => props.version);
+  const view = createQuery(() =>
+    previewLinkQuery(props.version.artifact_id ? props.version.id : undefined),
+  );
   const address = () => (view.data ? shopOfPreview(view.data.url) : props.address);
   return (
     <Card labelledBy="live-shop" title={t("themes.now")}>

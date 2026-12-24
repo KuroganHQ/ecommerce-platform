@@ -39,6 +39,7 @@ type Edit = {
   versions: ReturnType<typeof version>[];
   steps: { tool: string; ok: boolean; at: string; detail: string }[];
   error?: string;
+  slow?: { versions?: Promise<void>; link?: Promise<void>; page?: Promise<void> };
 };
 
 async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
@@ -77,9 +78,11 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
   await page.route("**/api/auth/token", (route) =>
     route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
   );
-  await page.route(/\/\/api\.[^/]+\//, (route) => {
+  await page.route(/\/\/api\.[^/]+\//, async (route) => {
     const { pathname, port, protocol } = new URL(route.request().url());
     const preview = pathname.match(/\/themes\/revisions\/([^/]+)\/preview$/)?.[1];
+    if (pathname.endsWith("/themes/revisions")) await edit.slow?.versions;
+    if (preview) await edit.slow?.link;
     const number = [live, ...edit.versions].find((v) => v.id === preview)?.number;
     const json = pathname.endsWith("/v1/me")
       ? {
@@ -109,9 +112,10 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
               : { items: [] };
     return route.fulfill({ headers: cors, json });
   });
-  await page.route(/\/\/preview-\d+--/, (route) => {
+  await page.route(/\/\/preview-\d+--/, async (route) => {
     const url = new URL(route.request().url());
     const number = url.host.match(/^preview-(\d+)--/)?.[1];
+    if (number !== "1") await edit.slow?.page;
     if (number !== "1") loads.push(`${number} ${url.pathname}`);
     return route.fulfill({
       contentType: "text/html",
@@ -194,6 +198,75 @@ test("the preview opens with the first build, follows the next one and leaves th
     expect.stringMatching(/^We are checking the new version/),
     "Ready for review",
   ]);
+});
+
+for (const late of ["versions", "link"] as const) {
+  test(`the preview never mixes two builds while the ${late} answer is late`, async ({ page }) => {
+    const failed = { tool: "run_checks", ok: false, at: at(200), detail: "" };
+    const edit: Edit = {
+      status: "running",
+      latest: built(12, "failed"),
+      versions: [built(12, "failed")],
+      steps: [wrote, failed],
+    };
+    await open(page, edit);
+    const run = panel(page);
+    const accept = run.getByRole("button", { name: "Accept" });
+    const shows = async (number: number, mark: string) => {
+      const region = run.getByRole("region", { name: `Preview of version ${number}`, exact: true });
+      await expect(region.getByText(mark, { exact: true })).toBeVisible();
+      await expect(region.locator("iframe")).toHaveAttribute(
+        "title",
+        `Preview of version ${number}`,
+      );
+      await expect(region.locator("iframe").contentFrame().getByRole("heading")).toHaveText(
+        `Version ${number}`,
+      );
+      await expect(region.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute(
+        "href",
+        new RegExp(`//preview-${number}--`),
+      );
+    };
+    await shows(12, "Did not pass the checks");
+
+    let answer = () => {};
+    edit.slow = { [late]: new Promise<void>((resolve) => (answer = resolve)) };
+    edit.latest = built(13, "ready");
+    edit.versions = [edit.latest, built(12, "failed")];
+    edit.status = "succeeded";
+    await expect(run.getByRole("status")).toHaveText("Ready for review");
+    await page.waitForTimeout(500);
+    await shows(12, "Did not pass the checks");
+    await expect(accept).toHaveCount(0);
+
+    answer();
+    await shows(13, "Passed all checks");
+    await expect(accept).toBeVisible();
+  });
+}
+
+test("the picture of the old build is hidden while the page of the new one loads", async ({
+  page,
+}) => {
+  const edit: Edit = {
+    status: "running",
+    latest: built(12),
+    versions: [built(12)],
+    steps: [wrote],
+  };
+  await open(page, edit);
+  const frame = panel(page).locator("iframe");
+  await expect(frame.contentFrame().getByRole("heading")).toHaveText("Version 12");
+  await expect(frame).toHaveCSS("opacity", "1");
+  let answer = () => {};
+  edit.slow = { page: new Promise<void>((resolve) => (answer = resolve)) };
+  edit.latest = built(13);
+  edit.versions = [built(13), built(12, "failed")];
+  await expect(frame).toHaveAttribute("title", "Preview of version 13");
+  await expect(frame).toHaveCSS("opacity", "0");
+  answer();
+  await expect(frame.contentFrame().getByRole("heading")).toHaveText("Version 13");
+  await expect(frame).toHaveCSS("opacity", "1");
 });
 
 test("phone and computer widths switch by keyboard without loading the page again", async ({
