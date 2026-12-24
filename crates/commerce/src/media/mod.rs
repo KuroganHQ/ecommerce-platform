@@ -21,7 +21,7 @@ use object_store::signer::{HeaderValue, Method, SignedUrlOptions};
 use object_store::{Attribute, Attributes, ObjectStoreExt, PutOptions, PutPayload};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
-use platform::http::{Limits, SafeClient};
+use platform::http::{FetchError, Limits, SafeClient};
 use platform::queue::{self, NewJob};
 use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
@@ -449,6 +449,9 @@ pub async fn from_url(
     }
     let fetched = match fetch.get(url, Limits::IMAGE).await {
         Ok(f) => f,
+        Err(FetchError::Blocked(_) | FetchError::Request(_)) => {
+            return Ok(FromUrl::Refused("no answer from a public address".into()));
+        }
         Err(e) => return Ok(FromUrl::Refused(e.to_string())),
     };
     let filename = fetched

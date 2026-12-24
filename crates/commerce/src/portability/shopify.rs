@@ -141,11 +141,6 @@ fn built_sku(handle: &str, cells: &BTreeMap<Col, Arc<str>>) -> String {
     let parts: Vec<&str> = std::iter::once(handle)
         .chain((0..3).filter_map(|n| cells.get(&Col::OptionValue(n)).map(AsRef::as_ref)))
         .collect();
-    let exact = parts.join("_");
-    let is_plain = |p: &str| p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    if parts.iter().all(|p| is_plain(p)) && exact.len() <= MAX_SKU {
-        return exact;
-    }
     let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX)).collect();
     let digest = hex::encode(Sha256::digest(parts.join("\n")));
     let short: String = slugs.join("_").chars().take(MAX_SKU - 9).collect();

@@ -9,6 +9,7 @@ use commerce::catalog::products::{self, Product, ProductStatus};
 use commerce::portability::imports::{self, DataImportStatus};
 use commerce::portability::product_file::CsvFormat;
 use platform::db::tenant_tx;
+use platform::http::SafeClient;
 use sqlx::PgPool;
 use tokio::sync::Notify;
 
@@ -271,7 +272,7 @@ async fn a_broken_picture_is_listed_and_the_product_arrives(db: PgPool) {
         ]
     );
     assert_eq!(run.progress.outcomes["new_pictures"], 1);
-    assert_eq!(c.product_with("mug").await.media.len(), 1);
+    assert_eq!(c.product_with("mug-a19ee257").await.media.len(), 1);
 
     let before = c.traces().await;
     let run = c.analyzed(&file).await;
@@ -315,8 +316,8 @@ async fn a_job_that_died_does_not_ask_for_its_pictures_again(db: PgPool) {
         () = web.hanging.notified() => {}
     }
     c.run_step(run.id, "apply").await;
-    assert_eq!(c.product_with("mug").await.media.len(), 1);
-    assert_eq!(c.product_with("cup").await.media.len(), 2);
+    assert_eq!(c.product_with("mug-a19ee257").await.media.len(), 1);
+    assert_eq!(c.product_with("cup-c6171781").await.media.len(), 2);
     assert_eq!(
         web.asked(),
         ["a.jpg", "b.jpg", "hangs-once.jpg", "hangs-once.jpg"]
@@ -384,19 +385,19 @@ async fn the_current_header_row_and_its_traps(db: PgPool) {
     assert_eq!(other.report.unwrap().counts["untracked"], 1);
     let shopify = report.shopify.unwrap();
     assert_eq!(shopify.currency, "CZK");
-    let perfume = c.product_with("parfem").await;
+    let perfume = c.product_with("parfem-0fe44e48").await;
     assert!(perfume.options.is_empty());
     assert_eq!(perfume.variants[0].ean.as_deref(), Some("9781402894626"));
     assert_eq!(perfume.variants[0].weight_g, None);
     let stocked = "SELECT coalesce(sum(l.on_hand), 0)::bigint FROM inventory_levels l
                    JOIN variants v ON v.id = l.variant_id WHERE v.sku LIKE ";
     assert_eq!(
-        c.sum(&format!("{stocked} 'parfem'")).await,
+        c.sum(&format!("{stocked} 'parfem-%'")).await,
         0,
         "not tracked"
     );
     let always = "SELECT count(*) FROM inventory_levels l JOIN variants v ON v.id = l.variant_id
-                  WHERE v.sku = 'parfem' AND NOT l.track";
+                  WHERE v.sku LIKE 'parfem-%' AND NOT l.track";
     assert_eq!(
         c.count(always).await,
         1,
@@ -559,7 +560,7 @@ async fn pictures_over_the_limit_are_listed(db: PgPool) {
     let run = c.import(&many_pictures(&urls)).await;
     let expected = [(102, "too_many_images"), (103, "too_many_images")];
     assert_eq!(codes(&run), expected);
-    assert_eq!(c.product_with("mug").await.media.len(), 100);
+    assert_eq!(c.product_with("mug-a19ee257").await.media.len(), 100);
     assert_eq!(web.asked().len(), 100);
 }
 
@@ -576,7 +577,7 @@ async fn the_file_wins_over_later_changes_in_the_shop(db: PgPool) {
     ];
     let file = csv(OLD_HEADER, &[&row]);
     c.import(&file).await;
-    let mug = c.product_with("mug").await;
+    let mug = c.product_with("mug-a19ee257").await;
 
     let mut input = products::product_input(&mug);
     input.media.clear();
@@ -585,10 +586,10 @@ async fn the_file_wins_over_later_changes_in_the_shop(db: PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    let dearer = "sku,price_cz\nmug,250\n";
+    let dearer = "sku,price_cz\nmug-a19ee257,250\n";
     c.import(dearer).await;
     c.import(&file).await;
-    let again = c.product_with("mug").await;
+    let again = c.product_with("mug-a19ee257").await;
     assert_eq!(again.media[0].asset_id, mug.media[0].asset_id);
     assert_eq!(web.asked().len(), 1, "taken off the product: no download");
     let price = c.price(c.shop.czk, mug.variants[0].id).await;
@@ -742,5 +743,58 @@ async fn a_refused_product_asks_for_no_picture_and_says_why_once(db: PgPool) {
     let run = c.import(&file).await;
     assert_eq!(codes(&run), [(2, "invalid_variants")]);
     assert_eq!(run.report.unwrap().invalid_rows, 2);
+    assert!(web.asked().is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_built_sku_never_meets_one_a_person_chose(db: PgPool) {
+    let c = setup(db).await;
+    c.import("sku,title,status,price_cz\nlinen-shirt,Lněná košile,active,900\n")
+        .await;
+    let before = c.product_with("linen-shirt").await;
+    let row = [
+        ("Handle", "linen-shirt"),
+        ("Title", "Linen shirt"),
+        ("Variant Price", "10"),
+    ];
+    let file = csv(OLD_HEADER, &[&row]);
+    let run = c.import(&file).await;
+    assert_eq!((run.progress.created, run.progress.updated), (1, 0));
+    let after = c.product_with("linen-shirt").await;
+    assert_eq!(after.translations[0].name, "Lněná košile");
+    assert_eq!(after.status, ProductStatus::Active);
+    let price = c.price(c.shop.czk, before.variants[0].id).await;
+    assert_eq!(price, Some(90_000));
+    let new = c.product_with("linen-shirt-f15af48d").await;
+    assert_eq!(new.status, ProductStatus::Draft);
+    assert_eq!(c.import(&file).await.progress.done, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_that_cannot_be_fetched_has_one_text(db: PgPool) {
+    let mut c = setup(db).await;
+    c.fetch = SafeClient::new(Vec::<String>::new()).unwrap();
+    let web = Pictures::serve().await;
+    let inside = web.url("a.jpg");
+    let file = csv(
+        OLD_HEADER,
+        &[
+            &[("Handle", "a"), ("Title", "A"), ("Image Src", &inside)],
+            &[
+                ("Handle", "b"),
+                ("Title", "B"),
+                ("Image Src", "http://no-such-name.invalid/a.jpg"),
+            ],
+        ],
+    );
+    let run = c.analyzed(&file).await;
+    let run = c.step(run.id, "apply").await;
+    let errors = run.report.unwrap().errors;
+    let texts: Vec<&str> = errors
+        .iter()
+        .map(|e| e.detail.split_once(".jpg: ").unwrap().1)
+        .collect();
+    assert_eq!(texts.len(), 2);
+    assert_eq!(texts[0], texts[1]);
     assert!(web.asked().is_empty());
 }
