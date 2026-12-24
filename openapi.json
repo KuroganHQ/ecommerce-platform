@@ -15102,7 +15102,7 @@
         "tags": [
           "themes"
         ],
-        "summary": "Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision\n(default: the active one), writes a functional check and runs the builder's gates, with at\nmost 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll `GET /themes/ai-runs/{id}`.",
+        "summary": "Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision\n(default: the active one), writes a functional check and runs the builder's gates, with at\nmost 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll\n`GET /themes/ai-runs/{id}`.",
         "operationId": "start_run",
         "parameters": [
           {
