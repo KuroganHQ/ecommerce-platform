@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use chrono::{Duration, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use platform::mail::Stream;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -10,21 +11,21 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::cart::{self, CartRef, NewLine, VatRow};
+use crate::checkout::{STAFF_ORDER_PAYMENT_DAYS, bank_vars, due, order_vars};
 use crate::company::VatDecision;
 use crate::inventory::{self, MovementRef};
 use crate::invoicing::document::{Reversed, reverse_units};
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
+use crate::notifications::{self, Brand, Email, Template};
 use crate::orders::{self, OrderRow, status::PaymentCommand};
 use crate::payments::{self, MethodKind, Payments, bank, stripe};
 use crate::pricing::cart::{
     CartInput, ChargeKind, Fees, PricedCart, PricedLine, ShippingFee, price_cart, price_fees,
 };
-use crate::storefront::{self, Context, PublicUrls};
+use crate::storefront::{self, Context, PlatformLink, PublicUrls};
 use crate::tax::TaxRate;
-use crate::{idempotency, shipping};
-
-const PAYMENT_DAYS: i64 = 7;
+use crate::{audit, idempotency, shipping};
 
 /// How many pieces of an order line the order should have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -690,7 +691,55 @@ async fn write(tx: &mut TenantTx, p: &mut Prepared, actor: &str) -> Result<(), E
     let data = json!({ "edit_id": id, "added": shown.added, "removed": shown.removed,
                        "old_total_minor": old_total, "new_total_minor": new_total,
                        "currency": p.order.currency });
-    orders::event(tx, p.order.id, "items_changed", &data, actor).await
+    orders::event(tx, p.order.id, "items_changed", &data, actor).await?;
+    audit::record(
+        tx,
+        actor,
+        "order.items_changed",
+        "order",
+        Some(&p.order.id.to_string()),
+        &data,
+    )
+    .await?;
+    tell_customer(tx, p, id).await
+}
+
+async fn tell_customer(tx: &mut TenantTx, p: &Prepared, edit_id: Uuid) -> Result<(), Error> {
+    let (ctx, order_id) = (&p.ctx, p.order.id);
+    let o = orders::view(tx, order_id).await?;
+    let token = if o.payment.method.is_online() {
+        orders::issue_payment_token(tx, order_id).await?
+    } else {
+        orders::issue_token(tx, order_id).await?
+    };
+    let links = storefront::links(tx, ctx).await?;
+    let brand = Brand::load(tx, ctx.base_url.clone()).await?;
+    let pay = match o.payment.method {
+        MethodKind::Cod => "cod",
+        MethodKind::BankTransfer => "transfer",
+        MethodKind::Stripe | MethodKind::Fake => "online",
+    };
+    notifications::enqueue(
+        tx,
+        &brand,
+        Email {
+            template: Template::OrderChanged,
+            stream: Stream::Transactional,
+            to: &o.email,
+            locale: &o.locale,
+            vars: json!({
+                "order": order_vars(&o, links.href(PlatformLink::Order(&token))),
+                "bank": bank_vars(&o),
+                "pay": pay,
+                "due": due(&o),
+                "replaced": pay != "cod" && p.new_total() != p.order.total_minor,
+            }),
+            idempotency_key: format!("order_changed:{edit_id}"),
+            sensitive: true,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 async fn move_stock(
@@ -801,7 +850,8 @@ async fn ask_for_payment(tx: &mut TenantTx, p: &mut Prepared, actor: &str) -> Re
     let total = p.new_total();
     let same_total = total == p.order.total_minor;
     let method = MethodKind::parse(&p.order.payment_method)?;
-    let expires_at = (!method.is_cod()).then(|| Utc::now() + Duration::days(PAYMENT_DAYS));
+    let expires_at =
+        (!method.is_cod()).then(|| Utc::now() + Duration::days(STAFF_ORDER_PAYMENT_DAYS));
     sqlx::query!(
         "UPDATE orders SET payment_expires_at = $2 WHERE id = $1",
         p.order.id,

@@ -1,0 +1,9 @@
+{% extends "order.txt" %}
+{% block heading %}{{ t("order_changed.heading", number=order.number) }}{% endblock %}
+{% block intro %}{{ t("order_changed.intro", shop=brand.shop_name) }}
+{% endblock %}
+{% block after_summary %}{% if bank %}
+{% include "bank_transfer.txt" %}{% endif %}
+{{ t("order_confirmation.pay_until", date=due) if pay == "online" else t("order_changed.pay_" ~ pay, due=due) }}{% if replaced %} {{ t("order_changed.replaced") }}{% endif %}
+{% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay == "online" else t("order.button") }}{% endblock %}

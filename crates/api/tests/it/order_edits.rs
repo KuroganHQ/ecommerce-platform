@@ -303,6 +303,16 @@ impl Ctx {
         ]
     }
 
+    async fn emails(&self) -> Vec<(String, String, String)> {
+        sqlx::query_as(
+            "SELECT locale, subject, body_text FROM email_messages
+             WHERE template = 'order_changed' ORDER BY created_at, id",
+        )
+        .fetch_all(&mut *self.tx().await)
+        .await
+        .unwrap()
+    }
+
     async fn reserved(&self) -> [i32; 2] {
         let mut tx = self.tx().await;
         let mut out = [0; 2];
@@ -487,6 +497,7 @@ async fn a_swap_for_the_same_money_keeps_the_payment_request(db: PgPool) {
     assert_eq!(c.reserved().await, [0, 1]);
     assert_eq!(c.stripe.status("pi_1"), "requires_payment_method");
     assert_eq!(last_attempt(&after), last_attempt(&before));
+    assert!(!c.emails().await[0].2.contains("už neplatí"));
     c.sql(
         "UPDATE orders SET payment_expires_at = payment_expires_at - interval '2 hours'
          WHERE id = $1",
@@ -781,4 +792,71 @@ async fn changes_that_make_no_sense_are_refused(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], "not_found");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_customer_gets_one_email_that_can_pay_from_any_device(db: PgPool) {
+    let c = setup(db).await;
+    let mut asked = Vec::new();
+    for (n, (method, locale, subject, asks)) in [
+        (
+            "stripe",
+            "cs",
+            "byla změněna",
+            "Dřívější výzva k platbě už neplatí",
+        ),
+        (
+            "bank_transfer",
+            "sk",
+            "bola zmenená",
+            "zaplaťte prevodom do",
+        ),
+        ("cod", "en", "was changed", "when you collect the parcel"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = c.place(method).await.id;
+        let mut tx = c.tx().await;
+        sqlx::query("UPDATE orders SET locale = $2 WHERE id = $1")
+            .bind(id)
+            .bind(locale)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let after = c.change(id, c.one_more()).await;
+        let emails = c.emails().await;
+        assert_eq!(emails.len(), n + 1);
+        let (got, title, text) = &emails[n];
+        assert_eq!(got, locale);
+        assert!(title.contains(subject), "{title}");
+        assert!(text.contains(asks), "{text}");
+        let total = after["order"]["total"]["formatted"].as_str().unwrap();
+        assert!(text.contains(total), "{total} not in {text}");
+        let link = text.split("/o/").nth(1).unwrap();
+        let end = link.find(char::is_whitespace).unwrap_or(link.len());
+        asked.push((link[..end].to_owned(), last_attempt(&after)));
+    }
+    for ((link, attempt), status) in
+        asked
+            .into_iter()
+            .zip([StatusCode::OK, StatusCode::FORBIDDEN, StatusCode::FORBIDDEN])
+    {
+        let page = Placed {
+            id: Uuid::nil(),
+            page: format!("/storefront/v1/orders/{link}"),
+            cart: String::new(),
+        };
+        assert_eq!(c.open_form(&page, attempt).await.0, status);
+    }
+    let logged: Vec<(String, Value)> =
+        sqlx::query_as("SELECT actor, diff FROM audit_log WHERE action = 'order.items_changed'")
+            .fetch_all(&mut *c.tx().await)
+            .await
+            .unwrap();
+    assert_eq!(logged.len(), 3);
+    assert_eq!(logged[0].0, "employee");
+    assert_eq!(logged[0].1["old_total_minor"], 20_800);
+    assert_eq!(logged[0].1["new_total_minor"], 35_700);
 }
