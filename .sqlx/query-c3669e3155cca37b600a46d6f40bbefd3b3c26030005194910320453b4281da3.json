@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT vat_payer FROM orders WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "vat_payer",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "vat_payer"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c3669e3155cca37b600a46d6f40bbefd3b3c26030005194910320453b4281da3"
+}

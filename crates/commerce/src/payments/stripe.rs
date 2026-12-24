@@ -201,6 +201,35 @@ impl Stripe {
         })
     }
 
+    /// Makes sure the intent can no longer be paid. When Stripe refuses or its answer never
+    /// arrives, the intent itself says whether it is cancelled. `409 payment_in_progress` when
+    /// the money is already on its way or arrived.
+    pub async fn cancel_intent(&self, account: &str, id: &str) -> Result<(), Error> {
+        let path = format!("/v1/payment_intents/{id}");
+        let Err(refused) = self
+            .call(
+                reqwest::Method::POST,
+                &format!("{path}/cancel"),
+                Some(account),
+                None,
+                &[],
+            )
+            .await
+        else {
+            return Ok(());
+        };
+        let intent = self
+            .call(reqwest::Method::GET, &path, Some(account), None, &[])
+            .await?;
+        if text(&intent, "status") == Some("canceled") {
+            return Ok(());
+        }
+        Err(match refused {
+            Error::Conflict { .. } => super::in_progress(),
+            unknown => unknown,
+        })
+    }
+
     pub async fn retrieve_intent(&self, account: &str, id: &str) -> Result<PaymentIntent, Error> {
         if !id.starts_with("pi_") || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             return Err(Error::Internal("stored PaymentIntent id".into()));

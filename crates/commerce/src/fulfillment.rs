@@ -111,7 +111,7 @@ pub async fn shipments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Shipment
 }
 
 /// The order's live (non-cancelled) shipment.
-async fn live(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<ShipmentView>, Error> {
+pub(crate) async fn live(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<ShipmentView>, Error> {
     Ok(shipments(tx, order_id)
         .await?
         .into_iter()

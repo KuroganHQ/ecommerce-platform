@@ -430,7 +430,6 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
     };
 
     // 3. VAT per line.
-    let mut goods_by_rate: BTreeMap<TaxRate, i64> = BTreeMap::new();
     let lines: Vec<PricedLine> = input
         .lines
         .iter()
@@ -439,7 +438,6 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
             let rate = rate_of(l.tax_rate);
             let gross = base - discount;
             let vat = vat_from_gross(gross, rate);
-            *goods_by_rate.entry(rate).or_default() += gross;
             PricedLine {
                 id: l.id,
                 quantity: l.quantity,
@@ -453,27 +451,66 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
             }
         })
         .collect();
+    let free = matches!(
+        input.coupon.as_ref().map(|c| c.discount),
+        Some(CouponDiscount::FreeShipping)
+    );
+    let priced = price_fees(
+        lines,
+        Fees {
+            currency: input.currency,
+            vat_payer: input.vat_payer,
+            shipping: input.shipping_minor.map(|base_minor| ShippingFee {
+                base_minor,
+                discount_minor: if free { base_minor } else { 0 },
+            }),
+            payment_fee_minor: input.payment_fee_minor,
+            fallback_rate: rate_of(input.fallback_rate),
+            cash_rounding: input.cash_rounding,
+        },
+    )?;
+    Ok(PricedCart {
+        coupon_code: input.coupon.as_ref().map(|c| c.code.clone()),
+        ..priced
+    })
+}
+
+pub(crate) struct ShippingFee {
+    pub base_minor: i64,
+    pub discount_minor: i64,
+}
+
+pub(crate) struct Fees {
+    pub currency: Currency,
+    pub vat_payer: bool,
+    pub shipping: Option<ShippingFee>,
+    pub payment_fee_minor: Option<i64>,
+    pub fallback_rate: TaxRate,
+    pub cash_rounding: Option<CashRounding>,
+}
+
+pub(crate) fn price_fees(lines: Vec<PricedLine>, fees: Fees) -> Result<PricedCart, Error> {
+    let mut goods_by_rate: BTreeMap<TaxRate, i64> = BTreeMap::new();
+    for l in &lines {
+        *goods_by_rate.entry(l.tax_rate).or_default() += l.gross_minor;
+    }
+    let goods_discount: i64 = lines.iter().map(|l| l.discount_minor).sum();
     let goods: i64 = lines.iter().map(|l| l.gross_minor).sum();
-    let fallback = rate_of(input.fallback_rate);
+    let fallback = fees.fallback_rate;
 
     // 4. Ancillary charges.
     let mut charges = Vec::new();
-    if let Some(shipping) = input.shipping_minor {
-        let free = matches!(
-            input.coupon.as_ref().map(|c| c.discount),
-            Some(CouponDiscount::FreeShipping)
-        );
-        let discount = if free { shipping } else { 0 };
+    if let Some(s) = fees.shipping {
         charges.push(charge(
             ChargeKind::Shipping,
-            shipping,
-            discount,
+            s.base_minor,
+            s.discount_minor,
             true,
             &goods_by_rate,
             fallback,
         )?);
     }
-    if let Some(fee) = input.payment_fee_minor {
+    if let Some(fee) = fees.payment_fee_minor {
         charges.push(charge(
             ChargeKind::PaymentFee,
             fee,
@@ -486,7 +523,7 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
 
     // 5. Cash rounding, last.
     let subtotal = goods + charges.iter().map(|c| c.gross_minor).sum::<i64>();
-    if let Some(r) = input.cash_rounding
+    if let Some(r) = fees.cash_rounding
         && let Some(c) = rounding_charge(subtotal, r, &goods_by_rate, fallback)?
     {
         charges.push(c);
@@ -494,7 +531,7 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
 
     // A non-payer shows no recap; a payer's recap covers goods and taxed charge portions.
     let mut recap: BTreeMap<TaxRate, VatRecapRow> = BTreeMap::new();
-    if input.vat_payer {
+    if fees.vat_payer {
         let rows = lines
             .iter()
             .map(|l| (l.tax_rate, l.gross_minor, l.vat_minor))
@@ -519,11 +556,11 @@ pub fn price_cart(input: &CartInput) -> Result<PricedCart, Error> {
 
     let total = goods + charges.iter().map(|c| c.gross_minor).sum::<i64>();
     Ok(PricedCart {
-        currency: input.currency,
+        currency: fees.currency,
         vat_minor: lines.iter().map(|l| l.vat_minor).sum::<i64>()
             + charges.iter().map(|c| c.vat_minor).sum::<i64>(),
         discount_minor: goods_discount + charges.iter().map(|c| c.discount_minor).sum::<i64>(),
-        coupon_code: input.coupon.as_ref().map(|c| c.code.clone()),
+        coupon_code: None,
         goods_minor: goods,
         total_minor: total,
         lines,

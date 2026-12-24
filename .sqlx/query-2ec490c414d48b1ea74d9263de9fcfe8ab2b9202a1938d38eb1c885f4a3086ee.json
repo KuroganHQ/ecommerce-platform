@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, base_minor, discount_minor, portions->0->>'tax_rate' AS rate\n           FROM order_charges WHERE order_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "base_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "base_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "discount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "order_charges",
+            "name": "discount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rate",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "2ec490c414d48b1ea74d9263de9fcfe8ab2b9202a1938d38eb1c885f4a3086ee"
+}

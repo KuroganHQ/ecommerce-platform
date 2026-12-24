@@ -641,10 +641,7 @@ pub async fn init(
         .await?;
     tx.commit().await?;
     if a.status != AttemptStatus::Pending {
-        return Err(Error::Conflict {
-            code: "attempt_not_pending",
-            detail: "this payment attempt is already finished".into(),
-        });
+        return Err(not_pending());
     }
     // The deadline holds whether or not the expiry job ran yet (A10).
     if (window.status != "pending" && window.status != "confirmed")
@@ -721,6 +718,10 @@ pub async fn init(
         }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    orders::lock(&mut tx, a.order_id).await?;
+    if attempt(&mut tx, attempt_id).await?.status != AttemptStatus::Pending {
+        return Err(not_pending());
+    }
     sqlx::query!(
         "UPDATE payment_attempts SET provider_ref = $2, updated_at = now()
          WHERE id = $1 AND provider_ref IS NULL",
@@ -731,6 +732,20 @@ pub async fn init(
     .await?;
     tx.commit().await?;
     Ok(intent.action)
+}
+
+fn not_pending() -> Error {
+    Error::Conflict {
+        code: "attempt_not_pending",
+        detail: "this payment attempt is already finished".into(),
+    }
+}
+
+pub(crate) fn in_progress() -> Error {
+    Error::Conflict {
+        code: "payment_in_progress",
+        detail: "the customer is paying right now; try again in a moment".into(),
+    }
 }
 
 fn unavailable() -> Error {
@@ -865,6 +880,9 @@ pub async fn apply_outcome(
             ) =>
         {
             orders::flag_exception(tx, &order, "duplicate_payment", actor).await?;
+        }
+        Outcome::Succeeded if a.status == AttemptStatus::Expired && order.status == "pending" => {
+            orders::flag_exception(tx, &order, "late_payment", actor).await?;
         }
         Outcome::Succeeded => {
             // The order is paid: attempts still open elsewhere must not take money too.
