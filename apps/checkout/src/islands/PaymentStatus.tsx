@@ -3,15 +3,13 @@ import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefron
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
 import { afterNewAttempt, returnedFromProvider } from "../lib/payment-return";
+import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
 import { Button } from "../ui.tsx";
 
 import HydratedControls from "./HydratedControls";
 
 type M = Record<string, string>;
-
-const POLL_MS = 2000;
-const MAX_POLLS = 90;
 
 /**
  * The order page's payment box (A10): polls the status while an attempt is open, offers to
@@ -29,20 +27,20 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const open = () =>
     p().attempt?.status === "pending" && (p().status === "unpaid" || p().status === "authorized");
 
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let polls = 0;
-  const poll = () => {
-    clearInterval(timer);
-    polls = 0;
-    timer = setInterval(async () => {
-      if (!open() || ++polls > MAX_POLLS) return clearInterval(timer);
+  const loadAgain = () => location.assign(afterNewAttempt(location.href));
+  const watch = watchPayment({
+    attempt: props.initial.attempt?.id,
+    waiting: open,
+    read: async () => {
       const r = await call<OrderPayment>("GET", `${base}/payment`);
-      if (r.ok && r.data) setP(r.data);
-    }, POLL_MS);
-  };
+      return r.ok ? r.data : null;
+    },
+    show: setP,
+    reload: loadAgain,
+  });
   onMount(async () => {
     if (p().method === "cod" || p().method === "bank_transfer") return;
-    poll();
+    watch.start();
     const attempt = p().attempt;
     // Back from Stripe's redirect after paying: wait for the webhook, do not offer paying again.
     const returned = returnedFromProvider(location.search);
@@ -53,7 +51,12 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
       else setError(t(m, "checkout.error"));
     }
   });
-  onCleanup(() => clearInterval(timer));
+  onCleanup(watch.stop);
+
+  function failed(message: string) {
+    setError(message);
+    watch.start();
+  }
 
   async function go(path: string) {
     setBusy(true);
@@ -62,7 +65,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     const next = r.data?.action;
     if (r.ok && next?.type === "redirect") return location.assign(next.url);
     setBusy(false);
-    if (r.ok) return location.assign(afterNewAttempt(location.href));
+    if (r.ok) return loadAgain();
     setError(t(m, "checkout.error"));
   }
 
@@ -78,7 +81,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     if (!r.ok || !r.data) return setError(t(m, "checkout.error"));
     setP(r.data);
     setAction(null);
-    poll();
+    watch.start();
   }
 
   const message = () => {
@@ -131,7 +134,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
               </section>
             </Match>
             <Match when={a().type === "stripe" && a()}>
-              {(s) => <StripePayment m={m} action={s() as StripeAction} onError={setError} />}
+              {(s) => <StripePayment m={m} action={s() as StripeAction} onError={failed} />}
             </Match>
           </Switch>
         )}
