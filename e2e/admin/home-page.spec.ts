@@ -64,7 +64,7 @@ test.afterAll(async () => {
 });
 
 test("the owner sees the hero in the shop before shoppers do, in each language", async () => {
-  const before = await hero();
+  const before = await eventually(() => hero());
   await openPage(page, "Online store", "Home page");
   await expect(page.getByText(`Empty shows: ${before}`)).toBeVisible();
   await expect(button("Publish")).toBeDisabled();
