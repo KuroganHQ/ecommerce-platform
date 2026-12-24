@@ -55,6 +55,7 @@ admin_pages! {
     Coupons "coupons" "/coupons" Staff "discount codes",
     PriceLists "price_lists" "/price-lists" Staff "price lists per market and currency",
     Theme "theme" "/themes" Staff "the shop's design, colours, fonts, layout and the AI theme editor",
+    HomePage "home_page" "/home-page" Staff "the main banner of the shop's home page: texts, picture, preview and earlier versions",
     ContentPages "content_pages" "/content/pages" Staff "text pages of the shop",
     Blog "blog" "/content/blog" Staff "blog articles",
     Menus "menus" "/content/menus" Staff "header and footer menus",

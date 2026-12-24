@@ -64,6 +64,7 @@ describe("the menu a role sees", () => {
       discounts: ["/sales", "/coupons", "/price-lists"],
       store: [
         "/themes",
+        "/home-page",
         "/content/pages",
         "/content/blog",
         "/content/menus",
@@ -118,7 +119,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /categories /parameters /inventory /collections /price-lists /sales /coupons
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
-      /content/redirects /themes /feeds /data/archived-orders /settings/search
+      /content/redirects /themes /home-page /feeds /data/archived-orders /settings/search
       /settings/recommendations /settings/ai /markets /settings/shipping /settings/payments
       /settings/tax /settings/email-branding /settings/staff-emails /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/carriers /settings/emails

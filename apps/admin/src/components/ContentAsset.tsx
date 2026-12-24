@@ -33,6 +33,7 @@ export function ContentAsset(props: {
   label: string;
 }) {
   const id = createUniqueId();
+  let picker: HTMLInputElement | undefined;
   const [busy, setBusy] = createSignal(false),
     [progress, setProgress] = createSignal(0),
     [error, setError] = createSignal<string>();
@@ -48,7 +49,7 @@ export function ContentAsset(props: {
         : false,
   }));
   const upload = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || busy()) return;
     if (checkFile(file) !== "ok") {
       setError(t("editor.uploadHint"));
       return;
@@ -107,10 +108,12 @@ export function ContentAsset(props: {
       </label>
       <FileInput
         id={id}
+        ref={picker}
         chooseLabel={t("common.chooseFile")}
         emptyLabel={t("common.noFile")}
         accept={ACCEPTED_TYPES.join(",")}
-        disabled={busy()}
+        aria-disabled={busy() || undefined}
+        onClick={(e) => busy() && e.preventDefault()}
         reset
         onChange={(file) => void upload(file)}
       />
@@ -120,7 +123,10 @@ export function ContentAsset(props: {
           category="tertiary"
           size="small"
           icon="remove"
-          onClick={() => props.onChange("")}
+          onClick={() => {
+            props.onChange("");
+            picker?.focus();
+          }}
         >
           {t("common.remove")}
         </Button>
