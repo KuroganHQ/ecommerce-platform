@@ -448,7 +448,9 @@ test("the redirect form opens from its button once there is a redirect", async (
   const form = page.getByRole("form", { name: "New redirect" });
   await expect(form.getByText("The part after your domain, starting with /.")).toHaveCount(2);
   await form.getByLabel("Redirect type").selectOption({ label: "Temporary" });
-  await expect(form.getByText(/^The old address will return.*\(302\)\.$/)).toBeVisible();
+  await expect(
+    form.getByText(/Search engines treat the move as temporary \(302\)\.$/),
+  ).toBeVisible();
   await form.getByLabel("Old address").fill("/vanoce");
   await form.getByLabel("New address").fill("/c/hrnky");
   await form.getByRole("button", { name: "Add", exact: true }).click();
