@@ -1,0 +1,9 @@
+{% extends "order.mjml" %}
+{% block intro %}
+        <mj-text>{{ t("staff_order.intro", shop=brand.shop_name) }}</mj-text>
+{% endblock %}
+{% block after_summary %}
+        <mj-text padding="12px 0 0"><strong>{{ t("order_confirmation.delivery") }}:</strong> {{ shipping }}</mj-text>
+        <mj-text padding="0 0 6px"><strong>{{ t("order_confirmation.payment") }}:</strong> {{ payment }}</mj-text>
+{% endblock %}
+{% block footer_extra %}{% include "staff_footer.mjml" %}{% endblock %}

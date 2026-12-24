@@ -51,6 +51,7 @@ pub mod reviews;
 pub mod search;
 pub mod shipping;
 pub mod staff;
+pub mod staff_mail;
 pub mod storefront;
 pub mod tax;
 pub mod tenancy;

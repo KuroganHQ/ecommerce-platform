@@ -11,6 +11,8 @@ export type Schemas = components["schemas"];
 export type Role = Schemas["Role"];
 
 const TENANT_KEY = "admin.tenant";
+const linkedShop = new URLSearchParams(globalThis.location?.search).get("shop");
+if (linkedShop) globalThis.localStorage?.setItem(TENANT_KEY, linkedShop);
 const [tenantId, setTenantSignal] = createSignal<string | null>(
   globalThis.localStorage?.getItem(TENANT_KEY) ?? null,
 );

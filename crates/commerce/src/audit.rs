@@ -219,7 +219,13 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
     ),
     (
         AuditArea::Team,
-        &["staff.invited", "staff.role_changed", "staff.removed"],
+        &[
+            "staff.invited",
+            "staff.role_changed",
+            "staff.removed",
+            "staff.emails_changed",
+            "staff.low_stock_limit_changed",
+        ],
     ),
     (
         AuditArea::Data,

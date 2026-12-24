@@ -27,6 +27,7 @@ pub fn subscribers(event_type: &str) -> &'static [&'static str] {
             handlers::EVENTS_LOG,
             handlers::FANOUT_JOB,
             commerce::flows::EVENT_JOB,
+            commerce::staff_mail::ORDER_JOB,
         ],
         "cart.changed" => &[handlers::EVENTS_LOG, commerce::flows::EVENT_JOB],
         "order.delivered" => &[handlers::EVENTS_LOG, commerce::flows::EVENT_JOB],
@@ -45,7 +46,13 @@ pub fn subscribers(event_type: &str) -> &'static [&'static str] {
             &[handlers::EVENTS_LOG, handlers::EDGE_PURGE]
         }
         // A17: prepaid orders are invoiced on payment, COD orders on dispatch.
-        commerce::orders::PAID_EVENT | commerce::orders::SHIPPED_EVENT => &[
+        commerce::orders::PAID_EVENT => &[
+            handlers::EVENTS_LOG,
+            handlers::FANOUT_JOB,
+            commerce::invoicing::ISSUE_JOB,
+            commerce::staff_mail::ORDER_JOB,
+        ],
+        commerce::orders::SHIPPED_EVENT => &[
             handlers::EVENTS_LOG,
             handlers::FANOUT_JOB,
             commerce::invoicing::ISSUE_JOB,
@@ -160,7 +167,8 @@ mod tests {
             [
                 handlers::EVENTS_LOG,
                 handlers::FANOUT_JOB,
-                commerce::flows::EVENT_JOB
+                commerce::flows::EVENT_JOB,
+                commerce::staff_mail::ORDER_JOB
             ]
         );
         assert!(subscribers("cart.changed").contains(&commerce::flows::EVENT_JOB));
@@ -170,6 +178,7 @@ mod tests {
         }
         assert!(subscribers("product.updated").contains(&handlers::EDGE_PURGE));
         assert_eq!(subscribers("coupon.created"), [handlers::EVENTS_LOG]);
+        assert!(subscribers("order.paid").contains(&commerce::staff_mail::ORDER_JOB));
         assert!(subscribers("order.refunded").contains(&handlers::AD_REFUND_JOB));
     }
 }

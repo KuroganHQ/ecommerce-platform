@@ -182,6 +182,20 @@ static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
             "staff_invite.txt",
             include_str!("templates/staff_invite.txt"),
         ),
+        (
+            "staff_footer.mjml",
+            include_str!("templates/staff_footer.mjml"),
+        ),
+        (
+            "staff_order.mjml",
+            include_str!("templates/staff_order.mjml"),
+        ),
+        ("staff_order.txt", include_str!("templates/staff_order.txt")),
+        (
+            "staff_stock.mjml",
+            include_str!("templates/staff_stock.mjml"),
+        ),
+        ("staff_stock.txt", include_str!("templates/staff_stock.txt")),
         ("order.mjml", include_str!("templates/order.mjml")),
         ("order.txt", include_str!("templates/order.txt")),
         (
@@ -321,6 +335,8 @@ pub enum Template {
     MagicLink,
     PasswordChanged,
     StaffInvite,
+    StaffOrder,
+    StaffStock,
     /// The order skeleton (WP10-12 add concrete order emails on top of it).
     Order,
     /// Order placed (WP10): summary, VAT recap, delivery and payment.
@@ -369,6 +385,8 @@ impl Template {
             Self::MagicLink => "magic_link",
             Self::PasswordChanged => "password_changed",
             Self::StaffInvite => "staff_invite",
+            Self::StaffOrder => "staff_order",
+            Self::StaffStock => "staff_stock",
             Self::Order => "order",
             Self::OrderConfirmation => "order_confirmation",
             Self::PaymentReminder => "payment_reminder",
@@ -735,6 +753,9 @@ pub async fn begin_send(
         None if m.template == "review_invite" || m.template == "watch_alert" => {
             crate::flows::delivery_refusal(&mut tx, id).await?
         }
+        None if m.template == "staff_order" || m.template == "staff_stock" => {
+            crate::staff_mail::delivery_refusal(&mut tx, &m.to_email).await?
+        }
         _ => None,
     };
     let refusal = if uncertain > 0 && !(stream == Stream::Transactional && uncertain == 1) {
@@ -1043,13 +1064,20 @@ mod tests {
             "vat": [{"rate": "21", "net": "724,79 Kč", "vat": "152,21 Kč"}],
             "vat_exempt": false,
             "shipping": {"method": "Zásilkovna", "pickup_point": "Z-BOX, Dlouhá 1, 110 00 Praha", "address": null},
-            "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true}
+            "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true},
+            "sold_out": [{"name": "Tričko", "detail": "M", "sku": "T-M", "available": 0}],
+            "low": [{"name": "Mikina", "detail": "", "sku": "M-1", "available": 2}],
+            "limit": 5,
+            "more": 3,
+            "settings_url": "http://x/settings"
         });
         for locale in ["cs", "sk", "en"] {
             for t in [
                 Template::MagicLink,
                 Template::PasswordChanged,
                 Template::StaffInvite,
+                Template::StaffOrder,
+                Template::StaffStock,
                 Template::Order,
                 Template::OrderConfirmation,
                 Template::NewsletterConfirm,

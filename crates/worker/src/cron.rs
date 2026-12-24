@@ -86,6 +86,11 @@ pub const SCHEDULES: &[Schedule] = &[
         every: Duration::from_secs(3600),
     },
     Schedule {
+        name: "staff.stock_sweep",
+        kind: commerce::staff_mail::STOCK_SWEEP_JOB,
+        every: Duration::from_secs(3600),
+    },
+    Schedule {
         name: "analytics.partitions",
         kind: handlers::PARTITIONS_JOB,
         every: Duration::from_secs(86_400),

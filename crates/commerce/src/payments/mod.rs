@@ -85,6 +85,10 @@ impl MethodKind {
         }
     }
 
+    pub fn is_online(self) -> bool {
+        matches!(self, Self::Stripe | Self::Fake)
+    }
+
     pub fn is_cod(self) -> bool {
         self == Self::Cod
     }

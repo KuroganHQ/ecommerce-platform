@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH short AS (\n               SELECT v.id, v.product_id, v.sku, v.option_values, s.available,\n                      s.available <= 0 AS sold_out\n               FROM variants v\n               JOIN products p ON p.id = v.product_id AND p.status = 'active'\n               LEFT JOIN inventory_levels l ON l.variant_id = v.id\n               CROSS JOIN LATERAL (SELECT coalesce(l.on_hand - l.reserved, 0) AS available) s\n               WHERE coalesce(l.track, true) AND s.available < coalesce($2::int, 1)\n           ), restocked AS (\n               DELETE FROM stock_alerts a WHERE NOT EXISTS (SELECT FROM short WHERE id = a.variant_id)\n           ), remembered AS (\n               INSERT INTO stock_alerts (tenant_id, variant_id, sold_out)\n               SELECT $1, id, sold_out FROM short\n               ON CONFLICT (tenant_id, variant_id) DO UPDATE SET sold_out = EXCLUDED.sold_out\n           )\n           SELECT n.sku, n.available AS \"available!\", n.sold_out AS \"sold_out!\",\n                  count(*) OVER () AS \"total!\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t\n                            WHERE t.product_id = n.product_id), '{}') AS \"name!: Json<I18n>\",\n                  coalesce((SELECT jsonb_agg(x -> 'name_i18n' ORDER BY o.position)\n                            FROM product_options o CROSS JOIN LATERAL jsonb_array_elements(o.\"values\") x\n                            WHERE o.product_id = n.product_id\n                              AND x ->> 'code' = n.option_values ->> o.code), '[]')\n                      AS \"options!: Json<Vec<I18n>>\"\n           FROM short n LEFT JOIN stock_alerts a ON a.variant_id = n.id\n           WHERE a.variant_id IS NULL OR (n.sold_out AND NOT a.sold_out)\n           ORDER BY n.sold_out DESC, n.sku LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "available!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "sold_out!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "name!: Json<I18n>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "options!: Json<Vec<I18n>>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "58e5de7120b0033233942b85eb7dd782a391510c60aef52b756789587fc5f11a"
+}
