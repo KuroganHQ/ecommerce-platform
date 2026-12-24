@@ -473,7 +473,7 @@ function AssignTarget(props: {
       </p>
       <Show
         when={props.order.total.currency === props.tx.currency}
-        fallback={<p>{t("pay.otherCurrency", { currency: props.tx.currency })}</p>}
+        fallback={<p>{t("pay.otherCurrency")}</p>}
       >
         <p class="text-muted-foreground empty:hidden">{said()}</p>
       </Show>

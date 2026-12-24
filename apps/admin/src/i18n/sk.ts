@@ -963,8 +963,7 @@ export const sk: Dictionary = {
     refundNeeded: "Vráťte peniaze",
     matchedTo: "Spárované s objednávkou {{order}}",
     solve: "Vyriešiť",
-    otherCurrency:
-      "Táto platba je v {{currency}} a objednávku nezaplatí: obe zostanú otvorené. Pošlite ju späť zo svojej banky a potom ju odložte s poznámkou.",
+    otherCurrency: "Táto objednávka je v inej mene a tento prevod k nej nemožno priradiť.",
     matchedByHand: "Ručne spárované s objednávkou {{order}}",
   },
   codStates: {
@@ -1299,6 +1298,8 @@ export const sk: Dictionary = {
     stillToRefund: "Ešte vrátiť",
     failedRefund: "Nepodarené vrátenie",
     forPieces: "za {{done}} z {{total}} kusov.",
+    forCharges: "za dopravu a poplatky.",
+    refundCharges: "Vrátiť peniaze za dopravu a poplatky",
   },
   orderStatuses: {
     pending: "Čaká na potvrdenie",
@@ -3108,12 +3109,7 @@ export const sk: Dictionary = {
     locked:
       "Akcia už prebieha, preto jej zľavu ani začiatok nemožno zmeniť: obchod tieto ceny už ukázal a počítajú sa do najnižšej ceny za 30 dní pred ďalšou zľavou. Môžete zmeniť koniec, alebo akciu ukončiť a založiť novú.",
     overlapsWith: "Prekrýva sa s akciou",
-    wins: {
-      this: "Pri spoločných produktoch platí cena z tejto akcie.",
-      other: "Pri spoločných produktoch platí cena z tej druhej akcie.",
-      same: "Pri spoločných produktoch vychádza cena rovnako.",
-      lower: "Pri spoločných produktoch platí nižšia cena.",
-    },
+    lowestWins: "Pri spoločných produktoch platia zákazníci najnižšiu cenu.",
   },
   coupons: {
     title: "Kupóny",
@@ -3728,7 +3724,6 @@ export const sk: Dictionary = {
     stats: "Výsledky",
     stat_recipients: "Spracovaní príjemcovia",
     stat_sent: "Odoslané",
-    stat_accepted: "Potvrdené doručenia",
     stat_clicked: "Kliklo",
     stat_clicks: "Kliknutí celkom",
     stat_unsubscribed: "Odhlásené",
@@ -3805,7 +3800,7 @@ export const sk: Dictionary = {
     from: "od {{date}}",
     until: "do {{date}}",
     to: "Komu: {{name}}",
-    sentClicked: "Odoslané {{sent}}, kliklo {{clicked}}",
+    sentClicked: "Odoslané {{accepted}}, kliklo {{clicked}}",
     problems: "Zobraziť nedoručené a preskočené ({{n}})",
     previewOptions: "Zobraziť očami konkrétneho odberateľa",
     scheduleTitle: "Odoslanie kampane",
@@ -3849,7 +3844,6 @@ export const sk: Dictionary = {
     },
     clickers: "Príjemcovia, ktorí klikli",
     countFailed: "Počet sa nepodarilo načítať.",
-    sentWaiting: "Odoslané: {{sent}}, čaká sa na výsledky",
     matchingWithout: "Blokované adresy a ľudia bez súhlasu sa nepočítajú.",
     reachNow: "Teraz možno osloviť",
     details: "Jazyk, trh a súhlas",
@@ -3863,6 +3857,7 @@ export const sk: Dictionary = {
     missingBlock: "blok {{n}} ({{type}})",
     previewMarket: "Obchod, produkty a ceny trhu {{market}}.",
     handedOverOf: "z {{sent}} odovzdané",
+    previewShopLocale: "Produkty a pätička sú v inom jazyku: {{language}}.",
   },
   emails: {
     title: "E-maily",

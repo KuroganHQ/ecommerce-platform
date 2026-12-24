@@ -168,6 +168,9 @@ const stepState = (s: Step) => {
   return s.email_status === "failed" || s.email_status === "uncertain" ? s.email_status : "waiting";
 };
 
+const failedTries = (s: Step) =>
+  stepState(s) === "waiting" ? (s.email_attempts ?? 0) - (s.email_status === "sending" ? 1 : 0) : 0;
+
 function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
   const { can } = useMembership();
   const [reading, setReading] = createSignal<Step>();
@@ -202,7 +205,7 @@ function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
                   .filter(Boolean)
                   .join(" · "),
                 <>
-                  <Show when={stepState(s) === "waiting" && s.email_attempts}>
+                  <Show when={failedTries(s)}>
                     {(tried) => (
                       <p class="text-muted-foreground">{plural("flows.tried", tried())}</p>
                     )}

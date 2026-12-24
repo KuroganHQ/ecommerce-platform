@@ -302,16 +302,19 @@ test("a run names its emails by subject, says why one failed and opens it", asyn
     ...{ ...step, step_number: 2, subject: "Poslední připomínka", email_attempts: 2 },
     ...{ email_status: "pending", email_error: "451 try again later" },
   };
+  const first = {
+    ...{ ...step, step_number: 3, subject: "Právě odchází", email_status: "sending" },
+  };
   await page.route(`**/admin/v1/flows/runs/${id}`, (route) =>
     route.fulfill({
       json: {
         run: {
           ...{ id, kind: "abandoned_cart", source_kind: "cart", source_id: id },
           ...{ customer_id: null, customer_name: null, email: "eva@example.test" },
-          ...{ source_at: null, status: "active", next_step: 3, due_at: "2026-12-30T10:00:00Z" },
+          ...{ source_at: null, status: "active", next_step: 4, due_at: "2026-12-30T10:00:00Z" },
           ...{ exit_reason: null, attempts: 0, last_error: null },
         },
-        steps: [step, failed, trying],
+        steps: [step, failed, trying, first],
       },
     }),
   );
@@ -325,6 +328,8 @@ test("a run names its emails by subject, says why one failed and opens it", asyn
   await expect(emails.nth(2)).toContainText("Waiting");
   await expect(emails.nth(2)).toContainText("Tried 2 times, it will be tried again");
   await expect(emails.nth(2)).not.toContainText("Not delivered");
+  await expect(emails.nth(3)).toContainText("Právě odchází");
+  await expect(emails.nth(3)).not.toContainText("Tried");
   await expect(emails.last()).toContainText("It is still sent, although an earlier one");
   await expectAccessible(page, "the emails of a run");
   const asked = page.waitForRequest(`**/admin/v1/emails/${id}`);

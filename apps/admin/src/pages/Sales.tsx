@@ -128,11 +128,6 @@ export default function Sales() {
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("sales") });
 
   const overlaps = () => sales.data?.pages[0]?.overlaps ?? {};
-  const winner = (mine: Sale["discount"], other: Sale["discount"]) => {
-    if (mine.type !== "percent" || other.type !== "percent") return "lower";
-    if (mine.basis_points === other.basis_points) return "same";
-    return mine.basis_points > other.basis_points ? "this" : "other";
-  };
   const overlap = (s: Sale) => (
     <For each={overlaps()[s.id]}>
       {(other) => {
@@ -152,7 +147,7 @@ export default function Sales() {
               )}
             </Show>{" "}
             ({formatDate(other.starts_at)} – {other.ends_at ? formatDate(other.ends_at) : "…"}).{" "}
-            {t(`sales.wins.${winner(s.discount, other.discount)}`)}
+            {t("sales.lowestWins")}
           </p>
         );
       }}

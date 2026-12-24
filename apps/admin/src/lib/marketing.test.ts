@@ -16,6 +16,7 @@ import {
   resultsKnown,
   splitList,
   starterContent,
+  stillSending,
   toCondition,
   toRules,
   withBucketPictures,
@@ -216,6 +217,17 @@ describe("results of a campaign", () => {
     expect(resultsKnown({ ...stats, sent: 10, accepted: 1 })).toBe(true);
     expect(resultsKnown({ ...stats, sent: 10, failed: 10 })).toBe(true);
     expect(resultsKnown(stats)).toBe(true);
+  });
+  it("a campaign is still sending until the last email in the queue is settled", () => {
+    const all = { ...stats, recipients: 44, skipped: 0, clicked: 0, clicks: 0 };
+    const of = (status: "sending" | "sent", counts: Partial<typeof all>) =>
+      stillSending({
+        status,
+        stats: { ...all, unsubscribed: 0, bounced: 0, complained: 0, ...counts },
+      });
+    expect(of("sending", { sent: 20, accepted: 20 })).toBe(true);
+    expect(of("sent", { sent: 44, accepted: 20, failed: 2 })).toBe(true);
+    expect(of("sent", { sent: 44, accepted: 41, failed: 2, uncertain: 1 })).toBe(false);
   });
 });
 

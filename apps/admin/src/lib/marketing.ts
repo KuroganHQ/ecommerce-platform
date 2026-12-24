@@ -409,6 +409,9 @@ export function resultsKnown(
   return s.sent === 0 || s.accepted + s.failed + s.uncertain > 0;
 }
 
+export const stillSending = (c: Pick<Schemas["Campaign"], "status" | "stats">) =>
+  c.status === "sending" || c.stats.sent > c.stats.accepted + c.stats.failed + c.stats.uncertain;
+
 export function withBucketPictures(bucket: string, html: string): string {
   return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + bucket);
 }

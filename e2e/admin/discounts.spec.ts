@@ -23,7 +23,7 @@ const row = (name: string) => main().locator("tbody tr").filter({ hasText: name 
 const bar = () => page.getByRole("status").filter({ hasText: /prices? changed/ });
 const prices = () =>
   sql(`SELECT vp.amount_minor, count(*) FROM variant_prices vp
-       JOIN price_lists l ON l.id = vp.price_ofListid
+       JOIN price_lists l ON l.id = vp.price_list_id
        WHERE l.tenant_id = ${demo} AND l.name = '${list}' GROUP BY 1 ORDER BY 1`);
 
 test("a new price list opens with the shop's products, none of them priced", async () => {
@@ -133,7 +133,7 @@ test("typed prices wait while the person looks at the product", async () => {
 });
 
 test("saving an amount leaves the price before the discount alone", async () => {
-  const ofList = `price_ofListid = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   await page.reload();
   await search().fill("Henley");
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
@@ -161,7 +161,7 @@ test("saving an amount leaves the price before the discount alone", async () => 
 });
 
 test("a retyped equal amount is forgotten and never overwrites a colleague's change", async () => {
-  const ofList = `price_ofListid = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await expect(henley).toHaveValue("499.90");
   await henley.fill("499,9");
@@ -203,7 +203,7 @@ test("a price typed while another one for the same field is being saved stays", 
 });
 
 test("a typed price stays until it is saved or the field says what is stored", async () => {
-  const ofList = `price_ofListid = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   const store = (from: number, to: number) =>
     sql(
       `UPDATE variant_prices SET amount_minor = ${to} WHERE ${ofList} AND amount_minor = ${from}`,
@@ -261,7 +261,7 @@ test("a saved price is no draft any more, even when the page is left before the 
   answer();
   await saved;
   await page.unroute("**/admin/v1/price-lists/*/prices*");
-  const ofList = `price_ofListid = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   sql(`UPDATE variant_prices SET amount_minor = 53000 WHERE ${ofList} AND amount_minor = 52000`);
   await page.goBack();
   await expect(henley).toHaveValue("530.00");
@@ -407,7 +407,7 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   sql(`DELETE FROM sales WHERE name = '${name}'`);
 });
 
-test("sales that meet on a product say so, with their dates and whose price wins", async () => {
+test("sales that meet on a product say so, with their dates and the price that applies", async () => {
   const sale = (id: string, name: string, basis_points: number) => ({
     ...{ id, name, discount: { type: "percent", basis_points }, targets: { all: true } },
     ...{ starts_at: "2026-12-01T12:00:00Z", ends_at: null },
@@ -430,9 +430,9 @@ test("sales that meet on a product say so, with their dates and whose price wins
   await page.goto("/sales");
   const cheaper = row("Overlaps with Sweatshirts");
   await expect(cheaper).toContainText(
-    "Overlaps with Sweatshirts (Dec 1, 2026 – …). On products in both, the price of this sale applies.",
+    "Overlaps with Sweatshirts (Dec 1, 2026 – …). On products in both, shoppers pay the lowest price.",
   );
-  await expect(row("Overlaps with Winter")).toContainText("the price of that sale applies.");
+  await expect(row("Overlaps with Winter")).toContainText("shoppers pay the lowest price.");
   await expect(row("Spring")).not.toContainText("Overlaps");
   await expectAccessible(page, "overlapping sales");
   await cheaper.getByRole("button", { name: "Sweatshirts" }).click();
@@ -449,8 +449,8 @@ test("a price for all variants is confirmed when some of them had it before", as
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   await expect(henley).toHaveValue("499.90");
   sql(`UPDATE variant_prices SET amount_minor = 52000 WHERE variant_id = (
-         SELECT p.variant_id FROM variant_prices p WHERE p.price_ofListid = ${ofList}
-           AND p.amount_minor = 49990 ORDER BY 1 LIMIT 1) AND price_ofListid = ${ofList}`);
+         SELECT p.variant_id FROM variant_prices p WHERE p.price_list_id = ${ofList}
+           AND p.amount_minor = 49990 ORDER BY 1 LIMIT 1) AND price_list_id = ${ofList}`);
   await page.reload();
   await search().fill("Henley");
   await expect(henley).toHaveAttribute("placeholder", "Differs");

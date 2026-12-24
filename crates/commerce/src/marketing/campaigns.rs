@@ -977,9 +977,14 @@ async fn load(
     ))
 }
 
+pub struct Preview {
+    pub email: Rendered,
+    pub market: String,
+    pub shop_locale: Option<String>,
+}
+
 /// Renders the campaign as `subscriber_id` would get it (their language, market and
-/// personalized products), or for a language; with the name of the market it is rendered for. Links
-/// are not tracked.
+/// personalized products), or for a language. Links are not tracked.
 pub async fn preview(
     tx: &mut TenantTx,
     urls: &PublicUrls,
@@ -987,7 +992,7 @@ pub async fn preview(
     subscriber_id: Option<Uuid>,
     locale: Option<&str>,
     now: DateTime<Utc>,
-) -> Result<(Rendered, String), Error> {
+) -> Result<Preview, Error> {
     let (_, _, c) = load(tx, id).await?;
     render_preview(tx, urls, &c.content, subscriber_id, locale, now).await
 }
@@ -999,7 +1004,7 @@ pub async fn preview_draft(
     locale: &str,
     content: &LocaleContent,
     now: DateTime<Utc>,
-) -> Result<(Rendered, String), Error> {
+) -> Result<Preview, Error> {
     check_text("subject", CODE, &content.subject, 0, 200)?;
     check_text("preheader", CODE, &content.preheader, 0, 200)?;
     if content.blocks.len() > MAX_BLOCKS {
@@ -1023,7 +1028,7 @@ async fn render_preview(
     subscriber_id: Option<Uuid>,
     locale: Option<&str>,
     now: DateTime<Utc>,
-) -> Result<(Rendered, String), Error> {
+) -> Result<Preview, Error> {
     let (market, lang, who) = match subscriber_id {
         Some(s) => {
             let s = subscribers::get(tx, s).await?;
@@ -1043,7 +1048,7 @@ async fn render_preview(
     };
     let ctx = storefront::context(tx, urls, market, Some(&lang), now).await?;
     let platform = storefront::links(tx, &ctx).await?;
-    let (_, content) = pick(versions, &lang, &ctx.market.default_locale)
+    let (written, content) = pick(versions, &lang, &ctx.market.default_locale)
         .ok_or_else(|| invalid(CODE, "the campaign has no content"))?;
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
     let settings = rec_settings::get(tx).await?;
@@ -1054,7 +1059,7 @@ async fn render_preview(
         unsubscribe_url: platform.href(PlatformLink::NewsletterPreferences(None)),
         preferences_url: platform.href(PlatformLink::NewsletterPreferences(None)),
     };
-    let rendered = Renderer {
+    let email = Renderer {
         ctx: &ctx,
         brand: &brand,
         settings: &settings,
@@ -1062,7 +1067,11 @@ async fn render_preview(
     }
     .render(tx, content, &links, &who)
     .await?;
-    Ok((rendered, ctx.market.name))
+    Ok(Preview {
+        email,
+        market: ctx.market.name,
+        shop_locale: (ctx.locale != *written).then_some(ctx.locale),
+    })
 }
 
 /// Whose shop a preview links to: a published market that has the language, the default one first.
@@ -1130,7 +1139,7 @@ pub async fn test_send(
         });
     }
     let emails = distinct;
-    let (mut r, _) = preview(tx, urls, id, None, locale, now).await?;
+    let mut r = preview(tx, urls, id, None, locale, now).await?.email;
     r.subject = format!("[TEST] {}", r.subject);
     let lang = locale.unwrap_or("cs");
     for to in &emails {

@@ -606,9 +606,10 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
     .await
     .unwrap();
     // Preview for Anna uses her affinity (Merino first); a test send goes to staff only.
-    let (preview, _) = campaigns::preview(&mut tx, &urls(), campaign.id, Some(a), None, Utc::now())
+    let preview = campaigns::preview(&mut tx, &urls(), campaign.id, Some(a), None, Utc::now())
         .await
-        .unwrap();
+        .unwrap()
+        .email;
     assert!(preview.html.contains("Pro vás"));
     let pos = |html: &str, name: &str| html.find(name).unwrap();
     assert!(
@@ -616,10 +617,10 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
         "Anna's affinity ranks Merino first"
     );
     // Without personal signals: the fallback (no sales yet: newest first).
-    let (public, _) =
-        campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
-            .await
-            .unwrap();
+    let public = campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
+        .await
+        .unwrap()
+        .email;
     assert!(pos(&public.html, "Product LIN") < pos(&public.html, "Product MER"));
     tx.commit().await.unwrap();
     testkit::staff(&runtime, s.tenant, "boss", "owner").await;

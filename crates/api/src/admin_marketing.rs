@@ -459,6 +459,20 @@ pub struct RenderedEmail {
     pub text: String,
     /// The market whose shop, products and prices it shows.
     pub market: String,
+    /// The language of the products and the footer, when it is not the language of the text.
+    pub shop_locale: Option<String>,
+}
+
+impl From<campaigns::Preview> for RenderedEmail {
+    fn from(p: campaigns::Preview) -> Self {
+        Self {
+            subject: p.email.subject,
+            html: p.email.html,
+            text: p.email.text,
+            market: p.market,
+            shop_locale: p.shop_locale,
+        }
+    }
 }
 
 /// Renders the campaign for a subscriber or a language (links are not tracked).
@@ -482,7 +496,7 @@ async fn preview_campaign(
 ) -> Result<Json<RenderedEmail>, Error> {
     let id = path_id(id)?;
     let input: PreviewInput = parse_json(&body)?;
-    let (r, market) = in_tx(&s, staff.tenant_id, async |tx| {
+    let shown = in_tx(&s, staff.tenant_id, async |tx| {
         campaigns::preview(
             tx,
             &s.public_urls,
@@ -494,12 +508,7 @@ async fn preview_campaign(
         .await
     })
     .await?;
-    Ok(Json(RenderedEmail {
-        subject: r.subject,
-        html: r.html,
-        text: r.text,
-        market,
-    }))
+    Ok(Json(shown.into()))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -528,7 +537,7 @@ async fn preview_draft(
     body: Bytes,
 ) -> Result<Json<RenderedEmail>, Error> {
     let input: DraftPreviewInput = parse_json(&body)?;
-    let (r, market) = in_tx(&s, staff.tenant_id, async |tx| {
+    let shown = in_tx(&s, staff.tenant_id, async |tx| {
         campaigns::preview_draft(
             tx,
             &s.public_urls,
@@ -539,12 +548,7 @@ async fn preview_draft(
         .await
     })
     .await?;
-    Ok(Json(RenderedEmail {
-        subject: r.subject,
-        html: r.html,
-        text: r.text,
-        market,
-    }))
+    Ok(Json(shown.into()))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

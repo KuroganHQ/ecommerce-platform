@@ -9265,7 +9265,6 @@ export interface components {
          */
         Outcome: "succeeded" | "failed";
         OverlappingSale: {
-            discount: components["schemas"]["SaleDiscount"];
             /** Format: date-time */
             ends_at?: string | null;
             /** Format: uuid */
@@ -10277,6 +10276,8 @@ export interface components {
             html: string;
             /** @description The market whose shop, products and prices it shows. */
             market: string;
+            /** @description The language of the products and the footer, when it is not the language of the text. */
+            shop_locale?: string | null;
             subject: string;
             text: string;
         };

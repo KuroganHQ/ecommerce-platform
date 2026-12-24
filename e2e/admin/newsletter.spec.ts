@@ -238,9 +238,10 @@ test("a new campaign names who has no version yet, and its preview is one tap aw
     if (r.url().endsWith("/segments/preview")) asked.push(r.postDataJSON());
   });
   let previews = 0;
-  await page.route("**/admin/v1/campaigns/preview", (route) => {
+  await page.route("**/admin/v1/campaigns/preview", async (route) => {
     previews += 1;
-    return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), shop_locale: "sk" } });
   });
   await page.goto("/marketing/campaigns/new");
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Ahoj");
@@ -258,7 +259,9 @@ test("a new campaign names who has no version yet, and its preview is one tap aw
   await expect(
     page.getByText(/^Still missing: block 1 \(Heading\), block 2 \(Text\)\.$/),
   ).toBeVisible();
-  await expect(page.getByText(/^Shop, products and prices of the market /)).toBeVisible();
+  await expect(page.getByText(/^Shop, products and prices of the market /)).toContainText(
+    "Products and the footer are in another language: Slovak.",
+  );
   expect(await tooWide(page)).toEqual([]);
 });
 
@@ -343,7 +346,7 @@ test("a campaign goes out only after the number of people is known, or cannot be
   sql(`DELETE FROM campaigns WHERE id = '${id}'`);
 });
 
-test("on a phone a campaign without results yet says that it waits for them", async ({ page }) => {
+test("on a phone a sent campaign says that its last emails still wait", async ({ page }) => {
   const campaign = `Čekající ${run}`;
   sql(`WITH c AS (INSERT INTO campaigns (tenant_id, name, content, status, scheduled_at, link_key, created_by)
       SELECT id, '${campaign}', '{"cs":{"subject":"Ahoj","blocks":[{"type":"heading","text":"Ahoj"}]}}',
@@ -358,8 +361,8 @@ test("on a phone a campaign without results yet says that it waits for them", as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/marketing/campaigns");
   const row = page.getByRole("row", { name: new RegExp(campaign) });
-  await expect(row).toContainText("1 sent, waiting for results");
-  await expect(row).not.toContainText("0 clicked");
+  await expect(row).toContainText("0 of 1 handed over, still sending");
+  await expect(row).not.toContainText("clicked");
   sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
   sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);
 });

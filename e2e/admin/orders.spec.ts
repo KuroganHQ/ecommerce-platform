@@ -330,6 +330,7 @@ test("checking a refund never asks for a payout, trying again does", async () =>
 });
 
 test("the rest of a partly refunded return is one click away", async () => {
+  let refunded = 1;
   await changedOrder((data) => {
     const [line] = data.order.lines;
     if (!line) throw new Error("the order has no line");
@@ -339,14 +340,17 @@ test("the rest of a partly refunded return is one click away", async () => {
         ...{ id: "w1", order_id: id, order_number: placed.number, email, channel: "web" },
         ...{ status: "open", refund: "already_refunded", declaration: "x", late: false },
         owed: true,
-        ...{ refunded_elsewhere: 1, refund_on_its_way: 0, refund_failed: 0, overdue: false },
+        ...{ refunded_elsewhere: refunded, refund_on_its_way: 0, refund_failed: 0, overdue: false },
         ...{
           declared_at: now,
           refund_due_at: now,
           goods_received_at: now,
           amount: line.unit_price,
         },
-        rest: { lines: [{ order_line_id: line.id, quantity: 1 }], shipping: true },
+        rest: {
+          lines: refunded === 2 ? [] : [{ order_line_id: line.id, quantity: 1 }],
+          shipping: true,
+        },
         lines: [
           {
             ...{ id: "l1", order_line_id: line.id, name: line.name, sku: line.sku },
@@ -366,6 +370,14 @@ test("the rest of a partly refunded return is one click away", async () => {
   await expect(dialog.getByRole("checkbox", { name: /shipping/i })).toBeChecked();
   await expect(dialog.getByRole("status")).toContainText("Tričko Henley × 1");
   await expectAccessible(page, "refund the rest of a return");
+  await page.keyboard.press("Escape");
+
+  refunded = 2;
+  await page.reload();
+  await expect(main()).toContainText(/Still to refund.*for shipping and fees\./);
+  await main().getByRole("button", { name: "Refund shipping and fees" }).click();
+  await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: /shipping/i })).toBeChecked();
   await page.keyboard.press("Escape");
   await page.unrouteAll();
 });
@@ -646,7 +658,7 @@ test("bank transfers show where they came from, can be found and lead to their d
   await page.keyboard.press("Escape");
   await from("Payer 3").getByRole("button", { name: "Assign to order" }).click();
   await assign.getByLabel("Order number").fill(placed.number);
-  await expect(assign).toContainText("cannot pay the order: both stay open");
+  await expect(assign).toContainText("in another currency and cannot take this transfer.");
   await expect(confirm).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.unrouteAll();

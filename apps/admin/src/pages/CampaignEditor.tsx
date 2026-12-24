@@ -44,6 +44,7 @@ import {
   parseEmails,
   resultsKnown,
   starterContent,
+  stillSending,
   withBucketPictures,
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -55,7 +56,7 @@ import { share } from "./Campaigns.tsx";
 type Campaign = Schemas["Campaign"];
 type Content = Record<string, LocaleContent>;
 
-const RESULTS = ["sent", "accepted", "clicked", "unsubscribed"] as const;
+const RESULTS = ["sent", "clicked", "unsubscribed"] as const;
 const PROBLEMS = ["bounced", "complained", "failed", "skipped", "uncertain"] as const;
 
 /** Every editable language, the campaign's own content filled in. */
@@ -239,7 +240,10 @@ function RenderedEmail(props: { email: Schemas["RenderedEmail"] }) {
         <span class="font-semibold text-heading">{props.email.subject || "—"}</span>
       </p>
       <p class="text-sm text-muted-foreground">
-        {t("marketing.previewMarket", { market: props.email.market })}
+        {t("marketing.previewMarket", { market: props.email.market })}{" "}
+        <Show when={props.email.shop_locale}>
+          {(code) => t("marketing.previewShopLocale", { language: languageName(code()) })}
+        </Show>
       </p>
       <iframe
         title={t("marketing.previewFrame")}
@@ -610,7 +614,7 @@ export default function CampaignEditor() {
       <div class="flex min-w-0 flex-col gap-4">
         <Show when={c.stats.recipients > 0}>
           <Card labelledBy="campaign-stats" title={t("marketing.stats")}>
-            <dl class="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-4">
+            <dl class="grid grid-cols-2 gap-x-6 gap-y-4 @2xl:grid-cols-3">
               <For each={RESULTS}>
                 {(k) => (
                   <div class="flex min-w-0 flex-col gap-0.5">
@@ -626,8 +630,15 @@ export default function CampaignEditor() {
                       }
                     >
                       <dd class="figures text-2xl font-semibold text-heading">
-                        {c.stats[k]}
-                        <Show when={k !== "sent" && share(c.stats[k], c.stats.sent)}>
+                        {k === "sent" ? c.stats.accepted : c.stats[k]}
+                        <Show
+                          when={
+                            k === "sent"
+                              ? stillSending(c) &&
+                                t("marketing.handedOverOf", { sent: c.stats.sent })
+                              : share(c.stats[k], c.stats.accepted)
+                          }
+                        >
                           {(text) => (
                             <span class="ml-2 text-sm font-normal text-muted-foreground">
                               {text()}

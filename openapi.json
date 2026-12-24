@@ -37895,13 +37895,9 @@
         "required": [
           "id",
           "name",
-          "discount",
           "starts_at"
         ],
         "properties": {
-          "discount": {
-            "$ref": "#/components/schemas/SaleDiscount"
-          },
           "ends_at": {
             "type": [
               "string",
@@ -41059,6 +41055,13 @@
           "market": {
             "type": "string",
             "description": "The market whose shop, products and prices it shows."
+          },
+          "shop_locale": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the products and the footer, when it is not the language of the text."
           },
           "subject": {
             "type": "string"

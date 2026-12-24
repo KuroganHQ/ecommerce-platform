@@ -126,10 +126,12 @@ function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
         <Show when={rest()}>
           {(chosen) => (
             <Button variant="confirm" category="secondary" onClick={() => setRefunding(chosen())}>
-              {plural(
-                "withdrawals.refundRemaining",
-                chosen().lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
-              )}
+              {chosen().lines?.length
+                ? plural(
+                    "withdrawals.refundRemaining",
+                    chosen().lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
+                  )
+                : t("withdrawals.refundCharges")}
             </Button>
           )}
         </Show>
@@ -193,6 +195,8 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
     </Show>
   );
   const count = (done: number) => ({ done, total: pieces() });
+  const forWhat = (done: number) =>
+    done > 0 ? t("withdrawals.forPieces", count(done)) : t("withdrawals.forCharges");
   return (
     <Switch>
       <Match when={props.withdrawal.refund === "nothing_left"}>
@@ -202,9 +206,13 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         </span>
       </Match>
       <Match
-        when={props.withdrawal.refunded_elsewhere && (left() > 0 || onItsWay() + failed() > 0)}
+        when={
+          props.withdrawal.failed_amount ||
+          (props.withdrawal.refunded_elsewhere &&
+            (props.withdrawal.amount || onItsWay() + failed() > 0))
+        }
       >
-        <Show when={failed() > 0 && props.withdrawal.failed_amount}>
+        <Show when={props.withdrawal.failed_amount}>
           {(minor) => (
             <p class="basis-full text-balance">
               <span class="block text-xs text-muted-foreground">
@@ -214,21 +222,21 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
               <Show when={!props.withdrawal.amount}>
                 <Deadline withdrawal={props.withdrawal} />{" "}
               </Show>
-              {t("withdrawals.forPieces", count(failed()))}{" "}
+              {forWhat(failed())}{" "}
               <A class={linkClass} href={`${order()}#refunds`}>
                 {t(can("admin") ? "withdrawals.tryAgain" : "withdrawals.seeRefunds")}
               </A>
             </p>
           )}
         </Show>
-        <Show when={left() > 0 && props.withdrawal.amount}>
+        <Show when={props.withdrawal.amount}>
           {(minor) => (
             <p class="basis-full text-balance">
               <span class="block text-xs text-muted-foreground">
                 {t("withdrawals.stillToRefund")}
               </span>
               <span class={`${figure} mr-1.5`}>{viewMoney(minor())}</span>
-              <Deadline withdrawal={props.withdrawal} /> {t("withdrawals.forPieces", count(left()))}{" "}
+              <Deadline withdrawal={props.withdrawal} /> {forWhat(left())}{" "}
               <Show when={!props.inOrder}>
                 <A class={linkClass} href={order()}>
                   {t("withdrawals.refundRest")}
@@ -240,7 +248,7 @@ function Money(props: { withdrawal: Withdrawal; inOrder?: boolean }) {
         <p class="basis-full text-balance empty:hidden">
           <Show when={refunded() > 0}>{t("withdrawals.partlyRefunded", count(refunded()))} </Show>
           <Show when={onItsWay() > 0}>{t("withdrawals.partlyOnItsWay", count(onItsWay()))} </Show>
-          <Show when={!props.inOrder && left() <= 0 && failed() === 0}>
+          <Show when={!props.inOrder && !props.withdrawal.amount && failed() === 0}>
             <A class={linkClass} href={order()}>
               {t("withdrawals.seeRefunds")}
             </A>

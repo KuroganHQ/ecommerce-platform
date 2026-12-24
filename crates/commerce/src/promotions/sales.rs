@@ -185,7 +185,6 @@ pub async fn live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Vec<Sale>, Er
 pub struct OverlappingSale {
     pub id: Uuid,
     pub name: String,
-    pub discount: SaleDiscount,
     pub starts_at: DateTime<Utc>,
     pub ends_at: Option<DateTime<Utc>>,
 }
@@ -313,7 +312,6 @@ async fn overlaps(
                 .map(|b| OverlappingSale {
                     id: b.id,
                     name: b.name.clone(),
-                    discount: b.discount.clone(),
                     starts_at: b.starts_at,
                     ends_at: b.ends_at,
                 })

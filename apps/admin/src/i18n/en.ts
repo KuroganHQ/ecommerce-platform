@@ -963,8 +963,7 @@ export const en = {
     refundNeeded: "Refund needed",
     matchedTo: "Matched to order {{order}}",
     solve: "Solve it",
-    otherCurrency:
-      "This payment is in {{currency}} and cannot pay the order: both stay open. Send it back from your bank, then set it aside with a note.",
+    otherCurrency: "This order is in another currency and cannot take this transfer.",
     matchedByHand: "Matched by hand to order {{order}}",
   },
   codStates: {
@@ -1300,6 +1299,8 @@ export const en = {
     stillToRefund: "Still to refund",
     failedRefund: "Failed refund",
     forPieces: "for {{done}} of {{total}} pieces.",
+    forCharges: "for shipping and fees.",
+    refundCharges: "Refund shipping and fees",
   },
   orderStatuses: {
     pending: "Pending",
@@ -3116,12 +3117,7 @@ export const en = {
     locked:
       "This sale is active, so its discount and start cannot change: the shop has already shown these prices, and they count into the lowest price of the 30 days before the next reduction. You can change the end, or end the sale and create a new one.",
     overlapsWith: "Overlaps with",
-    wins: {
-      this: "On products in both, the price of this sale applies.",
-      other: "On products in both, the price of that sale applies.",
-      same: "On products in both, both give the same price.",
-      lower: "On products in both, the lower price applies.",
-    },
+    lowestWins: "On products in both, shoppers pay the lowest price.",
   },
   coupons: {
     title: "Coupons",
@@ -3731,7 +3727,6 @@ export const en = {
     stats: "Results",
     stat_recipients: "Recipients processed",
     stat_sent: "Sent",
-    stat_accepted: "Confirmed deliveries",
     stat_clicked: "Clicked",
     stat_clicks: "Clicks in total",
     stat_unsubscribed: "Unsubscribed",
@@ -3808,7 +3803,7 @@ export const en = {
     from: "from {{date}}",
     until: "until {{date}}",
     to: "To: {{name}}",
-    sentClicked: "{{sent}} sent, {{clicked}} clicked",
+    sentClicked: "{{accepted}} sent, {{clicked}} clicked",
     problems: "Show undelivered and skipped ({{n}})",
     previewOptions: "See it as a certain subscriber",
     scheduleTitle: "Send the campaign",
@@ -3853,7 +3848,6 @@ export const en = {
     },
     clickers: "Recipients who clicked",
     countFailed: "The number could not be loaded.",
-    sentWaiting: "{{sent}} sent, waiting for results",
     matchingWithout: "Blocked addresses and people without consent are left out.",
     reachNow: "Can be emailed now",
     details: "Language, market and consent",
@@ -3867,6 +3861,7 @@ export const en = {
     missingBlock: "block {{n}} ({{type}})",
     previewMarket: "Shop, products and prices of the market {{market}}.",
     handedOverOf: "of {{sent}} handed over",
+    previewShopLocale: "Products and the footer are in another language: {{language}}.",
   },
   emails: {
     title: "Emails",

@@ -510,7 +510,6 @@ async fn the_sale_list_says_which_sales_meet_on_a_product(db: PgPool) {
     };
     let first = &page["overlaps"][&ids["Bag"]][0];
     assert_eq!(first["id"], ids["Category"]);
-    assert_eq!(first["discount"]["basis_points"], 1000);
     assert!(first["starts_at"].is_string() && first["ends_at"].is_null());
     let names = |list: &[&str]| Some(list.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
     assert_eq!(

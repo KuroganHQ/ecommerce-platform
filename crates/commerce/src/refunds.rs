@@ -789,7 +789,7 @@ pub(crate) async fn withdrawals_due(
                 tally(&lines)
             };
             let (done, charges_done) = of_order(|_, _| true);
-            let (live, _) = of_order(|live, _| live);
+            let (live, live_charges) = of_order(|live, _| live);
             let (succeeded, _) = of_order(|_, succeeded| succeeded);
             let mut amount = 0;
             let mut refunded_elsewhere = 0;
@@ -833,11 +833,12 @@ pub(crate) async fn withdrawals_due(
                 amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
                 nothing_left &= done.quantity + now >= l.quantity;
             }
-            if nothing_left {
-                for c in charges
-                    .iter()
-                    .filter(|c| c.order_id == *order && !charges_done.contains(&c.kind))
-                {
+            for c in charges.iter().filter(|c| c.order_id == *order) {
+                if charges_done.contains(&c.kind) {
+                    if (nothing_left || failed > 0) && !live_charges.contains(&c.kind) {
+                        failed_minor += c.total_minor;
+                    }
+                } else if nothing_left {
                     amount += c.total_minor;
                     rest.shipping |= c.kind == "shipping";
                     rest.payment_fee |= c.kind == "payment_fee";
