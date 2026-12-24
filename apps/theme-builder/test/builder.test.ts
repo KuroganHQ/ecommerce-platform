@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 import { demux, type SandboxSpec, type StepResult } from "../src/docker.ts";
 import {
   type Api,
+  type BuildSpec,
   type CheckSpec,
   errorSummary,
   parseResult,
@@ -192,6 +193,7 @@ describe("pipeline", () => {
   /** A fake API + docker that record what the builder does. */
   async function harness(
     steps: Record<string, (s: SandboxSpec, work: string) => Promise<Partial<StepResult>>>,
+    spec: Partial<BuildSpec> = {},
   ) {
     const workDir = await mkdtemp(path.join(tmpdir(), "wp23-work-"));
     const statuses: [string, Report][] = [];
@@ -206,6 +208,7 @@ describe("pipeline", () => {
         status: "draft",
         tokens_only: false,
         astro_key_hex: "00".repeat(32),
+        ...spec,
       }),
       source: async () => Buffer.from("tar.gz"),
       status: async (_t, _r, status, checks) => {
@@ -399,6 +402,28 @@ describe("pipeline", () => {
     ]);
     // The job directory is gone afterwards.
     await expect(readFile(path.join(h.workDir, h.revision, "in/source.tar.gz"))).rejects.toThrow();
+  });
+
+  test("the fast check of an AI version leaves Lighthouse out and never reports ready", async () => {
+    const h = await harness(
+      {
+        static: passedStatic,
+        build: tinyBuild,
+        check: checkOutput({ page: { lcpMs: null, tbtMs: null, cls: null } }),
+      },
+      { change: "ai", check_stage: "fast" },
+    );
+    await h.run();
+    const [status, report] = h.statuses.at(-1) ?? [];
+    expect(report?.failures).toEqual([]);
+    expect(status).toBe("fast_passed");
+    expect(h.specs.map((s) => s.step)).toEqual(["static", "build", "check", "functional"]);
+    expect(h.specs.find((s) => s.step === "check")?.env.LIGHTHOUSE).toBe("skip");
+    expect(report?.steps.find((s) => s.name === "smoke")?.status).toBe("passed");
+    expect(report?.steps.find((s) => s.name === "budget")).toMatchObject({
+      lighthouse: false,
+      pages: [{ path: "/", lcp_ms: null }],
+    });
   });
 
   test("static checks and the build run at the same time", async () => {
