@@ -413,6 +413,15 @@ async fn the_same_request_makes_one_order(db: PgPool) {
 async fn a_change_since_the_preview_is_refused_with_the_new_total(db: PgPool) {
     let c = setup(db).await;
     let order = c.order("cod");
+    let euros = json!({"order": order, "total_minor": 37_600, "currency": "EUR"});
+    let (status, refused, _) = c
+        .admin(Call::post("/admin/v1/orders", euros).key("currency"))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "price_changed");
+    let shown = &refused["preview"]["checkout"]["totals"]["total"];
+    assert_eq!(shown["amount_minor"], 37_600, "the same number");
+    assert_eq!(shown["currency"], "CZK", "of another currency");
     testkit::pricing::set_prices(
         &c.runtime,
         c.shop.tenant,
@@ -511,4 +520,63 @@ async fn an_order_belongs_to_the_chosen_customer_and_nothing_of_another_shop_fit
         .await;
     let (status, _) = c.preview(&c.order("cod")).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "the market is off");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_email_links_the_legal_pages_the_shop_published(db: PgPool) {
+    let c = setup(db).await;
+    for (kind, locale, slug) in [
+        ("terms", "cs", "nase-podminky"),
+        ("withdrawal", "sk", "odstupenie-od-zmluvy"),
+    ] {
+        publish_legal_page(&c.runtime, c.shop.tenant, kind, locale, slug).await;
+    }
+    let (status, created, _) = c.create(&c.order("cod"), 37_600, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let email = c.confirmation().await;
+    assert!(email.contains("/pages/nase-podminky\n"), "{email}");
+    assert!(email.contains("/pages/odstupenie-od-zmluvy\n"), "{email}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unpublished_page_is_linked_in_the_language_of_the_order(db: PgPool) {
+    let c = setup(db).await;
+    c.run("UPDATE markets SET default_locale = 'sk', locales = '{sk}' WHERE code = 'cz'")
+        .await;
+    let (status, created, _) = c.create(&c.order("cod"), 37_600, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let email = c.confirmation().await;
+    assert!(email.contains("/pages/obchodne-podmienky\n"), "{email}");
+    assert!(email.contains("/pages/odstupenie-od-zmluvy\n"), "{email}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_lines_of_one_variant_count_together(db: PgPool) {
+    let c = setup(db).await;
+    let line = |quantity: i32| json!({"variant_id": c.shop.variants[0], "quantity": quantity});
+    let mut order = c.order("cod");
+    order["lines"] = json!([line(1), line(1)]);
+    let (status, preview) = c.preview(&order).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let total = |b: &Value| b["checkout"]["totals"]["total"]["amount_minor"].clone();
+    assert_eq!(total(&preview), 37_600);
+
+    c.stock(1).await;
+    let short = json!([{"variant_id": c.shop.variants[0], "requested": 2, "available": 1}]);
+    let (status, preview) = c.preview(&order).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        (total(&preview), &preview["short"]),
+        (json!(24_700), &short)
+    );
+    let (status, refused, _) = c.create(&order, 37_600, "k").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "insufficient_stock");
+    let preview = &refused["preview"];
+    assert_eq!((total(preview), &preview["short"]), (json!(24_700), &short));
+
+    order["lines"] = json!([line(3), line(-1)]);
+    let (status, refused) = c.preview(&order).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["code"], "invalid_quantity");
 }

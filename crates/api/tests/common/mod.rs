@@ -369,3 +369,22 @@ impl<'a> Call<'a> {
         (status, text, Response::from_parts(parts, Body::empty()))
     }
 }
+
+pub async fn publish_legal_page(
+    runtime: &PgPool,
+    tenant: Uuid,
+    legal_type: &str,
+    locale: &str,
+    slug: &str,
+) {
+    let page = serde_json::from_value(json!({
+        "kind": "legal", "legal_type": legal_type, "status": "published",
+        "translations": [{"locale": locale, "title": slug, "slug": slug, "blocks": []}],
+    }))
+    .unwrap();
+    let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
+    commerce::content::create(&mut tx, "t", &page)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}

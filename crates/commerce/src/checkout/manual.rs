@@ -92,8 +92,16 @@ async fn build(
         id: cart::create(tx, ctx).await?.0,
         market_id: ctx.market.id,
     };
-    let mut short = Vec::new();
+    let mut lines: Vec<NewLine> = Vec::new();
     for line in &order.lines {
+        cart::check_quantity(line.quantity, false)?;
+        match lines.iter_mut().find(|l| l.variant_id == line.variant_id) {
+            Some(same) => same.quantity = same.quantity.saturating_add(line.quantity),
+            None => lines.push(line.clone()),
+        }
+    }
+    let mut short = Vec::new();
+    for line in &lines {
         match cart::add_line(tx, ctx, &cart, line).await {
             Err(Error::Conflict { .. }) => {
                 let available = cart::sellable(tx, line.variant_id).await?.unwrap_or(0);

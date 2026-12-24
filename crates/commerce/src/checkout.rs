@@ -40,6 +40,7 @@ use crate::cart::{self, CartView, Priced, VatRow};
 use crate::checkout_access;
 use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesCheck, ViesStatus};
 use crate::consent::{self, ConsentChoice, ConsentPurpose, Purposes, Source, Subject};
+use crate::content::{self, LegalType, PageKind};
 use crate::customers::{self, AddressInput};
 use crate::idempotency;
 use crate::inventory::{self, MovementRef};
@@ -722,13 +723,18 @@ fn goods_discount(full: &PricedCart) -> i64 {
     full.lines.iter().map(|l| l.discount_minor).sum()
 }
 
-fn legal(ctx: &Context) -> Legal {
-    Legal {
-        terms_url: ctx.page_url("/pages/obchodni-podminky"),
-        withdrawal_url: ctx.page_url("/pages/odstoupeni-od-smlouvy"),
-        privacy_url: ctx.page_url("/pages/ochrana-osobnich-udaju"),
+async fn legal(tx: &mut TenantTx, ctx: &Context) -> Result<Legal, Error> {
+    let published = storefront::content::legal_pages(tx, ctx).await?;
+    let url = |kind: LegalType| match published.iter().find(|(k, _)| *k == kind) {
+        Some((_, page)) => ctx.url(&page.href),
+        None => ctx.page_url(&PageKind::Legal.path(content::legal::slug(&ctx.locale, kind))),
+    };
+    Ok(Legal {
+        terms_url: url(LegalType::Terms),
+        withdrawal_url: url(LegalType::Withdrawal),
+        privacy_url: url(LegalType::Privacy),
         text_version: consent::TEXT_VERSION.into(),
-    }
+    })
 }
 
 pub(crate) fn payment_name(ctx: &Context, m: &payments::PaymentMethod) -> String {
@@ -847,7 +853,7 @@ pub async fn view(
             vat_total: ctx.money(full.vat_minor),
             total: ctx.money(full.total_minor),
         },
-        legal: legal(ctx),
+        legal: legal(tx, ctx).await?,
         missing: missing.into_iter().map(str::to_owned).collect(),
     })
 }
@@ -1488,6 +1494,11 @@ async fn send_confirmation(
             )
         });
     let links = storefront::links(tx, ctx).await?;
+    let legal = if by.is_staff() {
+        Some(legal(tx, ctx).await?)
+    } else {
+        None
+    };
     let vars = json!({
         "order": order_vars(o, links.href(PlatformLink::Order(token))),
         "vat": o.vat.iter().map(|r| json!({
@@ -1506,7 +1517,7 @@ async fn send_confirmation(
         },
         "bank": bank_vars(o),
         "pay_until": due(o).filter(|_| by.is_staff() && o.payment.method.is_online()),
-        "legal": by.is_staff().then(|| legal(ctx)),
+        "legal": legal,
     });
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
     notifications::enqueue(

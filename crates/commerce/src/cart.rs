@@ -296,7 +296,7 @@ pub(crate) async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Opti
     })
 }
 
-fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
+pub(crate) fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
     let min = i32::from(!allow_zero);
     if (min..=MAX_LINE_QUANTITY).contains(&q) {
         Ok(())
