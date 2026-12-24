@@ -70,6 +70,15 @@ impl Ctx {
              FROM orders WHERE id = $1"
         );
         self.sql(shop, &statement, order).await;
+        self.sql(
+            shop,
+            "INSERT INTO return_lines (tenant_id, withdrawal_id, order_line_id, quantity, status)
+             SELECT w.tenant_id, w.id, l.id, 1, 'requested'
+             FROM withdrawals w JOIN order_lines l ON l.order_id = w.order_id
+             WHERE w.order_id = $1",
+            order,
+        )
+        .await;
     }
 
     async fn review(&self, shop: &Shop, status: &str, written: &str) {
@@ -164,16 +173,32 @@ async fn payment_exceptions_count_open_transfers_and_orders_with_money_to_return
     .await;
     let open = c.order(&c.shop, "cancelled", "paid").await;
     let settled = c.order(&c.shop, "cancelled", "paid").await;
-    for id in [open, settled] {
+    let refunded = c.order(&c.shop, "cancelled", "paid").await;
+    for id in [open, settled, refunded] {
         let flag = "UPDATE orders SET exception = 'late_payment' WHERE id = $1";
         c.sql(&c.shop, flag, id).await;
+        let paid =
+            "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor,
+                                                  currency)
+                    SELECT tenant_id, id, 'fake', 'succeeded', total_minor, currency
+                    FROM orders WHERE id = $1";
+        c.sql(&c.shop, paid, id).await;
     }
+    let sent_back = "INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency,
+                                          status, created_by)
+                     SELECT tenant_id, order_id, id, amount_minor, currency, 'succeeded', 't'
+                     FROM payment_attempts WHERE order_id = $1";
+    c.sql(&c.shop, sent_back, refunded).await;
     let settle = "UPDATE orders SET exception_resolved_at = now() WHERE id = $1";
     c.sql(&c.shop, settle, settled).await;
 
     let list = c.get("/admin/v1/payment-exceptions").await;
-    assert_eq!(len(&list["bank_transactions"]) + len(&list["orders"]), 4);
-    assert_eq!(c.get("/admin/v1/todo").await["payment_exceptions"], 4);
+    assert_eq!(len(&list["bank_transactions"]) + len(&list["orders"]), 5);
+    assert_eq!(
+        c.get("/admin/v1/todo").await["payment_exceptions"],
+        4,
+        "the order whose money went back only has to be closed"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

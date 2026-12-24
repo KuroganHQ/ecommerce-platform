@@ -430,10 +430,12 @@ pub async fn may_receive(tx: &mut TenantTx, id: Uuid) -> Result<Option<&'static 
     Ok((!granted).then_some("no_consent"))
 }
 
-/// Consent ([`may_receive`]) and no suppression as SQL over subscribed `subscribers s`, to
-/// count a campaign's recipients without asking for each of them.
+/// Consent ([`may_receive`]), no suppression and a published shop to link to, as SQL over
+/// subscribed `subscribers s`, to count a campaign's recipients without asking for each of them.
 pub(super) const REACHABLE: &str =
     "NOT EXISTS (SELECT 1 FROM email_suppressions x WHERE x.email = lower(btrim(s.email)))
+    AND EXISTS (SELECT 1 FROM platform.domains d
+                WHERE d.market_id = s.market_id AND d.verified_at IS NOT NULL)
     AND (SELECT c.granted FROM consent_records c
          JOIN (VALUES ('email', s.email), ('customer', s.customer_id::text)) AS p(kind, id)
            ON c.subject_type = p.kind AND c.subject_id = p.id

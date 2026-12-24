@@ -769,6 +769,7 @@ pub(crate) async fn withdrawals_due(
             let mut refunded_elsewhere = 0;
             let mut on_its_way = 0;
             let mut failed = 0;
+            let mut failed_minor = 0;
             let mut rest = RefundInput::default();
             let mut nothing_left = true;
             for l in lines.iter().filter(|l| l.order_id == *order) {
@@ -779,15 +780,23 @@ pub(crate) async fn withdrawals_due(
                     .map_or(0, |w| w.quantity);
                 let left = l.quantity - done.quantity;
                 let taken = |by: i32| (now - (l.quantity - by)).max(0);
-                let of_line = |t: &HashMap<Uuid, Reversed>| t.get(&l.id).map_or(0, |d| d.quantity);
+                let of_line =
+                    |t: &HashMap<Uuid, Reversed>| t.get(&l.id).copied().unwrap_or_default();
+                let paid_out = of_line(&live);
                 let (all, live, returned) = (
                     taken(done.quantity),
-                    taken(of_line(&live)),
-                    taken(of_line(&succeeded)),
+                    taken(paid_out.quantity),
+                    taken(of_line(&succeeded).quantity),
                 );
                 refunded_elsewhere += all;
                 on_its_way += live - returned;
                 failed += all - live;
+                let unpaid = done.quantity - paid_out.quantity;
+                if unpaid > 0 {
+                    failed_minor += (done.gross_minor - paid_out.gross_minor)
+                        * i64::from(all - live)
+                        / i64::from(unpaid);
+                }
                 let now = now.min(left);
                 if now > 0 {
                     rest.lines.push(RefundLine {
@@ -817,11 +826,13 @@ pub(crate) async fn withdrawals_due(
                 refunded_elsewhere,
                 on_its_way,
                 failed,
-                failed_minor: ledgers
-                    .iter()
-                    .filter(|r| r.order_id == *order && !r.live)
-                    .map(|r| r.amount_minor)
-                    .sum(),
+                failed_minor: failed_minor.min(
+                    ledgers
+                        .iter()
+                        .filter(|r| r.order_id == *order && !r.live)
+                        .map(|r| r.amount_minor)
+                        .sum(),
+                ),
                 rest,
             }
         })

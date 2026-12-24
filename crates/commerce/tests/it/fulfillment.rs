@@ -1588,10 +1588,35 @@ async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
     })
     .await
     .unwrap();
+    let due = async || {
+        run(&runtime, t, async |tx| {
+            let home = commerce::todo::todo(tx).await?;
+            let filter = orders::OrderFilter::default();
+            let (listed, _) = orders::admin_list(tx, &filter, None, 50).await?;
+            let row = listed.into_iter().find(|o| o.order.id == order).unwrap();
+            let deadline = withdrawals::list(tx, true).await?[0].refund_due_at;
+            assert_eq!(home.next_refund_due_at, row.return_due_at, "one rule");
+            assert!(row.return_due_at.is_none_or(|at| at == deadline));
+            Ok((
+                home.withdrawals,
+                row.open_return,
+                row.return_due_at.is_some(),
+            ))
+        })
+        .await
+        .unwrap()
+    };
+    assert_eq!(due().await, (1, true, true), "money is owed for it");
     use_up_the_money(&runtime, t, order).await;
+    assert_eq!(
+        due().await,
+        (1, true, false),
+        "still open, but there is no money left to be late with"
+    );
     let open = run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
         .await
         .unwrap();
+    assert!(!open[0].owed);
     let withdrawal = serde_json::to_value(&open[0]).unwrap();
     assert_eq!(
         withdrawal["refunded_elsewhere"], 2,
@@ -1600,6 +1625,69 @@ async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
     assert_eq!(withdrawal["refund"], "nothing_left");
     assert_eq!(withdrawal["amount"], Value::Null);
     assert_eq!(withdrawal["rest"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_refund_counts_for_a_withdrawal_only_with_its_own_pieces(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "failed-pieces").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+    let lines = run(&runtime, t, async |tx| {
+        Ok(refunds::full_input(tx, order).await?.lines)
+    })
+    .await
+    .unwrap();
+    let one_of = |i: usize| RefundLine {
+        order_line_id: lines[i].order_line_id,
+        quantity: 1,
+    };
+    let both = RefundInput {
+        lines: vec![one_of(0), one_of(1)],
+        iban: Some("CZ6508000000192000145399".into()),
+        ..RefundInput::default()
+    };
+    refund(&runtime, t, order, both).await.unwrap();
+    let withdrawal = run(&runtime, t, async |tx| {
+        sqlx::query("UPDATE refunds SET status = 'failed' WHERE order_id = $1")
+            .bind(order)
+            .execute(&mut **tx)
+            .await?;
+        let c = ctx(tx, s.shop.cz).await;
+        let input = DeclareInput {
+            lines: vec![one_of(1)],
+            iban: Some("CZ6508000000192000145399".into()),
+            note: None,
+            confirm: true,
+        };
+        withdrawals::declare(tx, &c, order, &input, "account").await?;
+        Ok(withdrawals::list(tx, true).await?.remove(0))
+    })
+    .await
+    .unwrap();
+    let whole_line: i64 = run(&runtime, t, async |tx| {
+        Ok(
+            sqlx::query_scalar("SELECT total_minor FROM order_lines WHERE id = $1")
+                .bind(lines[1].order_line_id)
+                .fetch_one(&mut **tx)
+                .await?,
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(lines[1].quantity, 1, "the second line has a single piece");
+    assert_eq!(withdrawal.refund_failed, 1);
+    assert_eq!(
+        withdrawal.failed_amount.unwrap().amount_minor,
+        whole_line,
+        "not the money of the other piece in the same refund"
+    );
+    assert!(withdrawal.owed, "the failed refund is still to be paid out");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

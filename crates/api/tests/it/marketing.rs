@@ -348,8 +348,22 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{typed}");
     assert_eq!(typed["subject"], "Zimná akcia");
+    assert_eq!(
+        typed["market"], "Slovensko",
+        "the market that sells in this language, as for a Slovak subscriber"
+    );
     let html = typed["html"].as_str().unwrap();
     assert!(html.contains("Ahoj") && !html.contains("<script"), "{html}");
+    let (status, unfinished, _) = Call::post(
+        "/admin/v1/campaigns/preview",
+        json!({"locale": "cs", "content": {"subject": "", "blocks": []}}),
+    )
+    .tenant(c.shop.tenant)
+    .token(&clerk)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unfinished}");
+    assert_ne!(unfinished["market"], "Slovensko");
     let (_, campaigns, _) = Call::get("/admin/v1/campaigns")
         .tenant(c.shop.tenant)
         .token(&clerk)

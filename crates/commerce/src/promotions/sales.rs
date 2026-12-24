@@ -182,13 +182,22 @@ pub async fn live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Vec<Sale>, Er
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OverlappingSale {
+    pub id: Uuid,
+    pub name: String,
+    pub discount: SaleDiscount,
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SalePage {
     pub items: Vec<Sale>,
     /// The names (locale -> text) of the products these sales target, by product id.
     pub product_names: BTreeMap<Uuid, I18n>,
-    /// By sale id: the names of the other running or planned sales that meet it on a product at
-    /// the same time. The lowest resulting price wins.
-    pub overlaps: BTreeMap<Uuid, Vec<String>>,
+    /// By sale id: the other running or planned sales that lower the same price at the same time.
+    /// The lowest resulting price wins.
+    pub overlaps: BTreeMap<Uuid, Vec<OverlappingSale>>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
 }
@@ -242,7 +251,7 @@ pub async fn list(tx: &mut TenantTx, cursor: Option<Uuid>, limit: i64) -> Result
 async fn overlaps(
     tx: &mut TenantTx,
     now: DateTime<Utc>,
-) -> Result<BTreeMap<Uuid, Vec<String>>, Error> {
+) -> Result<BTreeMap<Uuid, Vec<OverlappingSale>>, Error> {
     let live = live(tx, now).await?;
     if live.len() < 2 {
         return Ok(BTreeMap::new());
@@ -273,26 +282,41 @@ async fn overlaps(
             .or_default()
             .extend(&s.targets.product_ids);
     }
-    let meets = |a: &Sale, b: &Sale| {
-        let same_time =
-            a.ends_at.is_none_or(|e| b.starts_at < e) && b.ends_at.is_none_or(|e| a.starts_at < e);
-        let same_currency = match (&a.discount, &b.discount) {
-            (SaleDiscount::Fixed { currency: a, .. }, SaleDiscount::Fixed { currency: b, .. }) => {
-                a == b
-            }
-            _ => true,
+    let priced = sqlx::query!(
+        "SELECT DISTINCT v.product_id, l.currency
+         FROM variant_prices p
+         JOIN variants v ON v.id = p.variant_id
+         JOIN price_lists l ON l.id = p.price_list_id"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let lowers = |s: &Sale, product: &Uuid, currency: &str| {
+        let in_currency = match &s.discount {
+            SaleDiscount::Fixed { currency: c, .. } => c.code() == currency,
+            SaleDiscount::Percent { .. } => true,
         };
-        same_time
-            && same_currency
-            && (a.targets.all || b.targets.all || !goods[&a.id].is_disjoint(&goods[&b.id]))
+        in_currency && (s.targets.all || goods[&s.id].contains(product))
+    };
+    let meets = |a: &Sale, b: &Sale| {
+        a.ends_at.is_none_or(|e| b.starts_at < e)
+            && b.ends_at.is_none_or(|e| a.starts_at < e)
+            && priced.iter().any(|p| {
+                lowers(a, &p.product_id, &p.currency) && lowers(b, &p.product_id, &p.currency)
+            })
     };
     Ok(live
         .iter()
         .filter_map(|a| {
-            let others: Vec<String> = live
+            let others: Vec<OverlappingSale> = live
                 .iter()
                 .filter(|b| a.id != b.id && meets(a, b))
-                .map(|b| b.name.clone())
+                .map(|b| OverlappingSale {
+                    id: b.id,
+                    name: b.name.clone(),
+                    discount: b.discount.clone(),
+                    starts_at: b.starts_at,
+                    ends_at: b.ends_at,
+                })
                 .collect();
             (!others.is_empty()).then_some((a.id, others))
         })

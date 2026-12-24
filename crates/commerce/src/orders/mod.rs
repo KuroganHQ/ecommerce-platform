@@ -854,7 +854,9 @@ pub struct AdminOrderSummary {
     pub customer_name: Option<String>,
     /// Pieces, not lines.
     pub item_count: i64,
-    /// The soonest refund deadline of its open withdrawals; absent when none is open.
+    /// A withdrawal of it is not settled yet.
+    pub open_return: bool,
+    /// The soonest refund deadline of its open withdrawals money is still owed for.
     pub return_due_at: Option<DateTime<Utc>>,
     /// Only while nobody settled the exception.
     pub exception_money: Option<ExceptionMoney>,
@@ -878,38 +880,50 @@ pub async fn admin_list(
     let page = list(tx, filter, cursor, limit).await?;
     let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
     let mut money = crate::refunds::exception_money(tx, &ids).await?;
+    let returns = crate::withdrawals::open_deadlines(tx, Some(&ids)).await?;
     let mut facts: HashMap<Uuid, _> = sqlx::query!(
         "SELECT o.id,
                 (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
                  ORDER BY a.kind LIMIT 1) AS customer_name,
                 (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
-                 WHERE l.order_id = o.id) AS \"item_count!\",
-                (SELECT min(w.refund_due_at) FROM withdrawals w
-                 WHERE w.order_id = o.id AND w.status = 'open') AS return_due_at
+                 WHERE l.order_id = o.id) AS \"item_count!\"
          FROM orders o WHERE o.id = ANY($1)",
         &ids
     )
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|r| (r.id, (r.customer_name, r.item_count, r.return_due_at)))
+    .map(|r| (r.id, (r.customer_name, r.item_count)))
     .collect();
     let items = page
         .items
         .into_iter()
         .map(|order| {
-            let (customer_name, item_count, return_due_at) =
-                facts.remove(&order.id).unwrap_or_default();
+            let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
+            let of_order = || returns.iter().filter(|(id, _)| *id == order.id);
             AdminOrderSummary {
                 customer_name,
                 item_count,
-                return_due_at,
+                open_return: of_order().next().is_some(),
+                return_due_at: of_order().filter_map(|(_, due)| *due).min(),
                 exception_money: money.remove(&order.id),
                 order,
             }
         })
         .collect();
     Ok((items, page.next_cursor))
+}
+
+/// Orders with an exception whose money somebody still has to send back.
+pub(crate) async fn undecided_exceptions(tx: &mut TenantTx) -> Result<i64, Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT id FROM orders WHERE exception IS NOT NULL AND exception_resolved_at IS NULL"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let money = crate::refunds::exception_money(tx, &ids).await?;
+    let open = money.values().filter(|m| m.to_return.amount_minor > 0);
+    Ok(open.count() as i64)
 }
 
 /// The product behind an order line, for the admin.

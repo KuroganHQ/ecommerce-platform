@@ -606,7 +606,7 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
     .await
     .unwrap();
     // Preview for Anna uses her affinity (Merino first); a test send goes to staff only.
-    let preview = campaigns::preview(&mut tx, &urls(), campaign.id, Some(a), None, Utc::now())
+    let (preview, _) = campaigns::preview(&mut tx, &urls(), campaign.id, Some(a), None, Utc::now())
         .await
         .unwrap();
     assert!(preview.html.contains("Pro vás"));
@@ -616,7 +616,7 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
         "Anna's affinity ranks Merino first"
     );
     // Without personal signals: the fallback (no sales yet: newest first).
-    let public = campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
+    let (public, _) = campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
         .await
         .unwrap();
     assert!(pos(&public.html, "Product LIN") < pos(&public.html, "Product MER"));
@@ -820,7 +820,14 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
     let (runtime, s) = setup(&db, "reach").await;
-    for name in ["gets", "gets-too", "blocked", "complained", "refused"] {
+    for name in [
+        "gets",
+        "gets-too",
+        "blocked",
+        "complained",
+        "refused",
+        "no-shop",
+    ] {
         subscribed(&runtime, &s, &format!("{name}@example.com")).await;
     }
     let refused = subscribed(&runtime, &s, "account-refused@example.com").await;
@@ -851,6 +858,16 @@ async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query("UPDATE platform.domains SET verified_at = NULL WHERE market_id = $1")
+        .bind(s.sk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE subscribers SET market_id = $1 WHERE email = 'no-shop@example.com'")
+        .bind(s.sk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     let preview = segments::preview(&mut tx, &Rules::default(), Utc::now())
         .await
         .unwrap();

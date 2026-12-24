@@ -162,9 +162,9 @@ async fn a_run_names_the_emails_it_sent_and_why_one_failed(db: PgPool) {
         .unwrap();
     let message: Uuid = sqlx::query_scalar(
         "INSERT INTO email_messages (tenant_id, stream, template, idempotency_key, to_email,
-                                     locale, subject, status, last_error)
+                                     locale, subject, status, last_error, attempts)
          VALUES ($1, 'marketing', 'abandoned_cart', 'k', 'jana@example.test', 'cs',
-                 'Jano, čeká na vás košík', 'failed', '550 no such user') RETURNING id",
+                 'Jano, čeká na vás košík', 'failed', '550 no such user', 3) RETURNING id",
     )
     .bind(c.shop.tenant)
     .fetch_one(&mut *tx)
@@ -191,6 +191,7 @@ async fn a_run_names_the_emails_it_sent_and_why_one_failed(db: PgPool) {
     );
     assert_eq!(step["subject"], "Jano, čeká na vás košík");
     assert_eq!(step["email_error"], "550 no such user");
+    assert_eq!(step["email_attempts"], 3);
     let (_, clerk) = c.send("clerk", Call::get(&uri)).await;
     let step = &clerk["steps"][0];
     assert_eq!(step["email_status"], "failed");

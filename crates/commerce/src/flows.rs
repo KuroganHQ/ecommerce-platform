@@ -120,6 +120,8 @@ pub struct StepRecord {
     pub message_id: Option<Uuid>,
     /// What became of that email, as in the log of sent emails.
     pub email_status: Option<String>,
+    /// How often sending it was tried.
+    pub email_attempts: Option<i32>,
     /// Its subject and why it failed; only for owners and admins, like that log.
     pub subject: Option<String>,
     pub email_error: Option<String>,
@@ -279,7 +281,7 @@ pub async fn run_detail(tx: &mut TenantTx, id: Uuid, addresses: bool) -> Result<
         .ok_or(Error::NotFound)?;
     let rows = sqlx::query(
         "SELECT s.step_number,s.status,s.message_id,s.reason,s.executed_at,
-            m.status AS email_status,CASE WHEN $2 THEN m.subject END AS subject,
+            m.status AS email_status,m.attempts AS email_attempts,CASE WHEN $2 THEN m.subject END AS subject,
             CASE WHEN $2 AND m.status<>'accepted' THEN m.last_error END AS email_error
         FROM flow_steps s LEFT JOIN email_messages m ON m.id=s.message_id
         WHERE s.run_id=$1 ORDER BY s.step_number",
@@ -296,6 +298,7 @@ pub async fn run_detail(tx: &mut TenantTx, id: Uuid, addresses: bool) -> Result<
                 status: r.try_get("status")?,
                 message_id: r.try_get("message_id")?,
                 email_status: r.try_get("email_status")?,
+                email_attempts: r.try_get("email_attempts")?,
                 subject: r.try_get("subject")?,
                 email_error: r.try_get("email_error")?,
                 reason: r.try_get("reason")?,

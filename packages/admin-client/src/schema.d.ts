@@ -617,7 +617,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Renders one language of a campaign as it is typed; nothing is stored. */
+        /** Renders one language of a campaign as far as it is typed; nothing is stored. */
         post: operations["preview_draft"];
         delete?: never;
         options?: never;
@@ -5757,9 +5757,11 @@ export interface components {
              * @description Pieces, not lines.
              */
             item_count: number;
+            /** @description A withdrawal of it is not settled yet. */
+            open_return: boolean;
             /**
              * Format: date-time
-             * @description The soonest refund deadline of its open withdrawals; absent when none is open.
+             * @description The soonest refund deadline of its open withdrawals money is still owed for.
              */
             return_due_at?: string | null;
         };
@@ -7912,6 +7914,11 @@ export interface components {
             items: components["schemas"]["FlowRun"][];
         };
         FlowStep: {
+            /**
+             * Format: int32
+             * @description How often sending it was tried.
+             */
+            email_attempts?: number | null;
             email_error?: string | null;
             /** @description What became of that email, as in the log of sent emails. */
             email_status?: string | null;
@@ -9227,6 +9234,16 @@ export interface components {
          * @enum {string}
          */
         Outcome: "succeeded" | "failed";
+        OverlappingSale: {
+            discount: components["schemas"]["SaleDiscount"];
+            /** Format: date-time */
+            ends_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            starts_at: string;
+        };
         /** @description The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin. */
         PacketaWidget: {
             /** @description The widget's public API key. */
@@ -10228,6 +10245,8 @@ export interface components {
         RenderedEmail: {
             /** @description Full HTML document (show it in a sandboxed iframe). */
             html: string;
+            /** @description The market whose shop, products and prices it shows. */
+            market: string;
             subject: string;
             text: string;
         };
@@ -10539,11 +10558,11 @@ export interface components {
              */
             next_cursor?: string | null;
             /**
-             * @description By sale id: the names of the other running or planned sales that meet it on a product at
-             *     the same time. The lowest resulting price wins.
+             * @description By sale id: the other running or planned sales that lower the same price at the same time.
+             *     The lowest resulting price wins.
              */
             overlaps: {
-                [key: string]: string[];
+                [key: string]: components["schemas"]["OverlappingSale"][];
             };
             /** @description The names (locale -> text) of the products these sales target, by product id. */
             product_names: {
@@ -11219,7 +11238,7 @@ export interface components {
             new_shop: boolean;
             /**
              * Format: date-time
-             * @description The soonest refund deadline of those withdrawals.
+             * @description The soonest refund deadline of those withdrawals money is still owed for.
              */
             next_refund_due_at?: string | null;
             /**
@@ -11240,8 +11259,9 @@ export interface components {
             orders_to_ship: number;
             /**
              * Format: int64
-             * @description Bank transactions waiting for a person plus orders with an unresolved exception. The
-             *     list: `GET /admin/v1/payment-exceptions`.
+             * @description Bank transactions waiting for a person plus orders with money somebody still has to send
+             *     back. The list `GET /admin/v1/payment-exceptions` also has those only waiting for the card
+             *     processor or to be closed.
              */
             payment_exceptions: number;
             /**
@@ -11571,8 +11591,10 @@ export interface components {
             /** Format: uuid */
             order_id: string;
             order_number: string;
-            /** @description The refund deadline has passed without a refund. */
+            /** @description The refund deadline has passed and money is still `owed`. */
             overdue: boolean;
+            /** @description Money still has to go back for it: only then does `refund_due_at` count. */
+            owed: boolean;
             refund: components["schemas"]["WithdrawalRefund"];
             /** Format: date-time */
             refund_due_at: string;

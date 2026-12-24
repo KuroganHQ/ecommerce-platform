@@ -978,7 +978,8 @@ async fn load(
 }
 
 /// Renders the campaign as `subscriber_id` would get it (their language, market and
-/// personalized products), or for a language of the default market; links are not tracked.
+/// personalized products), or for a language; with the name of the market it is rendered for. Links
+/// are not tracked.
 pub async fn preview(
     tx: &mut TenantTx,
     urls: &PublicUrls,
@@ -986,24 +987,31 @@ pub async fn preview(
     subscriber_id: Option<Uuid>,
     locale: Option<&str>,
     now: DateTime<Utc>,
-) -> Result<Rendered, Error> {
+) -> Result<(Rendered, String), Error> {
     let (_, _, c) = load(tx, id).await?;
     render_preview(tx, urls, &c.content, subscriber_id, locale, now).await
 }
 
-/// Renders content nobody saved yet, in one language.
+/// Renders content nobody saved yet, in one language and as far as it is written.
 pub async fn preview_draft(
     tx: &mut TenantTx,
     urls: &PublicUrls,
     locale: &str,
     content: &LocaleContent,
     now: DateTime<Utc>,
-) -> Result<Rendered, Error> {
-    let (_, content) = validate(&CampaignInput {
-        name: "preview".to_owned(),
-        segment_id: None,
-        content: BTreeMap::from([(locale.to_owned(), content.clone())]),
-    })?;
+) -> Result<(Rendered, String), Error> {
+    check_text("subject", CODE, &content.subject, 0, 200)?;
+    check_text("preheader", CODE, &content.preheader, 0, 200)?;
+    if content.blocks.len() > MAX_BLOCKS {
+        return Err(invalid(CODE, format!("at most {MAX_BLOCKS} blocks")));
+    }
+    let blocks = content.blocks.iter().map(EmailBlock::normalized);
+    let content = LocaleContent {
+        subject: content.subject.trim().to_owned(),
+        preheader: content.preheader.trim().to_owned(),
+        blocks: blocks.collect::<Result<_, _>>()?,
+    };
+    let content = BTreeMap::from([(locale.to_owned(), content)]);
     check_references(tx, &content).await?;
     render_preview(tx, urls, &content, None, Some(locale), now).await
 }
@@ -1015,7 +1023,7 @@ async fn render_preview(
     subscriber_id: Option<Uuid>,
     locale: Option<&str>,
     now: DateTime<Utc>,
-) -> Result<Rendered, Error> {
+) -> Result<(Rendered, String), Error> {
     let (market, lang, who) = match subscriber_id {
         Some(s) => {
             let s = subscribers::get(tx, s).await?;
@@ -1028,11 +1036,10 @@ async fn render_preview(
                 },
             )
         }
-        None => (
-            default_market(tx).await?,
-            locale.unwrap_or("cs").to_owned(),
-            Recipient::default(),
-        ),
+        None => {
+            let lang = locale.unwrap_or("cs").to_owned();
+            (market_for(tx, &lang).await?, lang, Recipient::default())
+        }
     };
     let ctx = storefront::context(tx, urls, market, Some(&lang), now).await?;
     let platform = storefront::links(tx, &ctx).await?;
@@ -1047,21 +1054,29 @@ async fn render_preview(
         unsubscribe_url: platform.href(PlatformLink::NewsletterPreferences(None)),
         preferences_url: platform.href(PlatformLink::NewsletterPreferences(None)),
     };
-    Renderer {
+    let rendered = Renderer {
         ctx: &ctx,
         brand: &brand,
         settings: &settings,
         assets: &assets,
     }
     .render(tx, content, &links, &who)
-    .await
+    .await?;
+    Ok((rendered, ctx.market.name))
 }
 
-async fn default_market(tx: &mut TenantTx) -> Result<Uuid, Error> {
-    sqlx::query_scalar!("SELECT id FROM markets ORDER BY is_default DESC, code LIMIT 1")
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or_else(|| invalid("no_market", "the shop has no market"))
+/// Whose shop a preview links to: a published market that has the language, the default one first.
+async fn market_for(tx: &mut TenantTx, locale: &str) -> Result<Uuid, Error> {
+    sqlx::query_scalar!(
+        "SELECT m.id FROM markets m
+         ORDER BY EXISTS (SELECT 1 FROM platform.domains d
+                          WHERE d.market_id = m.id AND d.verified_at IS NOT NULL) DESC,
+                  $1 = ANY(m.locales) DESC, m.is_default DESC, m.code LIMIT 1",
+        locale
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| invalid("no_market", "the shop has no market"))
 }
 
 /// Sends the campaign to up to 5 of the shop's staff addresses now (marketing stream, subject marked, no
@@ -1115,7 +1130,7 @@ pub async fn test_send(
         });
     }
     let emails = distinct;
-    let mut r = preview(tx, urls, id, None, locale, now).await?;
+    let (mut r, _) = preview(tx, urls, id, None, locale, now).await?;
     r.subject = format!("[TEST] {}", r.subject);
     let lang = locale.unwrap_or("cs");
     for to in &emails {

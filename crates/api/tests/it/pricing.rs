@@ -445,6 +445,16 @@ async fn the_sale_list_says_which_sales_meet_on_a_product(db: PgPool) {
     .unwrap();
     tx.commit().await.unwrap();
 
+    let retail =
+        testkit::pricing::price_list(&c.runtime, c.tenant, "czk", commerce::money::Currency::Czk)
+            .await;
+    let abroad =
+        testkit::pricing::price_list(&c.runtime, c.tenant, "eur", commerce::money::Currency::Eur)
+            .await;
+    let (bag_id, mug_id) = (bag.variants[0].id, mug.variants[0].id);
+    testkit::pricing::set_prices(&c.runtime, c.tenant, retail.id, &[(bag_id, 90_000)]).await;
+    testkit::pricing::set_prices(&c.runtime, c.tenant, abroad.id, &[(mug_id, 900)]).await;
+
     let percent = json!({ "type": "percent", "basis_points": 1000 });
     let fixed =
         |currency: &str| json!({ "type": "fixed", "amount_minor": 100, "currency": currency });
@@ -493,20 +503,25 @@ async fn the_sale_list_says_which_sales_meet_on_a_product(db: PgPool) {
         ids.insert(name, sale["id"].as_str().unwrap().to_owned());
     }
     let (_, page) = c.as_clerk(Call::get("/admin/v1/sales")).await;
-    let meets = |name: &str| page["overlaps"][&ids[name]].clone();
+    let meets = |name: &str| {
+        let others = page["overlaps"][&ids[name]].as_array()?;
+        let named = |o: &Value| o["name"].as_str().unwrap().to_owned();
+        Some(others.iter().map(named).collect::<Vec<_>>())
+    };
+    let first = &page["overlaps"][&ids["Bag"]][0];
+    assert_eq!(first["id"], ids["Category"]);
+    assert_eq!(first["discount"]["basis_points"], 1000);
+    assert!(first["starts_at"].is_string() && first["ends_at"].is_null());
+    let names = |list: &[&str]| Some(list.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
     assert_eq!(
         meets("Category"),
-        json!(["Bag", "Later"]),
+        names(&["Bag", "Later"]),
         "by a subcategory"
     );
-    assert_eq!(meets("Bag"), json!(["Category", "Later"]));
-    assert_eq!(meets("Mug"), Value::Null, "over before the other starts");
-    assert_eq!(
-        meets("Euro"),
-        json!(["Later"]),
-        "another currency than the mug's sale"
-    );
-    assert_eq!(meets("Later"), json!(["Category", "Bag", "Euro"]));
+    assert_eq!(meets("Bag"), names(&["Category", "Later"]));
+    assert_eq!(meets("Mug"), None, "the mug has no price in crowns");
+    assert_eq!(meets("Euro"), names(&["Later"]), "the mug is sold in euros");
+    assert_eq!(meets("Later"), names(&["Category", "Bag", "Euro"]));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -2506,7 +2506,7 @@
         "tags": [
           "marketing"
         ],
-        "summary": "Renders one language of a campaign as it is typed; nothing is stored.",
+        "summary": "Renders one language of a campaign as far as it is typed; nothing is stored.",
         "operationId": "preview_draft",
         "parameters": [
           {
@@ -26464,7 +26464,8 @@
           {
             "type": "object",
             "required": [
-              "item_count"
+              "item_count",
+              "open_return"
             ],
             "properties": {
               "customer_name": {
@@ -26490,13 +26491,17 @@
                 "format": "int64",
                 "description": "Pieces, not lines."
               },
+              "open_return": {
+                "type": "boolean",
+                "description": "A withdrawal of it is not settled yet."
+              },
               "return_due_at": {
                 "type": [
                   "string",
                   "null"
                 ],
                 "format": "date-time",
-                "description": "The soonest refund deadline of its open withdrawals; absent when none is open."
+                "description": "The soonest refund deadline of its open withdrawals money is still owed for."
               }
             }
           }
@@ -33674,6 +33679,14 @@
           "executed_at"
         ],
         "properties": {
+          "email_attempts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How often sending it was tried."
+          },
           "email_error": {
             "type": [
               "string",
@@ -37762,6 +37775,38 @@
           "failed"
         ]
       },
+      "OverlappingSale": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "discount",
+          "starts_at"
+        ],
+        "properties": {
+          "discount": {
+            "$ref": "#/components/schemas/SaleDiscount"
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PacketaWidget": {
         "type": "object",
         "description": "The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin.",
@@ -40888,12 +40933,17 @@
         "required": [
           "subject",
           "html",
-          "text"
+          "text",
+          "market"
         ],
         "properties": {
           "html": {
             "type": "string",
             "description": "Full HTML document (show it in a sandboxed iframe)."
+          },
+          "market": {
+            "type": "string",
+            "description": "The market whose shop, products and prices it shows."
           },
           "subject": {
             "type": "string"
@@ -41835,11 +41885,11 @@
           },
           "overlaps": {
             "type": "object",
-            "description": "By sale id: the names of the other running or planned sales that meet it on a product at\nthe same time. The lowest resulting price wins.",
+            "description": "By sale id: the other running or planned sales that lower the same price at the same time.\nThe lowest resulting price wins.",
             "additionalProperties": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/components/schemas/OverlappingSale"
               }
             },
             "propertyNames": {
@@ -43886,7 +43936,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "The soonest refund deadline of those withdrawals."
+            "description": "The soonest refund deadline of those withdrawals money is still owed for."
           },
           "oldest_order_at": {
             "type": [
@@ -43912,7 +43962,7 @@
           "payment_exceptions": {
             "type": "integer",
             "format": "int64",
-            "description": "Bank transactions waiting for a person plus orders with an unresolved exception. The\nlist: `GET /admin/v1/payment-exceptions`."
+            "description": "Bank transactions waiting for a person plus orders with money somebody still has to send\nback. The list `GET /admin/v1/payment-exceptions` also has those only waiting for the card\nprocessor or to be closed."
           },
           "reviews": {
             "type": "integer",
@@ -44750,6 +44800,7 @@
           "refunded_elsewhere",
           "refund_on_its_way",
           "refund_failed",
+          "owed",
           "status",
           "declaration",
           "declared_at",
@@ -44801,7 +44852,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MoneyView",
-                "description": "What the failed refunds of the order did not return; while `refund_failed` is above zero."
+                "description": "The money of those `refund_failed` pieces."
               },
               {
                 "type": "null"
@@ -44850,7 +44901,11 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "The refund deadline has passed without a refund."
+            "description": "The refund deadline has passed and money is still `owed`."
+          },
+          "owed": {
+            "type": "boolean",
+            "description": "Money still has to go back for it: only then does `refund_due_at` count."
           },
           "refund": {
             "$ref": "#/components/schemas/WithdrawalRefund"

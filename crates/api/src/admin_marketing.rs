@@ -457,6 +457,8 @@ pub struct RenderedEmail {
     /// Full HTML document (show it in a sandboxed iframe).
     pub html: String,
     pub text: String,
+    /// The market whose shop, products and prices it shows.
+    pub market: String,
 }
 
 /// Renders the campaign for a subscriber or a language (links are not tracked).
@@ -480,7 +482,7 @@ async fn preview_campaign(
 ) -> Result<Json<RenderedEmail>, Error> {
     let id = path_id(id)?;
     let input: PreviewInput = parse_json(&body)?;
-    let r = in_tx(&s, staff.tenant_id, async |tx| {
+    let (r, market) = in_tx(&s, staff.tenant_id, async |tx| {
         campaigns::preview(
             tx,
             &s.public_urls,
@@ -496,6 +498,7 @@ async fn preview_campaign(
         subject: r.subject,
         html: r.html,
         text: r.text,
+        market,
     }))
 }
 
@@ -506,7 +509,7 @@ pub struct DraftPreviewInput {
     pub content: LocaleContent,
 }
 
-/// Renders one language of a campaign as it is typed; nothing is stored.
+/// Renders one language of a campaign as far as it is typed; nothing is stored.
 #[utoipa::path(
     post,
     path = "/admin/v1/campaigns/preview",
@@ -525,7 +528,7 @@ async fn preview_draft(
     body: Bytes,
 ) -> Result<Json<RenderedEmail>, Error> {
     let input: DraftPreviewInput = parse_json(&body)?;
-    let r = in_tx(&s, staff.tenant_id, async |tx| {
+    let (r, market) = in_tx(&s, staff.tenant_id, async |tx| {
         campaigns::preview_draft(
             tx,
             &s.public_urls,
@@ -540,6 +543,7 @@ async fn preview_draft(
         subject: r.subject,
         html: r.html,
         text: r.text,
+        market,
     }))
 }
 
