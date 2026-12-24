@@ -1,5 +1,7 @@
-import { defineConfig } from "vitest/config";
+import solid from "@astrojs/solid-js";
+import { getViteConfig } from "astro/config";
 
-export default defineConfig({
-  test: { name: "checkout", include: ["src/**/*.test.ts"] },
-});
+export default getViteConfig(
+  { test: { name: "checkout", include: ["src/**/*.test.ts"] } },
+  { configFile: false, integrations: [solid()] },
+);

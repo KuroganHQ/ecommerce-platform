@@ -12,6 +12,7 @@ const m = shop?.messages ?? {};
 <Checkout
   title={t(m, "consent.preferences_title")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}
