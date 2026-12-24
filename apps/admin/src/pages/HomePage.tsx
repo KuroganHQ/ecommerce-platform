@@ -21,6 +21,7 @@ import { PreviewFrame } from "../components/theme/Preview.tsx";
 import { formatDateTime, languageInText, languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
+import { HERO_FIELDS } from "../lib/experiments.ts";
 import { HERO_LIMITS, type HeroForm, heroForm, heroInput, sameHero } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
@@ -28,7 +29,6 @@ type Editor = Schemas["HomeEditor"];
 type Version = Schemas["HomeVersion"];
 type Edits = { form: HeroForm; winnerSince: Editor["winner_since"] };
 
-const FIELDS = ["title", "subtitle", "cta"] as const;
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
 
 function ActionButton(props: {
@@ -46,8 +46,8 @@ function ActionButton(props: {
       variant={props.submit ? "confirm" : "default"}
       size={props.small ? "small" : "medium"}
       aria-label={props.label}
-      aria-disabled={props.off || undefined}
-      aria-busy={props.pending || undefined}
+      aria-disabled={props.off}
+      aria-busy={props.pending}
       class={props.off && !props.pending ? "opacity-60" : ""}
       onClick={() => !props.off && props.onClick?.()}
     >
@@ -164,7 +164,7 @@ export default function HomePage() {
     };
     const texts = (l: string) => (
       <div class="flex min-w-0 flex-col gap-5">
-        <For each={FIELDS}>
+        <For each={HERO_FIELDS}>
           {(field) => (
             <TextField
               label={t(`homePage.${field}`)}
@@ -322,11 +322,7 @@ export default function HomePage() {
           <QueryState query={home}>{() => null}</QueryState>
           <Show when={home.data}>{editor}</Show>
         </div>
-        <Card
-          labelledBy="home-preview"
-          title={t("homePage.preview")}
-          class="self-start @4xl:row-span-2"
-        >
+        <Card labelledBy="home-preview" title={t("homePage.preview")} class="@4xl:row-span-2">
           <p
             role="status"
             data-testid="preview-state"

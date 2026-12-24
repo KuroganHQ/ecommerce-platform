@@ -112,7 +112,7 @@ export function ContentAsset(props: {
         chooseLabel={t("common.chooseFile")}
         emptyLabel={t("common.noFile")}
         accept={ACCEPTED_TYPES.join(",")}
-        aria-disabled={busy() || undefined}
+        aria-disabled={busy()}
         onClick={(e) => busy() && e.preventDefault()}
         reset
         onChange={(file) => void upload(file)}

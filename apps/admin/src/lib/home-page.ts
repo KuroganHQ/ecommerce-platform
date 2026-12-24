@@ -1,4 +1,5 @@
 import type { Schemas } from "./api.ts";
+import { HERO_FIELDS } from "./experiments.ts";
 import { compactI18n } from "./product-form.ts";
 
 type Texts = Record<string, string>;
@@ -23,7 +24,7 @@ export const heroForm = (hero: Schemas["HomeHero"]): HeroForm => ({
 
 export function heroInput(form: HeroForm): Schemas["HomeHero"] {
   const input: Schemas["HomeHero"] = {};
-  for (const field of ["title", "subtitle", "cta"] as const) {
+  for (const field of HERO_FIELDS) {
     const texts = compactI18n(form[field]);
     if (Object.keys(texts).length > 0) input[field] = texts;
   }
