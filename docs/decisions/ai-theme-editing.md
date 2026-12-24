@@ -215,6 +215,14 @@ only the final version of that step.
 When the live theme changed since the chain began, accept and publish work as for a single run: publishing
 replaces the whole theme, and nothing is merged.
 
+**A/B tests.** A run can build the new version of a test (`test_goal`, kept by its follow-ups). The goal goes
+into the first message as one more field with one more instruction; a run without a goal gets the message it
+always got. `POST /experiments` with a change of kind `ai_run` accepts the run and prepares the test in one
+transaction, and holds the run's row meanwhile, so a discard at the same moment ends in `409
+invalid_transition` and no test. A test of an AI version that was never published and not accepted is
+refused with `409 ai_run_not_accepted` when it is prepared and when it is started. A test that already runs is
+not touched.
+
 ## 5. Threat model additions
 
 | Threat | Control |

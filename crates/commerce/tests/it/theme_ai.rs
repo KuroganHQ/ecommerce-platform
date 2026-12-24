@@ -2705,6 +2705,8 @@ async fn the_goal_of_a_test_reaches_the_model_and_every_follow_up(db: PgPool) {
     let one = step(&runtime, &storage, &ai, t, &for_test("A bar", None)).await;
     let two = step(&runtime, &storage, &ai, t, &request("Bigger", Some(&one))).await;
     builder.abort();
+    let refused = ask(&runtime, &storage, &ai, t, &for_test("More", Some(&two))).await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_follow_up");
     assert_eq!(plain.run.test_goal, None);
     for d in [&one, &two] {
         assert_eq!(d.run.test_goal, Some(TestGoal::AddToCart));
@@ -2719,8 +2721,6 @@ async fn the_goal_of_a_test_reaches_the_model_and_every_follow_up(db: PgPool) {
             "more visitors put a product in the cart"
         );
     }
-    let refused = ask(&runtime, &storage, &ai, t, &for_test("More", Some(&two))).await;
-    assert_eq!(refused.unwrap_err().code(), "invalid_follow_up");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
