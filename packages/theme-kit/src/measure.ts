@@ -40,7 +40,9 @@ const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);
 const pages = values.pages.split(",").filter(Boolean);
-const runs = Math.max(1, Number(values.runs));
+const runs = Number(values.runs);
+if (!Number.isInteger(runs) || runs < 1)
+  throw new Error(`--runs must be a whole number of at least 1, got "${values.runs}"`);
 // Local HTTPS (Caddy `tls internal`) to measure over TLS + HTTP/2 like production.
 const LOCAL_TLS = base.protocol === "https:" && base.hostname.endsWith(".localhost");
 const kindOf = (p: string): PageResult["kind"] =>

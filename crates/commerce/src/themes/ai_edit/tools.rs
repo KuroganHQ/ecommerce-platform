@@ -59,6 +59,21 @@ pub fn definitions() -> Value {
             }
         },
         {
+            "name": "replace_in_file",
+            "description": "Replaces one piece of a text file and leaves the rest as it is. `old_text` must be copied exactly from the file, whitespace included, and occur in it exactly once. Prefer this over write_file for a change to an existing file. The same paths and limits as write_file.",
+            "strict": true,
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "path": path,
+                    "old_text": { "type": "string", "description": "The exact text to replace, with enough around it to be unique" },
+                    "new_text": { "type": "string", "description": "What stands there afterwards" }
+                },
+                "required": ["path", "old_text", "new_text"],
+                "additionalProperties": false
+            }
+        },
+        {
             "name": "delete_file",
             "description": "Deletes one theme file.",
             "strict": true,
@@ -146,6 +161,14 @@ struct WriteInput {
     content: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplaceInput {
+    path: String,
+    old_text: String,
+    new_text: String,
+}
+
 fn parse<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Outcome> {
     serde_json::from_value(input.clone()).map_err(|e| Outcome::err(format!("invalid input: {e}")))
 }
@@ -156,13 +179,14 @@ pub fn run(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: &Value) -> 
         "list_files" => parse::<ListInput>(input).map(|i| list(files, &i.prefix)),
         "read_file" => parse::<PathInput>(input).map(|i| read(files, &i.path)),
         "write_file" => parse::<WriteInput>(input).map(|i| write(files, &i.path, i.content)),
+        "replace_in_file" => parse::<ReplaceInput>(input).map(|i| replace(files, &i)),
         "delete_file" => parse::<PathInput>(input).map(|i| delete(files, &i.path)),
         other => Err(Outcome::err(format!("unknown tool {other:?}"))),
     };
     result.unwrap_or_else(|e| e)
 }
 
-fn list(files: &BTreeMap<String, Vec<u8>>, prefix: &str) -> Outcome {
+pub(super) fn list(files: &BTreeMap<String, Vec<u8>>, prefix: &str) -> Outcome {
     let entries: Vec<String> = files
         .iter()
         .filter(|(p, _)| p.starts_with(prefix) && check_path(p).is_ok())
@@ -260,6 +284,35 @@ fn write(files: &mut BTreeMap<String, Vec<u8>>, path: &str, content: String) -> 
         "{} {path} ({n} bytes)",
         if created { "created" } else { "wrote" }
     ))
+}
+
+fn replace(files: &mut BTreeMap<String, Vec<u8>>, input: &ReplaceInput) -> Outcome {
+    let ReplaceInput {
+        path,
+        old_text,
+        new_text,
+    } = input;
+    let current = read(files, path);
+    if current.is_error {
+        return current;
+    }
+    if old_text.is_empty() {
+        return Outcome::err(format!("{path}: old_text is empty"));
+    }
+    let text = current.content;
+    let found = text
+        .char_indices()
+        .filter(|(i, _)| text[*i..].starts_with(old_text.as_str()))
+        .count();
+    match found {
+        1 => write(files, path, text.replacen(old_text.as_str(), new_text, 1)),
+        0 => Outcome::err(format!(
+            "{path}: old_text was not found; copy it exactly from read_file, whitespace included"
+        )),
+        n => Outcome::err(format!(
+            "{path}: old_text occurs {n} times; include more of the text around it"
+        )),
+    }
 }
 
 fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
@@ -417,6 +470,52 @@ mod tests {
         );
         assert!(call(&mut f, "write_file", json!({"path": "src/x.astro"})).is_error);
         assert_eq!(f.get("package.json").map(Vec::as_slice), Some(&b"{}"[..]));
+    }
+
+    #[test]
+    fn a_replacement_follows_the_rules_of_a_write() {
+        let mut f = ws();
+        f.insert("theme.tokens.json".into(), b"{\"colors\": {}}".to_vec());
+        f.insert("src/a.txt".into(), b"aaa".to_vec());
+        f.insert("src/end.txt".into(), "é.".into());
+        let before = f.clone();
+        for (path, old, new, why) in [
+            ("package.json", "{}", "{ }", "only src/**"),
+            ("../x", "a", "b", "../x"),
+            ("src/none.astro", "a", "b", "no such file"),
+            ("src/fonts/a.woff2", "w", "b", "binary"),
+            ("src/pages/index.astro", "", "b", "empty"),
+            ("src/pages/index.astro", "Hi", "\0", "binary"),
+            ("src/a.txt", "aa", "b", "2 times"),
+            (
+                "theme.tokens.json",
+                "{}",
+                "{\"x\": \"url(//evil)\"}",
+                "theme.tokens.json",
+            ),
+        ] {
+            let r = call(
+                &mut f,
+                "replace_in_file",
+                json!({"path": path, "old_text": old, "new_text": new}),
+            );
+            assert!(r.is_error && r.content.contains(why), "{path}: {r:?}");
+        }
+        assert_eq!(f, before);
+        f.insert("src/full.txt".into(), {
+            let mut full = vec![b'a'; MAX_FILE_BYTES - 1];
+            full.push(b'b');
+            full
+        });
+        let grown = json!({"path": "src/full.txt", "old_text": "b", "new_text": "bb"});
+        assert!(call(&mut f, "replace_in_file", grown).is_error);
+        let r = call(
+            &mut f,
+            "replace_in_file",
+            json!({"path": "src/end.txt", "old_text": "é.", "new_text": "è!"}),
+        );
+        assert!(!r.is_error, "{r:?}");
+        assert_eq!(f["src/end.txt"], "è!".as_bytes());
     }
 
     #[test]

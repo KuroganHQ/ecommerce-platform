@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_theme_runs\n             SET status = CASE WHEN cancel_requested AND $2 IN ('succeeded', 'unchanged') THEN 'cancelled' ELSE $2 END,\n                 summary = $3, error = $4, diff = $5, report = $6,\n                 finished_at = now(), updated_at = now()\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8614763d574ed65e486a02f9c0c9138d7c23b24295747f36e2a4d2437b5c6e48"
+}

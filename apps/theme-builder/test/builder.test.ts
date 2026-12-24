@@ -474,6 +474,26 @@ describe("pipeline", () => {
     expect(report?.failures).toContain("budget /: JS 58.6 kB gz > 35");
   });
 
+  test("a page over the speed target but under the limit passes with a note", async () => {
+    for (const [lcpMs, target] of [
+      [1500, undefined],
+      [1720, 1500],
+    ]) {
+      const h = await harness({
+        static: passedStatic,
+        build: tinyBuild,
+        check: checkOutput({ page: { lcpMs } }),
+      });
+      await h.run();
+      const [status, report] = h.statuses.at(-1) ?? [];
+      expect(status).toBe("ready");
+      expect(report?.failures).toEqual([]);
+      const budget = report?.steps.find((s) => s.name === "budget");
+      const pages = budget?.pages as { lcp_ms: number; missed_lcp_target_ms?: number }[];
+      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([[lcpMs, target]]);
+    }
+  });
+
   test("an incomplete check step never yields ready", async () => {
     for (const [name, check, reason] of [
       ["crashed after the report", checkOutput({ exitCode: 1 }), "checks did not complete"],

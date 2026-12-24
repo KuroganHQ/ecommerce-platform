@@ -1480,6 +1480,7 @@ export const sk: Dictionary = {
         cancelled: "Zastavené",
         accepted: "Prijaté",
         discarded: "Zahodené",
+        unchanged: "Netreba nič meniť",
       },
       tools: {
         list_files: "Vypísala súbory",
@@ -1487,6 +1488,7 @@ export const sk: Dictionary = {
         write_file: "Zapísala",
         delete_file: "Zmazala",
         run_checks: "Spustila kontroly",
+        replace_in_file: "Nahradila časť",
       },
       waitForRun: "AI ešte pracuje na poslednom zadaní. Počkajte, kým skončí, alebo ju zastavte.",
       earlier: "Zobraziť skoršie zadania ({{ count }})",
@@ -1506,6 +1508,16 @@ export const sk: Dictionary = {
         failed: "Neprešla kontrolami",
       },
       stopped: "Úprava bola zastavená, preto ju nemožno prijať.",
+      whyUnchanged: "Prečo sa nič nezmenilo",
+      slow: {
+        title: "Mohlo by byť rýchlejšie",
+        hint: "Tieto stránky sa načítavajú pomalšie, než je náš cieľ.",
+        home: "Úvodná stránka: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",
+        category:
+          "Stránka kategórie: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",
+        product:
+          "Stránka produktu: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",
+      },
     },
     viewShop: "Zobraziť obchod",
     now: "Váš obchod teraz",

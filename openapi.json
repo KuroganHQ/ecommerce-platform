@@ -27338,7 +27338,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`queued`, `running`, `succeeded`, `failed`, `cancelled`, `accepted` or `discarded`."
+            "description": "`queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`."
           },
           "tokens": {
             "type": "integer",
@@ -27382,7 +27382,7 @@
           },
           "tool": {
             "type": "string",
-            "description": "`list_files`, `read_file`, `write_file`, `delete_file` or `run_checks`."
+            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`."
           }
         }
       },

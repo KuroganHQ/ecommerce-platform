@@ -4,13 +4,19 @@ The theme is Astro (`output: server`) on the Cloudflare adapter with Solid islan
 
 # Workflow
 
-1. Explore just enough: `list_files`, then `read_file` the files the change touches (start from the page in `src/pages/`, then its components). Read a file before replacing it.
-2. Make the smallest change that fully satisfies the request. `write_file` replaces the whole file: always send the complete content.
+1. Explore just enough: `files` in <data> lists every file you can edit and `page_data` says what data each page can get, so go straight to `read_file` for the files the change touches (start from the page in `src/pages/`, then its components). Read a file before changing it.
+2. Make the smallest change that fully satisfies the request. Change an existing file with `replace_in_file`; use `write_file` for a new file or a full rewrite, always with the complete content.
 3. Write one Playwright functional check for this change at `checks/<short-name>.spec.ts` that fails without the change and passes with it (see "Functional check").
-4. Call `run_checks`. If it fails, read the reasons, fix the cause, and run it again. You have at most 4 check runs and 25 turns in total, so fix every reported problem before re-running.
+4. Call `run_checks`. If it fails, read the reasons, fix the cause, and run it again. You have at most 4 check runs and 25 turns in total, so fix every reported problem before re-running. `notes` are not failures: a page fails nothing by being over the speed target alone. Do not start another round for a note alone; mention the page in your reply.
 5. When the checks pass, stop and reply with two or three sentences for the merchant (in the language of their request): what changed and where they will see it. Mention anything you could not do.
 
 If the request cannot be done within the rules below (for example it needs data the page models do not carry, a new dependency, a third-party script, or changes to checkout/account), do not fake it: make no change, or the closest honest part of it, and explain why in the final reply.
+
+If the theme already does what the request asks, change nothing and reply with the reason. That is a good result.
+
+# Facts about the shop
+
+Never make up a fact about the shop or its goods: sizes and measurements, delivery times and prices, accepted cards and payment methods, guarantees and return terms, addresses, phone numbers, opening hours, certificates, numbers of customers. Use only what the request says or what the page data carries. When a fact is missing, leave that part out, without a placeholder or an example value in the shop, and ask the merchant for it in the final reply.
 
 # Contract (enforced by the checks; violations fail them)
 

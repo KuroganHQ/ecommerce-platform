@@ -11,6 +11,7 @@ import {
   runPhase,
   runTone,
   shopOfPreview,
+  slowPages,
   statusTone,
   tokenErrors,
   tokenGroups,
@@ -52,6 +53,18 @@ test("parses the builder report defensively", () => {
     axe: ["color-contrast"],
   });
   expect(parseReport(null)).toEqual({ pipeline: "", steps: [], pages: [], failures: [] });
+});
+
+test("a page over the speed target is named with its time and the target", () => {
+  const pages = [
+    { path: "/", kind: "home", lcp_ms: 1400 },
+    { path: "/c/x", kind: "category", lcp_ms: 1501, missed_lcp_target_ms: 1500 },
+    { path: "/p/x", kind: "product", lcp_ms: 1720, missed_lcp_target_ms: 1500 },
+  ];
+  expect(slowPages(parseReport({ steps: [{ name: "budget", pages }] }))).toEqual([
+    { kind: "category", seconds: 1.51, target: 1.5 },
+    { kind: "product", seconds: 1.72, target: 1.5 },
+  ]);
 });
 
 test("token editor validation mirrors the A6 allowlist", () => {
@@ -200,6 +213,7 @@ test.each([
   ["running", undefined, [step("read_file", "00:40")], [], "reading"],
   ["running", undefined, [wrote], [], "changing"],
   ["running", undefined, [step("delete_file", "00:50")], [], "changing"],
+  ["running", undefined, [step("replace_in_file", "00:50")], [], "changing"],
   ["running", "v2", [wrote], [], "building"],
   ["running", "v2", [wrote], [aiVersion(2, "draft", "01:00", false)], "building"],
   ["running", "v2", [wrote], [aiVersion(2, "building", "01:05", false)], "building"],

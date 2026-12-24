@@ -67,6 +67,12 @@ test("the pages are visited at the same time", { timeout: 60_000 }, async () => 
   expect(report.results.map((r) => r.path)).toEqual(["/", "/c/x", "/p/y"]);
 });
 
+test.each(["three", "", "0", "1.5"])("--runs %j stops the measurement", async (runs) => {
+  const { code, log } = await measure((_req, res) => res.end(), ["--runs", runs]);
+  expect(code).toBe(1);
+  expect(log).toContain("--runs must be a whole number");
+});
+
 test("Lighthouse runs once on a fast page and three times on one over a limit", {
   timeout: 120_000,
 }, async () => {

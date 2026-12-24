@@ -148,7 +148,13 @@ fn spawn_builder(
                     themes::builder_status(
                         &mut tx,
                         id,
-                        &status("ready", json!({ "failures": [], "steps": [] })),
+                        &status(
+                            "ready",
+                            json!({ "failures": [], "steps": [{ "name": "budget", "pages": [
+                                { "path": "/", "lcp_ms": 1400 },
+                                { "path": "/p/x", "lcp_ms": 1700, "missed_lcp_target_ms": 1500 },
+                            ]}]}),
+                        ),
                     )
                     .await
                     .unwrap();
@@ -308,22 +314,22 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     builder.abort();
     let d = detail(&runtime, shop.tenant, run.id).await;
     assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
-    assert_eq!((d.run.turns, d.run.checks_run), (5, 1));
+    assert_eq!((d.run.turns, d.run.checks_run), (4, 1));
     assert!(d.run.tokens > 0);
     assert_eq!(d.run.model.as_deref(), Some("fake"));
     assert!(d.summary.unwrap().contains("All checks passed"));
     let tools: Vec<&str> = d.steps.iter().map(|s| s.tool.as_str()).collect();
     assert_eq!(
         tools,
-        [
-            "list_files",
-            "read_file",
-            "write_file",
-            "write_file",
-            "run_checks"
-        ]
+        ["read_file", "replace_in_file", "write_file", "run_checks"]
     );
     assert!(d.steps.iter().all(|s| s.ok));
+    let checked = &d.steps[3].detail;
+    assert!(
+        checked.contains("/p/x: LCP 1700 ms is over the target of 1500 ms, within the LCP limit")
+            && !checked.contains("1400"),
+        "{checked}"
+    );
     let diff = d.diff.unwrap();
     assert!(
         diff.contains("+++ b/src/pages/index.astro") && diff.contains("data-ai-edit"),
@@ -368,7 +374,7 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    assert_eq!(usage, 5);
+    assert_eq!(usage, 4);
     // The stored transcript is append-only API history: user, then assistant/user pairs.
     let transcript: Value =
         sqlx::query_scalar("SELECT transcript FROM ai_theme_runs WHERE id = $1")
@@ -386,8 +392,6 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     assert_eq!(
         roles,
         [
-            "user",
-            "assistant",
             "user",
             "assistant",
             "user",
@@ -545,6 +549,122 @@ async fn failed_checks_are_repaired_within_the_cycle_limit(db: PgPool) {
     );
     assert!(checks[1].0);
     assert!(d.diff.unwrap().contains("+<p>v2</p>"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_piece_of_a_file_is_replaced_only_where_it_is_unique(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = scripted(|messages| {
+        let page = "src/pages/index.astro";
+        let replace =
+            |old: &str, new: &str| json!({ "path": page, "old_text": old, "new_text": new });
+        match messages.iter().filter(|m| m["role"] == "assistant").count() {
+            0 => tool_turn(&[
+                ("replace_in_file", replace("Base", "Layout")),
+                ("replace_in_file", replace("no such text", "x")),
+                (
+                    "replace_in_file",
+                    replace("<h1>Default</h1>", "<h1>Sale</h1>"),
+                ),
+                (
+                    "write_file",
+                    json!({"path": "checks/sale.spec.ts", "content": "// sale\n"}),
+                ),
+                ("run_checks", json!({})),
+            ]),
+            _ => end_turn("The heading says Sale."),
+        }
+    });
+    let builder = spawn_builder(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+    );
+    let run = start(&runtime, &ai, shop.tenant, "sale").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    builder.abort();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    let replaced: Vec<(bool, &str)> = d
+        .steps
+        .iter()
+        .filter(|s| s.tool == "replace_in_file")
+        .map(|s| (s.ok, s.detail.as_str()))
+        .collect();
+    assert_eq!(
+        replaced.iter().map(|r| r.0).collect::<Vec<_>>(),
+        [false, false, true],
+        "{replaced:?}"
+    );
+    assert!(replaced[0].1.contains("2 times"), "{replaced:?}");
+    assert!(replaced[1].1.contains("not found"), "{replaced:?}");
+    assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
+    let diff = d.diff.unwrap();
+    assert!(
+        diff.contains("-  <h1>Default</h1>\n+  <h1>Sale</h1>") && diff.contains(" <Base shop"),
+        "{diff}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let first = seen.clone();
+    let ai = scripted(move |messages| {
+        first.lock().unwrap().push(messages[0].clone());
+        match messages.len() {
+            1 => tool_turn(&[("run_checks", json!({}))]),
+            _ => end_turn("The free shipping bar is already on every page."),
+        }
+    });
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!((d.run.status.as_str(), d.run.error), ("unchanged", None));
+    assert_eq!(
+        d.summary.as_deref(),
+        Some("The free shipping bar is already on every page.")
+    );
+    assert_eq!((d.run.checks_run, d.run.revision_id), (0, None));
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    for refused in [
+        ai_edit::accept(&mut tx, "owner", run.id).await,
+        ai_edit::discard(&mut tx, "owner", run.id).await,
+    ] {
+        assert_eq!(refused.unwrap_err().code(), "invalid_transition");
+    }
+    tx.commit().await.unwrap();
+
+    let first = seen.lock().unwrap()[0]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, data) = first.split_once("<data>\n").unwrap();
+    let data: Value = serde_json::from_str(data.strip_suffix("\n</data>").unwrap()).unwrap();
+    assert_eq!(
+        data["files"].as_str().unwrap().lines().collect::<Vec<_>>()[0],
+        "src/pages/index.astro\t72"
+    );
+    assert!(!data["files"].as_str().unwrap().contains("package.json"));
+    assert_eq!(
+        data["page_data"]["methods"]["product"],
+        "ProductPage | null"
+    );
+    assert!(data["page_data"]["types"]["ProductPage"].is_string());
+
+    let ai = scripted(|_| end_turn(" "));
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "failed");
+    assert!(d.run.error.unwrap().starts_with("no_changes"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1028,22 +1148,23 @@ async fn a_turn_that_never_matched_the_format_runs_no_tool(db: PgPool) {
 }
 
 /// A stub Messages API that answers after a delay and records the request bodies.
-async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
+async fn slow_anthropic(
+    delay: Duration,
+    answer: Value,
+) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::routing::post;
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = seen.clone();
     let app = axum::Router::new().route(
         "/v1/messages",
         post(move |axum::Json(body): axum::Json<Value>| {
-            let log = log.clone();
+            let (log, mut answer) = (log.clone(), answer.clone());
             async move {
                 log.lock().unwrap().push(body);
                 tokio::time::sleep(delay).await;
-                axum::Json(json!({
-                    "model": "claude-opus-5-5", "stop_reason": "tool_use",
-                    "content": [{"type": "tool_use", "id": "t1", "name": "list_files", "input": {"prefix": ""}}],
-                    "usage": {"input_tokens": 100, "output_tokens": 10}
-                }))
+                answer["model"] = json!("claude-opus-5-6");
+                answer["usage"] = json!({"input_tokens": 100, "output_tokens": 10});
+                axum::Json(answer)
             }
         }),
     );
@@ -1054,9 +1175,46 @@ async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_stop_during_the_last_answer_wins_over_nothing_to_change(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let (url, seen) = slow_anthropic(
+        Duration::from_secs(1),
+        end_turn("The bar is already there."),
+    )
+    .await;
+    let client =
+        platform::ai::Anthropic::new(&url, "sk-test".into(), Duration::from_secs(60), 0).unwrap();
+    let ai = Ai::fake_with_client(Some(Client::Anthropic(Arc::new(client))));
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    let limits = Limits {
+        poll: Duration::from_secs(60),
+        ..Limits::default()
+    };
+    let stop = async {
+        while seen.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        ai_edit::cancel(&mut tx, "owner", run.id).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let (ended, ()) = tokio::join!(
+        ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits),
+        stop
+    );
+    ended.unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "cancelled");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
-    let (url, seen) = slow_anthropic(Duration::from_secs(30)).await;
+    let (url, seen) = slow_anthropic(
+        Duration::from_secs(30),
+        tool_turn(&[("list_files", json!({"prefix": ""}))]),
+    )
+    .await;
     let client =
         platform::ai::Anthropic::new(&url, "sk-test".into(), Duration::from_secs(60), 0).unwrap();
     let ai = Ai::fake_with_client(Some(Client::Anthropic(Arc::new(client))));
@@ -1091,7 +1249,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
 
     // The request: cached system prompt and history, tools, effort, no forced tool choice.
     let body = seen.lock().unwrap()[0].clone();
-    assert_eq!(body["model"], "claude-opus-5-5");
+    assert_eq!(body["model"], "claude-opus-5-6");
     assert_eq!(body["cache_control"]["type"], "ephemeral");
     assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
     let names: Vec<&str> = body["tools"]
@@ -1106,6 +1264,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
             "list_files",
             "read_file",
             "write_file",
+            "replace_in_file",
             "delete_file",
             "run_checks"
         ]
