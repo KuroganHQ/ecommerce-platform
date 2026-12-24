@@ -33,6 +33,12 @@ pub enum Error {
     /// Input failed validation. `code` is a stable snake_case identifier.
     #[error("{detail}")]
     Validation { code: &'static str, detail: String },
+    #[error("{field}: {detail}")]
+    Field {
+        code: &'static str,
+        detail: String,
+        field: String,
+    },
     /// A paid allowance is used up (`ai_quota_exceeded`, ...): 402.
     #[error("{detail}")]
     PaymentRequired { code: &'static str, detail: String },
@@ -50,6 +56,27 @@ pub enum Error {
 }
 
 impl Error {
+    #[must_use]
+    pub fn in_field(self, name: &str) -> Self {
+        match self {
+            Self::Validation { code, detail } => Self::Field {
+                code,
+                detail,
+                field: name.to_owned(),
+            },
+            Self::Field {
+                code,
+                detail,
+                field,
+            } => Self::Field {
+                code,
+                detail,
+                field: format!("{name}.{field}"),
+            },
+            other => other,
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         match self {
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -59,7 +86,7 @@ impl Error {
             Self::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
             Self::Forbidden { .. } => StatusCode::FORBIDDEN,
             Self::Conflict { .. } => StatusCode::CONFLICT,
-            Self::Validation { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Validation { .. } | Self::Field { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::PaymentRequired { .. } => StatusCode::PAYMENT_REQUIRED,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
@@ -80,14 +107,19 @@ impl Error {
             | Self::TooManyRequests { code }
             | Self::Conflict { code, .. }
             | Self::PaymentRequired { code, .. }
-            | Self::Validation { code, .. } => code,
+            | Self::Validation { code, .. }
+            | Self::Field { code, .. } => code,
             Self::Unavailable(_) => "service_unavailable",
             Self::Database(_) | Self::Storage(_) | Self::Internal(_) => "internal_error",
         }
     }
 
     pub fn problem(&self) -> Problem {
-        Problem::new(self.status(), self.code(), self.public_detail())
+        let mut problem = Problem::new(self.status(), self.code(), self.public_detail());
+        if let Self::Field { field, .. } = self {
+            problem.field = Some(field.clone());
+        }
+        problem
     }
 
     /// Detail safe to show to clients. Server-side failures expose nothing.
@@ -102,7 +134,8 @@ impl Error {
             Self::BadRequest { detail, .. }
             | Self::Conflict { detail, .. }
             | Self::PaymentRequired { detail, .. }
-            | Self::Validation { detail, .. } => Some(detail.clone()),
+            | Self::Validation { detail, .. }
+            | Self::Field { detail, .. } => Some(detail.clone()),
             Self::Unavailable(_) | Self::Database(_) | Self::Storage(_) | Self::Internal(_) => None,
         }
     }
@@ -120,6 +153,9 @@ pub struct Problem {
     pub detail: Option<String>,
     /// Stable machine-readable error code, e.g. `not_found`.
     pub code: String,
+    /// The refused section or field, where the route names it, e.g. `s-story.text.sk`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 impl Problem {
@@ -130,6 +166,7 @@ impl Problem {
             status: status.as_u16(),
             detail,
             code: code.into(),
+            field: None,
         }
     }
 }

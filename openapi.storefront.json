@@ -12404,6 +12404,13 @@
               "null"
             ]
           },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`."
+          },
           "status": {
             "type": "integer",
             "format": "int32",

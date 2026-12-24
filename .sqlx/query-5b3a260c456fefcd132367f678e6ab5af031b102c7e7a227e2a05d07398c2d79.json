@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM home_versions WHERE number IS NULL\n         RETURNING sections, own_sections, created_by",
+  "query": "DELETE FROM home_versions d WHERE number IS NULL\n           RETURNING sections, own_sections, created_by, updated_at,\n                     EXISTS (SELECT 1 FROM home_versions live\n                             WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)\n                     AS \"live_changed!\"",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,23 @@
             "name": "created_by"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "live_changed!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -43,8 +60,10 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "6ba9a2f90528b581cd74d340fbfc8b4d8ad49b9c04bfe834287f8898ae464379"
+  "hash": "5b3a260c456fefcd132367f678e6ab5af031b102c7e7a227e2a05d07398c2d79"
 }

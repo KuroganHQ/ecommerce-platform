@@ -728,6 +728,7 @@ pub async fn home_draft_link(
     keys: &ThemeKeys,
     urls: &PublicUrls,
     locale: &str,
+    market: Option<Uuid>,
     now: DateTime<Utc>,
 ) -> Result<PreviewLink, Error> {
     let live = sqlx::query!(
@@ -743,9 +744,11 @@ pub async fn home_draft_link(
         "SELECT d.hostname, m.default_locale
          FROM platform.domains d JOIN markets m ON m.id = d.market_id
          WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)
+           AND ($3::uuid IS NULL OR m.id = $3)
          ORDER BY m.default_locale = $2 DESC, d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
         tx.tenant_id(),
-        locale
+        locale,
+        market
     )
     .fetch_optional(&mut **tx)
     .await?

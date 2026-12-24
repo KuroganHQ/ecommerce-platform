@@ -1715,7 +1715,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`. */
+        /** A preview link (1 hour) that shows the draft in the live theme, in one market and language. */
         post: operations["preview_home"];
         delete?: never;
         options?: never;
@@ -8824,6 +8824,7 @@ export interface components {
         };
         HomeDraft: {
             hero: components["schemas"]["HomeHero"];
+            revision?: components["schemas"]["HomeRevision"] | null;
             /** @description The sections under the hero, in their order: at most 11. Left out = the live ones. */
             sections?: components["schemas"]["HomeSection"][] | null;
             /**
@@ -8834,6 +8835,11 @@ export interface components {
         };
         /** @description What the home page editor starts from. */
         HomeEditor: {
+            /**
+             * @description The e-mail of who saved the draft or published the live page last; null before the first
+             *     change and for people who left the team. A discarded draft leaves no name.
+             */
+            changed_by?: string | null;
             draft?: components["schemas"]["StoredDraft"] | null;
             /** @description Of the draft, else of the live page, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
@@ -8845,6 +8851,8 @@ export interface components {
              *     language there.
              */
             missing_translations: components["schemas"]["MissingTranslation"][];
+            /** @description Send it with a save; after the save, `draft` is the id it returned. */
+            revision: components["schemas"]["HomeRevision"];
             /** @description The live sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
             /** @description The built-in texts in every language of the shop's markets. */
@@ -8906,6 +8914,24 @@ export interface components {
              * @example sk
              */
             locale: string;
+            /**
+             * Format: uuid
+             * @description A market with this language and a domain; left out = the one that speaks it first.
+             */
+            market?: string | null;
+        };
+        /** @description The page an editor has read or saved last. */
+        HomeRevision: {
+            /**
+             * Format: uuid
+             * @description The `id` of the saved draft; null without one.
+             */
+            draft?: string | null;
+            /**
+             * Format: uuid
+             * @description The live version; null before the first change of the page.
+             */
+            live?: string | null;
         };
         /** @description One section of the home page. The hero is always the first one. */
         HomeSection: components["schemas"]["HomeSectionKind"] & {
@@ -10888,6 +10914,8 @@ export interface components {
             /** @description Stable machine-readable error code, e.g. `not_found`. */
             code: string;
             detail?: string | null;
+            /** @description The refused section or field, where the route names it, e.g. `s-story.text.sk`. */
+            field?: string | null;
             /** Format: int32 */
             status: number;
             title: string;
@@ -12275,6 +12303,8 @@ export interface components {
              * @description Names this save when it is published.
              */
             id: string;
+            /** @description The live page was changed after this save; publishing the draft takes that change back. */
+            live_changed: boolean;
             /** @description The sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
         };
@@ -17348,7 +17378,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedDraft"];
                 };
             };
-            /** @description hero_test_running, hero_winner_newer */
+            /** @description hero_test_running, hero_winner_newer, home_draft_changed */
             409: {
                 headers: {
                     [name: string]: unknown;

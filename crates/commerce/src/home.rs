@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
-use crate::catalog::{I18n, check_i18n};
+use crate::catalog::I18n;
 use crate::experiments;
 use crate::storefront::home_sections::EmptyReason;
 use crate::storefront::pages::{self, HeroCopy};
@@ -74,13 +74,18 @@ pub(crate) const HERO_LIMITS: HeroLimits = HeroLimits {
 
 impl HomeHero {
     fn check_texts(&self) -> Result<(), Error> {
-        for (field, texts, max) in [
-            ("hero title", &self.title, HERO_LIMITS.title),
-            ("hero subtitle", &self.subtitle, HERO_LIMITS.subtitle),
-            ("hero cta", &self.cta, HERO_LIMITS.cta),
+        for (field, name, texts, max) in [
+            ("title", "hero title", &self.title, HERO_LIMITS.title),
+            (
+                "subtitle",
+                "hero subtitle",
+                &self.subtitle,
+                HERO_LIMITS.subtitle,
+            ),
+            ("cta", "hero cta", &self.cta, HERO_LIMITS.cta),
         ] {
             if let Some(texts) = texts {
-                check_i18n(field, CODE, texts, max, true)?;
+                sections::check_texts(field, name, texts, max)?;
             }
         }
         Ok(())
@@ -212,11 +217,23 @@ pub struct HeroTest {
     pub name: String,
 }
 
+/// The page an editor has read or saved last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HomeRevision {
+    /// The live version; null before the first change of the page.
+    pub live: Option<Uuid>,
+    /// The `id` of the saved draft; null without one.
+    pub draft: Option<Uuid>,
+}
+
 /// The unpublished home page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct StoredDraft {
     /// Names this save when it is published.
     pub id: Uuid,
+    /// The live page was changed after this save; publishing the draft takes that change back.
+    pub live_changed: bool,
     pub hero: HomeHero,
     /// The sections under the hero.
     pub sections: Vec<HomeSection>,
@@ -242,6 +259,11 @@ pub struct EmptySection {
 /// What the home page editor starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HomeEditor {
+    /// Send it with a save; after the save, `draft` is the id it returned.
+    pub revision: HomeRevision,
+    /// The e-mail of who saved the draft or published the live page last; null before the first
+    /// change and for people who left the team. A discarded draft leaves no name.
+    pub changed_by: Option<String>,
     /// The live hero.
     pub hero: HomeHero,
     /// The live sections under the hero.
@@ -261,17 +283,45 @@ pub struct HomeEditor {
     pub winner_since: Option<DateTime<Utc>>,
 }
 
+async fn revision(tx: &mut TenantTx) -> Result<HomeRevision, Error> {
+    Ok(sqlx::query_as!(
+        HomeRevision,
+        r#"SELECT (SELECT id FROM home_versions WHERE number IS NOT NULL
+                   ORDER BY number DESC LIMIT 1) AS live,
+                  (SELECT id FROM home_versions WHERE number IS NULL) AS draft"#
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+async fn changed_by(tx: &mut TenantTx) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT s.email AS "email?" FROM home_versions v
+           LEFT JOIN staff_members s ON s.user_id = v.created_by
+           ORDER BY v.updated_at DESC, v.number DESC NULLS LAST LIMIT 1"#
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten())
+}
+
 async fn draft(tx: &mut TenantTx) -> Result<Option<StoredDraft>, Error> {
-    let Some(row) =
-        sqlx::query!("SELECT id, sections, own_sections FROM home_versions WHERE number IS NULL")
-            .fetch_optional(&mut **tx)
-            .await?
+    let Some(row) = sqlx::query!(
+        r#"SELECT id, sections, own_sections,
+                  EXISTS (SELECT 1 FROM home_versions live
+                          WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)
+                  AS "live_changed!"
+           FROM home_versions d WHERE number IS NULL"#
+    )
+    .fetch_optional(&mut **tx)
+    .await?
     else {
         return Ok(None);
     };
     let (hero, sections) = Content::parse(row.sections, row.own_sections)?.shown();
     Ok(Some(StoredDraft {
         id: row.id,
+        live_changed: row.live_changed,
         hero,
         sections,
     }))
@@ -334,6 +384,7 @@ pub async fn editor(
     urls: &PublicUrls,
     now: DateTime<Utc>,
 ) -> Result<HomeEditor, Error> {
+    let revision = revision(tx).await?;
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
     let winner_since = experiments::hero_promoted_at(tx).await?;
     let (hero, sections) = page(tx, Shown::Live).await?;
@@ -344,6 +395,8 @@ pub async fn editor(
     let mut whole = vec![HomeSection::hero(edited_hero.clone())];
     whole.extend(edited.iter().cloned());
     Ok(HomeEditor {
+        revision,
+        changed_by: changed_by(tx).await?,
         missing_translations: missing_translations(tx, &whole).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
         supported_sections: themes::supported_sections(tx).await?,
@@ -429,6 +482,7 @@ pub async fn save_draft(
     hero: HomeHero,
     new_sections: Option<Vec<HomeSection>>,
     winner_since: Option<DateTime<Utc>>,
+    read: Option<HomeRevision>,
 ) -> Result<Uuid, Error> {
     lock(tx).await?;
     let live = stored(tx, Shown::Live).await?;
@@ -437,6 +491,14 @@ pub async fn save_draft(
         return Err(Error::Conflict {
             code: "hero_winner_newer",
             detail: "the winner of an A/B test became the hero after the editor read it".into(),
+        });
+    }
+    if let Some(read) = read
+        && read != revision(tx).await?
+    {
+        return Err(Error::Conflict {
+            code: "home_draft_changed",
+            detail: "somebody else changed the home page after the editor read it".into(),
         });
     }
     let draft = if new_sections.is_some() {
@@ -500,8 +562,11 @@ pub(crate) async fn merge_hero(
     copy: &HeroCopy,
 ) -> Result<(), Error> {
     let draft = sqlx::query!(
-        "DELETE FROM home_versions WHERE number IS NULL
-         RETURNING sections, own_sections, created_by"
+        r#"DELETE FROM home_versions d WHERE number IS NULL
+           RETURNING sections, own_sections, created_by, updated_at,
+                     EXISTS (SELECT 1 FROM home_versions live
+                             WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)
+                     AS "live_changed!""#
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -512,7 +577,16 @@ pub(crate) async fn merge_hero(
     if let Some(draft) = draft {
         let mut content = Content::parse(draft.sections, draft.own_sections)?;
         content.hero.take(copy);
-        insert(tx, &draft.created_by, None, &content).await?;
+        let id = insert(tx, &draft.created_by, None, &content).await?;
+        if draft.live_changed {
+            sqlx::query!(
+                "UPDATE home_versions SET updated_at = $1 WHERE id = $2",
+                draft.updated_at,
+                id
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
     }
     Ok(())
 }
