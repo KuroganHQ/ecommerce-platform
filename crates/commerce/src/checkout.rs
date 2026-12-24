@@ -57,6 +57,7 @@ use crate::tenancy::CheckoutMode;
 
 /// Idempotency operation of order placement (scoped to the cart).
 const PLACE_OP: &str = "POST /checkout/place-order";
+const VIES_ANSWER_HOLDS: chrono::Duration = chrono::Duration::hours(1);
 /// Order numbers start here (six digits; at most ten, they are the variable symbol, A25).
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
@@ -366,13 +367,17 @@ async fn set_addresses(
     tax::check_ship_to(&profile, &ctx.market.country_codes, &ship_to)?;
     sqlx::query!(
         "UPDATE carts SET billing_address = $2, shipping_address = $3, ship_to_country = $4,
-             company = $5, updated_at = now()
+             company = $5,
+             vies_check = CASE WHEN ship_to_country = $4 AND vies_check->>'vat_number' = $6
+                               THEN vies_check END,
+             updated_at = now()
          WHERE id = $1",
         cart.id,
         to_json(&billing)?,
         shipping.as_ref().map(to_json).transpose()?,
         ship_to,
-        company.as_ref().map(to_json).transpose()?
+        company.as_ref().map(to_json).transpose()?,
+        company.as_ref().and_then(|c| c.vat_number.as_deref())
     )
     .execute(&mut **tx)
     .await?;
@@ -405,11 +410,14 @@ pub async fn vat_number_to_check(
         .vies_check
         .as_ref()
         .filter(|c| c.vat_number == number)
-        .map(|c| c.answer.status);
+        .map(|c| &c.answer);
+    let status = known.map(|a| a.status);
     let ask = match when {
-        VatCheck::Addresses => matches!(known, None | Some(ViesStatus::Unavailable)),
+        VatCheck::Addresses => matches!(status, None | Some(ViesStatus::Unavailable)),
         VatCheck::Options => known.is_none(),
-        VatCheck::Placement => known == Some(ViesStatus::Valid),
+        VatCheck::Placement => known.is_some_and(|a| {
+            a.status == ViesStatus::Valid && Utc::now() - a.checked_at > VIES_ANSWER_HOLDS
+        }),
     };
     Ok(ask.then(|| number.to_owned()))
 }

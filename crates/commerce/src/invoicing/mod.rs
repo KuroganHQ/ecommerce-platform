@@ -3,7 +3,9 @@
 //! Scenarios (A17):
 //! 1. Prepaid (card, bank transfer): the invoice is issued once the payment is received; its
 //!    taxable supply date (DUZP) is the payment date and it is also the final invoice.
-//! 2. Cash on delivery: the invoice is issued on dispatch (DUZP = dispatch date).
+//! 2. Cash on delivery, and every order exempt as a supply to another EU country (a prepayment
+//!    is no tax point there, Article 67 of Directive 2006/112/EC): the invoice is issued on
+//!    dispatch (DUZP = dispatch date).
 //! 3. Non-VAT payers: no VAT, no recap.
 //! 4. Refunds (returns, withdrawals, cancellations after payment): a credit note reversing the
 //!    original allocations ([`document::reverse_units`]).
@@ -341,7 +343,8 @@ pub async fn due(tx: &mut TenantTx, order_id: Uuid) -> Result<Due, Error> {
     let o = sqlx::query!(
         r#"SELECT o.payment_method, a.completed_at AS "paid_at?",
                   (SELECT min(s.shipped_at) FROM shipments s
-                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS "shipped_at?"
+                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS "shipped_at?",
+                  coalesce(o.vat_decision->>'treatment' = 'intra_eu_exempt', false) AS "exempt!"
            FROM orders o LEFT JOIN payment_attempts a ON a.id = o.paid_attempt_id
            WHERE o.id = $1"#,
         order_id
@@ -349,7 +352,14 @@ pub async fn due(tx: &mut TenantTx, order_id: Uuid) -> Result<Due, Error> {
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    if o.exempt && o.payment_method != "cod" && o.shipped_at.is_none() {
+        return Ok(Due::No);
+    }
     Ok(match (o.payment_method.as_str(), o.paid_at, o.shipped_at) {
+        (_, Some(_), Some(shipped)) if o.exempt => Due::On {
+            duzp: prague::date(shipped),
+            paid: true,
+        },
         ("cod", paid, Some(shipped)) => Due::On {
             duzp: prague::date(shipped),
             paid: paid.is_some(),
@@ -398,13 +408,8 @@ pub async fn issue(
         return Ok(Issued::NotDue);
     };
     let (supplier, _, _) = supplier(&mut tx).await?;
-    let src = order_source(&mut tx, order_id).await?;
+    let mut src = order_source(&mut tx, order_id).await?;
     tx.commit().await?;
-    let duzp = if src.vat_treatment == VatTreatment::IntraEuExempt {
-        prague::date(now)
-    } else {
-        duzp
-    };
 
     let rate = if document::needs_czk_recap(src.vat_payer, &supplier.country, src.currency) {
         match cnb::rate_for(db, &rates.http, &rates.url, src.currency, duzp, now).await {
@@ -446,6 +451,9 @@ pub async fn issue(
     orders::lock(&mut tx, order_id).await?;
     if let Some(id) = invoice_of(&mut tx, order_id).await? {
         return Ok(Issued::Existing(id));
+    }
+    if src.vat_treatment == VatTreatment::IntraEuExempt {
+        crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src).await?;
     }
     let today = prague::date(now);
     let (series, number) = next_number(&mut tx, DocumentKind::Invoice, today.year()).await?;

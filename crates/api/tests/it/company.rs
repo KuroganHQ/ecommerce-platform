@@ -214,6 +214,19 @@ impl Ctx {
         (status, body)
     }
 
+    async fn age_vies_answer(&self, minutes: i64) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        let at = chrono::Utc::now() - chrono::Duration::minutes(minutes);
+        sqlx::query("UPDATE carts SET vies_check = vies_check || jsonb_build_object('checked_at', $1::text)")
+            .bind(at.to_rfc3339())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn order(&self, placed: &Value) -> Value {
         let token = placed["confirmation_url"]
             .as_str()
@@ -308,6 +321,7 @@ async fn a_number_vies_no_longer_confirms_at_placement_shows_the_price_with_vat_
     let c = setup(db).await;
     let cart = c.checkout_cart(3).await;
     let shown = c.fill(&cart, Some(slovak_company())).await;
+    c.age_vies_answer(61).await;
     c.vies.answers(down());
     let (status, problem) = c.place(&cart, &shown, "k-1").await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -321,6 +335,40 @@ async fn a_number_vies_no_longer_confirms_at_placement_shows_the_price_with_vat_
     let (status, placed) = c.place(&cart, &fresh, "k-2").await;
     assert_eq!(status, StatusCode::CREATED, "{placed}");
     assert_eq!(c.order(&placed).await["total"]["amount_minor"], TAXED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_vies_answer_of_the_last_hour_still_counts_at_placement(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let shown = c.fill(&cart, Some(slovak_company())).await;
+    c.age_vies_answer(59).await;
+    let (_, view, _) = c
+        .call(Call::get("/storefront/v1/checkout").header("x-cart-token", cart.clone()))
+        .await;
+    let checked_at = view["vat_decision"]["vies"]["checked_at"].clone();
+    c.vies.answers(down());
+    let (status, placed) = c.place(&cart, &shown, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let order = c.order(&placed).await;
+    assert_eq!(order["total"]["amount_minor"], EXEMPT);
+    assert_eq!(order["vat_decision"]["vies"]["checked_at"], checked_at);
+    assert_eq!(c.vies.asked().len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_vat_number_is_checked_again(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    c.fill(&cart, Some(slovak_company())).await;
+    c.vies.answers(json!({"valid": false}));
+    let mut other = slovak_company();
+    other["vat_number"] = json!("SK2120999999");
+    let (_, view) = c.addresses(&cart, Some(other)).await;
+    assert_eq!(view["vat_decision"]["reason"], "vat_number_invalid");
+    let (_, view) = c.addresses(&cart, Some(slovak_company())).await;
+    assert_eq!(view["vat_decision"]["reason"], "vat_number_invalid");
+    assert_eq!(c.vies.asked().len(), 3);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -400,7 +448,7 @@ async fn erasing_a_buyer_removes_the_company_and_keeps_the_vat_decision(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn an_exempt_order_is_invoiced_for_what_was_paid_and_partly_credited(db: PgPool) {
+async fn an_exempt_order_is_invoiced_at_dispatch_for_what_is_sent_and_then_credited(db: PgPool) {
     let c = setup(db).await;
     let cart = c.checkout_cart(3).await;
     let view = c.fill(&cart, Some(slovak_company())).await;
@@ -462,10 +510,49 @@ async fn an_exempt_order_is_invoiced_for_what_was_paid_and_partly_credited(db: P
         http: reqwest::Client::new(),
         url: "http://127.0.0.1:1/cnb".into(),
     };
-    let issued =
+    let issue = async || {
         commerce::invoicing::issue(&c.runtime, &rates, c.shop.tenant, order, chrono::Utc::now())
             .await
-            .unwrap();
+            .unwrap()
+    };
+    let line = id(&c.order(&placed).await["lines"][0]["id"]);
+    let refund_one = async || {
+        commerce::refunds::refund_order(
+            &c.runtime,
+            &c.s.checkout.payments,
+            &c.s.public_urls,
+            c.shop.tenant,
+            "t",
+            order,
+            &commerce::refunds::RefundInput {
+                lines: vec![commerce::invoicing::document::RefundLine {
+                    order_line_id: line,
+                    quantity: 1,
+                }],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+    };
+    assert_eq!(issue().await, commerce::invoicing::Issued::NotDue);
+    assert_eq!(refund_one().await.credit_note_id, None);
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO shipments (tenant_id, order_id, carrier, status, shipped_at, created_by)
+         VALUES ($1, $2, 'ppl', 'shipped', $3, 't')",
+    )
+    .bind(c.shop.tenant)
+    .bind(order)
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let issued = issue().await;
     let commerce::invoicing::Issued::New(invoice) = issued else {
         panic!("{issued:?}");
     };
@@ -473,36 +560,20 @@ async fn an_exempt_order_is_invoiced_for_what_was_paid_and_partly_credited(db: P
         .await
         .unwrap();
     let (_, invoice, _) = commerce::invoicing::get(&mut tx, invoice).await.unwrap();
-    assert_eq!(invoice.totals.gross_minor, EXEMPT);
+    assert_eq!(invoice.totals.gross_minor, EXEMPT - 422);
     assert_eq!(invoice.totals.vat_minor, 0);
+    assert_eq!(invoice.lines[0].quantity, 2);
     assert_eq!(invoice.taxable_supply_date, today);
-    let line = invoice.lines[0].order_line_id.unwrap();
     drop(tx);
 
-    let refund = commerce::refunds::refund_order(
-        &c.runtime,
-        &c.s.checkout.payments,
-        &c.s.public_urls,
-        c.shop.tenant,
-        "t",
-        order,
-        &commerce::refunds::RefundInput {
-            lines: vec![commerce::invoicing::document::RefundLine {
-                order_line_id: line,
-                quantity: 1,
-            }],
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
+    let refund = refund_one().await;
     let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
         .await
         .unwrap();
     let (_, note, _) = commerce::invoicing::get(&mut tx, refund.credit_note_id.unwrap())
         .await
         .unwrap();
-    assert_eq!(note.totals.gross_minor, -422);
+    assert_eq!(note.totals.gross_minor, -423);
     assert_eq!(note.totals.vat_minor, 0);
     assert_eq!(note.vat_treatment, invoice.vat_treatment);
     assert_eq!(note.customer, invoice.customer);

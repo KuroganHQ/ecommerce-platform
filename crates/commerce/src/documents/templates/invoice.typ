@@ -53,7 +53,7 @@
 #grid(columns: (1fr, 1fr), gutter: 12mm,
   [
     #detail(tr("Datum vystavení", "Dátum vystavenia", "Issue date"), d.issued_on)
-    #if vat and exemption == none { detail(tr("Datum uskutečnění zdanitelného plnění", "Dátum dodania tovaru", "Date of taxable supply"), d.taxable_supply_date) }
+    #if exemption != none { detail(tr("Datum uskutečnění plnění", "Dátum dodania tovaru", "Date of supply"), d.taxable_supply_date) } else if vat { detail(tr("Datum uskutečnění zdanitelného plnění", "Dátum dodania tovaru", "Date of taxable supply"), d.taxable_supply_date) }
     #detail(tr("Datum splatnosti", "Dátum splatnosti", "Due date"), d.due_on)
     #detail(tr("Objednávka", "Objednávka", "Order number"), d.order_number)
   ],
