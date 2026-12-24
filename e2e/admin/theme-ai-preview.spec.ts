@@ -94,7 +94,14 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
     const number = [live, ...edit.versions].find((v) => v.id === preview)?.number;
     const run = runs().find((r) => pathname.endsWith(`/ai-runs/${r.id}`));
     if (route.request().method() === "POST" && pathname.endsWith("/ai-pictures"))
-      return route.fulfill({ headers: cors, status: 201, json: { id: crypto.randomUUID() } });
+      if (route.request().postData() === "broken")
+        return route.fulfill({
+          headers: cors,
+          status: 422,
+          contentType: "application/problem+json",
+          json: { type: "about:blank", title: "Refused", status: 422, code: "corrupt_image" },
+        });
+      else return route.fulfill({ headers: cors, status: 201, json: { id: crypto.randomUUID() } });
     if (route.request().method() === "POST" && pathname.endsWith("/ai-runs"))
       edit.sent?.push(route.request().postDataJSON());
     const json = pathname.endsWith("/v1/me")
@@ -574,6 +581,35 @@ for (const [locale, say] of Object.entries(chain)) {
     await expect(run.getByText(say.borrowed)).toHaveCount(0);
   });
 
+  test(`the keyboard keeps its place while pictures are added (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const edit: Edit = { status: "failed", versions: [], steps: [], runs: [step(1, undefined)] };
+    await open(page, edit, locale);
+    const run = panel(page);
+    const file = run.getByLabel(say.file);
+    const choose = async (name: string, buffer = "x") => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.keyboard.press("Enter");
+      await (await chooser).setFiles({ ...picture(name), buffer: Buffer.from(buffer) });
+    };
+    await file.focus();
+    await choose("broken.png", "broken");
+    await expect(run.getByRole("alert")).toBeVisible();
+    await expect(file, "after a refusal").toBeFocused();
+    await choose("shop.png");
+    await expect(run.getByText("shop.png")).toBeVisible();
+    await expect(file, "after a success").toBeFocused();
+    await choose("b.png");
+    await expect(run.getByText("b.png")).toBeVisible();
+    await choose("c.png");
+    await expect(file).toHaveCount(0);
+    await expect(run.getByRole("list", { name: say.file }), "the picker is gone").toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(run.getByRole("button", { name: say.remove })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(file, "after a picture was removed").toBeFocused();
+  });
+
   test(`an earlier step is shown again and continued with pictures (${locale})`, async ({
     page,
   }) => {
@@ -598,7 +634,8 @@ for (const [locale, say] of Object.entries(chain)) {
     const next = run.getByRole("textbox", { name: say.next });
     await next.fill("Make it blue");
 
-    await steps.getByRole("button", { name: "1. Request 1" }).focus();
+    const chosen = steps.getByRole("button", { name: "1. Request 1" });
+    await chosen.focus();
     await page.keyboard.press("Enter");
     await expect(steps.getByRole("button", { name: "1. Request 1" })).toHaveAttribute(
       "aria-current",
@@ -610,6 +647,9 @@ for (const [locale, say] of Object.entries(chain)) {
     await expect(next, "a half-written request survives a look at another step").toHaveValue(
       "Make it blue",
     );
+    await expect(chosen, "the chosen step keeps the focus").toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(steps.getByRole("button", { name: "2. Request 2" })).toBeFocused();
 
     const file = run.getByLabel(say.file);
     await file.setInputFiles(picture("a.pdf", "application/pdf"));

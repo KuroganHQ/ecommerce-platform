@@ -2825,18 +2825,39 @@ async fn cleanup_ends_a_chain_a_week_after_its_last_step(db: PgPool) {
     assert_eq!(report.released_revisions, 1);
 }
 
+fn picture_id_of(days_ago: u64) -> Uuid {
+    let at = (Utc::now() - Days::new(days_ago))
+        .timestamp()
+        .unsigned_abs();
+    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, at, 0))
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_older_than_a_week_is_refused_before_the_cleanup_takes_it(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ask_with = async |id: Uuid| {
+        let key = Path::from(format!("theme-pictures/{}/{id}", shop.tenant));
+        let stored = PutPayload::from(png(10, 10));
+        storage.private.put(&key, stored).await.unwrap();
+        let name = "a.png".into();
+        let input = NewRun {
+            pictures: vec![RequestPicture { id, name }],
+            ..request("Like this", None)
+        };
+        ask(&runtime, &storage, &Ai::fake(), shop.tenant, &input).await
+    };
+    let refused = ask_with(picture_id_of(8)).await;
+    assert_eq!(refused.unwrap_err().code(), "ai_picture_missing");
+    assert!(ask_with(picture_id_of(6)).await.is_ok());
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn reference_pictures_are_deleted_after_a_week(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
     let fresh = pictures::upload(&storage, shop.tenant, png(10, 10))
         .await
         .unwrap();
-    let eight_days_ago = (Utc::now() - Days::new(8)).timestamp().unsigned_abs();
-    let old = Uuid::new_v7(uuid::Timestamp::from_unix(
-        uuid::NoContext,
-        eight_days_ago,
-        0,
-    ));
+    let old = picture_id_of(8);
     let key = |id: Uuid| Path::from(format!("theme-pictures/{}/{id}", shop.tenant));
     storage
         .private
