@@ -1883,45 +1883,103 @@ async fn the_passed_version_stands_when_its_improvement_does_not_pass(db: PgPool
     }
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn a_run_that_ends_or_loses_its_worker_leaves_no_version_in_a_build_slot(db: PgPool) {
-    let (runtime, storage, shop) = setup(&db).await;
-    let ai = Ai::fake();
-    for stopped in [true, false] {
-        let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
-        let agent = tokio::spawn({
-            let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
-            async move { ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()).await }
-        });
-        let revision = loop {
-            if let Some(id) = detail(&runtime, shop.tenant, run.id).await.run.revision_id {
+async fn stage(runtime: &PgPool, tenant: Uuid, run: Uuid, wanted: &str) -> Uuid {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+            let id: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM theme_revisions WHERE ai_run_id = $1 AND check_stage = $2",
+            )
+            .bind(run)
+            .bind(wanted)
+            .fetch_optional(&mut *tx)
+            .await
+            .unwrap();
+            if let Some(id) = id {
                 break id;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_stopped_or_killed_in_any_stage_leaves_no_version_in_a_build_slot(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let (ai, tenant) = (Ai::fake(), shop.tenant);
+    for (n, (at, killed)) in ["building", "fast_passed", "full"]
+        .into_iter()
+        .flat_map(|at| [(at, false), (at, true)])
+        .enumerate()
+    {
+        let what = format!("{at}, killed: {killed}");
+        let run = start(&runtime, &ai, tenant, "bar").await.unwrap().id;
+        let work = {
+            let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
+            move || {
+                let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
+                async move { ai_edit::run(&runtime, &storage, &ai, None, tenant, run, fast()).await }
+            }
         };
-        report(&runtime, shop.tenant, revision, "building", json!({})).await;
-        if stopped {
-            let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-            ai_edit::cancel(&mut tx, "owner", run.id).await.unwrap();
+        let mut agent = tokio::spawn(work());
+        let id = stage(&runtime, tenant, run, "fast").await;
+        report(&runtime, tenant, id, "building", json!({})).await;
+        if at != "building" {
+            let artifact_id = format!("b{n:031x}");
+            let files = artifact(&artifact_id);
+            themes::attach_artifact(
+                &runtime,
+                &storage,
+                &keys(),
+                tenant,
+                id,
+                &artifact_id,
+                files,
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+        }
+        if at == "full" {
+            report(&runtime, tenant, id, "fast_passed", json!({})).await;
+            stage(&runtime, tenant, run, "full").await;
+        }
+        if killed {
+            agent.abort();
+            let _ = (&mut agent).await;
+        }
+        let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+        if at == "fast_passed" {
+            let passed = StatusUpdate {
+                status: at.into(),
+                checks: json!({}),
+            };
+            themes::builder_status(&mut tx, id, &passed).await.unwrap();
+        }
+        if killed {
+            tx.commit().await.unwrap();
+            work().await.unwrap();
+        } else {
+            ai_edit::cancel(&mut tx, "owner", run).await.unwrap();
             tx.commit().await.unwrap();
             agent.await.unwrap().unwrap();
-        } else {
-            agent.abort();
-            let _ = agent.await;
-            ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
-                .await
-                .unwrap();
         }
-        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let ended = detail(&runtime, tenant, run).await.run.status;
+        assert_eq!(ended, if killed { "failed" } else { "cancelled" }, "{what}");
+        let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
         let list = themes::list(&mut tx).await.unwrap();
-        let version = list.iter().find(|v| v.id == revision).unwrap();
-        assert_eq!(version.status, "failed", "stopped: {stopped}");
-        let late = StatusUpdate {
-            status: "fast_passed".into(),
-            checks: json!({}),
-        };
-        let refused = themes::builder_status(&mut tx, revision, &late).await;
-        assert_eq!(refused.unwrap_err().code(), "invalid_transition");
+        let version = list.iter().find(|v| v.id == id).unwrap();
+        assert_eq!(version.status, "failed", "{what}");
+        for late in ["fast_passed", "ready"] {
+            let late = StatusUpdate {
+                status: late.into(),
+                checks: json!({}),
+            };
+            let refused = themes::builder_status(&mut tx, id, &late).await;
+            assert_eq!(refused.unwrap_err().code(), "invalid_transition", "{what}");
+        }
     }
 }
 

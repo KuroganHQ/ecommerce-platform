@@ -985,7 +985,7 @@ async fn theme_builds_are_handed_to_the_builder(db: PgPool) {
     ] {
         let mut job = NewJob::new(
             commerce::themes::BUILD_JOB,
-            json!({ "revision_id": revision }),
+            json!({ "revision_id": revision, "stage": "full" }),
         );
         job.tenant_id = Some(tenant);
         job.max_attempts = 2;
@@ -1017,6 +1017,7 @@ async fn theme_builds_are_handed_to_the_builder(db: PgPool) {
     let seen = seen.lock().unwrap();
     assert_eq!(seen[0].0, "Bearer builder-token-0123456789abcdef0123456789");
     assert_eq!(seen[0].1["tenant_id"], tenant.to_string());
+    assert_eq!(seen[0].1["stage"], "full");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
