@@ -217,10 +217,12 @@ export default function Recommendations() {
                     </p>
                   }
                 >
-                  <ProductPicker
-                    value={f().excluded_product_ids ?? []}
-                    onChange={(excluded_product_ids) => set({ excluded_product_ids })}
-                  />
+                  <Show when={`saved: ${settings.data?.excluded_product_ids}`} keyed>
+                    <ProductPicker
+                      value={f().excluded_product_ids ?? []}
+                      onChange={(excluded_product_ids) => set({ excluded_product_ids })}
+                    />
+                  </Show>
                 </Show>
               </FieldGroup>
               <Show when={can("admin")}>

@@ -5,7 +5,7 @@
  * in parallel never sees it on the home page.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
+import { adminApi, expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
 
 async function signIn(page: Page, email: string): Promise<void> {
   await useEnglish(page);
@@ -82,4 +82,37 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+});
+
+test("products never to recommend are shown by name, also when somebody else chose them", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await signIn(page, "owner@lnen.example");
+  type Settings = { excluded_product_ids: string[] };
+  const path = "/recommendations/settings";
+  const before = await adminApi<Settings>(page, "GET", path);
+  const { items } = await adminApi<{ items: { id: string; name: { cs: string } }[] }>(
+    page,
+    "GET",
+    "/products?limit=100",
+  );
+  const [last, other] = items.slice(-2);
+  if (!last || !other) throw new Error("the demo shop has no products");
+  expect(items.length, "not among the first 20 the picker lists").toBeGreaterThan(22);
+  const chosen = (name: string) =>
+    page.getByRole("group", { name: "Never recommend" }).getByRole("checkbox", { name });
+  try {
+    await adminApi(page, "PUT", path, { ...before, excluded_product_ids: [last.id] });
+    await openPage(page, "Online store", "Recommendations");
+    await expect(chosen(last.name.cs)).toBeChecked();
+    await adminApi(page, "PUT", path, { ...before, excluded_product_ids: [last.id, other.id] });
+    await openPage(page, "Online store", "Redirects");
+    await page.clock.fastForward(31_000);
+    await openPage(page, "Online store", "Recommendations");
+    await expect(chosen(other.name.cs)).toBeChecked();
+    await expect(chosen(last.name.cs)).toBeChecked();
+  } finally {
+    await adminApi(page, "PUT", path, before);
+  }
 });
