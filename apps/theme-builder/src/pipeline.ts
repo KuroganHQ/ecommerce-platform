@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { verifyArtifact } from "@platform/theme-kit";
-import { advise, BUDGET, judge, type PageResult } from "@platform/theme-kit/budget";
+import { advise, BUDGET, type HomeText, judge, type PageResult } from "@platform/theme-kit/budget";
 import type { Docker, SandboxSpec, StepResult } from "./docker.ts";
 
 export const SCREENSHOTS = [
@@ -36,6 +36,8 @@ export interface CheckSpec {
   artifact_id: string;
   preview_host: string;
   preview_token: string;
+  home_token: string;
+  home_texts: HomeText[];
   pages: string[];
 }
 
@@ -244,12 +246,19 @@ export async function quickCheck(
   }
 }
 
+const isFullestHome = (page: string) => page === "/";
+
 const speedOf = (r: PageResult) => ({
   lcp_ms: Math.round(r.lcpMs),
   tbt_ms: Math.round(r.tbtMs),
   cls: r.cls,
-  ...(advise(r).length ? { missed_lcp_target_ms: BUDGET.lcpTargetMs } : {}),
+  ...(!isFullestHome(r.path) && advise(r).length
+    ? { missed_lcp_target_ms: BUDGET.lcpTargetMs }
+    : {}),
 });
+
+const budgetFailure = (page: string, failure: string) =>
+  `budget ${page}: ${failure}${isFullestHome(page) ? " (home page with every section at its limits)" : ""}`;
 
 export async function runPipeline(cfg: PipelineConfig, tenant: string, revision: string) {
   const log = cfg.log ?? ((e) => console.log(JSON.stringify(e)));
@@ -298,6 +307,8 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         PAGES: check.pages.join(","),
         LIGHTHOUSE: lighthouse,
         LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
+        HOME_COOKIE: `__Host-preview=${check.home_token}`,
+        HOME_TEXTS: JSON.stringify(check.home_texts),
         THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
           `--host-resolver-rules=MAP *.localhost ${cfg.proxyHost}`,
         ]),
@@ -348,7 +359,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       );
       for (const r of results) {
         const failures = judge({ ...r, jsGzip: 0, jsGzipWithRum: 0, subrequests: 0 });
-        for (const f of failures) fail(`budget ${r.path}: ${f}`);
+        for (const f of failures) fail(budgetFailure(r.path, f));
         const page = pages.find((p) => p.path === r.path);
         if (page) Object.assign(page, speedOf(r), { failures });
       }
@@ -428,7 +439,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     );
     const pages = results.map((r) => {
       const failures = judge(lighthouse ? r : { ...r, lcpMs: 0, tbtMs: 0, cls: 0 });
-      for (const f of failures) fail(`budget ${r.path}: ${f}`);
+      for (const f of failures) fail(budgetFailure(r.path, f));
       return {
         path: r.path,
         kind: r.kind,

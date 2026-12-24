@@ -19,8 +19,17 @@ import { gzipSync } from "node:zlib";
 import lighthouse from "lighthouse";
 import { type Browser, type BrowserContext, chromium } from "playwright";
 import { scanAxe } from "./axe.ts";
-import { addCookie, chromiumArgs, freshSubrequests, parseCookie } from "./browser.ts";
-import { advise, BUDGET, judge, median, nearLimit, type PageResult } from "./budget.ts";
+import { addCookie, type Cookie, chromiumArgs, freshSubrequests, parseCookie } from "./browser.ts";
+import {
+  advise,
+  BUDGET,
+  type HomeText,
+  judge,
+  median,
+  nearLimit,
+  type PageResult,
+} from "./budget.ts";
+import { missingTexts } from "./home-texts.ts";
 
 const { values } = parseArgs({
   options: {
@@ -34,9 +43,13 @@ const { values } = parseArgs({
     explain: { type: "boolean", default: false },
     /** `name=value` sent with every request (the preview token cookie, WP23). */
     cookie: { type: "string" },
+    "home-cookie": { type: "string" },
+    "home-texts": { type: "string", default: "[]" },
   },
 });
 const cookie = parseCookie(values.cookie);
+const homeCookie = parseCookie(values["home-cookie"]) ?? cookie;
+const homeTexts = JSON.parse(values["home-texts"]) as HomeText[];
 const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);
@@ -48,6 +61,8 @@ if (!Number.isInteger(runs) || runs < 1)
 const LOCAL_TLS = base.protocol === "https:" && base.hostname.endsWith(".localhost");
 const kindOf = (p: string): PageResult["kind"] =>
   p === "/" ? "home" : p.startsWith("/c/") ? "category" : p.startsWith("/p/") ? "product" : "other";
+
+const cookieOf = (p: string) => (p === "/" ? homeCookie : cookie);
 
 const MOBILE = {
   viewport: { width: 412, height: 823 },
@@ -73,9 +88,13 @@ async function settle(ctx: BrowserContext, quietMs = 800, maxMs = 15_000) {
   ctx.off("requestfinished", bump);
 }
 
-async function measureJs(browser: Browser, url: string, opts: { withRum: boolean }) {
+async function measureJs(
+  browser: Browser,
+  url: string,
+  opts: { withRum: boolean; cookie: Cookie | undefined; texts: HomeText[] },
+) {
   const ctx = await browser.newContext({ ...MOBILE, ignoreHTTPSErrors: LOCAL_TLS });
-  await addCookie(ctx, base, cookie);
+  await addCookie(ctx, base, opts.cookie);
   if (opts.withRum) {
     // Worst case: every purpose granted (loads everything consent unlocks) + the RUM sample.
     const all = "analytics,ads,personalization,email_marketing,review_invites";
@@ -118,6 +137,7 @@ async function measureJs(browser: Browser, url: string, opts: { withRum: boolean
   }
   await settle(ctx);
 
+  const missing = await missingTexts(page, opts.texts);
   const axe = opts.withRum ? [] : await scanAxe(page);
   // Inline <script> bodies are part of the HTML transfer; count them too (Astro bootstrap).
   const inline = await page.evaluate(() =>
@@ -137,10 +157,11 @@ async function measureJs(browser: Browser, url: string, opts: { withRum: boolean
     axe,
     subrequests,
     csp,
+    missing,
   };
 }
 
-async function measureLighthouse(url: string) {
+async function measureLighthouse(url: string, cookie: Cookie | undefined) {
   const port = 9300 + Math.floor(Math.random() * 500);
   const browser = await chromium.launch({
     args: [
@@ -196,6 +217,7 @@ const NOT_VISITED: Awaited<ReturnType<typeof measureJs>> = {
   axe: [],
   subrequests: Number.NaN,
   csp: [],
+  missing: [],
 };
 
 const started = Date.now();
@@ -204,9 +226,10 @@ const visits = await Promise.all(
   pages.map(async (p) => {
     const url = new URL(p, base).href;
     if (!browser) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
+    const cookie = cookieOf(p);
     const [js, rum] = await Promise.all([
-      measureJs(browser, url, { withRum: false }),
-      measureJs(browser, url, { withRum: true }),
+      measureJs(browser, url, { withRum: false, cookie, texts: p === "/" ? homeTexts : [] }),
+      measureJs(browser, url, { withRum: true, cookie, texts: [] }),
     ]);
     return { path: p, url, js, rum };
   }),
@@ -221,9 +244,10 @@ const results: (PageResult & {
 for (const { path: p, url, js, rum } of visits) {
   const lh: Awaited<ReturnType<typeof measureLighthouse>>[] = [];
   if (!values["skip-lighthouse"]) {
-    const first = await measureLighthouse(url);
+    const first = await measureLighthouse(url, cookieOf(p));
     lh.push(first);
-    if (nearLimit(first)) while (lh.length < runs) lh.push(await measureLighthouse(url));
+    if (nearLimit(first))
+      while (lh.length < runs) lh.push(await measureLighthouse(url, cookieOf(p)));
   }
   results.push({
     path: p,
@@ -238,6 +262,7 @@ for (const { path: p, url, js, rum } of visits) {
     thirdPartyOrigins: js.thirdParty,
     axe: js.axe,
     cspViolations: [...js.csp, ...rum.csp],
+    missingTexts: js.missing,
     files: js.files,
     lighthouseRuns: lh,
   });

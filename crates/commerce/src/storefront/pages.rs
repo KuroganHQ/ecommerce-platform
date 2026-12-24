@@ -11,8 +11,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
-use super::home_sections::{self, Category, HomeSectionContent, HomeSectionView, Resolver};
-use super::images::Image;
+use super::home_limits;
+use super::home_sections::{
+    self, Category, EmptyReason, HomeSectionContent, HomeSectionView, Resolver,
+};
+use super::images::{self, Image};
 use super::listing::{self, Facet, FacetKind, ListingQuery, PER_PAGE, Sort};
 use super::product::{breadcrumb_ld, category_trail, home_link};
 use super::{
@@ -22,6 +25,7 @@ use super::{
 use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
+use crate::home::sections::MAX_PRODUCTS;
 use crate::home::{self, HeroLimits, Shown};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
@@ -472,7 +476,12 @@ pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<Hero
 
 fn image_from(variants: &Value, alt: &str) -> Option<Image> {
     let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
-    super::images::from_variants(&v, alt.to_owned())
+    images::from_variants(&v, alt.to_owned())
+}
+
+fn home_picture(variants: &Value, alt: &str) -> Option<Image> {
+    let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
+    images::from_variants(&images::without_heavy(v), alt.to_owned())
 }
 
 /// The first product image in a category subtree (category tiles without their own image).
@@ -497,7 +506,7 @@ async fn category_image(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(variants.and_then(|v| image_from(&v, alt)))
+    Ok(variants.and_then(|v| home_picture(&v, alt)))
 }
 
 pub(super) async fn asset_image(
@@ -511,7 +520,17 @@ pub(super) async fn asset_image(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(variants.and_then(|v| image_from(&v, alt)))
+    Ok(variants.and_then(|v| home_picture(&v, alt)))
+}
+
+async fn product_picture(tx: &mut TenantTx, product: &ProductCard) -> Result<Option<Image>, Error> {
+    let Some(shown) = product.images.first() else {
+        return Ok(None);
+    };
+    let media = cards::media(tx, &[product.id], Some(1)).await?;
+    Ok(media
+        .first()
+        .and_then(|m| home_picture(&m.variants, &shown.alt)))
 }
 
 pub async fn home(
@@ -520,6 +539,15 @@ pub async fn home(
     search: Option<Search<'_>>,
     shown: Shown,
 ) -> Result<HomePage, Error> {
+    Ok(home_and_gaps(tx, ctx, search, shown).await?.0)
+}
+
+pub(crate) async fn home_and_gaps(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
     let (hero, sections) = home::page(tx, shown).await?;
     let picked = home_sections::picked_categories(&sections);
     let mut found = Vec::new();
@@ -529,7 +557,7 @@ pub async fn home(
             continue;
         }
         let image = match &c.image {
-            Some(v) => image_from(v, &c.name),
+            Some(v) => home_picture(v, &c.name),
             None => category_image(tx, c.id, &c.name).await?,
         };
         found.push(Category {
@@ -547,8 +575,12 @@ pub async fn home(
         .filter(|c| c.main)
         .map(|c| c.tile.clone())
         .collect();
+    let most = match shown {
+        Shown::Limits => 3 * MAX_PRODUCTS,
+        Shown::Live | Shown::DraftOrLive => MAX_PRODUCTS,
+    };
     let recommended =
-        recommendations(tx, ctx, &Target::Home, &Visitor::default(), 8, false).await?;
+        recommendations(tx, ctx, &Target::Home, &Visitor::default(), most, false).await?;
     let featured = recommended.products;
     let cta = categories.first().map_or_else(
         || link(ctx, "home.hero_cta", "/"),
@@ -565,7 +597,7 @@ pub async fn home(
         hero: Hero {
             title: t(ctx, "home.hero_title"),
             subtitle: ctx.shop_name.clone(),
-            image: featured.first().and_then(|c| c.images.first().cloned()),
+            image: None,
             cta,
         },
         categories,
@@ -592,20 +624,30 @@ pub async fn home(
         },
         cache: match shown {
             Shown::Live => CacheHints::public(60, tags),
-            Shown::DraftOrLive => CacheHints::private(),
+            Shown::DraftOrLive | Shown::Limits => CacheHints::private(),
         },
     };
-    hero.copy().apply(ctx, &mut page);
-    if let Some(own) = &hero.image {
-        let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
-        if let Some(image) = asset_image(tx, own.asset_id, &alt).await? {
-            page.hero.image = Some(image);
-        }
+    if shown == Shown::Limits {
+        home_limits::fill(tx, ctx, &mut page).await?;
+        return Ok((page, Vec::new()));
     }
-    Resolver::new(ctx, search, &found)
+    hero.copy().apply(ctx, &mut page);
+    let own = match &hero.image {
+        Some(own) => {
+            let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
+            asset_image(tx, own.asset_id, &alt).await?
+        }
+        None => None,
+    };
+    page.hero.image = match (own, page.featured.first()) {
+        (Some(own), _) => Some(own),
+        (None, Some(product)) => product_picture(tx, product).await?,
+        (None, None) => None,
+    };
+    let gaps = Resolver::new(ctx, search, &found)
         .fill(tx, &mut page, &sections)
         .await?;
-    Ok(page)
+    Ok((page, gaps))
 }
 
 // ---------------------------------------------------------------------------------------

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM markets m\n         WHERE EXISTS (SELECT 1 FROM platform.domains d\n                       WHERE d.market_id = m.id AND d.verified_at IS NOT NULL)\n         ORDER BY is_default DESC, code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad195da0704e6c9aa655b9724050636f25b12d6c0e92f1c1e2bbb81f76b5757e"
+}

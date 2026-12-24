@@ -7101,7 +7101,7 @@
         "tags": [
           "home"
         ],
-        "summary": "The live hero, the built-in texts behind its empty fields, and the A/B test that locks it.",
+        "summary": "The live home page and its draft, what the draft lacks, and the A/B test that locks the hero.",
         "operationId": "get_home",
         "parameters": [
           {
@@ -7192,6 +7192,33 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Drops the draft; the live home page stays.",
+        "operationId": "discard_home_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {}
         },
         "security": [
           {
@@ -7298,7 +7325,17 @@
         "responses": {
           "204": {},
           "409": {
-            "description": "home_draft_changed, home_sections_not_open, hero_test_running",
+            "description": "home_draft_changed, hero_test_running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "home_picture_undescribed, invalid_home",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32096,11 +32133,24 @@
           "artifact_id",
           "preview_host",
           "preview_token",
+          "home_token",
+          "home_texts",
           "pages"
         ],
         "properties": {
           "artifact_id": {
             "type": "string"
+          },
+          "home_texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SectionText"
+            },
+            "description": "What that page has to show; empty for a theme without section files."
+          },
+          "home_token": {
+            "type": "string",
+            "description": "Shows a home page with every section at its limits, which is measured in place of the\nshop's own."
           },
           "pages": {
             "type": "array",
@@ -35031,6 +35081,40 @@
         ],
         "description": "One block of a campaign; `type` selects it."
       },
+      "EmptyReason": {
+        "type": "string",
+        "description": "Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones\nare gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not\nstarted or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.",
+        "enum": [
+          "no_categories",
+          "no_products",
+          "sold_out",
+          "collection_closed",
+          "no_posts",
+          "picks_too_high"
+        ]
+      },
+      "EmptySection": {
+        "type": "object",
+        "description": "A section that shoppers of a market do not see.",
+        "required": [
+          "section",
+          "market",
+          "reason"
+        ],
+        "properties": {
+          "market": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/EmptyReason"
+          },
+          "section": {
+            "type": "string",
+            "description": "The id of the section."
+          }
+        }
+      },
       "EnrolRequest": {
         "type": "object",
         "required": [
@@ -36771,7 +36855,7 @@
       },
       "HeroTest": {
         "type": "object",
-        "description": "The running A/B test that changes the hero, which locks it.",
+        "description": "The running A/B test that changes the hero, which locks it; the other sections stay open.",
         "required": [
           "id",
           "name"
@@ -36839,9 +36923,30 @@
         "description": "What the home page editor starts from.",
         "required": [
           "hero",
+          "sections",
+          "supported_sections",
+          "missing_translations",
+          "empty_sections",
           "standard"
         ],
         "properties": {
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoredDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "empty_sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmptySection"
+            },
+            "description": "Of the draft, else of the live page, for every market with a domain."
+          },
           "hero": {
             "$ref": "#/components/schemas/HomeHero",
             "description": "The live hero."
@@ -36856,9 +36961,30 @@
               }
             ]
           },
+          "missing_translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingTranslation"
+            },
+            "description": "Of the draft, else of the live page; hidden sections are left out. Shoppers see another\nlanguage there."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The live sections under the hero."
+          },
           "standard": {
             "$ref": "#/components/schemas/HeroCopy",
             "description": "The built-in texts in every language of the shop's markets."
+          },
+          "supported_sections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The section types the live theme shows."
           },
           "winner_since": {
             "type": [
@@ -36866,7 +36992,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the winner of an A/B test last became the hero, which dropped the draft of then."
+            "description": "When the winner of an A/B test last became the hero, of the live page and of the draft."
           }
         }
       },
@@ -36929,12 +37055,16 @@
         "properties": {
           "alt": {
             "$ref": "#/components/schemas/BTreeMap",
-            "description": "At most 300 characters per language; empty for a picture that is only decoration."
+            "description": "At most 300 characters per language. The hero's may be empty for a picture that is only\ndecoration; in another section such a picture has to say `decorative`."
           },
           "asset_id": {
             "type": "string",
             "format": "uuid",
             "description": "A processed image asset of the shop."
+          },
+          "decorative": {
+            "type": "boolean",
+            "description": "Only decoration, without a description."
           }
         },
         "additionalProperties": false
@@ -39960,6 +40090,23 @@
           "customer_address",
           "vat_in_euros"
         ]
+      },
+      "MissingTranslation": {
+        "type": "object",
+        "description": "A section without its texts in a language of a market that shows it.",
+        "required": [
+          "section",
+          "locale"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string",
+            "description": "The id of the section."
+          }
+        }
       },
       "MoneyView": {
         "type": "object",
@@ -46200,6 +46347,36 @@
           }
         }
       },
+      "SectionPart": {
+        "type": "string",
+        "enum": [
+          "heading",
+          "text",
+          "button",
+          "links"
+        ]
+      },
+      "SectionText": {
+        "type": "object",
+        "description": "A text of a section that the page of every theme has to show. A button has to be a link; for\n`links` the text is in the address of a visible one.",
+        "required": [
+          "section",
+          "part",
+          "text"
+        ],
+        "properties": {
+          "part": {
+            "$ref": "#/components/schemas/SectionPart"
+          },
+          "section": {
+            "type": "string",
+            "description": "The type of the section."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "Segment": {
         "type": "object",
         "required": [
@@ -47330,6 +47507,32 @@
           "harm",
           "max_duration"
         ]
+      },
+      "StoredDraft": {
+        "type": "object",
+        "description": "The unpublished home page.",
+        "required": [
+          "id",
+          "hero",
+          "sections"
+        ],
+        "properties": {
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this save when it is published."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections under the hero."
+          }
+        }
       },
       "StorefrontToken": {
         "type": "object",

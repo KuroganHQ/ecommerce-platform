@@ -17,7 +17,6 @@ use commerce::storefront::pages::{
     self, HomePage, ListingPage, ListingParams, Recommendations, ShopModel,
 };
 use commerce::storefront::product::{self, ProductPage};
-use commerce::themes::PreviewGrant;
 use commerce::{analytics, cart};
 use platform::Error;
 use serde::Deserialize;
@@ -92,19 +91,13 @@ async fn home(
 }
 
 fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
-    let grant = s
-        .themes
+    s.themes
         .as_ref()
         .zip(header_str(headers, PREVIEW_HEADER))
         .and_then(|(keys, token)| {
             keys.verify_preview(shopper.tenant_id, token, Utc::now().timestamp())
-        });
-    match grant {
-        Some(PreviewGrant {
-            home_draft: true, ..
-        }) => Shown::DraftOrLive,
-        _ => Shown::Live,
-    }
+        })
+        .map_or(Shown::Live, |grant| grant.home)
 }
 
 /// Listing query: `sort`, `page`; any other key is a facet filter (`?color=red&size=m`).

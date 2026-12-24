@@ -173,7 +173,9 @@ fn spawn_builder_taking(
             .unwrap();
             for id in waiting {
                 full += 1;
-                let spec = themes::build_spec(&mut tx, &keys(), id).await.unwrap();
+                let spec = themes::build_spec(&mut tx, &storage, &keys(), id)
+                    .await
+                    .unwrap();
                 let fast = spec.full_check.expect("the fast check's report");
                 assert_eq!(fast.report["fast"], true);
                 assert!(fast.preview.preview_host.starts_with("preview-"));
@@ -2254,14 +2256,17 @@ async fn a_speed_note_after_the_last_check_run_asks_only_for_the_closing_message
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_full_check_gets_the_report_and_pages_of_the_fast_one(db: PgPool) {
     let h = half_checked(&db).await;
+    let picture = Path::from(format!("media/{}/home-limits.avif", h.tenant));
+    h.storage.public.delete(&picture).await.unwrap();
     let fast = r#"UPDATE theme_revisions SET check_stage = 'full', checks = '{"failures": [], "steps": [
         {"name": "lint"}, {"name": "budget", "pages": [{"path": "/"}, {"path": "/p/hidden-since"}]}
     ]}' WHERE id = $1"#;
     as_tenant(&h.runtime, h.tenant, fast, h.revision).await;
     let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
-    let spec = themes::build_spec(&mut tx, &keys(), h.revision)
+    let spec = themes::build_spec(&mut tx, &h.storage, &keys(), h.revision)
         .await
         .unwrap();
+    assert!(h.storage.public.head(&picture).await.is_ok());
     assert_eq!(
         spec.full_check.unwrap().report["steps"][1]["pages"],
         json!([{ "path": "/" }, { "path": "/p/hidden-since" }])

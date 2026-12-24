@@ -13,13 +13,13 @@ use crate::content::blocks::href_ok;
 use crate::markets::invalid;
 
 const MAX_SECTIONS: usize = 12;
-const MAX_HEADING: usize = 60;
-const MAX_LARGE_CATEGORIES: usize = 3;
-const MAX_SMALL_CATEGORIES: usize = 12;
-const MAX_PRODUCTS: usize = 8;
-const MAX_TEXT: usize = 600;
-const MAX_PARAGRAPHS: usize = 4;
-const MAX_BUTTON: usize = 30;
+pub(crate) const MAX_HEADING: usize = 60;
+pub(crate) const MAX_LARGE_CATEGORIES: usize = 3;
+pub(crate) const MAX_SMALL_CATEGORIES: usize = 12;
+pub(crate) const MAX_PRODUCTS: usize = 8;
+pub(crate) const MAX_TEXT: usize = 600;
+pub(crate) const MAX_PARAGRAPHS: usize = 4;
+pub(crate) const MAX_BUTTON: usize = 30;
 const FOR_YOU_AFTER: usize = 2;
 
 /// One section of the home page. The hero is always the first one.
@@ -226,6 +226,23 @@ impl HomeSectionKind {
         }
     }
 
+    pub(super) fn texts(&self) -> Vec<&I18n> {
+        let texts = match self {
+            Self::Hero(hero) => vec![
+                hero.title.as_ref(),
+                hero.subtitle.as_ref(),
+                hero.cta.as_ref(),
+            ],
+            Self::Categories { heading, .. }
+            | Self::Products { heading, .. }
+            | Self::Blog { heading } => vec![heading.as_ref()],
+            Self::ForYou {} => Vec::new(),
+            Self::TextPicture { heading, .. } => vec![Some(heading)],
+        };
+        let alt = self.image().map(|i| &i.alt).filter(|alt| !alt.is_empty());
+        texts.into_iter().flatten().chain(alt).collect()
+    }
+
     fn check(&self) -> Result<(), Error> {
         match self {
             Self::Hero(hero) => hero.check_texts()?,
@@ -277,6 +294,11 @@ impl HomeSectionKind {
         }
         if let Some(image) = self.image() {
             check_i18n("picture description", CODE, &image.alt, 300, false)?;
+            if image.decorative && !image.alt.is_empty() {
+                return Err(refuse(
+                    "a picture that is only decoration has no description",
+                ));
+            }
         }
         match self {
             Self::Categories {
@@ -326,6 +348,14 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
     check_for_you(tx, sections).await
 }
 
+pub(crate) fn picks_fit(above: &[HomeSection], market: Uuid) -> bool {
+    above
+        .iter()
+        .filter(|s| !matches!(s.kind, HomeSectionKind::Hero(_)) && s.shows_in(market))
+        .count()
+        >= FOR_YOU_AFTER
+}
+
 async fn check_for_you(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<(), Error> {
     let Some(at) = sections
         .iter()
@@ -336,16 +366,35 @@ async fn check_for_you(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<()
     let markets = sqlx::query_scalar!("SELECT id FROM markets")
         .fetch_all(&mut **tx)
         .await?;
-    let too_high = markets.into_iter().any(|market| {
-        let above = sections[..at].iter().filter(|s| s.shows_in(market));
-        sections[at].shows_in(market) && above.count() <= FOR_YOU_AFTER
-    });
-    if too_high {
+    if markets
+        .into_iter()
+        .any(|market| sections[at].shows_in(market) && !picks_fit(&sections[..at], market))
+    {
         return Err(refuse(format!(
             "for_you needs {FOR_YOU_AFTER} sections between it and the hero in every market that shows it"
         )));
     }
     Ok(())
+}
+
+pub(super) async fn check_publishable(
+    tx: &mut TenantTx,
+    sections: &[HomeSection],
+) -> Result<(), Error> {
+    let undescribed = sections.iter().filter(|s| !s.hidden).find(|s| {
+        matches!(&s.kind, HomeSectionKind::TextPicture { image: Some(image), .. }
+            if image.alt.is_empty() && !image.decorative)
+    });
+    if let Some(section) = undescribed {
+        return Err(invalid(
+            "home_picture_undescribed",
+            format!(
+                "the picture of section {} needs a description or decorative: true",
+                section.id
+            ),
+        ));
+    }
+    check_for_you(tx, sections).await
 }
 
 async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<(), Error> {

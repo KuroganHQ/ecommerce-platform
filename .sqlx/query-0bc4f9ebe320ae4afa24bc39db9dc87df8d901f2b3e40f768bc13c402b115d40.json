@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.sections FROM theme_active t\n         JOIN theme_revisions r ON r.id = t.revision_id\n         JOIN platform.theme_artifacts a ON a.id = r.artifact_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sections",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "platform.theme_artifacts",
+            "name": "sections"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0bc4f9ebe320ae4afa24bc39db9dc87df8d901f2b3e40f768bc13c402b115d40"
+}

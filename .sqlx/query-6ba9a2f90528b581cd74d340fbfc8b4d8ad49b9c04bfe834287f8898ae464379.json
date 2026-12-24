@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM home_versions WHERE number IS NULL\n         RETURNING sections, own_sections, created_by",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sections",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "sections"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "own_sections",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "own_sections"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "created_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ba9a2f90528b581cd74d340fbfc8b4d8ad49b9c04bfe834287f8898ae464379"
+}

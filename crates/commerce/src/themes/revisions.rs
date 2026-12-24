@@ -33,7 +33,9 @@ use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
+use crate::home::Shown;
 use crate::markets::invalid;
+use crate::storefront::home_limits::{self, SectionText};
 use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
 
@@ -709,6 +711,18 @@ pub async fn preview_link(
     })
 }
 
+pub(crate) async fn supported_sections(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
+    let supported = sqlx::query_scalar!(
+        "SELECT a.sections FROM theme_active t
+         JOIN theme_revisions r ON r.id = t.revision_id
+         JOIN platform.theme_artifacts a ON a.id = r.artifact_id"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    Ok(supported.unwrap_or_else(|| vec!["hero".into()]))
+}
+
 pub async fn home_draft_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
@@ -737,7 +751,7 @@ pub async fn home_draft_link(
     .await?
     .ok_or_else(no_domain)?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
-    let token = keys.draft_token(tx.tenant_id(), live.id, expires);
+    let token = keys.home_token(tx.tenant_id(), live.id, expires, Shown::DraftOrLive);
     let base = urls.base(&preview_host(live.number, &shop.hostname));
     let path = locale_path(&shop.default_locale, locale, "/");
     Ok(PreviewLink {
@@ -834,7 +848,12 @@ pub struct FullCheck {
     pub report: Value,
 }
 
-pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result<BuildSpec, Error> {
+pub async fn build_spec(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    keys: &ThemeKeys,
+    id: Uuid,
+) -> Result<BuildSpec, Error> {
     let r = fetch(tx, id, false).await?;
     if r.source_key.is_none() {
         return Err(Error::Conflict {
@@ -844,7 +863,7 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
     }
     let full_check = match (&r.artifact_id, r.check_stage.as_deref()) {
         (Some(artifact), Some("full")) if r.status == "checking" => Some(FullCheck {
-            preview: check_spec(tx, keys, &r, artifact, Utc::now()).await?,
+            preview: check_spec(tx, storage, keys, &r, artifact, Utc::now()).await?,
             report: r.checks.clone(),
         }),
         _ => None,
@@ -955,21 +974,38 @@ pub struct CheckSpec {
     /// `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy.
     pub preview_host: String,
     pub preview_token: String,
+    /// Shows a home page with every section at its limits, which is measured in place of the
+    /// shop's own.
+    pub home_token: String,
+    /// What that page has to show; empty for a theme without section files.
+    pub home_texts: Vec<SectionText>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
 }
 
 async fn check_spec(
     tx: &mut TenantTx,
+    storage: &Storage,
     keys: &ThemeKeys,
     r: &Row,
     artifact_id: &str,
     now: DateTime<Utc>,
 ) -> Result<CheckSpec, Error> {
+    home_limits::store_picture(storage, tx.tenant_id()).await?;
+    let expires = now.timestamp() + PREVIEW_TTL_SECS;
+    let supported = sqlx::query_scalar!(
+        "SELECT sections FROM platform.theme_artifacts WHERE id = $1",
+        artifact_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
     Ok(CheckSpec {
         artifact_id: artifact_id.to_owned(),
         preview_host: preview_host(r.number, &primary_host(tx).await?),
-        preview_token: keys.preview_token(tx.tenant_id(), r.id, now.timestamp() + PREVIEW_TTL_SECS),
+        preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
+        home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
+        home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
         pages: check_pages(tx).await?,
     })
 }
@@ -1024,7 +1060,7 @@ pub async fn attach_artifact(
     )
     .execute(&mut *tx)
     .await?;
-    let spec = check_spec(&mut tx, keys, &r, artifact_id, now).await?;
+    let spec = check_spec(&mut tx, storage, keys, &r, artifact_id, now).await?;
     tx.commit().await?;
     Ok(spec)
 }

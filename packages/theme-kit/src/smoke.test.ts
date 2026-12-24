@@ -22,10 +22,10 @@ const PAGES: Record<string, string> = {
   "/_p/checkout/start": "<h2>Preview</h2>",
 };
 
-async function smoke(product: string, pages = "/,/c/x,/p/y") {
+async function smoke(product: string, pages = "/,/c/x,/p/y", home = PAGES["/"]) {
   const server = createServer((req, res) => {
     if (req.url === "/_p/cart") return res.end(JSON.stringify({ total: { formatted: "1 Kč" } }));
-    const body = req.url === "/p/y" ? product : PAGES[req.url ?? ""];
+    const body = { ...PAGES, "/": home, "/p/y": product }[req.url ?? ""];
     if (body === undefined) return res.destroy();
     res
       .writeHead(200, { "content-type": "text/html; charset=utf-8", "x-edge-subrequests": "1" })
@@ -67,6 +67,11 @@ test("a purchase that works passes with the six pictures", { timeout: 60_000 }, 
   expect(code, log).toBe(0);
   expect(log).toContain("smoke: ok");
   expect(taken).toEqual(SIX);
+});
+
+test("a home page without categories does not stop the purchase", { timeout: 60_000 }, async () => {
+  const { code, log } = await smoke(BUYABLE, undefined, "<button>Odmítnout</button>");
+  expect(code, log).toBe(0);
 });
 
 test("a picture that cannot be taken does not hide why the purchase failed", {

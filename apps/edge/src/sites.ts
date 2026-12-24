@@ -47,7 +47,7 @@ export interface Site {
   preview?: {
     revision: number;
     expiresAt: number;
-    draftToken?: string | undefined;
+    homeToken?: string | undefined;
   };
   experiment?: RunningExperiment | null;
 }
@@ -219,7 +219,7 @@ function toSite(r: Resolved): Site {
 /** `preview-<n>--<shop host>` (WP23). */
 export const PREVIEW_HOST_RE = /^preview-(\d{1,9})--([a-z0-9.-]+)$/;
 
-export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.(draft\.)?[0-9a-f]{64}$/;
+export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.((?:draft|limits)\.)?[0-9a-f]{64}$/;
 
 export interface PreviewResolver {
   /** The site to serve on a preview host for a token; `null` if not authentic/expired. */
@@ -263,8 +263,8 @@ export class ApiPreviewResolver implements PreviewResolver {
         expires_at: string;
       };
       const expiresAt = Date.parse(r.expires_at);
-      const draftToken = parts[1] ? token : undefined;
-      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt, draftToken } };
+      const homeToken = parts[1] ? token : undefined;
+      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt, homeToken } };
       until = Math.min(until, expiresAt);
     } else if (res.status !== 404) throw new Error(`preview resolve: ${res.status}`);
     this.#cache.delete(key);

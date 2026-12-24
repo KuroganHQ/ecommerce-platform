@@ -305,6 +305,8 @@ describe("pipeline", () => {
           artifact_id: "x",
           preview_host: "preview-2--demo.localhost",
           preview_token: "tok",
+          home_token: "fullest",
+          home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
           pages: ["/"],
         };
       },
@@ -427,6 +429,7 @@ describe("pipeline", () => {
     thirdPartyOrigins: [],
     axe: [],
     cspViolations: [],
+    missingTexts: [],
     subrequests: 2,
     ...over,
   });
@@ -436,6 +439,7 @@ describe("pipeline", () => {
     (
       opts: {
         page?: Record<string, unknown>;
+        category?: Record<string, unknown>;
         shots?: string[];
         exitCode?: number;
         timings?: Record<string, number>;
@@ -447,7 +451,13 @@ describe("pipeline", () => {
       const out = path.join(work, s.job, "out/check");
       await writeFile(
         path.join(out, "report.json"),
-        JSON.stringify({ results: [page(opts.page)], timings: opts.timings }),
+        JSON.stringify({
+          results: [
+            page(opts.page),
+            ...(opts.category ? [page({ path: "/c/x", kind: "category", ...opts.category })] : []),
+          ],
+          timings: opts.timings,
+        }),
       );
       await writeFile(
         path.join(out, "result.json"),
@@ -460,6 +470,10 @@ describe("pipeline", () => {
       for (const n of opts.shots ?? ["home-mobile", "home-desktop"])
         await writeFile(path.join(out, `shots/${n}.png`), "png");
       expect(s.env.PREVIEW_COOKIE).toBe("__Host-preview=tok");
+      expect(s.env.HOME_COOKIE).toBe("__Host-preview=fullest");
+      expect(JSON.parse(s.env.HOME_TEXTS ?? "")).toEqual([
+        { section: "hero", part: "heading", text: "01 Léto" },
+      ]);
       expect(s.env.THEME_KIT_CHROMIUM_ARGS).toContain("MAP *.localhost caddy");
       return { exitCode: opts.exitCode ?? 0 };
     };
@@ -520,6 +534,8 @@ describe("pipeline", () => {
         artifact_id: "x",
         preview_host: "preview-2--demo.localhost",
         preview_token: "tok",
+        home_token: "fullest",
+        home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
         pages: ["/"],
       },
       report: {
@@ -560,7 +576,7 @@ describe("pipeline", () => {
     expect(report?.steps.map((s) => s.name)).toEqual(["lint", "budget"]);
     expect(report?.steps[1]).toMatchObject({
       lighthouse: true,
-      pages: [{ path: "/", lcp_ms: 1720, missed_lcp_target_ms: 1500, js_gzip: 20_000 }],
+      pages: [{ path: "/", lcp_ms: 1720, js_gzip: 20_000 }],
     });
   });
 
@@ -720,6 +736,24 @@ describe("pipeline", () => {
     expect(steps.find((s) => s.name === "smoke")).toMatchObject({ ms: 7000 });
   });
 
+  test("a version that loses a text of a section fails and says on which page", async () => {
+    const missingTexts = ["the hero section does not show its heading"];
+    const h = await harness({
+      static: passedStatic,
+      build: tinyBuild,
+      check: checkOutput({ page: { missingTexts } }),
+    });
+    await h.run();
+    const [status, report] = h.statuses.at(-1) ?? [];
+    expect(status).toBe("failed");
+    expect(report?.failures).toEqual([
+      "budget /: the hero section does not show its heading (home page with every section at its limits)",
+    ]);
+    const functional = h.specs.find((s) => s.step === "functional");
+    expect(functional?.env).toMatchObject({ PREVIEW_COOKIE: "__Host-preview=tok" });
+    expect(functional?.env).not.toHaveProperty("HOME_COOKIE");
+  });
+
   test("a budget failure fails the revision with the numbers", async () => {
     const h = await harness({
       static: passedStatic,
@@ -729,10 +763,12 @@ describe("pipeline", () => {
     await h.run();
     const [status, report] = h.statuses.at(-1) ?? [];
     expect(status).toBe("failed");
-    expect(report?.failures).toContain("budget /: JS 58.6 kB gz > 35");
+    expect(report?.failures).toContain(
+      "budget /: JS 58.6 kB gz > 35 (home page with every section at its limits)",
+    );
   });
 
-  test("a page over the speed target but under the limit passes with a note", async () => {
+  test("a page over the speed target but under the limit passes with a note, the fullest home page without", async () => {
     for (const [lcpMs, target] of [
       [1500, undefined],
       [1720, 1500],
@@ -740,7 +776,7 @@ describe("pipeline", () => {
       const h = await harness({
         static: passedStatic,
         build: tinyBuild,
-        check: checkOutput({ page: { lcpMs } }),
+        check: checkOutput({ page: { lcpMs }, category: { lcpMs } }),
       });
       await h.run();
       const [status, report] = h.statuses.at(-1) ?? [];
@@ -748,7 +784,10 @@ describe("pipeline", () => {
       expect(report?.failures).toEqual([]);
       const budget = report?.steps.find((s) => s.name === "budget");
       const pages = budget?.pages as { lcp_ms: number; missed_lcp_target_ms?: number }[];
-      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([[lcpMs, target]]);
+      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([
+        [lcpMs, undefined],
+        [lcpMs, target],
+      ]);
     }
   });
 

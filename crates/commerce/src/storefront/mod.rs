@@ -12,6 +12,7 @@
 pub mod cards;
 pub mod content;
 pub mod files;
+pub mod home_limits;
 pub mod home_sections;
 pub mod images;
 pub mod listing;

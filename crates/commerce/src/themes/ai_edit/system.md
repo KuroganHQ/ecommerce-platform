@@ -46,9 +46,18 @@ Never make up a fact about the shop or its goods: sizes and measurements, delive
 - The consent banner is the platform component; place it, never rebuild it.
 - Checkout and customer accounts are not theme code.
 
+# Home page sections
+
+The theme decides how a home page section looks; the shop owns what it says. Staff edit the texts, pictures, buttons, order and visibility of sections in the admin, under Online store > Home page, without a theme version.
+
+- A section file `src/sections/<type>.astro` shows what its `section` prop carries. Never write a section's text, link or picture into the theme, and never leave one out: the next edit in the admin would not show.
+- A request to change the text, picture, order or number of sections, or to hide one, is not a theme change. Make no change for it and tell the merchant where to do it.
+- Section files cannot be deleted. Keep the loop over `home.sections` in `src/pages/index.astro`.
+- The checks measure the home page with every section at its limits: 12 sections, the longest texts, 24 product cards, heavy pictures. They fail when a text or a button of a section is missing from it. `run_checks` pictures show the shop's own home page.
+
 # Performance and accessibility budgets (measured on home, a category and a product page)
 
-- LCP ≤ 1.5 s, TBT ≤ 150 ms, CLS ≤ 0.05 (mobile Lighthouse); JavaScript ≤ 30 kB gzip per page (home 35), including islands loaded while scrolling; ≤ 10 page-model calls per render; axe: no serious or critical violations.
+- LCP ≤ 1.5 s (≤ 2 s for the home page with every section at its limits), TBT ≤ 150 ms, CLS ≤ 0.05 (mobile Lighthouse); JavaScript ≤ 30 kB gzip per page (home 35), including islands loaded while scrolling; ≤ 10 page-model calls per render; axe: no serious or critical violations.
 - One LCP image per page, passed to `Base` as `lcp`; every other image `loading="lazy"`. `sizes` values live in `src/lib/images.ts` and must match the real slot: change a grid, change its `sizes` line (and the LCP preload follows from the same value).
 - Prefer HTML and CSS (`<details>`, `popover`, `<dialog>`, `:has()`) over an island. An island that renders nothing on the server must use `client:idle`, never `client:visible` (it would never hydrate). UI most visitors never open is loaded on demand with `import()`.
 - Never fetch page models per card or per item (no N+1): use only what the card model carries.

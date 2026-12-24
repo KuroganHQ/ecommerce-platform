@@ -294,7 +294,7 @@ async fn build_spec(
     let id = revision_id(id)?;
     let keys = theme_keys(&s)?.clone();
     let mut tx = builder_tx(&s, &headers).await?;
-    let spec = themes::build_spec(&mut tx, &keys, id).await?;
+    let spec = themes::build_spec(&mut tx, &s.storage, &keys, id).await?;
     tx.commit().await?;
     Ok(Json(spec))
 }

@@ -63,11 +63,12 @@ try {
   await page.goto(new URL("/", base).href);
   await budget(page);
   await page.getByRole("button", { name: /Odmítnout|Odmietnuť|Reject/ }).click();
-  await page
+  const onHome = page
     .getByRole("navigation", { name: /^(Kategorie|Kategórie|Categories)$/ })
-    .getByRole("link")
-    .first()
-    .click();
+    .getByRole("link");
+  const category = values.pages?.split(",").find((p) => p.startsWith("/c/"));
+  if (category && (await onHome.count()) === 0) await page.goto(new URL(category, base).href);
+  else await onHome.first().click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.screenshot({ path: `${values.shots}/category.png` });
   await budget(page);

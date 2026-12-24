@@ -17,15 +17,13 @@ use crate::catalog::I18n;
 use crate::checkout::i18n_text;
 use crate::home::HomeSection;
 use crate::home::sections::{
-    CategoryLayout, HomeSectionKind, ImageSide, ProductLayout, ProductSource, paragraphs,
+    CategoryLayout, HomeSectionKind, ImageSide, MAX_LARGE_CATEGORIES, MAX_PRODUCTS,
+    MAX_SMALL_CATEGORIES, ProductLayout, ProductSource, paragraphs, picks_fit,
 };
 use crate::recommendations::Strategy;
 
-const LARGE_CATEGORIES: usize = 3;
-const SMALL_CATEGORIES: usize = 12;
-const ROW_PRODUCTS: usize = 8;
 const GRID_PRODUCTS: usize = 5;
-const BLOG_POSTS: i64 = 6;
+pub(super) const BLOG_POSTS: u8 = 6;
 
 /// One section of the home page, ready to render. Sections without content are left out.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -73,11 +71,27 @@ pub enum HomeSectionContent {
     },
 }
 
+/// Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
+/// are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
+/// started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EmptyReason {
+    NoCategories,
+    NoProducts,
+    SoldOut,
+    CollectionClosed,
+    NoPosts,
+    PicksTooHigh,
+}
+
 pub(super) struct Category {
     pub id: Uuid,
     pub main: bool,
     pub tile: CategoryTile,
 }
+
+type Filled = Result<HomeSectionContent, EmptyReason>;
 
 struct Offer {
     title: String,
@@ -128,20 +142,27 @@ impl<'a> Resolver<'a> {
         tx: &mut TenantTx,
         page: &mut HomePage,
         sections: &[HomeSection],
-    ) -> Result<(), Error> {
+    ) -> Result<Vec<(String, EmptyReason)>, Error> {
+        let market = self.ctx.market.id;
+        let mut gaps = Vec::new();
         let mut views = vec![HomeSectionView {
             id: "hero".into(),
             content: HomeSectionContent::Hero(page.hero.clone()),
         }];
-        for section in sections {
-            if !section.shows_in(self.ctx.market.id) {
+        for (i, section) in sections.iter().enumerate() {
+            if !section.shows_in(market) {
                 continue;
             }
-            if let Some(content) = self.content(tx, page, &section.kind).await? {
-                views.push(HomeSectionView {
-                    id: section.id.clone(),
-                    content,
-                });
+            let id = section.id.clone();
+            let content = match section.kind {
+                HomeSectionKind::ForYou {} if !picks_fit(&sections[..i], market) => {
+                    Err(EmptyReason::PicksTooHigh)
+                }
+                _ => self.content(tx, page, &section.kind).await?,
+            };
+            match content {
+                Ok(content) => views.push(HomeSectionView { id, content }),
+                Err(reason) => gaps.push((id, reason)),
             }
         }
         page.sections = views;
@@ -150,7 +171,7 @@ impl<'a> Resolver<'a> {
                 page.cache.tags.push(tag);
             }
         }
-        Ok(())
+        Ok(gaps)
     }
 
     fn t(&self, key: &str) -> String {
@@ -177,9 +198,9 @@ impl<'a> Resolver<'a> {
         tx: &mut TenantTx,
         page: &HomePage,
         kind: &HomeSectionKind,
-    ) -> Result<Option<HomeSectionContent>, Error> {
+    ) -> Result<Filled, Error> {
         match kind {
-            HomeSectionKind::Hero(_) => Ok(None),
+            HomeSectionKind::Hero(_) => Ok(Ok(HomeSectionContent::Hero(page.hero.clone()))),
             HomeSectionKind::Categories {
                 layout,
                 heading,
@@ -193,26 +214,30 @@ impl<'a> Resolver<'a> {
                 heading,
                 source,
             } => {
-                let Some(offer) = self.products(tx, page, *layout, source).await? else {
-                    return Ok(None);
+                let offer = match self.products(tx, page, *layout, source).await? {
+                    Ok(offer) if offer.products.is_empty() => {
+                        return Ok(Err(EmptyReason::NoProducts));
+                    }
+                    Ok(offer) => offer,
+                    Err(reason) => return Ok(Err(reason)),
                 };
-                if offer.products.is_empty() {
-                    return Ok(None);
-                }
                 self.tags
                     .extend(offer.products.iter().map(|p| format!("product:{}", p.id)));
-                Ok(Some(HomeSectionContent::Products {
+                Ok(Ok(HomeSectionContent::Products {
                     layout: *layout,
                     title: self.own(heading.as_ref()).unwrap_or(offer.title),
                     products: offer.products,
                     more: offer.more.map(|href| self.view_all(href)),
                 }))
             }
-            HomeSectionKind::ForYou {} => Ok(Some(HomeSectionContent::ForYou {})),
+            HomeSectionKind::ForYou {} => Ok(Ok(HomeSectionContent::ForYou {})),
             HomeSectionKind::Blog { heading } => {
                 self.tags.push("blog".into());
-                let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS).await?;
-                Ok((!posts.is_empty()).then(|| HomeSectionContent::Blog {
+                let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS.into()).await?;
+                if posts.is_empty() {
+                    return Ok(Err(EmptyReason::NoPosts));
+                }
+                Ok(Ok(HomeSectionContent::Blog {
                     title: self
                         .own(heading.as_ref())
                         .unwrap_or_else(|| self.t("home.blog")),
@@ -235,7 +260,7 @@ impl<'a> Resolver<'a> {
                     None => None,
                 };
                 let text = self.own(Some(text)).unwrap_or_default();
-                Ok(Some(HomeSectionContent::TextPicture {
+                Ok(Ok(HomeSectionContent::TextPicture {
                     title: self.own(Some(heading)).unwrap_or_default(),
                     paragraphs: paragraphs(&text).map(str::to_owned).collect(),
                     image,
@@ -261,10 +286,10 @@ impl<'a> Resolver<'a> {
         layout: CategoryLayout,
         heading: Option<String>,
         picked: &[Uuid],
-    ) -> Result<Option<HomeSectionContent>, Error> {
+    ) -> Result<Filled, Error> {
         let most = match layout {
-            CategoryLayout::Large => LARGE_CATEGORIES,
-            CategoryLayout::Small => SMALL_CATEGORIES,
+            CategoryLayout::Large => MAX_LARGE_CATEGORIES,
+            CategoryLayout::Small => MAX_SMALL_CATEGORIES,
         };
         let shown: Vec<&Category> = if picked.is_empty() {
             self.categories
@@ -276,7 +301,7 @@ impl<'a> Resolver<'a> {
             picked.iter().filter_map(|id| self.category(*id)).collect()
         };
         let Some(first) = shown.first() else {
-            return Ok(None);
+            return Ok(Err(EmptyReason::NoCategories));
         };
         let (title, product_count) = match layout {
             CategoryLayout::Large => (heading, Some(self.shelf(tx, first.id).await?.total)),
@@ -285,7 +310,7 @@ impl<'a> Resolver<'a> {
                 None,
             ),
         };
-        Ok(Some(HomeSectionContent::Categories {
+        Ok(Ok(HomeSectionContent::Categories {
             layout,
             title,
             tiles: shown.into_iter().map(|c| c.tile.clone()).collect(),
@@ -299,9 +324,9 @@ impl<'a> Resolver<'a> {
         page: &HomePage,
         layout: ProductLayout,
         source: &ProductSource,
-    ) -> Result<Option<Offer>, Error> {
+    ) -> Result<Result<Offer, EmptyReason>, Error> {
         let most = match layout {
-            ProductLayout::Row => ROW_PRODUCTS,
+            ProductLayout::Row => MAX_PRODUCTS,
             ProductLayout::Grid => GRID_PRODUCTS,
         };
         let category = match source {
@@ -315,16 +340,21 @@ impl<'a> Resolver<'a> {
                     })
                 });
                 let products = page.featured.iter().take(most).cloned().collect();
-                return Ok(Some(Offer {
+                return Ok(Ok(Offer {
                     title,
                     products,
                     more: Some(page.hero.cta.href.clone()),
                 }));
             }
             ProductSource::Picked { product_ids } => {
-                let products = sold(tx, self.ctx, product_ids, ROW_PRODUCTS).await?;
+                self.tags
+                    .extend(product_ids.iter().map(|id| format!("product:{id}")));
+                let products = match sold(tx, self.ctx, product_ids, MAX_PRODUCTS).await? {
+                    Ok(products) => products,
+                    Err(reason) => return Ok(Err(reason)),
+                };
                 let title = self.t("home.featured");
-                return Ok(Some(Offer {
+                return Ok(Ok(Offer {
                     title,
                     products,
                     more: None,
@@ -341,11 +371,14 @@ impl<'a> Resolver<'a> {
                 .fetch_optional(&mut **tx)
                 .await?
                 else {
-                    return Ok(None);
+                    return Ok(Err(EmptyReason::CollectionClosed));
                 };
                 let title = self.ctx.text(&row.title_i18n).unwrap_or(row.name);
-                let products = sold(tx, self.ctx, &row.product_ids, most).await?;
-                return Ok(Some(Offer {
+                let products = match sold(tx, self.ctx, &row.product_ids, most).await? {
+                    Ok(products) => products,
+                    Err(reason) => return Ok(Err(reason)),
+                };
+                return Ok(Ok(Offer {
                     title,
                     products,
                     more: None,
@@ -355,7 +388,7 @@ impl<'a> Resolver<'a> {
             ProductSource::Category { id } => self.category(*id),
         };
         let Some(category) = category else {
-            return Ok(None);
+            return Ok(Err(EmptyReason::NoCategories));
         };
         let title = messages::format(
             &self.ctx.locale,
@@ -364,7 +397,7 @@ impl<'a> Resolver<'a> {
         );
         let shelf = self.shelf(tx, category.id).await?;
         let products = shelf.products.iter().take(most).cloned().collect();
-        Ok(Some(Offer {
+        Ok(Ok(Offer {
             title,
             products,
             more: Some(category.tile.href.clone()),
@@ -387,7 +420,7 @@ impl<'a> Resolver<'a> {
         let mut found = listing::find(tx, self.ctx, self.search, &query).await?;
         self.tags
             .extend(found.product_ids.iter().map(|id| format!("product:{id}")));
-        found.product_ids.truncate(ROW_PRODUCTS);
+        found.product_ids.truncate(MAX_PRODUCTS);
         let products = cards::cards(tx, self.ctx, &found.product_ids).await?;
         self.tags.push(format!("category:{category}"));
         Ok(slot.insert(Shelf {
@@ -402,11 +435,14 @@ async fn sold(
     ctx: &Context,
     ids: &[Uuid],
     most: usize,
-) -> Result<Vec<ProductCard>, Error> {
-    Ok(cards::cards(tx, ctx, ids)
-        .await?
+) -> Result<Result<Vec<ProductCard>, EmptyReason>, Error> {
+    let cards = cards::cards(tx, ctx, ids).await?;
+    if !cards.is_empty() && !cards.iter().any(|c| c.stock.purchasable()) {
+        return Ok(Err(EmptyReason::SoldOut));
+    }
+    Ok(Ok(cards
         .into_iter()
         .filter(|c| c.stock.purchasable())
         .take(most)
-        .collect())
+        .collect()))
 }

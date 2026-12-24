@@ -9,15 +9,23 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use uuid::Uuid;
 
+use crate::home::Shown;
+
 /// A21: preview links live at most one hour.
 pub const PREVIEW_TTL_SECS: i64 = 3600;
-
-const DRAFT: &str = "draft";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreviewGrant {
     pub revision: Uuid,
-    pub home_draft: bool,
+    pub home: Shown,
+}
+
+fn home_label(home: Shown) -> Option<&'static str> {
+    match home {
+        Shown::Live => None,
+        Shown::DraftOrLive => Some("draft"),
+        Shown::Limits => Some("limits"),
+    }
 }
 
 /// Not `Debug`: holds the secret.
@@ -42,34 +50,29 @@ impl ThemeKeys {
         mac
     }
 
-    fn preview_mac(&self, tenant: Uuid, revision: Uuid, expires: i64, draft: bool) -> Hmac<Sha256> {
+    fn preview_mac(&self, tenant: Uuid, revision: Uuid, expires: i64, home: Shown) -> Hmac<Sha256> {
         let mut mac = self.mac("preview-token:v1");
         mac.update(tenant.as_bytes());
         mac.update(revision.as_bytes());
         mac.update(&expires.to_be_bytes());
-        if draft {
-            mac.update(DRAFT.as_bytes());
-        }
+        mac.update(home_label(home).unwrap_or_default().as_bytes());
         mac
     }
 
     /// `<revision uuid>.<expires unix>.<hex HMAC>`; the tenant is bound by the MAC and comes
     /// from the preview host on verification.
     pub fn preview_token(&self, tenant: Uuid, revision: Uuid, expires: i64) -> String {
-        let tag = self
-            .preview_mac(tenant, revision, expires, false)
-            .finalize()
-            .into_bytes();
-        format!("{}.{expires}.{}", revision.simple(), hex::encode(tag))
+        self.home_token(tenant, revision, expires, Shown::Live)
     }
 
-    pub fn draft_token(&self, tenant: Uuid, revision: Uuid, expires: i64) -> String {
+    pub fn home_token(&self, tenant: Uuid, revision: Uuid, expires: i64, home: Shown) -> String {
         let tag = self
-            .preview_mac(tenant, revision, expires, true)
+            .preview_mac(tenant, revision, expires, home)
             .finalize()
             .into_bytes();
+        let label = home_label(home).map_or_else(String::new, |label| format!("{label}."));
         format!(
-            "{}.{expires}.{DRAFT}.{}",
+            "{}.{expires}.{label}{}",
             revision.simple(),
             hex::encode(tag)
         )
@@ -82,9 +85,14 @@ impl ThemeKeys {
             return None;
         }
         let parts: Vec<&str> = token.split('.').collect();
-        let (rev, exp, tag, draft) = match parts[..] {
-            [rev, exp, tag] => (rev, exp, tag, false),
-            [rev, exp, DRAFT, tag] => (rev, exp, tag, true),
+        let (rev, exp, tag, home) = match parts[..] {
+            [rev, exp, tag] => (rev, exp, tag, Shown::Live),
+            [rev, exp, label, tag] => {
+                let home = [Shown::DraftOrLive, Shown::Limits]
+                    .into_iter()
+                    .find(|home| home_label(*home) == Some(label))?;
+                (rev, exp, tag, home)
+            }
             _ => return None,
         };
         if rev.len() != 32 || tag.len() != 64 {
@@ -96,13 +104,10 @@ impl ThemeKeys {
             return None;
         }
         let tag = hex::decode(tag).ok()?;
-        self.preview_mac(tenant, revision, expires, draft)
+        self.preview_mac(tenant, revision, expires, home)
             .verify_slice(&tag)
             .ok()?;
-        Some(PreviewGrant {
-            revision,
-            home_draft: draft,
-        })
+        Some(PreviewGrant { revision, home })
     }
 
     /// The tenant's 256-bit `ASTRO_KEY` (raw bytes; Astro wants it base64-encoded).
@@ -125,19 +130,20 @@ mod tests {
         let (t1, t2) = (Uuid::now_v7(), Uuid::now_v7());
         let (r1, r2) = (Uuid::now_v7(), Uuid::now_v7());
         let token = keys.preview_token(t1, r1, NOW + 600);
-        let granted = |home_draft| {
-            Some(PreviewGrant {
-                revision: r1,
-                home_draft,
-            })
-        };
-        assert_eq!(keys.verify_preview(t1, &token, NOW), granted(false));
-        let of_draft = keys.draft_token(t1, r1, NOW + 600);
-        assert_eq!(keys.verify_preview(t1, &of_draft, NOW), granted(true));
+        let granted = |home| Some(PreviewGrant { revision: r1, home });
+        assert_eq!(keys.verify_preview(t1, &token, NOW), granted(Shown::Live));
+        let of_draft = keys.home_token(t1, r1, NOW + 600, Shown::DraftOrLive);
+        let of_limits = keys.home_token(t1, r1, NOW + 600, Shown::Limits);
+        for (token, home) in [(&of_draft, Shown::DraftOrLive), (&of_limits, Shown::Limits)] {
+            assert_eq!(keys.verify_preview(t1, token, NOW), granted(home));
+        }
         let (head, tag) = token.rsplit_once('.').unwrap();
         for changed in [
             format!("{head}.draft.{tag}"),
+            format!("{head}.limits.{tag}"),
+            format!("{head}.live.{tag}"),
             of_draft.replacen(".draft.", ".", 1),
+            of_draft.replacen(".draft.", ".limits.", 1),
         ] {
             assert_eq!(keys.verify_preview(t1, &changed, NOW), None);
         }

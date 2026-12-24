@@ -118,3 +118,52 @@ test("Lighthouse alone opens no other browser and gives a page that is gone no n
     ["/gone", "object", null],
   ]);
 });
+
+test("the home page of its own token is measured and has to show the texts and buttons of its sections", {
+  timeout: 60_000,
+}, async () => {
+  const seen: string[] = [];
+  const { code, log, report } = await measure(
+    (req, res) => {
+      seen.push(`${req.url} ${req.headers.cookie?.split(";")[0]}`);
+      res
+        .writeHead(200, { "content-type": "text/html; charset=utf-8", "x-edge-subrequests": "1" })
+        .end(
+          html(`<h2 style="text-transform:uppercase">01 Na
+            <em>léto</em></h2><p hidden>02 Pryč</p>
+          <a href="/x"><b style="display:block">03 Vy</b><b style="display:block">brat</b></a><p>04 Koupit</p><a href="/y" style="display:none">05 Číst</a>
+          <a href="/c/x?limits=1"><img alt="Trička" src="data:,"></a>
+          <a href="/c/x">Trička</a><a href="/c/x?limits=2" style="display:none">Trička</a>`),
+        );
+    },
+    [
+      ...["--pages", "/,/c/x", "--skip-lighthouse", "--no-fail"],
+      ...["--cookie", "preview=own", "--home-cookie", "preview=fullest"],
+      "--home-texts",
+      JSON.stringify([
+        { section: "products", part: "heading", text: "01 Na léto" },
+        { section: "blog", part: "heading", text: "02 Pryč" },
+        { section: "hero", part: "button", text: "03 Vybrat" },
+        { section: "text_picture", part: "button", text: "04 Koupit" },
+        { section: "text_picture", part: "button", text: "05 Číst" },
+        { section: "hero", part: "links", text: "limits=1" },
+        { section: "categories", part: "links", text: "limits=2" },
+      ]),
+    ],
+  );
+  expect(code, log).toBe(0);
+  expect(report.results.map((r) => [r.path, r.missingTexts])).toEqual([
+    [
+      "/",
+      [
+        "the blog section does not show its heading",
+        "the text_picture section does not show its button",
+        "the categories section does not show its links",
+      ],
+    ],
+    ["/c/x", []],
+  ]);
+  expect(new Set(seen.filter((s) => /^\/ |^\/c/.test(s)))).toEqual(
+    new Set(["/ preview=fullest", "/c/x preview=own"]),
+  );
+});
