@@ -305,9 +305,24 @@ test("phone and computer widths switch by keyboard without loading the page agai
 });
 
 const words = {
-  en: ["Nothing to change", "Why nothing changed", "1.72 s, the target is 1.5 s"],
-  cs: ["Není co měnit", "Proč se nic nezměnilo", "1,72 s, cíl je 1,5 s"],
-  sk: ["Netreba nič meniť", "Prečo sa nič nezmenilo", "1,72 s, cieľ je 1,5 s"],
+  en: [
+    "Nothing to change",
+    "Why nothing changed",
+    "1.72 s, the target is 1.5 s",
+    "These pages load slower than our target.",
+  ],
+  cs: [
+    "Není co měnit",
+    "Proč se nic nezměnilo",
+    "1,72 s, cíl je 1,5 s",
+    "Tyto stránky se načítají pomaleji, než je náš cíl.",
+  ],
+  sk: [
+    "Netreba nič meniť",
+    "Prečo sa nič nezmenilo",
+    "1,72 s, cieľ je 1,5 s",
+    "Tieto stránky sa načítavajú pomalšie, než je náš cieľ.",
+  ],
 } as const;
 
 for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
@@ -346,6 +361,24 @@ for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
     await expect(run.getByRole("alert")).toHaveCount(0);
     expect(await tooWide(page)).toEqual([]);
     await expectAccessible(page, `AI edit with a slow page, ${locale}`);
+  });
+}
+
+for (const [locale, [, , slow, onlySlow]] of Object.entries(words)) {
+  test(`a slow page that failed another check is only called slow (${locale})`, async ({
+    page,
+  }) => {
+    const pages = [
+      { path: "/p/x", kind: "product", lcp_ms: 1720, tbt_ms: 240, missed_lcp_target_ms: 1500 },
+    ];
+    const latest = built(12, "failed");
+    const failure = "budget /p/x: TBT 240 ms > 150";
+    const report = { failures: [failure], steps: [{ name: "budget", status: "failed", pages }] };
+    await open(page, { status: "failed", latest, versions: [latest], steps: [], report }, locale);
+    const run = panel(page);
+    await expect(run.getByText(failure)).toBeVisible();
+    await expect(run.getByRole("listitem").filter({ hasText: slow })).toHaveCount(1);
+    await expect(run.getByText(onlySlow, { exact: true })).toBeVisible();
   });
 }
 

@@ -27,20 +27,26 @@ impl PageData {
         self.methods.insert(method, name);
         self
     }
+
+    fn returns_or_null<T: ToSchema>(self, method: &'static str) -> Self {
+        let mut data = self.returns::<T>(method);
+        data.methods.insert(method, format!("{} | null", T::name()));
+        data
+    }
 }
 
 fn page_data() -> PageData {
     PageData::default()
         .returns::<ShopModel>("shop")
         .returns::<HomePage>("home")
-        .returns::<ListingPage>("category")
-        .returns::<ProductPage>("product")
+        .returns_or_null::<ListingPage>("category")
+        .returns_or_null::<ProductPage>("product")
         .returns::<ListingPage>("search")
         .returns::<Suggestions>("suggest")
         .returns::<Recommendations>("recommendations")
-        .returns::<CmsPage>("cms")
-        .returns::<BlogIndex>("blog")
-        .returns::<BlogPost>("blogPost")
+        .returns_or_null::<CmsPage>("cms")
+        .returns_or_null::<BlogIndex>("blog")
+        .returns_or_null::<BlogPost>("blogPost")
 }
 
 pub fn describe() -> Value {
@@ -101,6 +107,10 @@ fn type_text(schema: &Value) -> String {
                 .collect();
             format!("{{ {} }}", fields.join("; "))
         }
+        (_, None) if schema["additionalProperties"].is_object() => format!(
+            "{{ [key: string]: {} }}",
+            type_text(&schema["additionalProperties"])
+        ),
         (Some(simple), None) => simple.to_owned(),
         (None, None) => "unknown".to_owned(),
     }
@@ -133,7 +143,8 @@ mod tests {
                 .iter()
                 .find_map(|c| line.split_once(c));
             if let Some((ty, _)) = call.and_then(|(_, rest)| rest.split_once('>')) {
-                out.insert(method, schema_of(ty).to_owned());
+                let or_null = if line.contains("get<") { " | null" } else { "" };
+                out.insert(method, format!("{}{or_null}", schema_of(ty)));
             }
         }
         out
@@ -148,6 +159,7 @@ mod tests {
     fn every_type_a_page_names_is_described() {
         let types = page_data().types;
         assert!(types["HomePage"].contains("featured: (ProductCard)[]"));
+        assert!(types["VariantView"].contains("options: { [key: string]: string }"));
         assert!(types["ProductPage"].contains("delivery_estimate?: DeliveryEstimate | null"));
         for (name, text) in &types {
             for word in text.split(|c: char| !c.is_ascii_alphanumeric()) {

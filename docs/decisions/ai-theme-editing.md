@@ -57,7 +57,7 @@ reach. Symlinks cannot exist: the workspace is a path → bytes map and the arch
 regular files only; the builder re-validates the unpacked tree anyway (WP23).
 
 The first message carries the request, the shop's locale and real paths, the editable file list
-(what `list_files` answers) and `page_data`: the type every SDK page method returns and the fields of
+(what `list_files` answers) and `page_data`: the type every SDK page method returns (with `null` where a 404 gives that) and the fields of
 all types these reach. The fields are rendered from the page models' own schemas
 (`ai_edit/page_data.rs`); a test compares the methods with `packages/storefront-sdk/src/server.ts`.
 
@@ -96,7 +96,7 @@ left; otherwise the run fails as `unverified`. A run succeeds only if the last c
 the base, no edit was refused and no check ran. Such a run has nothing to accept or
 discard. A run that stops without a change in any other way is `failed: no_changes`.
 
-A page over the LCP target (1.5 s) but within the limit (2 s) passes. The builder marks it with
+A page over the LCP target (1.5 s) but within the limit (2 s) does not fail for it. The builder marks it with
 `missed_lcp_target_ms` in the report; the model gets it as `notes` in the check result and the panel names
 the page.
 

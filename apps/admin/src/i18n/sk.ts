@@ -1497,7 +1497,7 @@ export const sk: Dictionary = {
       whyUnchanged: "Prečo sa nič nezmenilo",
       slow: {
         title: "Mohlo by byť rýchlejšie",
-        hint: "Tieto stránky kontrolami prešli, ale načítavajú sa pomalšie, než je náš cieľ.",
+        hint: "Tieto stránky sa načítavajú pomalšie, než je náš cieľ.",
         home: "Úvodná stránka: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",
         category:
           "Stránka kategórie: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",

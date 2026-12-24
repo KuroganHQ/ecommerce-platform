@@ -1500,7 +1500,7 @@ export const en = {
       whyUnchanged: "Why nothing changed",
       slow: {
         title: "Could be faster",
-        hint: "These pages passed the checks but load slower than our target.",
+        hint: "These pages load slower than our target.",
         home: "Home page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",
         category:
           "Category page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",

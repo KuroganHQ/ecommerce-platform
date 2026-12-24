@@ -326,7 +326,7 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     assert!(d.steps.iter().all(|s| s.ok));
     let checked = &d.steps[3].detail;
     assert!(
-        checked.contains("/p/x: LCP 1700 ms is over the target of 1500 ms")
+        checked.contains("/p/x: LCP 1700 ms is over the target of 1500 ms, within the LCP limit")
             && !checked.contains("1400"),
         "{checked}"
     );
@@ -651,7 +651,10 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
         "src/pages/index.astro\t72"
     );
     assert!(!data["files"].as_str().unwrap().contains("package.json"));
-    assert_eq!(data["page_data"]["methods"]["product"], "ProductPage");
+    assert_eq!(
+        data["page_data"]["methods"]["product"],
+        "ProductPage | null"
+    );
     assert!(data["page_data"]["types"]["ProductPage"].is_string());
 
     let ai = scripted(|_| end_turn(" "));
@@ -1145,22 +1148,23 @@ async fn a_turn_that_never_matched_the_format_runs_no_tool(db: PgPool) {
 }
 
 /// A stub Messages API that answers after a delay and records the request bodies.
-async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
+async fn slow_anthropic(
+    delay: Duration,
+    answer: Value,
+) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::routing::post;
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = seen.clone();
     let app = axum::Router::new().route(
         "/v1/messages",
         post(move |axum::Json(body): axum::Json<Value>| {
-            let log = log.clone();
+            let (log, mut answer) = (log.clone(), answer.clone());
             async move {
                 log.lock().unwrap().push(body);
                 tokio::time::sleep(delay).await;
-                axum::Json(json!({
-                    "model": "claude-opus-5-6", "stop_reason": "tool_use",
-                    "content": [{"type": "tool_use", "id": "t1", "name": "list_files", "input": {"prefix": ""}}],
-                    "usage": {"input_tokens": 100, "output_tokens": 10}
-                }))
+                answer["model"] = json!("claude-opus-5-6");
+                answer["usage"] = json!({"input_tokens": 100, "output_tokens": 10});
+                axum::Json(answer)
             }
         }),
     );
@@ -1171,9 +1175,46 @@ async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_stop_during_the_last_answer_wins_over_nothing_to_change(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let (url, seen) = slow_anthropic(
+        Duration::from_secs(1),
+        end_turn("The bar is already there."),
+    )
+    .await;
+    let client =
+        platform::ai::Anthropic::new(&url, "sk-test".into(), Duration::from_secs(60), 0).unwrap();
+    let ai = Ai::fake_with_client(Some(Client::Anthropic(Arc::new(client))));
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    let limits = Limits {
+        poll: Duration::from_secs(60),
+        ..Limits::default()
+    };
+    let stop = async {
+        while seen.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        ai_edit::cancel(&mut tx, "owner", run.id).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let (ended, ()) = tokio::join!(
+        ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits),
+        stop
+    );
+    ended.unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "cancelled");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
-    let (url, seen) = slow_anthropic(Duration::from_secs(30)).await;
+    let (url, seen) = slow_anthropic(
+        Duration::from_secs(30),
+        tool_turn(&[("list_files", json!({"prefix": ""}))]),
+    )
+    .await;
     let client =
         platform::ai::Anthropic::new(&url, "sk-test".into(), Duration::from_secs(60), 0).unwrap();
     let ai = Ai::fake_with_client(Some(Client::Anthropic(Arc::new(client))));

@@ -690,7 +690,7 @@ fn speed_notes(checks: &Value) -> Vec<String> {
         .flatten()
         .filter_map(|page| {
             Some(format!(
-                "{}: LCP {} ms is over the target of {} ms, within the limit",
+                "{}: LCP {} ms is over the target of {} ms, within the LCP limit",
                 page["path"].as_str()?,
                 page["lcp_ms"].as_i64()?,
                 page["missed_lcp_target_ms"].as_i64()?
@@ -1132,7 +1132,7 @@ impl Agent<'_> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
             "UPDATE ai_theme_runs
-             SET status = CASE WHEN cancel_requested AND $2 = 'succeeded' THEN 'cancelled' ELSE $2 END,
+             SET status = CASE WHEN cancel_requested AND $2 IN ('succeeded', 'unchanged') THEN 'cancelled' ELSE $2 END,
                  summary = $3, error = $4, diff = $5, report = $6,
                  finished_at = now(), updated_at = now()
              WHERE id = $1",

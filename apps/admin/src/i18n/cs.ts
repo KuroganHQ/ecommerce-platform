@@ -1486,7 +1486,7 @@ export const cs: Dictionary = {
       whyUnchanged: "Proč se nic nezměnilo",
       slow: {
         title: "Mohlo by být rychlejší",
-        hint: "Tyto stránky kontrolami prošly, ale načítají se pomaleji, než je náš cíl.",
+        hint: "Tyto stránky se načítají pomaleji, než je náš cíl.",
         home: "Úvodní stránka: hlavní část se ukáže za {{ seconds }} s, cíl je {{ target }} s.",
         category:
           "Stránka kategorie: hlavní část se ukáže za {{ seconds }} s, cíl je {{ target }} s.",
