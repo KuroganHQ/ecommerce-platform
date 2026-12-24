@@ -1746,6 +1746,7 @@ export const sk: Dictionary = {
     webhooks: "Webhooky",
     adTracking: "Reklamné meranie",
     checkoutOrigins: "Domény pokladne",
+    domains: "Domény",
     platform: "Platforma",
     jobs: "Úlohy na pozadí",
     marketing: "Marketing",
@@ -2223,6 +2224,18 @@ export const sk: Dictionary = {
     hero_winner_newer: "Medzitým sa v obchode objavil víťaz A/B testu. Nič sa neuložilo.",
     hero_test_running: "Beží A/B test bannera. Najprv ho zastavte.",
     no_live_theme: "Obchod nemá zverejnený vzhľad, v ktorom by sa dal náhľad ukázať.",
+    domain_unavailable: "Túto doménu nemožno pripojiť. Obráťte sa, prosím, na podporu.",
+    domain_not_ready: "Doména zatiaľ nefunguje, preto nemôže byť hlavnou adresou.",
+    bare_domain:
+      "Adresu bez www nemožno pripojiť. Pripojte ju s www a u registrátora nastavte presmerovanie adresy bez www na ňu.",
+    reserved_hostname: "Táto adresa patrí platforme. Použite vlastnú doménu.",
+    invalid_hostname: "Toto nie je názov domény. Napíšte ho ako www.example.cz.",
+    too_many_domains: "Obchod má 20 domén, viac ich mať nemôže. Najprv niektorú odoberte.",
+    main_domain:
+      "Toto je hlavná adresa. Najprv nastavte ako hlavnú inú doménu alebo odoberte ostatné domény trhu.",
+    platform_domain: "Adresu od platformy nemožno odobrať.",
+    checked_just_now:
+      "Doména sa práve kontroluje alebo bola skontrolovaná pred chvíľou. Skúste to znova o pol minúty.",
   },
   auth: {
     signInTitle: "Prihlásenie",
@@ -3010,6 +3023,9 @@ export const sk: Dictionary = {
       },
       domain: {
         added: "Pridaná webová adresa",
+        verified: "Overené vlastníctvo webovej adresy",
+        made_main: "Nastavená hlavná webová adresa",
+        removed: "Odobratá webová adresa",
       },
       checkout_origin: {
         history_recorded: "Potvrdená história webovej adresy",
@@ -3545,7 +3561,7 @@ export const sk: Dictionary = {
     lead: "Kde zákazníci každej webovej adresy vášho obchodu dokončujú objednávku. Túto stránku potrebujete, len keď chcete pokladňu presunúť; dovtedy tu nemusíte nič robiť.",
     empty: "Zatiaľ žiadne webové adresy",
     emptyDesc:
-      "Doménu obchodu pridáva a overuje prevádzkovateľ platformy. Keď je hotovo, adresa sa objaví tu.",
+      "Doménu pripojíte v Nastaveniach, Domény. Jej adresa sa tu objaví, hneď ako bude overená.",
     mode: "Pokladňa",
     generation: "Číslo nastavenia",
     history: "História adresy",
@@ -4594,5 +4610,76 @@ export const sk: Dictionary = {
     overtaken:
       "Nahradil banner, kým ste ho upravovali, takže váš rozpracovaný návrh už neexistuje. Začnite znovu od bannera, ktorý je teraz v obchode.",
     overtakenAction: "Ukázať banner z obchodu",
+  },
+  domains: {
+    title: "Domény",
+    lead: "Pripojte doménu, ktorú vlastníte, aby zákazníci našli obchod na vašej adrese.",
+    ownerOnly: "Domény môže meniť len vlastník obchodu.",
+    add: "Pripojiť doménu",
+    addSubmit: "Pokračovať",
+    list: "Domény podľa trhov",
+    none: "Tento trh zatiaľ nemá žiadnu adresu.",
+    hostname: "Doména",
+    hostnameHint: "Doména, ktorú už vlastníte, napríklad www.example.cz.",
+    market: "Otvára trh",
+    main: "Hlavná adresa",
+    state_waiting_dns: "Čaká na DNS",
+    state_waiting_certificate: "Čaká na certifikát",
+    state_working: "Funguje",
+    unavailable: "Nemožno pripojiť",
+    isMain: "Túto adresu používajú zákazníci.",
+    isMainWithOthers: "Túto adresu používajú zákazníci. Ostatné funkčné adresy trhu vedú sem.",
+    leadsToMain: "Kto otvorí túto adresu, je presmerovaný na {{main}}.",
+    opensToo: "Obchod sa otvára aj na tejto adrese. Hlavná adresa je {{main}}.",
+    opens: "Na tejto adrese sa otvára obchod.",
+    setRecords:
+      "Pridajte tieto záznamy tam, kde doménu spravujete, zvyčajne u firmy, kde ste ju kúpili. Zmena sa môže prejaviť až o niekoľko hodín.",
+    certificateComing:
+      "Záznamy sú správne. Certifikát pre zabezpečené pripojenie ešte nie je pripravený; nemusíte nič robiť.",
+    mainBroken:
+      "Toto je hlavná adresa, ale práve teraz nefunguje. Ostatné adresy trhu dovtedy otvárajú obchod samy.",
+    isUnavailable: "Túto doménu nemožno k vášmu obchodu pripojiť. Obráťte sa, prosím, na podporu.",
+    records: "Záznamy DNS",
+    purpose_ownership: "Dokazuje, že je doména vaša",
+    purpose_shop: "Otvára obchod",
+    purpose_checkout: "Otvára pokladňu",
+    record_unchecked: "Zatiaľ neskontrolované",
+    record_ok: "Správne",
+    record_missing: "Nenájdené",
+    record_other: "Iná hodnota",
+    type: "Typ",
+    name: "Názov",
+    value: "Hodnota",
+    found: "Namiesto toho nájdené: {{values}}",
+    copy: "Kopírovať",
+    copied: "Skopírované",
+    copyFailed: "Kopírovanie sa nepodarilo. Označte text a skopírujte ho sami.",
+    shortNames:
+      "Niektoré firmy dopĺňajú vašu doménu k názvu samy. Vtedy zadajte len časť pred ňou.",
+    forward:
+      "Aby fungovala aj adresa {{bare}}, nastavte u registrátora jej presmerovanie na {{host}}.",
+    checkNow: "Skontrolovať teraz",
+    checkStarted: "Kontrola sa začala",
+    checkingNow: "Práve sa kontroluje.",
+    checkOverdue: "Posledná kontrola sa neskončila. Skúste ju znova tlačidlom Skontrolovať teraz.",
+    checkedNext: "Skontrolované {{at}}. Ďalšia kontrola prebehne sama {{next}}.",
+    checkedWorking: "Naposledy skontrolované {{at}}.",
+    checksEnded:
+      "Naposledy skontrolované {{at}}. Sama sa už doména nekontroluje. Keď záznamy nastavíte, použite Skontrolovať teraz.",
+    makeMain: "Nastaviť ako hlavnú",
+    mainTitle: "Nastaviť {{host}} ako hlavnú adresu?",
+    mainMoves: "Kto otvorí inú adresu tohto trhu, bude presmerovaný na {{host}}.",
+    mainLinks: "Odkazy v e-mailoch, produktových feedoch a vyhľadávačoch ju odteraz používajú.",
+    mainCarts:
+      "Objednávku, ktorá už je v pokladni, možno dokončiť. Košík, ktorý v pokladni ešte nie je, zostane na starej adrese, takže na novej vyzerá prázdny.",
+    madeMain: "{{host}} je hlavná adresa",
+    remove: "Odobrať",
+    removeTitle: "Odobrať {{host}}?",
+    removeStops:
+      "{{host}} už nebude otvárať obchod. Odkazy na ňu v e-mailoch, vyhľadávačoch a porovnávačoch cien prestanú fungovať a objednávku v jej pokladni sa nebude dať dokončiť.",
+    removeMain: "Hlavnou adresou bude znova {{host}}.",
+    removeUnproven:
+      "Obchod sa na tejto adrese nikdy neotváral, takže sa pre zákazníkov nič nezmení.",
+    removed: "Doména {{host}} bola odobratá",
   },
 };

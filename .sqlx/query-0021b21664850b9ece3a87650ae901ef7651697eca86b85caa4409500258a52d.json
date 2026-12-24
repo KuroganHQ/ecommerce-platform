@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.hostname, d.market_id, d.is_primary AS is_main,\n                  d.certificate_at IS NOT NULL OR (d.verified_at IS NOT NULL\n                      AND platform.is_platform_hostname(d.hostname)) AS \"works!\",\n                  platform.is_platform_hostname(d.hostname) AS \"platform!\"\n           FROM platform.domains d\n           WHERE d.tenant_id = $1 AND d.market_id = (SELECT market_id FROM platform.domains\n                                                     WHERE tenant_id = $1 AND hostname = $2)\n           ORDER BY d.hostname FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hostname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "hostname"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "market_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "market_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_main",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "is_primary"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "works!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "platform!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0021b21664850b9ece3a87650ae901ef7651697eca86b85caa4409500258a52d"
+}

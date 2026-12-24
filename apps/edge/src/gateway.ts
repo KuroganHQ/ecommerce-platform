@@ -75,6 +75,7 @@ import {
   REVIEW_PAGE,
   WITHDRAWAL_PAGE,
 } from "./link-exchange.ts";
+import { mainDomainRedirect } from "./main-domain.ts";
 import {
   CLIENT_PAGE_TOKEN_HEADER,
   pageToken,
@@ -2379,6 +2380,8 @@ ${
           clientIp,
         );
     }
+    const moved = await mainDomainRedirect(site, req.method, url, (h) => resolver.resolve(h));
+    if (moved) return moved;
     if (p === "/_p/consent") return consentProxy(site, req, host, port, clientIp);
     // `/<locale>/…` of a non-default market locale (spec §9.1): theme pages and island reads
     // render in that locale from the unprefixed path. The locale is part of the cache key; the

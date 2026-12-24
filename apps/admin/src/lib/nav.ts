@@ -190,6 +190,7 @@ export const sections: readonly NavSection[] = [
     description: "nav.topics.shopDesc",
     pages: [
       { href: "/markets", chatPage: "markets", label: "nav.markets", min: "staff" },
+      { href: "/settings/domains", chatPage: "domains", label: "nav.domains", min: "staff" },
       {
         href: "/settings/checkout-origins",
         chatPage: "checkout_origins",

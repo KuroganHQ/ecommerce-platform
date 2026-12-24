@@ -31,7 +31,7 @@ export const mailpit = `http://127.0.0.1:${env("MAILPIT_UI_PORT", "58025")}`;
 export const run = Date.now().toString(36);
 
 /** Direct exec avoids Compose's per-call project resolution and bounds a stuck test probe. */
-export function dockerExec(service: "api" | "postgres", args: string[]): string {
+export function dockerExec(service: "api" | "postgres" | "mocks", args: string[]): string {
   const project = env("COMPOSE_PROJECT_NAME", "ecommerce");
   return execFileSync("docker", ["exec", `${project}-${service}-1`, ...args], {
     cwd: root,

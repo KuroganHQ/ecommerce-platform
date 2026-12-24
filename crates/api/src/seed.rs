@@ -442,7 +442,7 @@ impl Seeder<'_> {
             }
         };
         tx.commit().await?;
-        if tenancy::domain(self.db, SK_HOST).await.is_err() {
+        if tenancy::resolve_host(self.db, SK_HOST).await?.is_none() {
             tenancy::add_domain(self.db, TENANT, SK_HOST, Some("sk"), true).await?;
         }
         Ok((cz, sk))

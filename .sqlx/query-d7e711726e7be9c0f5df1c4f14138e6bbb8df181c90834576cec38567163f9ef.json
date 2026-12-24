@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.domains SET is_primary = true WHERE tenant_id = $1 AND hostname = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7e711726e7be9c0f5df1c4f14138e6bbb8df181c90834576cec38567163f9ef"
+}

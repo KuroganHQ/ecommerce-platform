@@ -96,7 +96,12 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
         origin
     });
+    let domains = commerce::domain_checks::Checker::new(
+        platform::config::DomainConfig::from_env(env)?,
+        fetch.clone(),
+    )?;
     let extra = handlers::Extra {
+        domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         fetch,
         urls,

@@ -1,0 +1,128 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.hostname, d.market_id, d.is_primary, d.verification_token, d.dns_check,\n                  d.checked_at, d.next_check_at, d.verified_at IS NOT NULL AS \"verified!\",\n                  d.certificate_at IS NOT NULL AS \"certificate!\",\n                  platform.is_platform_hostname(d.hostname) AS \"platform!\",\n                  EXISTS (SELECT 1 FROM platform.hostname_claims c\n                          WHERE c.hostname = d.hostname AND c.tenant_id <> d.tenant_id) AS \"unavailable!\"\n           FROM platform.domains d WHERE d.tenant_id = $1\n           ORDER BY d.is_primary DESC, d.created_at, d.hostname",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hostname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "hostname"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "market_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "market_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_primary",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "is_primary"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "verification_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "verification_token"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "dns_check",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "dns_check"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "next_check_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "next_check_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "certificate!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "platform!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "unavailable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "03cf3bb961be0829727e49e79dfce4d5f5b11200a29cb017ac821c9eb37ee250"
+}

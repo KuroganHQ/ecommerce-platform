@@ -3,16 +3,15 @@
 //! `make admin args="create-tenant --slug demo --name Demo --owner-email owner@example.com"`.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::{Context, anyhow, bail};
 use clap::Subcommand;
+use commerce::domain_checks::{self, Checker};
 use commerce::tenancy::{self, CreatedTenant, NewTenant};
 use commerce::themes::{self, ArtifactKind};
-use platform::config::{S3Config, StorefrontConfig};
+use platform::config::{AppEnv, DomainConfig, S3Config, StorefrontConfig};
+use platform::http::SafeClient;
 use platform::storage::Storage;
-use reqwest::Url;
-use serde::Deserialize;
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -39,12 +38,12 @@ pub enum AdminCommand {
         /// Market code; the default market when omitted.
         #[arg(long)]
         market: Option<String>,
-        /// Make it the market's primary domain.
+        /// Make it the market's primary domain (`.localhost` only: any other must work first).
         #[arg(long)]
         primary: bool,
     },
-    /// Check the domain's verification TXT record (DNS stub: the mocks service) and mark it
-    /// verified when it matches.
+    /// Check the domain's verification TXT record and give the domain to the tenant whose value
+    /// it holds.
     VerifyDomain {
         #[arg(long)]
         host: String,
@@ -118,20 +117,21 @@ pub enum AdminCommand {
 /// Settings only the CLI needs (read when a command runs).
 struct CliEnv {
     auth: platform::config::AuthServiceConfig,
-    dns_txt_url: Url,
     admin_url: String,
 }
 
-fn env_url(name: &str) -> anyhow::Result<Url> {
-    let raw = std::env::var(name).with_context(|| format!("{name} is not set"))?;
-    Url::parse(&raw).with_context(|| format!("{name} is not a URL"))
+fn domain_config() -> anyhow::Result<DomainConfig> {
+    let env = std::env::var("APP_ENV")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(AppEnv::Prod);
+    Ok(DomainConfig::from_env(env)?)
 }
 
 impl CliEnv {
     fn load() -> anyhow::Result<Self> {
         Ok(Self {
             auth: platform::config::AuthServiceConfig::from_env()?,
-            dns_txt_url: env_url("DNS_TXT_URL")?,
             admin_url: std::env::var("ADMIN_ORIGIN").context("ADMIN_ORIGIN is not set")?,
         })
     }
@@ -182,9 +182,6 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
         _ => {}
     }
     let env = CliEnv::load()?;
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()?;
     match cmd {
         AdminCommand::CreateTenant {
             slug,
@@ -212,6 +209,7 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
             market,
             primary,
         } => {
+            domain_checks::ensure_connectable(&domain_config()?, &host)?;
             let d = tenancy::add_domain(db, &tenant, &host, market.as_deref(), primary).await?;
             print_json(&json!({
                 "hostname": d.hostname,
@@ -220,16 +218,13 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
             }))
         }
         AdminCommand::VerifyDomain { host } => {
-            let d = tenancy::domain(db, &host).await?;
-            let records = txt_records(&http, &env.dns_txt_url, &d.txt_name()).await?;
-            let verified = tenancy::verify_domain(db, &host, &records).await?;
-            print_json(&json!({ "hostname": d.hostname, "verified": verified }))?;
+            let host = tenancy::normalize_host(&host)?;
+            let name = tenancy::txt_name(&host);
+            let checker = Checker::new(domain_config()?, SafeClient::from_env()?)?;
+            let verified = tenancy::verify_domain(db, &host, &checker.txt(&name).await?).await?;
+            print_json(&json!({ "hostname": host, "verified": verified }))?;
             if !verified {
-                bail!(
-                    "TXT record {} does not contain {}",
-                    d.txt_name(),
-                    d.txt_value()
-                );
+                bail!("TXT record {name} does not hold the value add-domain printed");
             }
             Ok(())
         }
@@ -431,25 +426,6 @@ async fn publish_artifacts(
     }
     edge_purge()?.all().await;
     print_json(&serde_json::Value::Object(out))
-}
-
-#[derive(Deserialize)]
-struct TxtAnswer {
-    records: Vec<String>,
-}
-
-/// ponytail: HTTP DNS stub (apps/mocks); swap for a real resolver (hickory) with real domains.
-async fn txt_records(http: &reqwest::Client, url: &Url, name: &str) -> anyhow::Result<Vec<String>> {
-    let mut url = url.clone();
-    url.query_pairs_mut().append_pair("name", name);
-    let answer: TxtAnswer = http
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    Ok(answer.records)
 }
 
 async fn reindex(db: &PgPool, tenant: Option<&str>) -> anyhow::Result<()> {

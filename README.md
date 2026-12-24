@@ -196,8 +196,15 @@ default CZ market, the `<slug>.localhost` domain and an owner, who gets a magic 
 make admin args="create-tenant --slug demo --name 'Demo shop' --owner-email owner@example.com"
 # open the link from http://mail.localhost:8080; it signs in and verifies the address
 make admin args="add-domain --tenant demo --host shop.example.cz"      # prints the TXT record
-make admin args="verify-domain --host shop.example.cz"                 # checks it (DNS stub)
+make admin args="verify-domain --host shop.example.cz"                 # checks the TXT record
 ```
+
+An owner does the same in the admin (Settings, Markets). The worker checks a new domain by itself
+for three days: the TXT record, the addresses of `<host>` and `checkout.<host>`, and that both
+answer with a valid certificate. Only then can it become the main domain. `DOMAIN_CNAME_TARGET` and
+`DOMAIN_APEX_ADDRESSES` are what merchants point at; `DNS_QUERY_URL` is the DNS over HTTPS
+resolver (default Cloudflare). Locally both checks ask the mocks service (`PUT /dns/records`,
+`PUT /certificates`).
 
 Owners and admins invite more staff from the admin SPA (Staff screen) or with
 `POST /admin/v1/staff/invitations`; a shop always keeps at least one owner.

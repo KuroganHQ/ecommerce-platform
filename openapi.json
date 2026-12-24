@@ -5255,6 +5255,395 @@
         ]
       }
     },
+    "/admin/v1/domains": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every domain of the shop with its DNS records and state.",
+        "operationId": "list_domains",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Adds a domain to a market (owner; login at most 15 minutes old). It is checked by itself\nuntil it works. `409 domain_unavailable` when the name cannot be connected; `422 bare_domain`\nwhen the platform has no addresses for a domain without `www`.",
+        "operationId": "add_domain",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopDomain"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/domains/{hostname}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Removes a domain (owner; login at most 15 minutes old). `409 main_domain` while it is the\nmain one and another own domain works; `409 platform_domain` for the platform's address.",
+        "operationId": "remove_domain",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "hostname",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/domains/{hostname}/check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Checks the domain now and keeps checking it for a while (owner). `429 checked_just_now`\nwithin 30 seconds of the last check.",
+        "operationId": "check_domain",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "hostname",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopDomain"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/domains/{hostname}/main": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Makes a working domain the main one of its market (owner; login at most 15 minutes old). The\nmarket's other domains redirect to it. `409 domain_not_ready` before it works.",
+        "operationId": "make_main_domain",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "hostname",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopDomain"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/email-branding": {
       "get": {
         "tags": [
@@ -27326,6 +27715,7 @@
           "Recommendations",
           "Experiments",
           "Markets",
+          "Domains",
           "CheckoutOrigins",
           "Legal",
           "PaymentMethods",
@@ -28786,6 +29176,9 @@
               "tenant.created",
               "market.created",
               "domain.added",
+              "domain.verified",
+              "domain.made_main",
+              "domain.removed",
               "checkout_origin.history_recorded",
               "checkout_origin.mode_switched",
               "storefront_token.rotated",
@@ -33353,6 +33746,83 @@
           "pending",
           "ready",
           "failed"
+        ]
+      },
+      "DomainInput": {
+        "type": "object",
+        "required": [
+          "market_id",
+          "hostname"
+        ],
+        "properties": {
+          "hostname": {
+            "type": "string",
+            "example": "www.example.cz"
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DomainList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopDomain"
+            }
+          }
+        }
+      },
+      "DomainRecord": {
+        "type": "object",
+        "description": "One DNS record to set, with what the last check found.",
+        "required": [
+          "purpose",
+          "type",
+          "name",
+          "value",
+          "status",
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values the name has instead."
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/RecordPurpose"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordStatus"
+          },
+          "type": {
+            "type": "string",
+            "description": "`TXT`, `CNAME`, `A` or `AAAA`."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "DomainState": {
+        "type": "string",
+        "enum": [
+          "waiting_dns",
+          "waiting_certificate",
+          "working"
         ]
       },
       "Download": {
@@ -41859,6 +42329,23 @@
           }
         }
       },
+      "RecordPurpose": {
+        "type": "string",
+        "enum": [
+          "ownership",
+          "shop",
+          "checkout"
+        ]
+      },
+      "RecordStatus": {
+        "type": "string",
+        "enum": [
+          "unchecked",
+          "ok",
+          "missing",
+          "other"
+        ]
+      },
       "Redirect": {
         "type": "object",
         "required": [
@@ -42323,6 +42810,13 @@
           "market_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "redirect_hostname": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The market's main domain, when it works and this host is another of its domains: the\nedge sends page reads there."
           },
           "retained_artifacts": {
             "type": "array",
@@ -43974,6 +44468,64 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ShopDomain": {
+        "type": "object",
+        "description": "A shop's domain as the admin shows it.",
+        "required": [
+          "hostname",
+          "market_id",
+          "is_main",
+          "is_platform",
+          "state",
+          "unavailable",
+          "records"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "is_main": {
+            "type": "boolean",
+            "description": "The market's other domains redirect here once it works."
+          },
+          "is_platform": {
+            "type": "boolean",
+            "description": "Given by the platform: nothing to set up, and it cannot be removed."
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "next_check_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it is checked again by itself; absent when the checks ended."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DomainRecord"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/DomainState"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "The name cannot be connected to this shop, whatever its records say."
           }
         }
       },

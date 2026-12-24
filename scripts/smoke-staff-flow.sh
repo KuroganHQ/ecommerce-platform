@@ -50,7 +50,7 @@ added=$(admin add-domain --tenant "acme-$run" --host "$host")
 txt_name=$(jq -r .txt_record.name <<<"$added")
 txt_value=$(jq -r .txt_record.value <<<"$added")
 if admin verify-domain --host "$host" >/dev/null 2>&1; then fail "verified without a TXT record"; fi
-"${compose[@]}" exec -T mocks node -e "fetch('http://127.0.0.1:4010/dns/txt',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({name:process.argv[1],records:[process.argv[2]]})}).then(r=>{if(!r.ok)process.exit(1)})" "$txt_name" "$txt_value"
+"${compose[@]}" exec -T mocks node -e "fetch('http://127.0.0.1:4010/dns/records',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({name:process.argv[1],type:'TXT',records:[process.argv[2]]})}).then(r=>{if(!r.ok)process.exit(1)})" "$txt_name" "$txt_value"
 admin verify-domain --host "$host" | jq -c .
 "${compose[@]}" exec -T caddy wget -qO- --header "Authorization: Bearer $INTERNAL_API_TOKEN" \
   "http://api:8000/internal/v1/resolve?host=$host" | jq -c '{hostname, tenant_slug}'

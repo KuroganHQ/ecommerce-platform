@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 1 AS \"one!\" FROM platform.domains\n           WHERE tenant_id = $1 AND hostname = $2 AND NOT platform.is_platform_hostname(hostname)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "one!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cd65d0438c4847e3a546cd8a1d1a263a24d9c08fee3ad6359a25b4f832f3e6b7"
+}

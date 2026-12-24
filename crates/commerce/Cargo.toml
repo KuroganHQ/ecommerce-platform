@@ -24,6 +24,7 @@ image.workspace = true
 infer.workspace = true
 object_store.workspace = true
 platform.workspace = true
+psl.workspace = true
 qrcode.workspace = true
 quick-xml.workspace = true
 rand.workspace = true

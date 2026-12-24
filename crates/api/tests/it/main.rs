@@ -15,6 +15,7 @@ mod checkout;
 mod company;
 mod content;
 mod customers;
+mod domains;
 mod experiments;
 mod feeds;
 mod flows;

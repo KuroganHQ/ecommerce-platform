@@ -249,6 +249,7 @@ async fn serve() -> anyhow::Result<()> {
     let state = api::AppState {
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
+        domains: platform::config::DomainConfig::from_env(cfg.env)?,
         experiments,
         auth_service,
         db: db.clone(),

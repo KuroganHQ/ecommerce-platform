@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,\n                                       next_check_at, check_until)\n         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END,\n                 CASE WHEN NOT $5 THEN $6::timestamptz END,\n                 CASE WHEN NOT $5 THEN $7::timestamptz END)\n         RETURNING verification_token",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "verification_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "verification_token"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "989b11f036c2de1b004645cbc9d192594fa1a77ca84532145b0453b994274b8f"
+}

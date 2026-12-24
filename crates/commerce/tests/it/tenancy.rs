@@ -557,8 +557,8 @@ async fn account_domain_and_shop_registration_serialize(db: PgPool) {
 
     let mut registration = runtime.begin().await.unwrap();
     sqlx::query(
-        "INSERT INTO platform.domains (hostname, tenant_id, market_id)
-         VALUES ('shop.other.example', $1, $2)",
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
+         VALUES ('shop.other.example', $1, $2, now())",
     )
     .bind(alpha.tenant_id)
     .bind(alpha.market_id)
@@ -655,7 +655,7 @@ async fn add_domain_after_create_tenant_of_the_hostname_gets_already_exists(db: 
     .await;
     created.unwrap();
     let err = added.unwrap_err();
-    assert_eq!(err.code(), "already_exists", "{err:?}");
+    assert_eq!(err.code(), "domain_unavailable", "{err:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -665,7 +665,10 @@ async fn merchant_attestation_needs_actor_time_and_version(db: PgPool) {
         .await
         .unwrap();
     for host in ["shop.alpha.example", "legacy-alpha.localhost"] {
-        tenancy::add_domain(&runtime, "alpha", host, None, false)
+        let domain = tenancy::add_domain(&runtime, "alpha", host, None, false)
+            .await
+            .unwrap();
+        tenancy::verify_domain(&runtime, host, &[domain.txt_value()])
             .await
             .unwrap();
     }
@@ -691,6 +694,55 @@ async fn merchant_attestation_needs_actor_time_and_version(db: PgPool) {
     )
     .await
     .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unproven_domain_does_not_block_the_shop_that_proves_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    for slug in ["alpha", "beta"] {
+        tenancy::create_tenant(&runtime, &owner(slug))
+            .await
+            .unwrap();
+    }
+    let host = "shop.example.cz";
+    let typed_in = tenancy::add_domain(&runtime, "alpha", host, None, false)
+        .await
+        .unwrap();
+    let owned = tenancy::add_domain(&runtime, "beta", host, None, false)
+        .await
+        .expect("a name nobody proved is free");
+    assert_ne!(typed_in.txt_value(), owned.txt_value());
+
+    assert!(
+        tenancy::verify_domain(&runtime, host, &[owned.txt_value()])
+            .await
+            .unwrap()
+    );
+    let resolved = tenancy::resolve_host(&runtime, host)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resolved.tenant_slug, "beta");
+
+    let late = tenancy::verify_domain(&runtime, host, &[typed_in.txt_value()]).await;
+    assert_eq!(late.unwrap_err().code(), "domain_unavailable");
+    tenancy::create_tenant(&runtime, &owner("gamma"))
+        .await
+        .unwrap();
+    let refused = async || {
+        let err = tenancy::add_domain(&runtime, "gamma", host, None, false)
+            .await
+            .unwrap_err();
+        (err.code(), err.to_string())
+    };
+    let in_use = refused().await;
+    assert_eq!(in_use.0, "domain_unavailable");
+    let mut tx = tenant_tx(&runtime, resolved.tenant_id).await.unwrap();
+    tenancy::remove_domain(&mut tx, "user-owner", host)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(refused().await, in_use, "given up reads like in use");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -722,7 +774,7 @@ async fn retired_platform_hostname_not_reassigned(db: PgPool) {
             .await
             .unwrap_err()
             .code(),
-        "already_exists"
+        "domain_unavailable"
     );
     let err = sqlx::query(
         "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
@@ -813,7 +865,10 @@ async fn account_domain_cannot_host_storefront(db: PgPool) {
     tenancy::create_tenant(&runtime, &owner("alpha"))
         .await
         .unwrap();
-    tenancy::add_domain(&runtime, "alpha", "shop.example.cz", None, false)
+    let domain = tenancy::add_domain(&runtime, "alpha", "shop.example.cz", None, false)
+        .await
+        .unwrap();
+    tenancy::verify_domain(&runtime, "shop.example.cz", &[domain.txt_value()])
         .await
         .unwrap();
 
@@ -868,8 +923,7 @@ async fn migration_backfills_populated_domains_isolated(db: PgPool) {
     .await
     .unwrap();
 
-    migrator.run(&db).await.unwrap();
-    migrator.run(&db).await.unwrap();
+    migrator.run_to(20261023000000, &db).await.unwrap();
 
     let origins: Vec<(String, String, i64, String, Option<String>)> = sqlx::query_as(
         "SELECT origin, mode, mode_generation, history, attested_by

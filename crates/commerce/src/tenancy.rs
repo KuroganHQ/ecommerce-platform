@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use platform::Error;
+use platform::config::DomainConfig;
 use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -10,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::checkout_access::ShopOrigin;
+use crate::domain_checks::{self, DnsCheck, DomainRecord};
 use crate::{audit, capability, id, storefront, themes, unique_violation};
 
 /// Staff roles, weakest first (spec §5.3). `staff` has no settings, payment config, staff
@@ -93,7 +95,7 @@ fn invalid(code: &'static str, detail: &str) -> Error {
 }
 
 /// Local development hostnames resolve to loopback, so there is nothing to verify.
-fn is_local(host: &str) -> bool {
+pub(crate) fn is_local(host: &str) -> bool {
     host.ends_with(".localhost")
 }
 
@@ -163,7 +165,16 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
     )
     .execute(&mut *tx)
     .await
-    .map_err(|e| domain_insert_error(e, &hostname))?;
+    .map_err(|e| {
+        if unique_violation(&e) {
+            Error::Conflict {
+                code: "already_exists",
+                detail: format!("domain {hostname} is already registered"),
+            }
+        } else {
+            domain_error(e, &hostname)
+        }
+    })?;
     sqlx::query!(
         "INSERT INTO staff_members (tenant_id, user_id, email, role) VALUES ($1, $2, $3, 'owner')",
         tenant_id,
@@ -210,19 +221,102 @@ pub struct Domain {
     pub verified: bool,
 }
 
+pub fn txt_name(host: &str) -> String {
+    format!("_commerce-verification.{host}")
+}
+
+pub fn txt_value(token: &str) -> String {
+    format!("commerce-verification={token}")
+}
+
 impl Domain {
-    /// Where the TXT record must be published (A29 stub, see [`verify_domain`]).
     pub fn txt_name(&self) -> String {
-        format!("_commerce-verification.{}", self.hostname)
+        txt_name(&self.hostname)
     }
 
     pub fn txt_value(&self) -> String {
-        format!("commerce-verification={}", self.verification_token)
+        txt_value(&self.verification_token)
     }
 }
 
-/// Adds a domain for a market (the default market when `market_code` is `None`).
-/// `*.localhost` domains are verified immediately; others wait for [`verify_domain`].
+const MAX_DOMAINS: i64 = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DomainState {
+    /// Not proven yet, or a record is missing or wrong.
+    WaitingDns,
+    /// The records are right; the address has no valid certificate yet.
+    WaitingCertificate,
+    Working,
+}
+
+/// A shop's domain as the admin shows it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ShopDomain {
+    pub hostname: String,
+    pub market_id: Uuid,
+    /// The market's other domains redirect here once it works.
+    pub is_main: bool,
+    /// Given by the platform: nothing to set up, and it cannot be removed.
+    pub is_platform: bool,
+    pub state: DomainState,
+    /// The name cannot be connected to this shop, whatever its records say.
+    pub unavailable: bool,
+    pub records: Vec<DomainRecord>,
+    pub checked_at: Option<DateTime<Utc>>,
+    /// When it is checked again by itself; absent when the checks ended.
+    pub next_check_at: Option<DateTime<Utc>>,
+}
+
+pub async fn domains(tx: &mut TenantTx, cfg: &DomainConfig) -> Result<Vec<ShopDomain>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT d.hostname, d.market_id, d.is_primary, d.verification_token, d.dns_check,
+                  d.checked_at, d.next_check_at, d.verified_at IS NOT NULL AS "verified!",
+                  d.certificate_at IS NOT NULL AS "certificate!",
+                  platform.is_platform_hostname(d.hostname) AS "platform!",
+                  EXISTS (SELECT 1 FROM platform.hostname_claims c
+                          WHERE c.hostname = d.hostname AND c.tenant_id <> d.tenant_id) AS "unavailable!"
+           FROM platform.domains d WHERE d.tenant_id = $1
+           ORDER BY d.is_primary DESC, d.created_at, d.hostname"#,
+        tx.tenant_id()
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            let check: DnsCheck = r
+                .dns_check
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| Error::Internal(format!("dns_check of {}: {e}", r.hostname)))?
+                .unwrap_or_default();
+            let state = if r.platform || r.certificate {
+                DomainState::Working
+            } else if r.verified && check.addresses_ok() {
+                DomainState::WaitingCertificate
+            } else {
+                DomainState::WaitingDns
+            };
+            Ok(ShopDomain {
+                records: if r.platform {
+                    vec![]
+                } else {
+                    domain_checks::records(cfg, &r.hostname, &r.verification_token, &check)
+                },
+                hostname: r.hostname,
+                market_id: r.market_id,
+                is_main: r.is_primary,
+                is_platform: r.platform,
+                state,
+                unavailable: r.unavailable,
+                checked_at: r.checked_at,
+                next_check_at: r.next_check_at,
+            })
+        })
+        .collect()
+}
+
 pub async fn add_domain(
     db: &PgPool,
     tenant_slug: &str,
@@ -230,7 +324,6 @@ pub async fn add_domain(
     market_code: Option<&str>,
     primary: bool,
 ) -> Result<Domain, Error> {
-    let host = normalize_host(host)?;
     let tenant_id = sqlx::query_scalar!(
         "SELECT id FROM platform.tenants WHERE slug = $1",
         tenant_slug
@@ -247,38 +340,101 @@ pub async fn add_domain(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Error::NotFound)?;
-    if primary {
-        sqlx::query!(
-            "UPDATE platform.domains SET is_primary = false WHERE market_id = $1",
-            market_id
-        )
-        .execute(&mut *tx)
-        .await?;
+    let domain =
+        add_market_domain(&mut tx, audit::PLATFORM_ACTOR, market_id, host, primary).await?;
+    tx.commit().await?;
+    Ok(domain)
+}
+
+fn check_custom_host(host: &str) -> Result<(), Error> {
+    if host.parse::<std::net::IpAddr>().is_ok() || psl::domain_str(host).is_none() {
+        return Err(invalid(
+            "invalid_hostname",
+            "not a domain name a shop can use",
+        ));
     }
+    if host.starts_with("checkout.") || host.starts_with("preview-") {
+        return Err(invalid(
+            "reserved_hostname",
+            "names starting with checkout. or preview- are used by the platform",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn add_market_domain(
+    tx: &mut TenantTx,
+    actor: &str,
+    market_id: Uuid,
+    host: &str,
+    primary: bool,
+) -> Result<Domain, Error> {
+    let host = normalize_host(host)?;
+    let tenant_id = tx.tenant_id();
     let local = is_local(&host);
+    if !local {
+        check_custom_host(&host)?;
+        if primary {
+            return Err(not_ready(&host));
+        }
+    }
+    sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let seen = sqlx::query!(
+        r#"SELECT EXISTS (SELECT 1 FROM platform.hostname_claims
+                          WHERE hostname = $1 AND tenant_id <> $2) AS "unavailable!",
+                  (SELECT count(*) FROM platform.domains WHERE tenant_id = $2) AS "count!""#,
+        host,
+        tenant_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if seen.unavailable {
+        return Err(unavailable(&host));
+    }
+    if seen.count >= MAX_DOMAINS {
+        return Err(Error::Conflict {
+            code: "too_many_domains",
+            detail: format!("a shop can have at most {MAX_DOMAINS} domains"),
+        });
+    }
+    if primary {
+        clear_main(tx, market_id).await?;
+    }
+    let (first_check, check_until) = domain_checks::window();
     let token = sqlx::query_scalar!(
-        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,
+                                       next_check_at, check_until)
+         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END,
+                 CASE WHEN NOT $5 THEN $6::timestamptz END,
+                 CASE WHEN NOT $5 THEN $7::timestamptz END)
          RETURNING verification_token",
         host,
         tenant_id,
         market_id,
         primary,
-        local
+        local,
+        first_check,
+        check_until
     )
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
-    .map_err(|e| domain_insert_error(e, &host))?;
+    .map_err(|e| domain_error(e, &host))?;
+    if !local {
+        domain_checks::schedule(tx, &host, first_check).await?;
+    }
     audit::record(
-        &mut tx,
-        audit::PLATFORM_ACTOR,
+        tx,
+        actor,
         "domain.added",
         "domain",
         Some(&host),
         &json!({ "market_id": market_id, "primary": primary }),
     )
     .await?;
-    tx.commit().await?;
+    domain_changed(tx, &host).await?;
     Ok(Domain {
         hostname: host,
         verification_token: token,
@@ -286,53 +442,215 @@ pub async fn add_domain(
     })
 }
 
-fn domain_insert_error(e: sqlx::Error, host: &str) -> Error {
-    if unique_violation(&e) {
-        return Error::Conflict {
-            code: "already_exists",
-            detail: format!("domain {host} is already registered"),
-        };
-    }
-    if e.as_database_error().and_then(|d| d.constraint()) == Some("account_domain") {
-        return invalid(
-            "reserved_hostname",
-            "the hostname is reserved for customer accounts",
-        );
-    }
-    e.into()
+async fn clear_main(tx: &mut TenantTx, market_id: Uuid) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        "UPDATE platform.domains SET is_primary = false
+         WHERE tenant_id = $1 AND market_id = $2 AND is_primary RETURNING hostname",
+        tx.tenant_id(),
+        market_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
-/// Looks up a domain awaiting verification.
-pub async fn domain(db: &PgPool, host: &str) -> Result<Domain, Error> {
+async fn domain_changed(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
+    platform::queue::publish(
+        &mut **tx,
+        storefront::purge::DOMAIN_CHANGED_EVENT,
+        &json!({ "hostname": host }),
+    )
+    .await?;
+    Ok(())
+}
+
+fn unavailable(host: &str) -> Error {
+    Error::Conflict {
+        code: "domain_unavailable",
+        detail: format!("{host} cannot be connected; contact support"),
+    }
+}
+
+fn not_ready(host: &str) -> Error {
+    Error::Conflict {
+        code: "domain_not_ready",
+        detail: format!("{host} can become the main domain once it works"),
+    }
+}
+
+fn domain_error(e: sqlx::Error, host: &str) -> Error {
+    match e.as_database_error().and_then(|d| d.constraint()) {
+        Some("domains_pkey" | "domains_hostname_tenant_market") => Error::Conflict {
+            code: "already_exists",
+            detail: format!("{host} is already one of the shop's domains"),
+        },
+        Some("domains_one_holder" | "hostname_claims_pkey") => unavailable(host),
+        Some("account_domain") => invalid(
+            "reserved_hostname",
+            "the hostname is reserved for customer accounts",
+        ),
+        _ => e.into(),
+    }
+}
+
+pub async fn verify_domain(db: &PgPool, host: &str, txt_records: &[String]) -> Result<bool, Error> {
     let host = normalize_host(host)?;
-    sqlx::query_as!(
-        Domain,
-        r#"SELECT hostname, verification_token, verified_at IS NOT NULL AS "verified!"
-           FROM platform.domains WHERE hostname = $1"#,
+    let added = sqlx::query!(
+        r#"SELECT tenant_id, verification_token, verified_at IS NOT NULL AS "verified!"
+           FROM platform.domains WHERE hostname = $1 ORDER BY created_at, tenant_id"#,
         host
     )
-    .fetch_optional(db)
+    .fetch_all(db)
+    .await?;
+    if added.is_empty() {
+        return Err(Error::NotFound);
+    }
+    let proven = added.iter().find(|d| {
+        let value = txt_value(&d.verification_token);
+        !d.verified && txt_records.iter().any(|r| r.trim() == value)
+    });
+    let Some(proven) = proven else {
+        return Ok(added.iter().any(|d| d.verified));
+    };
+    let mut tx = tenant_tx(db, proven.tenant_id).await?;
+    let market = sqlx::query_scalar!(
+        "UPDATE platform.domains d
+         SET verified_at = now(),
+             is_primary = NOT EXISTS (SELECT 1 FROM platform.domains m
+                                      WHERE m.market_id = d.market_id AND m.is_primary)
+         WHERE tenant_id = $1 AND hostname = $2 AND verified_at IS NULL
+         RETURNING market_id",
+        proven.tenant_id,
+        host
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| domain_error(e, &host))?;
+    if let Some(market) = market {
+        audit::record(
+            &mut tx,
+            audit::PLATFORM_ACTOR,
+            "domain.verified",
+            "domain",
+            Some(&host),
+            &json!({ "market_id": market }),
+        )
+        .await?;
+        domain_changed(&mut tx, &host).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
+struct Held {
+    hostname: String,
+    market_id: Uuid,
+    is_main: bool,
+    works: bool,
+    platform: bool,
+}
+
+async fn held(tx: &mut TenantTx, host: &str) -> Result<Held, Error> {
+    let host = normalize_host(host)?;
+    sqlx::query_as!(
+        Held,
+        r#"SELECT d.hostname, d.market_id, d.is_primary AS is_main,
+                  d.certificate_at IS NOT NULL OR (d.verified_at IS NOT NULL
+                      AND platform.is_platform_hostname(d.hostname)) AS "works!",
+                  platform.is_platform_hostname(d.hostname) AS "platform!"
+           FROM platform.domains d
+           WHERE d.tenant_id = $1 AND d.market_id = (SELECT market_id FROM platform.domains
+                                                     WHERE tenant_id = $1 AND hostname = $2)
+           ORDER BY d.hostname FOR UPDATE"#,
+        tx.tenant_id(),
+        host
+    )
+    .fetch_all(&mut **tx)
     .await?
+    .into_iter()
+    .find(|d| d.hostname == host)
     .ok_or(Error::NotFound)
 }
 
-/// Marks the domain verified when one of its TXT records carries the expected token
-/// (local stub for A29; `txt_records` come from the DNS lookup, mocked locally).
-pub async fn verify_domain(db: &PgPool, host: &str, txt_records: &[String]) -> Result<bool, Error> {
-    let domain = domain(db, host).await?;
-    if domain.verified {
-        return Ok(true);
+pub async fn make_main_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result<(), Error> {
+    let d = held(tx, host).await?;
+    if d.is_main {
+        return Ok(());
     }
-    if !txt_records.iter().any(|r| r.trim() == domain.txt_value()) {
-        return Ok(false);
+    if !d.works {
+        return Err(not_ready(&d.hostname));
+    }
+    let before = set_main(tx, d.market_id, &d.hostname).await?;
+    audit::record(
+        tx,
+        actor,
+        "domain.made_main",
+        "domain",
+        Some(&d.hostname),
+        &json!({ "market_id": d.market_id, "before": before }),
+    )
+    .await?;
+    domain_changed(tx, &d.hostname).await
+}
+
+async fn set_main(tx: &mut TenantTx, market_id: Uuid, host: &str) -> Result<Option<String>, Error> {
+    let before = clear_main(tx, market_id).await?;
+    sqlx::query!(
+        "UPDATE platform.domains SET is_primary = true WHERE tenant_id = $1 AND hostname = $2",
+        tx.tenant_id(),
+        host
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(before)
+}
+
+pub async fn remove_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result<(), Error> {
+    let d = held(tx, host).await?;
+    if d.platform {
+        return Err(Error::Conflict {
+            code: "platform_domain",
+            detail: "the platform's address cannot be removed".into(),
+        });
+    }
+    let rest = sqlx::query!(
+        r#"SELECT hostname, platform.is_platform_hostname(hostname) AS "platform!"
+           FROM platform.domains
+           WHERE tenant_id = $1 AND market_id = $2 AND hostname <> $3
+             AND verified_at IS NOT NULL
+           ORDER BY created_at, hostname"#,
+        tx.tenant_id(),
+        d.market_id,
+        d.hostname
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    if d.is_main && rest.iter().any(|o| !o.platform) {
+        return Err(Error::Conflict {
+            code: "main_domain",
+            detail: "make another domain the main one, or remove the others, first".into(),
+        });
     }
     sqlx::query!(
-        "UPDATE platform.domains SET verified_at = now() WHERE hostname = $1 AND verified_at IS NULL",
-        domain.hostname
+        "DELETE FROM platform.domains WHERE tenant_id = $1 AND hostname = $2",
+        tx.tenant_id(),
+        d.hostname
     )
-    .execute(db)
+    .execute(&mut **tx)
     .await?;
-    Ok(true)
+    let main = rest.first().filter(|_| d.is_main).map(|o| &o.hostname);
+    if let Some(main) = main {
+        set_main(tx, d.market_id, main).await?;
+    }
+    audit::record(
+        tx,
+        actor,
+        "domain.removed",
+        "domain",
+        Some(&d.hostname),
+        &json!({ "market_id": d.market_id, "main": main }),
+    )
+    .await?;
+    domain_changed(tx, &d.hostname).await
 }
 
 /// Inserts the platform's account domain (A1) if missing. Its trigger refuses a domain that
@@ -397,6 +715,9 @@ pub struct Resolved {
     /// The market's shop host: `hostname` itself for a shop, the market's primary domain for
     /// an account origin.
     pub shop_hostname: String,
+    /// The market's main domain, when it works and this host is another of its domains: the
+    /// edge sends page reads there.
+    pub redirect_hostname: Option<String>,
     /// The market's account origin label ([`account_host_label`]).
     pub account_label: String,
     pub tenant_id: Uuid,
@@ -708,7 +1029,11 @@ async fn account_shop_host(db: &PgPool, label: &str) -> Result<Option<String>, E
 
 async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Error> {
     let Some(d) = sqlx::query!(
-        r#"SELECT d.tenant_id, d.market_id, t.slug, s.token AS "token?"
+        r#"SELECT d.tenant_id, d.market_id, t.slug, s.token AS "token?",
+                (SELECT m.hostname FROM platform.domains m
+                 WHERE m.market_id = d.market_id AND m.is_primary AND m.verified_at IS NOT NULL
+                   AND m.certificate_at IS NOT NULL AND m.hostname <> d.hostname
+                ) AS "redirect_hostname?"
          FROM platform.domains d JOIN platform.tenants t ON t.id = d.tenant_id
          LEFT JOIN platform.storefront_tokens s ON s.tenant_id = t.id AND s.expires_at IS NULL
          WHERE d.hostname = $1 AND d.verified_at IS NOT NULL AND t.status = 'active'"#,
@@ -759,6 +1084,7 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
     tx.commit().await?;
     Ok(Some(Resolved {
         shop_hostname: host.clone(),
+        redirect_hostname: d.redirect_hostname,
         hostname: host,
         kind: HostKind::Shop,
         account_label: account_host_label(&d.slug, &m.code, m.is_default),

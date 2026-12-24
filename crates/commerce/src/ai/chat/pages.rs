@@ -64,6 +64,7 @@ admin_pages! {
     Recommendations "recommendations" "/settings/recommendations" Staff "product recommendations",
     Experiments "experiments" "/experiments" Admin "A/B tests",
     Markets "markets" "/markets" Staff "countries, currencies and languages",
+    Domains "domains" "/settings/domains" Staff "the shop's own domains: DNS records, state and the main address",
     CheckoutOrigins "checkout_origins" "/settings/checkout-origins" Admin "checkout domains",
     Legal "legal" "/content/legal" Staff "legal pages, seller details and the go-live check",
     PaymentMethods "payment_methods" "/settings/payments" Staff "payment methods",

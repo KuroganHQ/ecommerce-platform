@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.domains d\n         SET verified_at = now(),\n             is_primary = NOT EXISTS (SELECT 1 FROM platform.domains m\n                                      WHERE m.market_id = d.market_id AND m.is_primary)\n         WHERE tenant_id = $1 AND hostname = $2 AND verified_at IS NULL\n         RETURNING market_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "market_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "market_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "abe4bf14f8ada973f646e3a54d961cff1b55aa9eb995a439fd2368fe7d7a4c68"
+}

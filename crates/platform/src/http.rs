@@ -256,6 +256,18 @@ impl SafeClient {
         Ok((res.status().as_u16(), bytes))
     }
 
+    pub async fn has_certificate(&self, host: &str) -> bool {
+        let Ok(url) = self.check(&format!("https://{host}/")) else {
+            return false;
+        };
+        self.http_no_redirect
+            .head(url)
+            .timeout(Limits::IMAGE.timeout)
+            .send()
+            .await
+            .is_ok()
+    }
+
     /// GETs `url` within `limits`. Non-2xx answers are errors.
     pub async fn get(&self, url: &str, limits: Limits) -> Result<Fetched, FetchError> {
         let url = Url::parse(url).map_err(|_| FetchError::InvalidUrl)?;
@@ -434,6 +446,21 @@ mod tests {
             strict.check_https("ftp://shop.example/"),
             Err(FetchError::InvalidUrl)
         ));
+    }
+
+    #[tokio::test]
+    #[ignore = "asks public hosts on the internet"]
+    async fn only_a_certificate_valid_for_the_name_counts() {
+        let c = SafeClient::new(Vec::<String>::new()).unwrap();
+        assert!(c.has_certificate("example.com").await);
+        for bad in [
+            "wrong.host.badssl.com",
+            "expired.badssl.com",
+            "self-signed.badssl.com",
+            "localhost",
+        ] {
+            assert!(!c.has_certificate(bad).await, "{bad}");
+        }
     }
 
     #[tokio::test]

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary};
+use commerce::domain_checks;
 use commerce::experiments;
 use commerce::feeds::{export, import};
 use commerce::insights;
@@ -67,6 +68,7 @@ pub struct Extra {
     /// WP12: carriers (tracking), the ČNB client and the Typst renderer.
     pub fulfillment: Option<Fulfillment>,
     pub admin_origin: String,
+    pub domains: Option<domain_checks::Checker>,
 }
 
 /// Carrier tracking, ČNB rates, PDF rendering and refund payouts (WP12).
@@ -102,6 +104,7 @@ impl Extra {
             fulfillment: None,
             ads: None,
             admin_origin: "http://admin.localhost".into(),
+            domains: None,
         })
     }
 }
@@ -164,6 +167,7 @@ pub fn all(
     let (s1, s2, s3) = (storage.clone(), storage.clone(), storage.clone());
     let campaign_urls = e4.urls.clone();
     let flow_event_urls = campaign_urls.clone();
+    let domains = e4.domains.clone();
     let flow_tick_urls = campaign_urls.clone();
     Handlers::default()
         .register(EDGE_PURGE, move |_ctx, job| {
@@ -214,6 +218,9 @@ pub fn all(
         })
         .register(staff_mail::ORDER_JOB, move |ctx, job| {
             staff_order_mail(ctx, job, admin1.clone())
+        })
+        .register(domain_checks::JOB, move |ctx, job| {
+            domain_check(ctx, job, domains.clone())
         })
         .register(staff_mail::STOCK_SWEEP_JOB, staff_stock_sweep)
         .register(staff_mail::STOCK_JOB, move |ctx, job| {
@@ -635,6 +642,21 @@ async fn staff_stock_sweep(ctx: Ctx, job: Job) -> Result<(), JobError> {
         queue::enqueue(&ctx.db, &shop_job).await?;
     }
     Ok(())
+}
+
+async fn domain_check(
+    ctx: Ctx,
+    job: Job,
+    checker: Option<domain_checks::Checker>,
+) -> Result<(), JobError> {
+    let checker =
+        checker.ok_or_else(|| JobError::Retry("domain checks are not configured".into()))?;
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("domain check without tenant".into()))?;
+    domain_checks::run(&ctx.db, &checker, tenant, &job.payload)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 async fn staff_stock_mail(ctx: Ctx, job: Job, admin: String) -> Result<(), JobError> {

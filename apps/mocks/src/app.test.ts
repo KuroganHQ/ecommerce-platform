@@ -7,23 +7,47 @@ test("healthz reports ok", async () => {
   expect(await res.json()).toEqual({ status: "ok" });
 });
 
-test("dns txt stub stores and serves records", async () => {
-  const name = "_commerce-verification.shop.example.cz";
-  const empty = await app.request(`/dns/txt?name=${name}`);
-  expect(await empty.json()).toEqual({ name, records: [] });
-
-  const put = await app.request("/dns/txt", {
+const put = (path: string, body: unknown) =>
+  app.request(path, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      name: `${name.toUpperCase()}.`,
-      records: ["commerce-verification=abc"],
-    }),
+    body: JSON.stringify(body),
   });
-  expect(put.status).toBe(200);
 
-  const got = await app.request(`/dns/txt?name=${name}`);
-  expect(await got.json()).toEqual({ name, records: ["commerce-verification=abc"] });
+test("dns answers like a public resolver: quoted TXT values and the CNAME chain", async () => {
+  const name = "_commerce-verification.shop.example.cz";
+  const empty = await app.request(`/dns/query?name=${name}&type=TXT`);
+  expect(await empty.json()).toEqual({ Status: 0 });
+
+  const records = ["commerce-verification=abc"];
+  expect(
+    (await put("/dns/records", { name: `${name.toUpperCase()}.`, type: "TXT", records })).status,
+  ).toBe(200);
+  const got = await app.request(`/dns/query?name=${name}&type=16`);
+  expect(await got.json()).toEqual({
+    Status: 0,
+    Answer: [{ name, type: 16, TTL: 60, data: '"commerce-verification=abc"' }],
+  });
+
+  await put("/dns/records", {
+    name: "shop.example.cz",
+    type: "CNAME",
+    records: ["shops.localhost"],
+  });
+  await put("/dns/records", { name: "shops.localhost", type: "A", records: ["192.0.2.10"] });
+  const chain = await app.request("/dns/query?name=shop.example.cz&type=A");
+  expect(
+    ((await chain.json()) as { Answer: { data: string }[] }).Answer.map((a) => a.data),
+  ).toEqual(["shops.localhost.", "192.0.2.10"]);
+});
+
+test("certificates are valid only where a test said so", async () => {
+  const status = async () => (await app.request("/certificates?host=shop.example.cz")).status;
+  expect(await status()).toBe(404);
+  await put("/certificates", { host: "shop.example.cz", valid: true });
+  expect(await status()).toBe(200);
+  await put("/certificates", { host: "shop.example.cz", valid: false });
+  expect(await status()).toBe(404);
 });
 
 test("packeta widget mock: library entry point and a list that answers only the opener", async () => {
@@ -43,14 +67,10 @@ test("packeta widget mock: library entry point and a list that answers only the 
   expect(await bad.text()).toContain("const target = null");
 });
 
-test("dns txt stub rejects malformed input", async () => {
-  expect((await app.request("/dns/txt?name=bad%20name")).status).toBe(400);
-  const res = await app.request("/dns/txt", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "x.cz", records: [1] }),
-  });
-  expect(res.status).toBe(400);
+test("dns stub rejects malformed input", async () => {
+  expect((await app.request("/dns/query?name=bad%20name&type=A")).status).toBe(400);
+  expect((await app.request("/dns/query?name=x.cz&type=MX")).status).toBe(400);
+  expect((await put("/dns/records", { name: "x.cz", type: "A", records: [1] })).status).toBe(400);
 });
 
 test("demo feeds and images are served by fixed name only", async () => {

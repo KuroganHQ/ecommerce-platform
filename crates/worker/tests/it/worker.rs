@@ -2059,3 +2059,56 @@ async fn low_stock_is_emailed_once_on_a_prague_morning(db: PgPool) {
     task.await.unwrap();
     assert!(smtp.received()[0].contains("TEE-1"));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_added_domain_is_checked_by_itself(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 5).await;
+    let (tenant, market) = testkit::tenant(&runtime, "demo").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dns = format!("http://{}/", listener.local_addr().unwrap());
+    let no_records = axum::Router::new().fallback(|| async { r#"{"Status":3}"# });
+    tokio::spawn(async move { axum::serve(listener, no_records).await.unwrap() });
+    let vars = move |name: &str| match name {
+        "DOMAIN_CNAME_TARGET" => Some("shops.platform.test".to_owned()),
+        "DNS_QUERY_URL" => Some(dns.clone()),
+        _ => None,
+    };
+    let cfg =
+        platform::config::DomainConfig::from_lookup(&vars, platform::config::AppEnv::Prod).unwrap();
+    let extra = worker::handlers::Extra::disabled().unwrap();
+    let checker = commerce::domain_checks::Checker::new(cfg.clone(), extra.fetch.clone()).unwrap();
+
+    let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+    commerce::tenancy::add_market_domain(&mut tx, "u1", market, "www.lnen.example", false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (stop, task) = start(
+        &runtime,
+        worker::handlers::all(
+            testkit::memory_storage(),
+            testkit::dead_meili(),
+            None,
+            None,
+            worker::handlers::Extra {
+                domains: Some(checker),
+                ..extra
+            },
+        ),
+        fast_config(),
+    );
+    let first: i64 = sqlx::query_scalar("SELECT min(id) FROM queue.jobs WHERE kind = $1")
+        .bind(commerce::domain_checks::JOB)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    wait_for_status(&db, first, "done").await;
+    stop.send(true).unwrap();
+    task.await.unwrap();
+
+    let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+    let shown = commerce::tenancy::domains(&mut tx, &cfg).await.unwrap();
+    let missing = commerce::domain_checks::RecordStatus::Missing;
+    assert!(shown[0].records.iter().all(|r| r.status == missing));
+    assert!(shown[0].next_check_at > shown[0].checked_at);
+}
