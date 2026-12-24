@@ -591,6 +591,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shop's name and logo. */
+        get: operations["get_brand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/brand/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets or removes the logo of the storefront, checkout and emails. Owner or admin. */
+        put: operations["put_brand_logo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/brand/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Renames the shop. Owner or admin. */
+        put: operations["put_brand_name"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/campaigns": {
         parameters: {
             query?: never;
@@ -1255,24 +1306,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/email-branding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The logo at the top of every email. */
-        get: operations["get_branding"];
-        /** Sets the email logo (a processed image asset of the shop) or clears it. Owner or admin. */
-        put: operations["put_branding"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/email-suppressions": {
         parameters: {
             query?: never;
@@ -1807,7 +1840,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Applies a store import's brand suggestion (owner/admin): the shop name and/or the email
+         * Applies a store import's brand suggestion (owner/admin): the shop name and/or the
          *     logo, exactly as the analysis found them. Nothing else changes.
          */
         post: operations["apply_brand"];
@@ -6083,7 +6116,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -6346,7 +6379,7 @@ export interface components {
         };
         /** @description Which parts of a store import's brand suggestion to apply; the values come from the run. */
         ApplyBrand: {
-            /** @description The suggested logo becomes the email logo (the shop's only logo setting). */
+            /** @description The suggested logo becomes the shop's logo. */
             logo?: boolean;
             /** @description The suggested name becomes the shop's name. */
             name?: boolean;
@@ -6533,7 +6566,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -6792,6 +6825,27 @@ export interface components {
             amount_minor: number;
             /** Format: date */
             booked_on: string;
+        };
+        Brand: {
+            /**
+             * Format: uuid
+             * @description The image at the top of every email (`null` = the shop's name).
+             */
+            logo_asset_id?: string | null;
+            /** @description Whether the storefront and checkout show the logo too. */
+            logo_in_shop: boolean;
+            name: string;
+        };
+        BrandLogo: {
+            /**
+             * Format: uuid
+             * @description A processed image asset of the shop; `null` removes the logo.
+             */
+            logo_asset_id?: string | null;
+        };
+        BrandName: {
+            /** @description 1 to 200 characters. */
+            name: string;
         };
         BuildSpec: {
             /** @description The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds. */
@@ -8010,13 +8064,6 @@ export interface components {
             title?: string;
             /** @enum {string} */
             type: "personalized_products";
-        };
-        EmailBranding: {
-            /**
-             * Format: uuid
-             * @description An image asset of the tenant shown at the top of every email (`null` = the shop name).
-             */
-            logo_asset_id?: string | null;
         };
         EnrolRequest: {
             /** @description The visitor's anonymous consent subject (`__Secure-consent_id`, 32 lowercase hex). */
@@ -11394,15 +11441,6 @@ export interface components {
             name: string;
             pickup_point?: components["schemas"]["PickupPoint"] | null;
         };
-        /** @description The shop's brand after the change. */
-        ShopBrand: {
-            /**
-             * Format: uuid
-             * @description The email logo.
-             */
-            logo_asset_id?: string | null;
-            name: string;
-        };
         /** @description A shop's domain as the admin shows it. */
         ShopDomain: {
             /** Format: date-time */
@@ -11456,6 +11494,7 @@ export interface components {
             locale: string;
             /** @description Locales of this market, the default first, each with its home page URL. */
             locales: components["schemas"]["Alternate"][];
+            logo?: components["schemas"]["Image"] | null;
             /** @description The tenant's markets (other shops of the same merchant). */
             markets: components["schemas"]["MarketLink"][];
             menus: components["schemas"]["Menus"];
@@ -13737,6 +13776,114 @@ export interface operations {
             };
         };
     };
+    get_brand: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+        };
+    };
+    put_brand_logo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandLogo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_logo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_brand_name: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_campaigns: {
         parameters: {
             query?: never;
@@ -15755,70 +15902,6 @@ export interface operations {
             };
         };
     };
-    get_branding: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailBranding"];
-                };
-            };
-        };
-    };
-    put_branding: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailBranding"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailBranding"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     list_suppressions: {
         parameters: {
             query?: {
@@ -16956,7 +17039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShopBrand"];
+                    "application/json": components["schemas"]["Brand"];
                 };
             };
             403: {

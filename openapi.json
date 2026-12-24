@@ -2429,6 +2429,175 @@
         ]
       }
     },
+    "/admin/v1/brand": {
+      "get": {
+        "tags": [
+          "brand"
+        ],
+        "summary": "The shop's name and logo.",
+        "operationId": "get_brand",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/brand/logo": {
+      "put": {
+        "tags": [
+          "brand"
+        ],
+        "summary": "Sets or removes the logo of the storefront, checkout and emails. Owner or admin.",
+        "operationId": "put_brand_logo",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandLogo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_logo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/brand/name": {
+      "put": {
+        "tags": [
+          "brand"
+        ],
+        "summary": "Renames the shop. Owner or admin.",
+        "operationId": "put_brand_name",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brand"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/campaigns": {
       "get": {
         "tags": [
@@ -5644,106 +5813,6 @@
         ]
       }
     },
-    "/admin/v1/email-branding": {
-      "get": {
-        "tags": [
-          "email"
-        ],
-        "summary": "The logo at the top of every email.",
-        "operationId": "get_branding",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmailBranding"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "staff_jwt": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "email"
-        ],
-        "summary": "Sets the email logo (a processed image asset of the shop) or clears it. Owner or admin.",
-        "operationId": "put_branding",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EmailBranding"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmailBranding"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "staff_jwt": []
-          }
-        ]
-      }
-    },
     "/admin/v1/email-suppressions": {
       "get": {
         "tags": [
@@ -7565,7 +7634,7 @@
         "tags": [
           "feeds"
         ],
-        "summary": "Applies a store import's brand suggestion (owner/admin): the shop name and/or the email\nlogo, exactly as the analysis found them. Nothing else changes.",
+        "summary": "Applies a store import's brand suggestion (owner/admin): the shop name and/or the\nlogo, exactly as the analysis found them. Nothing else changes.",
         "operationId": "apply_brand",
         "parameters": [
           {
@@ -7603,7 +7672,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShopBrand"
+                  "$ref": "#/components/schemas/Brand"
                 }
               }
             }
@@ -27774,6 +27843,7 @@
           "SearchSynonyms",
           "Recommendations",
           "Experiments",
+          "Brand",
           "Markets",
           "Domains",
           "CheckoutOrigins",
@@ -28601,7 +28671,7 @@
         "properties": {
           "logo": {
             "type": "boolean",
-            "description": "The suggested logo becomes the email logo (the shop's only logo setting)."
+            "description": "The suggested logo becomes the shop's logo."
           },
           "name": {
             "type": "boolean",
@@ -29254,6 +29324,7 @@
               "shipping_method.counter_recording_confirmed",
               "carrier_account.updated",
               "carrier_account.removed",
+              "brand.name_updated",
               "email_branding.update",
               "email_text.update",
               "email_suppression.add",
@@ -30199,6 +30270,57 @@
             "format": "date"
           }
         }
+      },
+      "Brand": {
+        "type": "object",
+        "required": [
+          "name",
+          "logo_in_shop"
+        ],
+        "properties": {
+          "logo_asset_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The image at the top of every email (`null` = the shop's name)."
+          },
+          "logo_in_shop": {
+            "type": "boolean",
+            "description": "Whether the storefront and checkout show the logo too."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "BrandLogo": {
+        "type": "object",
+        "properties": {
+          "logo_asset_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A processed image asset of the shop; `null` removes the logo."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BrandName": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1 to 200 characters."
+          }
+        },
+        "additionalProperties": false
       },
       "BuildSpec": {
         "type": "object",
@@ -34106,20 +34228,6 @@
           }
         ],
         "description": "One block of a campaign; `type` selects it."
-      },
-      "EmailBranding": {
-        "type": "object",
-        "properties": {
-          "logo_asset_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "An image asset of the tenant shown at the top of every email (`null` = the shop name)."
-          }
-        },
-        "additionalProperties": false
       },
       "EnrolRequest": {
         "type": "object",
@@ -44619,26 +44727,6 @@
           }
         }
       },
-      "ShopBrand": {
-        "type": "object",
-        "description": "The shop's brand after the change.",
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "logo_asset_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The email logo."
-          },
-          "name": {
-            "type": "string"
-          }
-        }
-      },
       "ShopDomain": {
         "type": "object",
         "description": "A shop's domain as the admin shows it.",
@@ -44775,6 +44863,17 @@
               "$ref": "#/components/schemas/Alternate"
             },
             "description": "Locales of this market, the default first, each with its home page URL."
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "Show it instead of the name where a light background carries it; `None` = the name."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "markets": {
             "type": "array",
@@ -47310,6 +47409,10 @@
       "description": "Admin API: the home page hero (draft, preview, publish, versions)"
     },
     {
+      "name": "brand",
+      "description": "Admin API: the shop's name and logo"
+    },
+    {
       "name": "checkout",
       "description": "Admin API: shipping and payment methods, orders, customers"
     },
@@ -47355,7 +47458,7 @@
     },
     {
       "name": "email",
-      "description": "Admin API: sent emails, suppressions, email logo and texts"
+      "description": "Admin API: sent emails, suppressions, email texts"
     },
     {
       "name": "reviews",

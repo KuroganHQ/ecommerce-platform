@@ -107,23 +107,26 @@ test("a logo from before stays in emails until the owner shows it in the shop", 
   await expect(page.getByText("This logo shows only in emails")).toBeVisible();
   await expect(preview()).toHaveText("Nová Kočka");
   await state(LIVE);
+  await name().fill("Kočka a pes");
+  await button("Save").click();
+  await shows((h) => h.name === "Kočka a pes" && !h.logo);
 
   await name().fill("Not saved yet");
   await button("Show it in the shop too").press("Enter");
   await expect(page.getByText("This logo shows only in emails")).toBeHidden();
   await expect(page.getByLabel("Choose image")).toBeFocused();
   await expect(name(), "a save keeps what is typed elsewhere").toHaveValue("Not saved yet");
-  await name().fill("Nová Kočka");
-  await expect(preview().getByRole("img", { name: "Nová Kočka" })).toBeVisible();
+  await name().fill("Kočka a pes");
+  await expect(preview().getByRole("img", { name: "Kočka a pes" })).toBeVisible();
   await shows((h) => !!h.logo);
 });
 
 test("without the logo the name is back, on a phone too", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Remove").click();
-  await expect(preview()).toHaveText("Nová Kočka");
+  await expect(preview()).toHaveText("Kočka a pes");
   expect(await tooWide(page)).toEqual([]);
   await expectAccessible(page, "name and logo on a phone");
   await button("Save").click();
-  await shows((h) => h.name === "Nová Kočka" && !h.logo);
+  await shows((h) => h.name === "Kočka a pes" && !h.logo);
 });

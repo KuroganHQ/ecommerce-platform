@@ -8,7 +8,7 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use commerce::notifications::admin::{
-    self, EmailBranding, MessageDetail, MessageFilter, MessagePage, Suppression, SuppressionFilter,
+    self, MessageDetail, MessageFilter, MessagePage, Suppression, SuppressionFilter,
     SuppressionInput, SuppressionPage, TemplateText, TemplateTextInput,
 };
 use commerce::tenancy::Role;
@@ -32,7 +32,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
             add_suppression,
             remove_suppression
         ))
-        .routes(routes!(get_branding, put_branding))
         .routes(routes!(list_texts))
         .routes(routes!(put_text))
 }
@@ -175,54 +174,6 @@ async fn remove_suppression(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// The logo at the top of every email.
-#[utoipa::path(
-    get,
-    path = "/admin/v1/email-branding",
-    tag = "email",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    responses((status = 200, body = EmailBranding))
-)]
-async fn get_branding(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<EmailBranding>, Error> {
-    Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| admin::branding(tx).await).await?,
-    ))
-}
-
-/// Sets the email logo (a processed image asset of the shop) or clears it. Owner or admin.
-#[utoipa::path(
-    put,
-    path = "/admin/v1/email-branding",
-    tag = "email",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    request_body = EmailBranding,
-    responses(
-        (status = 200, body = EmailBranding),
-        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn put_branding(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    body: Bytes,
-) -> Result<Json<EmailBranding>, Error> {
-    staff.require(Role::Admin)?;
-    let input: EmailBranding = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
-            admin::set_branding(tx, actor, &input).await
-        })
-        .await?,
-    ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

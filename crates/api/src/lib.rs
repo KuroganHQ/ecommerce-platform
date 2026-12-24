@@ -162,7 +162,7 @@ pub struct MailEvents {
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
-        (name = "email", description = "Admin API: sent emails, suppressions, email logo and texts"),
+        (name = "email", description = "Admin API: sent emails, suppressions, email texts"),
         (name = "reviews", description = "Admin API: review moderation (publish, reject, hide) and replies"),
         (name = "experiments", description = "Admin API: A/B experiments (create, start, stop, read the readout, promote)"),
         (name = "insights", description = "Admin API: ranked findings of the nightly detectors, with optional AI hypotheses"),

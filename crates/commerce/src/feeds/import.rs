@@ -39,6 +39,7 @@ use super::parse::{self, MAX_IMAGES};
 use super::store::{self, SiteReport};
 use super::{FeedItem, Source, slugify};
 use crate::audit;
+use crate::brand::{self, Brand};
 use crate::catalog::categories::{self, CategoryTranslation, NewCategory};
 use crate::catalog::parameters::{self, ParameterInput, ParameterKind};
 use crate::catalog::products::{
@@ -49,7 +50,6 @@ use crate::catalog::{I18n, ean_valid, sanitize_html};
 use crate::inventory::{self, Adjustment};
 use crate::markets::invalid;
 use crate::media::{self, UploadTarget};
-use crate::notifications::admin::{self as notifications, EmailBranding};
 use crate::pricing::{self, PriceItem, PriceUpsert};
 use crate::redirects::{self, RedirectInput};
 
@@ -1846,17 +1846,9 @@ pub struct ApplyBrand {
     /// The suggested name becomes the shop's name.
     #[serde(default)]
     pub name: bool,
-    /// The suggested logo becomes the email logo (the shop's only logo setting).
+    /// The suggested logo becomes the shop's logo.
     #[serde(default)]
     pub logo: bool,
-}
-
-/// The shop's brand after the change.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct ShopBrand {
-    pub name: String,
-    /// The email logo.
-    pub logo_asset_id: Option<Uuid>,
 }
 
 /// Applies a store import's brand suggestion: only what `input` names.
@@ -1865,7 +1857,7 @@ pub async fn apply_brand(
     actor: &str,
     id: Uuid,
     input: &ApplyBrand,
-) -> Result<ShopBrand, Error> {
+) -> Result<Brand, Error> {
     if !input.name && !input.logo {
         return Err(invalid(
             "nothing_to_apply",
@@ -1881,37 +1873,18 @@ pub async fn apply_brand(
         .report
         .and_then(|r| r.site)
         .ok_or_else(no_suggestion)?;
-    let tenant_id = tx.tenant_id();
-    let shop_name = async |tx: &mut TenantTx| {
-        sqlx::query_scalar!("SELECT name FROM platform.tenants WHERE id = $1", tenant_id)
-            .fetch_one(&mut **tx)
-            .await
-    };
+    let old = brand::load(tx).await?;
     let mut diff = serde_json::Map::new();
     if input.name {
         let name = site.name.as_deref().ok_or_else(no_suggestion)?;
-        let old = shop_name(tx).await?;
-        sqlx::query!(
-            "UPDATE platform.tenants SET name = $2 WHERE id = $1",
-            tenant_id,
-            name
-        )
-        .execute(&mut **tx)
-        .await?;
-        diff.insert("name".into(), json!({ "old": old, "new": name }));
+        brand::set_name(tx, actor, name).await?;
+        diff.insert("name".into(), json!({ "old": old.name, "new": name }));
     }
     if input.logo {
         let asset = site.logo_asset_id.ok_or_else(no_suggestion)?;
-        let old = notifications::branding(tx).await?.logo_asset_id;
-        notifications::set_branding(
-            tx,
-            actor,
-            &EmailBranding {
-                logo_asset_id: Some(asset),
-            },
-        )
-        .await?;
-        diff.insert("logo_asset_id".into(), json!({ "old": old, "new": asset }));
+        brand::set_logo(tx, actor, Some(asset)).await?;
+        let change = json!({ "old": old.logo_asset_id, "new": asset });
+        diff.insert("logo_asset_id".into(), change);
     }
     audit::record(
         tx,
@@ -1922,10 +1895,7 @@ pub async fn apply_brand(
         &Value::Object(diff),
     )
     .await?;
-    Ok(ShopBrand {
-        name: shop_name(tx).await?,
-        logo_asset_id: notifications::branding(tx).await?.logo_asset_id,
-    })
+    brand::load(tx).await
 }
 
 #[cfg(test)]
