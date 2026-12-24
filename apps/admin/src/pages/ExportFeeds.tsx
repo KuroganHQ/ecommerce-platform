@@ -1,11 +1,13 @@
-import { Alert, Button, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { Alert, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { formatDateTime, plural, t } from "../i18n/index.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useMarkets } from "../lib/queries.ts";
 
 const CHANNELS = { google: "Google Merchant", heureka: "Heureka", zbozi: "Zboží" };
 export default function ExportFeeds() {
@@ -25,6 +27,12 @@ export default function ExportFeeds() {
     },
     onError: (e: unknown) => setError(contentError(e)),
   }));
+  const markets = useMarkets();
+  const market = (code: string) =>
+    markets.data?.items.find((m) => m.code === code)?.name ?? code.toUpperCase();
+  const updated = (f: Schemas["FeedFile"]) =>
+    f.generated_at ? formatDateTime(f.generated_at) : t("content.notGenerated");
+  const wide = "hidden @2xl:table-cell";
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -37,8 +45,9 @@ export default function ExportFeeds() {
     <>
       <PageHeader
         title={t("content.feeds")}
+        description={t("content.feedsDesc")}
         actions={
-          <Show when={can("admin")}>
+          <Show when={can("admin") && query.data?.items.length}>
             <Button icon="retry" loading={regenerate.isPending} onClick={() => regenerate.mutate()}>
               {t("content.regenerate")}
             </Button>
@@ -54,68 +63,103 @@ export default function ExportFeeds() {
         {(data) => (
           <Show
             when={data.items.length}
-            fallback={<EmptyState icon="export" title={t("content.noEntries")} />}
+            fallback={
+              <EmptyState
+                icon="export"
+                title={t("content.noFeeds")}
+                description={t("content.noFeedsDesc")}
+                action={
+                  <A class={buttonClass()} href="/markets">
+                    {t("content.openMarkets")}
+                  </A>
+                }
+              />
+            }
           >
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("content.feeds")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("content.market")}</Th>
-                      <Th>{t("content.channel")}</Th>
-                      <Th>{t("content.url")}</Th>
-                      <Th class="text-right">{t("content.items")}</Th>
-                      <Th class="text-right">{t("content.size")}</Th>
-                      <Th class="text-right">{t("content.generated")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(f) => (
-                        <tr>
-                          <td class={`${tdClass} font-mono text-xs uppercase`}>{f.market_code}</td>
-                          <td class={`${tdClass} font-semibold text-heading`}>
-                            {CHANNELS[f.channel]}
-                          </td>
-                          <td class={`${tdClass} max-w-96`}>
-                            <Show when={f.url} fallback={t("content.noDomain")}>
+              <table class={tableClass} aria-label={t("content.feeds")}>
+                <thead>
+                  <tr>
+                    <Th>{t("content.channel")}</Th>
+                    <Th class={wide}>{t("content.url")}</Th>
+                    <Th class={`text-right ${wide}`}>{t("content.feedProducts")}</Th>
+                    <Th class={wide}>{t("content.generated")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(f) => (
+                      <tr>
+                        <td class={tdClass}>
+                          <p class="font-semibold text-heading">{CHANNELS[f.channel]}</p>
+                          <p class="text-xs text-muted-foreground">{market(f.market_code)}</p>
+                          <div class="figures text-xs text-muted-foreground @2xl:hidden">
+                            <Show when={f.items != null}>
+                              <p>{plural("content.feedItems", f.items ?? 0)}</p>
+                            </Show>
+                            <p>{updated(f)}</p>
+                            <Show when={f.url}>
                               {(url) => (
-                                <div class="flex items-center gap-2">
-                                  <a
-                                    href={url()}
-                                    class={`min-w-0 break-all ${linkClass}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    {url()}
-                                  </a>
-                                  <Button
-                                    category="tertiary"
-                                    size="small"
-                                    aria-label={`${t("content.copy")}: ${f.market_code} ${CHANNELS[f.channel]}`}
-                                    onClick={() => void copy(url())}
-                                  >
-                                    {t("content.copy")}
-                                  </Button>
-                                </div>
+                                <a href={url()} class={linkClass} target="_blank" rel="noreferrer">
+                                  {t("content.openFeed")}
+                                  <span class="sr-only">
+                                    : {CHANNELS[f.channel]}, {market(f.market_code)}
+                                  </span>
+                                </a>
                               )}
                             </Show>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>{f.items ?? "—"}</td>
-                          <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                            {f.bytes == null ? "—" : `${f.bytes.toLocaleString()} B`}
-                          </td>
-                          <td class={`${tdClass} figures text-right text-muted-foreground`}>
-                            {f.generated_at
-                              ? formatDateTime(f.generated_at)
-                              : t("content.notGenerated")}
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} max-w-0 w-1/2 ${wide}`}>
+                          <Show
+                            when={f.url}
+                            fallback={
+                              <span class="text-muted-foreground">{t("content.noDomain")}</span>
+                            }
+                          >
+                            {(url) => (
+                              <a
+                                href={url()}
+                                class={`block truncate ${linkClass}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {url().replace(/^https?:\/\//, "")}
+                              </a>
+                            )}
+                          </Show>
+                        </td>
+                        <td class={`${tdClass} figures text-right ${wide}`}>{f.items ?? "—"}</td>
+                        <td class={`${tdClass} figures text-muted-foreground ${wide}`}>
+                          {updated(f)}
+                        </td>
+                        <td class={`${tdClass} text-right`}>
+                          <Show
+                            when={f.url}
+                            fallback={
+                              <span class="text-xs text-muted-foreground @2xl:hidden">
+                                {t("content.noDomain")}
+                              </span>
+                            }
+                          >
+                            {(url) => (
+                              <Button
+                                size="small"
+                                class="whitespace-nowrap"
+                                aria-label={`${t("content.copy")}: ${CHANNELS[f.channel]}, ${market(f.market_code)}`}
+                                onClick={() => void copy(url())}
+                              >
+                                {t("content.copy")}
+                              </Button>
+                            )}
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

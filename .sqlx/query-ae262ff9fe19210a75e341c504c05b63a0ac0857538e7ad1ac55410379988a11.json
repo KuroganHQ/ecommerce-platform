@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, actor, action, entity, entity_id, diff, at FROM audit_log\n         WHERE $1::uuid IS NULL OR id < $1\n         ORDER BY id DESC\n         LIMIT $2",
+  "query": "SELECT a.id, a.actor, s.email AS \"email?\", a.action, a.entity, a.entity_id, a.diff, a.at\n         FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor\n         WHERE ($1::uuid IS NULL OR a.id < $1) AND ($2::text IS NULL OR a.actor = $2)\n           AND ($3::text[] IS NULL OR a.action = ANY($3))\n         ORDER BY a.id DESC\n         LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "staff_members",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "action",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "entity",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "entity_id",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "diff",
         "type_info": "Jsonb",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "at",
         "type_info": "Timestamptz",
         "origin": {
@@ -84,10 +95,13 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
+        "TextArray",
         "Int8"
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -97,5 +111,5 @@
       false
     ]
   },
-  "hash": "353f27d3c0fb2e743d7b80134bc7a90ec7dd9805efd1cd5d81882e99b8c0b9d9"
+  "hash": "ae262ff9fe19210a75e341c504c05b63a0ac0857538e7ad1ac55410379988a11"
 }

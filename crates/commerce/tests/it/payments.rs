@@ -150,11 +150,12 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
             None,
             market,
             &BankAccountInput {
-                iban: iban.into(),
-                bic: Some(bic.into()),
-                account_name: "Demo s.r.o.".into(),
+                iban: Some(iban.into()),
+                bic: Some(Some(bic.into())),
+                account_name: Some("Demo s.r.o.".into()),
                 fio_token: None,
                 clear_fio_token: false,
+                account_id: None,
             },
         )
         .await
@@ -171,10 +172,9 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
                 market,
                 kind,
                 &PaymentMethodInput {
-                    enabled: true,
-                    name_i18n: Default::default(),
-                    timeout_minutes: None,
-                    position: 0,
+                    enabled: Some(true),
+                    position: Some(0),
+                    ..Default::default()
                 },
             )
             .await
@@ -1070,11 +1070,12 @@ async fn fio_polling_imports_with_the_encrypted_token(db: PgPool) {
         Some(&secrets),
         s.shop.cz,
         &BankAccountInput {
-            iban: CZ_IBAN.into(),
-            bic: None,
-            account_name: "Demo s.r.o.".into(),
+            iban: Some(CZ_IBAN.into()),
+            bic: Some(None),
+            account_name: Some("Demo s.r.o.".into()),
             fio_token: Some("fioToken0123456789".into()),
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await
@@ -2097,11 +2098,12 @@ async fn a_new_iban_retires_the_account_which_still_matches_its_orders(db: PgPoo
         None,
         s.shop.cz,
         &BankAccountInput {
-            iban: "CZ5855000000001265098001".into(),
-            bic: None,
-            account_name: "Demo s.r.o.".into(),
+            iban: Some("CZ5855000000001265098001".into()),
+            bic: Some(None),
+            account_name: Some("Demo s.r.o.".into()),
             fio_token: None,
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await

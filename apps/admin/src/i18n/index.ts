@@ -50,6 +50,11 @@ export function languageName(code: string): string {
   return known ? t(`common.locale_${known}`) : code;
 }
 
+/** The language as a word inside a sentence: "Czech", "čeština". */
+export function languageInText(code: string): string {
+  return new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+}
+
 export function productName(name: Record<string, string>): string {
   for (const l of contentLocales()) if (name[l]) return name[l];
   return Object.values(name)[0] ?? t("products.untitled");

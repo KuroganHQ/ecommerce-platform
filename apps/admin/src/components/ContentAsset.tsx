@@ -1,4 +1,4 @@
-import { Alert, Button, fileInputClass, labelClass, ProgressBar, SelectField } from "@platform/ui";
+import { Alert, Button, FileInput, labelClass, ProgressBar, SelectField } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
@@ -8,6 +8,24 @@ import { contentError } from "../lib/content-api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { ACCEPTED_TYPES, type Asset, checkFile, uploadImage } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
+
+export const assetsQuery = () => ({
+  queryKey: tenantKey("content-assets"),
+  queryFn: async () => {
+    const header = tenantHeader();
+    const items: Asset[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await unwrap(
+        api.GET("/admin/v1/assets", { params: { header, query: { limit: 100, cursor } } }),
+      );
+      items.push(...page.items);
+      if (page.next_cursor && page.next_cursor === cursor) throw new Error("Repeated asset cursor");
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+    return { items };
+  },
+});
 
 export function ContentAsset(props: {
   value: string;
@@ -23,22 +41,7 @@ export function ContentAsset(props: {
     alive = false;
   });
   const assets = createQuery(() => ({
-    queryKey: tenantKey("content-assets"),
-    queryFn: async () => {
-      const header = tenantHeader();
-      const items: Asset[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await unwrap(
-          api.GET("/admin/v1/assets", { params: { header, query: { limit: 100, cursor } } }),
-        );
-        items.push(...page.items);
-        if (page.next_cursor && page.next_cursor === cursor)
-          throw new Error("Repeated asset cursor");
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor);
-      return { items };
-    },
+    ...assetsQuery(),
     refetchInterval: (query) =>
       query.state.data?.items.some((a) => a.status === "pending" || a.status === "processing")
         ? 2000
@@ -102,16 +105,14 @@ export function ContentAsset(props: {
       <label for={id} class="text-sm text-muted-foreground">
         {t("content.upload")}
       </label>
-      <input
+      <FileInput
         id={id}
-        type="file"
+        chooseLabel={t("common.chooseFile")}
+        emptyLabel={t("common.noFile")}
         accept={ACCEPTED_TYPES.join(",")}
         disabled={busy()}
-        onChange={(e) => {
-          void upload(e.currentTarget.files?.[0]);
-          e.currentTarget.value = "";
-        }}
-        class={fileInputClass}
+        reset
+        onChange={(file) => void upload(file)}
       />
       <Show when={props.value}>
         <Button

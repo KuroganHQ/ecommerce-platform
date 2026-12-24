@@ -1,0 +1,178 @@
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { testContext } from "../rate-client";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  run,
+  sql,
+  tooWide,
+  useEnglish,
+} from "./support.ts";
+
+test.describe.configure({ mode: "serial" });
+
+const owner = `settings-${run}@example.test`;
+let context: BrowserContext;
+let page: Page;
+let tenant: string;
+
+const row = (name: string) =>
+  page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name }) });
+const offer = (method: string) =>
+  page.getByRole("switch", { name: `Offer at checkout: ${method}`, exact: true });
+const flip = (method: string) => offer(method).locator("xpath=following-sibling::div[1]");
+
+async function fitsPhone() {
+  const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await tooWide(page)).toEqual([]);
+  await page.setViewportSize(desktop);
+}
+
+test.beforeAll(async ({ browser }) => {
+  tenant = createTenant(`settings-${run}`, `Settings ${run}`, owner).tenant_id;
+  context = await testContext(browser);
+  page = await context.newPage();
+  await useEnglish(page);
+  const since = new Date(Date.now() - 1000);
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(owner);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await magicLink(owner, since));
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+});
+test.afterAll(async () => {
+  await context?.close();
+});
+
+test("a payment method is offered as soon as it is switched on", async () => {
+  await openPage(page, "Settings", "Payments and tax", "Payments");
+  await expect(offer("Cash on delivery")).not.toBeChecked();
+  await flip("Cash on delivery").click();
+  await expect(page.getByText("Cash on delivery is on")).toBeVisible();
+  await expect(offer("Cash on delivery")).toBeChecked();
+
+  sql(`UPDATE payment_methods SET name_i18n = '{"en": "Pay the courier"}'
+    WHERE tenant_id = '${tenant}' AND kind = 'cod'`);
+  await flip("Cash on delivery").click();
+  await expect(page.getByText("Cash on delivery is off")).toBeVisible();
+  await expect(row("Cash on delivery"), "a switch keeps the rest").toContainText("Pay the courier");
+  await expect(row("Cash on delivery")).toContainText("Off");
+});
+
+test("bank transfer says what it needs, and the account is set on the same page", async () => {
+  await flip("Bank transfer").click();
+  await expect(row("Bank transfer")).toContainText("Not offered yet");
+  await row("Bank transfer").getByRole("button", { name: "Set it up below" }).click();
+  await expect(page.locator("#receiving-account")).toBeFocused();
+  await row("Bank account").getByText("Add an account").click();
+  await row("Bank account").getByLabel("IBAN").fill("CZ6508000000192000145399");
+  await row("Bank account").getByLabel("Account holder").fill("Settings s.r.o.");
+  await expectAccessible(page, "payments with the account form");
+  await row("Bank account").getByRole("button", { name: "Save account" }).click();
+  await expect(row("Bank account")).toContainText("CZ65 0800 0000 1920 0014 5399");
+  await expect(row("Bank transfer")).not.toContainText("Not offered yet");
+
+  await row("Bank transfer").getByText("Change name and details").click();
+  await row("Bank transfer").getByLabel("Time to pay", { exact: true }).fill("3");
+  sql(`UPDATE payment_methods SET name_i18n = '{"en": "Wire"}', position = 7
+    WHERE tenant_id = '${tenant}' AND kind = 'bank_transfer'`);
+  await row("Bank transfer").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  expect(
+    sql(`SELECT enabled, timeout_minutes, name_i18n->>'en', position FROM payment_methods
+      WHERE tenant_id = '${tenant}' AND kind = 'bank_transfer'`),
+    "the form sends only the time, so a colleague's changes stay",
+  ).toBe("t|4320|Wire|7");
+  await fitsPhone();
+});
+
+test("a change meant for a replaced bank account is refused and the new one shows", async () => {
+  const mine = `tenant_id = '${tenant}'`;
+  sql(`UPDATE bank_accounts SET fio_token = decode(repeat('ab', 40), 'hex') WHERE ${mine}`);
+  await page.reload();
+  await row("Bank account").getByText("Change the account").click();
+  await row("Bank account").getByText("Disconnect the Fio API").click();
+
+  sql(`UPDATE bank_accounts SET active = false WHERE ${mine}`);
+  sql(`INSERT INTO bank_accounts (id, tenant_id, market_id, currency, iban, account_name, fio_token)
+    SELECT gen_random_uuid(), tenant_id, market_id, currency, 'SK3112000000198742637541',
+      'Colleague s.r.o.', fio_token FROM bank_accounts WHERE ${mine}`);
+  await row("Bank account").getByRole("button", { name: "Save account" }).click();
+
+  await expect(row("Bank account")).toContainText("Another admin changed the bank account");
+  await expect(row("Bank account")).toContainText("SK31 1200 0000 1987 4263 7541");
+  await expect(row("Bank account").getByLabel("Account holder")).toHaveValue("Colleague s.r.o.");
+  await expect(row("Bank account").getByLabel("Disconnect the Fio API")).not.toBeChecked();
+  await expect(row("Bank account").getByRole("button", { name: "Save account" })).toBeDisabled();
+  expect(sql(`SELECT count(fio_token) FROM bank_accounts WHERE ${mine}`)).toBe("2");
+  sql(`UPDATE bank_accounts SET fio_token = NULL WHERE ${mine}`);
+});
+
+test("shipping prices by weight are entered in kilograms", async () => {
+  await openPage(page, "Settings", "Shipping", "Shipping methods");
+  await page.getByRole("button", { name: "Add shipping method" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add shipping method" });
+  await dialog.getByLabel("Carrier").selectOption("ppl");
+  await dialog.getByLabel("Name (English)").fill("Courier");
+  await dialog.getByText("Set prices by weight").click();
+  await dialog.getByRole("button", { name: "Add a weight" }).click();
+  await dialog.getByLabel("Up to (kg)").fill("2,5");
+  await dialog.getByLabel("Price (CZK)").last().fill("129");
+  await expectAccessible(page, "shipping method form");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row", { name: /Courier/ })).toContainText("Up to 2.5 kg");
+  expect(sql(`SELECT weight_tiers FROM shipping_methods WHERE tenant_id = '${tenant}'`)).toBe(
+    '[{"up_to_g": 2500, "price_minor": 12900}]',
+  );
+  await fitsPhone();
+});
+
+test("a market is made of countries and languages picked by name", async () => {
+  await openPage(page, "Settings", "Shop", "Markets");
+  await page.getByRole("button", { name: "New market" }).click();
+  const dialog = page.getByRole("dialog", { name: "New market" });
+  await dialog.getByLabel("Name").fill("Slovensko");
+  await dialog.getByLabel("Country 1").selectOption({ label: "Slovakia" });
+  await dialog.getByLabel("Currency").selectOption("EUR");
+  await dialog.getByText("Slovak", { exact: true }).click();
+  await dialog.getByLabel("Main language").selectOption({ label: "Slovak" });
+  await expectAccessible(page, "new market");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog).toBeHidden();
+  const market = page.getByRole("row", { name: /Slovensko/ });
+  await expect(market).toContainText("Czech and Slovak");
+  await expect(market).toContainText("Main language: Slovak");
+  expect(
+    sql(`SELECT code, country_codes, default_locale, locales FROM markets
+      WHERE tenant_id = '${tenant}' AND currency = 'EUR'`),
+  ).toBe("sk|{SK}|sk|{cs,sk}");
+  await fitsPhone();
+});
+
+test("the activity log tells all of it in sentences", async () => {
+  await openPage(page, "Settings", "Team and security", "Activity log");
+  const log = page.getByRole("table", { name: "Activity log" });
+  for (const sentence of [
+    "Created market Slovensko",
+    "Created shipping method Courier",
+    "Changed the bank account",
+    "Changed payment method Bank transfer · On",
+    "Changed payment method Cash on delivery · Off",
+  ])
+    await expect(log.getByRole("row", { name: sentence }).first()).toContainText("You");
+  await expectAccessible(page, "activity log");
+  await fitsPhone();
+
+  await page.getByLabel("Who").selectOption({ label: "Platform operator" });
+  await expect(log.getByRole("row", { name: "Created the shop" })).toBeVisible();
+  await expect(log.getByRole("row", { name: "Created market" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(log.getByRole("row", { name: "Created market Slovensko" })).toBeVisible();
+});

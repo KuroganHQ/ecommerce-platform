@@ -4,91 +4,104 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
-  labelClass,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
-import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, For, Index, Show } from "solid-js";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { RowButton, RowMenu } from "../components/Row.tsx";
 import { locale, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { type ShippingForm, shippingForm, shippingInput } from "../lib/shipping-form.ts";
+import { useMarkets, useShippingMethods } from "../lib/queries.ts";
+import { kilograms, type ShippingForm, shippingForm, shippingInput } from "../lib/shipping-form.ts";
 
 const carriers: Schemas["Carrier"][] = ["packeta_pickup", "packeta_home", "ppl", "personal_pickup"];
+type Market = Schemas["Market"];
 type Method = Schemas["ShippingMethod"];
+type Target = Method | "new";
+
+const done = (title: string) => showToast({ title, closeLabel: t("common.close") });
+
+const nameOf = (m: Method, market: Market) =>
+  m.name_i18n[locale()] ||
+  m.name_i18n[market.default_locale] ||
+  Object.values(m.name_i18n)[0] ||
+  t(`carriers.${m.carrier}`);
 
 export default function ShippingMethods() {
+  const { can } = useMembership();
+  const markets = useMarkets();
+  const [editing, setEditing] = createSignal<Target>();
   return (
     <>
-      <PageHeader title={t("shipping.title")} />
-      <MarketSettings>{(market) => <Methods market={market} />}</MarketSettings>
+      <PageHeader
+        title={t("nav.shippingMethods")}
+        description={can("admin") ? t("shipping.lead") : t("shipping.adminOnly")}
+        actions={
+          <Show when={can("admin") && markets.data?.items.length}>
+            <Button variant="confirm" onClick={() => setEditing("new")}>
+              {t("shipping.new")}
+            </Button>
+          </Show>
+        }
+      />
+      <MarketSettings>
+        {(market) => (
+          <>
+            <Methods market={market} onEdit={setEditing} />
+            <Show when={editing()} keyed>
+              {(target) => (
+                <MethodDialog
+                  market={market}
+                  target={target}
+                  onClose={() => setEditing(undefined)}
+                />
+              )}
+            </Show>
+          </>
+        )}
+      </MarketSettings>
     </>
   );
 }
 
-function Methods(props: { market: Schemas["Market"] }) {
+const State = (props: { active: boolean }) => (
+  <Badge tone={props.active ? "success" : "neutral"}>
+    {t(props.active ? "shipping.offered" : "shipping.notOffered")}
+  </Badge>
+);
+
+function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
   const qc = useQueryClient();
+  const { can } = useMembership();
   const key = tenantKey("shipping-methods", props.market.id);
-  const methods = createQuery(() => ({
-    queryKey: key,
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/shipping-methods", {
-          params: { header: tenantHeader(), query: { market_id: props.market.id } },
-        }),
-      ),
-  }));
-  const [editing, setEditing] = createSignal<Method | "new" | null>(null);
-  const [deleting, setDeleting] = createSignal<Method | null>(null);
-  const [form, setForm] = createSignal(shippingForm());
-  const [invalid, setInvalid] = createSignal(false);
-  const [error, setError] = createSignal<unknown>();
-  const [deleteError, setDeleteError] = createSignal<unknown>();
-  const set = (patch: Partial<ShippingForm>) => setForm({ ...form(), ...patch });
+  const methods = useShippingMethods(props.market.id);
+  const [deleting, setDeleting] = createSignal<Method>();
   const money = (n: number) => formatMoney(n, props.market.currency, locale());
-  const name = (m: Method) =>
-    m.name_i18n[locale()] ||
-    m.name_i18n[props.market.default_locale] ||
-    Object.values(m.name_i18n)[0] ||
-    m.id;
-  const open = (m: Method | "new") => {
-    setForm(shippingForm(m === "new" ? undefined : m));
-    setError(undefined);
-    setInvalid(false);
-    setEditing(m);
+  const fee = (n: number) => (n === 0 ? t("shipping.free") : money(n));
+  const codFee = (m: Method) =>
+    m.cod_fee_minor === 0 ? t("shipping.noFee") : `+${money(m.cod_fee_minor)}`;
+  const cod = (m: Method) =>
+    m.cod_fee_minor === 0
+      ? t("shipping.codFree")
+      : t("shipping.codFor", { amount: money(m.cod_fee_minor) });
+  const name = (m: Method) => nameOf(m, props.market);
+  const band = (over: number | undefined, upTo: number) => {
+    const weight = kilograms(upTo, locale());
+    return over === undefined
+      ? t("shipping.upTo", { weight })
+      : t("shipping.overUpTo", { over: kilograms(over, locale()), weight });
   };
-  const submissionKey = submission();
-  const save = createMutation(() => ({
-    mutationFn: (input: { target: Method | "new"; body: Schemas["ShippingMethodInput"] }) =>
-      input.target === "new"
-        ? unwrap(
-            api.POST("/admin/v1/shipping-methods", {
-              params: { header: submissionKey.header(input.body) },
-              body: input.body,
-            }),
-          )
-        : unwrap(
-            api.PUT("/admin/v1/shipping-methods/{id}", {
-              params: { header: tenantHeader(), path: { id: input.target.id } },
-              body: input.body,
-            }),
-          ),
-    onSuccess: async () => {
-      submissionKey.done();
-      setEditing(null);
-      await qc.invalidateQueries({ queryKey: key });
-      showToast({ title: t("common.saved"), closeLabel: t("common.close") });
-    },
-    onError: setError,
-  }));
+  const wide = "hidden @2xl:table-cell";
   const remove = createMutation(() => ({
     mutationFn: (id: string) =>
       unwrap(
@@ -97,27 +110,15 @@ function Methods(props: { market: Schemas["Market"] }) {
         }),
       ),
     onSuccess: async () => {
-      setDeleting(null);
       await qc.invalidateQueries({ queryKey: key });
-      showToast({ title: t("common.deleted"), closeLabel: t("common.close") });
+      done(t("common.deleted"));
     },
-    onError: (error: unknown) => {
-      setDeleting(null);
-      setDeleteError(error);
-    },
+    onSettled: () => setDeleting(undefined),
   }));
-  const newButton = () => (
-    <Button variant="confirm" onClick={() => open("new")}>
-      {t("shipping.new")}
-    </Button>
-  );
   return (
     <>
-      <Show when={methods.data?.items.length}>
-        <div class="mb-4 flex justify-end">{newButton()}</div>
-      </Show>
       <div class="mb-4 empty:hidden">
-        <ApiProblem error={deleteError()} />
+        <ApiProblem error={remove.error} />
       </div>
       <QueryState query={methods}>
         {(data) => (
@@ -128,224 +129,109 @@ function Methods(props: { market: Schemas["Market"] }) {
                 icon="package"
                 title={t("shipping.empty")}
                 description={t("shipping.emptyDesc")}
-                action={newButton()}
               />
             }
           >
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("checkout.name")}</Th>
-                      <Th>{t("shipping.carrier")}</Th>
-                      <Th class="text-right">{t("shipping.price")}</Th>
-                      <Th class="text-right">{t("shipping.freeOver")}</Th>
-                      <Th>{t("shipping.cod")}</Th>
-                      <Th>{t("shipping.active")}</Th>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("shipping.method")}</Th>
+                    <Th class={wide}>{t("shipping.state")}</Th>
+                    <Th class={`text-right ${wide}`}>{t("shipping.cod")}</Th>
+                    <Th class="text-right">{t("shipping.price")}</Th>
+                    <Show when={can("admin")}>
                       <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(m) => (
-                        <tr>
-                          <td class={`${tdClass} font-semibold text-heading`}>{name(m)}</td>
-                          <td class={tdClass}>{t(`carriers.${m.carrier}`)}</td>
-                          <td class={`${tdClass} figures text-right`}>
-                            <Show when={m.weight_tiers.length} fallback={money(m.price_minor)}>
+                    </Show>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(m) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <Show
+                            when={can("admin")}
+                            fallback={<span class="font-semibold text-heading">{name(m)}</span>}
+                          >
+                            <RowButton onClick={() => props.onEdit(m)}>{name(m)}</RowButton>
+                          </Show>
+                          <p class="text-xs text-muted-foreground">{t(`carriers.${m.carrier}`)}</p>
+                          <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
+                            <State active={m.active} />
+                            <span class="figures">
+                              {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
+                            </span>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>
+                          <State active={m.active} />
+                        </td>
+                        <td class={`${tdClass} figures text-right ${wide}`}>
+                          {m.cod_allowed ? codFee(m) : t("shipping.noCod")}
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>
+                          <Show
+                            when={m.weight_tiers.length}
+                            fallback={
+                              <span class="font-semibold text-heading">{fee(m.price_minor)}</span>
+                            }
+                          >
+                            <ul>
                               <For each={m.weight_tiers}>
-                                {(tier) => (
-                                  <div>
-                                    {t("shipping.upTo", { grams: tier.up_to_g })}:{" "}
-                                    {money(tier.price_minor)}
-                                  </div>
+                                {(tier, i) => (
+                                  <li>
+                                    <span class="block whitespace-nowrap text-muted-foreground @2xl:inline">
+                                      {band(m.weight_tiers[i() - 1]?.up_to_g, tier.up_to_g)}
+                                    </span>{" "}
+                                    <span class="font-semibold whitespace-nowrap text-heading">
+                                      {fee(tier.price_minor)}
+                                    </span>
+                                  </li>
                                 )}
                               </For>
-                            </Show>
+                            </ul>
+                          </Show>
+                          <Show when={m.free_over_minor != null}>
+                            <p class="text-xs text-muted-foreground">
+                              {t("shipping.freeFrom", { amount: money(m.free_over_minor ?? 0) })}
+                            </p>
+                          </Show>
+                        </td>
+                        <Show when={can("admin")}>
+                          <td class={`${tdClass} text-right`}>
+                            <RowMenu
+                              name={name(m)}
+                              items={[
+                                {
+                                  label: t("common.edit"),
+                                  icon: "pencil",
+                                  onSelect: () => props.onEdit(m),
+                                },
+                                {
+                                  label: t("common.delete"),
+                                  icon: "remove",
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => setDeleting(m),
+                                },
+                              ]}
+                            />
                           </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {m.free_over_minor == null
-                              ? t("common.none")
-                              : money(m.free_over_minor)}
-                          </td>
-                          <td class={`${tdClass} figures`}>
-                            {m.cod_allowed
-                              ? `${t("common.yes")} · ${money(m.cod_fee_minor)}`
-                              : t("common.no")}
-                          </td>
-                          <td class={tdClass}>
-                            <Badge tone={m.active ? "success" : "neutral"}>
-                              {m.active ? t("common.yes") : t("common.no")}
-                            </Badge>
-                          </td>
-                          <td class={tdClass}>
-                            <div class="flex justify-end gap-1">
-                              <Button category="tertiary" size="small" onClick={() => open(m)}>
-                                {t("common.edit")}
-                              </Button>
-                              <Button
-                                variant="danger"
-                                category="tertiary"
-                                size="small"
-                                disabled={remove.isPending}
-                                onClick={() => {
-                                  setDeleteError(undefined);
-                                  setDeleting(m);
-                                }}
-                              >
-                                {t("common.delete")}
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                        </Show>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
       </QueryState>
-      <Dialog
-        open={editing() !== null}
-        onOpenChange={(open) => {
-          if (!open && !save.isPending) setEditing(null);
-        }}
-        title={editing() === "new" ? t("shipping.new") : t("shipping.edit")}
-      >
-        <form
-          class="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const body = shippingInput(form(), props.market.id);
-            const target = editing();
-            setInvalid(!body);
-            setError(undefined);
-            if (body && target) save.mutate({ body, target });
-          }}
-        >
-          <fieldset disabled={save.isPending} class="flex flex-col gap-4">
-            <SelectField
-              label={t("shipping.carrier")}
-              value={form().carrier}
-              options={carriers.map((value) => ({ value, label: t(`carriers.${value}`) }))}
-              onChange={(value) => {
-                const carrier = carriers.find((c) => c === value);
-                if (carrier) set({ carrier });
-              }}
-            />
-            <p class="text-sm text-muted-foreground">{t("shipping.nameHint")}</p>
-            <TranslationFields
-              label={t("checkout.name")}
-              values={form().names}
-              onChange={(names) => set({ names })}
-            />
-            <TranslationFields
-              label={t("shipping.description")}
-              values={form().descriptions}
-              onChange={(descriptions) => set({ descriptions })}
-            />
-            <div class="grid gap-4 sm:grid-cols-2">
-              <TextField
-                label={`${t("shipping.price")} (${props.market.currency})`}
-                value={form().price}
-                inputMode="decimal"
-                onChange={(price) => set({ price })}
-              />
-              <TextField
-                label={`${t("shipping.freeOver")} (${props.market.currency})`}
-                description={t("shipping.freeHint")}
-                value={form().freeOver}
-                inputMode="decimal"
-                onChange={(freeOver) => set({ freeOver })}
-              />
-            </div>
-            <fieldset class="flex flex-col gap-2">
-              <legend class={`${labelClass} mb-1`}>{t("shipping.tiers")}</legend>
-              <p class="text-sm text-muted-foreground">{t("shipping.tierHint")}</p>
-              <Index each={form().tiers}>
-                {(row, index) => (
-                  <div class="flex flex-wrap items-end gap-2">
-                    <TextField
-                      label={t("shipping.grams")}
-                      value={row().grams}
-                      inputMode="numeric"
-                      onChange={(grams) =>
-                        set({
-                          tiers: form().tiers.map((r, i) => (i === index ? { ...r, grams } : r)),
-                        })
-                      }
-                    />
-                    <TextField
-                      label={`${t("shipping.price")} (${props.market.currency})`}
-                      value={row().price}
-                      inputMode="decimal"
-                      onChange={(price) =>
-                        set({
-                          tiers: form().tiers.map((r, i) => (i === index ? { ...r, price } : r)),
-                        })
-                      }
-                    />
-                    <Button
-                      category="tertiary"
-                      icon="remove"
-                      onClick={() => set({ tiers: form().tiers.filter((_, i) => i !== index) })}
-                    >
-                      {t("common.remove")}
-                    </Button>
-                  </div>
-                )}
-              </Index>
-              <Button
-                class="self-start"
-                icon="plus"
-                onClick={() => set({ tiers: [...form().tiers, { grams: "", price: "" }] })}
-              >
-                {t("shipping.addTier")}
-              </Button>
-            </fieldset>
-            <Checkbox
-              label={t("shipping.cod")}
-              checked={form().cod}
-              onChange={(cod) => set({ cod })}
-            />
-            <TextField
-              label={`${t("shipping.codFee")} (${props.market.currency})`}
-              value={form().codFee}
-              disabled={!form().cod}
-              inputMode="decimal"
-              onChange={(codFee) => set({ codFee })}
-            />
-            <Checkbox
-              label={t("shipping.active")}
-              checked={form().active}
-              onChange={(active) => set({ active })}
-            />
-            <TextField
-              label={t("checkout.position")}
-              value={form().position}
-              inputMode="numeric"
-              onChange={(position) => set({ position })}
-            />
-            <Show when={invalid()}>
-              <Alert tone="error">{t("shipping.invalid")}</Alert>
-            </Show>
-            <ApiProblem error={error()} />
-            <div class="flex justify-end gap-2">
-              <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
-              <Button type="submit" variant="confirm" loading={save.isPending}>
-                {t("common.save")}
-              </Button>
-            </div>
-          </fieldset>
-        </form>
-      </Dialog>
       <ConfirmDialog
-        open={deleting() !== null}
+        open={deleting() !== undefined}
         onOpenChange={(open) => {
-          if (!open && !remove.isPending) setDeleting(null);
+          if (!open && !remove.isPending) setDeleting(undefined);
         }}
         title={t("shipping.deleteTitle", { name: deleting() ? name(deleting() as Method) : "" })}
         description={t("shipping.deleteDesc")}
@@ -359,5 +245,176 @@ function Methods(props: { market: Schemas["Market"] }) {
         }}
       />
     </>
+  );
+}
+
+function MethodDialog(props: { market: Market; target: Target; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { market, target } = props;
+  const formId = createUniqueId();
+  const [form, setForm] = createSignal(shippingForm(target === "new" ? undefined : target));
+  const [invalid, setInvalid] = createSignal(false);
+  const set = (patch: Partial<ShippingForm>) => setForm({ ...form(), ...patch });
+  const setTier = (index: number, patch: Partial<ShippingForm["tiers"][number]>) =>
+    set({ tiers: form().tiers.map((r, i) => (i === index ? { ...r, ...patch } : r)) });
+  const priceLabel = (label: string) => `${label} (${market.currency})`;
+  const key = submission();
+  const save = createMutation(() => ({
+    mutationFn: (body: Schemas["ShippingMethodInput"]) =>
+      target === "new"
+        ? unwrap(
+            api.POST("/admin/v1/shipping-methods", { params: { header: key.header(body) }, body }),
+          )
+        : unwrap(
+            api.PUT("/admin/v1/shipping-methods/{id}", {
+              params: { header: tenantHeader(), path: { id: target.id } },
+              body,
+            }),
+          ),
+    onSuccess: async () => {
+      key.done();
+      props.onClose();
+      await qc.invalidateQueries({ queryKey: tenantKey("shipping-methods", market.id) });
+      done(t("common.saved"));
+    },
+  }));
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !save.isPending && props.onClose()}
+      title={target === "new" ? t("shipping.new") : nameOf(target, market)}
+      footer={
+        <>
+          <Button onClick={() => props.onClose()}>{t("common.cancel")}</Button>
+          <Button type="submit" form={formId} variant="confirm" loading={save.isPending}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          const body = shippingInput(form(), market.id);
+          setInvalid(!body);
+          if (body) save.mutate(body);
+        }}
+      >
+        <fieldset disabled={save.isPending} class="flex flex-col gap-4">
+          <SelectField
+            label={t("shipping.carrier")}
+            value={form().carrier}
+            options={carriers.map((value) => ({ value, label: t(`carriers.${value}`) }))}
+            onChange={(value) => {
+              const carrier = carriers.find((c) => c === value);
+              if (carrier) set({ carrier });
+            }}
+          />
+          <div class="flex flex-col gap-2">
+            <TranslationFields
+              label={t("checkout.name")}
+              values={form().names}
+              onChange={(names) => set({ names })}
+            />
+            <p class="text-sm text-muted-foreground">{t("shipping.nameHint")}</p>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label={priceLabel(t("shipping.price"))}
+              description={form().tiers.length ? t("shipping.priceByWeight") : undefined}
+              value={form().price}
+              inputMode="decimal"
+              onChange={(price) => set({ price })}
+            />
+            <TextField
+              label={priceLabel(t("shipping.freeOver"))}
+              description={t("shipping.freeHint")}
+              value={form().freeOver}
+              inputMode="decimal"
+              onChange={(freeOver) => set({ freeOver })}
+            />
+          </div>
+          <Checkbox
+            label={t("shipping.codAllowed")}
+            checked={form().cod}
+            onChange={(on) => set({ cod: on })}
+          />
+          <Show when={form().cod}>
+            <TextField
+              label={priceLabel(t("shipping.codFee"))}
+              value={form().codFee}
+              inputMode="decimal"
+              onChange={(codFee) => set({ codFee })}
+            />
+          </Show>
+          <Checkbox
+            label={t("shipping.active")}
+            checked={form().active}
+            onChange={(active) => set({ active })}
+          />
+          <Collapse summary={t("shipping.byWeight")} open={form().tiers.length > 0}>
+            <div class="flex flex-col gap-3">
+              <p class="text-sm text-muted-foreground">{t("shipping.tierHint")}</p>
+              <Index each={form().tiers}>
+                {(row, index) => (
+                  <div class="flex items-end gap-2">
+                    <TextField
+                      class="min-w-0 flex-1"
+                      label={t("shipping.weight")}
+                      value={row().kg}
+                      inputMode="decimal"
+                      onChange={(kg) => setTier(index, { kg })}
+                    />
+                    <TextField
+                      class="min-w-0 flex-1"
+                      label={priceLabel(t("shipping.price"))}
+                      value={row().price}
+                      inputMode="decimal"
+                      onChange={(price) => setTier(index, { price })}
+                    />
+                    <Button
+                      category="tertiary"
+                      iconOnly
+                      icon="remove"
+                      aria-label={t("common.remove")}
+                      onClick={() => set({ tiers: form().tiers.filter((_, i) => i !== index) })}
+                    />
+                  </div>
+                )}
+              </Index>
+              <Button
+                class="self-start"
+                icon="plus"
+                onClick={() => set({ tiers: [...form().tiers, { kg: "", price: "" }] })}
+              >
+                {t("shipping.addTier")}
+              </Button>
+            </div>
+          </Collapse>
+          <Collapse summary={t("shipping.more")}>
+            <div class="flex flex-col gap-4">
+              <TranslationFields
+                label={t("shipping.description")}
+                values={form().descriptions}
+                onChange={(descriptions) => set({ descriptions })}
+              />
+              <TextField
+                label={t("payments.position")}
+                description={t("payments.positionHint")}
+                value={form().position}
+                inputMode="numeric"
+                onChange={(position) => set({ position })}
+              />
+            </div>
+          </Collapse>
+          <Show when={invalid()}>
+            <Alert tone="error">{t("shipping.invalid")}</Alert>
+          </Show>
+          <ApiProblem error={save.error} />
+        </fieldset>
+      </form>
+    </Dialog>
   );
 }

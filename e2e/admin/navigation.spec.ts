@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, mainMenu, signInOwner } from "./support.ts";
+import { expectAccessible, mainMenu, signInOwner, tooWide } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -72,7 +72,11 @@ test("the overview lists every settings page by topic", async () => {
     "Import",
     "Assistant",
   ]);
-  await expect(main.getByRole("link")).toHaveCount(18);
+  await expect(main.getByRole("link")).toHaveCount(19);
+  await expect(main.getByRole("link", { name: "Account security" })).toHaveAttribute(
+    "href",
+    "/account/security",
+  );
   await expectAccessible(page, "settings overview");
   await main.getByRole("link", { name: "Markets", exact: true }).click();
   await expect(page).toHaveURL("/markets");
@@ -113,21 +117,25 @@ test("the phone drawer has the same menus", async () => {
   await expect(drawer).toHaveCount(0);
 });
 
-test("on a phone only the tables scroll sideways, never a page", async () => {
+test("on a phone no page and no table of the navigation is wider than its frame", async () => {
   test.setTimeout(120_000);
   const nav = readFileSync(new URL("../../apps/admin/src/lib/nav.ts", import.meta.url), "utf8");
   const paths = [...nav.matchAll(/href: "(\/[^"]*)"/g)].map(([, path]) => path ?? "");
   expect(paths).toContain("/settings/emails");
-  const wide: Record<string, number> = {};
+  const wide: Record<string, string[]> = {};
   const visit = async () => {
     const phone = await page.context().newPage();
     await phone.setViewportSize({ width: 390, height: 844 });
     for (let path = paths.pop(); path; path = paths.pop()) {
       await phone.goto(path);
-      await expect(phone.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      const main = phone.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 }), path).toBeVisible();
       await phone.waitForLoadState("networkidle");
+      await expect(main.getByText("Loading…"), path).toHaveCount(0);
       const width = await phone.evaluate(() => document.documentElement.scrollWidth);
-      if (width > 390) wide[path] = width;
+      const found = await tooWide(phone);
+      if (width > 390) found.push(`the page itself: ${width} px`);
+      if (found.length > 0) wide[path] = found;
     }
     await phone.close();
   };

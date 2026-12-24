@@ -110,11 +110,12 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
         None,
         shop.cz,
         &BankAccountInput {
-            iban: "CZ6508000000192000145399".into(),
-            bic: Some("GIBACZPX".into()),
-            account_name: "Demo s.r.o.".into(),
+            iban: Some("CZ6508000000192000145399".into()),
+            bic: Some(Some("GIBACZPX".into())),
+            account_name: Some("Demo s.r.o.".into()),
             fio_token: None,
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await
@@ -127,10 +128,9 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
             shop.cz,
             kind,
             &PaymentMethodInput {
-                enabled: true,
-                name_i18n: Default::default(),
-                timeout_minutes: None,
-                position: 0,
+                enabled: Some(true),
+                position: Some(0),
+                ..Default::default()
             },
         )
         .await

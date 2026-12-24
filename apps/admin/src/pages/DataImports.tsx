@@ -3,10 +3,11 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   ConfirmDialog,
   EmptyState,
+  FileInput,
   FormGroup,
-  fileInputClass,
   labelClass,
   PermissionDenied,
   ProgressBar,
@@ -17,11 +18,13 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import { rowTitleClass } from "../components/Row.tsx";
+import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import {
+  download,
   fullMapping,
   guessMapping,
   headerRow,
@@ -29,6 +32,7 @@ import {
   type ImportKind,
   MAX_IMPORT_BYTES,
   missingRequired,
+  sampleCsv,
 } from "../lib/portability.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { putFile } from "../lib/upload.ts";
@@ -61,6 +65,50 @@ function kindLabel(kind: ImportKind): string {
   return t(`data.kind_${kind}`);
 }
 
+const FIELDS = [
+  "address",
+  "city",
+  "company",
+  "consent_at",
+  "consent_ip",
+  "consent_source",
+  "consent_text_version",
+  "country",
+  "currency",
+  "email",
+  "item_name",
+  "lines",
+  "locale",
+  "name",
+  "order_number",
+  "phone",
+  "placed_at",
+  "postal_code",
+  "quantity",
+  "sku",
+  "status",
+  "street",
+  "total",
+  "unit_price",
+] as const;
+
+function fieldLabel(name: string): string {
+  const known = FIELDS.find((field) => field === name);
+  return known ? t(`data.field_${known}`) : name;
+}
+
+function outcome({ status, report, progress }: Run): string {
+  if (!report) return "—";
+  const bad = report.invalid_rows;
+  if (status === "applied")
+    return bad
+      ? t("data.importedAndSkipped", { count: progress.done, bad })
+      : t("data.importedCount", { count: progress.done });
+  return bad
+    ? t("data.toImportAndBad", { count: report.records, bad })
+    : t("data.toImportCount", { count: report.records });
+}
+
 function Counts(props: { counts: Record<string, number> }) {
   return (
     <For each={Object.entries(props.counts).filter(([k]) => isCount(k))}>
@@ -76,38 +124,28 @@ function Counts(props: { counts: Record<string, number> }) {
   );
 }
 
+const Fact = (props: { label: string; value: number; bad?: boolean }) => (
+  <div class="flex flex-col gap-1">
+    <dt class="text-sm text-muted-foreground">{props.label}</dt>
+    <dd
+      class="figures text-lg font-semibold text-heading"
+      classList={{ "text-error-700": props.bad }}
+    >
+      {props.value}
+    </dd>
+  </div>
+);
+
 function Report(props: { report: Schemas["DataImportReport"] }) {
   const r = () => props.report;
-  const previewColumns = () => [...new Set(r().preview.flatMap((row) => Object.keys(row)))];
   return (
-    <div class="flex flex-col gap-5">
-      <Card>
-        <dl class="grid grid-cols-2 gap-4 sm:grid-cols-5">
-          <div class="flex flex-col gap-1">
-            <dt class="text-sm text-muted-foreground">{t("data.rows")}</dt>
-            <dd class="figures text-lg font-semibold text-heading">{r().rows}</dd>
-          </div>
-          <div class="flex flex-col gap-1">
-            <dt class="text-sm text-muted-foreground">{t("data.records")}</dt>
-            <dd class="figures text-lg font-semibold text-heading">{r().records}</dd>
-          </div>
-          <div class="flex flex-col gap-1">
-            <dt class="text-sm text-muted-foreground">{t("data.invalid")}</dt>
-            <dd
-              class="figures text-lg font-semibold text-heading"
-              classList={{ "text-error-700": r().invalid_rows > 0 }}
-            >
-              {r().invalid_rows}
-            </dd>
-          </div>
-          <div class="flex flex-col gap-1">
-            <dt class="text-sm text-muted-foreground">{t("data.new")}</dt>
-            <dd class="figures text-lg font-semibold text-heading">{r().new}</dd>
-          </div>
-          <div class="flex flex-col gap-1">
-            <dt class="text-sm text-muted-foreground">{t("data.existing")}</dt>
-            <dd class="figures text-lg font-semibold text-heading">{r().existing}</dd>
-          </div>
+    <div class="flex flex-col gap-4">
+      <Card title={t("data.found")}>
+        <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
+          <Fact label={t("data.records")} value={r().records} />
+          <Fact label={t("data.new")} value={r().new} />
+          <Fact label={t("data.existing")} value={r().existing} />
+          <Fact label={t("data.invalid")} value={r().invalid_rows} bad={r().invalid_rows > 0} />
           <Counts counts={r().counts} />
         </dl>
       </Card>
@@ -116,25 +154,27 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
           padding="none"
           labelledBy="row-errors"
           title={t("data.rowErrors")}
-          count={r().errors.length}
-          description={r().truncated ? t("data.truncated") : undefined}
+          description={r().truncated ? t("data.truncated") : t("data.rowErrorsDesc")}
         >
-          <div class="max-h-96 overflow-auto">
+          <div class="max-h-96 overflow-y-auto">
             <table class={tableClass} aria-labelledby="row-errors">
               <thead>
                 <tr>
                   <Th>{t("data.line")}</Th>
-                  <Th>{t("data.field")}</Th>
                   <Th>{t("data.problem")}</Th>
                 </tr>
               </thead>
               <tbody>
                 <For each={r().errors}>
                   {(e) => (
-                    <tr>
+                    <tr class="align-top">
                       <td class={`${tdClass} figures`}>{e.line}</td>
-                      <td class={`${tdClass} font-mono text-xs`}>{e.field ?? "—"}</td>
-                      <td class={tdClass}>{e.detail}</td>
+                      <td class={`${tdClass} wrap-anywhere`}>
+                        <Show when={e.field}>
+                          {(field) => <span class="font-semibold">{fieldLabel(field())}: </span>}
+                        </Show>
+                        {e.detail}
+                      </td>
                     </tr>
                   )}
                 </For>
@@ -144,27 +184,27 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
         </Card>
       </Show>
       <Show when={r().preview.length}>
-        <Card padding="none" labelledBy="import-preview" title={t("data.preview")}>
-          <div class="overflow-x-auto">
-            <table class={tableClass} aria-labelledby="import-preview">
-              <thead>
-                <tr>
-                  <For each={previewColumns()}>{(c) => <Th>{c}</Th>}</For>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={r().preview}>
-                  {(row) => (
-                    <tr>
-                      <For each={previewColumns()}>
-                        {(c) => <td class={tdClass}>{row[c] ?? ""}</td>}
-                      </For>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </div>
+        <Card labelledBy="import-preview" title={t("data.preview")}>
+          <ul class="grid gap-3 @3xl:grid-cols-2" aria-labelledby="import-preview">
+            <For each={r().preview}>
+              {(row) => (
+                <li class="rounded-md border border-border p-3">
+                  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm [&_dt]:text-muted-foreground">
+                    <For each={Object.entries(row).filter(([, value]) => value)}>
+                      {([field, value]) => (
+                        <>
+                          <dt>{fieldLabel(field)}</dt>
+                          <dd class="wrap-anywhere">
+                            {field.endsWith("_at") ? formatDateTime(value) : value}
+                          </dd>
+                        </>
+                      )}
+                    </For>
+                  </dl>
+                </li>
+              )}
+            </For>
+          </ul>
         </Card>
       </Show>
     </div>
@@ -209,11 +249,33 @@ function RunDetail() {
       setError(contentError(e));
     },
   }));
+  const next = () => {
+    const run = query.data;
+    if (!run) return undefined;
+    const rerun = () => (
+      <Button loading={action.isPending} onClick={() => action.mutate("analyze")}>
+        {t("data.rerun")}
+      </Button>
+    );
+    if (run.status === "failed") return rerun();
+    if (run.status !== "analyzed") return undefined;
+    return (
+      <>
+        {rerun()}
+        <Show when={(run.report?.records ?? 0) > 0}>
+          <Button variant="confirm" disabled={action.isPending} onClick={() => setConfirm(true)}>
+            {plural(`data.apply_${run.kind}`, run.report?.records ?? 0)}
+          </Button>
+        </Show>
+      </>
+    );
+  };
   return (
     <>
       <PageHeader
-        title={t("data.imports")}
-        back={{ href: "/data/imports", label: t("data.history") }}
+        title={query.data ? t(`data.title_${query.data.kind}`) : t("data.imports")}
+        back={{ href: "/data/imports", label: t("data.imports") }}
+        actions={next()}
       />
       <Show when={error()}>
         <Alert tone="error" class="mb-4">
@@ -222,13 +284,16 @@ function RunDetail() {
       </Show>
       <QueryState query={query}>
         {(run: Run) => (
-          <div class="flex max-w-5xl flex-col gap-5">
+          <div class="flex max-w-5xl flex-col gap-4">
             <div role="status" class="flex flex-wrap items-center gap-2">
               <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
-              <span class="text-sm text-muted-foreground">
-                {kindLabel(run.kind)} · {formatDateTime(run.created_at)}
+              <span class="figures text-sm text-muted-foreground">
+                {formatDateTime(run.created_at)}
               </span>
             </div>
+            <Show when={run.status === "analyzed"}>
+              <p class="text-sm">{t("data.nothingYet")}</p>
+            </Show>
             <Show when={run.error}>
               <Alert tone="error">{run.error}</Alert>
             </Show>
@@ -237,7 +302,12 @@ function RunDetail() {
                 <ProgressBar
                   showLabel
                   tone={run.status === "applied" ? "success" : "info"}
-                  label={`${t("data.progress")}: ${run.progress.done}/${run.progress.total} · ${t("data.createdCount")} ${run.progress.created} · ${t("data.updatedCount")} ${run.progress.updated}`}
+                  label={t("data.progress", {
+                    done: run.progress.done,
+                    total: run.progress.total,
+                    created: run.progress.created,
+                    updated: run.progress.updated,
+                  })}
                   max={Math.max(1, run.progress.total)}
                   value={run.progress.done}
                 />
@@ -248,28 +318,20 @@ function RunDetail() {
                 </Show>
               </div>
             </Show>
-            <Show when={run.report}>{(report) => <Report report={report()} />}</Show>
-            <div class="flex flex-wrap gap-2">
-              <Show when={run.status === "analyzed" && (run.report?.records ?? 0) > 0}>
-                <Button
-                  variant="confirm"
-                  disabled={action.isPending}
-                  onClick={() => setConfirm(true)}
-                >
-                  {t("data.apply")}
-                </Button>
-              </Show>
-              <Show when={run.status === "analyzed" || run.status === "failed"}>
-                <Button loading={action.isPending} onClick={() => action.mutate("analyze")}>
-                  {t("data.rerun")}
-                </Button>
-              </Show>
-            </div>
+            <Show when={run.report}>
+              {(report) => (
+                <Show when={run.status === "applied"} fallback={<Report report={report()} />}>
+                  <Collapse summary={t("content.showReport")}>
+                    <Report report={report()} />
+                  </Collapse>
+                </Show>
+              )}
+            </Show>
             <ConfirmDialog
               open={confirm()}
               onOpenChange={setConfirm}
-              title={t("data.apply")}
-              description={t("data.applyConfirm", { count: String(run.report?.records ?? 0) })}
+              title={plural(`data.confirm_${run.kind}`, run.report?.records ?? 0)}
+              description={t("data.applyConfirm")}
               confirmLabel={t("data.apply")}
               cancelLabel={t("common.cancel")}
               pending={action.isPending}
@@ -353,7 +415,7 @@ function NewImport() {
     },
   }));
   return (
-    <Card class="mb-6 max-w-2xl" title={t("data.newImport")}>
+    <Card class="mb-4 max-w-2xl" title={t("data.newImport")}>
       <form
         class="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -371,24 +433,35 @@ function NewImport() {
             />
             <QueryState query={markets}>
               {(data) => (
-                <SelectField
-                  label={t("data.market")}
-                  value={marketId()}
-                  onChange={setMarket}
-                  options={data.items.map((m) => ({ value: m.id, label: m.code.toUpperCase() }))}
-                />
+                <Show when={data.items.length > 1}>
+                  <SelectField
+                    label={t("data.market")}
+                    value={marketId()}
+                    onChange={setMarket}
+                    options={data.items.map((m) => ({ value: m.id, label: m.name }))}
+                  />
+                </Show>
               )}
             </QueryState>
           </div>
           <p class="text-sm text-muted-foreground">{t(`data.hint_${kind()}`)}</p>
+          <Button
+            class="self-start"
+            icon="download"
+            onClick={() =>
+              download(sampleCsv(kind()), "text/csv;charset=utf-8", `${kind()}-sample.csv`)
+            }
+          >
+            {t("data.sample")}
+          </Button>
           <FormGroup label={t("data.file")} for={fileId}>
-            <input
+            <FileInput
               id={fileId}
-              type="file"
+              chooseLabel={t("common.chooseFile")}
+              emptyLabel={t("common.noFile")}
               accept=".csv,text/csv"
               required
-              onChange={(e) => void pick(e.currentTarget.files?.[0])}
-              class={fileInputClass}
+              onChange={(chosen) => void pick(chosen)}
             />
           </FormGroup>
           <Show when={headers().length}>
@@ -399,7 +472,7 @@ function NewImport() {
                 <For each={IMPORT_FIELDS[kind()]}>
                   {(field) => (
                     <SelectField
-                      label={`${field.name}${field.required ? " *" : ""}`}
+                      label={`${fieldLabel(field.name)}${field.required ? " *" : ""}`}
                       value={mapping()[field.name] ?? ""}
                       options={[
                         { value: "", label: t("data.noColumn") },
@@ -418,7 +491,9 @@ function NewImport() {
           </Show>
         </fieldset>
         <Show when={missing().length}>
-          <Alert tone="error">{t("data.missing", { fields: missing().join(", ") })}</Alert>
+          <Alert tone="error">
+            {t("data.missing", { fields: missing().map(fieldLabel).join(", ") })}
+          </Alert>
         </Show>
         <Show when={start.isPending}>
           <div role="status">
@@ -457,54 +532,49 @@ function ImportList() {
   }));
   return (
     <>
-      <PageHeader title={t("data.imports")} />
+      <PageHeader title={t("data.imports")} description={t("data.importsLead")} />
       <NewImport />
       <QueryState query={list}>
         {(data) => (
           <Show
             when={data.items.length}
-            fallback={<EmptyState icon="upload" title={t("data.empty")} />}
+            fallback={
+              <EmptyState icon="upload" title={t("data.empty")} description={t("data.emptyDesc")} />
+            }
           >
             <Card title={t("data.history")} count={data.items.length} padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("data.history")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("data.created")}</Th>
-                      <Th>{t("data.kind")}</Th>
-                      <Th>{t("data.status")}</Th>
-                      <Th class="text-right">{t("data.records")}</Th>
-                      <Th class="text-right">{t("data.invalid")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(run) => (
-                        <tr>
-                          <td class={tdClass}>
-                            <A
-                              href={`/data/imports/${run.id}`}
-                              class="figures font-semibold text-heading hover:text-accent-700 hover:underline"
-                            >
-                              {formatDateTime(run.created_at)}
-                            </A>
-                          </td>
-                          <td class={tdClass}>{kindLabel(run.kind)}</td>
-                          <td class={tdClass}>
+              <table class={tableClass} aria-label={t("data.history")}>
+                <thead>
+                  <tr>
+                    <Th>{t("data.import")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("data.status")}</Th>
+                    <Th class="text-right">{t("data.result")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(run) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A href={`/data/imports/${run.id}`} class={rowTitleClass}>
+                            {kindLabel(run.kind)}
+                          </A>
+                          <p class="figures text-xs text-muted-foreground">
+                            {formatDateTime(run.created_at)}
+                          </p>
+                          <div class="mt-1 @2xl:hidden">
                             <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {run.report?.records ?? "—"}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {run.report?.invalid_rows ?? "—"}
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>
+                          <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>{outcome(run)}</td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

@@ -7,7 +7,7 @@ export interface ShippingForm {
   descriptions: Record<string, string>;
   price: string;
   freeOver: string;
-  tiers: { grams: string; price: string }[];
+  tiers: { kg: string; price: string }[];
   cod: boolean;
   codFee: string;
   active: boolean;
@@ -23,7 +23,7 @@ export function shippingForm(method?: Schemas["ShippingMethod"]): ShippingForm {
     freeOver: minorToInput(method?.free_over_minor),
     tiers:
       method?.weight_tiers.map((tier) => ({
-        grams: String(tier.up_to_g),
+        kg: String(tier.up_to_g / 1000),
         price: minorToInput(tier.price_minor),
       })) ?? [],
     cod: method?.cod_allowed ?? false,
@@ -31,6 +31,10 @@ export function shippingForm(method?: Schemas["ShippingMethod"]): ShippingForm {
     active: method?.active ?? true,
     position: String(method?.position ?? 0),
   };
+}
+
+export function kilograms(grams: number, locale: string): string {
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(grams / 1000)}\u00a0kg`;
 }
 
 export function cleanTranslations(values: Record<string, string>): Record<string, string> {
@@ -65,15 +69,10 @@ export function shippingInput(
   const tiers: Schemas["WeightTier"][] = [];
   let previous = 0;
   for (const row of form.tiers) {
-    const grams = Number(row.grams);
     const amount = parseMoney(row.price);
-    if (
-      !/^\d+$/.test(row.grams) ||
-      !Number.isSafeInteger(grams) ||
-      grams <= previous ||
-      amount === null
-    )
-      return null;
+    if (!/^\d{1,6}([.,]\d{1,3})?$/.test(row.kg.trim()) || amount === null) return null;
+    const grams = Math.round(Number(row.kg.trim().replace(",", ".")) * 1000);
+    if (grams <= previous) return null;
     tiers.push({ up_to_g: grams, price_minor: amount });
     previous = grams;
   }

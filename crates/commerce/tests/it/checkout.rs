@@ -85,10 +85,9 @@ async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
             shop.cz,
             kind,
             &PaymentMethodInput {
-                enabled: true,
-                name_i18n: Default::default(),
-                timeout_minutes: None,
-                position: 0,
+                enabled: Some(true),
+                position: Some(0),
+                ..Default::default()
             },
         )
         .await

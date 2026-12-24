@@ -73,10 +73,9 @@ async fn setup(db: PgPool) -> Ctx {
             shop.cz,
             kind,
             &PaymentMethodInput {
-                enabled: true,
-                name_i18n: Default::default(),
-                timeout_minutes: None,
-                position: 0,
+                enabled: Some(true),
+                position: Some(0),
+                ..Default::default()
             },
         )
         .await
@@ -769,5 +768,162 @@ async fn cod_actions_need_an_admin(db: PgPool) {
         (status, report["skipped"].as_u64()),
         (StatusCode::OK, Some(1)),
         "{report}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_field_left_out_of_a_payment_setting_keeps_its_stored_value(db: PgPool) {
+    let c = setup(db).await;
+    let put = async |path: &str, body: Value| {
+        let url = format!("/admin/v1/markets/{}/{path}", c.shop.cz);
+        c.admin(Call::put(&url, body), &c.owner).await
+    };
+
+    let method = "payment-methods/bank_transfer";
+    let (status, _) = put(
+        method,
+        json!({"enabled": true, "name_i18n": {"cs": "Převod"}, "timeout_minutes": 4320, "position": 5}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, m) = put(method, json!({"enabled": false})).await;
+    assert_eq!(status, StatusCode::OK, "{m}");
+    assert_eq!(
+        (
+            &m["enabled"],
+            &m["name_i18n"],
+            &m["timeout_minutes"],
+            &m["position"]
+        ),
+        (
+            &json!(false),
+            &json!({"cs": "Převod"}),
+            &json!(4320),
+            &json!(5)
+        )
+    );
+    let (_, m) = put(method, json!({"timeout_minutes": null})).await;
+    assert_eq!(
+        (
+            &m["enabled"],
+            &m["name_i18n"],
+            &m["timeout_minutes"],
+            &m["position"]
+        ),
+        (
+            &json!(false),
+            &json!({"cs": "Převod"}),
+            &Value::Null,
+            &json!(5)
+        )
+    );
+
+    let account = "bank-account";
+    let (status, bad) = put(account, json!({"account_name": "Demo s.r.o."})).await;
+    assert_eq!(
+        (status, bad["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("invalid_bank_account")
+        )
+    );
+    put(
+        account,
+        json!({"iban": CZ_IBAN, "bic": "GIBACZPX", "account_name": "Demo s.r.o."}),
+    )
+    .await;
+    let (status, a) = put(account, json!({"account_name": "Nový s.r.o."})).await;
+    assert_eq!(status, StatusCode::OK, "{a}");
+    assert_eq!(
+        (
+            a["iban"].as_str(),
+            a["bic"].as_str(),
+            a["account_name"].as_str()
+        ),
+        (Some(CZ_IBAN), Some("GIBACZPX"), Some("Nový s.r.o."))
+    );
+    let (_, a) = put(account, json!({"bic": null})).await;
+    assert_eq!(
+        (a["iban"].as_str(), &a["bic"]),
+        (Some(CZ_IBAN), &Value::Null)
+    );
+    let (_, a) = put(account, json!({"iban": "SK3112000000198742637541"})).await;
+    assert_eq!(
+        (a["iban"].as_str(), a["account_name"].as_str()),
+        (Some("SK3112000000198742637541"), Some("Nový s.r.o."))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_meant_for_a_replaced_bank_account_is_refused(db: PgPool) {
+    let c = setup(db).await;
+    testkit::staff(&c.runtime, c.shop.tenant, "admin", "admin").await;
+    let colleague = sign(&claims("admin"));
+    let url = format!("/admin/v1/markets/{}/bank-account", c.shop.cz);
+    let put = async |body: Value, who: &str| c.admin(Call::put(&url, body), who).await;
+    let connect = async |id: &Value| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE bank_accounts SET fio_token = decode(repeat('ab', 40), 'hex') WHERE id = $1::uuid")
+            .bind(id.as_str())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let connected = async || {
+        let (_, all) = c
+            .admin(Call::get("/admin/v1/bank-accounts"), &c.owner)
+            .await;
+        all["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["fio_connected"].as_bool().unwrap())
+            .collect::<Vec<_>>()
+    };
+
+    let (_, shown) = put(json!({"iban": CZ_IBAN, "account_name": "Demo"}), &c.owner).await;
+    connect(&shown["id"]).await;
+    let (_, replaced) = put(json!({"iban": "SK3112000000198742637541"}), &colleague).await;
+    connect(&replaced["id"]).await;
+
+    for change in [
+        json!({"account_id": shown["id"], "clear_fio_token": true}),
+        json!({"account_id": shown["id"], "fio_token": "abcdefgh12"}),
+        json!({"account_id": shown["id"], "bic": "GIBACZPX"}),
+    ] {
+        let (status, refused) = put(change, &c.owner).await;
+        assert_eq!(
+            (status, refused["code"].as_str()),
+            (StatusCode::CONFLICT, Some("bank_account_changed")),
+            "{refused}"
+        );
+    }
+    assert_eq!(connected().await, [true, true], "neither key was touched");
+    let (_, now) = c.admin(Call::get(&url), &c.owner).await;
+    assert_eq!((&now["id"], &now["bic"]), (&replaced["id"], &Value::Null));
+
+    let (status, unnamed) = put(json!({"clear_fio_token": true}), &c.owner).await;
+    assert_eq!(
+        (status, unnamed["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("invalid_bank_account")
+        ),
+        "a key is only changed on an account the request names"
+    );
+
+    let (status, saved) = put(
+        json!({"account_id": now["id"], "clear_fio_token": true}),
+        &c.owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        connected().await,
+        [false, true],
+        "the retired one keeps its key"
     );
 }

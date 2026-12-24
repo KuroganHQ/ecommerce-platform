@@ -4,11 +4,13 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   EmptyState,
+  FileInput,
   FormGroup,
-  fileInputClass,
   labelClass,
+  linkClass,
   PermissionDenied,
   ProgressBar,
   Radio,
@@ -19,36 +21,33 @@ import {
 import { A, useLocation, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
-import { ImportReport } from "../components/ImportReport.tsx";
+import { Fact, ImportReport } from "../components/ImportReport.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { rowTitleClass } from "../components/Row.tsx";
 import { StoreFindings } from "../components/StoreFindings.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { type FeedSource, feedPrefill, shopUrl } from "../lib/store-import.ts";
+import { type FeedSource, feedPrefill, productCounts, shopUrl } from "../lib/store-import.ts";
 import { putFile } from "../lib/upload.ts";
 
 const FEED_SOURCES: Record<FeedSource, string> = {
-  heureka: "Heureka XML",
-  google: "Google Merchant XML",
+  heureka: "Heureka",
+  google: "Google Merchant",
 };
-const sourceLabel = (s: Schemas["Source"]): string =>
-  s === "store" ? t("content.storeSource") : FEED_SOURCES[s];
-const defaultMarketId = (items: Schemas["Market"][] | undefined): string =>
-  items?.find((m) => m.is_default)?.id || items?.[0]?.id || "";
-const PROGRESS = [
-  "done",
-  "total",
-  "created",
-  "updated",
-  "failed",
+const MORE_PROGRESS = [
   "images_downloaded",
   "images_failed",
   "redirects_created",
   "redirects_skipped",
 ] as const;
+const sourceLabel = (s: Schemas["Source"]): string =>
+  s === "store" ? t("content.storeSource") : FEED_SOURCES[s];
+const SOURCES: readonly Schemas["Source"][] = ["store", "heureka", "google"];
+const defaultMarketId = (items: Schemas["Market"][] | undefined): string =>
+  items?.find((m) => m.is_default)?.id || items?.[0]?.id || "";
 const runTone = (status: string): Tone =>
   status === "applied" ? "success" : status === "failed" ? "error" : "info";
 function RunDetail() {
@@ -91,11 +90,32 @@ function RunDetail() {
       setError(contentError(e));
     },
   }));
+  const next = () => {
+    const run = query.data;
+    if (run?.status !== "analyzed" && run?.status !== "failed") return undefined;
+    return (
+      <>
+        <Button loading={action.isPending} onClick={() => action.mutate("analyze")}>
+          {t("content.rerun")}
+        </Button>
+        <Show when={run.status === "analyzed"}>
+          <Button variant="confirm" disabled={action.isPending} onClick={() => setConfirm(true)}>
+            {t("content.apply")}
+          </Button>
+        </Show>
+      </>
+    );
+  };
   return (
     <>
       <PageHeader
-        title={t("content.imports")}
-        back={{ href: "/imports", label: t("content.history") }}
+        title={
+          query.data
+            ? t("content.importFrom", { source: sourceLabel(query.data.source) })
+            : t("nav.shopImport")
+        }
+        back={{ href: "/imports", label: t("nav.shopImport") }}
+        actions={next()}
       />
       <Show when={error()}>
         <Alert tone="error" class="mb-4">
@@ -104,13 +124,16 @@ function RunDetail() {
       </Show>
       <QueryState query={query}>
         {(run) => (
-          <div class="flex max-w-4xl flex-col gap-5">
+          <div class="flex max-w-4xl flex-col gap-4">
             <div role="status" class="flex flex-wrap items-center gap-2">
               <Badge tone={runTone(run.status)}>{t(`content.${run.status}`)}</Badge>
-              <span class="text-sm text-muted-foreground">
-                {sourceLabel(run.source)} · {formatDateTime(run.created_at)}
+              <span class="figures text-sm text-muted-foreground">
+                {formatDateTime(run.created_at)}
               </span>
             </div>
+            <Show when={run.status === "analyzed"}>
+              <p class="text-sm">{t("content.nothingYet")}</p>
+            </Show>
             <Show when={run.error}>
               <Alert tone="error">{run.error}</Alert>
             </Show>
@@ -125,44 +148,47 @@ function RunDetail() {
                 />
               </div>
             </Show>
+            <Show
+              when={run.status === "applied" || (run.status === "failed" && run.progress.total > 0)}
+            >
+              <Card aria-label={t("content.finalCounts")} title={t("content.finalCounts")}>
+                <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
+                  <Fact label={t("content.products")} value={run.progress.total} />
+                  <Fact label={t("content.new_products")} value={run.progress.created} />
+                  <Fact label={t("content.updated_products")} value={run.progress.updated} />
+                  <Show when={run.progress.failed}>
+                    {(count) => <Fact label={t("content.notImported")} value={count()} />}
+                  </Show>
+                  <Show when={run.progress.total - run.progress.done}>
+                    {(count) => <Fact label={t("content.notReached")} value={count()} />}
+                  </Show>
+                  <For each={MORE_PROGRESS.filter((key) => run.progress[key] > 0)}>
+                    {(key) => <Fact label={t(`content.${key}`)} value={run.progress[key]} />}
+                  </For>
+                </dl>
+                <Show when={run.status === "applied"}>
+                  <A href="/products" class={`mt-4 inline-block text-sm ${linkClass}`}>
+                    {t(
+                      run.progress.created > 0 && !run.activate
+                        ? "content.seeDrafts"
+                        : "content.seeProducts",
+                    )}
+                  </A>
+                </Show>
+              </Card>
+            </Show>
             <Show when={run.report?.site}>
               {(site) => <StoreFindings site={site()} runId={run.id} />}
             </Show>
-            <Show when={run.report}>{(report) => <ImportReport report={report()} />}</Show>
-            <Show when={run.status === "applied" || run.status === "failed"}>
-              <Card aria-label={t("content.finalCounts")} title={t("content.finalCounts")}>
-                <dl class="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                  <For each={PROGRESS}>
-                    {(key) => (
-                      <div class="flex flex-col gap-1">
-                        <dt class="text-sm text-muted-foreground">
-                          {key === "updated" ? t("content.updatedCount") : t(`content.${key}`)}
-                        </dt>
-                        <dd class="figures text-lg font-semibold text-heading">
-                          {run.progress[key]}
-                        </dd>
-                      </div>
-                    )}
-                  </For>
-                </dl>
-              </Card>
+            <Show when={run.report}>
+              {(report) => (
+                <Show when={run.status === "applied"} fallback={<ImportReport report={report()} />}>
+                  <Collapse summary={t("content.showReport")}>
+                    <ImportReport report={report()} />
+                  </Collapse>
+                </Show>
+              )}
             </Show>
-            <div class="flex flex-wrap gap-2">
-              <Show when={run.status === "analyzed"}>
-                <Button
-                  variant="confirm"
-                  disabled={action.isPending}
-                  onClick={() => setConfirm(true)}
-                >
-                  {t("content.apply")}
-                </Button>
-              </Show>
-              <Show when={run.status === "analyzed" || run.status === "failed"}>
-                <Button loading={action.isPending} onClick={() => action.mutate("analyze")}>
-                  {t("content.rerun")}
-                </Button>
-              </Show>
-            </div>
           </div>
         )}
       </QueryState>
@@ -170,7 +196,9 @@ function RunDetail() {
         open={confirm()}
         onOpenChange={setConfirm}
         title={t("content.apply")}
-        description={t("content.applyConfirm")}
+        description={t(
+          query.data?.activate ? "content.applyConfirmActive" : "content.applyConfirm",
+        )}
         confirmLabel={t("content.apply")}
         cancelLabel={t("common.cancel")}
         pending={action.isPending}
@@ -179,7 +207,7 @@ function RunDetail() {
     </>
   );
 }
-function StoreImportCard() {
+function StoreImportForm() {
   const navigate = useNavigate(),
     qc = useQueryClient(),
     markets = useMarkets();
@@ -205,51 +233,46 @@ function StoreImportCard() {
     onError: (e: unknown) => setError(errorMessage(e)),
   }));
   return (
-    <Card class="mb-6 max-w-2xl" title={t("content.storeImport")}>
-      <form
-        class="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          start.mutate();
-        }}
+    <form
+      class="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start.mutate();
+      }}
+    >
+      <p class="text-sm text-muted-foreground">{t("content.storeImportHint")}</p>
+      <fieldset
+        disabled={start.isPending}
+        class="grid min-w-0 gap-4"
+        classList={{ "sm:grid-cols-2": manyMarkets() }}
       >
-        <p class="text-sm text-muted-foreground">{t("content.storeImportHint")}</p>
-        <fieldset
-          disabled={start.isPending}
-          class="grid min-w-0 gap-4"
-          classList={{ "sm:grid-cols-2": manyMarkets() }}
-        >
-          <TextField
-            label={t("content.storeUrl")}
-            placeholder="https://www.vas-obchod.cz"
-            inputMode="url"
-            autocomplete="url"
-            required
-            value={url()}
-            onChange={setUrl}
+        <TextField
+          label={t("content.storeUrl")}
+          placeholder="https://www.vas-obchod.cz"
+          inputMode="url"
+          autocomplete="url"
+          required
+          value={url()}
+          onChange={setUrl}
+        />
+        <Show when={manyMarkets()}>
+          <SelectField
+            label={t("content.market")}
+            value={marketId()}
+            onChange={setMarket}
+            options={(markets.data?.items ?? []).map((m) => ({ value: m.id, label: m.name }))}
           />
-          <Show when={manyMarkets()}>
-            <SelectField
-              label={t("content.market")}
-              value={marketId()}
-              onChange={setMarket}
-              options={(markets.data?.items ?? []).map((m) => ({
-                value: m.id,
-                label: m.code.toUpperCase(),
-              }))}
-            />
-          </Show>
-        </fieldset>
-        <Show when={error()}>
-          <Alert tone="error">{error()}</Alert>
         </Show>
-        <div class="border-t border-border pt-4">
-          <Button type="submit" variant="confirm" disabled={!marketId()} loading={start.isPending}>
-            {t("content.startStoreImport")}
-          </Button>
-        </div>
-      </form>
-    </Card>
+      </fieldset>
+      <Show when={error()}>
+        <Alert tone="error">{error()}</Alert>
+      </Show>
+      <div class="border-t border-border pt-4">
+        <Button type="submit" variant="confirm" disabled={!marketId()} loading={start.isPending}>
+          {t("content.startStoreImport")}
+        </Button>
+      </div>
+    </form>
   );
 }
 function ImportList() {
@@ -264,7 +287,7 @@ function ImportList() {
     queryFn: () => unwrap(api.GET("/admin/v1/imports", { params: { header: tenantHeader() } })),
   }));
   const prefill = feedPrefill(useLocation().search);
-  const [source, setSource] = createSignal<FeedSource>(prefill?.source ?? "heureka"),
+  const [source, setSource] = createSignal<Schemas["Source"]>(prefill?.source ?? "store"),
     [market, setMarket] = createSignal(""),
     [mode, setMode] = createSignal(prefill ? "url" : "file"),
     [file, setFile] = createSignal<File>(),
@@ -272,6 +295,7 @@ function ImportList() {
     [activate, setActivate] = createSignal(false),
     [progress, setProgress] = createSignal(0),
     [error, setError] = createSignal<string>();
+  const feed = () => source() !== "store";
   const marketId = () => market() || defaultMarketId(markets.data?.items);
   const qc = useQueryClient();
   const fileId = createUniqueId();
@@ -315,158 +339,180 @@ function ImportList() {
   }));
   return (
     <>
-      <PageHeader title={t("content.imports")} />
-      <StoreImportCard />
-      <Card class="mb-6 max-w-2xl" title={t("content.newImport")}>
-        <form
-          class="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            start.mutate();
-          }}
-        >
-          <fieldset disabled={start.isPending} class="flex min-w-0 flex-col gap-4">
-            <div class="grid gap-4 sm:grid-cols-2">
-              <SelectField
-                label={t("content.source")}
-                value={source()}
-                options={Object.entries(FEED_SOURCES).map(([value, label]) => ({ value, label }))}
-                onChange={(v) => setSource(v === "google" ? "google" : "heureka")}
+      <PageHeader title={t("nav.shopImport")} description={t("content.importLead")} />
+      <Card class="mb-4 max-w-2xl" title={t("content.newImport")}>
+        <fieldset class="mb-5 flex flex-col gap-3">
+          <legend class={`${labelClass} mb-2`}>{t("content.whereFrom")}</legend>
+          <For each={SOURCES}>
+            {(value) => (
+              <Radio
+                name="import-source"
+                value={value}
+                label={sourceLabel(value)}
+                description={t(`content.about_${value}`)}
+                checked={source() === value}
+                disabled={start.isPending}
+                onChange={() => setSource(value)}
               />
+            )}
+          </For>
+        </fieldset>
+        <Show when={feed()} fallback={<StoreImportForm />}>
+          <form
+            class="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              start.mutate();
+            }}
+          >
+            <fieldset disabled={start.isPending} class="flex min-w-0 flex-col gap-4">
               <QueryState query={markets}>
                 {(data) => (
-                  <SelectField
-                    label={t("content.market")}
-                    value={marketId()}
-                    onChange={setMarket}
-                    options={data.items.map((m) => ({ value: m.id, label: m.code.toUpperCase() }))}
-                  />
+                  <Show when={data.items.length > 1}>
+                    <SelectField
+                      label={t("content.market")}
+                      value={marketId()}
+                      onChange={setMarket}
+                      options={data.items.map((m) => ({ value: m.id, label: m.name }))}
+                    />
+                  </Show>
                 )}
               </QueryState>
-            </div>
-            <fieldset class="flex flex-wrap gap-x-6 gap-y-2">
-              <legend class={`${labelClass} mb-2`}>{t("content.mode")}</legend>
-              <Radio
-                name="import-mode"
-                value="file"
-                label={t("content.fileMode")}
-                checked={mode() === "file"}
-                onChange={() => setMode("file")}
-              />
-              <Radio
-                name="import-mode"
-                value="url"
-                label={t("content.urlMode")}
-                checked={mode() === "url"}
-                onChange={() => setMode("url")}
-              />
+              <fieldset class="flex flex-wrap gap-x-6 gap-y-2">
+                <legend class={`${labelClass} mb-2`}>{t("content.mode")}</legend>
+                <Radio
+                  name="import-mode"
+                  value="file"
+                  label={t("content.fileMode")}
+                  checked={mode() === "file"}
+                  onChange={() => setMode("file")}
+                />
+                <Radio
+                  name="import-mode"
+                  value="url"
+                  label={t("content.urlMode")}
+                  checked={mode() === "url"}
+                  onChange={() => setMode("url")}
+                />
+              </fieldset>
+              <Show
+                when={mode() === "file"}
+                fallback={
+                  <TextField
+                    label={t("content.feedUrl")}
+                    type="url"
+                    required
+                    value={url()}
+                    onChange={setUrl}
+                  />
+                }
+              >
+                <FormGroup label={t("content.file")} for={fileId}>
+                  <FileInput
+                    id={fileId}
+                    chooseLabel={t("common.chooseFile")}
+                    emptyLabel={t("common.noFile")}
+                    accept=".xml,application/xml,text/xml"
+                    required
+                    onChange={setFile}
+                  />
+                </FormGroup>
+              </Show>
             </fieldset>
-            <Show
-              when={mode() === "file"}
-              fallback={
-                <TextField
-                  label={t("content.url")}
-                  type="url"
-                  required
-                  value={url()}
-                  onChange={setUrl}
+            <Checkbox
+              label={t("content.activate")}
+              description={t("content.activateHint")}
+              checked={activate()}
+              onChange={setActivate}
+            />
+            <Show when={start.isPending}>
+              <div role="status">
+                <ProgressBar
+                  showLabel
+                  tone="info"
+                  label={t("content.fileMode")}
+                  max={1}
+                  value={progress()}
                 />
-              }
-            >
-              <FormGroup label={t("content.file")} for={fileId}>
-                <input
-                  id={fileId}
-                  type="file"
-                  accept=".xml,application/xml,text/xml"
-                  required
-                  onChange={(e) => setFile(e.currentTarget.files?.[0])}
-                  class={fileInputClass}
-                />
-              </FormGroup>
+              </div>
             </Show>
-          </fieldset>
-          <Checkbox
-            label={t("content.activate")}
-            description={t("content.activateHint")}
-            checked={activate()}
-            onChange={setActivate}
-          />
-          <Show when={start.isPending}>
-            <div role="status">
-              <ProgressBar
-                showLabel
-                tone="info"
-                label={t("content.fileMode")}
-                max={1}
-                value={progress()}
-              />
+            <Show when={error()}>
+              <Alert tone="error">{error()}</Alert>
+            </Show>
+            <div class="border-t border-border pt-4">
+              <Button
+                type="submit"
+                variant="confirm"
+                disabled={!marketId()}
+                loading={start.isPending}
+              >
+                {t("content.startImport")}
+              </Button>
             </div>
-          </Show>
-          <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
-          </Show>
-          <div class="border-t border-border pt-4">
-            <Button
-              type="submit"
-              variant="confirm"
-              disabled={!marketId()}
-              loading={start.isPending}
-            >
-              {t("content.startImport")}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </Show>
       </Card>
       <QueryState query={list}>
         {(data) => (
           <Show
             when={data.items.length}
-            fallback={<EmptyState icon="upload" title={t("content.emptyImports")} />}
+            fallback={
+              <EmptyState
+                icon="import"
+                title={t("content.emptyImports")}
+                description={t("content.emptyImportsDesc")}
+              />
+            }
           >
             <Card title={t("content.history")} count={data.items.length} padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass} aria-label={t("content.history")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("content.created")}</Th>
-                      <Th>{t("content.source")}</Th>
-                      <Th>{t("content.status")}</Th>
-                      <Th class="text-right">{t("content.items")}</Th>
-                      <Th class="text-right">{t("content.new_products")}</Th>
-                      <Th class="text-right">{t("content.updated_products")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(run) => (
-                        <tr>
-                          <td class={tdClass}>
-                            <A
-                              href={`/imports/${run.id}`}
-                              class="figures font-semibold text-heading hover:text-accent-700 hover:underline"
-                            >
-                              {formatDateTime(run.created_at)}
-                            </A>
-                          </td>
-                          <td class={tdClass}>{sourceLabel(run.source)}</td>
-                          <td class={tdClass}>
+              <table class={tableClass} aria-label={t("content.history")}>
+                <thead>
+                  <tr>
+                    <Th>{t("content.source")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("content.status")}</Th>
+                    <Th class="text-right">{t("nav.products")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(run) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A href={`/imports/${run.id}`} class={rowTitleClass}>
+                            {run.status === "analyzed"
+                              ? t("content.reviewPreview", { source: sourceLabel(run.source) })
+                              : sourceLabel(run.source)}
+                          </A>
+                          <p class="figures text-xs text-muted-foreground">
+                            {formatDateTime(run.created_at)}
+                          </p>
+                          <div class="mt-1 @2xl:hidden">
                             <Badge tone={runTone(run.status)}>{t(`content.${run.status}`)}</Badge>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {run.report?.items ?? "—"}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {run.report?.new_products ?? "—"}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {run.report?.updated_products ?? "—"}
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>
+                          <Badge tone={runTone(run.status)}>{t(`content.${run.status}`)}</Badge>
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>
+                          <Show when={productCounts(run)} fallback="—">
+                            {(counts) => (
+                              <>
+                                {t("content.foundCount", { count: counts().found })}
+                                <p class="text-xs text-muted-foreground">
+                                  {t("content.newAndUpdated", counts())}
+                                  <Show when={counts().rest}>
+                                    {(rest) => `, ${t("content.restCount", { count: rest() })}`}
+                                  </Show>
+                                </p>
+                              </>
+                            )}
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}

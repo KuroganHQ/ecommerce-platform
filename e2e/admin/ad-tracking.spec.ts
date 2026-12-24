@@ -17,7 +17,15 @@ import {
 } from "@playwright/test";
 import { checkoutReady } from "../checkout/support";
 import { testContext } from "../rate-client";
-import { expectAccessible, magicLink, openPage, run, sql, useEnglish } from "./support.ts";
+import {
+  expectAccessible,
+  magicLink,
+  openPage,
+  rowAction,
+  run,
+  sql,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -141,8 +149,8 @@ async function openAdTracking() {
 
 async function configure(name: string, fields: Record<string, string>) {
   const row = page.getByRole("table", { name: "Ad platforms" }).getByRole("row", { name });
-  await row.getByRole("button", { name: /^Configure/ }).click();
-  const dialog = page.getByRole("dialog", { name: `Configure ${name}` });
+  await row.getByRole("button", { name: /^(Set up|Change)/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Set up ${name}` });
   for (const [label, value] of Object.entries(fields))
     await dialog.getByLabel(label, { exact: true }).fill(value);
   // Idempotent (a rerun finds the platform configured): tick only what is not ticked.
@@ -158,14 +166,14 @@ async function configure(name: string, fields: Record<string, string>) {
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   // A rerun may find it paused by the pause test of an earlier run.
-  const resume = row.getByRole("button", { name: /^Resume/ });
-  if (await resume.isVisible()) await resume.click();
-  await expect(row).toContainText("Sending");
+  if (await row.getByText("Paused", { exact: true }).first().isVisible())
+    await rowAction(page, name, "Resume");
+  await expect(row).toContainText("On");
 }
 
 /** Refreshes the delivery log until a row matches. */
 async function expectDelivery(row: RegExp) {
-  const log = page.getByRole("table", { name: "Delivery log" });
+  const log = page.getByRole("table", { name: "What was sent" });
   await expect(async () => {
     await page.getByRole("button", { name: "Refresh" }).click();
     await expect(log.getByRole("row", { name: row }).first()).toBeVisible({ timeout: 2_000 });
@@ -202,7 +210,7 @@ test.afterAll(async ({ request }) => {
 
 test("the owner configures the four platforms and tests a connection", async () => {
   await openAdTracking();
-  await expect(platformRow(/Sklik \(Seznam\)/)).toContainText("Not needed");
+  await expect(platformRow(/Sklik \(Seznam\)/)).toContainText("No access key needed");
   await expectAccessible(page, "ad tracking");
 
   await configure("Meta (Facebook, Instagram)", {
@@ -225,17 +233,14 @@ test("the owner configures the four platforms and tests a connection", async () 
   const meta = platformRow(/Meta \(Facebook/);
   await expect(meta).toContainText(`ends in ${`EAA-e2e-${run}`.slice(-4)}`);
   // Credentials are write-only: reopening the form shows them empty.
-  await meta.getByRole("button", { name: /^Configure/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Configure Meta (Facebook, Instagram)" });
+  await meta.getByRole("button", { name: /^Change/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Set up Meta (Facebook, Instagram)" });
   await expect(dialog.getByLabel("Access token", { exact: true })).toHaveValue("");
   await expect(dialog.getByText("Leave a field empty to keep")).toBeVisible();
   await expectAccessible(page, "ad platform form");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
-  await page
-    .getByRole("row", { name: /Google Ads/ })
-    .getByRole("button", { name: /^Test connection/ })
-    .click();
+  await rowAction(page, "Google Ads", "Test connection");
   await expect(page.getByText("Google Ads accepted the connection")).toBeVisible();
 });
 
@@ -313,7 +318,7 @@ test("withdrawing consent cancels what a paused platform still holds", async ({
 }) => {
   await openAdTracking();
   const meta = platformRow(/Meta \(Facebook/);
-  await meta.getByRole("button", { name: /^Pause/ }).click();
+  await rowAction(page, "Meta (Facebook, Instagram)", "Pause");
   await expect(meta).toContainText("Paused");
 
   const email = `ads-withdraw-${run}@example.test`;
@@ -328,8 +333,8 @@ test("withdrawing consent cancels what a paused platform still holds", async ({
   await p.context().close();
   await expect.poll(() => purchaseDelivery(email, "meta")).toBe("cancelled:");
   await expectDelivery(/purchases.*Cancelled/);
-  await meta.getByRole("button", { name: /^Resume/ }).click();
-  await expect(meta).toContainText("Sending");
+  await rowAction(page, "Meta (Facebook, Instagram)", "Resume");
+  await expect(meta).toContainText("On");
   // Cancellation is terminal; resume only queues paused rows. No arbitrary worker sleep.
   expect(purchaseDelivery(email, "meta")).toBe("cancelled:");
   expect(await accepted(request, "meta")).not.toContain(sha(email));

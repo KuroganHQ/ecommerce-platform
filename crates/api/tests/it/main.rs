@@ -9,6 +9,7 @@ mod ai;
 mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
+mod audit_log;
 mod catalog;
 mod checkout;
 mod content;

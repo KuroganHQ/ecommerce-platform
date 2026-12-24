@@ -114,9 +114,44 @@ export function missingRequired(kind: ImportKind, mapping: Record<string, string
   return IMPORT_FIELDS[kind].filter((x) => x.required && !mapping[x.name]).map((x) => x.name);
 }
 
+const SAMPLE: Record<string, string> = {
+  email: "jana.novakova@example.com",
+  name: "Jana Nováková",
+  phone: "+420777123456",
+  locale: "cs",
+  company: "Novákovi s.r.o.",
+  street: "Dlouhá 12",
+  city: "Praha",
+  postal_code: "11000",
+  country: "CZ",
+  order_number: "2025001",
+  placed_at: "2025-03-14 10:30",
+  currency: "CZK",
+  total: "590.00",
+  status: "delivered",
+  sku: "TASKA-01",
+  item_name: "Plátěná taška",
+  quantity: "1",
+  unit_price: "590.00",
+  consent_at: "2025-03-14 10:30",
+  consent_source: "newsletter form",
+  consent_ip: "192.0.2.1",
+  consent_text_version: "1",
+};
+
+/** A file the importer accepts as it is: every column of the kind and one example row. */
+export function sampleCsv(kind: ImportKind): string {
+  const names = IMPORT_FIELDS[kind].map((x) => x.name);
+  return `${names.join(",")}\r\n${names.map((name) => SAMPLE[name]).join(",")}\r\n`;
+}
+
 /** Triggers a browser download of `data` as a pretty-printed JSON file. */
 export function downloadJson(data: unknown, filename: string): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  download(JSON.stringify(data, null, 2), "application/json", filename);
+}
+
+export function download(content: string, type: string, filename: string): void {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

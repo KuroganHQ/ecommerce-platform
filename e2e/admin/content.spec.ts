@@ -56,28 +56,33 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await openPage(page, "Settings", "Shop", "Legal & go-live");
   await expect(page.getByText("Not ready to launch", { exact: true })).toBeVisible();
   await expectAccessible(page, "content-legal");
-  const form = page.getByRole("region", { name: "Legal entity", exact: true });
+  const form = page.getByRole("region", { name: "Company details", exact: true });
   for (const [label, value] of Object.entries({
     "Company name": "Content s.r.o.",
     "Company ID": "12345678",
     Street: "Dlouhá 1",
     City: "Praha",
     "Postal code": "11000",
-    "Country (ISO code)": "CZ",
     Email: "shop@example.test",
     Phone: "+420123456789",
     "Registry entry": "Městský soud v Praze, oddíl C, vložka 123",
     "Returns address": "Dlouhá 1, 11000 Praha",
   }))
     await form.getByLabel(label, { exact: true }).fill(value);
+  await form.getByLabel("Country", { exact: true }).selectOption("CZ");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
-  const install = page.getByRole("region", { name: "Install legal templates", exact: true });
-  await install.getByRole("checkbox", { name: "CS", exact: true }).check();
-  await install.getByRole("checkbox", { name: "SK", exact: true }).uncheck();
-  await install.getByRole("checkbox", { name: "EN", exact: true }).uncheck();
-  await install.getByRole("button", { name: "Install legal templates", exact: true }).click();
-  await expect(install.getByRole("status")).toContainText("Created: 6; skipped: 0");
+  const install = page.getByRole("region", {
+    name: "Create legal pages from templates",
+    exact: true,
+  });
+  await install.getByRole("checkbox", { name: "Czech", exact: true }).check();
+  await install.getByRole("checkbox", { name: "Slovak", exact: true }).uncheck();
+  await install.getByRole("checkbox", { name: "English", exact: true }).uncheck();
+  await install
+    .getByRole("button", { name: "Create legal pages from templates", exact: true })
+    .click();
+  await expect(install.getByRole("status")).toContainText("Pages created: 6. Already there: 0.");
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {
@@ -296,44 +301,51 @@ test("URL import goes live: storefront, search and old URLs", async ({ request }
 test("uploads 107 feed items, reviews the collision and applies the import", async () => {
   test.setTimeout(240_000);
   await openPage(page, "Settings", "Import", "Import from another shop");
-  await page.getByLabel("Source", { exact: true }).selectOption("heureka");
-  await page.getByLabel("Market", { exact: true }).selectOption({ label: "CZ" });
-  await page.getByRole("radio", { name: "File upload", exact: true }).check();
+  await page.getByRole("radio", { name: /^Heureka/ }).check();
+  await page.getByRole("radio", { name: "As a file", exact: true }).check();
   await expectAccessible(page, "content-imports");
   await page
     .getByLabel("XML file", { exact: true })
     .setInputFiles(join(root, "fixtures/feeds/heureka-demo.xml"));
-  await page.getByRole("button", { name: "Start dry run", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dry-run report", exact: true })).toBeVisible({
+  await page.getByRole("button", { name: "Check the file", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "What the check found", exact: true }),
+  ).toBeVisible({
     timeout: 120_000,
   });
-  const report = page.getByRole("region", { name: "Dry-run report", exact: true });
+  const report = page.getByRole("region", { name: "What the check found", exact: true });
   await expect(
     report
       .locator("dl > div")
-      .filter({ has: page.getByRole("term").filter({ hasText: /^Items$/ }) })
+      .filter({ has: page.getByRole("term").filter({ hasText: /^Products found$/ }) })
       .getByRole("definition"),
-  ).toHaveText("107");
-  await expect(report.getByRole("table", { name: "Collisions", exact: true })).toContainText(
-    "redirect",
-  );
-  await expect(report.getByRole("table", { name: "Collisions", exact: true })).toContainText(
-    "sala-vlna-bordo",
-  );
+  ).toHaveText("46");
+  await expect(report).toContainText("Items in the source: 107.");
+  await report.getByText(/^Show conflicts/).click();
+  const conflicts = report.getByRole("table", { name: "Conflicts", exact: true });
+  await expect(conflicts).toContainText("The old address already leads somewhere else");
+  await expect(conflicts).toContainText("sala-vlna-bordo");
   await expectAccessible(page, "content-import-detail");
-  await page.getByRole("button", { name: "Apply import", exact: true }).click();
+  await page.getByRole("button", { name: "Import these products", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Products are created as drafts");
-  await dialog.getByRole("button", { name: "Apply import", exact: true }).click();
-  await expect(page.getByText("Applied", { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole("heading", { name: "Import results", exact: true })).toBeVisible();
+  await expect(dialog).toContainText("New products arrive as drafts");
+  await dialog.getByRole("button", { name: "Import these products", exact: true }).click();
+  await expect(page.getByText("Imported", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("heading", { name: "What was imported", exact: true })).toBeVisible();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  await expect(
+    page
+      .getByRole("table", { name: "Past imports" })
+      .getByRole("row", { name: /^Heureka/ })
+      .first(),
+  ).toContainText(/46 found\s*\d+ new, \d+ changed/);
 });
 
 test("lists export channels and saves synonyms", async () => {
   await openPage(page, "Settings", "Integrations", "Export feeds");
   const table = page.getByRole("table", { name: "Export feeds", exact: true });
   for (const channel of ["Google Merchant", "Heureka", "Zboží"])
-    await expect(table.getByRole("cell", { name: channel, exact: true })).toBeVisible();
+    await expect(table.getByRole("button", { name: `Copy address: ${channel}` })).toBeVisible();
   await expectAccessible(page, "content-feeds");
   await openPage(page, "Online store", "Search synonyms");
   await expect(page.getByText("No groups yet")).toBeVisible();

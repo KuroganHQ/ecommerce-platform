@@ -309,24 +309,33 @@ impl PaymentMethod {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// A field left out keeps its stored value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PaymentMethodInput {
-    pub enabled: bool,
-    #[serde(default)]
-    pub name_i18n: I18n,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_i18n: Option<I18n>,
     /// 5-43200 minutes; `null` = the method's default (Stripe/fake 60, bank transfer 7 days).
-    #[serde(default)]
-    pub timeout_minutes: Option<i32>,
-    #[serde(default)]
-    pub position: i32,
+    #[serde(
+        default,
+        deserialize_with = "crate::sent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i32>)]
+    pub timeout_minutes: Option<Option<i32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
 }
 
 impl PaymentMethodInput {
     fn validate(&self, kind: MethodKind) -> Result<(), Error> {
         const CODE: &str = "invalid_payment_method";
-        check_i18n("name_i18n", CODE, &self.name_i18n, 100, false)?;
-        if let Some(t) = self.timeout_minutes {
+        if let Some(names) = &self.name_i18n {
+            check_i18n("name_i18n", CODE, names, 100, false)?;
+        }
+        if let Some(Some(t)) = self.timeout_minutes {
             if kind.is_cod() {
                 return Err(invalid(CODE, "cash on delivery has no payment window"));
             }
@@ -334,11 +343,19 @@ impl PaymentMethodInput {
                 return Err(invalid(CODE, "timeout_minutes must be 5-43200"));
             }
         }
-        if !(0..=10_000).contains(&self.position) {
+        if self.position.is_some_and(|p| !(0..=10_000).contains(&p)) {
             return Err(invalid(CODE, "position must be 0-10000"));
         }
         Ok(())
     }
+}
+
+fn usual_position(kind: MethodKind) -> i32 {
+    MethodKind::ALL
+        .iter()
+        .position(|k| *k == kind)
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(0)
 }
 
 /// Every method kind of a market (unconfigured ones disabled), ordered by position.
@@ -362,7 +379,7 @@ pub async fn methods(
         None => false,
     };
     let mut out = Vec::new();
-    for (i, kind) in MethodKind::ALL.into_iter().enumerate() {
+    for kind in MethodKind::ALL {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
@@ -383,7 +400,7 @@ pub async fn methods(
                 .map_err(|e| Error::Internal(format!("stored payment method: {e}")))?
                 .unwrap_or_default(),
             timeout_minutes: row.and_then(|r| r.timeout_minutes),
-            position: row.map_or(i32::try_from(i).unwrap_or(0), |r| r.position),
+            position: row.map_or(usual_position(kind), |r| r.position),
             available: unavailable_reason.is_none(),
             unavailable_reason: unavailable_reason.map(str::to_owned),
         });
@@ -409,17 +426,27 @@ pub async fn configure(
         .ok_or(Error::NotFound)?;
     sqlx::query!(
         "INSERT INTO payment_methods (tenant_id, market_id, kind, enabled, name_i18n, timeout_minutes, position)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (tenant_id, market_id, kind) DO UPDATE SET enabled = EXCLUDED.enabled,
-             name_i18n = EXCLUDED.name_i18n, timeout_minutes = EXCLUDED.timeout_minutes,
-             position = EXCLUDED.position, updated_at = now()",
+         VALUES ($1, $2, $3, coalesce($4::bool, false), coalesce($5::jsonb, '{}'), $6::int,
+                 coalesce($7::int, $9::int))
+         ON CONFLICT (tenant_id, market_id, kind) DO UPDATE SET
+             enabled = coalesce($4, payment_methods.enabled),
+             name_i18n = coalesce($5, payment_methods.name_i18n),
+             timeout_minutes = CASE WHEN $8 THEN $6 ELSE payment_methods.timeout_minutes END,
+             position = coalesce($7, payment_methods.position), updated_at = now()",
         tx.tenant_id(),
         market_id,
         kind.as_str(),
         input.enabled,
-        serde_json::to_value(&input.name_i18n).map_err(|e| Error::Internal(e.to_string()))?,
-        input.timeout_minutes,
-        input.position
+        input
+            .name_i18n
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|e| Error::Internal(e.to_string()))?,
+        input.timeout_minutes.flatten(),
+        input.position,
+        input.timeout_minutes.is_some(),
+        usual_position(kind)
     )
     .execute(&mut **tx)
     .await?;
@@ -1349,10 +1376,10 @@ mod tests {
         );
         assert_eq!(MethodKind::Cod.default_timeout_minutes(), None);
         let input = PaymentMethodInput {
-            enabled: true,
-            name_i18n: I18n::new(),
-            timeout_minutes: Some(30),
-            position: 0,
+            enabled: Some(true),
+            timeout_minutes: Some(Some(30)),
+            position: Some(0),
+            ..Default::default()
         };
         assert!(input.validate(MethodKind::Fake).is_ok());
         assert!(input.validate(MethodKind::Cod).is_err());

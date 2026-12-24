@@ -1348,11 +1348,12 @@ impl Seeder<'_> {
                     None,
                     market,
                     &commerce::payments::bank::BankAccountInput {
-                        iban: iban.into(),
-                        bic: Some(bic.into()),
-                        account_name: "Demo obchod s.r.o.".into(),
+                        iban: Some(iban.into()),
+                        bic: Some(Some(bic.into())),
+                        account_name: Some("Demo obchod s.r.o.".into()),
                         fio_token: None,
                         clear_fio_token: false,
+                        account_id: None,
                     },
                 )
                 .await?;
@@ -1378,10 +1379,9 @@ impl Seeder<'_> {
                         market,
                         kind,
                         &PaymentMethodInput {
-                            enabled: true,
-                            name_i18n: I18n::new(),
-                            timeout_minutes: None,
-                            position,
+                            enabled: Some(true),
+                            position: Some(position),
+                            ..Default::default()
                         },
                     )
                     .await?;

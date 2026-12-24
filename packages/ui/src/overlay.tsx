@@ -68,7 +68,12 @@ export function Dialog(props: DialogProps) {
               </Show>
             </div>
             <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
-              <div class="flex flex-col gap-4 px-4 py-2 empty:hidden">{props.children}</div>
+              <div
+                class="flex flex-col gap-4 px-4 py-2 empty:hidden"
+                classList={{ "pb-4": !props.footer }}
+              >
+                {props.children}
+              </div>
             </div>
             <Show when={props.footer}>
               <div class="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">{props.footer}</div>

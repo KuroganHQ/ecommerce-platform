@@ -1,4 +1,13 @@
-import { Badge, Button, Card, Dialog, PermissionDenied, showToast, TextField } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Collapse,
+  Dialog,
+  PermissionDenied,
+  showToast,
+  TextField,
+} from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
@@ -16,7 +25,7 @@ export default function Carriers() {
   }));
   return (
     <>
-      <PageHeader title={t("fulfillment.carriers")} />
+      <PageHeader title={t("fulfillment.carriers")} description={t("fulfillment.carriersDesc")} />
       <Show
         when={can("admin")}
         fallback={
@@ -28,7 +37,7 @@ export default function Carriers() {
       >
         <QueryState query={query}>
           {(data) => (
-            <div class="grid gap-4 lg:grid-cols-2">
+            <div class="grid items-start gap-4 @3xl:grid-cols-2">
               <For each={["packeta", "ppl"] as const}>
                 {(carrier) => (
                   <CarrierForm
@@ -95,113 +104,129 @@ function CarrierForm(props: {
     onSuccess: saved,
   }));
   const pending = () => save.isPending || remove.isPending;
+  const name = () => t(`fulfillment.name_${props.carrier}`);
+  const form = () => (
+    <form
+      class="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (passwordValid() && !pending()) save.mutate();
+      }}
+    >
+      <fieldset disabled={pending()} class="flex min-w-0 flex-col gap-4">
+        <TextField
+          label={t("fulfillment.senderLabel")}
+          description={t("fulfillment.senderHint")}
+          required
+          value={sender()}
+          onChange={setSender}
+        />
+        <Show
+          when={packeta()}
+          fallback={
+            <>
+              <TextField
+                label={t("fulfillment.clientId")}
+                description={t("fulfillment.pplHint")}
+                autocomplete="off"
+                value={clientId()}
+                onChange={setClientId}
+                required={!props.account?.configured || Boolean(secret())}
+              />
+              <TextField
+                label={t("fulfillment.clientSecret")}
+                type="password"
+                autocomplete="new-password"
+                value={secret()}
+                onChange={setSecret}
+                required={!props.account?.configured || Boolean(clientId())}
+              />
+            </>
+          }
+        >
+          <TextField
+            label={t("fulfillment.apiPassword")}
+            type="password"
+            autocomplete="new-password"
+            value={password()}
+            onChange={setPassword}
+            required={!props.account?.configured}
+            maxLength={32}
+            description={t("fulfillment.packetaHint")}
+            error={!passwordValid() && t("fulfillment.packetaHint")}
+          />
+        </Show>
+        <Show when={props.account?.configured}>
+          <p class="text-sm text-muted-foreground">{t("fulfillment.secretHint")}</p>
+        </Show>
+        <Show when={props.account?.public_key}>
+          {(key) => (
+            <p class="text-sm break-all text-muted-foreground">
+              {t("fulfillment.publicKey")}: <span class="font-mono text-xs">{key()}</span>
+            </p>
+          )}
+        </Show>
+      </fieldset>
+      <ApiProblem error={save.error} />
+      <div class="flex flex-wrap gap-2 pt-1">
+        <Button
+          type="submit"
+          variant="confirm"
+          loading={save.isPending}
+          disabled={pending() || !passwordValid()}
+        >
+          {t("common.save")}
+        </Button>
+        <Show when={props.account?.configured}>
+          <Button
+            variant="danger"
+            category="secondary"
+            disabled={pending()}
+            onClick={() => {
+              remove.reset();
+              setRemoving(true);
+            }}
+          >
+            {t("fulfillment.disconnect")}
+          </Button>
+        </Show>
+      </div>
+    </form>
+  );
   return (
     <Card
-      title={packeta() ? "Packeta" : "PPL"}
+      title={name()}
       actions={
-        <Badge tone={props.account?.configured ? "success" : "neutral"}>
+        <Badge tone={props.account?.configured ? "info" : "neutral"}>
           {props.account?.configured ? t("fulfillment.configured") : t("fulfillment.notConfigured")}
         </Badge>
       }
     >
-      <Show when={props.account?.public_key || props.account?.updated_at}>
-        <div class="mb-4 flex flex-col gap-1 text-sm text-muted-foreground">
-          <Show when={props.account?.public_key}>
-            <p class="break-all">
-              {t("fulfillment.publicKey")}:{" "}
-              <span class="font-mono text-xs text-foreground">{props.account?.public_key}</span>
-            </p>
-          </Show>
-          <Show when={props.account?.updated_at}>
-            {(at) => (
-              <time class="figures" dateTime={at()}>
-                {formatDateTime(at())}
-              </time>
-            )}
-          </Show>
-        </div>
+      <p class="text-sm">{t(`fulfillment.about_${props.carrier}`)}</p>
+      <Show when={props.account?.configured && props.account.updated_at}>
+        {(at) => (
+          <p class="figures mt-1 text-sm text-muted-foreground">
+            {t("fulfillment.savedOn", { date: formatDateTime(at()) })}
+          </p>
+        )}
       </Show>
-      <form
-        class="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (passwordValid() && !pending()) save.mutate();
-        }}
-      >
-        <fieldset disabled={pending()} class="flex min-w-0 flex-col gap-4">
-          <TextField
-            label={t("fulfillment.senderLabel")}
-            required
-            value={sender()}
-            onChange={setSender}
-          />
-          <Show
-            when={packeta()}
-            fallback={
-              <>
-                <TextField
-                  label={t("fulfillment.clientId")}
-                  autocomplete="off"
-                  value={clientId()}
-                  onChange={setClientId}
-                  required={!props.account?.configured || Boolean(secret())}
-                />
-                <TextField
-                  label={t("fulfillment.clientSecret")}
-                  type="password"
-                  autocomplete="new-password"
-                  value={secret()}
-                  onChange={setSecret}
-                  required={!props.account?.configured || Boolean(clientId())}
-                />
-              </>
-            }
-          >
-            <TextField
-              label={t("fulfillment.apiPassword")}
-              type="password"
-              autocomplete="new-password"
-              value={password()}
-              onChange={setPassword}
-              required={!props.account?.configured}
-              maxLength={32}
-              description={t("fulfillment.packetaHint")}
-              error={!passwordValid() && t("fulfillment.packetaHint")}
-            />
-          </Show>
-          <Show when={props.account?.configured}>
-            <p class="text-sm text-muted-foreground">{t("fulfillment.secretHint")}</p>
-          </Show>
-        </fieldset>
-        <ApiProblem error={save.error} />
-        <div class="flex gap-2 border-t border-border pt-4">
-          <Button
-            type="submit"
-            variant="confirm"
-            loading={save.isPending}
-            disabled={pending() || !passwordValid()}
-          >
-            {t("common.save")}
-          </Button>
-          <Show when={props.account?.configured}>
-            <Button
-              variant="danger"
-              category="secondary"
-              disabled={pending()}
-              onClick={() => {
-                remove.reset();
-                setRemoving(true);
-              }}
-            >
-              {t("common.delete")}
-            </Button>
-          </Show>
-        </div>
-      </form>
+      <Show when={props.account?.configured} fallback={<div class="mt-4">{form()}</div>}>
+        <Collapse
+          class="mt-3"
+          summary={
+            <span>
+              {t("fulfillment.changeCarrier")}
+              <span class="sr-only">: {name()}</span>
+            </span>
+          }
+        >
+          {form()}
+        </Collapse>
+      </Show>
       <Dialog
         open={removing()}
         onOpenChange={(open) => !pending() && setRemoving(open)}
-        title={t("fulfillment.removeCarrier")}
+        title={t("fulfillment.removeCarrier", { carrier: name() })}
         description={t("fulfillment.removeCarrierHint")}
       >
         <ApiProblem error={remove.error} />
@@ -210,7 +235,7 @@ function CarrierForm(props: {
             {t("common.cancel")}
           </Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
-            {t("common.delete")}
+            {t("fulfillment.disconnect")}
           </Button>
         </div>
       </Dialog>

@@ -14,6 +14,7 @@ import {
   rowAction,
   run,
   sql,
+  tooWide,
   useEnglish,
 } from "./support.ts";
 
@@ -151,20 +152,20 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
     .toContainEqual(`[TEST] Podzimní novinky ${run}`);
 
   // The email log shows the test message.
-  await openPage(page, "Settings", "Emails", "Sent emails");
+  await openPage(page, "Settings", "Emails", "Email history");
   await expect(page.getByRole("heading", { name: "Emails", level: 1 })).toBeVisible();
-  await page.getByLabel("Recipient").fill(tester);
-  const log = page.getByRole("table", { name: "Sent emails" });
+  await page.getByLabel("Recipient's address").fill(tester);
+  const log = page.getByRole("table", { name: "Email history" });
   const row = log.getByRole("row", { name: new RegExp(`Podzimní novinky ${run}`) });
-  await expect(row.getByRole("cell", { name: tester })).toBeVisible();
+  await expect(row).toContainText(tester);
   await expectAccessible(page, "email log");
   const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row).toBeVisible();
-  expect(await log.evaluate((table) => table.clientWidth)).toBeGreaterThan(390);
+  expect(await tooWide(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize(desktop);
-  await row.getByRole("button", { name: /^Details/ }).click();
+  await row.getByRole("button", { name: new RegExp(`Podzimní novinky ${run}`) }).click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByText(tester).first()).toBeVisible();
   await page.keyboard.press("Escape");
@@ -302,20 +303,20 @@ test("owners block an address and edit an email text", async ({ page }) => {
   const blocked = `blocked-${run}@example.com`;
   await signIn(page, "owner@lnen.example");
 
-  await openPage(page, "Settings", "Emails", "Sent emails");
-  await page.getByRole("tab", { name: "Suppressions" }).click();
+  await openPage(page, "Settings", "Emails", "Email history");
+  await page.getByRole("tab", { name: "Blocked addresses" }).click();
   await page.getByRole("button", { name: "Block address", exact: true }).click();
   const add = page.getByRole("dialog", { name: "Block address" });
   await add.getByLabel("Address").fill(blocked);
   await add.getByLabel("Note").fill("e2e");
-  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await add.getByRole("button", { name: "Block", exact: true }).click();
   await expect(add).toBeHidden();
-  const table = page.getByRole("table", { name: "Suppressions" });
+  const table = page.getByRole("table", { name: "Blocked addresses" });
   const row = table.getByRole("row", { name: new RegExp(blocked) });
-  await expect(row.getByText("Blocked by hand")).toBeVisible();
+  await expect(row.getByRole("cell", { name: "Blocked by hand", exact: true })).toBeVisible();
   await expectAccessible(page, "suppressions");
-  await row.getByRole("button", { name: new RegExp(`^Remove.*${blocked}`) }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await row.getByRole("button", { name: new RegExp(`^Unblock.*${blocked}`) }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Unblock", exact: true }).click();
   await expect(table.getByRole("row", { name: new RegExp(blocked) })).toHaveCount(0);
 
   // A Czech subject for the newsletter confirmation, then back to the platform default.
@@ -323,21 +324,21 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Email branding", level: 1 })).toBeVisible();
   await expectAccessible(page, "email branding");
   const texts = page.getByRole("region", { name: "Email texts" });
-  await texts.getByLabel("Email template").selectOption("newsletter_confirm");
+  await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   const subject = texts.getByRole("textbox", { name: "Subject", exact: true });
   await subject.fill(`Potvrďte odběr {shop} ${run}`);
   await texts.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
-  await texts.getByLabel("Email template").selectOption("newsletter_confirm");
+  await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   await expect(subject).toHaveValue(`Potvrďte odběr {shop} ${run}`);
   await subject.fill("");
   await texts.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
-  await texts.getByLabel("Email template").selectOption("newsletter_confirm");
+  await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   await expect(subject).toHaveValue("");
 });

@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH shop AS (\n             SELECT default_locale AS locale FROM markets ORDER BY is_default DESC LIMIT 1)\n         SELECT id AS \"id!\", label AS \"label!\", product_id,\n                (SELECT kind FROM pages WHERE pages.id = r.id) AS page_kind\n         FROM (SELECT id, number::text AS label, NULL::uuid AS product_id\n               FROM orders WHERE id = ANY($1)\n               UNION ALL SELECT id, name, NULL FROM price_lists WHERE id = ANY($1)\n               UNION ALL SELECT id, name, NULL FROM segments WHERE id = ANY($1)\n               UNION ALL SELECT id, name, NULL FROM campaigns WHERE id = ANY($1)\n               UNION ALL SELECT id, name, NULL FROM experiments WHERE id = ANY($1)\n               UNION ALL SELECT id, email, NULL FROM staff_members WHERE id = ANY($1)\n               UNION ALL SELECT id, url, NULL FROM webhook_subscriptions WHERE id = ANY($1)\n               UNION ALL\n               SELECT g.id, n.title, NULL FROM pages g CROSS JOIN LATERAL (\n                   SELECT title FROM page_translations WHERE page_id = g.id\n                   ORDER BY locale = (SELECT locale FROM shop) DESC, locale LIMIT 1) n\n               WHERE g.id = ANY($1)\n               UNION ALL\n               SELECT c.id, n.name, NULL FROM categories c CROSS JOIN LATERAL (\n                   SELECT name FROM category_translations WHERE category_id = c.id\n                   ORDER BY locale = (SELECT locale FROM shop) DESC, locale LIMIT 1) n\n               WHERE c.id = ANY($1)\n               UNION ALL\n               SELECT p.id, n.name || coalesce(' · ' || p.sku, ''), p.product_id\n               FROM (SELECT id, id AS product_id, NULL AS sku FROM products WHERE id = ANY($1)\n                     UNION ALL SELECT id, product_id, sku FROM variants WHERE id = ANY($1)\n                     UNION ALL SELECT id, product_id, NULL FROM reviews WHERE id = ANY($1)) p\n               CROSS JOIN LATERAL (\n                   SELECT name FROM product_translations WHERE product_id = p.product_id\n                   ORDER BY locale = (SELECT locale FROM shop) DESC, locale LIMIT 1) n) r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "label!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "page_kind",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9f6fb2abd4d53c5f6cd2477f8869a06b20f9e8fd324787ab72181f88ed53c44c"
+}

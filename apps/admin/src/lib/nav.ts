@@ -16,6 +16,7 @@ export interface NavPage {
   chatPage: ChatPage | null;
   /** Platform operators only (`me.is_superadmin`), whatever their shop role. */
   superadmin?: boolean;
+  hint?: TextKey;
 }
 
 interface Section {
@@ -41,7 +42,7 @@ export const settingsOverview: NavPage = {
   min: "staff",
 };
 
-const accountSecurity: NavPage = {
+export const accountSecurity: NavPage = {
   href: "/account/security",
   chatPage: null,
   label: "nav.security",
@@ -286,8 +287,20 @@ export const sections: readonly NavSection[] = [
     label: "nav.topics.import",
     description: "nav.topics.importDesc",
     pages: [
-      { href: "/imports", chatPage: "shop_import", label: "nav.shopImport", min: "admin" },
-      { href: "/data/imports", chatPage: "data_import", label: "data.imports", min: "admin" },
+      {
+        href: "/imports",
+        chatPage: "shop_import",
+        label: "nav.shopImport",
+        min: "admin",
+        hint: "nav.shopImportHint",
+      },
+      {
+        href: "/data/imports",
+        chatPage: "data_import",
+        label: "data.imports",
+        min: "admin",
+        hint: "nav.csvImportHint",
+      },
     ],
   },
   {

@@ -29,7 +29,7 @@ export {
   TextField,
   Toggle,
 } from "./field.tsx";
-export { fileInputClass } from "./file-input.tsx";
+export { FileInput } from "./file-input.tsx";
 export { Icon, type IconName } from "./icon.tsx";
 export {
   Avatar,
