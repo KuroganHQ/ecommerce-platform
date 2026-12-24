@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.product_id,\n                  (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id\n                   ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,\n                  o.id AS \"order_id?\", o.number AS \"order_number?\",\n                  r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,\n                  r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,\n                  r.created_at\n           FROM reviews r\n           LEFT JOIN order_lines l ON l.id = r.order_line_id\n           LEFT JOIN orders o ON o.id = l.order_id\n           WHERE r.id = $1",
+  "query": "SELECT r.id, r.product_id,\n                  (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id\n                   ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,\n                  (SELECT a.variants FROM product_media pm\n                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'\n                   WHERE pm.product_id = r.product_id\n                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,\n                  o.id AS \"order_id?\", o.number AS \"order_number?\",\n                  r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,\n                  r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,\n                  r.created_at\n           FROM reviews r\n           LEFT JOIN order_lines l ON l.id = r.order_line_id\n           LEFT JOIN orders o ON o.id = l.order_id\n           WHERE ($1::text IS NULL OR r.status = $1)\n             AND ($2::uuid IS NULL OR r.product_id = $2)\n             AND ($3::uuid IS NULL OR r.id < $3)\n           ORDER BY r.id DESC LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -33,6 +33,12 @@
       },
       {
         "ordinal": 3,
+        "name": "product_picture",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
         "name": "order_id?",
         "type_info": "Uuid",
         "origin": {
@@ -43,7 +49,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "order_number?",
         "type_info": "Int8",
         "origin": {
@@ -54,7 +60,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "customer_name",
         "type_info": "Text",
         "origin": {
@@ -65,7 +71,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "rating",
         "type_info": "Int2",
         "origin": {
@@ -76,7 +82,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "title",
         "type_info": "Text",
         "origin": {
@@ -87,7 +93,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "body",
         "type_info": "Text",
         "origin": {
@@ -98,7 +104,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -109,7 +115,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "verified",
         "type_info": "Bool",
         "origin": {
@@ -120,7 +126,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "locale",
         "type_info": "Text",
         "origin": {
@@ -131,7 +137,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "reply",
         "type_info": "Text",
         "origin": {
@@ -142,7 +148,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "replied_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -153,7 +159,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "moderated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -164,7 +170,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "moderated_by",
         "type_info": "Text",
         "origin": {
@@ -175,7 +181,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "published_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -186,7 +192,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -199,12 +205,16 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
       false,
       false,
+      null,
       null,
       false,
       false,
@@ -223,5 +233,5 @@
       false
     ]
   },
-  "hash": "829aab2b63617a50a79b823261c152ebf9ecb5c3026de873e33ec0430b6a0958"
+  "hash": "9c3b6e78daccc219168c88314c595a792df60a0d5fd00d2f5e1a32cfe7754587"
 }

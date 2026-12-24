@@ -134,7 +134,10 @@ test("review link → form → moderation → product page with rating JSON-LD",
   const card = admin.getByRole("listitem").filter({ hasText: name });
   await expect(card).toBeVisible();
   await expect(card.getByText("Verified purchase")).toBeVisible();
+  await expectAccessible(admin, "review queue");
+  await card.getByRole("button", { name: /^Reply/ }).click();
   await card.getByLabel("Public reply").fill(`Děkujeme, ${name}!`);
+  await expect(card).toContainText("Your reply appears when you publish the review.");
   await card.getByRole("button", { name: "Save reply" }).click();
   await expect(admin.getByText("Reply saved")).toBeVisible();
   await card.getByRole("button", { name: /^Publish/ }).click();
@@ -172,7 +175,7 @@ test("review link → form → moderation → product page with rating JSON-LD",
   ).not.toContain("<b>");
 
   // Hidden again: gone from the shop.
-  await admin.getByLabel("Status").selectOption("published");
+  await admin.getByRole("tab", { name: "Published" }).click();
   await card.getByRole("button", { name: /^Hide/ }).click();
   await expect(admin.getByText("Review hidden")).toBeVisible();
   await expect

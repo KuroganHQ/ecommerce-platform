@@ -53,6 +53,63 @@ async fn cart_with_consent(
     cart
 }
 
+async fn sent_lately(tx: &mut TenantTx, kind: &str) -> i64 {
+    let all = flows::definitions(tx).await.unwrap();
+    all.iter().find(|d| d.kind == kind).unwrap().sent_30_days
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_invitations_of_one_order_are_two_sent_emails(db: PgPool) {
+    let rt = testkit::runtime_pool(&db, 4).await;
+    let s = shop(&rt, "flowtwo").await;
+    let order = raw_order(&rt, &s, s.cz, "CZK", 12_900, 1, "delivered").await;
+    let bag = testkit::catalog::product(&rt, s.tenant, "BAG", 1).await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO order_lines (tenant_id, order_id, position, variant_id, product_id, sku, name,
+                                  quantity, unit_gross_minor, base_minor, discount_minor,
+                                  total_minor, tax_rate, tax_minor, net_minor)
+         VALUES ($1, $2, 2, $3, $4, 'BAG-1', 'Taška', 1, 1, 1, 0, 1, '21', 0, 1)",
+    )
+    .bind(s.tenant)
+    .bind(order)
+    .bind(bag.variants[0].id)
+    .bind(bag.id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO shipments(tenant_id,order_id,carrier,status,delivered_at,created_by)
+        VALUES($1,$2,'personal_pickup','delivered',$3,'test')",
+    )
+    .bind(s.tenant)
+    .bind(order)
+    .bind(Utc::now() - Duration::days(8))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    consent::record_server(
+        &mut tx,
+        &Subject::Email("buyer@example.com".into()),
+        ConsentPurpose::ReviewInvites,
+        true,
+        consent::TEXT_VERSION,
+        "checkout",
+        None,
+    )
+    .await
+    .unwrap();
+    flows::enroll_due(&mut tx, Utc::now()).await.unwrap();
+    flows::execute_due(&mut tx, &PublicUrls::default(), Utc::now())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE email_messages SET status = 'accepted', accepted_at = now()")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(sent_lately(&mut tx, "review_invite").await, 2);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn active_run_keeps_its_schedule_after_definition_shrinks(db: PgPool) {
     let rt = testkit::runtime_pool(&db, 4).await;
@@ -79,11 +136,11 @@ async fn active_run_keeps_its_schedule_after_definition_shrinks(db: PgPool) {
         "boss",
         "abandoned_cart",
         &flows::DefinitionChange {
-            enabled: true,
-            config: flows::FlowConfig {
+            enabled: Some(true),
+            config: Some(flows::FlowConfig {
                 delays_hours: vec![1],
                 coupon_percent: None,
-            },
+            }),
         },
     )
     .await
@@ -101,6 +158,27 @@ async fn active_run_keeps_its_schedule_after_definition_shrinks(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(sent, 2);
+
+    let runs = flows::runs(&mut tx, 10, true).await.unwrap();
+    assert_eq!(runs[0].email.as_deref(), Some("schedule@example.com"));
+    assert_eq!(
+        sent_lately(&mut tx, "abandoned_cart").await,
+        0,
+        "queued only"
+    );
+    sqlx::query("UPDATE email_messages SET status = 'accepted', accepted_at = now()")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(sent_lately(&mut tx, "abandoned_cart").await, 2);
+    sqlx::query(
+        "UPDATE email_messages SET accepted_at = now() - interval '31 days'
+         WHERE id = (SELECT min(id::text)::uuid FROM email_messages)",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(sent_lately(&mut tx, "abandoned_cart").await, 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -113,11 +191,11 @@ async fn simultaneous_cart_runs_receive_distinct_random_coupons(db: PgPool) {
         "boss",
         "abandoned_cart",
         &flows::DefinitionChange {
-            enabled: true,
-            config: flows::FlowConfig {
+            enabled: Some(true),
+            config: Some(flows::FlowConfig {
                 delays_hours: vec![1],
                 coupon_percent: Some(10),
-            },
+            }),
         },
     )
     .await
@@ -297,8 +375,8 @@ async fn cancelled_run_and_disabled_watchdog_block_queued_delivery(db: PgPool) {
         "boss",
         "watchdog",
         &flows::DefinitionChange {
-            enabled: false,
-            config: flows::FlowConfig::for_kind("watchdog"),
+            enabled: Some(false),
+            config: Some(flows::FlowConfig::for_kind("watchdog")),
         },
     )
     .await
@@ -903,7 +981,7 @@ async fn watchdog_requires_confirmation_fires_once_and_unsubscribes(db: PgPool) 
         .await
         .unwrap();
     assert_eq!(
-        flows::run_detail(&mut tx, run_id)
+        flows::run_detail(&mut tx, run_id, true)
             .await
             .unwrap()
             .steps

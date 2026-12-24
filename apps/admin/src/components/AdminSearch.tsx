@@ -104,10 +104,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
       "customers.title",
       (q, signal) => unwrap(api.GET("/admin/v1/customers", { params: params(q), signal })),
       (c) => ({
-        href:
-          c.orders > 0
-            ? `/orders?customer_id=${c.id}`
-            : `/customers?q=${encodeURIComponent(c.email)}`,
+        href: `/customers/${c.id}`,
         label: c.name ?? c.email,
         detail: c.name ? c.email : undefined,
       }),

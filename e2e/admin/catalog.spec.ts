@@ -209,10 +209,11 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await page.getByRole("button", { name: "New price list" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Retail CZ");
-  await dialog.getByLabel("Code").fill("retail-cz");
-  await dialog.getByText("Česko (cz)").click();
+  await dialog.getByText("Česko", { exact: true }).click();
   await dialog.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("cell", { name: "Retail CZ", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Retail CZ", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← Price lists" }).click();
+  await expect(page.getByRole("row", { name: /Retail CZ/ })).toContainText("Česko");
   await expectAccessible(page, "price-lists");
   await screenshot(page, "11-price-lists");
 
@@ -232,7 +233,7 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await dialog.getByLabel("Discount (%)").fill("10");
   await dialog.getByRole("button", { name: "Create" }).click();
   const sale = page.getByRole("row", { name: /Autumn/ });
-  await expect(sale).toContainText("Running");
+  await expect(sale).toContainText("Active");
   await expectAccessible(page, "sales");
   await screenshot(page, "12-sales");
   await page.goto(productUrl);
@@ -246,10 +247,10 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   // A coupon.
   await openPage(page, "Discounts", "Coupons");
   await page.getByRole("button", { name: "New coupon" }).first().click();
-  await dialog.getByLabel("Code").fill("welcome10");
+  await dialog.getByRole("textbox", { name: "Code", exact: true }).fill("welcome10");
   await dialog.getByLabel("Discount (%)").fill("10");
   await dialog.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("cell", { name: "WELCOME10", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /WELCOME10/ })).toContainText("Not used yet");
   await expectAccessible(page, "coupons");
   await screenshot(page, "14-coupons");
 
@@ -350,7 +351,8 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   await expect(p.getByText("Only owners and admins can change tax settings.")).toBeVisible();
   await expect(p.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await p.goto("/price-lists");
-  await expect(p.getByRole("button", { name: "New price list" })).toBeDisabled();
+  await expect(p.getByRole("link", { name: "Retail CZ" })).toBeVisible();
+  await expect(p.getByRole("button", { name: "New price list" })).toHaveCount(0);
 
   // Catalog work is allowed: the product created by the owner is visible.
   await p.goto("/products");

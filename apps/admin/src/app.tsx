@@ -22,6 +22,7 @@ const Staff = lazy(() => import("./pages/Staff.tsx"));
 const AuditLog = lazy(() => import("./pages/AuditLog.tsx"));
 const Security = lazy(() => import("./pages/Security.tsx"));
 const PriceLists = lazy(() => import("./pages/PriceLists.tsx"));
+const PriceListPrices = lazy(() => import("./pages/PriceListPrices.tsx"));
 const Sales = lazy(() => import("./pages/Sales.tsx"));
 const Coupons = lazy(() => import("./pages/Coupons.tsx"));
 const Inventory = lazy(() => import("./pages/Inventory.tsx"));
@@ -66,6 +67,7 @@ const Experiments = lazy(() => import("./pages/Experiments.tsx"));
 const Insights = lazy(() => import("./pages/Insights.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
 const Customers = lazy(() => import("./pages/Customers.tsx"));
+const CustomerDetail = lazy(() => import("./pages/CustomerDetail.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 function Root(props: RouteSectionProps) {
@@ -121,6 +123,7 @@ export function App() {
           <Route path="/inventory" component={Inventory} />
           <Route path="/ai/bulk-edit" component={BulkEditMoved} />
           <Route path="/price-lists" component={PriceLists} />
+          <Route path="/price-lists/:id" component={PriceListPrices} />
           <Route path="/sales" component={Sales} />
           <Route path="/coupons" component={Coupons} />
           <Route path="/markets" component={Markets} />
@@ -150,6 +153,7 @@ export function App() {
           <Route path="/settings/ai" component={AiSettings} />
           <Route path="/orders" component={Orders} />
           <Route path="/customers" component={Customers} />
+          <Route path="/customers/:id" component={CustomerDetail} />
           <Route path="/withdrawals" component={Withdrawals} />
           <Route path="/settings/carriers" component={Carriers} />
           <Route path="/orders/:id" component={OrderDetail} />

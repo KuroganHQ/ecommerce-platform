@@ -6,7 +6,16 @@
  * and everything created here is removed again.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, mailpit, openPage, run, useEnglish } from "./support.ts";
+import {
+  expectAccessible,
+  magicLink,
+  mailpit,
+  openPage,
+  rowAction,
+  run,
+  sql,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -48,6 +57,26 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(page.getByRole("heading", { name: "Subscribers", level: 1 })).toBeVisible();
   await expect(page.getByLabel("Search by email")).toBeVisible();
   await expectAccessible(page, "subscribers");
+  const reader = `ctenar-${run}@example.test`;
+  sql(`INSERT INTO subscribers (tenant_id, email, status, locale, market_id, text_version, source,
+         requested_at, confirmed_at)
+       SELECT t.id, '${reader}', 'subscribed', 'cs', m.id, 'text-2026-09', 'form',
+         '2026-09-01T08:00:00Z', '2026-09-01T09:30:00Z'
+       FROM platform.tenants t JOIN markets m ON m.tenant_id = t.id AND m.is_default
+       WHERE t.slug = 'demo'`);
+  await page.getByLabel("Search by email").fill(reader);
+  await rowAction(page, reader, "Consent record");
+  const record = page.getByRole("dialog", { name: "Consent record" });
+  await expect(record).toContainText("text-2026-09");
+  await expect(record).toContainText("LanguageCzechMarketČesko");
+  await expect(record.getByText(/Sep 1, 2026, \d+:30/)).toBeVisible();
+  await expectAccessible(page, "consent record");
+  await record.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const file = page.getByRole("dialog", { name: "Export subscribers" });
+  await expect(file).toContainText("The file will have 1 subscriber");
+  await expect(file).toContainText("the unsubscribed too");
+  await file.getByRole("button", { name: "Cancel" }).click();
 
   // A segment of Czech-speaking subscribers, previewed before it is saved.
   await openPage(page, "Customers", "Segments");
@@ -61,11 +90,20 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await dialog.getByText("Czech", { exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name: "Czech" })).toBeChecked();
   await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(dialog.getByText(/^\d+ subscribers match$/)).toBeVisible();
+  await expect(dialog.getByText(/^\d+ (person|people) can get your emails now$/)).toBeVisible();
   await expectAccessible(page, "segment dialog");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row", { name: new RegExp(segment) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(segment) })).toContainText(
+    "Language: Czech",
+  );
+  await rowAction(page, segment, "Check audience");
+  const audience = page.getByRole("dialog", { name: segment });
+  await expect(audience.getByText(/^\d+ (person|people) can get your emails now$/)).toBeVisible();
+  await expect(audience).toContainText(
+    "Blocked addresses and people without consent are left out.",
+  );
+  await audience.getByRole("button", { name: "Close" }).click();
 
   // A campaign with a heading, a text and personalized products, sent to the segment.
   await openPage(page, "Marketing", "Campaigns");
@@ -75,13 +113,14 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(campaign);
   await page.getByLabel("Recipients").selectOption({ label: segment });
   await page.getByRole("textbox", { name: "Subject", exact: true }).fill(`Podzimní novinky ${run}`);
-  await addBlock(page, "Heading");
   await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Podzim je tu");
-  await addBlock(page, "Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Vybrali jsme pro vás teplé kousky na chladné dny.");
-  await addBlock(page, "Personalized products");
+  await expect(page.getByText("3. Personalized products")).toBeVisible();
+  await addBlock(page, "Heading");
+  await page.getByRole("button", { name: "Remove: 4", exact: true }).click();
+  await expect(page.getByText("Save the campaign to see how the email will look.")).toBeVisible();
   await expectAccessible(page, "campaign editor");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
@@ -94,6 +133,12 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(
     page.frameLocator('iframe[title="Email preview"]').getByText("Podzim je tu").first(),
   ).toBeVisible();
+
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const sending = page.getByRole("dialog", { name: "Send the campaign" });
+  await expect(sending.getByText(/^Current estimate: \d+ (person|people)$/)).toBeVisible();
+  await expectAccessible(page, "send dialog");
+  await sending.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Send test", exact: true }).click();
   const test_ = page.getByRole("dialog", { name: "Send test" });
@@ -127,19 +172,130 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   // Clean up: the draft campaign, then its segment.
   await openPage(page, "Marketing", "Campaigns");
-  await page
-    .getByRole("row", { name: new RegExp(campaign) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${campaign}`) })
-    .click();
+  await expect(page.getByRole("row", { name: new RegExp(campaign) })).toContainText("Not sent yet");
+  await page.getByLabel("Status").selectOption("cancelled");
+  await expect(page.getByRole("row", { name: new RegExp(campaign) })).toHaveCount(0);
+  await page.getByLabel("Status").selectOption("draft");
+  await rowAction(page, campaign, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(campaign) })).toHaveCount(0);
   await openPage(page, "Customers", "Segments");
-  await page
-    .getByRole("row", { name: new RegExp(segment) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${segment}`) })
-    .click();
+  await rowAction(page, segment, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(segment) })).toHaveCount(0);
+});
+
+test("a campaign in Slovak alone can be saved", async ({ page }) => {
+  const campaign = `Zľavy ${run}`;
+  await signIn(page, "owner@lnen.example");
+  await page.goto("/marketing/campaigns/new");
+  await page.getByLabel("Name").fill(campaign);
+  await page.getByRole("tab", { name: "Slovak" }).click();
+  await page.getByRole("textbox", { name: "Subject", exact: true }).fill("Zľavy začínajú");
+  await addBlock(page, "Heading");
+  await page.getByRole("textbox", { name: "Heading text", exact: true }).fill("Zľavy");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
+  expect(sql(`SELECT jsonb_object_keys(content) FROM campaigns WHERE name = '${campaign}'`)).toBe(
+    "sk",
+  );
+  sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
+});
+
+test("a cancelled campaign says so and keeps its times and numbers", async ({ page }) => {
+  const campaign = `Zrušená ${run}`;
+  const id = sql(`INSERT INTO campaigns (tenant_id, name, content, status, scheduled_at, started_at,
+      finished_at, link_key, created_by)
+    SELECT id, '${campaign}', '{"cs":{"subject":"Ahoj","blocks":[{"type":"heading","text":"Ahoj"}]}}',
+      'cancelled', '2026-11-01T08:00:00Z', '2026-11-01T08:01:00Z', '2026-11-01T08:05:00Z',
+      decode(repeat('ab', 32), 'hex'), 'e2e'
+    FROM platform.tenants WHERE slug = 'demo' RETURNING id`).split("\n")[0];
+  await signIn(page, "owner@lnen.example");
+  await page.goto(`/marketing/campaigns/${id}`);
+  await expect(page.getByRole("heading", { name: campaign, level: 1 })).toBeVisible();
+  const details = page.getByRole("main").locator("dl");
+  await expect(details).toContainText(
+    /Planned for.*Sending started.*Cancelled.*Recipients processed0Clicks in total0/s,
+  );
+  await expect(page.getByRole("main").getByText("Sent", { exact: true })).toHaveCount(0);
+  await expectAccessible(page, "cancelled campaign", { withoutFrame: "Email preview" });
+  sql(`DELETE FROM campaigns WHERE id = '${id}'`);
+});
+
+test("a campaign goes out only after the number of people is known, or cannot be", async ({
+  page,
+}) => {
+  const campaign = `Počítaná ${run}`;
+  const id = sql(`INSERT INTO campaigns (tenant_id, name, content, link_key, created_by)
+    SELECT id, '${campaign}', '{"cs":{"subject":"Ahoj","blocks":[{"type":"heading","text":"Ahoj"}]}}',
+      decode(repeat('ab', 32), 'hex'), 'e2e'
+    FROM platform.tenants WHERE slug = 'demo' RETURNING id`).split("\n")[0];
+  await signIn(page, "owner@lnen.example");
+  let counted = () => {};
+  const counting = new Promise<void>((resolve) => {
+    counted = resolve;
+  });
+  await page.route("**/admin/v1/segments/preview", async (route) => {
+    await counting;
+    await route.continue();
+  });
+  await page.goto(`/marketing/campaigns/${id}`);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const sending = page.getByRole("dialog", { name: "Send the campaign" });
+  const send = sending.getByRole("button", { name: "Send now" });
+  await expect(send).toBeDisabled();
+  counted();
+  await expect(sending.getByText(/^Current estimate: \d+ (person|people)$/)).toBeVisible();
+  await expect(send).toBeEnabled();
+  await sending.getByRole("button", { name: "Cancel" }).click();
+
+  await page.unroute("**/admin/v1/segments/preview");
+  await page.route("**/admin/v1/segments/preview", (route) => route.fulfill({ status: 400 }));
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(sending).toContainText("The number could not be loaded.");
+  await expect(send).toBeEnabled();
+  sql(`DELETE FROM campaigns WHERE id = '${id}'`);
+});
+
+test("on a phone a campaign without results yet says that it waits for them", async ({ page }) => {
+  const campaign = `Čekající ${run}`;
+  sql(`WITH c AS (INSERT INTO campaigns (tenant_id, name, content, status, scheduled_at, link_key, created_by)
+      SELECT id, '${campaign}', '{"cs":{"subject":"Ahoj","blocks":[{"type":"heading","text":"Ahoj"}]}}',
+        'sent', now(), decode(repeat('ab', 32), 'hex'), 'e2e'
+      FROM platform.tenants WHERE slug = 'demo' RETURNING id, tenant_id),
+    s AS (INSERT INTO subscribers (tenant_id, email, status, locale, market_id, text_version, source)
+      SELECT c.tenant_id, 'cekajici-${run}@example.test', 'subscribed', 'cs', m.id, 'v1', 'form'
+      FROM c JOIN markets m ON m.tenant_id = c.tenant_id AND m.is_default RETURNING id)
+    INSERT INTO campaign_sends (tenant_id, campaign_id, subscriber_id, status, token_hash)
+    SELECT c.tenant_id, c.id, s.id, 'sent', sha256('${run}') FROM c, s`);
+  await signIn(page, "owner@lnen.example");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/marketing/campaigns");
+  const row = page.getByRole("row", { name: new RegExp(campaign) });
+  await expect(row).toContainText("1 being sent, waiting for results");
+  await expect(row).not.toContainText("0 clicked");
+  sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
+  sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);
+});
+
+test("the export waits for the number of subscribers", async ({ page }) => {
+  await signIn(page, "owner@lnen.example");
+  let listed = () => {};
+  const listing = new Promise<void>((resolve) => {
+    listed = resolve;
+  });
+  await page.route("**/admin/v1/subscribers?*", async (route) => {
+    await listing;
+    await route.continue();
+  });
+  await page.goto("/marketing/subscribers");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const file = page.getByRole("dialog", { name: "Export subscribers" });
+  await expect(file.getByRole("button", { name: "Download CSV" })).toBeDisabled();
+  await expect(file).not.toContainText("0 subscribers");
+  listed();
+  await expect(file).toContainText(/The file will have \d+ subscribers?/);
+  await expect(file.getByRole("button", { name: "Download CSV" })).toBeEnabled();
 });
 
 test("owners block an address and edit an email text", async ({ page }) => {
