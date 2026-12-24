@@ -3,7 +3,9 @@
 //! Scenarios (A17):
 //! 1. Prepaid (card, bank transfer): the invoice is issued once the payment is received; its
 //!    taxable supply date (DUZP) is the payment date and it is also the final invoice.
-//! 2. Cash on delivery: the invoice is issued on dispatch (DUZP = dispatch date).
+//! 2. Cash on delivery, and every order exempt as a supply to another EU country (a prepayment
+//!    is no tax point there, Article 67 of Directive 2006/112/EC): the invoice is issued on
+//!    dispatch (DUZP = dispatch date).
 //! 3. Non-VAT payers: no VAT, no recap.
 //! 4. Refunds (returns, withdrawals, cancellations after payment): a credit note reversing the
 //!    original allocations ([`document::reverse_units`]).
@@ -33,6 +35,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::company::{Company, VatDecision, VatTreatment};
 use crate::content::legal;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::orders;
@@ -98,7 +101,8 @@ pub async fn supplier(tx: &mut TenantTx) -> Result<(Supplier, bool, String), Err
 /// The order as persisted (A15), for documents.
 pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSource, Error> {
     let o = sqlx::query!(
-        "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot
+        "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot, company,
+                vat_decision
          FROM orders WHERE id = $1",
         order_id
     )
@@ -168,6 +172,17 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
     )
     .fetch_optional(&mut **tx)
     .await?;
+    let buyer_company: Option<Company> = o
+        .company
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| bad(e.to_string()))?;
+    let vat_treatment = o
+        .vat_decision
+        .map(serde_json::from_value::<VatDecision>)
+        .transpose()
+        .map_err(|e| bad(e.to_string()))?
+        .map_or(VatTreatment::Standard, |d| d.treatment);
     let customer = match a {
         Some(a) => Customer {
             name: a.name,
@@ -177,6 +192,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
             postal_code: a.postal_code,
             country: a.country,
             email: o.email,
+            buyer_company,
         },
         None => Customer {
             name: o.email.clone(),
@@ -186,6 +202,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
             postal_code: String::new(),
             country: String::new(),
             email: o.email,
+            buyer_company,
         },
     };
     Ok(OrderSource {
@@ -193,6 +210,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
         locale: o.locale,
         currency,
         vat_payer: o.vat_payer,
+        vat_treatment,
         lines,
         charges,
         customer,
@@ -325,7 +343,8 @@ pub async fn due(tx: &mut TenantTx, order_id: Uuid) -> Result<Due, Error> {
     let o = sqlx::query!(
         r#"SELECT o.payment_method, a.completed_at AS "paid_at?",
                   (SELECT min(s.shipped_at) FROM shipments s
-                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS "shipped_at?"
+                   WHERE s.order_id = o.id AND s.shipped_at IS NOT NULL) AS "shipped_at?",
+                  coalesce(o.vat_decision->>'treatment' = 'intra_eu_exempt', false) AS "exempt!"
            FROM orders o LEFT JOIN payment_attempts a ON a.id = o.paid_attempt_id
            WHERE o.id = $1"#,
         order_id
@@ -333,7 +352,14 @@ pub async fn due(tx: &mut TenantTx, order_id: Uuid) -> Result<Due, Error> {
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    if o.exempt && o.payment_method != "cod" && o.shipped_at.is_none() {
+        return Ok(Due::No);
+    }
     Ok(match (o.payment_method.as_str(), o.paid_at, o.shipped_at) {
+        (_, Some(_), Some(shipped)) if o.exempt => Due::On {
+            duzp: prague::date(shipped),
+            paid: true,
+        },
         ("cod", paid, Some(shipped)) => Due::On {
             duzp: prague::date(shipped),
             paid: paid.is_some(),
@@ -382,7 +408,7 @@ pub async fn issue(
         return Ok(Issued::NotDue);
     };
     let (supplier, _, _) = supplier(&mut tx).await?;
-    let src = order_source(&mut tx, order_id).await?;
+    let mut src = order_source(&mut tx, order_id).await?;
     tx.commit().await?;
 
     let rate = if document::needs_czk_recap(src.vat_payer, &supplier.country, src.currency) {
@@ -425,6 +451,12 @@ pub async fn issue(
     orders::lock(&mut tx, order_id).await?;
     if let Some(id) = invoice_of(&mut tx, order_id).await? {
         return Ok(Issued::Existing(id));
+    }
+    if src.vat_treatment == VatTreatment::IntraEuExempt {
+        crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src).await?;
+        if src.lines.is_empty() && src.charges.is_empty() {
+            return Ok(Issued::NotDue);
+        }
     }
     let today = prague::date(now);
     let (series, number) = next_number(&mut tx, DocumentKind::Invoice, today.year()).await?;

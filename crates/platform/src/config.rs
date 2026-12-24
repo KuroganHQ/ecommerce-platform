@@ -523,6 +523,8 @@ pub struct FulfillmentConfig {
     pub ppl_api_url: Url,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
+    /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
+    pub vies_api_url: Url,
     /// `TYPST_BIN`: the Typst CLI rendering PDFs (worker).
     pub typst_bin: String,
 }
@@ -552,6 +554,10 @@ impl FulfillmentConfig {
             cnb_rates_url: or(
                 "CNB_RATES_URL",
                 "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt",
+            )?,
+            vies_api_url: or(
+                "VIES_API_URL",
+                "https://ec.europa.eu/taxation_customs/vies/rest-api",
             )?,
             typst_bin: get(lookup, "TYPST_BIN").unwrap_or_else(|| "typst".into()),
         })

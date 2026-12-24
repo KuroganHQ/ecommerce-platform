@@ -12,6 +12,7 @@ mod analytics_webhooks;
 mod audit_log;
 mod catalog;
 mod checkout;
+mod company;
 mod content;
 mod customers;
 mod experiments;

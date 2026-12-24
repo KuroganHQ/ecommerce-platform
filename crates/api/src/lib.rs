@@ -111,6 +111,7 @@ pub struct AppState {
     pub builder_token: Option<auth::ServiceToken>,
     /// Packeta/PPL (WP12); `None` in tools and tests without carrier endpoints.
     pub carriers: Option<commerce::carriers::Carriers>,
+    pub vies: commerce::vies::Vies,
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,

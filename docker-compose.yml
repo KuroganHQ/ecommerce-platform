@@ -343,6 +343,7 @@ services:
       PACKETA_API_URL: ${PACKETA_API_URL:-http://mocks:4010/packeta/api/rest}
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
+      VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads

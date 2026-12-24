@@ -36,6 +36,7 @@ use uuid::Uuid;
 
 use crate::cart::{self, CartView, Priced, VatRow};
 use crate::checkout_access;
+use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesCheck, ViesStatus};
 use crate::consent::{self, ConsentChoice, ConsentPurpose, Purposes, Source, Subject};
 use crate::customers::{self, AddressInput};
 use crate::idempotency;
@@ -56,6 +57,8 @@ use crate::tenancy::CheckoutMode;
 
 /// Idempotency operation of order placement (scoped to the cart).
 const PLACE_OP: &str = "POST /checkout/place-order";
+const VIES_ANSWER_HOLDS: chrono::Duration = chrono::Duration::hours(1);
+const VIES_OUTAGE_HOLDS: chrono::Duration = chrono::Duration::minutes(5);
 /// Order numbers start here (six digits; at most ten, they are the variable symbol, A25).
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
@@ -110,6 +113,9 @@ pub struct AddressesInput {
     /// Delivery address; `null` = the billing address.
     #[serde(default)]
     pub shipping: Option<CheckoutAddress>,
+    /// Present when a company buys; the billing address then needs its `company` name.
+    #[serde(default)]
+    pub company: Option<CompanyInput>,
 }
 
 /// Customer details a checkout write adds or changes (C6). The order note is written with the
@@ -237,12 +243,15 @@ struct State {
     shipping_method_id: Option<Uuid>,
     pickup_point: Option<PickupPoint>,
     payment_method: Option<MethodKind>,
+    company: Option<Company>,
+    vies_check: Option<ViesCheck>,
+    pickup_country: Option<String>,
 }
 
 async fn state(tx: &mut TenantTx, cart_id: Uuid) -> Result<State, Error> {
     let r = sqlx::query!(
         "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,
-                pickup_point, payment_method
+                pickup_point, payment_method, company, vies_check, pickup_country
          FROM carts WHERE id = $1",
         cart_id
     )
@@ -261,6 +270,9 @@ async fn state(tx: &mut TenantTx, cart_id: Uuid) -> Result<State, Error> {
             .as_deref()
             .map(MethodKind::parse)
             .transpose()?,
+        company: from_json(r.company)?,
+        vies_check: from_json(r.vies_check)?,
+        pickup_country: r.pickup_country,
     })
 }
 
@@ -348,21 +360,113 @@ async fn set_addresses(
 ) -> Result<(), Error> {
     let billing = clean_address(&input.billing)?;
     let shipping = input.shipping.as_ref().map(clean_address).transpose()?;
+    let company = input
+        .company
+        .as_ref()
+        .map(|c| Company::new(&billing.country, billing.company.as_deref(), c))
+        .transpose()?;
     let ship_to = shipping.as_ref().unwrap_or(&billing).country.clone();
     let profile = tax::require(tx).await?;
     tax::check_ship_to(&profile, &ctx.market.country_codes, &ship_to)?;
     sqlx::query!(
         "UPDATE carts SET billing_address = $2, shipping_address = $3, ship_to_country = $4,
+             company = $5,
+             vies_check = CASE WHEN ship_to_country = $4 AND vies_check->>'vat_number' = $6
+                               THEN vies_check END,
              updated_at = now()
          WHERE id = $1",
         cart.id,
         to_json(&billing)?,
         shipping.as_ref().map(to_json).transpose()?,
-        ship_to
+        ship_to,
+        company.as_ref().map(to_json).transpose()?,
+        company.as_ref().and_then(|c| c.vat_number.as_deref())
     )
     .execute(&mut **tx)
     .await?;
     cart::touch(tx, cart.id).await
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VatCheck {
+    Addresses,
+    Options,
+    Placement,
+}
+
+pub async fn vat_number_to_check(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    cart_id: Uuid,
+    when: VatCheck,
+) -> Result<Option<String>, Error> {
+    let st = state(tx, cart_id).await?;
+    if st.company.is_none() {
+        return Ok(None);
+    }
+    let method = selected_shipping(tx, ctx, &st).await?;
+    let seller = tax::require(tx).await?;
+    let Ok(number) = sale(&st, &seller, method.as_ref()).number_to_confirm() else {
+        return Ok(None);
+    };
+    let known = st
+        .vies_check
+        .as_ref()
+        .filter(|c| c.vat_number == number)
+        .map(|c| &c.answer);
+    let ask = match when {
+        VatCheck::Addresses => known.is_none_or(|a| {
+            a.status == ViesStatus::Unavailable && Utc::now() - a.checked_at > VIES_OUTAGE_HOLDS
+        }),
+        VatCheck::Options => known.is_none(),
+        VatCheck::Placement => known.is_some_and(|a| {
+            a.status == ViesStatus::Valid && Utc::now() - a.checked_at > VIES_ANSWER_HOLDS
+        }),
+    };
+    Ok(ask.then(|| number.to_owned()))
+}
+
+pub async fn store_vies_answer(
+    tx: &mut TenantTx,
+    cart_id: Uuid,
+    vat_number: &str,
+    status: ViesStatus,
+) -> Result<(), Error> {
+    let check = ViesCheck {
+        vat_number: vat_number.to_owned(),
+        answer: ViesAnswer {
+            status,
+            checked_at: Utc::now(),
+        },
+    };
+    sqlx::query!(
+        "UPDATE carts SET vies_check = $2 WHERE id = $1 AND status = 'open'",
+        cart_id,
+        to_json(&check)?
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+fn sale<'a>(
+    st: &'a State,
+    seller: &'a tax::TaxProfile,
+    method: Option<&ShippingMethod>,
+) -> Sale<'a> {
+    Sale {
+        seller,
+        company: st.company.as_ref(),
+        ship_to: st
+            .shipping
+            .as_ref()
+            .or(st.billing.as_ref())
+            .map_or("", |a| a.country.as_str()),
+        personal_pickup: method.is_some_and(|m| m.carrier == Carrier::PersonalPickup),
+        pickup_point: method
+            .filter(|m| m.carrier.needs_pickup_point())
+            .map(|_| st.pickup_country.as_deref()),
+    }
 }
 
 /// Selects a shipping method (and the pickup point for pickup carriers). A COD payment
@@ -372,6 +476,7 @@ pub async fn set_shipping(
     ctx: &Context,
     cart: &cart::CartRef,
     input: &ShippingInput,
+    confirmed_country: Option<&str>,
 ) -> Result<(), Error> {
     let method = shipping::get(tx, input.method_id)
         .await
@@ -405,12 +510,13 @@ pub async fn set_shipping(
         "UPDATE carts SET shipping_method_id = $2, pickup_point = $3,
              payment_method = CASE WHEN payment_method = 'cod' AND NOT $4 THEN NULL
                                    ELSE payment_method END,
-             updated_at = now()
+             pickup_country = $5, updated_at = now()
          WHERE id = $1",
         cart.id,
         method.id,
         pickup.as_ref().map(to_json).transpose()?,
-        method.cod_allowed
+        method.cod_allowed,
+        confirmed_country.filter(|_| pickup.is_some())
     )
     .execute(&mut **tx)
     .await?;
@@ -521,6 +627,10 @@ pub struct CheckoutView {
     pub phone: Option<String>,
     pub billing_address: Option<CheckoutAddress>,
     pub shipping_address: Option<CheckoutAddress>,
+    /// The company that buys; `null` for a private buyer.
+    pub company: Option<Company>,
+    /// How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT.
+    pub vat_decision: VatDecision,
     /// A3: where this market delivers.
     pub ship_to_countries: Vec<String>,
     pub shipping_methods: Vec<ShippingOption>,
@@ -540,8 +650,23 @@ pub struct CheckoutView {
 struct Computed {
     priced: Priced,
     full: PricedCart,
+    subtotal_minor: i64,
     method: Option<ShippingMethod>,
     shipping_minor: Option<i64>,
+    vat: VatDecision,
+}
+
+impl Computed {
+    fn fee(&self, gross_minor: i64) -> Result<i64, Error> {
+        if self.vat.treatment.is_standard() {
+            return Ok(gross_minor);
+        }
+        let priced = price_cart(&CartInput {
+            payment_fee_minor: Some(gross_minor),
+            ..self.priced.input.clone()
+        })?;
+        Ok(charge(&priced.without_vat(), ChargeKind::PaymentFee))
+    }
 }
 
 async fn compute(
@@ -550,8 +675,9 @@ async fn compute(
     cart_id: Uuid,
     st: &State,
 ) -> Result<Computed, Error> {
-    let priced = cart::priced(tx, ctx, cart_id).await?;
+    let mut priced = cart::priced(tx, ctx, cart_id).await?;
     let method = selected_shipping(tx, ctx, st).await?;
+    let vat = sale(st, &tax::require(tx).await?, method.as_ref()).decide(st.vies_check.as_ref());
     let shipping_minor = method
         .as_ref()
         .and_then(|m| m.quote(priced.goods_minor, priced.weight_g));
@@ -559,17 +685,27 @@ async fn compute(
         (Some(MethodKind::Cod), Some(m)) if m.cod_allowed => Some(m.cod_fee_minor),
         _ => None,
     };
-    let full = price_cart(&CartInput {
+    let mut full = price_cart(&CartInput {
         shipping_minor,
         payment_fee_minor: fee_minor,
         ..priced.input.clone()
     })?;
-    Ok(Computed {
+    let mut subtotal_minor = priced.goods_before_coupon;
+    if !vat.treatment.is_standard() {
+        full = full.without_vat();
+        subtotal_minor = full.lines.iter().map(|l| l.base_minor).sum();
+        cart::show_without_vat(ctx, &mut priced)?;
+    }
+    let mut c = Computed {
         priced,
         full,
+        subtotal_minor,
         method,
-        shipping_minor,
-    })
+        shipping_minor: None,
+        vat,
+    };
+    c.shipping_minor = shipping_minor.map(|s| c.fee(s)).transpose()?;
+    Ok(c)
 }
 
 fn charge(full: &PricedCart, kind: ChargeKind) -> i64 {
@@ -617,19 +753,23 @@ pub async fn view(
     let methods = shipping::active(tx, ctx.market.id).await?;
     let shipping_methods = methods
         .iter()
-        .map(|m| ShippingOption {
-            id: m.id,
-            carrier: m.carrier,
-            name: i18n_text(ctx, &m.name_i18n).unwrap_or_default(),
-            description: i18n_text(ctx, &m.description_i18n),
-            price: m
-                .quote(c.priced.goods_minor, c.priced.weight_g)
-                .map(|p| ctx.money(p)),
-            cod_allowed: m.cod_allowed,
-            cod_fee: ctx.money(m.cod_fee_minor),
-            needs_pickup_point: m.carrier.needs_pickup_point(),
+        .map(|m| {
+            Ok(ShippingOption {
+                id: m.id,
+                carrier: m.carrier,
+                name: i18n_text(ctx, &m.name_i18n).unwrap_or_default(),
+                description: i18n_text(ctx, &m.description_i18n),
+                price: m
+                    .quote(c.priced.goods_minor, c.priced.weight_g)
+                    .map(|p| c.fee(p).map(|p| ctx.money(p)))
+                    .transpose()?,
+                cod_allowed: m.cod_allowed,
+                cod_fee: ctx.money(c.fee(m.cod_fee_minor)?),
+                needs_pickup_point: m.carrier.needs_pickup_point(),
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
+    let cod_fee = c.fee(c.method.as_ref().map_or(0, |s| s.cod_fee_minor))?;
     let payment_methods = payments::methods(tx, &settings.payments, ctx.market.id)
         .await?
         .into_iter()
@@ -637,11 +777,7 @@ pub async fn view(
         .map(|m| PaymentOption {
             kind: m.kind,
             name: payment_name(ctx, &m),
-            fee: ctx.money(if m.kind.is_cod() {
-                c.method.as_ref().map_or(0, |s| s.cod_fee_minor)
-            } else {
-                0
-            }),
+            fee: ctx.money(if m.kind.is_cod() { cod_fee } else { 0 }),
             selectable: !m.kind.is_cod() || c.method.as_ref().is_some_and(|s| s.cod_allowed),
         })
         .collect();
@@ -681,6 +817,8 @@ pub async fn view(
         phone: st.phone,
         billing_address: st.billing,
         shipping_address: st.shipping,
+        company: st.company,
+        vat_decision: c.vat,
         ship_to_countries: ship_to_countries(tx, ctx).await?,
         shipping_methods,
         shipping_method_id: c.method.as_ref().map(|m| m.id),
@@ -689,7 +827,7 @@ pub async fn view(
         payment_methods,
         payment_method: st.payment_method,
         totals: Totals {
-            subtotal: ctx.money(c.priced.goods_before_coupon),
+            subtotal: ctx.money(c.subtotal_minor),
             discount: ctx.money(goods_discount(full)),
             shipping: ctx.money(charge(full, ChargeKind::Shipping)),
             payment_fee: ctx.money(charge(full, ChargeKind::PaymentFee)),
@@ -960,10 +1098,10 @@ pub async fn place_order(
              vat_payer, subtotal_minor, discount_minor, shipping_minor, payment_fee_minor,
              tax_minor, rounding_minor, total_minor, vat_recap, coupon_id, coupon_code,
              shipping_method_id, shipping_method_snapshot, payment_method, pickup_point, notes,
-             payment_expires_at, placed_at)
+             payment_expires_at, placed_at, company, vat_decision)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'unpaid', 'unfulfilled', $12, $13,
                  $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29,
-                 $30)",
+                 $30, $31, $32)",
         order_id,
         tx.tenant_id(),
         number,
@@ -977,7 +1115,7 @@ pub async fn place_order(
         status.as_str(),
         ship_to,
         c.priced.vat_payer,
-        c.priced.goods_before_coupon,
+        c.subtotal_minor,
         goods_discount(full),
         charge(full, ChargeKind::Shipping),
         charge(full, ChargeKind::PaymentFee),
@@ -993,7 +1131,9 @@ pub async fn place_order(
         st.pickup_point.as_ref().map(to_json).transpose()?,
         notes,
         expires_at,
-        now
+        now,
+        st.company.as_ref().map(to_json).transpose()?,
+        to_json(&c.vat)?
     )
     .execute(&mut **tx)
     .await
@@ -1271,6 +1411,7 @@ async fn send_confirmation(
         "vat": o.vat.iter().map(|r| json!({
             "rate": r.rate, "net": r.net.formatted, "vat": r.vat.formatted,
         })).collect::<Vec<_>>(),
+        "vat_exempt": o.vat_decision.as_ref().is_some_and(|d| !d.treatment.is_standard()),
         "shipping": {
             "method": o.shipping.name,
             "pickup_point": point,

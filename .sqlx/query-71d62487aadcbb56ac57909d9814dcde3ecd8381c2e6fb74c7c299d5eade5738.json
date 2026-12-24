@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,\n                phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,\n                payment_fee_minor, tax_minor, rounding_minor, total_minor, vat_recap, coupon_code,\n                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at\n         FROM orders WHERE id = $1",
+  "query": "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,\n                phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,\n                payment_fee_minor, tax_minor, rounding_minor, total_minor, vat_recap, coupon_code,\n                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at,\n                company, vat_decision\n         FROM orders WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -277,6 +277,28 @@
             "name": "payment_expires_at"
           }
         }
+      },
+      {
+        "ordinal": 25,
+        "name": "company",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "company"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "vat_decision",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "vat_decision"
+          }
+        }
       }
     ],
     "parameters": {
@@ -309,8 +331,10 @@
       false,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "5024260f5d2932dc360a1d905ddc7edc9d3bcbd4ba0c72fdb3382205cd59f2b5"
+  "hash": "71d62487aadcbb56ac57909d9814dcde3ecd8381c2e6fb74c7c299d5eade5738"
 }

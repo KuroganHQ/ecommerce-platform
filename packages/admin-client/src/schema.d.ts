@@ -5668,6 +5668,7 @@ export interface components {
         };
         AddressesInput: {
             billing: components["schemas"]["CheckoutAddress"];
+            company?: components["schemas"]["CompanyInput"] | null;
             shipping?: components["schemas"]["CheckoutAddress"] | null;
         };
         Adjustment: {
@@ -6844,6 +6845,7 @@ export interface components {
         CheckoutView: {
             billing_address?: components["schemas"]["CheckoutAddress"] | null;
             cart: components["schemas"]["CartView"];
+            company?: components["schemas"]["Company"] | null;
             email?: string | null;
             legal: components["schemas"]["Legal"];
             /**
@@ -6863,6 +6865,8 @@ export interface components {
             shipping_method_id?: string | null;
             shipping_methods: components["schemas"]["ShippingOption"][];
             totals: components["schemas"]["Totals"];
+            /** @description How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT. */
+            vat_decision: components["schemas"]["VatDecision"];
         };
         Checks: {
             database: components["schemas"]["CheckStatus"];
@@ -6964,6 +6968,30 @@ export interface components {
              */
             kind: string;
             value: string;
+        };
+        /** @description The company that buys, as stored on the order and printed on its invoice. */
+        Company: {
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            name: string;
+            /** @description IČO. */
+            registration_number?: string | null;
+            /** @description Slovak DIČ. */
+            tax_number?: string | null;
+            /** @description Czech DIČ, Slovak IČ DPH, or another EU VAT number, with its country prefix. */
+            vat_number?: string | null;
+        };
+        /** @description The numbers of a company that buys. Its name and country are those of the billing address. */
+        CompanyInput: {
+            /** @description IČO. Required for Czech and Slovak companies (8 digits). */
+            registration_number?: string | null;
+            /** @description Slovak DIČ (10 digits). Required for Slovak companies, refused for others. */
+            tax_number?: string | null;
+            /**
+             * @description VAT identification number with its country prefix: Czech DIČ, Slovak IČ DPH, or the
+             *     number of another EU country.
+             */
+            vat_number?: string | null;
         };
         /** @description One allowlisted condition; `field` selects it. */
         Condition: {
@@ -9148,6 +9176,7 @@ export interface components {
         OrderView: {
             billing_address?: components["schemas"]["OrderAddress"] | null;
             charges: components["schemas"]["OrderChargeView"][];
+            company?: components["schemas"]["Company"] | null;
             coupon_code?: string | null;
             currency: components["schemas"]["Currency"];
             discount: components["schemas"]["MoneyView"];
@@ -9174,6 +9203,7 @@ export interface components {
             subtotal: components["schemas"]["MoneyView"];
             total: components["schemas"]["MoneyView"];
             vat: components["schemas"]["VatRow"][];
+            vat_decision?: components["schemas"]["VatDecision"] | null;
             vat_total: components["schemas"]["MoneyView"];
         };
         /**
@@ -11441,6 +11471,14 @@ export interface components {
             sku: string;
             stock: components["schemas"]["StockState"];
         };
+        /** @description How a sale is taxed and why. An order keeps the decision it was placed with. */
+        VatDecision: {
+            reason: components["schemas"]["VatReason"];
+            treatment: components["schemas"]["VatTreatment"];
+            vies?: components["schemas"]["ViesAnswer"] | null;
+        };
+        /** @enum {string} */
+        VatReason: "private_buyer" | "seller_not_vat_payer" | "no_vat_number" | "domestic_number" | "domestic_delivery" | "personal_pickup" | "delivery_country_unconfirmed" | "vat_number_invalid" | "vies_unavailable" | "vat_number_confirmed";
         VatRow: {
             gross: components["schemas"]["MoneyView"];
             net: components["schemas"]["MoneyView"];
@@ -11448,6 +11486,15 @@ export interface components {
             rate: string;
             vat: components["schemas"]["MoneyView"];
         };
+        /** @enum {string} */
+        VatTreatment: "standard" | "intra_eu_exempt";
+        ViesAnswer: {
+            /** Format: date-time */
+            checked_at: string;
+            status: components["schemas"]["ViesStatus"];
+        };
+        /** @enum {string} */
+        ViesStatus: "valid" | "invalid" | "unavailable";
         /**
          * @description Core Web Vitals with their "good" bound (ms; CLS unitless).
          * @enum {string}
@@ -22395,7 +22442,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_address | ship_to_not_allowed */
+            /** @description invalid_address | ship_to_not_allowed | company_name_required | invalid_registration_number | invalid_tax_number | invalid_vat_number */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -16,6 +16,7 @@ pub mod catalog;
 pub mod checkout;
 pub mod checkout_access;
 pub mod checkout_identity;
+pub mod company;
 pub mod consent;
 pub mod content;
 pub mod customers;
@@ -55,6 +56,7 @@ pub mod tax;
 pub mod tenancy;
 pub mod themes;
 pub mod todo;
+pub mod vies;
 pub mod webhooks;
 pub mod withdrawals;
 

@@ -5,6 +5,7 @@
 //! commerce --test invoicing` and review the diff.
 
 use chrono::NaiveDate;
+use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
     self, BankAccountRef, Customer, Document, Issue, OrderSource, OriginalRef, PaymentInfo, Rate,
     Reversed, SourceCharge, SourceLine, Supplier, refunded_charge_lines, refunded_goods_line,
@@ -52,6 +53,7 @@ fn customer(country: &str) -> Customer {
         postal_code: "602 00".into(),
         country: country.into(),
         email: "jana@example.test".into(),
+        buyer_company: None,
     }
 }
 
@@ -72,6 +74,7 @@ fn cz_order() -> OrderSource {
         locale: "cs-CZ".into(),
         currency: Currency::Czk,
         vat_payer: true,
+        vat_treatment: VatTreatment::Standard,
         lines: vec![
             SourceLine {
                 id: id(1),
@@ -358,20 +361,33 @@ async fn invoice_pdf_renders() {
             .unwrap_or_else(|_| "typst".into())
             .into(),
     };
-    let doc = document::invoice(
-        &cz_order(),
-        issue("FV202600001", d(2026, 9, 24), "bank_transfer", true, None),
-    );
-    let pdf = typst
-        .render(
-            commerce::documents::Template::Invoice,
-            &document::render_model(&doc),
-            &[],
-        )
-        .await
-        .expect("typst renders the invoice (is the Typst CLI installed?)");
-    assert!(pdf.starts_with(b"%PDF-"), "not a PDF");
-    assert!(pdf.len() > 5_000);
+    for doc in [
+        document::invoice(
+            &cz_order(),
+            issue("FV202600001", d(2026, 9, 24), "bank_transfer", true, None),
+        ),
+        document::invoice(
+            &exempt_order(),
+            issue(
+                "FV202600005",
+                d(2026, 9, 25),
+                "stripe",
+                true,
+                Some(eur_rate()),
+            ),
+        ),
+    ] {
+        let pdf = typst
+            .render(
+                commerce::documents::Template::Invoice,
+                &document::render_model(&doc),
+                &[],
+            )
+            .await
+            .expect("typst renders the invoice (is the Typst CLI installed?)");
+        assert!(pdf.starts_with(b"%PDF-"), "not a PDF");
+        assert!(pdf.len() > 5_000);
+    }
 }
 
 #[test]
@@ -436,4 +452,136 @@ fn partial_credit_notes_add_up_to_the_original_czk_recap() {
         -(czk(&first).net_minor + czk(&second).net_minor),
         orig.rows[0].net_minor
     );
+}
+
+fn slovak_company() -> Company {
+    Company {
+        country: "SK".into(),
+        name: "Vzor s.r.o.".into(),
+        registration_number: Some("50123456".into()),
+        tax_number: Some("2120123456".into()),
+        vat_number: Some("SK2120123456".into()),
+    }
+}
+
+fn exempt_order() -> OrderSource {
+    OrderSource {
+        vat_treatment: VatTreatment::IntraEuExempt,
+        currency: Currency::Eur,
+        locale: "sk-SK".into(),
+        lines: vec![SourceLine {
+            quantity: 3,
+            unit_gross_minor: 423,
+            total_minor: 1_268,
+            tax_rate: TaxRate::ZERO,
+            tax_minor: 0,
+            ..cz_order().lines[0].clone()
+        }],
+        charges: vec![SourceCharge {
+            kind: ChargeKind::Shipping,
+            name: "PPL".into(),
+            total_minor: 317,
+            tax_minor: 0,
+            portions: vec![portion("0", 317, 0)],
+        }],
+        customer: Customer {
+            company: Some("Vzor s.r.o.".into()),
+            buyer_company: Some(slovak_company()),
+            ..customer("SK")
+        },
+        ..cz_order()
+    }
+}
+
+#[test]
+fn an_exempt_invoice_and_its_credit_note_name_the_exemption_and_both_vat_numbers() {
+    let src = exempt_order();
+    let invoice = document::invoice(
+        &src,
+        issue(
+            "FV202600005",
+            d(2026, 9, 25),
+            "stripe",
+            true,
+            Some(eur_rate()),
+        ),
+    );
+    assert_consistent(&invoice);
+    assert_eq!(invoice.totals.gross_minor, 1_585);
+    assert_eq!(invoice.totals.vat_minor, 0);
+    golden("invoice-intra-eu-exempt", &invoice);
+
+    let line = &src.lines[0];
+    let (gross, vat) = reverse_units(3, line.total_minor, 0, Reversed::default(), 1);
+    let note = document::credit_note(
+        &src,
+        issue(
+            "DB202600005",
+            d(2026, 9, 26),
+            "stripe",
+            true,
+            Some(eur_rate()),
+        ),
+        vec![refunded_goods_line(line, 1, gross, vat)],
+        OriginalRef {
+            id: id(9),
+            number: "FV202600005".into(),
+            issued_on: d(2026, 9, 25),
+        },
+        None,
+    );
+    assert_consistent(&note);
+    for doc in [&invoice, &note] {
+        let printed = document::render_model(doc);
+        assert_eq!(printed["supplier"]["vat_id"], "CZ12345678");
+        assert_eq!(printed["customer"]["name"], "Vzor s.r.o.");
+        assert_eq!(
+            printed["customer"]["numbers"],
+            serde_json::json!([
+                ["IČO", "50123456"],
+                ["DIČ", "2120123456"],
+                ["IČ DPH", "SK2120123456"]
+            ])
+        );
+        assert_eq!(
+            printed["exemption"],
+            "Dodanie je oslobodené od dane – dodanie tovaru do iného členského štátu \
+             (§ 64 českého zákona č. 235/2004 Sb., čl. 138 smernice Rady 2006/112/ES)."
+        );
+        assert_eq!(printed["lines"][0]["vat_rate"], "oslobodené");
+        assert_eq!(printed["vat_recap"][0]["rate"], "oslobodené");
+    }
+}
+
+#[test]
+fn a_domestic_company_invoice_has_the_numbers_and_the_vat() {
+    let mut src = cz_order();
+    src.customer.buyer_company = Some(Company {
+        country: "CZ".into(),
+        name: "Příklad a.s.".into(),
+        registration_number: Some("87654321".into()),
+        tax_number: None,
+        vat_number: Some("CZ87654321".into()),
+    });
+    let doc = document::invoice(
+        &src,
+        issue("FV202600006", d(2026, 9, 24), "bank_transfer", true, None),
+    );
+    let printed = document::render_model(&doc);
+    assert_eq!(printed["customer"]["name"], "Příklad a.s.");
+    assert_eq!(printed["customer"]["address"][0], "Jana Nováková");
+    assert_eq!(
+        printed["customer"]["numbers"],
+        serde_json::json!([["IČO", "87654321"], ["DIČ", "CZ87654321"]])
+    );
+    assert_eq!(printed["exemption"], serde_json::Value::Null);
+    assert_eq!(doc.totals.vat_minor, 4_131 + 2_668 + 1_103);
+}
+
+#[test]
+fn a_document_stored_before_company_purchases_still_loads() {
+    let stored = include_str!("../golden/invoice-prepaid-czk.json");
+    let doc: Document = serde_json::from_str(stored).unwrap();
+    assert_eq!(doc.vat_treatment, VatTreatment::Standard);
+    assert_eq!(doc.customer.buyer_company, None);
 }

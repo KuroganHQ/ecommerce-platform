@@ -1,12 +1,15 @@
-import type { CheckoutAddress, CheckoutView } from "@platform/storefront-sdk/types";
+import { t } from "@platform/storefront-sdk/format";
+import type { CheckoutAddress, CheckoutView, Company } from "@platform/storefront-sdk/types";
 
 export type DetailsStep = "contact" | "addresses";
 
 const STEPS: readonly DetailsStep[] = ["contact", "addresses"];
 
+export type CompanyField = "company_registration" | "company_tax" | "company_vat";
+
 export interface Problem {
   readonly step: DetailsStep | null;
-  readonly field: "email" | "phone" | null;
+  readonly field: "email" | "phone" | CompanyField | null;
   readonly message: string;
 }
 
@@ -14,6 +17,26 @@ const PROBLEMS: Record<string, Problem> = {
   invalid_email: { step: "contact", field: "email", message: "account.invalid_email" },
   invalid_phone: { step: "contact", field: "phone", message: "address.invalid" },
   invalid_address: { step: "addresses", field: null, message: "address.invalid" },
+  company_name_required: {
+    step: "addresses",
+    field: null,
+    message: "checkout.company_name_required",
+  },
+  invalid_registration_number: {
+    step: "addresses",
+    field: "company_registration",
+    message: "checkout.company_registration_invalid",
+  },
+  invalid_tax_number: {
+    step: "addresses",
+    field: "company_tax",
+    message: "checkout.company_tax_invalid",
+  },
+  invalid_vat_number: {
+    step: "addresses",
+    field: "company_vat",
+    message: "checkout.company_vat_invalid",
+  },
   ship_to_not_allowed: { step: "addresses", field: null, message: "checkout.ship_to_not_allowed" },
   stale_page: { step: null, field: null, message: "checkout.stale_page" },
   identify_failed: { step: null, field: null, message: "checkout.identify_failed" },
@@ -29,7 +52,66 @@ export interface AddressValues {
   billing: CheckoutAddress;
   shipping: CheckoutAddress;
   elsewhere: boolean;
+  company: CompanyValues;
 }
+
+export interface CompanyValues {
+  buying: boolean;
+  registration: string;
+  tax: string;
+  vat: string;
+}
+
+export const companyValues = (company: Company | null | undefined): CompanyValues => ({
+  buying: company != null,
+  registration: company?.registration_number ?? "",
+  tax: company?.tax_number ?? "",
+  vat: company?.vat_number ?? "",
+});
+
+export const companyInput = (c: CompanyValues, country: string) =>
+  c.buying
+    ? {
+        registration_number: c.registration,
+        tax_number: country === "SK" ? c.tax : null,
+        vat_number: c.vat,
+      }
+    : null;
+
+export function companyLine(c: Company, m: Record<string, string>): string {
+  const vat =
+    c.country === "SK"
+      ? "checkout.company_ic_dph"
+      : c.country === "CZ"
+        ? "checkout.company_dic"
+        : "checkout.company_vat_id";
+  return [
+    ["checkout.company_registration", c.registration_number],
+    ["checkout.company_dic", c.tax_number],
+    [vat, c.vat_number],
+  ]
+    .flatMap(([label, value]) => (label && value ? [`${t(m, label)} ${value}`] : []))
+    .join(", ");
+}
+
+const VAT_NOTES: ReadonlySet<string> = new Set([
+  "vat_number_confirmed",
+  "vies_unavailable",
+  "delivery_country_unconfirmed",
+  "vat_number_invalid",
+]);
+
+export const vatNote = (view: CheckoutView): string | null =>
+  VAT_NOTES.has(view.vat_decision.reason) ? `checkout.${view.vat_decision.reason}` : null;
+
+export const vatLabel = (
+  m: Record<string, string>,
+  decision: CheckoutView["vat_decision"] | null | undefined,
+  rate: string,
+): string =>
+  decision?.treatment === "intra_eu_exempt"
+    ? t(m, "checkout.vat_exempt")
+    : t(m, "checkout.vat", { rate });
 
 export interface ReviewChoices {
   readonly acceptTerms: boolean;
@@ -123,11 +205,18 @@ export function checkoutPage(view: CheckoutView, url: URL, submitted?: FormData)
           billing: drafted(draft, "billing"),
           shipping: drafted(draft, "shipping"),
           elsewhere: draft.get("ship_elsewhere") === "1",
+          company: {
+            buying: draft.get("buying_for_company") === "1",
+            registration: String(draft.get("company_registration") ?? ""),
+            tax: String(draft.get("company_tax") ?? ""),
+            vat: String(draft.get("company_vat") ?? ""),
+          },
         }
       : {
           billing: view.billing_address ?? blank(first),
           shipping: view.shipping_address ?? blank(first),
           elsewhere: view.shipping_address != null,
+          company: companyValues(view.company),
         },
     problem,
     canCancel,

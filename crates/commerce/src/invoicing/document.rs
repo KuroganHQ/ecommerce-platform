@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::company::{Company, VatTreatment};
 use crate::money::{Currency, Locale, Money, div_round_half_up};
 use crate::pricing::cart::{ChargeKind, ChargePortion};
 use crate::tax::TaxRate;
@@ -72,6 +73,8 @@ pub struct Customer {
     pub postal_code: String,
     pub country: String,
     pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_company: Option<Company>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -191,6 +194,8 @@ pub struct Document {
     pub due_on: NaiveDate,
     pub currency: Currency,
     pub vat_payer: bool,
+    #[serde(default, skip_serializing_if = "VatTreatment::is_standard")]
+    pub vat_treatment: VatTreatment,
     pub supplier: Supplier,
     pub customer: Customer,
     pub payment: PaymentInfo,
@@ -238,6 +243,7 @@ pub struct OrderSource {
     pub locale: String,
     pub currency: Currency,
     pub vat_payer: bool,
+    pub vat_treatment: VatTreatment,
     pub lines: Vec<SourceLine>,
     pub charges: Vec<SourceCharge>,
     pub customer: Customer,
@@ -415,6 +421,7 @@ fn assemble(
         due_on: issue.due_on,
         currency: src.currency,
         vat_payer: src.vat_payer,
+        vat_treatment: src.vat_treatment,
         supplier: issue.supplier,
         customer: src.customer.clone(),
         payment: issue.payment,
@@ -614,6 +621,54 @@ fn rate_label(r: TaxRate, locale: &str) -> String {
     }
 }
 
+/// The exemption an invoice must refer to (Article 226(11) of Directive 2006/112/EC, § 29(2)(a)
+/// of the Czech and § 74(1)(h) of the Slovak VAT act).
+fn exemption_note(locale: &str, supplier_country: &str) -> String {
+    let (text, article) = match locale_key(locale) {
+        "sk" => (
+            "Dodanie je oslobodené od dane – dodanie tovaru do iného členského štátu",
+            "čl. 138 smernice Rady 2006/112/ES",
+        ),
+        "en" => (
+            "Exempt from VAT – supply of goods to another EU member state",
+            "Article 138 of Council Directive 2006/112/EC",
+        ),
+        _ => (
+            "Plnění je osvobozeno od daně – dodání zboží do jiného členského státu",
+            "čl. 138 směrnice Rady 2006/112/ES",
+        ),
+    };
+    let national = match (supplier_country, locale_key(locale)) {
+        ("CZ", "sk") => "§ 64 českého zákona č. 235/2004 Sb., ",
+        ("CZ", "en") => "Section 64 of Czech Act No. 235/2004 Coll., ",
+        ("CZ", _) => "§ 64 zákona č. 235/2004 Sb., ",
+        ("SK", "cs") => "§ 43 slovenského zákona č. 222/2004 Z. z., ",
+        ("SK", "en") => "Section 43 of Slovak Act No. 222/2004 Coll., ",
+        ("SK", _) => "§ 43 zákona č. 222/2004 Z. z., ",
+        _ => "",
+    };
+    format!("{text} ({national}{article}).")
+}
+
+fn company_numbers(c: &Company, locale: &str) -> Vec<[String; 2]> {
+    let en = locale_key(locale) == "en";
+    let registration = if en { "Company ID" } else { "IČO" };
+    let vat = match (c.country.as_str(), en) {
+        ("CZ", false) => "DIČ",
+        ("SK", false) => "IČ DPH",
+        (_, false) => "DIČ (VAT ID)",
+        (_, true) => "VAT ID",
+    };
+    [
+        (registration, &c.registration_number),
+        (if en { "Tax ID" } else { "DIČ" }, &c.tax_number),
+        (vat, &c.vat_number),
+    ]
+    .into_iter()
+    .filter_map(|(label, v)| Some([label.to_owned(), v.clone()?]))
+    .collect()
+}
+
 fn address(street: &str, postal_code: &str, city: &str, country: &str) -> Vec<String> {
     vec![
         street.to_owned(),
@@ -627,10 +682,22 @@ pub fn render_model(d: &Document) -> Value {
     let loc = Locale::from_tag(&d.locale);
     let m = |minor: i64| Money::new(minor, d.currency).format(loc);
     let czk = |minor: i64| Money::new(minor, Currency::Czk).format(loc);
+    let exempt = !d.vat_treatment.is_standard();
+    let rate_text = |r: TaxRate| {
+        if exempt {
+            match locale_key(&d.locale) {
+                "sk" => "oslobodené".to_owned(),
+                "en" => "exempt".to_owned(),
+                _ => "osvobozeno".to_owned(),
+            }
+        } else {
+            rate_label(r, &d.locale)
+        }
+    };
     let recap_rows = |rows: &[RecapRow], f: &dyn Fn(i64) -> String| -> Vec<Value> {
         rows.iter()
             .map(|r| {
-                json!({ "rate": rate_label(r.rate, &d.locale), "net": f(r.net_minor),
+                json!({ "rate": rate_text(r.rate), "net": f(r.net_minor),
                         "vat": f(r.vat_minor), "gross": f(r.gross_minor) })
             })
             .collect()
@@ -638,9 +705,16 @@ pub fn render_model(d: &Document) -> Value {
     let s = &d.supplier;
     let c = &d.customer;
     let mut customer_address = Vec::new();
-    if let Some(company) = c.company.as_ref().filter(|x| !x.is_empty()) {
-        customer_address.push(company.clone());
-    }
+    let customer_name = match &c.buyer_company {
+        Some(company) => {
+            customer_address.push(c.name.clone());
+            &company.name
+        }
+        None => {
+            customer_address.extend(c.company.clone().filter(|x| !x.is_empty()));
+            &c.name
+        }
+    };
     customer_address.extend(address(&c.street, &c.postal_code, &c.city, &c.country));
     json!({
         "locale": d.locale,
@@ -666,7 +740,10 @@ pub fn render_model(d: &Document) -> Value {
             "email": s.email,
             "phone": s.phone,
         },
-        "customer": { "name": c.name, "address": customer_address, "email": c.email },
+        "customer": { "name": customer_name, "address": customer_address, "email": c.email,
+                      "numbers": c.buyer_company.as_ref()
+                          .map(|x| company_numbers(x, &d.locale)).unwrap_or_default() },
+        "exemption": exempt.then(|| exemption_note(&d.locale, &s.country)),
         "original": d.original.as_ref().map(|o| json!({
             "number": o.number, "issued_on": date(o.issued_on, &d.locale) })),
         "reason": d.reason,
@@ -675,7 +752,7 @@ pub fn render_model(d: &Document) -> Value {
             "sku": l.sku.clone().unwrap_or_default(),
             "quantity": l.quantity.to_string(),
             "unit_price": m(l.unit_gross_minor),
-            "vat_rate": l.vat_rate.map(|r| rate_label(r, &d.locale)).unwrap_or_default(),
+            "vat_rate": l.vat_rate.map(rate_text).unwrap_or_default(),
             "net": m(l.net_minor),
             "vat": m(l.vat_minor),
             "total": m(l.gross_minor),
