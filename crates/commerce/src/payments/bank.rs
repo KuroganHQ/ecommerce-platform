@@ -838,7 +838,7 @@ pub async fn resolve(
                 .and_then(|n| n.parse().ok())
                 .ok_or_else(|| invalid(CODE, "assign needs the order number"))?;
             let a = sqlx::query!(
-                "SELECT a.id, a.order_id, a.currency, a.bank_account_id, a.amount_minor
+                "SELECT a.id, a.order_id, a.currency, a.bank_account_id
                  FROM payment_attempts a JOIN orders o ON o.id = a.order_id
                  WHERE o.number = $1 AND a.method = 'bank_transfer'
                  ORDER BY a.created_at DESC LIMIT 1",
@@ -858,10 +858,11 @@ pub async fn resolve(
                 return Err(invalid(CODE, "the order is in another currency"));
             }
             crate::orders::lock(tx, a.order_id).await?;
-            if line.amount_minor != a.amount_minor {
+            let asked = super::attempt(tx, a.id).await?.amount_minor;
+            if line.amount_minor != asked {
                 // A different amount becomes a partial/over payment of that order: accepting
                 // it is a separate, explicit decision.
-                let (status, reason) = if line.amount_minor < a.amount_minor {
+                let (status, reason) = if line.amount_minor < asked {
                     (TxStatus::Partial, TxReason::AmountShort)
                 } else {
                     (TxStatus::Overpaid, TxReason::AmountOver)

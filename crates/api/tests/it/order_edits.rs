@@ -229,8 +229,7 @@ impl Ctx {
         let url = format!("/admin/v1/orders/{id}/edits");
         let body = json!({
             "changes": changes,
-            "old_total_minor": shown["old_total"]["amount_minor"],
-            "new_total_minor": shown["new_total"]["amount_minor"],
+            "confirmation": shown["confirmation"],
         });
         let call = Call::post(&url, body).key(key);
         self.pay.admin(call, &self.pay.employee).await
@@ -312,6 +311,19 @@ impl Ctx {
         }
         out
     }
+}
+
+async fn waiting(db: &PgPool, sessions: i64) {
+    let blocked = "SELECT count(*) FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'";
+    for _ in 0..1_000 {
+        let now: i64 = sqlx::query_scalar(blocked).fetch_one(db).await.unwrap();
+        if now >= sessions {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("{sessions} sessions never waited for the order");
 }
 
 fn last_attempt(order: &Value) -> Uuid {
@@ -633,6 +645,97 @@ async fn a_new_price_or_missing_stock_refuses_the_change_and_leaves_no_cart_behi
     let (status, _) = c.confirm(id, &changes, &refused["preview"], "k3").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(c.carts(&db).await, carts);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_confirm_the_items_they_saw_and_not_only_the_totals(db: PgPool) {
+    let c = setup(db).await;
+    c.price(1, 12_900).await;
+    let id = c.place("bank_transfer").await.id;
+    let before = c.order(id).await;
+    let swap = |order: &Value, to: usize| {
+        json!({"lines": [{"order_line_id": line_id(order, 0), "quantity": 0}],
+               "add": [{"variant_id": c.pay.shop.variants[to], "quantity": 1}]})
+    };
+    let (_, shown) = c.preview(id, &c.one_more()).await;
+    let swapped = c.change(id, swap(&before, 1)).await;
+    let (status, refused) = c.confirm(id, &c.one_more(), &shown, "k1").await;
+    assert_eq!(refused["preview"]["new_total"], shown["new_total"]);
+    assert_eq!(
+        (status, &refused["code"]),
+        (StatusCode::CONFLICT, &json!("order_changed"))
+    );
+    assert_eq!(c.order(id).await, swapped);
+
+    let both = json!({"add": [{"variant_id": c.pay.shop.variants[0], "quantity": 1},
+                              {"variant_id": c.pay.shop.variants[1], "quantity": 1}]});
+    let (_, shown) = c.preview(id, &both).await;
+    c.price(0, 12_900 + 500).await;
+    c.price(1, 12_900 - 500).await;
+    let (status, refused) = c.confirm(id, &both, &shown, "k2").await;
+    assert_eq!(refused["preview"]["new_total"], shown["new_total"]);
+    assert_eq!(
+        (status, &refused["code"]),
+        (StatusCode::CONFLICT, &json!("order_changed"))
+    );
+    assert_eq!(c.order(id).await, swapped);
+    let (status, _) = c.confirm(id, &both, &refused["preview"], "k3").await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_transfer_assigned_during_the_change_does_not_pay_the_new_total(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let id = c.place("bank_transfer").await.id;
+    let transfer = Uuid::now_v7();
+    let mut tx = c.tx().await;
+    let number: i64 = sqlx::query_scalar(
+        "WITH sent AS (
+             INSERT INTO bank_transactions (id, tenant_id, bank_account_id, bank_tx_id, booked_on,
+                 amount_minor, currency, source, raw, status)
+             SELECT $1, tenant_id, id, 't1', current_date, 20800, 'CZK', 'camt053', '{}', 'unmatched'
+             FROM bank_accounts)
+         SELECT number FROM orders",
+    )
+    .bind(transfer)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (_, shown) = c.preview(id, &c.one_more()).await;
+    let mut busy = c.tx().await;
+    sqlx::query("SELECT 1 FROM orders WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let assign = async {
+        waiting(&db, 1).await;
+        let mut tx = c.tx().await;
+        let input =
+            serde_json::from_value(json!({"action": "assign", "order_number": number.to_string()}));
+        bank::resolve(&mut tx, "t", transfer, &input.unwrap())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let release = async {
+        waiting(&db, 2).await;
+        busy.rollback().await.unwrap();
+    };
+    let more = c.one_more();
+    let ((changed, body), (), ()) =
+        tokio::join!(c.confirm(id, &more, &shown, "k"), assign, release);
+    assert_eq!(changed, StatusCode::OK, "{body}");
+    let order = c.order(id).await;
+    assert_eq!(order["order"]["total"]["amount_minor"], 35_700);
+    assert_eq!(order["order"]["payment"]["status"], "unpaid");
+    let status: String = sqlx::query_scalar("SELECT status FROM bank_transactions")
+        .fetch_one(&mut *c.tx().await)
+        .await
+        .unwrap();
+    assert_eq!(status, "partial");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -49,10 +49,8 @@ pub struct ItemChanges {
 #[serde(deny_unknown_fields)]
 pub struct OrderEditInput {
     pub changes: ItemChanges,
-    /// The old total of the preview staff confirmed.
-    pub old_total_minor: i64,
-    /// The new total of the preview staff confirmed.
-    pub new_total_minor: i64,
+    /// `confirmation` of the preview staff confirmed.
+    pub confirmation: String,
 }
 
 /// Pieces a change adds or removes, with what the customer pays or paid for them.
@@ -75,6 +73,9 @@ pub struct OrderEditPreview {
     pub new_total: MoneyView,
     /// Negative when the order gets cheaper.
     pub difference: MoneyView,
+    /// Send it back to apply exactly this change. Another change of the order or of a price makes
+    /// it invalid.
+    pub confirmation: String,
 }
 
 pub enum Answer {
@@ -180,6 +181,31 @@ impl Prepared {
         self.edit.priced.total_minor
     }
 
+    fn confirmation(&self) -> String {
+        let priced = |i: &Item| {
+            let p = &i.price;
+            json!([
+                i.variant_id,
+                i.sku,
+                p.quantity,
+                p.unit_price_minor,
+                p.gross_minor,
+                p.tax_rate,
+                p.vat_minor
+            ])
+        };
+        let seen = |items: &[Item]| items.iter().map(priced).collect::<Vec<_>>();
+        let ids: Vec<Uuid> = self.old.iter().map(|i| i.price.id).collect();
+        let shown = json!([
+            ids,
+            seen(&self.old),
+            self.order.total_minor,
+            seen(&self.edit.items),
+            self.new_total()
+        ]);
+        idempotency::request_hash(shown.to_string().as_bytes())
+    }
+
     fn preview(&self) -> OrderEditPreview {
         let locale = Locale::from_tag(&self.ctx.locale);
         let money = |minor| Money::new(minor, self.edit.priced.currency).view(locale);
@@ -213,6 +239,7 @@ impl Prepared {
             old_total: money(self.order.total_minor),
             new_total: money(self.new_total()),
             difference: money(self.new_total() - self.order.total_minor),
+            confirmation: self.confirmation(),
         }
     }
 }
@@ -605,7 +632,7 @@ async fn price_and_write(
         return Ok(Step::Answered(Answer::Applied(stored.body)));
     }
     let mut p = prepare(&mut tx, r.urls, r.order_id, &r.input.changes).await?;
-    if p.order.total_minor != r.input.old_total_minor || p.new_total() != r.input.new_total_minor {
+    if p.confirmation() != r.input.confirmation {
         tx.rollback().await?;
         return Ok(Step::Answered(Answer::Outdated(p.preview())));
     }
