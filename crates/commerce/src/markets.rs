@@ -21,6 +21,8 @@ pub struct Market {
     pub locales: Vec<String>,
     pub tax_mode: TaxMode,
     pub is_default: bool,
+    /// The market has an order in any state, so its currency and countries are fixed.
+    pub has_orders: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -69,6 +71,21 @@ pub struct NewMarket {
     /// Makes this the tenant's default market (the previous default loses the flag).
     #[serde(default)]
     pub is_default: bool,
+}
+
+/// The fields to change; an absent field keeps its value.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarketUpdate {
+    pub name: Option<String>,
+    /// `409 market_has_orders` once the market has an order.
+    pub country_codes: Option<Vec<String>>,
+    /// `409 market_has_orders` once the market has an order; `409 market_has_prices` or
+    /// `409 market_has_shipping_prices` while amounts in the old currency are left.
+    pub currency: Option<String>,
+    pub default_locale: Option<String>,
+    /// Texts of a language that is left out stay stored.
+    pub locales: Option<Vec<String>>,
 }
 
 pub(crate) fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -149,9 +166,10 @@ impl NewMarket {
 
 pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
     let rows = sqlx::query!(
-        "SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,
-                is_default, created_at
-         FROM markets ORDER BY is_default DESC, code"
+        r#"SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,
+                  is_default, created_at,
+                  EXISTS (SELECT 1 FROM orders o WHERE o.market_id = m.id) AS "has_orders!"
+           FROM markets m ORDER BY is_default DESC, code"#
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -167,6 +185,7 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
             locales: r.locales,
             tax_mode: TaxMode::parse(&r.tax_mode),
             is_default: r.is_default,
+            has_orders: r.has_orders,
             created_at: r.created_at,
         })
         .collect())
@@ -233,6 +252,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
         locales: m.locales.clone(),
         tax_mode: m.tax_mode,
         is_default: m.is_default,
+        has_orders: false,
         created_at: row.created_at,
     };
     audit::record(
@@ -251,6 +271,123 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
     )
     .await?;
     Ok(market)
+}
+
+pub async fn update(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    input: &MarketUpdate,
+) -> Result<Market, Error> {
+    sqlx::query!("SELECT id FROM markets WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let before = list(tx)
+        .await?
+        .into_iter()
+        .find(|m| m.id == id)
+        .ok_or(Error::NotFound)?;
+    let mut after = before.clone();
+    if let Some(name) = &input.name {
+        name.trim().clone_into(&mut after.name);
+    }
+    if let Some(countries) = &input.country_codes {
+        after.country_codes.clone_from(countries);
+    }
+    if let Some(currency) = &input.currency {
+        after.currency.clone_from(currency);
+    }
+    if let Some(locale) = &input.default_locale {
+        after.default_locale.clone_from(locale);
+    }
+    if let Some(locales) = &input.locales {
+        after.locales.clone_from(locales);
+    }
+    NewMarket {
+        code: after.code.clone(),
+        name: after.name.clone(),
+        country_codes: after.country_codes.clone(),
+        currency: after.currency.clone(),
+        default_locale: after.default_locale.clone(),
+        locales: after.locales.clone(),
+        tax_mode: after.tax_mode,
+        is_default: after.is_default,
+    }
+    .validate()?;
+    let new_currency = after.currency != before.currency;
+    if before.has_orders && (new_currency || after.country_codes != before.country_codes) {
+        return Err(Error::Conflict {
+            code: "market_has_orders",
+            detail: "the currency and countries of a market with orders cannot change".into(),
+        });
+    }
+    if new_currency {
+        no_amounts_left(tx, id).await?;
+    }
+    sqlx::query!(
+        "UPDATE markets SET name = $2, country_codes = $3, currency = $4, default_locale = $5,
+                            locales = $6
+         WHERE id = $1",
+        id,
+        after.name,
+        &after.country_codes,
+        after.currency,
+        after.default_locale,
+        &after.locales
+    )
+    .execute(&mut **tx)
+    .await?;
+    audit::record(
+        tx,
+        actor,
+        "market.updated",
+        "market",
+        Some(&id.to_string()),
+        &json!({ "before": before, "after": after }),
+    )
+    .await?;
+    platform::queue::publish(
+        &mut **tx,
+        "market.updated",
+        &json!({ "market_id": id, "code": after.code }),
+    )
+    .await?;
+    Ok(after)
+}
+
+async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let left = sqlx::query!(
+        r#"SELECT price_list_id IS NOT NULL AS "prices!",
+                  EXISTS (SELECT 1 FROM shipping_methods s
+                          WHERE s.market_id = m.id
+                            AND (s.price_minor > 0 OR s.cod_fee_minor > 0
+                                 OR s.free_over_minor IS NOT NULL
+                                 OR s.weight_tiers <> '[]')) AS "shipping!"
+           FROM markets m WHERE m.id = $1"#,
+        id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let refused = |code, detail: &str| {
+        Err(Error::Conflict {
+            code,
+            detail: detail.into(),
+        })
+    };
+    if left.prices {
+        return refused(
+            "market_has_prices",
+            "the market uses a price list in the old currency",
+        );
+    }
+    if left.shipping {
+        return refused(
+            "market_has_shipping_prices",
+            "the market has shipping prices in the old currency",
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

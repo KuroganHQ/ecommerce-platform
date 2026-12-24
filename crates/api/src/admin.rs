@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use commerce::audit::{self, AuditFilter, AuditPage};
 use commerce::idempotency::{self, Stored};
-use commerce::markets::{self, Market, NewMarket};
+use commerce::markets::{self, Market, MarketUpdate, NewMarket};
 use commerce::tenancy::{self, Membership, Role};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
@@ -29,6 +29,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(me))
         .routes(routes!(list_markets, create_market))
+        .routes(routes!(update_market))
         .routes(routes!(audit_log))
 }
 
@@ -132,6 +133,41 @@ async fn create_market(
         markets::create(tx, &actor, &input).await
     })
     .await
+}
+
+/// Changes a market (owner/admin; login at most 15 minutes old, else `401 reauth_required`).
+#[utoipa::path(
+    patch,
+    path = "/admin/v1/markets/{id}",
+    tag = "admin",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    request_body = MarketUpdate,
+    responses(
+        (status = 200, body = Market),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn update_market(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<Market>, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let id = path_id(id)?;
+    let input: MarketUpdate = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let market = in_tx(&s, staff.tenant_id, async |tx| {
+        markets::update(tx, actor, id, &input).await
+    })
+    .await?;
+    Ok(Json(market))
 }
 
 /// The tenant's audit log, newest first (owner/admin).

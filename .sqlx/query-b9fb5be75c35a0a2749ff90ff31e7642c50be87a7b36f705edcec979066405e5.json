@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE markets SET name = $2, country_codes = $3, currency = $4, default_locale = $5,\n                            locales = $6\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9fb5be75c35a0a2749ff90ff31e7642c50be87a7b36f705edcec979066405e5"
+}

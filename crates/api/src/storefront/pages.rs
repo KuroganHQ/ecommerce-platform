@@ -312,7 +312,8 @@ async fn recommendations(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RedirectQuery {
-    /// Requested path (`/stary-produkt`); the query string is ignored.
+    /// Requested path (`/stary-produkt`); a query string is kept only when the redirect drops
+    /// a language prefix.
     pub path: String,
 }
 
@@ -333,8 +334,8 @@ async fn resolve_redirect(
     query: Result<Query<RedirectQuery>, QueryRejection>,
 ) -> Result<Json<ResolvedRedirect>, Error> {
     let path = query_params(query)?.path;
-    with_ctx(&s, &shopper, async |tx, _ctx| {
-        redirects::resolve(tx, &path).await
+    with_ctx(&s, &shopper, async |tx, ctx| {
+        redirects::resolve(tx, &ctx.market, &path).await
     })
     .await?
     .map(Json)
