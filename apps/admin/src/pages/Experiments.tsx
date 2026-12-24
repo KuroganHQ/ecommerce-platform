@@ -495,8 +495,7 @@ function ExperimentDetail(props: { id: string }) {
   const comparison = () => {
     const change = experiment()?.change;
     if (change?.kind !== "theme") return undefined;
-    return runs.data?.items.find((r) => r.test_goal && r.revision_id === change.revision_id)
-      ?.chain_id;
+    return runs.data?.items.find((r) => r.test_goal && r.revision_id === change.revision_id);
   };
   const won = () => {
     const state = detail.data?.readout?.state;
@@ -637,9 +636,12 @@ function ExperimentDetail(props: { id: string }) {
                     now={e().promoted_at ? undefined : (d().hero_now ?? undefined)}
                   />
                   <Show when={e().status === "draft" && comparison()}>
-                    {(chain) => (
+                    {(run) => (
                       <p class="text-sm">
-                        <A href={`/experiments/new/${chain()}`} class={linkClass}>
+                        <A
+                          href={`/experiments/new/${run().chain_id}?run=${run().id}`}
+                          class={linkClass}
+                        >
                           {t("experiments.compare.back")}
                         </A>
                       </p>

@@ -62,7 +62,7 @@ interface Shop {
   experiments: Json[];
   looks: Json[];
   sent: { path: string; shop: string | undefined; body: unknown }[];
-  answer: (path: string) => Promise<{ status: number; json: Json } | undefined>;
+  answer: (path: string) => Promise<{ status: number; json: Json } | "lost" | undefined>;
 }
 
 const cors = {
@@ -152,6 +152,7 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
     if (request.method() === "POST")
       shop.sent.push({ path: pathname, shop: tenant, body: request.postDataJSON() });
     const special = await shop.answer(`${request.method()} ${pathname}`);
+    if (special === "lost") return route.abort();
     if (special)
       return route.fulfill({
         headers: cors,
@@ -337,6 +338,37 @@ for (const [name, change] of [
   });
 }
 
+test("a prepared test opens the version it holds, also after a follow-up", async ({ page }) => {
+  await admin(page, {
+    versions: [version(3), version(2), live],
+    runs: [run(2, { continues_run_id: id("b", 1) }), run(1, { status: "accepted" })],
+    experiments: [prepared],
+  });
+  await page.goto(`/experiments/${prepared.id}`);
+  await main(page).getByRole("link", { name: "Compare both versions" }).click();
+  await shows(page, "New version", 2, "/");
+  await expect(main(page).getByText("Version 2 is in a test.")).toBeVisible();
+  await page.goto(`${comparison}?run=${id("b", 7)}`);
+  await shows(page, "New version", 3, "/");
+});
+
+for (const [status, notes] of [
+  ["draft", 1],
+  ["running", 0],
+  ["stopped", 0],
+] as const) {
+  test(`the note about a changed shop and a ${status} test`, async ({ page }) => {
+    await admin(page, {
+      versions: [version(3, { active: true }), version(2)],
+      runs: [run(1, { status: "accepted" })],
+      experiments: [{ ...prepared, status }],
+    });
+    await page.goto(comparison);
+    await expect(main(page).getByText("Version 2 is in a test.")).toBeVisible();
+    await expect(main(page).getByText(/^Your shop changed since this version/)).toHaveCount(notes);
+  });
+}
+
 test("a version that failed says why and can be continued", async ({ page }) => {
   await admin(page, {
     versions: [version(2, { status: "failed" }), live],
@@ -474,6 +506,25 @@ test("a refusal and fresh lists keep what the merchant typed", async ({ page }) 
   await expect(page.getByRole("radio", { name: "Something else" })).toBeChecked();
 });
 
+test("a lost answer still tells the form that AI is working", async ({ page }) => {
+  const shop = await admin(page);
+  shop.answer = async (path) => {
+    if (!path.startsWith("POST")) return undefined;
+    shop.runs = [run(1, { status: "running", revision_id: null, revision_number: null })];
+    return "lost";
+  };
+  await page.goto("/experiments/new");
+  await describe(page).fill("Bigger button");
+  await button(page, "Prepare the new version").click();
+  await expect(main(page).getByRole("alert")).toBeVisible();
+  await expect(
+    main(page).getByRole("link", { name: "Show what AI is working on" }),
+  ).toHaveAttribute("href", comparison);
+  await expect(button(page, "Prepare the new version")).toBeDisabled();
+  await expect(describe(page)).toHaveValue("Bigger button");
+  expect(shop.sent).toHaveLength(1);
+});
+
 const estimates = [
   [{ buyers: 0, days: 56, weeks: null, fits: false }, /^No estimate is possible yet/],
   [{ buyers: 40, days: 56, weeks: 41, fits: false }, /about 41 weeks, but every test stops after/],
@@ -516,7 +567,7 @@ for (const [locale, form, group, tabs] of [
   ["sk", "Čo má byť inak?", "Obe verzie", ["Súčasná verzia", "Nová verzia"]],
 ] as const) {
   test(`a phone shows the two versions as tabs (${locale})`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 360, height: 844 });
     await admin(page, ready(), locale);
     await page.goto("/experiments");
     await expect(main(page).getByRole("link", { name: "Request 1" })).toBeVisible();
@@ -538,6 +589,15 @@ for (const [locale, form, group, tabs] of [
     );
     await expect(heading).toHaveText("Version 2");
     await expect(versions.locator("iframe")).toHaveCount(1);
+    await expect(versions.getByRole("radio")).toHaveCount(5);
+    const cut = await versions
+      .locator("label")
+      .evaluateAll((labels) =>
+        labels
+          .filter((l) => l.scrollHeight > l.clientHeight || l.scrollWidth > l.clientWidth)
+          .map((l) => l.textContent),
+      );
+    expect(cut, "switches with a cut label").toEqual([]);
     expect(await tooWide(page)).toEqual([]);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),

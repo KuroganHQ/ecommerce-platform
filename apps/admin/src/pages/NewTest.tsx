@@ -1,5 +1,5 @@
 import { Alert, buttonClass, Card, EmptyState, PermissionDenied, Radio } from "@platform/ui";
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { EstimateNote } from "../components/EstimateNote.tsx";
@@ -103,6 +103,7 @@ function GoalForm() {
 }
 
 function Prepared(props: { chain: string }) {
+  const [search] = useSearchParams<{ run: string }>();
   const { can } = useMembership();
   const runs = useThemeAiRuns();
   const versions = useThemeVersions();
@@ -129,7 +130,7 @@ function Prepared(props: { chain: string }) {
   const testOf = (version: string) =>
     experiments.data?.items.find(
       ({ change }) => change.kind === "theme" && change.revision_id === version,
-    )?.id;
+    );
   const title = () => {
     const goal = first()?.test_goal;
     return goal && goal !== "other"
@@ -165,7 +166,13 @@ function Prepared(props: { chain: string }) {
               <ThemeAiEditor
                 canEdit={can("admin")}
                 versions={list().items}
-                test={{ chain: props.chain, live: live(), shopChanged: shopChanged(), testOf }}
+                test={{
+                  chain: props.chain,
+                  run: search.run,
+                  live: live(),
+                  shopChanged: shopChanged(),
+                  testOf,
+                }}
               />
             )}
           </Show>

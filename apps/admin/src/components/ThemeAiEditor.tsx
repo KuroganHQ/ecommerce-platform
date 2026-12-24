@@ -77,9 +77,10 @@ type Picture = Schemas["AiThemeRequestPicture"];
 type CreateTest = () => Promise<Schemas["Experiment"]>;
 export interface TestMode {
   chain: string;
+  run: string | undefined;
   live: Version | undefined;
   shopChanged: boolean;
-  testOf: (versionId: string) => string | undefined;
+  testOf: (versionId: string) => Schemas["Experiment"] | undefined;
 }
 interface Draft {
   prompt: string;
@@ -213,7 +214,10 @@ export function RequestForm(props: {
       props.setDraft(emptyDraft());
       props.onStarted(r);
     },
-    onError: (e: unknown) => setError(e),
+    onError: (e: unknown) => {
+      setError(e);
+      void qc.invalidateQueries({ queryKey: tenantKey("theme-ai-runs") });
+    },
   }));
   const off = () => start.isPending || props.locked;
   const upload = createMutation(() => ({
@@ -431,7 +435,9 @@ export function ThemeAiEditor(props: {
   );
   const newest = () =>
     props.test
-      ? (items().find((r) => r.status !== "discarded") ?? items()[0])
+      ? (items().find((r) => r.id === props.test?.run) ??
+        items().find((r) => r.status !== "discarded") ??
+        items()[0])
       : items().slice(0, 1).find(unsettled);
   const current = () => selected() ?? newest()?.id;
   const chain = () => items().find((r) => r.id === current())?.chain_id;
@@ -701,9 +707,9 @@ function RunView(props: {
       previewMark(version.status, run().status) === "passed"
     );
   };
-  const testId = () => props.test?.testOf(run().revision_id ?? "");
+  const usedIn = () => props.test?.testOf(run().revision_id ?? "");
   const waits = () =>
-    !testId() &&
+    !usedIn() &&
     (run().status === "succeeded" || (Boolean(props.test) && run().status === "accepted"));
   const beside = () => {
     const live = props.test?.live;
@@ -818,12 +824,12 @@ function RunView(props: {
               </ul>
             </div>
           </Show>
-          <Show when={testId() ? version() : undefined}>
+          <Show when={usedIn() ? version() : undefined}>
             {(v) => (
               <Alert
                 tone="success"
                 actions={
-                  <A href={`/experiments/${testId()}`} class={linkClass}>
+                  <A href={`/experiments/${usedIn()?.id}`} class={linkClass}>
                     {t("experiments.compare.openTest")}
                   </A>
                 }
@@ -880,11 +886,11 @@ function RunView(props: {
               </Button>
             </div>
           </Show>
+          <Show when={props.test?.shopChanged && (waits() || usedIn()?.status === "draft")}>
+            <Alert tone="warning">{t("experiments.compare.changed")}</Alert>
+          </Show>
           <Show when={props.canEdit && waits()}>
             <div class="flex flex-col gap-3 border-t border-border pt-4">
-              <Show when={props.test?.shopChanged}>
-                <Alert tone="warning">{t("experiments.compare.changed")}</Alert>
-              </Show>
               <p class="text-sm text-muted-foreground">
                 {t(props.test ? "experiments.compare.useHint" : "themes.ai.acceptHint")}
                 <Show when={run().continues_run_id}> {t("themes.ai.acceptChain")}</Show>

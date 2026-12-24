@@ -4766,7 +4766,7 @@ export const en = {
       both: "Both versions",
       back: "Compare both versions",
       page: "Page in the preview",
-      pages: { home: "Home page", category: "Category", product: "Product" },
+      pages: { home: "Home", category: "Category", product: "Product" },
       missing: "This test is not here",
       missingBody: "It belongs to another shop, or it is one of the older ones.",
     },

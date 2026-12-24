@@ -4736,7 +4736,7 @@ export const cs: Dictionary = {
       both: "Obě verze",
       back: "Porovnat obě verze",
       page: "Stránka v náhledu",
-      pages: { home: "Úvodní stránka", category: "Kategorie", product: "Produkt" },
+      pages: { home: "Úvod", category: "Kategorie", product: "Produkt" },
       missing: "Tento test tu není",
       missingBody: "Patří jinému obchodu, nebo je mezi staršími.",
     },

@@ -4759,7 +4759,7 @@ export const sk: Dictionary = {
       both: "Obe verzie",
       back: "Porovnať obe verzie",
       page: "Stránka v náhľade",
-      pages: { home: "Úvodná stránka", category: "Kategória", product: "Produkt" },
+      pages: { home: "Úvod", category: "Kategória", product: "Produkt" },
       missing: "Tento test tu nie je",
       missingBody: "Patrí inému obchodu, alebo je medzi staršími.",
     },
