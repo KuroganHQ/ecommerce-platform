@@ -954,6 +954,68 @@ pub async fn refund_row(tx: &mut TenantTx, id: Uuid) -> Result<Refund, Error> {
     })
 }
 
+/// A successful payment of an order and the money it can still give back: every refund limit
+/// comes from here.
+pub(crate) struct Refundable {
+    pub order_id: Uuid,
+    pub attempt_id: Uuid,
+    /// The payment the order keeps (`orders.paid_attempt_id`).
+    pub retained: bool,
+    /// What the customer was to pay.
+    pub asked: i64,
+    /// What came in: all matched transfers of a bank payment.
+    pub received: i64,
+    /// Succeeded refunds.
+    pub refunded: i64,
+    /// Succeeded and pending refunds.
+    pub reserved: i64,
+}
+
+impl Refundable {
+    /// The most that ever goes back. What came in over the asked amount is returned at the bank.
+    pub fn limit(&self) -> i64 {
+        self.asked.min(self.received)
+    }
+
+    pub fn left(&self) -> i64 {
+        (self.limit() - self.reserved).max(0)
+    }
+
+    /// What is left when less came in than was asked.
+    pub fn short_left(&self) -> Option<i64> {
+        (self.received < self.asked).then(|| self.left())
+    }
+}
+
+pub(crate) async fn refundable(
+    tx: &mut TenantTx,
+    orders: &[Uuid],
+) -> Result<Vec<Refundable>, Error> {
+    if orders.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as!(
+        Refundable,
+        r#"SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,
+                  a.id IS NOT DISTINCT FROM o.paid_attempt_id AS "retained!",
+                  coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t
+                      WHERE t.attempt_id = a.id AND t.status = 'matched'),
+                      a.amount_minor)::bigint AS "received!",
+                  coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                      WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint
+                      AS "refunded!",
+                  coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                      WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint
+                      AS "reserved!"
+           FROM payment_attempts a JOIN orders o ON o.id = a.order_id
+           WHERE a.order_id = ANY($1) AND a.status = 'succeeded'
+           ORDER BY a.created_at, a.id"#,
+        orders
+    )
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
 /// Refunds `amount_minor` of one successful attempt (the order's payment, or a duplicate/late
 /// payment to return). The balance is reserved in the same transaction (pending refunds count),
 /// so concurrent or repeated calls cannot refund more than was paid.
@@ -1038,18 +1100,15 @@ pub(crate) async fn record_refund(
             detail: "the payment attempt did not succeed".into(),
         });
     }
-    let reserved = sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(amount_minor), 0)::bigint AS "sum!" FROM refunds
-           WHERE attempt_id = $1 AND status <> 'failed'"#,
-        attempt_id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    let left = paid.amount_minor - reserved;
+    let left = refundable(tx, &[order_id])
+        .await?
+        .iter()
+        .find(|p| p.attempt_id == attempt_id)
+        .map_or(0, Refundable::left);
     if amount_minor <= 0 || amount_minor > left {
         return Err(Error::Conflict {
             code: "nothing_to_refund",
-            detail: format!("at most {} can be refunded", left.max(0)),
+            detail: format!("at most {left} can be refunded"),
         });
     }
     let manual = paid.method != MethodKind::Stripe;
@@ -1216,30 +1275,17 @@ pub(crate) async fn settle_refunds(
     order: &mut orders::OrderRow,
     actor: &str,
 ) -> Result<(), Error> {
-    let Some(retained) = sqlx::query!(
-        "SELECT a.id, a.amount_minor FROM orders o
-         JOIN payment_attempts a ON a.id = o.paid_attempt_id
-         WHERE o.id = $1",
-        order.id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    else {
+    let payments = refundable(tx, &[order.id]).await?;
+    let Some(retained) = payments.iter().find(|p| p.retained) else {
         return Ok(());
     };
-    let refunded = sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(amount_minor), 0)::bigint AS "sum!" FROM refunds
-           WHERE attempt_id = $1 AND status = 'succeeded'"#,
-        retained.id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let refunded = retained.refunded;
     // Both directions: a refund that failed after it counted puts the state back.
     let reversed = match (order.payment_status.as_str(), refunded) {
         ("refunded" | "partially_refunded", r) if r <= 0 => {
             Some(PaymentCommand::RefundReversed { none_left: true })
         }
-        ("refunded", r) if r < retained.amount_minor => {
+        ("refunded", r) if r < retained.limit() => {
             Some(PaymentCommand::RefundReversed { none_left: false })
         }
         _ => None,
@@ -1251,7 +1297,7 @@ pub(crate) async fn settle_refunds(
     if refunded <= 0 {
         return Ok(());
     }
-    let full = refunded >= retained.amount_minor;
+    let full = refunded >= retained.limit();
     let target = if full {
         "refunded"
     } else {

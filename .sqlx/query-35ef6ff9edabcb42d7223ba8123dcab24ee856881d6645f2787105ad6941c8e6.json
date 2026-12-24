@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,\n                  a.id IS NOT DISTINCT FROM o.paid_attempt_id AS \"retained!\",\n                  coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t\n                      WHERE t.attempt_id = a.id AND t.status = 'matched'),\n                      a.amount_minor)::bigint AS \"received!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint\n                      AS \"refunded!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint\n                      AS \"reserved!\"\n           FROM payment_attempts a JOIN orders o ON o.id = a.order_id\n           WHERE a.order_id = ANY($1) AND a.status = 'succeeded'\n           ORDER BY a.created_at, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "order_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "asked",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "retained!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "received!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "refunded!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "reserved!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "35ef6ff9edabcb42d7223ba8123dcab24ee856881d6645f2787105ad6941c8e6"
+}
