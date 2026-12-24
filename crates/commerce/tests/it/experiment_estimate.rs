@@ -103,3 +103,18 @@ async fn a_young_shop_is_measured_from_its_first_purchase(db: PgPool) {
         assert_eq!((e.days, e.weeks), (days, Some(weeks)), "{slug}");
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_undone_order_before_the_opening_does_not_age_the_shop(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "est-undone").await;
+    let now = a_day_whose_last_80_days_have_event_partitions();
+    let cancelled = order(&runtime, &shop, "cancelled", "unpaid").await;
+    let refunded = order(&runtime, &shop, "returned", "refunded").await;
+    let paid = order(&runtime, &shop, "confirmed", "paid").await;
+    visitors_buy(&runtime, &shop, cancelled, 1, now - day(50.0)).await;
+    visitors_buy(&runtime, &shop, refunded, 1, now - day(40.0)).await;
+    visitors_buy(&runtime, &shop, paid, 100, now - day(10.0)).await;
+    let e = estimate(&runtime, &shop, now).await;
+    assert_eq!((e.buyers, e.days, e.weeks), (100, 14, Some(5)));
+}
