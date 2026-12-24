@@ -161,7 +161,9 @@ async fn signed_delivery_retries_dead_and_redeliver(db: PgPool) {
         0
     );
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let page = webhooks::deliveries(&mut tx, None, None, 10).await.unwrap();
+    let page = webhooks::deliveries(&mut tx, None, None, None, 10)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(page.items.len(), 1);
     let d = page.items[0].id;
@@ -226,10 +228,15 @@ async fn signed_delivery_retries_dead_and_redeliver(db: PgPool) {
     );
     assert_eq!(rx.got.lock().unwrap().len(), received, "nothing sent late");
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let dead = &webhooks::deliveries(&mut tx, Some(created.subscription.id), None, 10)
+    let id = Some(created.subscription.id);
+    let dead = &webhooks::deliveries(&mut tx, id, Some("dead"), None, 10)
         .await
         .unwrap()
         .items[0];
+    let succeeded = webhooks::deliveries(&mut tx, id, Some("succeeded"), None, 10)
+        .await
+        .unwrap();
+    assert!(succeeded.items.iter().all(|d| d.status == "succeeded"));
     assert_eq!(
         (dead.status.as_str(), dead.attempts, dead.response_code),
         ("dead", 3, None)
@@ -268,7 +275,7 @@ async fn signed_delivery_retries_dead_and_redeliver(db: PgPool) {
     let mut tx = tenant_tx(&runtime, other).await.unwrap();
     assert!(webhooks::list(&mut tx).await.unwrap().items.is_empty());
     assert!(
-        webhooks::deliveries(&mut tx, None, None, 10)
+        webhooks::deliveries(&mut tx, None, None, None, 10)
             .await
             .unwrap()
             .items
@@ -309,7 +316,7 @@ async fn private_destinations_are_refused_at_delivery(db: PgPool) {
         .await
         .unwrap();
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let d = webhooks::deliveries(&mut tx, None, None, 1)
+    let d = webhooks::deliveries(&mut tx, None, None, None, 1)
         .await
         .unwrap()
         .items[0]
@@ -322,7 +329,7 @@ async fn private_destinations_are_refused_at_delivery(db: PgPool) {
         "nothing reached the receiver"
     );
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let d = &webhooks::deliveries(&mut tx, None, None, 1)
+    let d = &webhooks::deliveries(&mut tx, None, None, None, 1)
         .await
         .unwrap()
         .items[0];

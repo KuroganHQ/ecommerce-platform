@@ -6576,6 +6576,11 @@ export interface components {
         CarrierAccount: {
             carrier: components["schemas"]["CarrierKind"];
             configured: boolean;
+            /**
+             * Format: date-time
+             * @description The newest label the carrier made with these credentials; absent until the first one.
+             */
+            last_label_at?: string | null;
             /** @description Packeta: the public widget/API key (first 16 characters of the API password). */
             public_key?: string | null;
             /** @description The sender name on labels (Packeta `eshop`). */
@@ -6803,9 +6808,19 @@ export interface components {
             /** Format: int64 */
             mode_generation: number;
             origin: string;
+            /**
+             * @description A hostname the platform gave: its history is the platform's own claim. Any other needs
+             *     the merchant's attestation.
+             */
+            platform_hostname: boolean;
         };
         CheckoutOriginList: {
             items: components["schemas"]["CheckoutOrigin"][];
+            /**
+             * @description Whether the platform runs same-origin checkouts; without it the switch to one answers
+             *     `409 checkout_not_ready`.
+             */
+            same_origin_ready: boolean;
         };
         CheckoutOriginPolicy: {
             /** @description The origin itself in same-origin mode, `checkout.<host>` in isolated mode. */
@@ -12780,6 +12795,15 @@ export interface operations {
                 /** @description Only changes by this `actor`. */
                 actor?: string;
                 area?: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
+                /**
+                 * @description Text in the change or in the name of its record: an order number, a product name or SKU,
+                 *     a page title, an email address, a code.
+                 */
+                q?: string;
+                /** @description Only changes at this moment or later. */
+                from?: string;
+                /** @description Only changes before this moment. */
+                to?: string;
                 /** @description Also return `people`. */
                 with_people?: boolean;
                 /** @description `next_cursor` from the previous page. */
@@ -21211,6 +21235,8 @@ export interface operations {
             query?: {
                 /** @description Only this subscription's deliveries. */
                 subscription_id?: string;
+                /** @description `pending`, `retrying`, `succeeded` or `dead` (given up). */
+                status?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */

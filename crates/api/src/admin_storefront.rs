@@ -230,6 +230,9 @@ async fn rotate_token(
 #[derive(Serialize, ToSchema)]
 pub struct CheckoutOriginList {
     pub items: Vec<CheckoutOrigin>,
+    /// Whether the platform runs same-origin checkouts; without it the switch to one answers
+    /// `409 checkout_not_ready`.
+    pub same_origin_ready: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -279,7 +282,10 @@ async fn list_checkout_origins(
         tenancy::checkout_origins(tx).await
     })
     .await?;
-    Ok(Json(CheckoutOriginList { items }))
+    Ok(Json(CheckoutOriginList {
+        items,
+        same_origin_ready: s.same_origin_ready,
+    }))
 }
 
 /// Records the origin's full history (owner, login at most 15 minutes old): the platform claim

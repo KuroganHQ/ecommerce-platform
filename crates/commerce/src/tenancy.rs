@@ -510,12 +510,16 @@ pub struct CheckoutOrigin {
     pub history: OriginHistory,
     /// Present when `history` is `merchant_attested_never_served`.
     pub attestation: Option<Attestation>,
+    /// A hostname the platform gave: its history is the platform's own claim. Any other needs
+    /// the merchant's attestation.
+    pub platform_hostname: bool,
 }
 
 pub async fn checkout_origins(tx: &mut TenantTx) -> Result<Vec<CheckoutOrigin>, Error> {
     let rows = sqlx::query!(
         r#"SELECT origin AS "origin!", mode, mode_generation, history, attested_by, attested_at,
-                  attestation_version
+                  attestation_version,
+                  platform.is_platform_hostname(hostname) AS "platform_hostname!"
            FROM platform.checkout_origins WHERE tenant_id = $1 ORDER BY origin"#,
         tx.tenant_id()
     )
@@ -537,6 +541,7 @@ pub async fn checkout_origins(tx: &mut TenantTx) -> Result<Vec<CheckoutOrigin>, 
                 mode_generation: r.mode_generation,
                 history,
                 attestation,
+                platform_hostname: r.platform_hostname,
             })
         })
         .collect()

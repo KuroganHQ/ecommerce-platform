@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT origin AS \"origin!\", mode, mode_generation, history, attested_by, attested_at,\n                  attestation_version\n           FROM platform.checkout_origins WHERE tenant_id = $1 ORDER BY origin",
+  "query": "SELECT origin AS \"origin!\", mode, mode_generation, history, attested_by, attested_at,\n                  attestation_version,\n                  platform.is_platform_hostname(hostname) AS \"platform_hostname!\"\n           FROM platform.checkout_origins WHERE tenant_id = $1 ORDER BY origin",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,12 @@
             "name": "attestation_version"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "platform_hostname!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -93,8 +99,9 @@
       false,
       true,
       true,
-      true
+      true,
+      null
     ]
   },
-  "hash": "7cd37df221412a954c8bbe10abb5155b40c34646d47ba6ce9022c3bdd89392fd"
+  "hash": "7a611c9ffbf01e112e425a9468ad6c3a777495219f80e37655b5f5421fa8534d"
 }

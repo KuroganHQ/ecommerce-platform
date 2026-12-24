@@ -192,6 +192,8 @@ async fn rotate_webhook_secret(
 pub struct DeliveryQuery {
     /// Only this subscription's deliveries.
     pub subscription_id: Option<Uuid>,
+    /// `pending`, `retrying`, `succeeded` or `dead` (given up).
+    pub status: Option<String>,
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -215,7 +217,14 @@ async fn list_webhook_deliveries(
     admin(&staff, false)?;
     let q = query_params(query)?;
     let page = in_tx(&s, staff.tenant_id, async |tx| {
-        webhooks::deliveries(tx, q.subscription_id, q.cursor, q.limit.unwrap_or(50)).await
+        webhooks::deliveries(
+            tx,
+            q.subscription_id,
+            q.status.as_deref(),
+            q.cursor,
+            q.limit.unwrap_or(50),
+        )
+        .await
     })
     .await?;
     Ok(Json(page))

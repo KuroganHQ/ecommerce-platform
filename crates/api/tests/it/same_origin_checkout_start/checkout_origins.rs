@@ -197,7 +197,8 @@ async fn attestation_records_actor_time_and_version(db: PgPool) {
     assert_eq!(
         c.origin(origin).await,
         json!({ "origin": origin, "mode": "isolated", "mode_generation": 1,
-                "history": "unknown_or_used", "attestation": null })
+                "history": "unknown_or_used", "attestation": null,
+                "platform_hostname": false })
     );
 
     let started = Utc::now();
@@ -297,6 +298,7 @@ async fn unknown_or_used_origins_cannot_enable(db: PgPool) {
     }
     let (status, body) = c.post(HISTORY, json!({ "origin": fresh })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["platform_hostname"], true);
     assert_eq!(body["history"], "platform_never_reassigned");
     assert_eq!(body["attestation"], Value::Null);
     assert_eq!(mode_of(&c.origin(origin).await), ("isolated", 1));
@@ -323,6 +325,12 @@ async fn admin_api_rejects_forged_readiness_history_and_unauthorized_actors(db: 
     c.platform_history(origin).await;
     let mut unready = c.s.clone();
     unready.same_origin_ready = false;
+    for (s, ready) in [(&c.s, true), (&unready, false)] {
+        let (_, list) = c
+            .admin_on(s, Call::get("/admin/v1/checkout-origins"), OWNER)
+            .await;
+        assert_eq!(list["same_origin_ready"], ready);
+    }
     for (input, expected, code) in [
         (
             json!({ "origin": origin, "mode": "same_origin", "ready": true }),

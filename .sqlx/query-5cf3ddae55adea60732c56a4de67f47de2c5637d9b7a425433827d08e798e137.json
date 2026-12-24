@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, subscription_id, event_id, event_type, status, attempts, response_code,\n                last_error, next_at, delivered_at, created_at, payload\n         FROM webhook_deliveries\n         WHERE ($1::uuid IS NULL OR subscription_id = $1) AND ($2::uuid IS NULL OR id < $2)\n         ORDER BY id DESC LIMIT $3",
+  "query": "SELECT id, subscription_id, event_id, event_type, status, attempts, response_code,\n                last_error, next_at, delivered_at, created_at, payload\n         FROM webhook_deliveries\n         WHERE ($1::uuid IS NULL OR subscription_id = $1) AND ($2::uuid IS NULL OR id < $2)\n           AND ($4::text IS NULL OR status = $4)\n         ORDER BY id DESC LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -140,7 +140,8 @@
       "Left": [
         "Uuid",
         "Uuid",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -158,5 +159,5 @@
       false
     ]
   },
-  "hash": "40f55a579fc94e1d10486004c7124a03b0fd1ef0b8f3120fe25589afc59a5ae6"
+  "hash": "5cf3ddae55adea60732c56a4de67f47de2c5637d9b7a425433827d08e798e137"
 }

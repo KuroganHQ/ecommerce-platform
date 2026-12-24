@@ -12,6 +12,7 @@ use utoipa::openapi::schema::{Object, ObjectBuilder, Type};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::catalog::products::search_pattern;
 use crate::content::PageKind;
 
 /// Actor recorded for superadmin (CLI) operations.
@@ -305,6 +306,14 @@ pub struct AuditFilter {
     pub actor: Option<String>,
     #[param(inline)]
     pub area: Option<AuditArea>,
+    /// Text in the change or in the name of its record: an order number, a product name or SKU,
+    /// a page title, an email address, a code.
+    #[param(max_length = 100)]
+    pub q: Option<String>,
+    /// Only changes at this moment or later.
+    pub from: Option<DateTime<Utc>>,
+    /// Only changes before this moment.
+    pub to: Option<DateTime<Utc>>,
     /// Also return `people`.
     #[serde(default)]
     pub with_people: bool,
@@ -332,17 +341,45 @@ pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error
             .flat_map(|(_, actions)| actions.iter().map(|a| (*a).to_owned()))
             .collect()
     });
+    let pattern = search_pattern(f.q.as_deref())?;
     let mut rows = sqlx::query!(
         r#"SELECT a.id, a.actor, s.email AS "email?", a.action, a.entity, a.entity_id, a.diff, a.at
          FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor
          WHERE ($1::uuid IS NULL OR a.id < $1) AND ($2::text IS NULL OR a.actor = $2)
            AND ($3::text[] IS NULL OR a.action = ANY($3))
+           AND ($5::timestamptz IS NULL OR a.at >= $5) AND ($6::timestamptz IS NULL OR a.at < $6)
+           AND ($7::text IS NULL OR EXISTS (
+                SELECT 1 FROM (
+                    SELECT a.entity_id AS value
+                    UNION ALL
+                    SELECT v #>> '{}' FROM jsonb_path_query(
+                        a.diff, 'strict $.** ? (@.type() == "string")') v) texts
+                WHERE value ILIKE $7 AND value !~ '^[0-9a-f-]{32,}$')
+             OR a.entity_id IN (
+                WITH found AS (SELECT platform.search_product_ids($7) AS id)
+                SELECT id::text FROM (
+                    SELECT id FROM orders WHERE number::text LIKE $7
+                    UNION ALL SELECT id FROM found
+                    UNION ALL SELECT id FROM variants WHERE product_id IN (SELECT id FROM found)
+                    UNION ALL SELECT id FROM reviews WHERE product_id IN (SELECT id FROM found)
+                    UNION ALL SELECT id FROM price_lists WHERE name ILIKE $7
+                    UNION ALL SELECT id FROM segments WHERE name ILIKE $7
+                    UNION ALL SELECT id FROM campaigns WHERE name ILIKE $7
+                    UNION ALL SELECT id FROM experiments WHERE name ILIKE $7
+                    UNION ALL SELECT id FROM staff_members WHERE email ILIKE $7
+                    UNION ALL SELECT id FROM webhook_subscriptions WHERE url ILIKE $7
+                    UNION ALL SELECT page_id FROM page_translations WHERE title ILIKE $7
+                    UNION ALL SELECT category_id FROM category_translations
+                              WHERE name ILIKE $7) named))
          ORDER BY a.id DESC
          LIMIT $4"#,
         f.cursor,
         f.actor,
         actions.as_deref(),
-        limit + 1
+        limit + 1,
+        f.from,
+        f.to,
+        pattern
     )
     .fetch_all(&mut **tx)
     .await?;

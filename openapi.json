@@ -2017,6 +2017,36 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Text in the change or in the name of its record: an order number, a product name or SKU,\na page title, an email address, a code.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only changes at this moment or later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only changes before this moment.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "with_people",
             "in": "query",
             "description": "Also return `people`.",
@@ -15826,6 +15856,15 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "`pending`, `retrying`, `succeeded` or `dead` (given up).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -29275,6 +29314,14 @@
           "configured": {
             "type": "boolean"
           },
+          "last_label_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The newest label the carrier made with these credentials; absent until the first one."
+          },
           "public_key": {
             "type": [
               "string",
@@ -29982,7 +30029,8 @@
           "origin",
           "mode",
           "mode_generation",
-          "history"
+          "history",
+          "platform_hostname"
         ],
         "properties": {
           "attestation": {
@@ -30008,13 +30056,18 @@
           },
           "origin": {
             "type": "string"
+          },
+          "platform_hostname": {
+            "type": "boolean",
+            "description": "A hostname the platform gave: its history is the platform's own claim. Any other needs\nthe merchant's attestation."
           }
         }
       },
       "CheckoutOriginList": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "same_origin_ready"
         ],
         "properties": {
           "items": {
@@ -30022,6 +30075,10 @@
             "items": {
               "$ref": "#/components/schemas/CheckoutOrigin"
             }
+          },
+          "same_origin_ready": {
+            "type": "boolean",
+            "description": "Whether the platform runs same-origin checkouts; without it the switch to one answers\n`409 checkout_not_ready`."
           }
         }
       },

@@ -32,10 +32,22 @@ impl Log {
     }
 
     async fn write(&self, actor: &str, action: &str, entity: &str, id: Option<String>) {
+        self.write_change(actor, action, entity, id, json!({}))
+            .await;
+    }
+
+    async fn write_change(
+        &self,
+        actor: &str,
+        action: &str,
+        entity: &str,
+        id: Option<String>,
+        diff: Value,
+    ) {
         let mut tx = platform::db::tenant_tx(&self.s.db, self.shop.tenant)
             .await
             .unwrap();
-        commerce::audit::record(&mut tx, actor, action, entity, id.as_deref(), &json!({}))
+        commerce::audit::record(&mut tx, actor, action, entity, id.as_deref(), &diff)
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -204,4 +216,121 @@ async fn the_log_names_pages_and_offers_everyone_who_has_entries(db: PgPool) {
         [("petr", Some("petr@example.test")), ("gone", None)]
     );
     assert!(body["people"][0]["last_at"].is_string());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_log_finds_entries_by_order_number_name_and_changed_text(db: PgPool) {
+    let log = Log::new(&db, "log").await;
+    let other = Log::new(&db, "other").await;
+    let order = testkit::storefront::raw_order(
+        &log.s.db,
+        &log.shop,
+        log.shop.cz,
+        "CZK",
+        100,
+        1,
+        "confirmed",
+    )
+    .await;
+    let mut tx = platform::db::tenant_tx(&log.s.db, log.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE orders SET number = 100171 WHERE id = $1")
+        .bind(order)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = |id: Uuid| Some(id.to_string());
+    log.write("petr", "order.cancelled", "order", id(order))
+        .await;
+    log.write(
+        "petr",
+        "inventory.adjusted",
+        "variant",
+        id(log.shop.variants[0]),
+    )
+    .await;
+    log.write_change(
+        "anna",
+        "coupon.deleted",
+        "coupon",
+        id(Uuid::nil()),
+        json!({ "before": { "code": "ZIMA_10%", "asset_id": "01a2a5ea-0000-7000-8000-000000100171" } }),
+    )
+    .await;
+    log.write(
+        "anna",
+        "email_suppression.add",
+        "email_suppression",
+        Some("jana@example.test".into()),
+    )
+    .await;
+    other
+        .write_change(
+            "anna",
+            "coupon.created",
+            "coupon",
+            None,
+            json!({ "after": { "code": "ZIMA_10%" } }),
+        )
+        .await;
+
+    assert_eq!(log.actions("q=100171").await, ["order.cancelled"]);
+    assert_eq!(
+        log.actions("q=product%20tee&actor=petr").await,
+        ["inventory.adjusted"]
+    );
+    assert_eq!(log.actions("q=zima_10%25").await, ["coupon.deleted"]);
+    assert_eq!(
+        log.actions("q=jana@example").await,
+        ["email_suppression.add"]
+    );
+    assert!(log.actions("q=code").await.is_empty(), "keys are not text");
+    assert!(
+        log.actions("q=zimax10").await.is_empty(),
+        "wildcards match literally"
+    );
+    assert_eq!(
+        log.actions("q=zima&actor=petr").await,
+        Vec::<String>::new(),
+        "the filters add up"
+    );
+    let (status, body) = log.get("anna", &format!("q={}", "x".repeat(101))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "invalid_query");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_log_filters_by_time(db: PgPool) {
+    let log = Log::new(&db, "log").await;
+    let mut tx = platform::db::tenant_tx(&log.s.db, log.shop.tenant)
+        .await
+        .unwrap();
+    for (action, at) in [
+        ("sale.created", "2026-12-01T22:59:59Z"),
+        ("sale.updated", "2026-12-01T23:00:00Z"),
+        ("sale.deleted", "2026-12-02T23:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO audit_log (tenant_id, actor, action, entity, at)
+             VALUES ($1, 'anna', $2, 'sale', $3::timestamptz)",
+        )
+        .bind(log.shop.tenant)
+        .bind(action)
+        .bind(at)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let day = "from=2026-12-01T23:00:00Z&to=2026-12-02T23:00:00Z";
+    assert_eq!(log.actions(day).await, ["sale.updated"]);
+    assert_eq!(
+        log.actions("area=discounts&to=2026-12-02T23:00:00Z")
+            .await
+            .len(),
+        2
+    );
 }
