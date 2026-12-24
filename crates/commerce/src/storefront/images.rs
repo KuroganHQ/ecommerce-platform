@@ -26,7 +26,7 @@ pub struct Image {
     pub srcset_fallback: String,
 }
 
-pub(crate) const MAX_PICTURE_BYTES: u64 = 120_000;
+pub(crate) const MAX_PICTURE_BYTES: u64 = 60_000;
 
 pub(super) fn without_heavy(mut variants: Vec<AssetVariant>) -> Vec<AssetVariant> {
     let smallest = variants.iter().map(|v| v.width).min();

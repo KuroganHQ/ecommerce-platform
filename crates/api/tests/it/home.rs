@@ -931,10 +931,10 @@ async fn a_heavy_picture_is_served_in_its_next_smaller_size(db: PgPool) {
     };
     let heavy = json!([
         file(320, "avif", 40_000),
-        file(640, "avif", 120_000),
-        file(960, "avif", 120_001),
+        file(640, "avif", 60_000),
+        file(960, "avif", 60_001),
         file(1280, "avif", 300_000),
-        file(320, "jpeg", 90_000),
+        file(320, "jpeg", 45_000),
         file(640, "jpeg", 180_000),
     ]);
     let light = "/media/x/320.avif 320w, /media/x/640.avif 640w";
