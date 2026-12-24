@@ -2218,7 +2218,9 @@ export const sk: Dictionary = {
     corrupt_image: "Obrázok sa nedá prečítať. Uložte ho znova alebo použite iný.",
     invalid_home: "Niektorý text je prázdny alebo príliš dlhý.",
     invalid_home_image: "Obrázok musí byť spracovaný obrázok tohto obchodu.",
-    no_home_draft: "Nie je čo zverejniť. Najprv niečo zmeňte.",
+    home_draft_changed:
+      "Úvodnú stránku medzitým uložil niekto iný. Nič sa nezverejnilo a váš text tu zostal. Ďalším zverejnením dáte do obchodu ten svoj.",
+    hero_winner_newer: "Medzitým sa v obchode objavil víťaz A/B testu. Nič sa neuložilo.",
     hero_test_running: "Beží A/B test bannera. Najprv ho zastavte.",
     no_live_theme: "Obchod nemá zverejnený vzhľad, v ktorom by sa dal náhľad ukázať.",
   },

@@ -138,7 +138,7 @@ pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<Option<HomeH
     .transpose()
 }
 
-async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
+pub(crate) async fn lock(tx: &mut TenantTx) -> Result<(), Error> {
     let tenant = tx.tenant_id();
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtextextended('home:' || $1::uuid::text, 0))",
@@ -146,6 +146,10 @@ async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
     )
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
     let latest = sqlx::query_scalar!("SELECT max(number) FROM home_versions")
         .fetch_one(&mut **tx)
         .await?;
@@ -204,7 +208,8 @@ pub async fn editor(tx: &mut TenantTx) -> Result<HomeEditor, Error> {
     })
 }
 
-async fn refuse_during_test(tx: &mut TenantTx) -> Result<(), Error> {
+async fn lock_unless_tested(tx: &mut TenantTx) -> Result<(), Error> {
+    lock(tx).await?;
     match experiments::running_hero_test(tx).await? {
         Some(test) => Err(Error::Conflict {
             code: "hero_test_running",
@@ -247,7 +252,7 @@ pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
 }
 
 pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    refuse_during_test(tx).await?;
+    lock_unless_tested(tx).await?;
     let number = begin_version(tx).await?;
     let from = sqlx::query_scalar!(
         r#"INSERT INTO home_versions (tenant_id, number, sections, created_by)
@@ -267,38 +272,48 @@ pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Err
     Ok(())
 }
 
-pub async fn save_draft(tx: &mut TenantTx, actor: &str, hero: &HomeHero) -> Result<(), Error> {
-    refuse_during_test(tx).await?;
+pub async fn save_draft(
+    tx: &mut TenantTx,
+    actor: &str,
+    hero: &HomeHero,
+    winner_since: Option<DateTime<Utc>>,
+) -> Result<Uuid, Error> {
+    lock_unless_tested(tx).await?;
+    if experiments::hero_promoted_at(tx).await? > winner_since {
+        return Err(Error::Conflict {
+            code: "hero_winner_newer",
+            detail: "the winner of an A/B test became the hero after the editor read it".into(),
+        });
+    }
     hero.validate(tx).await?;
-    sqlx::query!(
+    discard_draft(tx).await?;
+    Ok(sqlx::query_scalar!(
         "INSERT INTO home_versions (tenant_id, sections, created_by) VALUES ($1, $2, $3)
-         ON CONFLICT (tenant_id) WHERE number IS NULL
-         DO UPDATE SET sections = EXCLUDED.sections, created_by = EXCLUDED.created_by,
-                       updated_at = now()",
+         RETURNING id",
         tx.tenant_id(),
         sections(hero.clone())?,
         actor
     )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
-pub async fn publish(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
-    refuse_during_test(tx).await?;
+pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
+    lock_unless_tested(tx).await?;
     let number = begin_version(tx).await?;
     let published = sqlx::query!(
         "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
-         WHERE number IS NULL",
+         WHERE id = $3 AND number IS NULL",
         number,
-        actor
+        actor,
+        draft
     )
     .execute(&mut **tx)
     .await?;
     if published.rows_affected() == 0 {
         return Err(Error::Conflict {
-            code: "no_home_draft",
-            detail: "save a draft of the home page before publishing it".into(),
+            code: "home_draft_changed",
+            detail: "the draft was saved again or dropped; save yours and publish that".into(),
         });
     }
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;

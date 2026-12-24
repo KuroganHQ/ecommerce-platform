@@ -6649,9 +6649,17 @@
           "required": true
         },
         "responses": {
-          "204": {},
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDraft"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "hero_test_running",
+            "description": "hero_test_running, hero_winner_newer",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6749,7 +6757,7 @@
         "tags": [
           "home"
         ],
-        "summary": "Makes the draft the live home page.",
+        "summary": "Makes the named draft the live home page, if it is still the shop's draft.",
         "operationId": "publish_home",
         "parameters": [
           {
@@ -6763,10 +6771,20 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishDraft"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {},
           "409": {
-            "description": "no_home_draft, hero_test_running",
+            "description": "home_draft_changed, hero_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35257,6 +35275,14 @@
         "properties": {
           "hero": {
             "$ref": "#/components/schemas/HomeHero"
+          },
+          "winner_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The `winner_since` the editor has read; a draft older than the live winner is refused."
           }
         },
         "additionalProperties": false
@@ -41464,6 +41490,20 @@
           }
         }
       },
+      "PublishDraft": {
+        "type": "object",
+        "required": [
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `id` of the saved draft."
+          }
+        },
+        "additionalProperties": false
+      },
       "Purpose": {
         "type": "string",
         "enum": [
@@ -43253,6 +43293,19 @@
             "items": {
               "$ref": "#/components/schemas/Address"
             }
+          }
+        }
+      },
+      "SavedDraft": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "New at every save."
           }
         }
       },

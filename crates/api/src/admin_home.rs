@@ -3,7 +3,7 @@ use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use commerce::home::{self, HomeEditor, HomeHero, HomeVersion};
 use commerce::themes::{self, PreviewLink};
 use platform::Error;
@@ -48,6 +48,21 @@ async fn get_home(
 #[serde(deny_unknown_fields)]
 pub struct HomeDraft {
     pub hero: HomeHero,
+    /// The `winner_since` the editor has read; a draft older than the live winner is refused.
+    pub winner_since: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SavedDraft {
+    /// New at every save.
+    pub id: Uuid,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublishDraft {
+    /// The `id` of the saved draft.
+    pub draft: Uuid,
 }
 
 /// Saves the draft of the home page, which only a preview shows.
@@ -59,8 +74,8 @@ pub struct HomeDraft {
     params(TenantHeader),
     request_body = HomeDraft,
     responses(
-        (status = 204),
-        (status = 409, description = "hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 200, body = SavedDraft),
+        (status = 409, description = "hero_test_running, hero_winner_newer", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_body, invalid_home, invalid_home_image", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -68,14 +83,14 @@ async fn save_home_draft(
     staff: TenantStaff,
     State(s): State<AppState>,
     body: Bytes,
-) -> Result<StatusCode, Error> {
+) -> Result<Json<SavedDraft>, Error> {
     let draft: HomeDraft = parse_json(&body)?;
     let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
-        home::save_draft(tx, actor, &draft.hero).await
+    let id = in_tx(&s, staff.tenant_id, async |tx| {
+        home::save_draft(tx, actor, &draft.hero, draft.winner_since).await
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(SavedDraft { id }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -114,22 +129,28 @@ async fn preview_home(
     Ok(Json(link))
 }
 
-/// Makes the draft the live home page.
+/// Makes the named draft the live home page, if it is still the shop's draft.
 #[utoipa::path(
     post,
     path = "/admin/v1/home/publish",
     tag = "home",
     security(("staff_jwt" = [])),
     params(TenantHeader),
+    request_body = PublishDraft,
     responses(
         (status = 204),
-        (status = 409, description = "no_home_draft, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn publish_home(staff: TenantStaff, State(s): State<AppState>) -> Result<StatusCode, Error> {
+async fn publish_home(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    let input: PublishDraft = parse_json(&body)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        home::publish(tx, actor).await
+        home::publish(tx, actor, input.draft).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

@@ -2218,7 +2218,9 @@ export const en = {
     corrupt_image: "The picture cannot be read. Save it again or use another one.",
     invalid_home: "A text is empty or too long.",
     invalid_home_image: "The picture must be a processed image of this shop.",
-    no_home_draft: "There is nothing to publish. Change something first.",
+    home_draft_changed:
+      "Somebody else saved the home page in the meantime. Nothing was published, and your text is still here. Publish again to put yours live.",
+    hero_winner_newer: "The winner of an A/B test went live in the meantime. Nothing was saved.",
     hero_test_running: "An A/B test of the banner is running. Stop it first.",
     no_live_theme: "The shop has no published theme to show the preview in.",
   },

@@ -636,6 +636,7 @@ pub async fn create(
 }
 
 pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
+    home::lock(tx).await?;
     let status = sqlx::query_scalar!(
         "SELECT status FROM experiments WHERE id = $1 FOR UPDATE",
         id
@@ -695,6 +696,7 @@ pub async fn stop(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error>
 }
 
 pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experiment, Error> {
+    home::lock(tx).await?;
     lock(tx, id).await?;
     let e = fetch(tx, id).await?;
     if e.promoted_at.is_some() {

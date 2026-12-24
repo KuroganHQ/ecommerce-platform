@@ -1597,7 +1597,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes the draft the live home page. */
+        /** Makes the named draft the live home page, if it is still the shop's draft. */
         post: operations["publish_home"];
         delete?: never;
         options?: never;
@@ -8384,6 +8384,11 @@ export interface components {
         };
         HomeDraft: {
             hero: components["schemas"]["HomeHero"];
+            /**
+             * Format: date-time
+             * @description The `winner_since` the editor has read; a draft older than the live winner is refused.
+             */
+            winner_since?: string | null;
         };
         /** @description What the home page editor starts from. */
         HomeEditor: {
@@ -10409,6 +10414,13 @@ export interface components {
             /** @description Written through a review link of a delivered order line. */
             verified: boolean;
         };
+        PublishDraft: {
+            /**
+             * Format: uuid
+             * @description The `id` of the saved draft.
+             */
+            draft: string;
+        };
         /** @enum {string} */
         Purpose: "identify" | "placement";
         /** @description Per-purpose choices: `None` = not asked (or not part of this choice). */
@@ -11001,6 +11013,13 @@ export interface components {
         };
         SavedAddresses: {
             items: components["schemas"]["Address"][];
+        };
+        SavedDraft: {
+            /**
+             * Format: uuid
+             * @description New at every save.
+             */
+            id: string;
         };
         ScheduleInput: {
             /**
@@ -16114,13 +16133,15 @@ export interface operations {
             };
         };
         responses: {
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SavedDraft"];
+                };
             };
-            /** @description hero_test_running */
+            /** @description hero_test_running, hero_winner_newer */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16193,7 +16214,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishDraft"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -16201,7 +16226,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no_home_draft, hero_test_running */
+            /** @description home_draft_changed, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;

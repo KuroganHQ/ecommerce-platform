@@ -2204,7 +2204,9 @@ export const cs: Dictionary = {
     corrupt_image: "Obrázek nejde přečíst. Uložte ho znovu, nebo použijte jiný.",
     invalid_home: "Některý text je prázdný nebo příliš dlouhý.",
     invalid_home_image: "Obrázek musí být zpracovaný obrázek tohoto obchodu.",
-    no_home_draft: "Není co zveřejnit. Nejdřív něco změňte.",
+    home_draft_changed:
+      "Úvodní stránku mezitím uložil někdo jiný. Nic se nezveřejnilo a váš text tu zůstal. Dalším zveřejněním dáte do obchodu ten svůj.",
+    hero_winner_newer: "Mezitím se v obchodě objevil vítěz A/B testu. Nic se neuložilo.",
     hero_test_running: "Běží A/B test banneru. Nejdřív ho zastavte.",
     no_live_theme: "Obchod nemá zveřejněný vzhled, ve kterém by šel náhled ukázat.",
   },

@@ -8,7 +8,7 @@ use testkit::storefront::Shop;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::experiments::{start, start_with};
+use crate::experiments::{ready_with, start, start_with};
 use crate::themes::default_theme;
 
 const HOME: &str = "/admin/v1/home";
@@ -26,7 +26,7 @@ struct Ctx {
 
 async fn setup(db: &PgPool, slug: &str) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
-    let runtime = testkit::runtime_pool(db, 4).await;
+    let runtime = testkit::runtime_pool(db, 8).await;
     let shop = testkit::storefront::shop(&runtime, slug).await;
     testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
     Ctx {
@@ -57,14 +57,24 @@ impl Ctx {
         body["hero"].clone()
     }
 
+    async fn save(&self, draft: &Value) -> Value {
+        let (status, body) = self.admin(Call::put(DRAFT, draft.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        json!({ "draft": body["id"] })
+    }
+
     async fn publish(&self, draft: &Value) {
-        for call in [
-            Call::put(DRAFT, draft.clone()),
-            Call::post(PUBLISH, json!({})),
-        ] {
-            let (status, body) = self.admin(call).await;
-            assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-        }
+        let saved = self.save(draft).await;
+        let (status, body) = self.admin(Call::post(PUBLISH, saved)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+
+    async fn refused(&self, call: Call<'_>, why: &str) {
+        let (status, body) = self.admin(call).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::CONFLICT, Some(why))
+        );
     }
 
     async fn versions(&self) -> Vec<Value> {
@@ -107,11 +117,10 @@ async fn shoppers_see_the_hero_once_staff_publish_the_draft(db: PgPool) {
         "title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"},
         "cta": {"cs": "Vybrat si"},
     });
-    let (status, body) = c.admin(Call::put(DRAFT, json!({ "hero": hero }))).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let saved = c.save(&json!({ "hero": hero })).await;
     assert_eq!(c.hero(c.shop.cz).await, before, "a draft is not live");
 
-    let (status, body) = c.admin(Call::post(PUBLISH, json!({}))).await;
+    let (status, body) = c.admin(Call::post(PUBLISH, saved)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let cz = c.hero(c.shop.cz).await;
     assert_eq!(cz["title"], "Zimní výprodej");
@@ -161,8 +170,7 @@ async fn a_text_over_its_limit_is_refused(db: PgPool) {
     let c = setup(&db, "home-limits").await;
     for (field, max) in [("title", 80), ("subtitle", 200), ("cta", 30)] {
         let draft = |n: usize| json!({ "hero": { field: { "cs": "ř".repeat(n) } } });
-        let (status, _) = c.admin(Call::put(DRAFT, draft(max))).await;
-        assert_eq!(status, StatusCode::NO_CONTENT, "{field}");
+        c.save(&draft(max)).await;
         let (status, body) = c.admin(Call::put(DRAFT, draft(max + 1))).await;
         assert_eq!(
             (status, body["code"].as_str()),
@@ -207,8 +215,7 @@ async fn a_running_test_of_the_hero_locks_it(db: PgPool) {
     c.publish(&title("Jaro")).await;
     let old = c.versions().await[1].clone();
     let restore = format!("{VERSIONS}/{}/restore", old["id"].as_str().unwrap());
-    let (status, _) = c.admin(Call::put(DRAFT, title("Léto"))).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let saved = c.save(&title("Léto")).await;
 
     let arms = json!([
         {"key": "control", "weight": 50, "config": {}},
@@ -220,14 +227,10 @@ async fn a_running_test_of_the_hero_locks_it(db: PgPool) {
     assert_eq!(home["hero_test"], json!({ "id": id, "name": "homepage" }));
     for call in [
         Call::put(DRAFT, title("Zima")),
-        Call::post(PUBLISH, json!({})),
+        Call::post(PUBLISH, saved),
         Call::post(&restore, json!({})),
     ] {
-        let (status, body) = c.admin(call).await;
-        assert_eq!(
-            (status, body["code"].as_str()),
-            (StatusCode::CONFLICT, Some("hero_test_running"))
-        );
+        c.refused(call, "hero_test_running").await;
     }
     assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
 }
@@ -253,7 +256,7 @@ async fn the_editor_starts_from_what_shoppers_see(db: PgPool) {
     assert_eq!(home["standard"]["cta"]["sk"], shown["cta"]["label"]);
 
     c.publish(&title("Jaro")).await;
-    c.admin(Call::put(DRAFT, title("Rozepsáno"))).await;
+    c.save(&title("Rozepsáno")).await;
     let (_, home) = c.admin(Call::get(HOME)).await;
     assert_eq!(home["hero"]["title"]["cs"], "Jaro");
 }
@@ -269,8 +272,7 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
     );
     default_theme(&c.s, &c.runtime).await;
     c.publish(&title("Jaro")).await;
-    let (status, _) = c.admin(Call::put(DRAFT, title("Léto"))).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    c.save(&title("Léto")).await;
 
     let mut tokens = Vec::new();
     for (locale, host) in [("cs", "home-preview"), ("sk", "home-preview-sk")] {
@@ -334,8 +336,7 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
 async fn promoting_a_winner_drops_the_draft_and_can_be_undone(db: PgPool) {
     let c = setup(&db, "home-winner").await;
     c.publish(&title("Jaro")).await;
-    let (status, _) = c.admin(Call::put(DRAFT, title("Léto"))).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let saved = c.save(&title("Léto")).await;
     let (_, before) = c.admin(Call::get(HOME)).await;
     assert_eq!(before["winner_since"], Value::Null);
 
@@ -353,11 +354,109 @@ async fn promoting_a_winner_drops_the_draft_and_can_be_undone(db: PgPool) {
     assert_eq!(c.hero(c.shop.cz).await["title"], "Podzim");
     let (_, after) = c.admin(Call::get(HOME)).await;
     assert_ne!(after["winner_since"], Value::Null);
-    let (status, body) = c.admin(Call::post(PUBLISH, json!({}))).await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::CONFLICT, Some("no_home_draft"))
-    );
+    c.refused(Call::post(PUBLISH, saved), "home_draft_changed")
+        .await;
+    c.refused(Call::put(DRAFT, title("Léto")), "hero_winner_newer")
+        .await;
+    let mut seen = title("Léto");
+    seen["winner_since"] = after["winner_since"].clone();
+    c.save(&seen).await;
     c.restore(&c.versions().await[1]).await;
     assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn publish_puts_only_the_draft_it_names_live(db: PgPool) {
+    let c = setup(&db, "home-named").await;
+    c.publish(&title("Jaro")).await;
+    let mine = c.save(&title("Léto")).await;
+    let theirs = c.save(&title("Rozepsáno")).await;
+    c.refused(Call::post(PUBLISH, mine), "home_draft_changed")
+        .await;
+    assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
+
+    let (status, _) = c.admin(Call::post(PUBLISH, theirs.clone())).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    c.refused(Call::post(PUBLISH, theirs), "home_draft_changed")
+        .await;
+    assert_eq!(c.versions().await.len(), 3);
+}
+
+fn hero_arms() -> Value {
+    json!([
+        {"key": "control", "weight": 50, "config": {}},
+        {"key": "variant", "weight": 50, "config": {"hero": {"title": {"cs": "Podzim"}}}},
+    ])
+}
+
+const WAIT: Duration = Duration::from_millis(400);
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_write_waits_for_a_starting_hero_test_and_is_then_refused(db: PgPool) {
+    let c = setup(&db, "home-race-start").await;
+    c.publish(&title("Jaro")).await;
+    let old = c.versions().await[1].clone();
+    let restore = format!("{VERSIONS}/{}/restore", old["id"].as_str().unwrap());
+    let saved = c.save(&title("Léto")).await;
+    let id = ready_with(&c.runtime, c.shop.tenant, hero_arms()).await;
+
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::experiments::start(&mut tx, "boss", id)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(WAIT).await;
+        tx.commit().await.unwrap();
+    };
+    tokio::join!(
+        commit,
+        c.refused(Call::post(PUBLISH, saved), "hero_test_running"),
+        c.refused(Call::put(DRAFT, title("Zima")), "hero_test_running"),
+        c.refused(Call::post(&restore, json!({})), "hero_test_running"),
+    );
+    assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_write_waits_for_a_winner_and_does_not_replace_it(db: PgPool) {
+    let c = setup(&db, "home-race-winner").await;
+    let id = start_with(&c.runtime, c.shop.tenant, hero_arms()).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::experiments::stop(&mut tx, "boss", id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let saved = c.save(&title("Léto")).await;
+
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::experiments::promote(&mut tx, "boss", id)
+        .await
+        .unwrap();
+    let commit = async {
+        tokio::time::sleep(WAIT).await;
+        tx.commit().await.unwrap();
+    };
+    tokio::join!(
+        commit,
+        c.refused(Call::post(PUBLISH, saved), "home_draft_changed"),
+        c.refused(Call::put(DRAFT, title("Zima")), "hero_winner_newer"),
+    );
+    assert_eq!(c.hero(c.shop.cz).await["title"], "Podzim");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_hero_test_waits_for_a_write_before_it_starts(db: PgPool) {
+    let c = setup(&db, "home-race-write").await;
+    let id = ready_with(&c.runtime, c.shop.tenant, hero_arms()).await;
+    let mut write = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let hero = commerce::home::HomeHero::default();
+    commerce::home::save_draft(&mut write, "clerk", &hero, None)
+        .await
+        .unwrap();
+
+    let mut test = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let mut start = Box::pin(commerce::experiments::start(&mut test, "boss", id));
+    assert!(tokio::time::timeout(WAIT, &mut start).await.is_err());
+    write.commit().await.unwrap();
+    start.await.unwrap();
 }

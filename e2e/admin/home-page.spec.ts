@@ -153,6 +153,31 @@ test("an earlier version is put back by keyboard", async () => {
   await live("Teplo na zimu");
 });
 
+test("a draft somebody else saved in the meantime is not published, and the text stays", async () => {
+  const before = await hero();
+  await heading().fill("Moje verze");
+  await page.route("**/admin/v1/home/publish", async (route) => {
+    sql(
+      `UPDATE home_versions SET id = platform.uuid_v7() WHERE number IS NULL AND tenant_id = ${TENANT}`,
+    );
+    await route.continue();
+    await page.unroute("**/admin/v1/home/publish");
+  });
+  await button("Publish").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Somebody else saved the home page in the meantime.",
+  );
+  await expect(heading()).toHaveValue("Moje verze");
+  await expect(button("Publish")).toBeFocused();
+  expect(await hero()).toBe(before);
+
+  await button("Publish").click();
+  await live("Moje verze");
+  await heading().fill("Teplo na zimu");
+  await button("Publish").click();
+  await live("Teplo na zimu");
+});
+
 test("the page fits a phone", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await tooWide(page)).toEqual([]);

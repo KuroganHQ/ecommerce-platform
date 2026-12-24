@@ -34,6 +34,7 @@ import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Editor = Schemas["HomeEditor"];
 type Version = Schemas["HomeVersion"];
+type Header = ReturnType<typeof tenantHeader>;
 type Edits = { form: HeroForm; winnerSince: Editor["winner_since"] };
 
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
@@ -88,6 +89,7 @@ export default function HomePage() {
   const form = () => edits()?.form ?? heroForm(home.data?.hero ?? {});
   const overtaken = () =>
     !!edits() && !!home.data && (home.data.winner_since ?? null) !== (edits()?.winnerSince ?? null);
+  const current = (): Edits => edits() ?? { form: form(), winnerSince: home.data?.winner_since };
   const locked = () => !!home.data?.hero_test || overtaken();
 
   const changed = async (message: string) => {
@@ -98,24 +100,21 @@ export default function HomePage() {
     setError(refusal(e));
     void qc.invalidateQueries({ queryKey: tenantKey("home") });
   };
-  const saveDraft = async (sent: HeroForm) => {
-    await home.refetch();
-    if (overtaken()) return "overtaken";
-    await unwrap(
+  const saveDraft = (header: Header, form: HeroForm, winner_since: Editor["winner_since"]) =>
+    unwrap(
       api.PUT("/admin/v1/home/draft", {
-        params: { header: tenantHeader() },
-        body: { hero: heroInput(sent) },
+        params: { header },
+        body: { hero: heroInput(form), winner_since },
       }),
     );
-    return "saved";
-  };
   const show = createMutation(() => ({
-    mutationFn: async (asked: { form: HeroForm; locale: string }) => {
+    mutationFn: async (asked: Edits & { locale: string }) => {
       setError(undefined);
-      if ((await saveDraft(asked.form)) === "overtaken") return;
+      const header = tenantHeader();
+      await saveDraft(header, asked.form, asked.winnerSince);
       const link = await unwrap(
         api.POST("/admin/v1/home/preview", {
-          params: { header: tenantHeader() },
+          params: { header },
           body: { locale: asked.locale },
         }),
       );
@@ -127,8 +126,11 @@ export default function HomePage() {
   const publish = createMutation(() => ({
     mutationFn: async (sent: Edits) => {
       setError(undefined);
-      if ((await saveDraft(sent.form)) === "overtaken") return;
-      await unwrap(api.POST("/admin/v1/home/publish", { params: { header: tenantHeader() } }));
+      const header = tenantHeader();
+      const draft = await saveDraft(header, sent.form, sent.winnerSince);
+      await unwrap(
+        api.POST("/admin/v1/home/publish", { params: { header }, body: { draft: draft.id } }),
+      );
       await changed(t("homePage.published"));
       if (edits() === sent) setEdits(undefined);
     },
@@ -166,8 +168,8 @@ export default function HomePage() {
     const shown = () => language() || locales()[0] || "";
     const update = (patch: Partial<HeroForm>) => {
       if (locked()) return;
-      const winnerSince = edits() ? edits()?.winnerSince : data().winner_since;
-      setEdits({ form: { ...form(), ...patch }, winnerSince });
+      const { form, winnerSince } = current();
+      setEdits({ form: { ...form, ...patch }, winnerSince });
     };
     const hint = (texts: Record<string, string>, l: string, standard: string) =>
       ({ standard, other: t("homePage.otherLanguage"), none: undefined })[
@@ -271,7 +273,9 @@ export default function HomePage() {
             />
           </div>
         </Card>
-        <Show when={error()}>{(message) => <Alert tone="error">{message()}</Alert>}</Show>
+        <Show when={!overtaken() && error()}>
+          {(message) => <Alert tone="error">{message()}</Alert>}
+        </Show>
         <SaveBar>
           <ActionButton submit pending={publish.isPending} off={locked() || busy() || !edits()}>
             {t("homePage.publish")}
@@ -279,7 +283,7 @@ export default function HomePage() {
           <ActionButton
             pending={show.isPending}
             off={locked() || busy()}
-            onClick={() => show.mutate({ form: form(), locale: shown() })}
+            onClick={() => show.mutate({ ...current(), locale: shown() })}
           >
             {t("homePage.preview")}
           </ActionButton>
