@@ -52,6 +52,7 @@ export function CustomerCards(props: {
   countries: readonly string[];
   tried: boolean;
   refused: (code: string) => string | undefined;
+  loading: boolean;
   onPick: (person: Person) => void;
   onType: (change: Partial<Draft>) => void;
   onChoose: (change: Partial<Draft>) => void;
@@ -77,6 +78,11 @@ export function CustomerCards(props: {
       <Card title={t("orders.customer")}>
         <div class="flex flex-col gap-5">
           <CustomerSearch onPick={props.onPick} />
+          <Show when={props.loading}>
+            <p role="status" class="text-sm text-muted-foreground">
+              {t("common.loading")}
+            </p>
+          </Show>
           <Show when={props.draft.customer_id}>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <p>{t("newOrder.toAccount")}</p>

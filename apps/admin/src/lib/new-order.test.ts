@@ -97,8 +97,9 @@ describe("what the server is asked to price", () => {
   });
 });
 
-test("a company with nothing typed is not sent as a private buyer", () => {
-  expect(orderInput(draft({ billing: address, buying: true })).addresses?.company).toEqual({
+test("a company without numbers is sent as a company, the server decides if it needs them", () => {
+  const billing = { ...address, company: "Firma Sp. z o.o.", country: "PL" };
+  expect(orderInput(draft({ billing, buying: true })).addresses?.company).toEqual({
     registration_number: null,
     tax_number: null,
     vat_number: null,

@@ -174,8 +174,10 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   const [tried, setTried] = createSignal(false);
   const [notice, setNotice] = createSignal<{ tone: "warning" | "error"; text: string }>();
   const [creating, setCreating] = createSignal(false);
+  const [loading, setLoading] = createSignal<Person>();
   const [mapOpen, setMapOpen] = createSignal(false);
   const sending = submission();
+  let askAgain = false;
   let alive = true;
   onCleanup(() => {
     alive = false;
@@ -187,6 +189,18 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     if (preview.data) setShown(preview.data);
   });
   createEffect(on(asked, () => setNotice(undefined), { defer: true }));
+  const parcelCountry = () => (draft.elsewhere ? draft.delivery : draft.billing).country;
+  createEffect(
+    on(
+      parcelCountry,
+      () => {
+        if (!draft.point) return;
+        if (draft.needs_point) setDropped(t("newOrder.pointDropped"));
+        choose({ point: null });
+      },
+      { defer: true },
+    ),
+  );
   const refusal = () => (preview.error instanceof ApiError ? preview.error.code : undefined);
   createEffect(() => {
     const change = noLongerOffered[refusal() ?? ""];
@@ -232,9 +246,23 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     return gap && t("newOrder.onlyInStock", { count: gap.available });
   };
 
+  const stop = (tone: "warning" | "error", text: string) => {
+    setNotice({ tone, text });
+    queueMicrotask(() => alertBox?.focus());
+  };
+
   let picks = 0;
+  let filling: Promise<void> | undefined;
+  const notFilled = () => {
+    const person = loading();
+    if (!person) return;
+    picks += 1;
+    setLoading(undefined);
+    stop("error", t("newOrder.notFilled", { name: person.name || person.email }));
+  };
   const pickCustomer = async (person: Person) => {
     const pick = ++picks;
+    setLoading(person);
     const before = structuredClone(plain(draft));
     setNotice(undefined);
     try {
@@ -242,8 +270,9 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (!alive || pick !== picks) return;
       setDraft(reconcile(fillCustomer(plain(draft), before, known), { key: "variant_id" }));
       settle();
-    } catch (e) {
-      if (alive && pick === picks) setNotice({ tone: "error", text: errorMessage(e) });
+      setLoading(undefined);
+    } catch {
+      if (alive && pick === picks) notFilled();
     }
   };
 
@@ -257,6 +286,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (!street.trim() && !city.trim()) setDraft(group, "country", next.country_codes[0] ?? "");
     }
     choose({ market_id: id, method_id: null, needs_point: false, point: null, payment: null });
+    notFilled();
   };
 
   const missing = createMemo(() => {
@@ -268,15 +298,9 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       .map((part) => t(`newOrder.missing.${part}`));
   });
 
-  const stop = (tone: "warning" | "error", text: string) => {
-    setNotice({ tone, text });
-    queueMicrotask(() => alertBox?.focus());
-  };
-
   const create = async () => {
     if (creating()) return;
     const seen = checkout()?.totals.total;
-    const order = input();
     const same = (total: Schemas["MoneyView"]) =>
       total.amount_minor === seen?.amount_minor && total.currency === seen.currency;
     const newTotal = (total: Schemas["MoneyView"]) =>
@@ -284,10 +308,16 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     setCreating(true);
     setNotice(undefined);
     setTried(true);
-    setAsked(order);
     let done = false;
+    let answered = true;
     try {
-      const staleTime = shown()?.short.length ? 0 : Number.POSITIVE_INFINITY;
+      if (loading()) {
+        await filling;
+        if (!alive || notice()) return;
+      }
+      const order = input();
+      setAsked(order);
+      const staleTime = askAgain ? 0 : Number.POSITIVE_INFINITY;
       const now = await qc.fetchQuery({ ...previewOf(order), staleTime });
       if (!alive) return;
       setShown(now);
@@ -315,8 +345,12 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       done = true;
       location.replace(`/orders/${made.order_id}`);
     } catch (e) {
-      if (alive) stop("error", problemText(e));
+      answered = e instanceof ApiError && e.status < 500;
+      if (!alive) return;
+      stop("error", problemText(e));
+      if (answered) void preview.refetch();
     } finally {
+      askAgain = answered;
       if (!done) setCreating(false);
     }
   };
@@ -413,7 +447,10 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           countries={checkout()?.ship_to_countries ?? market().country_codes}
           tried={tried()}
           refused={refused}
-          onPick={(person) => void pickCustomer(person)}
+          loading={loading() !== undefined}
+          onPick={(person) => {
+            filling = pickCustomer(person);
+          }}
           onType={setDraft}
           onChoose={choose}
           onAddress={(group, change) => {
@@ -575,32 +612,32 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
             >
               {(key) => <p>{t(key())}</p>}
             </Show>
-            <Show when={dropped()}>
-              <Alert tone="warning" live>
-                {dropped()}
-              </Alert>
-            </Show>
-            <Show when={preview.isError && !notice()}>
-              <Alert
-                tone="error"
-                actions={
-                  refusal() ? undefined : (
-                    <Button onClick={() => void preview.refetch()}>{t("common.retry")}</Button>
-                  )
-                }
-              >
-                {problemText(preview.error)}
-              </Alert>
-            </Show>
-            <Show when={notice()}>
-              {(n) => (
-                <div ref={alertBox} tabindex="-1" class="outline-none">
+            <div ref={alertBox} tabindex="-1" class="flex flex-col gap-4 outline-none empty:hidden">
+              <Show when={dropped()}>
+                <Alert tone="warning" live>
+                  {dropped()}
+                </Alert>
+              </Show>
+              <Show when={preview.isError && !notice()}>
+                <Alert
+                  tone="error"
+                  actions={
+                    refusal() ? undefined : (
+                      <Button onClick={() => void preview.refetch()}>{t("common.retry")}</Button>
+                    )
+                  }
+                >
+                  {problemText(preview.error)}
+                </Alert>
+              </Show>
+              <Show when={notice()}>
+                {(n) => (
                   <Alert tone={n().tone} live>
                     {n().text}
                   </Alert>
-                </div>
-              )}
-            </Show>
+                )}
+              </Show>
+            </div>
             <p class="text-muted-foreground">{t("newOrder.termsNote")}</p>
             <Button
               block
@@ -619,10 +656,13 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
         {(widget) => (
           <PickupMap
             widget={widget()}
-            country={(draft.elsewhere ? draft.delivery : draft.billing).country}
+            country={parcelCountry()}
             onClose={({ point, unreadable }) => {
               setMapOpen(false);
-              if (point) choose({ point });
+              if (point) {
+                setDropped("");
+                choose({ point });
+              }
               if (unreadable) return stop("error", t("newOrder.mapUnreadable"));
               setTimeout(() => pointChoice?.querySelector("button")?.focus());
             }}

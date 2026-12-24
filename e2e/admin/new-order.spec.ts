@@ -175,6 +175,114 @@ test("a known customer fills the page in, and what staff type meanwhile stays", 
   await page.unroute(order);
 });
 
+async function holdDetails() {
+  const url = /\/admin\/v1\/orders\/[0-9a-f-]{36}$/;
+  let asked = false;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(url, async (route) => {
+    asked = true;
+    await released;
+    await route.continue();
+  });
+  return {
+    asked: () => expect.poll(() => asked).toBe(true),
+    release,
+    done: () => page.unroute(url),
+  };
+}
+
+const pickKnown = async () => {
+  await page.getByRole("searchbox", { name: "Find a customer who already ordered" }).fill(known);
+  await page.getByRole("button", { name: /Jana Nováková/ }).click();
+};
+
+test("an order created while the picked customer loads goes to that customer", async () => {
+  const before = `before-${run}@example.test`;
+  const already = placed(known);
+  await start();
+  await addItem();
+  await person(before);
+  await page.getByRole("radio", { name: /PPL/ }).check();
+  await page.getByRole("radio", { name: /převod/ }).check();
+  await settled();
+  const details = await holdDetails();
+  await pickKnown();
+  await details.asked();
+  await create().click();
+  await expect(summary().getByRole("button", { name: "Creating the order…" })).toBeVisible();
+  details.release();
+  await expect(page.getByRole("main")).toContainText(`We emailed ${known}`);
+  await details.done();
+  expect(placed(before)).toBe(0);
+  expect(placed(known)).toBe(already + 1);
+});
+
+test("details that arrive after a change of the market are not filled in", async () => {
+  await start();
+  const details = await holdDetails();
+  await pickKnown();
+  await details.asked();
+  await page.getByLabel("Market").first().selectOption({ label: "Slovensko (EUR)" });
+  await expect(summary().getByRole("alert")).toContainText("were not filled in");
+  details.release();
+  await page.waitForTimeout(500);
+  await expect(label("Email")).toHaveValue("");
+  await expect(label("City")).toHaveValue("");
+  await details.done();
+});
+
+test("a shipping method that was taken away meanwhile is dropped after the refusal", async () => {
+  const email = `method-${run}@example.test`;
+  await start();
+  await addItem();
+  await person(email);
+  await page.getByRole("radio", { name: /PPL/ }).check();
+  await page.getByRole("radio", { name: /převod/ }).check();
+  await settled();
+  const offered = (active: boolean) =>
+    sql(`UPDATE shipping_methods SET active = ${active} WHERE ${ofDemo} AND carrier = 'ppl'`);
+  offered(false);
+  try {
+    await create().click();
+    await expect(summary().getByRole("alert")).toContainText("no longer offered");
+    await expect(page.getByRole("radio", { name: /PPL/ })).toHaveCount(0);
+  } finally {
+    offered(true);
+  }
+  await page.getByRole("radio", { name: /na adresu/ }).check();
+  await settled();
+  await create().click();
+  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toBeVisible();
+  expect(placed(email)).toBe(1);
+});
+
+test("a change of the delivery country drops the pickup point", async () => {
+  await page.route("**/admin/v1/orders/preview", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    if (json.checkout) json.checkout.ship_to_countries = ["CZ", "SK"];
+    await route.fulfill({ response, json });
+  });
+  await start();
+  await page.getByRole("radio", { name: /výdejní místo/ }).check();
+  await page.getByRole("button", { name: "Choose a pickup point" }).click();
+  await page
+    .frameLocator("iframe")
+    .getByRole("button", { name: /Z-BOX Praha 1/ })
+    .click();
+  await expect(page.getByText(/^Z-BOX Praha 1/)).toBeVisible();
+  await label("Country").selectOption("SK");
+  await expect(page.getByText("No pickup point chosen yet.")).toBeVisible();
+  await expect(summary().getByRole("alert").first()).toContainText(
+    "The country of delivery changed",
+  );
+  await page.unroute("**/admin/v1/orders/preview");
+});
+
 test("a wrong email and an incomplete company are refused by the server at their field", async () => {
   const refused = async (field: string, text: string) => {
     await label("Phone").focus();
