@@ -120,7 +120,7 @@ test("typed prices wait while the person looks at the product", async () => {
   await page.reload();
   const first = await wrongVariants();
   await row("Ledvinka").first().getByRole("link", { name: "Ledvinka" }).click();
-  await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ledvinka", level: 1 })).toBeVisible();
   await page.goBack();
   await expect(main()).toContainText("2 prices cannot be saved");
   await page.getByRole("button", { name: /^Show (it|the first one)$/ }).click();
@@ -207,7 +207,7 @@ test("a typed price stays until it is saved or the field says what is stored", a
   const henley = page.getByLabel("Price of all variants: Tričko Henley");
   const awayAndBack = async () => {
     await row("Tričko Henley").getByRole("link", { name: "Tričko Henley" }).click();
-    await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tričko Henley", level: 1 })).toBeVisible();
     await page.goBack();
   };
   await page.reload();
@@ -253,7 +253,7 @@ test("a saved price is no draft any more, even when the page is left before the 
   const saved = page.waitForResponse((r) => r.request().method() === "PUT");
   await page.getByRole("button", { name: "Save prices" }).click();
   await row("Tričko Henley").getByRole("link", { name: "Tričko Henley" }).click();
-  await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tričko Henley", level: 1 })).toBeVisible();
   answer();
   await saved;
   await page.unroute("**/admin/v1/price-lists/*/prices*");

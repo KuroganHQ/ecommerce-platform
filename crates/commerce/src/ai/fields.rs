@@ -12,7 +12,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::catalog::categories::{self, Category, CategoryTranslation, CategoryUpdate};
-use crate::catalog::products::{self, Product, ProductInput, ProductTranslation, VariantInput};
+pub use crate::catalog::products::product_input;
+use crate::catalog::products::{self, Product, ProductTranslation};
 use crate::content::menus::{self, MenuEntry, MenuInput};
 use crate::content::{self, Page, PageInput, PageTranslation};
 
@@ -405,37 +406,6 @@ impl Doc {
                 }
             }
         })
-    }
-}
-
-/// The product as a replace document (every part kept as it is).
-pub fn product_input(p: &Product) -> ProductInput {
-    ProductInput {
-        status: p.status,
-        brand: p.brand.clone(),
-        gpsr: p.gpsr.clone(),
-        unit_measure: p.unit_measure,
-        unit_quantity: p.unit_quantity,
-        heureka_category: p.heureka_category.clone(),
-        google_category: p.google_category.clone(),
-        translations: p.translations.clone(),
-        options: p.options.clone(),
-        variants: p
-            .variants
-            .iter()
-            .map(|v| VariantInput {
-                id: Some(v.id),
-                sku: v.sku.clone(),
-                ean: v.ean.clone(),
-                option_values: v.option_values.clone(),
-                weight_g: v.weight_g,
-                is_default: v.is_default,
-            })
-            .collect(),
-        category_ids: p.category_ids.clone(),
-        media: p.media.clone(),
-        parameters: p.parameters.clone(),
-        tax_categories: p.tax_categories.clone(),
     }
 }
 

@@ -21,7 +21,7 @@ export function useParameters() {
     queryKey: tenantKey("parameters"),
     queryFn: async () => {
       const header = tenantHeader();
-      const items: Schemas["Parameter"][] = [];
+      const items: Schemas["ParameterRow"][] = [];
       let cursor: string | undefined;
       let truncated = false;
       for (let page = 0; page < 50; page++) {

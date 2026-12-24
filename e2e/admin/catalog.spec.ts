@@ -79,17 +79,36 @@ test("creates a category", async () => {
   await dialog.getByRole("button", { name: "Create" }).click();
   const tree = page.getByRole("list", { name: "Category tree" });
   await expect(tree.getByText("Basic")).toBeVisible();
-  // Keyboard reorder: outdent moves Basic to the top level; focus stays on the row's controls.
-  const outdent = page.getByRole("button", { name: "Outdent (move up a level): Basic" });
-  await outdent.focus();
-  await page.keyboard.press("Enter");
+  const menu = page.getByRole("button", { name: "Actions: Basic" });
+  const choose = async (name: string) => {
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    const item = page.getByRole("menuitem", { name });
+    await expect(async () => {
+      await page.keyboard.press("ArrowDown");
+      await expect(item).toBeFocused({ timeout: 200 });
+    }).toPass();
+    await page.keyboard.press("Enter");
+  };
+  await choose("Move to another category");
+  await expect(dialog).toContainText("Move Basic");
+  await dialog.getByLabel("Parent category").selectOption({ label: "Top level" });
+  await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Category moved")).toBeVisible();
-  await expect(outdent).toBeDisabled();
-  const up = page.getByRole("button", { name: "Move up: Basic" });
-  await expect(up).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(menu).toBeFocused();
+  await choose("Move up");
   await expect(tree.getByRole("listitem").first()).toContainText("Basic");
-  await expect(page.getByRole("button", { name: "Move down: Basic" })).toBeFocused();
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Move down" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Change order" }).click();
+  await page.getByRole("button", { name: "Move down: Basic" }).click();
+  await expect(tree.getByRole("listitem").first()).toContainText("T-shirts");
+  await expect(page.getByRole("button", { name: "Move up: Basic" })).toBeFocused();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Move up: Basic" })).toHaveCount(0);
   await expectAccessible(page, "categories");
   await screenshot(page, "03-categories");
 });
@@ -101,10 +120,16 @@ test("creates a product with variants and an uploaded image", async () => {
   await page.getByRole("link", { name: "New product" }).first().click();
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
 
-  await page.getByLabel("Brand").fill("Acme");
   await page.getByLabel("Name *").fill(productName);
-  await page.getByLabel("URL slug").click(); // filled from the name on focus
-  await expect(page.getByLabel("URL slug")).toHaveValue(`tricko-e2e-${run}`);
+  await page.getByLabel("Category", { exact: true }).selectOption({ label: "T-shirts" });
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByText("Product created")).toBeVisible();
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
+  productUrl = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { name: productName, level: 1 })).toBeVisible();
+  await page.getByText("Search engines").click();
+  await expect(page.getByLabel("Address in the shop")).toHaveValue(`tricko-e2e-${run}`);
+  await page.getByRole("textbox", { name: "Brand" }).fill("Acme");
 
   // Options: Size S / M -> two variants.
   await page.getByRole("button", { name: "Add option" }).click();
@@ -112,18 +137,22 @@ test("creates a product with variants and an uploaded image", async () => {
   await page.getByLabel("Option name (en)").fill("Size");
   const values = page.getByRole("group", { name: "Size" });
   await values.getByLabel("Size: Values 1 (en)").fill("S");
-  await values.getByRole("button", { name: "Add" }).click();
+  await values.getByRole("button", { name: "Add value" }).click();
   await values.getByLabel("Size: Values 2 (en)").fill("M");
-  await page.getByRole("button", { name: "Update variants from options" }).click();
+  await page.getByRole("button", { name: "Update variants" }).click();
   const variants = page.getByRole("table", { name: "Options and variants" });
   await expect(variants.getByRole("row")).toHaveCount(3);
   const skuS = variants.getByLabel("SKU: S");
-  await expect(skuS).toHaveValue(/-S$/);
+  await expect(skuS, "the first size keeps the product's SKU").toHaveValue(/^TRICKO-E2E-/);
+  const skuM = variants.getByLabel("SKU: M");
+  await expect(skuM, "what an empty SKU becomes").toHaveAttribute("placeholder", /-M$/);
   await variants.getByLabel("EAN: S").fill("4006381333931");
   await variants.getByLabel("Weight (g): M").fill("180");
 
-  await page.getByRole("region", { name: "Categories" }).getByText("T-shirts").click();
+  const categories = page.getByRole("region", { name: "Categories and brand" });
   await expect(page.getByRole("checkbox", { name: "T-shirts" })).toBeChecked();
+  await categories.getByText("Basic").click();
+  await expect(page.getByRole("checkbox", { name: "Basic" })).toBeChecked();
 
   // Presigned upload -> worker -> ready.
   await page.locator("#media-upload").setInputFiles({
@@ -132,22 +161,20 @@ test("creates a product with variants and an uploaded image", async () => {
     buffer: pngFixture(),
   });
   const image = page.getByRole("listitem", { name: "Image 1" });
-  await expect(image.getByText("Ready")).toBeVisible({ timeout: 30_000 });
-  await expect(image.getByRole("img")).toBeVisible();
+  await expect(image.getByRole("img")).toBeVisible({ timeout: 30_000 });
+  await image.getByText("Edit alt texts").click();
   await image.getByLabel("Alt text (en)").fill("Red T-shirt");
 
-  await page.getByRole("button", { name: "Save product" }).click();
-  await expect(page.getByText("Product created")).toBeVisible();
-  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
-  productUrl = new URL(page.url()).pathname;
-  await expect(page.getByRole("heading", { name: "Edit product" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await expect(image.getByLabel("Alt text (en)")).toBeVisible();
   await expectAccessible(page, "product-editor");
   await screenshot(page, "04-product-editor");
 
   await page.getByRole("link", { name: "← Products" }).click();
   const row = page.getByRole("row", { name: new RegExp(productName) });
   await expect(row).toBeVisible();
-  await expect(row.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  await expect(row).toContainText("2 variants");
   // Search by SKU substring (trigram-indexed on the server).
   await page.getByLabel("Search by name or SKU").fill(`-M`);
   await expect(page).toHaveURL(/q=-M/);
@@ -169,11 +196,11 @@ test("creates a product with variants and an uploaded image", async () => {
 
 test("keyboard only: edits and saves a product", async () => {
   await page.goto(productUrl);
-  const brand = page.getByLabel("Brand");
+  const brand = page.getByRole("textbox", { name: "Brand" });
   await tabTo(page, brand);
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Acme Keyboard");
-  const save = page.getByRole("button", { name: "Save product" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
   await tabTo(page, save);
   const saved = page.waitForResponse(
     (response) =>
@@ -212,12 +239,15 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
 
   // Per-variant prices in the product editor.
   await page.goto(productUrl);
-  const prices = page.getByRole("region", { name: "Prices" });
+  const prices = page.getByRole("region", { name: "Price and stock" });
   await prices.getByLabel("Price (CZK): S", { exact: true }).fill("499");
   await prices.getByLabel("Price (CZK): M", { exact: true }).fill("549,90");
-  await prices.getByRole("button", { name: /Save prices/ }).click();
-  await expect(page.getByText("Prices saved")).toBeVisible();
-  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("499.00");
+  await expect(page.getByText("Unsaved changes: 2 prices")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Changes saved").last()).toBeVisible();
+  await prices.getByText("Compare-at prices and price history").click();
+  const details = prices.getByRole("region", { name: "Retail CZ" });
+  await expect(details.getByRole("row", { name: /^S/ })).toContainText("499.00");
 
   // A running 10 % sale shows up in the prices and the Omnibus figures.
   await openPage(page, "Discounts", "Sale prices");
@@ -231,6 +261,8 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await screenshot(page, "12-sales");
   await page.goto(productUrl);
   await expect(prices.getByRole("row", { name: /^S/ })).toContainText("On sale (−10 %)");
+  await expect(prices.getByRole("row", { name: /^S/ })).toContainText("CZK 449.10");
+  await prices.getByText("Compare-at prices and price history").click();
   await prices.getByText("Price history: S").click();
   await expect(prices.getByRole("cell", { name: "Sale", exact: true }).first()).toBeVisible();
   await expectAccessible(page, "product-prices");
@@ -249,18 +281,19 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
 
   // Stock: adjust with a reason, then read it in the movement log.
   await page.goto(productUrl);
-  await page.getByRole("link", { name: "Stock of this product" }).click();
-  await expect(page.getByText("Showing one product.")).toBeVisible();
-  await page.getByRole("button", { name: /^Adjust.*-S$/ }).click();
-  await dialog.getByLabel("Units (+/−)").fill("+10");
-  await dialog.getByLabel("Reason").fill("Initial stock");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Stock history and settings" }).click();
+  await expect(page.getByText(`Showing only ${productName}.`)).toBeVisible();
+  const stock = page.getByLabel(/^In stock: .*, S$/);
+  await stock.fill("+10");
+  await page.getByLabel("Reason", { exact: true }).selectOption({ label: "Other" });
+  await page.getByLabel("Your reason").fill("Initial stock");
+  await page.getByRole("button", { name: "Save stock" }).click();
   await expect(page.getByText("Stock updated")).toBeVisible();
-  const stock = page.getByRole("row", { name: /-S$/ });
-  await expect(stock.getByRole("cell").nth(0)).toHaveText("10");
+  await expect(stock).toHaveValue("10");
   await expectAccessible(page, "inventory");
   await screenshot(page, "15-inventory");
-  await page.getByRole("button", { name: /^Movements.*-S$/ }).click();
+  await page.getByRole("button", { name: /^Actions: .*, S$/ }).click();
+  await page.getByRole("menuitem", { name: "Stock history" }).click();
   await expect(dialog.getByRole("row", { name: /Adjusted/ })).toContainText("Initial stock");
   await expect(dialog.getByRole("row", { name: /Adjusted/ })).toContainText("+10");
   await expectAccessible(page, "movements");
@@ -270,29 +303,32 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
 
 test("saving the product keeps typed prices, and a new variant can be priced", async () => {
   await page.goto(productUrl);
-  const prices = page.getByRole("region", { name: "Prices" });
+  const prices = page.getByRole("region", { name: "Price and stock" });
   const small = prices.getByLabel("Price (CZK): S", { exact: true });
   await small.fill("510");
+  await page.getByText("Size · S, M").click();
   const values = page.getByRole("group", { name: "Size" });
-  await values.getByRole("button", { name: "Add" }).click();
+  await values.getByRole("button", { name: "Add value" }).click();
+  await expect(page.getByText("The variants below do not match the options yet.")).toBeVisible();
   await values.getByLabel("Size: Values 3 (en)").fill("L");
-  await page.getByRole("button", { name: "Update variants from options" }).click();
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Update variants" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   const large = prices.getByLabel("Price (CZK): L", { exact: true });
   await expect(large).toBeVisible();
-  await expect(small).toHaveValue("510");
+  await expect(small).toHaveValue("510.00");
 
-  const save = prices.getByRole("button", { name: /Save prices/ });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const unsaved = page.getByText(/^Unsaved changes/);
   await large.fill("610");
+  await expect(unsaved).toHaveText("Unsaved changes: 1 price");
   await save.click();
-  await expect(page.getByText("Prices saved").last()).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(unsaved).toHaveCount(0);
   await page.reload();
-  await expect(small).toHaveValue(/^510/);
-  await expect(large).toHaveValue(/^610/);
+  await expect(small).toHaveValue("510.00");
+  await expect(large).toHaveValue("610.00");
   await small.fill("510");
-  await expect(save, "the same amount is not a change").toBeDisabled();
+  await expect(unsaved, "the same amount is not a change").toHaveCount(0);
 });
 
 test("invites a staff member by email", async () => {
@@ -349,7 +385,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
 
   // Catalog work is allowed: the product created by the owner is visible.
   await p.goto("/products");
-  await expect(p.getByRole("link", { name: productName })).toBeVisible();
+  await expect(p.getByRole("link", { name: productName, exact: true })).toBeVisible();
   await ctx.close();
 });
 

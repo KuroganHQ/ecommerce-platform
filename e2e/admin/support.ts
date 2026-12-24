@@ -316,6 +316,93 @@ export async function mailWithAttachments(
   });
 }
 
+const tokens = new WeakMap<Page, { value: string; at: number }>();
+
+/** One admin token per page for a minute: the sign-in service limits how often it gives one. */
+async function adminToken(page: Page): Promise<string> {
+  const known = tokens.get(page);
+  if (known && Date.now() - known.at < 60_000) return known.value;
+  const value = await page.evaluate(
+    async () => (await (await fetch("/api/auth/token")).json()).token as string,
+  );
+  tokens.set(page, { value, at: Date.now() });
+  return value;
+}
+
+export async function adminApi<T = { id: string }>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const url = `http://api.localhost:${env("HTTP_PORT", "8080")}/admin/v1${path}`;
+  const answer = await page.evaluate(
+    async ([url, verb, payload, token]) => {
+      const res = await fetch(url, {
+        method: verb,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
+        },
+        body: payload,
+      });
+      return { ok: res.ok, status: res.status, text: await res.text() };
+    },
+    [
+      url,
+      method,
+      body === undefined ? undefined : JSON.stringify(body),
+      await adminToken(page),
+    ] as const,
+  );
+  expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
+  return JSON.parse(answer.text);
+}
+
+export async function newShop(browser: Browser, slug: string): Promise<Page> {
+  const owner = `${slug}@example.test`;
+  createTenant(slug, slug, owner);
+  const page = await (await testContext(browser)).newPage();
+  await useEnglish(page);
+  await page.goto("/login");
+  const since = new Date(Date.now() - 1000);
+  await page.getByLabel("Email").fill(owner);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await magicLink(owner, since));
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  return page;
+}
+
+/** Holds the answers of `method url`; the function it returns lets the next one through. */
+export async function hold(page: Page, url: string, method: string) {
+  const waiting: ((refuse: boolean) => void)[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const refuse = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    if (!refuse) return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      headers: { "access-control-allow-origin": "*" },
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "test_refusal" },
+    });
+  });
+  return {
+    asked: () => expect.poll(() => waiting.length).toBeGreaterThan(0),
+    answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
+  };
+}
+
+/** Clicks where `field` is and types, the way a person would, whatever the page allows. */
+export async function typeAt(page: Page, field: Locator, text: string): Promise<void> {
+  await field.scrollIntoViewIfNeeded();
+  const box = await field.boundingBox();
+  if (!box) throw new Error("the field is not on the page");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.type(text);
+}
+
 export async function switchShop(of: Page, one: string, another: string): Promise<void> {
   const shops = mainMenu(of)
     .locator("xpath=..")

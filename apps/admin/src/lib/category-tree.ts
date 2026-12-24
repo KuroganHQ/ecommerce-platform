@@ -1,8 +1,3 @@
-/**
- * Category tree helpers for the accessible reorder UI (move up/down, indent, outdent, parent
- * select). Each operation yields the body of `POST /categories/{id}/move`, or `null` when it
- * is not possible from the current position.
- */
 import type { components } from "@platform/admin-client";
 
 export type CategoryNode = components["schemas"]["CategoryNode"];
@@ -28,29 +23,12 @@ export function flatten(
   ]);
 }
 
-function siblingsOf(rows: readonly Row[], parentId: string | null): Row[] {
-  return rows.filter((r) => r.parentId === parentId);
-}
-
 export function moveUp(row: Row): CategoryMove | null {
   return row.index > 0 ? { parent_id: row.parentId, position: row.index - 1 } : null;
 }
 
 export function moveDown(row: Row): CategoryMove | null {
   return row.index < row.siblings - 1 ? { parent_id: row.parentId, position: row.index + 1 } : null;
-}
-
-/** Becomes the last child of the previous sibling. */
-export function indent(rows: readonly Row[], row: Row): CategoryMove | null {
-  const prev = siblingsOf(rows, row.parentId)[row.index - 1];
-  return prev ? { parent_id: prev.node.id, position: prev.node.children.length } : null;
-}
-
-/** Becomes the next sibling of its parent. */
-export function outdent(rows: readonly Row[], row: Row): CategoryMove | null {
-  if (row.parentId === null) return null;
-  const parent = rows.find((r) => r.node.id === row.parentId);
-  return parent ? { parent_id: parent.parentId, position: parent.index + 1 } : null;
 }
 
 /** The ids of a node and its whole subtree (not valid as its new parent). */

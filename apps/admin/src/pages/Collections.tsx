@@ -2,29 +2,34 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  Icon,
   labelClass,
+  linkClass,
+  Menu,
   SelectField,
   showToast,
   TextField,
   type Tone,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { errorMessage, formatDateTime, LOCALES, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, formatDateTime, LOCALES, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { type Collection, collectionState } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
 import { instant, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
 
-type Collection = Schemas["Collection"];
 type Kind = Schemas["CollectionKind"];
 
 interface Form {
@@ -53,13 +58,6 @@ const fromCollection = (c: Collection): Form => ({
   endsAt: toLocalInput(c.ends_at),
   productIds: [...c.product_ids],
 });
-
-/** Open now, not yet open, or closed for good. */
-export function collectionState(c: Collection, now = Date.now()): "open" | "scheduled" | "ended" {
-  if (c.ends_at && new Date(c.ends_at).getTime() <= now) return "ended";
-  if (c.starts_at && new Date(c.starts_at).getTime() > now) return "scheduled";
-  return "open";
-}
 
 const stateTone: Record<ReturnType<typeof collectionState>, Tone> = {
   open: "success",
@@ -190,10 +188,35 @@ export default function Collections() {
     const scheduled = f.kind === "manual" || (f.startsAt !== "" && f.endsAt !== "");
     return f.name.trim() !== "" && scheduled && f.productIds.length > 0;
   };
-  const schedule = (c: Collection) =>
-    c.starts_at || c.ends_at
-      ? `${c.starts_at ? formatDateTime(c.starts_at) : "…"} – ${c.ends_at ? formatDateTime(c.ends_at) : "…"}`
-      : t("collections.always");
+  const recommendations = createQuery(() => ({
+    queryKey: tenantKey("recommendation-settings"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/recommendations/settings", { params: { header: tenantHeader() } })),
+  }));
+  const switchedOff = () => recommendations.data?.seasonal === false;
+  const state = (c: Collection) => (
+    <Badge tone={stateTone[collectionState(c)]}>
+      {t(`collections.state_${collectionState(c)}`)}
+    </Badge>
+  );
+  const schedule = (c: Collection) => (
+    <Show when={c.starts_at || c.ends_at} fallback={t("collections.always")}>
+      <Show when={c.starts_at}>
+        {(from) => (
+          <span class="block">{t("collections.from", { date: formatDateTime(from()) })}</span>
+        )}
+      </Show>
+      <Show when={c.ends_at}>
+        {(to) => (
+          <span class="block">
+            {toLocalInput(to()).endsWith("T00:00")
+              ? t("collections.untilStartOf", { date: formatDate(to()) })
+              : t("collections.until", { date: formatDateTime(to()) })}
+          </span>
+        )}
+      </Show>
+    </Show>
+  );
 
   return (
     <>
@@ -215,16 +238,28 @@ export default function Collections() {
               />
             }
           >
+            <Show
+              when={!switchedOff()}
+              fallback={
+                <Alert tone="warning" class="mb-4">
+                  {t("collections.off")}{" "}
+                  <A href="/settings/recommendations" class={linkClass}>
+                    {t("nav.recommendations")}
+                  </A>
+                </Alert>
+              }
+            >
+              <p class="mb-4 max-w-3xl text-sm text-muted-foreground">{t("collections.home")}</p>
+            </Show>
             <Card padding="none">
               <div class="overflow-x-auto">
                 <table class={tableClass}>
                   <thead>
                     <tr>
                       <Th>{t("collections.name")}</Th>
-                      <Th>{t("collections.kind")}</Th>
-                      <Th>{t("collections.schedule")}</Th>
+                      <Th class="hidden @2xl:table-cell">{t("collections.state")}</Th>
+                      <Th class="hidden @3xl:table-cell">{t("collections.schedule")}</Th>
                       <Th class="text-right">{t("collections.products")}</Th>
-                      <Th>{t("collections.state")}</Th>
                       <Th srOnly>{t("common.actions")}</Th>
                     </tr>
                   </thead>
@@ -232,40 +267,57 @@ export default function Collections() {
                     <For each={rows()}>
                       {(c) => (
                         <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{c.name}</td>
-                          <td class={tdClass}>{t(`collections.kind_${c.kind}`)}</td>
+                          <td class={tdClass}>
+                            <button
+                              type="button"
+                              class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
+                              onClick={() => open(c)}
+                            >
+                              {c.name}
+                            </button>
+                            <span class="block text-sm font-normal text-muted-foreground">
+                              {t(`collections.kind_${c.kind}`)}
+                            </span>
+                            <span class="mt-1 block @2xl:hidden">{state(c)}</span>
+                            <span class="figures block text-xs text-muted-foreground @3xl:hidden">
+                              {schedule(c)}
+                            </span>
+                          </td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>{state(c)}</td>
                           <td
-                            class={`${tdClass} figures text-xs whitespace-nowrap text-muted-foreground`}
+                            class={`${tdClass} figures hidden text-muted-foreground @3xl:table-cell`}
                           >
                             {schedule(c)}
                           </td>
                           <td class={`${tdClass} figures text-right`}>{c.product_ids.length}</td>
-                          <td class={tdClass}>
-                            <Badge tone={stateTone[collectionState(c)]}>
-                              {t(`collections.state_${collectionState(c)}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              onClick={() => setPreviewing(c)}
-                            >
-                              {t("collections.preview")}
-                              <span class="sr-only">: {c.name}</span>
-                            </Button>
-                            <Button category="tertiary" size="small" onClick={() => open(c)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {c.name}</span>
-                            </Button>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              iconOnly
-                              icon="remove"
-                              aria-label={`${t("common.delete")}: ${c.name}`}
-                              title={t("common.delete")}
-                              onClick={() => setDeleting(c)}
+                          <td class={`${tdClass} w-10 pl-0 text-right`}>
+                            <Menu
+                              triggerLabel={`${t("common.actions")}: ${c.name}`}
+                              trigger={<Icon name="ellipsis_v" />}
+                              triggerClass={buttonClass({
+                                category: "tertiary",
+                                size: "small",
+                                iconOnly: true,
+                              })}
+                              items={[
+                                {
+                                  label: t("collections.preview"),
+                                  icon: "search",
+                                  onSelect: () => setPreviewing(c),
+                                },
+                                {
+                                  label: t("common.edit"),
+                                  icon: "pencil",
+                                  onSelect: () => open(c),
+                                },
+                                {
+                                  label: t("common.delete"),
+                                  icon: "remove",
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => setDeleting(c),
+                                },
+                              ]}
                             />
                           </td>
                         </tr>
@@ -314,7 +366,7 @@ export default function Collections() {
             required
             maxLength={200}
           />
-          <fieldset class="grid grid-cols-3 gap-4">
+          <fieldset class="grid gap-4 sm:grid-cols-3">
             <legend class={`${labelClass} mb-2`}>{t("collections.heading")}</legend>
             <For each={LOCALES}>
               {(l) => (
@@ -337,7 +389,7 @@ export default function Collections() {
             description={t(`collections.kindHint_${form().kind}`)}
             onChange={(v) => set({ kind: v as Kind })}
           />
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid gap-4 sm:grid-cols-2">
             <DateTimeField
               label={t("collections.startsAt")}
               value={form().startsAt}

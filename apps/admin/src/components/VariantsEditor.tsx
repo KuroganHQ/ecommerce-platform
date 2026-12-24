@@ -1,48 +1,75 @@
-import { Alert, Button, radioClass, TextField } from "@platform/ui";
-import { createSignal, For, Index, Show } from "solid-js";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Collapse,
+  radioClass,
+  SelectField,
+  TextField,
+} from "@platform/ui";
+import { createMemo, createSignal, For, Index, type JSX, Show } from "solid-js";
+import { contentLocales, errorMessage, plural, t } from "../i18n/index.ts";
 import {
   CONTENT_LOCALES,
-  codify,
   compactI18n,
   eanValid,
-  type ProductOption,
-  settleOptions,
+  isNew,
+  newKey,
+  type OptionDraft,
   type VariantDraft,
   variantMatrix,
+  variantsMatchOptions,
 } from "../lib/product-form.ts";
 import { hexOf } from "../lib/themes.ts";
-import { Th, tableClass, tdClass } from "./Page.tsx";
+import { Th, tableClass } from "./Page.tsx";
 
 function label(names: Record<string, string>): string {
   for (const l of contentLocales()) if (names[l]) return names[l];
   return Object.values(names)[0] ?? "";
 }
 
-/** Code for a new option/value: from its first name, unique among `taken`. */
-function freshCode(names: Record<string, string>, taken: readonly string[], fallback: string) {
-  const base = codify(label(names)) || fallback;
-  let code = base;
-  for (let i = 2; taken.includes(code); i++) code = `${base}-${i}`;
-  return code;
+/** "Red / M", or undefined when the variant does not have exactly one value of every option. */
+export function variantLabel(
+  options: readonly OptionDraft[],
+  v: Pick<VariantDraft, "values">,
+): string | undefined {
+  if (Object.keys(v.values).length !== options.length) return undefined;
+  if (options.length === 0) return t("editor.wholeProduct");
+  const values = options.map((o) => o.values.find((x) => x.key === v.values[o.key]));
+  if (values.includes(undefined)) return undefined;
+  return values.map((x) => label(x?.name_i18n ?? {}) || "…").join(" / ");
 }
 
+function Cell(props: { name: string; class?: string; children: JSX.Element }) {
+  return (
+    <td
+      class={`flex items-center gap-3 py-1 @xl:table-cell @xl:px-3 @xl:py-1 ${props.class ?? ""}`}
+    >
+      <span aria-hidden="true" class="w-20 shrink-0 text-sm text-muted-foreground @xl:hidden">
+        {props.name}
+      </span>
+      <div class="min-w-0 flex-1">{props.children}</div>
+    </td>
+  );
+}
+const rowClass = "relative block px-3 py-3 @xl:table-row @xl:p-0";
+const headClass = "hidden @xl:table-header-group";
+const bodyClass = "block @xl:table-row-group";
+const stackedTable = `${tableClass} block @xl:table`;
+
 function OptionEditor(props: {
-  option: ProductOption;
+  option: OptionDraft;
   index: number;
-  locked: boolean;
-  onChange: (o: ProductOption) => void;
+  invalid: boolean;
+  onChange: (o: OptionDraft) => void;
   onRemove: () => void;
 }) {
   const heading = () => label(props.option.name_i18n) || `#${props.index + 1}`;
-  const setName = (l: string, v: string) => {
-    const name_i18n = compactI18n({ ...props.option.name_i18n, [l]: v });
-    props.onChange({
-      ...props.option,
-      name_i18n: { ...props.option.name_i18n, [l]: v },
-      code: props.locked ? props.option.code : codify(label(name_i18n)) || props.option.code,
-    });
-  };
+  const unnamed = Object.keys(compactI18n(props.option.name_i18n)).length === 0;
+  const [open, setOpen] = createSignal(unnamed);
+  const [coloured, setColoured] = createSignal(props.option.values.some((v) => v.swatch));
+  const setName = (l: string, v: string) =>
+    props.onChange({ ...props.option, name_i18n: { ...props.option.name_i18n, [l]: v } });
   const setValue = (vi: number, l: string, v: string) => {
     const values = props.option.values.map((val, j) =>
       j === vi ? { ...val, name_i18n: { ...val.name_i18n, [l]: v } } : val,
@@ -54,183 +81,282 @@ function OptionEditor(props: {
       ...props.option,
       values: props.option.values.map((val, j) => (j === vi ? { ...val, swatch } : val)),
     });
-  const addValue = () => {
-    const code = freshCode(
-      {},
-      props.option.values.map((v) => v.code),
-      `v${props.option.values.length + 1}`,
-    );
-    props.onChange({ ...props.option, values: [...props.option.values, { code, name_i18n: {} }] });
+  const showColours = (on: boolean) => {
+    setColoured(on);
+    if (!on)
+      props.onChange({
+        ...props.option,
+        values: props.option.values.map(({ swatch, ...v }) => v),
+      });
   };
+  const addValue = () =>
+    props.onChange({
+      ...props.option,
+      values: [...props.option.values, { key: newKey(), name_i18n: {} }],
+    });
   return (
-    <fieldset class="flex min-w-0 flex-col gap-4 rounded-lg border border-border p-4">
-      <legend class="px-1 text-sm font-semibold text-heading">{heading()}</legend>
-      <div class="grid gap-4 sm:grid-cols-4">
-        <For each={CONTENT_LOCALES}>
-          {(l) => (
-            <TextField
-              label={`${t("editor.optionName")} (${l})`}
-              value={props.option.name_i18n[l] ?? ""}
-              onChange={(v) => setName(l, v)}
-              maxLength={100}
-            />
-          )}
-        </For>
-        <TextField
-          label={t("editor.optionCode")}
-          value={props.option.code}
-          onChange={(v) => props.onChange({ ...props.option, code: v })}
-          inputClass="figures"
-          maxLength={64}
-        />
-      </div>
-      <div class="relative overflow-x-auto rounded-md border border-border">
-        <table class={tableClass}>
-          <thead>
-            <tr>
-              <For each={CONTENT_LOCALES}>
-                {(l) => <Th>{`${t("editor.optionValues")} (${l})`}</Th>}
-              </For>
-              <Th>{t("editor.swatch")}</Th>
-              <Th>{t("editor.optionCode")}</Th>
-              <Th srOnly>{t("common.actions")}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            <Index each={props.option.values}>
-              {(val, vi) => (
-                <tr>
-                  <For each={CONTENT_LOCALES}>
-                    {(l) => (
-                      <td class={`${tdClass} py-1`}>
-                        <TextField
-                          hideLabel
-                          label={`${heading()}: ${t("editor.optionValues")} ${vi + 1} (${l})`}
-                          value={val().name_i18n[l] ?? ""}
-                          onChange={(v) => setValue(vi, l, v)}
-                          maxLength={100}
-                        />
-                      </td>
-                    )}
-                  </For>
-                  <td class={`${tdClass} py-1`}>
-                    <div class="flex items-start gap-2">
-                      <input
-                        type="color"
-                        aria-label={`${heading()}: ${t("editor.pickSwatch")} ${vi + 1}`}
-                        value={hexOf(val().swatch ?? "") ?? "#000000"}
-                        onInput={(e) => setSwatch(vi, e.currentTarget.value)}
-                        class="h-control w-10 shrink-0 cursor-pointer rounded-md border border-input bg-control p-0.5 hover:border-input-hover"
-                      />
-                      <TextField
-                        class="w-28"
-                        hideLabel
-                        label={`${heading()}: ${t("editor.swatch")} ${vi + 1}`}
-                        value={val().swatch ?? ""}
-                        onChange={(v) => setSwatch(vi, v)}
-                        placeholder="#rrggbb"
-                        inputClass="figures"
-                        maxLength={7}
-                        error={
-                          (val().swatch ?? "").trim() !== "" &&
-                          !hexOf(val().swatch ?? "") &&
-                          t("editor.invalidSwatch")
+    <Collapse
+      class="rounded-md border border-border px-3 py-1"
+      open={open() || props.invalid}
+      onToggle={setOpen}
+      summary={
+        <span class="min-w-0 truncate">
+          {heading()}
+          <span class="font-normal text-muted-foreground">
+            {" · "}
+            {props.option.values.map((v) => label(v.name_i18n) || "…").join(", ")}
+          </span>
+        </span>
+      }
+    >
+      <fieldset class="-ml-5 flex min-w-0 flex-col gap-4 pb-2">
+        <legend class="sr-only">{heading()}</legend>
+        <div class="grid gap-4 @xl:grid-cols-3">
+          <For each={CONTENT_LOCALES}>
+            {(l) => (
+              <TextField
+                label={`${t("editor.optionName")} (${l})`}
+                value={props.option.name_i18n[l] ?? ""}
+                onChange={(v) => setName(l, v)}
+                maxLength={100}
+              />
+            )}
+          </For>
+        </div>
+        <div class="rounded-md border border-border">
+          <table class={stackedTable}>
+            <thead class={headClass}>
+              <tr>
+                <For each={CONTENT_LOCALES}>
+                  {(l) => <Th>{`${t("editor.optionValues")} (${l})`}</Th>}
+                </For>
+                <Show when={coloured()}>
+                  <Th>{t("editor.swatch")}</Th>
+                </Show>
+                <Th srOnly>{t("common.actions")}</Th>
+              </tr>
+            </thead>
+            <tbody class={bodyClass}>
+              <Index each={props.option.values}>
+                {(val, vi) => (
+                  <tr class={rowClass}>
+                    <For each={CONTENT_LOCALES}>
+                      {(l) => (
+                        <Cell name={t(`common.locale_${l}`)}>
+                          <TextField
+                            hideLabel
+                            label={`${heading()}: ${t("editor.optionValues")} ${vi + 1} (${l})`}
+                            value={val().name_i18n[l] ?? ""}
+                            onChange={(v) => setValue(vi, l, v)}
+                            maxLength={100}
+                          />
+                        </Cell>
+                      )}
+                    </For>
+                    <Show when={coloured()}>
+                      <Cell name={t("editor.swatch")}>
+                        <div class="flex items-start gap-2">
+                          <input
+                            type="color"
+                            aria-label={`${heading()}: ${t("editor.pickSwatch")} ${vi + 1}`}
+                            value={hexOf(val().swatch ?? "") ?? "#000000"}
+                            onInput={(e) => setSwatch(vi, e.currentTarget.value)}
+                            class="h-control w-10 shrink-0 cursor-pointer rounded-md border border-input bg-control p-0.5 hover:border-input-hover"
+                          />
+                          <TextField
+                            class="w-24"
+                            hideLabel
+                            label={`${heading()}: ${t("editor.swatch")} ${vi + 1}`}
+                            value={val().swatch ?? ""}
+                            onChange={(v) => setSwatch(vi, v)}
+                            placeholder="#rrggbb"
+                            inputClass="figures"
+                            maxLength={7}
+                            error={
+                              (val().swatch ?? "").trim() !== "" &&
+                              !hexOf(val().swatch ?? "") &&
+                              t("editor.invalidSwatch")
+                            }
+                          />
+                        </div>
+                      </Cell>
+                    </Show>
+                    <td class="flex justify-end @xl:table-cell @xl:w-12 @xl:px-3 @xl:text-right">
+                      <Button
+                        category="tertiary"
+                        size="small"
+                        iconOnly
+                        icon="remove"
+                        aria-label={`${t("common.remove")}: ${label(val().name_i18n) || vi + 1}`}
+                        disabled={props.option.values.length <= 1}
+                        onClick={() =>
+                          props.onChange({
+                            ...props.option,
+                            values: props.option.values.filter((_, j) => j !== vi),
+                          })
                         }
                       />
-                    </div>
-                  </td>
-                  <td class={`${tdClass} font-mono text-xs text-muted-foreground`}>{val().code}</td>
-                  <td class={`${tdClass} w-12 text-right`}>
-                    <Button
-                      category="tertiary"
-                      size="small"
-                      iconOnly
-                      icon="remove"
-                      aria-label={`${t("common.remove")}: ${label(val().name_i18n) || val().code}`}
-                      disabled={props.option.values.length <= 1}
-                      onClick={() =>
-                        props.onChange({
-                          ...props.option,
-                          values: props.option.values.filter((_, j) => j !== vi),
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-              )}
-            </Index>
-          </tbody>
-        </table>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button icon="plus" onClick={addValue} disabled={props.option.values.length >= 100}>
-          {t("common.add")}
-        </Button>
-        <Button category="tertiary" variant="danger" onClick={props.onRemove}>
-          {t("editor.removeOption")}
-        </Button>
-      </div>
-    </fieldset>
+                    </td>
+                  </tr>
+                )}
+              </Index>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button icon="plus" onClick={addValue} disabled={props.option.values.length >= 100}>
+            {t("editor.addValue")}
+          </Button>
+          <Button category="tertiary" variant="danger" onClick={props.onRemove}>
+            {t("editor.removeOption")}
+          </Button>
+        </div>
+        <Checkbox label={t("editor.coloured")} checked={coloured()} onChange={showColours} />
+      </fieldset>
+    </Collapse>
   );
+}
+
+export interface Holdings {
+  prices: string[];
+  stock: number;
+}
+
+export function holdingsText(h: Holdings): string {
+  const parts = [...h.prices, ...(h.stock ? [plural("inventory.pieces", h.stock)] : [])];
+  return parts.join(", ") || t("editor.holdsNothing");
 }
 
 /** Options (with translated names and values) and the variant matrix (SKU, EAN, weight). */
 export function VariantsEditor(props: {
-  options: ProductOption[];
+  options: OptionDraft[];
   variants: VariantDraft[];
-  skuBase: string;
-  error?: string;
-  onOptions: (o: ProductOption[]) => void;
+  invalid: boolean;
+  /** The SKUs the variants are saved with, by key. */
+  skus: Map<string, string>;
+  name: (v: VariantDraft) => string;
+  /** Undefined while prices or stock are loading. */
+  holdings: (key: string) => Holdings | undefined;
+  /** The typed prices of a variant that the next save stores, in words. */
+  afterSaving: (key: string) => string;
+  onOptions: (o: OptionDraft[]) => void;
   onVariants: (v: VariantDraft[]) => void;
 }) {
-  const usedCodes = () => new Set(props.variants.flatMap((v) => Object.keys(v.option_values)));
-
-  const optionLabel = (v: VariantDraft) =>
-    props.options
-      .map((o) => {
-        const val = o.values.find((x) => x.code === v.option_values[o.code]);
-        return val ? label(val.name_i18n) || val.code : "?";
-      })
-      .join(" / ") || "—";
-
-  const [matrixError, setMatrixError] = createSignal<string>();
-
-  const regenerate = () => {
-    // Settle value codes from names first, so generated variants reference final codes.
-    const options = settleOptions(props.options, (v, taken) =>
-      /^v\d+(-\d+)?$/.test(v.code) && label(v.name_i18n)
-        ? freshCode(v.name_i18n, taken, v.code)
-        : v.code,
-    );
-    props.onOptions(options);
+  const [heir, setHeir] = createSignal<number>();
+  const next = createMemo((): { variants: VariantDraft[]; error?: string } => {
     try {
-      props.onVariants(variantMatrix(options, props.variants, props.skuBase));
-      setMatrixError(undefined);
+      return { variants: variantMatrix(props.options, props.variants, heir()) };
     } catch (err) {
-      setMatrixError(errorMessage(err));
+      return { variants: [], error: errorMessage(err) };
     }
+  });
+  const outOfStep = () =>
+    props.variants.length > 0 && !variantsMatchOptions(props.options, props.variants);
+  const missing = () => !outOfStep() && next().variants.length > props.variants.length;
+  const update = () => {
+    const { variants } = next();
+    setHeir(undefined);
+    props.onVariants(variants);
   };
 
+  const held = (v: VariantDraft) => {
+    const h = props.holdings(v.key);
+    return h && (h.prices.length > 0 || h.stock !== 0) ? h : undefined;
+  };
+  const nextName = (v: VariantDraft | undefined) => (v && variantLabel(props.options, v)) ?? "…";
+  /** The question the options leave open: where the only variant goes, or which one stays. */
+  const choice = () => {
+    const { variants } = next();
+    const stored = props.variants.filter((v) => !isNew(v.key));
+    const [only] = stored;
+    const h = only && Object.keys(only.values).length === 0 && held(only);
+    if (props.options.length > 0 && h) {
+      const values = {
+        name: nextName(variants.find((v) => v.key === only.key)),
+        stock: plural("inventory.pieces", h.stock),
+      };
+      const text = h.prices.length === 0 ? "stockMoves" : h.stock === 0 ? "priceMoves" : "bothMove";
+      return {
+        text: t(`editor.${text}`, values),
+        label: t("editor.moveTo"),
+        value: variants.findIndex((v) => v.key === only.key),
+        options: variants.map((v, i) => ({ value: String(i), label: nextName(v) })),
+      };
+    }
+    if (props.options.length > 0 || stored.length < 2) return undefined;
+    return {
+      text: t("editor.oneStays"),
+      label: t("editor.stays"),
+      value: props.variants.findIndex((v) => v.key === variants[0]?.key),
+      options: stored.map((v) => ({
+        value: String(props.variants.indexOf(v)),
+        label: props.name(v),
+      })),
+    };
+  };
+  const moves = () => {
+    const named = props.variants.flatMap((before) => {
+      const after = next().variants.find((v) => v.key === before.key);
+      const names = [props.name(before), nextName(after)];
+      return after && held(before) && names[0] !== names[1] ? [names.join(" → ")] : [];
+    });
+    return named.slice(0, 4).join(", ") + (named.length > 4 ? ", …" : "");
+  };
+
+  const unsaved = (v: VariantDraft) => isNew(v.key) || Object.values(v.values).some(isNew);
+  const mixed = () => props.variants.some(unsaved) && props.variants.some((v) => !isNew(v.key));
   const setVariant = (i: number, patch: Partial<VariantDraft>) =>
     props.onVariants(props.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)));
 
   return (
     <div class="flex flex-col gap-4">
-      <p class="text-sm text-muted-foreground">{t("editor.matrixHint")}</p>
-      <Show when={matrixError() ?? props.error}>
-        {(message) => <Alert tone="error">{message()}</Alert>}
-      </Show>
+      <p class="text-sm text-muted-foreground">
+        {props.options.length > 0 ? t("editor.matrixHint") : t("editor.optionsHint")}
+      </p>
       <Index each={props.options}>
         {(o, i) => (
           <OptionEditor
             option={o()}
             index={i}
-            locked={usedCodes().has(o().code)}
+            invalid={props.invalid}
             onChange={(next) => props.onOptions(props.options.map((x, j) => (j === i ? next : x)))}
             onRemove={() => props.onOptions(props.options.filter((_, j) => j !== i))}
           />
         )}
       </Index>
+      <Show when={next().error}>{(message) => <Alert tone="error">{message()}</Alert>}</Show>
+      <Show when={outOfStep() && !next().error}>
+        <Alert tone={choice() ? "info" : "warning"} live>
+          <div class="flex flex-col items-start gap-3">
+            <Show
+              when={choice()}
+              fallback={
+                <p>
+                  {t("editor.outOfStep")} {moves() && t("editor.moves", { moves: moves() })}
+                </p>
+              }
+            >
+              {(c) => (
+                <>
+                  <p>{c().text}</p>
+                  <Show when={c().options.length > 1}>
+                    <SelectField
+                      class="w-60 max-w-full"
+                      label={c().label}
+                      value={String(c().value)}
+                      options={c().options}
+                      onChange={(i) => setHeir(Number(i))}
+                    />
+                  </Show>
+                </>
+              )}
+            </Show>
+            <Button icon="retry" onClick={update}>
+              {t("editor.regenerate")}
+            </Button>
+          </div>
+        </Alert>
+      </Show>
       <div class="flex flex-wrap gap-2">
         <Button
           icon="plus"
@@ -238,30 +364,15 @@ export function VariantsEditor(props: {
           onClick={() =>
             props.onOptions([
               ...props.options,
-              {
-                code: freshCode(
-                  {},
-                  props.options.map((o) => o.code),
-                  `option${props.options.length + 1}`,
-                ),
-                name_i18n: {},
-                values: [{ code: "v1", name_i18n: {} }],
-              },
+              { key: newKey(), name_i18n: {}, values: [{ key: newKey(), name_i18n: {} }] },
             ])
           }
         >
           {t("editor.addOption")}
         </Button>
-        <Show
-          when={props.options.length > 0}
-          fallback={
-            <Show when={props.variants.length === 0}>
-              <Button onClick={regenerate}>{t("editor.singleVariant")}</Button>
-            </Show>
-          }
-        >
-          <Button icon="retry" onClick={regenerate}>
-            {t("editor.regenerate")}
+        <Show when={missing()}>
+          <Button icon="retry" onClick={update}>
+            {t(props.options.length > 0 ? "editor.regenerate" : "editor.singleVariant")}
           </Button>
         </Show>
       </div>
@@ -269,10 +380,10 @@ export function VariantsEditor(props: {
         when={props.variants.length > 0}
         fallback={<p class="text-sm text-muted-foreground">{t("editor.noVariants")}</p>}
       >
-        <div class="relative overflow-x-auto rounded-md border border-border">
-          <table class={tableClass}>
+        <div class="rounded-md border border-border">
+          <table class={stackedTable}>
             <caption class="sr-only">{t("editor.variants")}</caption>
-            <thead>
+            <thead class={headClass}>
               <tr>
                 <Th>{t("editor.variant")}</Th>
                 <Th>{t("editor.sku")}</Th>
@@ -282,28 +393,47 @@ export function VariantsEditor(props: {
                 <Th srOnly>{t("common.actions")}</Th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class={bodyClass}>
               <Index each={props.variants}>
                 {(v, i) => {
-                  const name = () => optionLabel(v());
+                  const name = () => props.name(v());
                   const eanError = () => v().ean.trim() !== "" && !eanValid(v().ean.trim());
                   return (
-                    <tr>
-                      <th scope="row" class={`${tdClass} text-left font-semibold text-heading`}>
+                    <tr class={rowClass}>
+                      <th
+                        scope="row"
+                        class="block pr-10 pb-1 text-left font-semibold text-heading @xl:table-cell @xl:px-3 @xl:py-2"
+                      >
                         {name()}
+                        <Show when={mixed()}>
+                          <span class="block text-xs font-normal text-muted-foreground">
+                            {(() => {
+                              if (isNew(v().key)) return t("editor.newVariant");
+                              const h = props.holdings(v().key);
+                              return h && holdingsText(h);
+                            })()}
+                            <Show when={props.afterSaving(v().key)}>
+                              {(prices) => (
+                                <span class="block">
+                                  {t("editor.afterSaving", { prices: prices() })}
+                                </span>
+                              )}
+                            </Show>
+                          </span>
+                        </Show>
                       </th>
-                      <td class={`${tdClass} py-1`}>
+                      <Cell name={t("editor.sku")}>
                         <TextField
                           hideLabel
                           label={`${t("editor.sku")}: ${name()}`}
                           value={v().sku}
                           onChange={(sku) => setVariant(i, { sku })}
+                          placeholder={props.skus.get(v().key)}
                           inputClass="figures"
                           maxLength={64}
-                          required
                         />
-                      </td>
-                      <td class={`${tdClass} py-1`}>
+                      </Cell>
+                      <Cell name={t("editor.ean")}>
                         <TextField
                           hideLabel
                           label={`${t("editor.ean")}: ${name()}`}
@@ -314,8 +444,8 @@ export function VariantsEditor(props: {
                           maxLength={14}
                           error={eanError() && t("editor.invalidEan")}
                         />
-                      </td>
-                      <td class={`${tdClass} w-28 py-1`}>
+                      </Cell>
+                      <Cell name={t("editor.weight")} class="@xl:w-32">
                         <TextField
                           hideLabel
                           label={`${t("editor.weight")}: ${name()}`}
@@ -324,12 +454,12 @@ export function VariantsEditor(props: {
                           inputMode="numeric"
                           inputClass="figures text-right"
                         />
-                      </td>
-                      <td class={tdClass}>
+                      </Cell>
+                      <Cell name={t("editor.isDefault")}>
                         <input
                           type="radio"
                           name="default-variant"
-                          class={radioClass}
+                          class={`block ${radioClass}`}
                           aria-label={`${t("editor.isDefault")}: ${name()}`}
                           checked={v().is_default}
                           onChange={() =>
@@ -338,8 +468,8 @@ export function VariantsEditor(props: {
                             )
                           }
                         />
-                      </td>
-                      <td class={`${tdClass} w-12 text-right`}>
+                      </Cell>
+                      <td class="absolute top-2 right-2 @xl:static @xl:table-cell @xl:w-12 @xl:px-3 @xl:text-right">
                         <Button
                           category="tertiary"
                           size="small"

@@ -1,15 +1,40 @@
 import { Checkbox, SearchBox } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, type JSX } from "solid-js";
 import { errorMessage, productName, t } from "../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { ProductThumb } from "./ProductThumb.tsx";
+
+type Product = Schemas["ProductSummary"];
+
+const MAX_PAGES = 20;
+
+async function findProducts(ids: string[]): Promise<Product[]> {
+  const header = tenantHeader();
+  const found: Product[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES && found.length < ids.length; page++) {
+    const answer = await unwrap(
+      api.GET("/admin/v1/products", { params: { header, query: { limit: 100, cursor } } }),
+    );
+    found.push(...answer.items.filter((p) => ids.includes(p.id)));
+    cursor = answer.next_cursor ?? undefined;
+    if (!cursor) break;
+  }
+  return found;
+}
 
 /** Search-and-tick product selection (ids), for sale targets. */
 export function ProductPicker(props: { value: string[]; onChange: (ids: string[]) => void }) {
   const [q, setQ] = createSignal("");
-  // Names of ticked products, so they stay listed when the search changes.
-  const [names, setNames] = createSignal<Record<string, string>>({});
+  const [ticked, setTicked] = createSignal<Record<string, Product>>({});
+  const initial = [...props.value];
+  const stored = createQuery(() => ({
+    queryKey: tenantKey("product-picker-stored", initial),
+    queryFn: () => findProducts(initial),
+    enabled: initial.length > 0,
+  }));
   const results = createQuery(() => ({
     queryKey: tenantKey("product-picker", q().trim()),
     queryFn: () =>
@@ -19,10 +44,17 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
         }),
       ),
   }));
-  const toggle = (id: string, name: string, on: boolean) => {
-    setNames({ ...names(), [id]: name });
-    props.onChange(on ? [...props.value, id] : props.value.filter((x) => x !== id));
+  const toggle = (p: Product, on: boolean) => {
+    setTicked({ ...ticked(), [p.id]: p });
+    props.onChange(on ? [...props.value, p.id] : props.value.filter((x) => x !== p.id));
   };
+  const known = (id: string) => ticked()[id] ?? stored.data?.find((p) => p.id === id);
+  const named = (p: Product): JSX.Element => (
+    <span class="flex items-center gap-2">
+      <ProductThumb image={p.image} />
+      {productName(p.name)}
+    </span>
+  );
   const selectedOnly = () =>
     props.value.filter((id) => !results.data?.items.some((p) => p.id === id));
 
@@ -35,14 +67,18 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
         value={q()}
         onChange={setQ}
       />
-      <ul class="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border border-border px-3 py-2 empty:hidden">
+      <ul class="flex max-h-64 flex-col gap-2 overflow-y-auto rounded-md border border-border px-3 py-2 empty:hidden">
         <For each={selectedOnly()}>
           {(id) => (
             <li>
               <Checkbox
-                label={names()[id] ?? id}
+                label={(() => {
+                  const p = known(id);
+                  if (p) return named(p);
+                  return stored.isPending ? t("common.loading") : t("products.gone");
+                })()}
                 checked
-                onChange={() => toggle(id, names()[id] ?? id, false)}
+                onChange={() => props.onChange(props.value.filter((x) => x !== id))}
               />
             </li>
           )}
@@ -51,9 +87,9 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
           {(p) => (
             <li>
               <Checkbox
-                label={productName(p.name)}
+                label={named(p)}
                 checked={props.value.includes(p.id)}
-                onChange={(on) => toggle(p.id, productName(p.name), on)}
+                onChange={(on) => toggle(p, on)}
               />
             </li>
           )}

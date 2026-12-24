@@ -2,11 +2,15 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  Icon,
+  Menu,
   SelectField,
   showToast,
   TextField,
@@ -14,13 +18,14 @@ import {
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
+import { parameterName } from "../components/ParameterValues.tsx";
+import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { CONTENT_LOCALES, codify, compactI18n } from "../lib/product-form.ts";
 import { useParameters } from "../lib/queries.ts";
 
-type Parameter = Schemas["Parameter"];
+type Parameter = Schemas["ParameterRow"];
 type Kind = Schemas["ParameterKind"];
 type Input = Schemas["ParameterInput"];
 const KINDS: Kind[] = ["text", "number", "bool"];
@@ -33,10 +38,11 @@ const blank = (): Input => ({
   filterable: false,
 });
 
-function displayName(p: Parameter): string {
-  for (const l of contentLocales()) if (p.name_i18n[l]) return p.name_i18n[l];
-  return p.key;
-}
+const kindName = (p: Parameter) =>
+  t(`parameters.kind_${p.kind}`) + (p.kind === "number" && p.unit ? ` (${p.unit})` : "");
+
+const shownWhere = (p: Parameter) =>
+  p.filterable ? t("parameters.onProductAndFilter") : t("parameters.onProduct");
 
 export default function Parameters() {
   const qc = useQueryClient();
@@ -46,6 +52,8 @@ export default function Parameters() {
   const [deleting, setDeleting] = createSignal<Parameter | null>(null);
   const [error, setError] = createSignal<string>();
 
+  const byName = (items: Parameter[]) =>
+    [...items].sort((a, b) => parameterName(a).localeCompare(parameterName(b), locale()));
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("parameters") });
   const open = (p: Parameter | "new") => {
     setForm(
@@ -121,7 +129,11 @@ export default function Parameters() {
 
   return (
     <>
-      <PageHeader title={t("parameters.title")} actions={newButton()} />
+      <PageHeader
+        title={t("parameters.title")}
+        description={t("parameters.lead")}
+        actions={newButton()}
+      />
       <QueryState query={list}>
         {(page) => (
           <Show
@@ -146,44 +158,61 @@ export default function Parameters() {
                   <thead>
                     <tr>
                       <Th>{t("products.colName")}</Th>
-                      <Th>{t("parameters.key")}</Th>
-                      <Th>{t("parameters.kind")}</Th>
-                      <Th>{t("parameters.unit")}</Th>
-                      <Th>{t("parameters.filterable")}</Th>
+                      <Th class="hidden @2xl:table-cell">{t("parameters.kind")}</Th>
+                      <Th class="hidden @2xl:table-cell">{t("parameters.inShop")}</Th>
+                      <Th class="text-right">{t("parameters.products")}</Th>
                       <Th srOnly>{t("common.actions")}</Th>
                     </tr>
                   </thead>
                   <tbody>
-                    <For each={page.items}>
+                    <For each={byName(page.items)}>
                       {(p) => (
                         <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{displayName(p)}</td>
-                          <td class={`${tdClass} font-mono text-xs text-muted-foreground`}>
-                            {p.key}
-                          </td>
-                          <td class={tdClass}>{t(`parameters.kind_${p.kind}`)}</td>
-                          <td class={`${tdClass} font-mono text-xs`}>{p.unit ?? "—"}</td>
                           <td class={tdClass}>
+                            <button
+                              type="button"
+                              class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
+                              onClick={() => open(p)}
+                            >
+                              {parameterName(p)}
+                            </button>
+                            <span class="block text-sm text-muted-foreground @2xl:hidden">
+                              {kindName(p)} · {shownWhere(p)}
+                            </span>
+                          </td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>{kindName(p)}</td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>
                             <Show
                               when={p.filterable}
-                              fallback={<span class="text-muted-foreground">{t("common.no")}</span>}
+                              fallback={<span class="text-muted-foreground">{shownWhere(p)}</span>}
                             >
-                              <Badge tone="info">{t("common.yes")}</Badge>
+                              <Badge tone="info">{shownWhere(p)}</Badge>
                             </Show>
                           </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button category="tertiary" size="small" onClick={() => open(p)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {displayName(p)}</span>
-                            </Button>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              iconOnly
-                              icon="remove"
-                              aria-label={`${t("common.delete")}: ${displayName(p)}`}
-                              title={t("common.delete")}
-                              onClick={() => setDeleting(p)}
+                          <td class={`${tdClass} figures text-right`}>{p.product_count}</td>
+                          <td class={`${tdClass} w-10 pl-0 text-right`}>
+                            <Menu
+                              triggerLabel={`${t("common.actions")}: ${parameterName(p)}`}
+                              trigger={<Icon name="ellipsis_v" />}
+                              triggerClass={buttonClass({
+                                category: "tertiary",
+                                size: "small",
+                                iconOnly: true,
+                              })}
+                              items={[
+                                {
+                                  label: t("common.edit"),
+                                  icon: "pencil",
+                                  onSelect: () => open(p),
+                                },
+                                {
+                                  label: t("common.delete"),
+                                  icon: "remove",
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => setDeleting(p),
+                                },
+                              ]}
                             />
                           </td>
                         </tr>
@@ -234,23 +263,12 @@ export default function Parameters() {
               />
             )}
           </For>
-          <div class="grid grid-cols-2 gap-4">
-            <TextField
-              label={t("parameters.key")}
-              description={t("parameters.keyHint")}
-              value={form().key}
-              inputClass="figures"
-              placeholder={codify(Object.values(compactI18n(form().name_i18n))[0] ?? "")}
-              maxLength={64}
-              onChange={(v) => setForm({ ...form(), key: v })}
-            />
-            <SelectField
-              label={t("parameters.kind")}
-              value={form().kind}
-              options={KINDS.map((k) => ({ value: k, label: t(`parameters.kind_${k}`) }))}
-              onChange={(v) => setForm({ ...form(), kind: v as Kind })}
-            />
-          </div>
+          <SelectField
+            label={t("parameters.kind")}
+            value={form().kind}
+            options={KINDS.map((k) => ({ value: k, label: t(`parameters.kind_${k}`) }))}
+            onChange={(v) => setForm({ ...form(), kind: v as Kind })}
+          />
           <Show when={form().kind === "number"}>
             <TextField
               label={t("parameters.unit")}
@@ -265,6 +283,17 @@ export default function Parameters() {
             checked={form().filterable ?? false}
             onChange={(v) => setForm({ ...form(), filterable: v })}
           />
+          <Collapse summary={t("parameters.advanced")}>
+            <TextField
+              label={t("parameters.key")}
+              description={t("parameters.keyHint")}
+              value={form().key}
+              inputClass="figures"
+              placeholder={codify(Object.values(compactI18n(form().name_i18n))[0] ?? "")}
+              maxLength={64}
+              onChange={(v) => setForm({ ...form(), key: v })}
+            />
+          </Collapse>
           <Show when={error()}>
             <Alert tone="error">{error()}</Alert>
           </Show>
@@ -275,9 +304,9 @@ export default function Parameters() {
         open={deleting() !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={t("parameters.deleteTitle", {
-          name: deleting() ? displayName(deleting() as Parameter) : "",
+          name: deleting() ? parameterName(deleting() as Parameter) : "",
         })}
-        description={t("parameters.deleteDesc")}
+        description={plural("parameters.deleteDesc", deleting()?.product_count ?? 0)}
         confirmLabel={t("common.delete")}
         cancelLabel={t("common.cancel")}
         danger

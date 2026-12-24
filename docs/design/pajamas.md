@@ -77,6 +77,10 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
+4. On a phone at most three columns: the others are `hidden @2xl:table-cell` (`main` is the
+   container) and what matters repeats as a second line under the name with `@2xl:hidden`. Row
+   actions go into one `Menu`; bulk buttons appear only after something is selected, in a bar
+   that stays at the bottom of the view.
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
 1. `PageHeader`: the title names the record, `description` starts with the state badges,
@@ -96,7 +100,9 @@ Long settings: one `FieldGroup` (or `Card`) per topic.
 **Editor page** (product/content editors): `PageHeader back`; same two-column grid as the
 detail page with the form `Card`s in the main column and status/visibility/media cards in the
 aside; one Save in a sticky form footer after the fields (keyboard users reach it by tabbing
-forward; e2e relies on it), destructive action on the right of that footer.
+forward; e2e relies on it), destructive actions in a "More actions" `Menu` beside the title. Most
+used parts first; rare ones are a `Collapse` with a one-line summary that opens by itself when a
+refused save complains about it (reference: `pages/ProductEditor.tsx`).
 
 ## Migration checklist (per page)
 
