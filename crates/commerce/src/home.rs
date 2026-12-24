@@ -223,7 +223,7 @@ pub struct HeroTest {
 pub struct HomeRevision {
     /// The live version; null before the first change of the page.
     pub live: Option<Uuid>,
-    /// The `id` of the saved draft.
+    /// The `id` of the saved draft; null without one.
     pub draft: Option<Uuid>,
 }
 
@@ -259,10 +259,10 @@ pub struct EmptySection {
 /// What the home page editor starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HomeEditor {
-    /// A save sends it back.
+    /// Send it with a save; after the save, `draft` is the id it returned.
     pub revision: HomeRevision,
-    /// The e-mail of who changed the draft or the live page last; null for people who left the
-    /// team.
+    /// The e-mail of who changed the draft or the live page last; null before the first change and
+    /// for people who left the team.
     pub changed_by: Option<String>,
     /// The live hero.
     pub hero: HomeHero,
@@ -298,7 +298,7 @@ async fn changed_by(tx: &mut TenantTx) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar!(
         r#"SELECT s.email AS "email?" FROM home_versions v
            LEFT JOIN staff_members s ON s.user_id = v.created_by
-           ORDER BY v.updated_at DESC, v.number DESC NULLS FIRST LIMIT 1"#
+           ORDER BY v.updated_at DESC, v.number DESC NULLS LAST LIMIT 1"#
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -561,8 +561,11 @@ pub(crate) async fn merge_hero(
     copy: &HeroCopy,
 ) -> Result<(), Error> {
     let draft = sqlx::query!(
-        "DELETE FROM home_versions WHERE number IS NULL
-         RETURNING sections, own_sections, created_by"
+        r#"DELETE FROM home_versions d WHERE number IS NULL
+           RETURNING sections, own_sections, created_by, updated_at,
+                     EXISTS (SELECT 1 FROM home_versions live
+                             WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)
+                     AS "live_changed!""#
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -573,7 +576,16 @@ pub(crate) async fn merge_hero(
     if let Some(draft) = draft {
         let mut content = Content::parse(draft.sections, draft.own_sections)?;
         content.hero.take(copy);
-        insert(tx, &draft.created_by, None, &content).await?;
+        let id = insert(tx, &draft.created_by, None, &content).await?;
+        if draft.live_changed {
+            sqlx::query!(
+                "UPDATE home_versions SET updated_at = $1 WHERE id = $2",
+                draft.updated_at,
+                id
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
     }
     Ok(())
 }

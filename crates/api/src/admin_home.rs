@@ -133,11 +133,11 @@ pub struct HomePreview {
     /// A language of one of the shop's markets.
     #[schema(example = "sk")]
     pub locale: String,
-    /// The market to show; left out = the one that speaks `locale` first.
+    /// A market with this language and a domain; left out = the one that speaks it first.
     pub market: Option<Uuid>,
 }
 
-/// A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`.
+/// A preview link (1 hour) that shows the draft in the live theme, in one market and language.
 #[utoipa::path(
     post,
     path = "/admin/v1/home/preview",

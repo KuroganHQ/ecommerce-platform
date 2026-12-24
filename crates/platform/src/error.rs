@@ -153,7 +153,7 @@ pub struct Problem {
     pub detail: Option<String>,
     /// Stable machine-readable error code, e.g. `not_found`.
     pub code: String,
-    /// The refused field of the body, where the route names it, e.g. `s-story.text.sk`.
+    /// The refused section or field, where the route names it, e.g. `s-story.text.sk`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
 }

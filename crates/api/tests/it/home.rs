@@ -692,7 +692,21 @@ async fn the_editor_tells_that_the_live_page_is_newer_than_the_draft(db: PgPool)
     assert_eq!(read["draft"]["live_changed"], true);
     assert_eq!(read["changed_by"], "jana@example.test", "the last change");
 
-    let (status, body) = c.admin(based_on(&read["revision"], "Léto 2")).await;
+    testkit::staff(&c.runtime, c.shop.tenant, "boss", "owner").await;
+    let id = start_with(&c.runtime, c.shop.tenant, hero_arms()).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::experiments::promote(&mut tx, "boss", id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let after = c.editor().await;
+    assert_eq!(after["draft"]["live_changed"], true, "still the old page");
+    assert_eq!(after["changed_by"], "boss@example.test");
+
+    let mut draft = title("Léto 2");
+    draft["revision"] = after["revision"].clone();
+    draft["winner_since"] = after["winner_since"].clone();
+    let (status, body) = c.admin(Call::put(DRAFT, draft)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(c.editor().await["draft"]["live_changed"], false);
 }
@@ -1475,6 +1489,7 @@ async fn a_winner_becomes_the_hero_of_the_page_and_of_the_open_draft(db: PgPool)
     draft["hero"]["title"] = json!({ "cs": "Podzim" });
     assert_eq!(after["draft"]["hero"], draft["hero"]);
     assert_eq!(after["draft"]["sections"][0]["id"], "s-draft");
+    assert_eq!(after["draft"]["live_changed"], false, "it has the winner");
 
     c.refused(Call::post(PUBLISH, saved), "home_draft_changed")
         .await;

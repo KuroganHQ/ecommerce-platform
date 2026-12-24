@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.email AS \"email?\" FROM home_versions v\n           LEFT JOIN staff_members s ON s.user_id = v.created_by\n           ORDER BY v.updated_at DESC, v.number DESC NULLS FIRST LIMIT 1",
+  "query": "SELECT s.email AS \"email?\" FROM home_versions v\n           LEFT JOIN staff_members s ON s.user_id = v.created_by\n           ORDER BY v.updated_at DESC, v.number DESC NULLS LAST LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "ae54386e9032cf64cb02e15df2a2f97b1561fa3bd84362e29994e34bedb37bfb"
+  "hash": "4ddd4baa82a928bb53feb5db5531499c7d8b28f14823e77de4336e25dd25e1bc"
 }
