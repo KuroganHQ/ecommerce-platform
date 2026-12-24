@@ -287,9 +287,10 @@ async fn call_model(
     };
     tx.commit().await?;
 
+    let asked = ai.models.get(FEATURE);
     let conversation = Conversation {
         feature: FEATURE,
-        model: &ai.helper_model,
+        model: asked,
         system: SYSTEM,
         tools: &tool_defs,
         messages: &messages,
@@ -308,11 +309,7 @@ async fn call_model(
         Ok(t) => (t.usage, t.model.as_str()),
         Err(Failure { usage, model, .. }) => (*usage, model.as_str()),
     };
-    let model = if model.is_empty() {
-        &ai.helper_model
-    } else {
-        model
-    };
+    let model = if model.is_empty() { asked } else { model };
     record_usage_in(&mut tx, ai, &reply.subject, FEATURE, model, &usage).await?;
     let error = match result {
         Ok(t)

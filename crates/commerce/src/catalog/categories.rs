@@ -2,6 +2,8 @@
 //! mutation takes a per-tenant advisory lock, so concurrent moves cannot build a cycle that
 //! each move alone would not.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -74,6 +76,8 @@ pub struct Category {
 pub struct CategoryNode {
     #[serde(flatten)]
     pub category: Category,
+    /// Products in the category itself, without its subcategories.
+    pub product_count: i64,
     #[schema(no_recursion)]
     pub children: Vec<CategoryNode>,
 }
@@ -422,7 +426,7 @@ async fn load(tx: &mut TenantTx, id: Option<Uuid>) -> Result<Vec<Category>, Erro
     .await?
     .into_iter()
     .fold(
-        std::collections::HashMap::<Uuid, Vec<CategoryTranslation>>::new(),
+        HashMap::<Uuid, Vec<CategoryTranslation>>::new(),
         |mut acc, r| {
             acc.entry(r.category_id)
                 .or_default()
@@ -458,33 +462,42 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Category, Error> {
 /// The whole tree, roots first, siblings by position.
 pub async fn tree(tx: &mut TenantTx) -> Result<Vec<CategoryNode>, Error> {
     let all = load(tx, None).await?;
-    Ok(build_tree(all))
+    let counts = sqlx::query!(
+        r#"SELECT category_id, count(*) AS "n!" FROM product_categories GROUP BY category_id"#
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.category_id, r.n))
+    .collect();
+    Ok(build_tree(all, &counts))
 }
 
-fn build_tree(all: Vec<Category>) -> Vec<CategoryNode> {
-    let mut children: std::collections::HashMap<Option<Uuid>, Vec<Category>> =
-        std::collections::HashMap::new();
+fn build_tree(all: Vec<Category>, counts: &HashMap<Uuid, i64>) -> Vec<CategoryNode> {
+    let mut children: HashMap<Option<Uuid>, Vec<Category>> = HashMap::new();
     for c in all {
         children.entry(c.parent_id).or_default().push(c);
     }
     fn attach(
         parent: Option<Uuid>,
-        children: &mut std::collections::HashMap<Option<Uuid>, Vec<Category>>,
+        children: &mut HashMap<Option<Uuid>, Vec<Category>>,
+        counts: &HashMap<Uuid, i64>,
     ) -> Vec<CategoryNode> {
         let mut level = children.remove(&parent).unwrap_or_default();
         level.sort_by_key(|c| (c.position, c.id));
         level
             .into_iter()
             .map(|category| {
-                let kids = attach(Some(category.id), children);
+                let kids = attach(Some(category.id), children, counts);
                 CategoryNode {
+                    product_count: counts.get(&category.id).copied().unwrap_or(0),
                     category,
                     children: kids,
                 }
             })
             .collect()
     }
-    attach(None, &mut children)
+    attach(None, &mut children, counts)
 }
 
 #[cfg(test)]
@@ -505,12 +518,15 @@ mod tests {
 
     #[test]
     fn builds_nested_tree_in_position_order() {
-        let tree = build_tree(vec![
-            cat(3, Some(1), 1),
-            cat(1, None, 0),
-            cat(2, Some(1), 0),
-            cat(4, None, 1),
-        ]);
+        let tree = build_tree(
+            vec![
+                cat(3, Some(1), 1),
+                cat(1, None, 0),
+                cat(2, Some(1), 0),
+                cat(4, None, 1),
+            ],
+            &HashMap::new(),
+        );
         let ids: Vec<u128> = tree.iter().map(|n| n.category.id.as_u128()).collect();
         assert_eq!(ids, [1, 4]);
         let kids: Vec<u128> = tree[0]

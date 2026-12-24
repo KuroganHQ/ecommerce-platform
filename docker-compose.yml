@@ -27,7 +27,8 @@ x-runtime-db: &runtime-db
 # with APP_ENV=prod and no key the helpers are off.
 x-ai: &ai
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  AI_HELPER_MODEL: ${AI_HELPER_MODEL:-claude-sonnet-5}
+  AI_HELPER_MODEL: ${AI_HELPER_MODEL:-claude-sonnet-5-6}
+  AI_MODELS: ${AI_MODELS:-}
   AI_THEME_MODEL: ${AI_THEME_MODEL:-claude-opus-5-5}
   AI_PLAN_QUOTAS: ${AI_PLAN_QUOTAS:-standard=2000000}
 

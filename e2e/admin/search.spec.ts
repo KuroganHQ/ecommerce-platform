@@ -146,7 +146,7 @@ test("a product opened from another product starts clean", async () => {
       ? route.fulfill({ status: 500, body: "" })
       : route.fallback(),
   );
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("#save-error")).toBeVisible();
   await open("Mikina Polozip");
   await expect(page.locator("#save-error")).toHaveCount(0);

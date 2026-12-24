@@ -18,7 +18,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
+use crate::catalog::I18n;
+use crate::catalog::products::search_pattern;
 use crate::markets::invalid;
+use crate::storefront::cards::LOW_STOCK;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -500,6 +503,13 @@ pub async fn update_settings(
 pub struct LevelRow {
     pub product_id: Uuid,
     pub sku: String,
+    /// The product's name: locale -> text.
+    pub name: I18n,
+    /// The names of the variant's option values, in option order; empty without options.
+    pub variant: Vec<I18n>,
+    /// Public-bucket key of a small rendition of the picture of the variant with the most option
+    /// values in common (its own first), else of a picture of the whole product.
+    pub image: Option<String>,
     #[serde(flatten)]
     pub level: Level,
 }
@@ -510,36 +520,88 @@ pub struct LevelPage {
     pub next_cursor: Option<Uuid>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StockFilter {
+    /// Tracked, with nothing available.
+    Out,
+    /// Tracked, with 5 or fewer available (0 included).
+    Low,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LevelFilter {
+    pub product_id: Option<Uuid>,
+    /// Case-insensitive substring of the product's name (any locale) or the variant's SKU.
+    pub q: Option<String>,
+    pub state: Option<StockFilter>,
+}
+
 /// Every variant (with default levels where none are stored), by variant id.
 pub async fn list(
     tx: &mut TenantTx,
-    product_id: Option<Uuid>,
+    filter: &LevelFilter,
     cursor: Option<Uuid>,
     limit: i64,
 ) -> Result<LevelPage, Error> {
     if !(1..=100).contains(&limit) {
         return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
     }
+    let pattern = search_pattern(filter.q.as_deref())?;
+    let at_most = filter.state.map(|s| match s {
+        StockFilter::Out => 0,
+        StockFilter::Low => LOW_STOCK,
+    });
     let rows = sqlx::query!(
-        r#"SELECT v.id, v.product_id, v.sku, l.on_hand AS "on_hand?", l.reserved AS "reserved?",
-                  l.track AS "track?", l.allow_backorder AS "allow_backorder?",
-                  l.updated_at AS "updated_at?"
-           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
-           WHERE ($1::uuid IS NULL OR v.product_id = $1) AND ($2::uuid IS NULL OR v.id > $2)
-           ORDER BY v.id LIMIT $3"#,
-        product_id,
+        r#"SELECT v.id, v.product_id, v.sku, v.on_hand AS "on_hand?", v.reserved AS "reserved?",
+                  v.track AS "track?", v.allow_backorder AS "allow_backorder?",
+                  v.updated_at AS "updated_at?",
+                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
+                            WHERE t.product_id = v.product_id), '{}') AS "name!",
+                  coalesce((SELECT jsonb_agg(x -> 'name_i18n' ORDER BY o.position)
+                            FROM product_options o CROSS JOIN LATERAL jsonb_array_elements(o."values") x
+                            WHERE o.product_id = v.product_id
+                              AND x ->> 'code' = v.option_values ->> o.code), '[]') AS "variant!",
+                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       LEFT JOIN variants pv ON pv.id = pm.variant_id
+                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
+                   WHERE pm.product_id = v.product_id
+                   ORDER BY (SELECT count(*) FROM jsonb_each_text(pv.option_values) o
+                             WHERE v.option_values ->> o.key = o.value) DESC,
+                            pm.variant_id IS NOT NULL, pm.position,
+                            r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
+                   LIMIT 1) AS image
+           FROM (SELECT v.id, v.product_id, v.sku, v.option_values, l.on_hand, l.reserved, l.track,
+                        l.allow_backorder, l.updated_at
+                 FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                 WHERE ($1::uuid IS NULL OR v.product_id = $1) AND ($2::uuid IS NULL OR v.id > $2)
+                   AND ($4::text IS NULL OR v.product_id IN (SELECT platform.search_product_ids($4))
+                        AND (v.sku ILIKE $4 OR EXISTS (SELECT 1 FROM product_translations t
+                                                       WHERE t.product_id = v.product_id
+                                                         AND t.name ILIKE $4)))
+                   AND ($5::int IS NULL OR coalesce(l.track, true)
+                        AND coalesce(l.on_hand - l.reserved, 0) <= $5)
+                 ORDER BY v.id LIMIT $3) v
+           ORDER BY v.id"#,
+        filter.product_id,
         cursor,
-        limit + 1
+        limit + 1,
+        pattern,
+        at_most
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut items: Vec<LevelRow> = rows
+    let internal = |e: serde_json::Error| Error::Internal(e.to_string());
+    let mut items = rows
         .into_iter()
         .map(|r| {
             let (on_hand, reserved) = (r.on_hand.unwrap_or(0), r.reserved.unwrap_or(0));
-            LevelRow {
+            Ok(LevelRow {
                 product_id: r.product_id,
                 sku: r.sku,
+                name: serde_json::from_value(r.name).map_err(internal)?,
+                variant: serde_json::from_value(r.variant).map_err(internal)?,
+                image: r.image,
                 level: Level {
                     variant_id: r.id,
                     on_hand,
@@ -549,9 +611,9 @@ pub async fn list(
                     allow_backorder: r.allow_backorder.unwrap_or(false),
                     updated_at: r.updated_at,
                 },
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, Error>>()?;
     let limit = usize::try_from(limit).unwrap_or(100);
     let next_cursor = (items.len() > limit).then(|| items[limit - 1].level.variant_id);
     items.truncate(limit);

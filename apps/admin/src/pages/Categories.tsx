@@ -7,19 +7,19 @@ import {
   Dialog,
   EmptyState,
   Icon,
-  type IconName,
   labelClass,
   Menu,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { contentLocales, errorMessage, t } from "../i18n/index.ts";
+import { contentLocales, errorMessage, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import {
@@ -27,10 +27,8 @@ import {
   type CategoryNode,
   categoryName,
   flatten,
-  indent,
   moveDown,
   moveUp,
-  outdent,
   type Row,
   subtreeIds,
 } from "../lib/category-tree.ts";
@@ -71,7 +69,7 @@ function NamesFields(props: { names: Names; onChange: (n: Names) => void }) {
       <p class="text-sm text-muted-foreground">{t("categories.nameHint")}</p>
       <For each={CONTENT_LOCALES}>
         {(l) => (
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid gap-4 sm:grid-cols-2">
             <TextField
               label={t("categories.name", { locale: l })}
               value={props.names[l].name}
@@ -111,6 +109,7 @@ export default function Categories() {
   const [parent, setParent] = createSignal("");
   const [formError, setFormError] = createSignal<string>();
   const [askedAbout, setAskedAbout] = createSignal<CategoryNode>();
+  const [ordering, setOrdering] = createSignal(false);
 
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("categories") });
   const close = () => {
@@ -166,7 +165,7 @@ export default function Categories() {
   }));
 
   const move = createMutation(() => ({
-    mutationFn: (v: { id: string; body: CategoryMove; focus: string }) =>
+    mutationFn: (v: { id: string; body: CategoryMove; button?: "up" | "down" }) =>
       unwrap(
         api.POST("/admin/v1/categories/{id}/move", {
           params: { header: tenantHeader(), path: { id: v.id } },
@@ -176,14 +175,9 @@ export default function Categories() {
     onSuccess: async (_, v) => {
       close();
       await refresh();
-      // Rows are re-rendered: return focus to the control that was used, or the row.
-      const el =
-        document.querySelector<HTMLButtonElement>(`[data-focus="${v.focus}"]:not([disabled])`) ??
-        document.querySelector<HTMLButtonElement>(
-          `button[data-focus^="${v.id}:"]:not([disabled])`,
-        ) ??
-        document.querySelector<HTMLElement>(`[data-focus="${v.id}:row"]`);
-      el?.focus();
+      const buttons = document.getElementById(`category-${v.id}`);
+      const used = buttons?.querySelector<HTMLElement>(`[data-move="${v.button}"]:enabled`);
+      (used ?? buttons?.querySelector<HTMLElement>("button:enabled"))?.focus();
       showToast({ title: t("categories.moved"), closeLabel: t("common.close") });
     },
     onError: toastError,
@@ -208,10 +202,23 @@ export default function Categories() {
     },
   }));
 
-  const doMove = (row: Row, body: CategoryMove | null, action: string) => {
-    // Ignore repeats while a move runs (buttons stay enabled so focus can return to them).
-    if (body && !move.isPending)
-      move.mutate({ id: row.node.id, body, focus: `${row.node.id}:${action}` });
+  const doMove = (row: Row, body: CategoryMove | null, button?: "up" | "down") => {
+    if (body && !move.isPending) move.mutate({ id: row.node.id, body, button });
+  };
+  const moveButton = (row: Row, button: "up" | "down") => {
+    const body = button === "up" ? moveUp(row) : moveDown(row);
+    const label = t(button === "up" ? "common.moveUp" : "common.moveDown");
+    return (
+      <Button
+        iconOnly
+        icon={button === "up" ? "chevron-up" : "chevron-down"}
+        data-move={button}
+        aria-label={`${label}: ${name(row.node)}`}
+        title={label}
+        disabled={!body}
+        onClick={() => doMove(row, body, button)}
+      />
+    );
   };
 
   const openCreate = (parentId = "") => {
@@ -221,25 +228,11 @@ export default function Categories() {
     setEditing({ kind: "create", parentId });
   };
 
-  const iconButton = (
-    row: Row,
-    action: string,
-    icon: IconName,
-    label: string,
-    body: CategoryMove | null,
-  ) => (
-    <Button
-      category="tertiary"
-      size="small"
-      iconOnly
-      icon={icon}
-      data-focus={`${row.node.id}:${action}`}
-      aria-label={`${label}: ${name(row.node)}`}
-      title={label}
-      disabled={!body}
-      onClick={() => doMove(row, body, action)}
-    />
-  );
+  const openEdit = (node: CategoryNode) => {
+    setNames(namesOf(node));
+    setFormError(undefined);
+    setEditing({ kind: "edit", node });
+  };
   const formId = createUniqueId();
   const moveFormId = createUniqueId();
 
@@ -247,10 +240,23 @@ export default function Categories() {
     <>
       <PageHeader
         title={t("categories.title")}
+        description={t("categories.lead")}
         actions={
-          <Button variant="confirm" onClick={() => openCreate()}>
-            {t("categories.new")}
-          </Button>
+          <Show
+            when={!ordering()}
+            fallback={
+              <Button variant="confirm" onClick={() => setOrdering(false)}>
+                {t("categories.orderDone")}
+              </Button>
+            }
+          >
+            <Show when={(tree.data?.items.length ?? 0) > 0}>
+              <Button onClick={() => setOrdering(true)}>{t("categories.order")}</Button>
+            </Show>
+            <Button variant="confirm" onClick={() => openCreate()}>
+              {t("categories.new")}
+            </Button>
+          </Show>
         }
       />
       <QueryState query={tree}>
@@ -270,103 +276,118 @@ export default function Categories() {
               />
             }
           >
-            {(() => {
-              const rows = () => flatten(data.items);
-              return (
-                <Card class="max-w-3xl" padding="none">
-                  <ul aria-label={t("categories.treeLabel")}>
-                    <For each={rows()}>
-                      {(row) => (
-                        <li
-                          class="flex h-row items-center gap-2 border-b border-border pr-2 last:border-b-0 hover:bg-subtle"
-                          style={{ "padding-left": `${1 + row.depth * 1.5}rem` }}
-                        >
-                          <span
-                            tabindex="-1"
-                            data-focus={`${row.node.id}:row`}
-                            class="min-w-0 flex-1 truncate rounded-sm text-sm"
-                            classList={{
-                              "font-semibold text-heading": row.depth === 0,
-                              "text-foreground": row.depth > 0,
-                            }}
-                          >
-                            <Show when={row.depth > 0}>
-                              <span class="mr-1 text-muted-foreground" aria-hidden="true">
-                                └
-                              </span>
-                            </Show>
-                            {name(row.node)}
-                            <span class="sr-only">
-                              {` (${t("categories.level", { n: row.depth + 1 })})`}
-                            </span>
+            <Show when={ordering()}>
+              <p class="mb-4 text-sm text-muted-foreground">{t("categories.orderHint")}</p>
+            </Show>
+            <Card class="max-w-3xl" padding="none">
+              <ul aria-label={t("categories.treeLabel")}>
+                <For each={flatten(data.items)}>
+                  {(row) => (
+                    <li
+                      class="flex min-h-12 items-center gap-3 border-b border-border py-1 pr-2 last:border-b-0 hover:bg-subtle"
+                      style={{ "padding-left": `${1 + row.depth * 1.5}rem` }}
+                    >
+                      <span class="min-w-0 flex-1 text-sm">
+                        <Show when={row.depth > 0}>
+                          <span class="mr-1 text-muted-foreground" aria-hidden="true">
+                            └
                           </span>
-                          <div class="flex shrink-0 items-center">
-                            {iconButton(row, "up", "chevron-up", t("common.moveUp"), moveUp(row))}
-                            {iconButton(
-                              row,
-                              "down",
-                              "chevron-down",
-                              t("common.moveDown"),
-                              moveDown(row),
-                            )}
-                            {iconButton(
-                              row,
-                              "outdent",
-                              "chevron-left",
-                              t("categories.outdent"),
-                              outdent(rows(), row),
-                            )}
-                            {iconButton(
-                              row,
-                              "indent",
-                              "chevron-right",
-                              t("categories.indent"),
-                              indent(rows(), row),
-                            )}
-                            <Menu
-                              triggerLabel={`${t("common.actions")}: ${name(row.node)}`}
-                              trigger={<Icon name="ellipsis_v" />}
-                              triggerClass={buttonClass({
-                                category: "tertiary",
-                                size: "small",
-                                iconOnly: true,
-                              })}
-                              items={[
-                                {
-                                  label: t("common.edit"),
-                                  onSelect: () => {
-                                    setNames(namesOf(row.node));
-                                    setFormError(undefined);
-                                    setEditing({ kind: "edit", node: row.node });
-                                  },
-                                },
-                                {
-                                  label: t("categories.moveTo"),
-                                  onSelect: () => {
-                                    setParent(row.parentId ?? "");
-                                    setEditing({ kind: "move", row });
-                                  },
-                                },
-                                {
-                                  label: t("categories.new"),
-                                  onSelect: () => openCreate(row.node.id),
-                                },
-                                {
-                                  label: t("common.delete"),
-                                  danger: true,
-                                  separatorBefore: true,
-                                  onSelect: () => setEditing({ kind: "delete", node: row.node }),
-                                },
-                              ]}
-                            />
-                          </div>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Card>
-              );
-            })()}
+                        </Show>
+                        <button
+                          type="button"
+                          class="rounded-sm text-left hover:text-accent-700 hover:underline"
+                          classList={{
+                            "font-semibold text-heading": row.depth === 0,
+                            "text-foreground": row.depth > 0,
+                          }}
+                          onClick={() => openEdit(row.node)}
+                        >
+                          {name(row.node)}
+                        </button>
+                        <span class="sr-only">
+                          {` (${t("categories.level", { n: row.depth + 1 })})`}
+                        </span>
+                      </span>
+                      <Show when={!ordering()}>
+                        <Show
+                          when={row.node.product_count > 0}
+                          fallback={
+                            <span class="text-sm text-muted-foreground">
+                              {row.node.children.length > 0
+                                ? t("categories.noneHere")
+                                : plural("products.count", 0)}
+                            </span>
+                          }
+                        >
+                          <A
+                            href={`/products?category=${row.node.id}`}
+                            class="figures text-sm text-muted-foreground hover:text-accent-700 hover:underline"
+                          >
+                            {plural("products.count", row.node.product_count)}
+                            <span class="sr-only">: {name(row.node)}</span>
+                          </A>
+                        </Show>
+                      </Show>
+                      <div id={`category-${row.node.id}`} class="flex shrink-0 gap-1">
+                        <Show when={ordering()}>
+                          {moveButton(row, "up")}
+                          {moveButton(row, "down")}
+                        </Show>
+                        <Menu
+                          triggerLabel={`${t("common.actions")}: ${name(row.node)}`}
+                          trigger={<Icon name="ellipsis_v" />}
+                          triggerClass={buttonClass({
+                            category: "tertiary",
+                            size: "small",
+                            iconOnly: true,
+                          })}
+                          items={[
+                            {
+                              label: t("common.edit"),
+                              icon: "pencil",
+                              onSelect: () => openEdit(row.node),
+                            },
+                            {
+                              label: t("categories.addBelow"),
+                              icon: "plus",
+                              onSelect: () => openCreate(row.node.id),
+                            },
+                            {
+                              label: t("common.moveUp"),
+                              icon: "chevron-up",
+                              separatorBefore: true,
+                              disabled: !moveUp(row),
+                              onSelect: () => doMove(row, moveUp(row)),
+                            },
+                            {
+                              label: t("common.moveDown"),
+                              icon: "chevron-down",
+                              disabled: !moveDown(row),
+                              onSelect: () => doMove(row, moveDown(row)),
+                            },
+                            {
+                              label: t("categories.moveTo"),
+                              icon: "list-task",
+                              onSelect: () => {
+                                setParent(row.parentId ?? "");
+                                setEditing({ kind: "move", row });
+                              },
+                            },
+                            {
+                              label: t("common.delete"),
+                              icon: "remove",
+                              danger: true,
+                              separatorBefore: true,
+                              onSelect: () => setEditing({ kind: "delete", node: row.node }),
+                            },
+                          ]}
+                        />
+                      </div>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Card>
           </Show>
         )}
       </QueryState>
@@ -374,7 +395,10 @@ export default function Categories() {
       <Dialog
         open={editing()?.kind === "create" || editing()?.kind === "edit"}
         onOpenChange={(open) => !open && close()}
-        title={editing()?.kind === "edit" ? t("categories.editTitle") : t("categories.new")}
+        title={(() => {
+          const node = edited();
+          return node ? name(node) : t("categories.new");
+        })()}
         footer={
           <>
             <Button onClick={close}>{t("common.cancel")}</Button>
@@ -465,7 +489,10 @@ export default function Categories() {
       <Dialog
         open={editing()?.kind === "move"}
         onOpenChange={(open) => !open && close()}
-        title={t("categories.moveTo")}
+        title={(() => {
+          const ed = editing();
+          return t("categories.moveTitle", { name: ed?.kind === "move" ? name(ed.row.node) : "" });
+        })()}
         size="sm"
         footer={
           <>
@@ -486,7 +513,7 @@ export default function Categories() {
               onSubmit={(e) => {
                 e.preventDefault();
                 // Larger positions append at the end of the new siblings.
-                doMove(ed.row, { parent_id: parent() || null, position: 1_000_000 }, "row");
+                doMove(ed.row, { parent_id: parent() || null, position: 1_000_000 });
               }}
             >
               <SelectField

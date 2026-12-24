@@ -425,6 +425,12 @@ async fn trouble_ends_as_a_failed_reply_and_the_conversation_stays_usable(db: Pg
         let (ai, _) = model(vec![turn]);
         assert_eq!(error(&c.ask(&ai, json!({ "message": "Hi" })).await), code);
     }
+    let mut unmatched = use_tools(&[("create_bulk_plan", json!({ "prompt": "All prices +5 %" }))]);
+    unmatched["stop_reason"] = json!("schema_enforcement_failed");
+    let (ai, _) = model(vec![unmatched]);
+    let failed = c.ask(&ai, json!({ "message": "Hi" })).await;
+    assert_eq!(error(&failed), "ai_invalid_output");
+    assert_eq!(c.count("SELECT count(*) FROM ai_bulk_plans").await, 0);
     let comparison = "Low stock (< 5): Henley <3, Basic <=4";
     let (ai, _) = model(vec![say(comparison)]);
     let answered = c.ask(&ai, json!({ "message": "What runs out?" })).await;

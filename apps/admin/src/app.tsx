@@ -14,6 +14,7 @@ import { ResetPassword } from "./pages/ResetPassword.tsx";
 const Home = lazy(() => import("./pages/Home.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Products = lazy(() => import("./pages/Products.tsx"));
+const NewProduct = lazy(() => import("./pages/NewProduct.tsx"));
 const ProductEditor = lazy(() => import("./pages/ProductEditor.tsx"));
 const Categories = lazy(() => import("./pages/Categories.tsx"));
 const Parameters = lazy(() => import("./pages/Parameters.tsx"));
@@ -116,7 +117,7 @@ export function App() {
           <Route path="/analytics" component={Dashboard} />
           <Route path="/insights" component={Insights} />
           <Route path="/products" component={Products} />
-          <Route path="/products/new" component={ProductEditor} />
+          <Route path="/products/new" component={NewProduct} />
           <Route path="/products/:id" component={ProductEditor} />
           <Route path="/categories" component={Categories} />
           <Route path="/parameters" component={Parameters} />

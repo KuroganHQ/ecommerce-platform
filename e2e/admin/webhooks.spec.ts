@@ -49,8 +49,7 @@ async function createProduct(name: string) {
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await page.getByLabel("Name *").fill(name);
-  await page.getByLabel("URL slug").click(); // filled from the name on focus
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByText("Product created")).toBeVisible();
 }
 

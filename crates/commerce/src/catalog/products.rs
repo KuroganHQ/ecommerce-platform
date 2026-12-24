@@ -603,6 +603,54 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
     Ok(())
 }
 
+/// The product as a replace document (every part kept as it is).
+pub fn product_input(p: &Product) -> ProductInput {
+    ProductInput {
+        status: p.status,
+        brand: p.brand.clone(),
+        gpsr: p.gpsr.clone(),
+        unit_measure: p.unit_measure,
+        unit_quantity: p.unit_quantity,
+        heureka_category: p.heureka_category.clone(),
+        google_category: p.google_category.clone(),
+        translations: p.translations.clone(),
+        options: p.options.clone(),
+        variants: p
+            .variants
+            .iter()
+            .map(|v| VariantInput {
+                id: Some(v.id),
+                sku: v.sku.clone(),
+                ean: v.ean.clone(),
+                option_values: v.option_values.clone(),
+                weight_g: v.weight_g,
+                is_default: v.is_default,
+            })
+            .collect(),
+        category_ids: p.category_ids.clone(),
+        media: p.media.clone(),
+        parameters: p.parameters.clone(),
+        tax_categories: p.tax_categories.clone(),
+    }
+}
+
+pub async fn set_status(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    status: ProductStatus,
+) -> Result<(), Error> {
+    let product = get_locked(tx, id).await?;
+    if product.status != status {
+        let input = ProductInput {
+            status,
+            ..product_input(&product)
+        };
+        replace(tx, actor, id, &input).await?;
+    }
+    Ok(())
+}
+
 async fn get_locked(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
     sqlx::query_scalar!("SELECT id FROM products WHERE id = $1 FOR UPDATE", id)
         .fetch_optional(&mut **tx)
@@ -1025,6 +1073,19 @@ pub struct ProductSummary {
     pub name: I18n,
     pub default_sku: Option<String>,
     pub variant_count: i64,
+    /// Public-bucket key of a small rendition of the first picture.
+    pub image: Option<String>,
+    /// The lowest price the default market sells a variant for now, in `currency` minor units;
+    /// absent when it sells none.
+    pub price_from: Option<i64>,
+    /// The variants differ in price.
+    pub price_varies: bool,
+    /// How many variants the default market sells now.
+    pub priced_count: i64,
+    /// Currency of the default market.
+    pub currency: Option<String>,
+    /// Available units of all variants whose stock is tracked; absent when none is.
+    pub stock: Option<i64>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -1061,27 +1122,41 @@ pub async fn list(
             format!("limit must be between 1 and {MAX_PAGE}"),
         ));
     }
-    let pattern = match filter.q.as_deref().map(str::trim) {
-        Some(q) if q.chars().count() > 100 => {
-            return Err(invalid("invalid_query", "q is at most 100 characters"));
-        }
-        Some(q) if !q.is_empty() => Some(format!("%{}%", like_escape(q))),
-        _ => None,
-    };
+    let pattern = search_pattern(filter.q.as_deref())?;
     let rows = sqlx::query!(
         r#"SELECT p.id, p.status, p.brand, p.created_at, p.updated_at,
                   coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
                             WHERE t.product_id = p.id), '{}') AS "name!",
                   (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.is_default) AS default_sku,
-                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS "variant_count!"
-           FROM products p
-           WHERE ($1::uuid IS NULL OR p.id < $1)
-             AND ($2::text IS NULL OR p.status = $2)
-             AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM product_categories c
-                                              WHERE c.product_id = p.id AND c.category_id = $3))
-             AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))
-           ORDER BY p.id DESC
-           LIMIT $5"#,
+                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS "variant_count!",
+                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
+                   WHERE pm.product_id = p.id
+                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
+                   LIMIT 1) AS image,
+                  m.currency AS "currency?", price.lowest AS price_from,
+                  coalesce(price.lowest <> price.highest, false) AS "price_varies!",
+                  price.priced AS "priced_count!",
+                  (SELECT sum(coalesce(l.on_hand - l.reserved, 0)) FROM variants v
+                       LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                   WHERE v.product_id = p.id AND coalesce(l.track, true)) AS stock
+           FROM (SELECT * FROM products p
+                 WHERE ($1::uuid IS NULL OR p.id < $1)
+                   AND ($2::text IS NULL OR p.status = $2)
+                   AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM product_categories c
+                                                    WHERE c.product_id = p.id AND c.category_id = $3))
+                   AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))
+                 ORDER BY p.id DESC
+                 LIMIT $5) p
+           LEFT JOIN markets m ON m.is_default
+           LEFT JOIN LATERAL (
+               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,
+                      count(*) AS priced
+               FROM variants v JOIN price_intervals i ON i.variant_id = v.id
+               WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id
+                 AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())
+           ) price ON true
+           ORDER BY p.id DESC"#,
         cursor,
         filter.status.map(ProductStatus::as_str),
         filter.category_id,
@@ -1100,6 +1175,12 @@ pub async fn list(
                 name: serde_json::from_value(r.name).map_err(internal)?,
                 default_sku: r.default_sku,
                 variant_count: r.variant_count,
+                image: r.image,
+                price_from: r.price_from,
+                price_varies: r.price_varies,
+                priced_count: r.priced_count,
+                currency: r.currency,
+                stock: r.stock,
                 created_at: r.created_at,
                 updated_at: r.updated_at,
             })
@@ -1114,6 +1195,16 @@ pub async fn list(
         None
     };
     Ok(ProductPage { items, next_cursor })
+}
+
+pub(crate) fn search_pattern(q: Option<&str>) -> Result<Option<String>, Error> {
+    match q.map(str::trim) {
+        Some(q) if q.chars().count() > 100 => {
+            Err(invalid("invalid_query", "q is at most 100 characters"))
+        }
+        Some(q) if !q.is_empty() => Ok(Some(format!("%{}%", like_escape(q)))),
+        _ => Ok(None),
+    }
 }
 
 /// Escapes `LIKE` wildcards so user input matches literally.

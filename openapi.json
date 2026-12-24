@@ -7071,6 +7071,27 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the product's name (any locale) or the variant's SKU.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "out",
+                "low"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -7097,6 +7118,24 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LevelPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -11356,6 +11395,81 @@
             }
           },
           "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/products/status": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Sets the status of up to 100 products, each like a save of its whole document: the same\nchecks, history and event. A refused product does not stop the others.",
+        "operationId": "set_product_status",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductStatusResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_products`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29523,6 +29637,7 @@
           {
             "type": "object",
             "required": [
+              "product_count",
               "children"
             ],
             "properties": {
@@ -29531,6 +29646,11 @@
                 "items": {
                   "$ref": "#/components/schemas/CategoryNode"
                 }
+              },
+              "product_count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Products in the category itself, without its subcategories."
               }
             }
           }
@@ -35165,15 +35285,35 @@
             "type": "object",
             "required": [
               "product_id",
-              "sku"
+              "sku",
+              "name",
+              "variant"
             ],
             "properties": {
+              "image": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Public-bucket key of a small rendition of the picture of the variant with the most option\nvalues in common (its own first), else of a picture of the whole product."
+              },
+              "name": {
+                "$ref": "#/components/schemas/BTreeMap",
+                "description": "The product's name: locale -> text."
+              },
               "product_id": {
                 "type": "string",
                 "format": "uuid"
               },
               "sku": {
                 "type": "string"
+              },
+              "variant": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BTreeMap"
+                },
+                "description": "The names of the variant's option values, in option order; empty without options."
               }
             }
           }
@@ -35707,6 +35847,13 @@
             "items": {
               "$ref": "#/components/schemas/Market"
             }
+          },
+          "shop_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address of the default market's shop; absent without a verified domain."
           }
         }
       },
@@ -37941,7 +38088,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Parameter"
+              "$ref": "#/components/schemas/ParameterRow"
             }
           },
           "next_cursor": {
@@ -37952,6 +38099,27 @@
             "description": "Pass as `cursor` for the next page (the last key); absent on the last page."
           }
         }
+      },
+      "ParameterRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Parameter"
+          },
+          {
+            "type": "object",
+            "required": [
+              "product_count"
+            ],
+            "properties": {
+              "product_count": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Products with a value for it, on the product or on a variant."
+              }
+            }
+          }
+        ],
+        "description": "A parameter in the list."
       },
       "ParameterValue": {
         "type": "object",
@@ -39424,6 +39592,65 @@
           "archived"
         ]
       },
+      "ProductStatusChange": {
+        "type": "object",
+        "required": [
+          "ids",
+          "status"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "1-100 different products."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProductStatusItem": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Problem",
+                "description": "Why this product stayed as it was; absent when it has the status now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProductStatusResult": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductStatusItem"
+            },
+            "description": "One entry per product, in the order of the request."
+          }
+        }
+      },
       "ProductSummary": {
         "type": "object",
         "description": "A row of the product list.",
@@ -39432,6 +39659,8 @@
           "status",
           "name",
           "variant_count",
+          "price_varies",
+          "priced_count",
           "created_at",
           "updated_at"
         ],
@@ -39446,6 +39675,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Currency of the default market."
+          },
           "default_sku": {
             "type": [
               "string",
@@ -39456,12 +39692,44 @@
             "type": "string",
             "format": "uuid"
           },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small rendition of the first picture."
+          },
           "name": {
             "$ref": "#/components/schemas/BTreeMap",
             "description": "Locale -> name."
           },
+          "price_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest price the default market sells a variant for now, in `currency` minor units;\nabsent when it sells none."
+          },
+          "price_varies": {
+            "type": "boolean",
+            "description": "The variants differ in price."
+          },
+          "priced_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants the default market sells now."
+          },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
+          },
+          "stock": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Available units of all variants whose stock is tracked; absent when none is."
           },
           "updated_at": {
             "type": "string",

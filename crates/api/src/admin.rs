@@ -67,6 +67,8 @@ async fn me(user: StaffUser, State(s): State<AppState>) -> Result<Json<Me>, Erro
 #[derive(Serialize, ToSchema)]
 pub struct MarketList {
     pub items: Vec<Market>,
+    /// Address of the default market's shop; absent without a verified domain.
+    pub shop_url: Option<String>,
 }
 
 #[utoipa::path(
@@ -87,8 +89,11 @@ async fn list_markets(
 ) -> Result<Json<MarketList>, Error> {
     let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
     let items = markets::list(&mut tx).await?;
+    let shop_url = markets::shop_host(&mut tx)
+        .await?
+        .map(|host| s.public_urls.base(&host));
     tx.commit().await?;
-    Ok(Json(MarketList { items }))
+    Ok(Json(MarketList { items, shop_url }))
 }
 
 const CREATE_MARKET: &str = "POST /admin/v1/markets";
