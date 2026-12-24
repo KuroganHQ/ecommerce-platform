@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DraftLine } from "./new-order.ts";
-import { additions, itemChanges, someChange } from "./order-items.ts";
+import { byProduct, itemChanges, someChange } from "./order-items.ts";
 
 const lines = [
   { id: "shirt", quantity: 2 },
@@ -46,18 +46,29 @@ describe("itemChanges", () => {
   });
 });
 
-describe("additions", () => {
-  it("asks for each added item alone, never for a removed one", () => {
-    const changes = itemChanges(lines, {
-      typed: { shirt: "5", hoodie: "0" },
-      added: [added("cap", "1")],
+describe("byProduct", () => {
+  it("asks for one product at a time, with every row that changes it", () => {
+    const order = [
+      { id: "cap-1", quantity: 1, variant_id: "cap" },
+      { id: "hoodie", quantity: 1, variant_id: null },
+    ];
+    const changes = itemChanges(order, {
+      typed: { "cap-1": "3", hoodie: "0" },
+      added: [added("cap", "2"), added("scarf", "1")],
     });
-    expect(additions(lines, changes)).toEqual([
+    expect(byProduct(order, changes)).toEqual([
       {
-        id: "shirt",
-        changes: { lines: [{ order_line_id: "shirt", quantity: 5 }], add: [] },
+        rows: ["cap-1", "cap"],
+        changes: {
+          lines: [{ order_line_id: "cap-1", quantity: 3 }],
+          add: [{ variant_id: "cap", quantity: 2 }],
+        },
       },
-      { id: "cap", changes: { lines: [], add: [{ variant_id: "cap", quantity: 1 }] } },
+      {
+        rows: ["hoodie"],
+        changes: { lines: [{ order_line_id: "hoodie", quantity: 0 }], add: [] },
+      },
+      { rows: ["scarf"], changes: { lines: [], add: [{ variant_id: "scarf", quantity: 1 }] } },
     ]);
   });
 });

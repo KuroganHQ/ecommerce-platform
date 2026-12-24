@@ -5008,6 +5008,7 @@ export const cs: Dictionary = {
       last_item:
         "V objednávce musí zůstat aspoň jedna položka. Chcete-li odebrat vše, zavřete toto okno a v nabídce Další akce zvolte Zrušit objednávku.",
       already_refunded: "Za některé z těchto kusů se už peníze vrátily, nejde je proto odebrat.",
+      nothing_to_change: "Objednávka už tyto položky má.",
       order_changed:
         "Objednávka nebo cena se mezitím změnila. Vaše změna se zatím neprovedla. Zkontrolujte nový výsledek a potvrďte ho znovu.",
       order_cancelled: "Objednávka je zrušená.",

@@ -5033,6 +5033,7 @@ export const sk: Dictionary = {
         "V objednávke musí zostať aspoň jedna položka. Ak chcete odobrať všetko, zatvorte toto okno a v ponuke Ďalšie akcie zvoľte Zrušiť objednávku.",
       already_refunded:
         "Za niektoré z týchto kusov sa už peniaze vrátili, nedajú sa preto odobrať.",
+      nothing_to_change: "Objednávka už tieto položky má.",
       order_changed:
         "Objednávka alebo cena sa medzitým zmenila. Vaša zmena sa zatiaľ neurobila. Skontrolujte nový výsledok a potvrďte ho znova.",
       order_cancelled: "Objednávka je zrušená.",

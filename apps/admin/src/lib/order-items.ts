@@ -2,11 +2,11 @@ import type { Schemas } from "./api.ts";
 import { ApiError } from "./authed-fetch.ts";
 import { type DraftLine, validQuantity } from "./new-order.ts";
 
-type Line = Pick<Schemas["OrderLineView"], "id" | "quantity">;
+type Line = Pick<Schemas["OrderLineView"], "id" | "quantity" | "variant_id">;
 type Changes = Required<Schemas["ItemChanges"]>;
 
 export interface ItemsDraft {
-  typed: Record<string, string>;
+  typed: Record<string, string | undefined>;
   added: DraftLine[];
 }
 
@@ -30,26 +30,36 @@ export function itemChanges(lines: readonly Line[], draft: ItemsDraft): Changes 
 export const someChange = (changes: Changes | undefined): changes is Changes =>
   changes !== undefined && changes.lines.length + changes.add.length > 0;
 
-export function additions(
+export function byProduct(
   lines: readonly Line[],
   changes: Changes | undefined,
-): { id: string; changes: Changes }[] {
-  if (!changes) return [];
-  const more = changes.lines.filter((c) =>
-    lines.some((l) => l.id === c.order_line_id && c.quantity > l.quantity),
-  );
-  return [
-    ...more.map((line) => ({ id: line.order_line_id, changes: { lines: [line], add: [] } })),
-    ...changes.add.map((line) => ({ id: line.variant_id, changes: { lines: [], add: [line] } })),
-  ];
+): { rows: string[]; changes: Changes }[] {
+  const products = new Map<string, { rows: string[]; changes: Changes }>();
+  const of = (product: string, row: string) => {
+    const found = products.get(product) ?? { rows: [], changes: { lines: [], add: [] } };
+    products.set(product, found);
+    found.rows.push(row);
+    return found.changes;
+  };
+  for (const line of changes?.lines ?? []) {
+    const id = line.order_line_id;
+    of(lines.find((l) => l.id === id)?.variant_id ?? id, id).lines.push(line);
+  }
+  for (const line of changes?.add ?? []) of(line.variant_id, line.variant_id).add.push(line);
+  return [...products.values()];
 }
 
-const itemRefusals = ["out_of_stock", "insufficient_stock", "unknown_variant"] as const;
+const itemRefusals = [
+  "out_of_stock",
+  "insufficient_stock",
+  "unknown_variant",
+  "already_refunded",
+] as const;
 const refusals = [
   ...itemRefusals,
   "total_higher",
   "last_item",
-  "already_refunded",
+  "nothing_to_change",
   "order_changed",
   "order_cancelled",
   "order_shipped",

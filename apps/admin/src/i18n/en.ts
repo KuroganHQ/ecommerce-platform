@@ -5042,6 +5042,7 @@ export const en = {
       last_item:
         "An order needs at least one item. To remove everything, close this window and choose Cancel order under More actions.",
       already_refunded: "Some of these pieces were already refunded, so they cannot be removed.",
+      nothing_to_change: "The order already has these items.",
       order_changed:
         "The order or a price changed meanwhile. Nothing was changed by you yet. Check the new result and confirm again.",
       order_cancelled: "The order is cancelled.",

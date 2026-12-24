@@ -17,7 +17,7 @@ import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from ".
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import { validQuantity } from "../../lib/new-order.ts";
 import {
-  additions,
+  byProduct,
   type ItemsDraft,
   itemChanges,
   itemRefusalOf,
@@ -61,8 +61,10 @@ async function mayChange(id: string): Promise<"yes" | Refusal> {
 
 export function ChangeItems(props: Data) {
   const [open, setOpen] = createSignal(false);
+  const [unsettled, setUnsettled] = createSignal(false);
   let opener: HTMLButtonElement | undefined;
-  const close = () => {
+  const close = (unanswered: boolean) => {
+    setUnsettled(unanswered);
     setOpen(false);
     setTimeout(() => opener?.focus());
   };
@@ -95,14 +97,14 @@ export function ChangeItems(props: Data) {
           )}
         </Match>
       </Switch>
-      <Show when={open()}>
-        <ItemsDialog data={props.data} onClose={close} />
+      <Show when={open() || unsettled()}>
+        <ItemsDialog data={props.data} open={open()} onClose={close} />
       </Show>
     </>
   );
 }
 
-function ItemsDialog(props: Data & { onClose: () => void }) {
+function ItemsDialog(props: Data & { open: boolean; onClose: (unanswered: boolean) => void }) {
   const qc = useQueryClient();
   const refresh = useFulfillmentRefresh();
   const { can } = useMembership();
@@ -145,19 +147,20 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
   const settled = () => preview.isSuccess && !preview.isPlaceholderData && !preview.isFetching;
   const forAdmin = () => shown()?.refund != null && !can("admin");
   createEffect(() => {
-    if (refusalOf(preview.error) === "order_changed") void refresh();
+    const code = refusalOf(preview.error);
+    if (code === "order_changed" || code === "nothing_to_change") void refresh();
   });
 
   const refused = createQuery(() => ({
     queryKey: tenantKey("order-items-refused", id, asked()),
     queryFn: async () => {
       const found = await Promise.all(
-        additions(lines(), asked()).map((one) =>
+        byProduct(lines(), asked()).map((one) =>
           askPreview(id, one.changes).then(
             () => [],
             (error: unknown) => {
               const code = itemRefusalOf(error);
-              return code ? [{ id: one.id, code }] : [];
+              return code ? [{ rows: one.rows, code }] : [];
             },
           ),
         ),
@@ -170,7 +173,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
   }));
   const itemError = (item: string) => {
     const found =
-      itemRefusalOf(preview.error) && refused.data?.find((refusal) => refusal.id === item);
+      itemRefusalOf(preview.error) && refused.data?.find((refusal) => refusal.rows.includes(item));
     return found ? t(`orderItems.refused.${found.code}`) : undefined;
   };
 
@@ -189,7 +192,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
   const close = () => {
     if (sending()) return;
     if (unanswered()) void refresh();
-    props.onClose();
+    props.onClose(unanswered() !== undefined);
   };
 
   const send = async () => {
@@ -225,7 +228,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
       submit.done();
       void refresh();
       if (!alive) return;
-      props.onClose();
+      props.onClose(false);
       showToast({ title: t("orderItems.done"), closeLabel: t("common.close") });
     } catch (error) {
       if (!alive) return;
@@ -237,7 +240,8 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
       const code = refusalOf(error);
       if (code === "iban_required" || code === "invalid_iban")
         return stopAtIban(refusalText(error));
-      stop(code === "order_changed" ? "warning" : "error", refusalText(error));
+      const stale = code === "order_changed" || code === "nothing_to_change";
+      stop(stale ? "warning" : "error", refusalText(error));
       void refresh();
       void preview.refetch();
     } finally {
@@ -261,7 +265,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
 
   return (
     <Dialog
-      open
+      open={props.open}
       onOpenChange={(open) => !open && close()}
       title={t("orderItems.title")}
       footer={
@@ -298,6 +302,8 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
               const now = () => String(line(lineId)?.quantity ?? 0);
               const typed = () => draft.typed[lineId] ?? now();
               const gone = () => typed().trim() === "0";
+              const type = (value: string) =>
+                edit(() => setDraft("typed", lineId, value === now() ? undefined : value));
               return (
                 <ItemRow
                   name={name()}
@@ -305,7 +311,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
                   image={image(lineId)}
                   price={line(lineId)?.unit_price}
                   quantity={typed()}
-                  onQuantity={(value) => edit(() => setDraft("typed", lineId, value))}
+                  onQuantity={type}
                   hint={
                     gone()
                       ? t("orderItems.removed")
@@ -318,7 +324,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
                   action={t(gone() ? "orderItems.putBack" : "newOrder.removeItem", {
                     name: name(),
                   })}
-                  onAction={() => edit(() => setDraft("typed", lineId, gone() ? now() : "0"))}
+                  onAction={() => type(gone() ? now() : "0")}
                 />
               );
             }}

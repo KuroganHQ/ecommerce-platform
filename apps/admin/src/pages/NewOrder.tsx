@@ -323,8 +323,6 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (!same(total)) return stop("warning", newTotal(total));
       const body = { order, total_minor: total.amount_minor, currency: total.currency };
       posted = true;
-      picks += 1;
-      setLoading(undefined);
       const answer = await api.POST("/admin/v1/orders", {
         params: { header: sending.header(body) },
         body,
@@ -351,7 +349,14 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       askAgain = answered;
       if (answered) qc.removeQueries({ queryKey: tenantKey("order-preview"), type: "inactive" });
       if (!done) setCreating(false);
-      fillLater?.();
+      if (posted && !answered) {
+        picks += 1;
+        setLoading(undefined);
+      } else {
+        const refusal = posted ? notice() : undefined;
+        fillLater?.();
+        if (refusal) setNotice(refusal);
+      }
       fillLater = undefined;
     }
   };

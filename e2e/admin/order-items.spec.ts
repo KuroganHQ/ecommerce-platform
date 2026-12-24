@@ -5,7 +5,15 @@ type Change = {
   lines?: { order_line_id: string; quantity: number }[];
   add?: { variant_id: string; quantity: number }[];
 };
-type Item = { id: string; sku: string; name: string; quantity: number; unit: number };
+type Item = {
+  id: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unit: number;
+  variant?: string;
+  refunded?: number;
+};
 type Answer = { status: number; json: unknown };
 
 const money = (amount_minor: number) => ({
@@ -97,13 +105,17 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     const items = order.items.flatMap((item) => {
       const to = change.lines?.find((l) => l.order_line_id === item.id)?.quantity ?? item.quantity;
       if (to < item.quantity) removed.push(shown(item, item.quantity - to));
-      if (to > item.quantity) add.push({ variant_id: item.id, quantity: to - item.quantity });
+      if (to > item.quantity)
+        add.push({ variant_id: item.variant ?? item.id, quantity: to - item.quantity });
       return to ? [{ ...item, quantity: Math.min(to, item.quantity) }] : [];
     });
     if (change.lines?.some((l) => !order.items.some((i) => i.id === l.order_line_id)))
       return problem(409, "order_changed");
+    if (items.some((i) => i.quantity < (i.refunded ?? 0))) return problem(409, "already_refunded");
     if (!add.length && !removed.length) return problem(422, "nothing_to_change");
     if (add.some((l) => state.soldOut.has(l.variant_id))) return problem(409, "insufficient_stock");
+    const caps = add.filter((l) => l.variant_id === CAP.variant_id);
+    if (caps.reduce((sum, l) => sum + l.quantity, 0) > 5) return problem(409, "insufficient_stock");
     const added = add.map((l, n) => {
       const known = [CAP, SCARF].find((c) => c.variant_id === l.variant_id);
       const same = order.items.find((i) => i.id === l.variant_id);
@@ -188,6 +200,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
       lines: o.items.map((i) => ({
         ...shown(i, i.quantity),
         id: i.id,
+        variant_id: i.variant ?? i.id,
         unit_price: money(i.unit),
         discount: money(0),
         tax: money(0),
@@ -284,6 +297,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
         body: request.postDataJSON() as Record<string, unknown>,
       });
       if (await state.before?.(route)) return;
+      if (state.refuse) return send(state.refuse);
       return ok({ order_id: "o1" });
     }
     if (path === "/orders")
@@ -608,6 +622,89 @@ test("a request that never arrived while the order changed is refused, shown ane
   ]);
 });
 
+test("a lost answer survives closing the dialog: reopened, it still makes one change", async ({
+  page,
+}) => {
+  const server = await open(page);
+  server.order.paid = false;
+  await page.reload();
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  server.before = async (route) => {
+    server.before = undefined;
+    await route.abort();
+    return true;
+  };
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("the change may already be made");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("CAP-1");
+  await change(page);
+  await expect(alert(page)).toContainText("the change may already be made");
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.posts[1]).toEqual(server.posts[0]);
+  expect(server.order.items.filter((i) => i.name === "Cap")).toHaveLength(1);
+});
+
+test("an item that was put back is no change, also after somebody else changed it", async ({
+  page,
+}) => {
+  const server = await open(page);
+  server.order.paid = false;
+  await page.reload();
+  await change(page);
+  await dialog(page).getByRole("button", { name: "Remove Shirt" }).click();
+  await dialog(page).getByRole("button", { name: "Put back Shirt" }).click();
+  await add(page, "Cap");
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  for (const item of server.order.items) if (item.name === "Shirt") item.quantity = 1;
+  server.order.version += 1;
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("Check the new result");
+  await expect(quantity(page, "Shirt")).toHaveValue("1");
+  await expect(result(page)).toContainText(kc(750));
+  await expect(result(page)).not.toContainText("× Shirt");
+});
+
+test("somebody else made the same change: staff read that nothing is left to do", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await expect(result(page)).toContainText(kc(600));
+  for (const item of server.order.items) if (item.name === "Shirt") item.quantity = 1;
+  server.order.version += 1;
+  await confirm(page).click();
+  await expect(alert(page)).toHaveText("The order already has these items.");
+  await expect(confirm(page)).toHaveAttribute("aria-disabled", "true");
+});
+
+test("a refused lower quantity and one product on two lines are named at their items", async ({
+  page,
+}) => {
+  const server = await open(page);
+  for (const item of server.order.items)
+    if (item.name === "Shirt") Object.assign(item, { quantity: 3, refunded: 2 });
+  server.order.items.push({ id: "o1-cap", ...CAP, variant: CAP.variant_id, quantity: 1 });
+  await page.reload();
+  await change(page);
+  await quantity(page, "Hoodie").fill("0");
+  await quantity(page, "Shirt").fill("1");
+  await expect(quantity(page, "Shirt")).toHaveAccessibleDescription(/already refunded/);
+  await expect(quantity(page, "Hoodie")).not.toHaveAccessibleDescription(/already refunded/);
+  await quantity(page, "Shirt").fill("3");
+  const caps = quantity(page, "Cap");
+  await caps.fill("4");
+  await add(page, "Cap");
+  await caps.nth(1).fill("3");
+  for (const cap of [caps.first(), caps.nth(1)])
+    await expect(cap).toHaveAccessibleDescription(/not enough pieces/);
+});
+
 test("what is sold out is named at its item, and what staff entered stays", async ({ page }) => {
   const server = await open(page);
   server.soldOut.add(SCARF.variant_id);
@@ -837,3 +934,31 @@ for (const moment of ["checked", "sent"] as const)
     await expect.poll(() => server.posts.length).toBe(2);
     expect(server.posts[1]).toEqual(server.posts[0]);
   });
+
+test("New order: customer details that arrived while it was refused are filled in", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders/new" });
+  await page.getByRole("searchbox", { name: "Find a product by name or SKU" }).fill("Cap");
+  await page.getByRole("button", { name: /^Cap/ }).click();
+  const details = held();
+  server.details = details.until;
+  await page
+    .getByRole("searchbox", { name: "Find a customer who already ordered" })
+    .fill("jana@example.test");
+  await page
+    .getByRole("button", { name: /Jana Nováková/ })
+    .first()
+    .click();
+  await page.getByLabel("Email", { exact: true }).fill("typed@example.test");
+  server.refuse = problem(409, "insufficient_stock");
+  server.before = async () => {
+    details.release();
+    await page.waitForTimeout(500);
+    return false;
+  };
+  await page.getByRole("button", { name: "Create order" }).click();
+  await expect(page.getByRole("alert")).toContainText("not enough stock");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue("typed@example.test");
+  await expect(page.getByLabel("Street", { exact: true })).toHaveValue("Dlouhá 12");
+});
