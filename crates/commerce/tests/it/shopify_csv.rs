@@ -160,7 +160,7 @@ async fn a_shopify_file_becomes_draft_products_once(db: PgPool) {
         (Some(150), Some("4006381333931"))
     );
     assert_eq!(
-        m.sku, "the-band-tee-m-cervena",
+        m.sku, "the-band-tee_m_cervena-1c891b12",
         "built from the handle and the values"
     );
     assert_eq!(c.price(c.shop.czk, m.id).await, Some(51_900));
@@ -213,7 +213,7 @@ async fn pictures_keep_order_and_texts_and_are_asked_for_once(db: PgPool) {
     );
     let run = c.import(&file).await;
     assert_eq!(run.progress.outcomes["new_pictures"], 3);
-    let p = c.product_with("mug-cervena").await;
+    let p = c.product_with("mug_cervena-3fb20817").await;
     assert_eq!(
         p.variants.len(),
         2,
@@ -221,7 +221,7 @@ async fn pictures_keep_order_and_texts_and_are_asked_for_once(db: PgPool) {
     );
     assert_eq!(alts(&p), ["Zepředu", "Zezadu", "Červený"]);
     let owners: Vec<Option<&str>> = p.media.iter().map(|m| m.variant_sku.as_deref()).collect();
-    assert_eq!(owners, [None, None, Some("mug-cervena")]);
+    assert_eq!(owners, [None, None, Some("mug_cervena-3fb20817")]);
 
     c.import(&file).await;
     assert_eq!(web.asked(), ["back.jpg", "front.jpg", "red.jpg"]);
@@ -230,7 +230,7 @@ async fn pictures_keep_order_and_texts_and_are_asked_for_once(db: PgPool) {
         .replace("front.jpg", "side.jpg")
         .replace("Hrnek", "Hrneček");
     c.import(&more).await;
-    let p = c.product_with("mug-cervena").await;
+    let p = c.product_with("mug_cervena-3fb20817").await;
     assert_eq!(p.media.len(), 4, "the new one is added, none is removed");
     assert_eq!(
         web.asked(),
@@ -402,8 +402,8 @@ async fn the_current_header_row_and_its_traps(db: PgPool) {
         1,
         "sold without counting, as at Shopify"
     );
-    assert_eq!(c.sum(&format!("{stocked} 'tricko-s-%'")).await, 7);
-    let skus = "SELECT count(DISTINCT sku) FROM variants WHERE sku ~ '^tricko-s-[0-9a-f]{8}$'";
+    assert_eq!(c.sum(&format!("{stocked} 'tricko_s-%'")).await, 7);
+    let skus = "SELECT count(DISTINCT sku) FROM variants WHERE sku LIKE 'tricko%'";
     assert_eq!(c.count(skus).await, 2, "S+ and S- stay apart");
 }
 
@@ -538,11 +538,7 @@ async fn rows_with_mistakes_are_listed_and_skipped(db: PgPool) {
     assert_eq!(run.progress.created, 1);
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn pictures_over_the_limit_are_listed(db: PgPool) {
-    let c = setup(db).await;
-    let web = Pictures::serve().await;
-    let urls: Vec<String> = (0..102).map(|n| web.url(&format!("{n}.jpg"))).collect();
+fn many_pictures(urls: &[String]) -> String {
     let rows: Vec<[(&str, &str); 3]> = urls
         .iter()
         .enumerate()
@@ -552,7 +548,15 @@ async fn pictures_over_the_limit_are_listed(db: PgPool) {
         })
         .collect();
     let rows: Vec<&[(&str, &str)]> = rows.iter().map(|r| &r[..]).collect();
-    let run = c.import(&csv(OLD_HEADER, &rows)).await;
+    csv(OLD_HEADER, &rows)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn pictures_over_the_limit_are_listed(db: PgPool) {
+    let c = setup(db).await;
+    let web = Pictures::serve().await;
+    let urls: Vec<String> = (0..102).map(|n| web.url(&format!("{n}.jpg"))).collect();
+    let run = c.import(&many_pictures(&urls)).await;
     let expected = [(102, "too_many_images"), (103, "too_many_images")];
     assert_eq!(codes(&run), expected);
     assert_eq!(c.product_with("mug").await.media.len(), 100);
@@ -600,4 +604,110 @@ async fn the_file_wins_over_later_changes_in_the_shop(db: PgPool) {
     tx.commit().await.unwrap();
     c.import(&file).await;
     assert_eq!(web.asked().len(), 2, "gone from the shop: downloaded again");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_built_sku_never_meets_another_product(db: PgPool) {
+    let c = setup(db).await;
+    let products = [
+        ("tee", "Red"),
+        ("tee-red", ""),
+        ("linen-shirt", "blue"),
+        ("linen", "shirt-blue"),
+        ("sign", "a_b"),
+        ("sign-2", "a/b"),
+        ("sign_2", "a/b"),
+        ("sign 2", "a/b"),
+        ("letter-c", ""),
+        ("letter-č", ""),
+    ];
+    for (handle, option) in products {
+        let title = format!("{handle} {option}");
+        let row = [
+            ("Handle", handle),
+            ("Title", title.as_str()),
+            ("Option1 Name", if option.is_empty() { "" } else { "Druh" }),
+            ("Option1 Value", option),
+        ];
+        let run = c.import(&csv(OLD_HEADER, &[&row])).await;
+        assert_eq!(run.progress.created, 1, "{title}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_row_brings_no_picture(db: PgPool) {
+    let c = setup(db).await;
+    let web = Pictures::serve().await;
+    let [a, b, both, only, wide] =
+        ["a.jpg", "b.jpg", "both.jpg", "only.jpg", "wide.jpg"].map(|n| web.url(n));
+    let own = format!("sku,title,price_cz,images\nCUP-1,Šálek,much,{a}\nCUP-2,Šálek,10,{b}\n");
+    assert_eq!(codes(&c.import(&own).await), [(2, "invalid_amount")]);
+    assert_eq!(web.asked(), ["b.jpg"]);
+
+    let mut file = csv(
+        OLD_HEADER,
+        &[
+            &[
+                ("Handle", "mug"),
+                ("Title", "Hrnek"),
+                ("Option1 Name", "Barva"),
+                ("Option1 Value", "Red"),
+                ("Variant Price", "much"),
+                ("Image Src", &a),
+                ("Variant Image", &both),
+            ],
+            &[
+                ("Handle", "mug"),
+                ("Option1 Value", "Blue"),
+                ("Variant Price", "10"),
+                ("Variant Image", &both),
+            ],
+            &[("Handle", "mug"), ("Image Src", &only)],
+            &[("Handle", "mug"), ("Image Src", &wide)],
+        ],
+    );
+    file.truncate(file.trim_end().len());
+    file.push_str(",,x\n");
+    let run = c.import(&file).await;
+    assert_eq!(codes(&run), [(2, "invalid_amount"), (5, "malformed_row")]);
+    assert_eq!(web.asked(), ["b.jpg", "both.jpg", "only.jpg"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shopify_file_needs_a_place_for_its_prices(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let none = sqlx::query("UPDATE markets SET price_list_id = NULL WHERE is_default")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(none.rows_affected(), 1);
+    tx.commit().await.unwrap();
+    let row = [
+        ("Handle", "mug"),
+        ("Title", "Hrnek"),
+        ("Variant Price", "10"),
+    ];
+    let run = c.analyzed(&csv(OLD_HEADER, &[&row])).await;
+    assert_eq!(run.status, DataImportStatus::Failed);
+    assert!(run.error.unwrap().contains("price list"));
+    assert!(run.report.is_none(), "no market is named");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_nobody_stored_is_not_counted(db: PgPool) {
+    let c = setup(db).await;
+    let web = Pictures::serve().await;
+    let mut urls: Vec<String> = (0..101).map(|n| web.url(&format!("{n}.jpg"))).collect();
+    urls[5] = web.url("missing.jpg");
+    let file = many_pictures(&urls);
+    let run = c.analyzed(&file).await;
+    let run = c.step(run.id, "apply").await;
+    assert_eq!(run.progress.outcomes["new_pictures"], 99);
+    assert_eq!(codes(&run), [(7, "image_failed"), (102, "too_many_images")]);
+    let before = c.traces().await;
+    let run = c.analyzed(&file).await;
+    let run = c.step(run.id, "apply").await;
+    assert_eq!(run.progress.done, 0);
+    assert_eq!(c.traces().await, before);
 }

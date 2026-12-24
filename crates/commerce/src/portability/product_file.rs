@@ -198,6 +198,7 @@ pub type Problem = (Col, &'static str, String);
 #[derive(Debug, Clone)]
 pub struct Picture {
     pub line: u64,
+    pub of_variant_row: bool,
     pub url: String,
     pub alt: String,
     pub sku: Option<Arc<str>>,
@@ -314,6 +315,7 @@ pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, File
                 _ if address.is_empty() => {}
                 Ok(url) => pictures.push(Picture {
                     line,
+                    of_variant_row: true,
                     url,
                     alt: String::new(),
                     sku: None,

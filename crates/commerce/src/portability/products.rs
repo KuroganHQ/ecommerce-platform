@@ -643,11 +643,18 @@ impl RowDiff {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Downloads {
+    Follow,
+    Done,
+}
+
 fn new_pictures(
     file: &File,
     group: &Group,
+    accepted: &HashSet<u64>,
     item: Option<&Item>,
-    known: &Pictures,
+    (known, downloads): (&Pictures, Downloads),
     report: &mut DataImportReport,
 ) -> Vec<(Option<Uuid>, Picture)> {
     let mut taken: HashSet<Uuid> = item
@@ -661,6 +668,7 @@ fn new_pictures(
         .rows
         .iter()
         .flat_map(|r| file.lines[r.index].pictures.iter())
+        .filter(|p| !p.of_variant_row || accepted.contains(&p.line))
         .filter(|p| urls.insert(p.url.as_str()))
     {
         let asset = match known.get(&p.url) {
@@ -668,7 +676,7 @@ fn new_pictures(
             Some(Some(id)) if taken.insert(*id) => Some(*id),
             Some(_) => continue,
         };
-        if new.len() < room {
+        if new.len() < room && (asset.is_some() || downloads == Downloads::Follow) {
             new.push((asset, p.clone()));
         } else {
             let field = file.header(Col::Images);
@@ -683,10 +691,9 @@ fn diff(
     file: &File,
     group: &Group,
     item: Option<&Item>,
-    known: &Pictures,
+    pictures: (&Pictures, Downloads),
     report: &mut DataImportReport,
 ) -> Vec<RowDiff> {
-    let mut pictures = new_pictures(file, group, item, known, report);
     let mut stated: BTreeMap<Col, &str> = BTreeMap::new();
     for line in group.rows.iter().map(|r| &file.lines[r.index]) {
         for col in Col::compared().filter(|c| c.is_of_product()) {
@@ -701,29 +708,34 @@ fn diff(
         let line = &file.lines[row.index];
         let variant = item.and_then(|i| i.variants.iter().find(|v| Some(v.id) == row.variant));
         match row_diff(shop, file, line, item, variant, &stated, &taken) {
-            Ok(mut d) => {
-                if !pictures.is_empty() {
-                    let old = item.map_or(0, |i| i.pictures.len());
-                    d.changes.push(Change {
-                        col: Col::Images,
-                        old: Some(old)
-                            .filter(|n| *n > 0)
-                            .map_or(String::new(), |n| n.to_string()),
-                        new: (old + pictures.len()).to_string(),
-                    });
-                    d.pictures = std::mem::take(&mut pictures);
-                }
+            Ok(d) => {
                 if variant.is_some() && sets_stock(line) {
                     report.count("stock_set", 1);
                 }
                 taken.extend(d.document().map(|c| c.col).filter(|c| c.is_of_product()));
-                if variant.is_none() || !d.changes.is_empty() {
-                    out.push(d);
-                }
+                out.push(d);
             }
             Err(problem) => refuse(report, file, line, problem),
         }
     }
+    let accepted: HashSet<u64> = out.iter().map(|d| d.line).collect();
+    if let Some(first) = out.first_mut() {
+        let new = new_pictures(file, group, &accepted, item, pictures, report);
+        if !new.is_empty() {
+            let old = item.map_or(0, |i| i.pictures.len());
+            first.changes.push(Change {
+                col: Col::Images,
+                old: if old == 0 {
+                    String::new()
+                } else {
+                    old.to_string()
+                },
+                new: (old + new.len()).to_string(),
+            });
+            first.pictures = new;
+        }
+    }
+    out.retain(|d| d.variant.is_none() || !d.changes.is_empty());
     out
 }
 
@@ -1224,6 +1236,13 @@ pub(super) async fn run(
         Ok(f) => f,
         Err(e) => return imports::fail(db, tenant_id, run.id, &e.0).await,
     };
+    if file.shopify && file.markets.iter().all(Vec::is_empty) {
+        let detail = format!(
+            "the main market {} has no price list, so the prices of a Shopify file have no place",
+            shop.main_market.price_market
+        );
+        return imports::fail(db, tenant_id, run.id, &detail).await;
+    }
     let mut report = DataImportReport {
         headers: file.headers.clone(),
         ignored: file.ignored.clone(),
@@ -1274,7 +1293,8 @@ async fn analyze(
         let items = chunk_items(import, chunk).await?;
         for group in chunk {
             let item = group.product.and_then(|id| items.get(&id));
-            let rows = diff(&import.shop, &import.file, group, item, pictures, report);
+            let known = (pictures, Downloads::Follow);
+            let rows = diff(&import.shop, &import.file, group, item, known, report);
             if rows.is_empty() {
                 continue;
             }
@@ -1429,7 +1449,8 @@ async fn apply_groups(
             }
             let item = group.product.and_then(|id| items.get(&id));
             let quiet = &mut DataImportReport::default();
-            let rows = diff(&import.shop, &import.file, group, item, pictures, quiet);
+            let known = (&*pictures, Downloads::Follow);
+            let rows = diff(&import.shop, &import.file, group, item, known, quiet);
             if rows.is_empty() && quiet.errors.is_empty() {
                 continue;
             }
@@ -1489,7 +1510,8 @@ async fn apply_group(
         }
         None => None,
     };
-    let rows = diff(shop, file, group, item.as_ref(), pictures, problems);
+    let known = (pictures, Downloads::Done);
+    let rows = diff(shop, file, group, item.as_ref(), known, problems);
     if rows.is_empty() {
         return Ok(());
     }

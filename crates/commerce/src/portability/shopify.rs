@@ -141,18 +141,15 @@ fn built_sku(handle: &str, cells: &BTreeMap<Col, Arc<str>>) -> String {
     let parts: Vec<&str> = std::iter::once(handle)
         .chain((0..3).filter_map(|n| cells.get(&Col::OptionValue(n)).map(AsRef::as_ref)))
         .collect();
-    let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX)).collect();
-    let readable = slugs.join("-");
-    let nothing_lost = parts
-        .iter()
-        .zip(&slugs)
-        .all(|(part, slug)| part.chars().count() == slug.len());
-    if nothing_lost && readable.len() <= MAX_SKU {
-        return readable;
+    let exact = parts.join("_");
+    let is_plain = |p: &str| p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    if parts.iter().all(|p| is_plain(p)) && exact.len() <= MAX_SKU {
+        return exact;
     }
+    let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX)).collect();
     let digest = hex::encode(Sha256::digest(parts.join("\n")));
-    let short: String = readable.chars().take(MAX_SKU - 9).collect();
-    format!("{}-{}", short.trim_end_matches('-'), &digest[..8])
+    let short: String = slugs.join("_").chars().take(MAX_SKU - 9).collect();
+    format!("{short}-{}", &digest[..8])
 }
 
 fn pictures(
@@ -169,20 +166,23 @@ fn pictures(
         position.and_then(Result::ok).unwrap_or(u32::MAX)
     });
     let of_variants = variants.iter().map(|(r, _)| (*r, Source::VariantPicture));
-    let mut seen = HashSet::new();
+    let several = variants.iter().filter(|(v, _)| !v.too_long).count() > 1;
+    let mut invalid = HashSet::new();
     let mut out = Vec::new();
     for (r, source) in listed
         .into_iter()
         .map(|r| (r, Source::Picture))
         .chain(of_variants)
     {
-        let Some(url) = r.get(source).filter(|url| seen.insert(*url)) else {
+        let Some(url) = r.get(source) else {
             continue;
         };
         let url = match picture_url(url) {
             Ok(url) => url,
             Err(problem) => {
-                problems.push((r.line, problem));
+                if invalid.insert(url) {
+                    problems.push((r.line, problem));
+                }
                 continue;
             }
         };
@@ -190,13 +190,14 @@ fn pictures(
             .iter()
             .filter(|(v, _)| v.get(Source::VariantPicture) == Some(&url))
             .map(|(_, sku)| sku);
-        let owner = owners.next().filter(|_| variants.len() > 1);
+        let owner = owners.next().filter(|_| several);
         let alt = r
             .get(Source::PictureAlt)
             .filter(|_| source == Source::Picture);
         let words: Vec<&str> = alt.unwrap_or_default().split_whitespace().collect();
         out.push(Picture {
             line: r.line,
+            of_variant_row: variants.iter().any(|(v, _)| v.line == r.line),
             sku: owner.filter(|_| owners.next().is_none()).cloned(),
             alt: words.join(" ").chars().take(MAX_ALT).collect(),
             url,
@@ -209,7 +210,7 @@ fn lines(records: &[Record], has_tracker: bool, problems: &mut Vec<(u64, Problem
     let handle = records.first().and_then(|r| r.col(Col::Handle));
     let mut rows: Vec<&Record> = records
         .iter()
-        .filter(|r| r.is_variant() || handle.is_none())
+        .filter(|r| r.is_variant() || r.too_long || handle.is_none())
         .collect();
     if rows.is_empty() {
         rows.extend(records.first());
