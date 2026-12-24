@@ -437,6 +437,7 @@ describe("pipeline", () => {
     expect(status).toBe("failed");
     expect(report?.failures).toEqual(["types (astro check): ts(2322)"]);
     expect(report?.artifact_id).toBeUndefined();
+    expect(report?.steps.at(-1)).toEqual({ name: "build", status: "skipped", ms: 1 });
     expect(h.uploads).toEqual([]);
     expect(h.specs.map((s) => s.step).sort()).toEqual(["build", "static"]);
   });

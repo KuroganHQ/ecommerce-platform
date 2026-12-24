@@ -274,7 +274,11 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         : { name: "typecheck", status: "skipped" },
     );
     if (tc && !tc.ok) fail(`types (astro check): ${tc.log.slice(-800)}`);
-    if (report.failures.length) return;
+    if (report.failures.length) {
+      if (buildRun.status === "fulfilled")
+        report.steps.push({ name: "build", status: "skipped", ms: buildRun.value.ms });
+      return;
+    }
 
     // 2. Build + pack, no network. Only the exit code and the verified artifact count.
     if (buildRun.status === "rejected") throw buildRun.reason;
