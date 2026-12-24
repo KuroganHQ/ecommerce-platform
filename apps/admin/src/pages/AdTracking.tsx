@@ -350,7 +350,7 @@ export default function AdTracking() {
                         <tr class="align-top" data-platform={c.platform}>
                           <td class={tdClass}>
                             <p class="font-semibold text-heading">{platformName(c.platform)}</p>
-                            <p class="text-xs text-muted-foreground @max-2xl:hidden">
+                            <p class="text-xs text-muted-foreground">
                               {t("adTracking.sends", {
                                 events: c.events.map(eventName).join(", "),
                               })}

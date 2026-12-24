@@ -92,6 +92,28 @@ test("bank transfer says what it needs, and the account is set on the same page"
   await fitsPhone();
 });
 
+test("a change meant for a replaced bank account is refused and the new one shows", async () => {
+  const mine = `tenant_id = '${tenant}'`;
+  sql(`UPDATE bank_accounts SET fio_token = decode(repeat('ab', 40), 'hex') WHERE ${mine}`);
+  await page.reload();
+  await row("Bank account").getByText("Change the account").click();
+  await row("Bank account").getByText("Disconnect the Fio API").click();
+
+  sql(`UPDATE bank_accounts SET active = false WHERE ${mine}`);
+  sql(`INSERT INTO bank_accounts (id, tenant_id, market_id, currency, iban, account_name, fio_token)
+    SELECT gen_random_uuid(), tenant_id, market_id, currency, 'SK3112000000198742637541',
+      'Colleague s.r.o.', fio_token FROM bank_accounts WHERE ${mine}`);
+  await row("Bank account").getByRole("button", { name: "Save account" }).click();
+
+  await expect(row("Bank account")).toContainText("Another admin changed the bank account");
+  await expect(row("Bank account")).toContainText("SK31 1200 0000 1987 4263 7541");
+  await expect(row("Bank account").getByLabel("Account holder")).toHaveValue("Colleague s.r.o.");
+  await expect(row("Bank account").getByLabel("Disconnect the Fio API")).not.toBeChecked();
+  await expect(row("Bank account").getByRole("button", { name: "Save account" })).toBeDisabled();
+  expect(sql(`SELECT count(fio_token) FROM bank_accounts WHERE ${mine}`)).toBe("2");
+  sql(`UPDATE bank_accounts SET fio_token = NULL WHERE ${mine}`);
+});
+
 test("shipping prices by weight are entered in kilograms", async () => {
   await openPage(page, "Settings", "Shipping", "Shipping methods");
   await page.getByRole("button", { name: "Add shipping method" }).click();

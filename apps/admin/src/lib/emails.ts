@@ -24,6 +24,10 @@ const TEMPLATES = [
   "withdrawal_receipt",
 ] as const;
 
+/** A mail server's answer in words where it is known, else as it was given. */
+export const mailProblem = (answer: string) =>
+  /\b5\.1\.1\b/.test(answer) ? t("emails.noMailbox") : answer;
+
 export function emailName(template: string): string {
   const known = TEMPLATES.find((name) => name === template);
   return known ? t(`emails.template_${known}`) : t("emails.template_other");

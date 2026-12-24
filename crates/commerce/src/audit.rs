@@ -12,6 +12,8 @@ use utoipa::openapi::schema::{Object, ObjectBuilder, Type};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::content::PageKind;
+
 /// Actor recorded for superadmin (CLI) operations.
 pub const PLATFORM_ACTOR: &str = "platform";
 
@@ -257,6 +259,8 @@ pub struct AuditRecord {
     pub label: String,
     /// The product of a variant or a review.
     pub product_id: Option<Uuid>,
+    /// Pages only: a blog post has its own editor.
+    pub page_kind: Option<PageKind>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -405,7 +409,8 @@ async fn records(
     Ok(sqlx::query!(
         r#"WITH shop AS (
              SELECT default_locale AS locale FROM markets ORDER BY is_default DESC LIMIT 1)
-         SELECT id AS "id!", label AS "label!", product_id
+         SELECT id AS "id!", label AS "label!", product_id,
+                (SELECT kind FROM pages WHERE pages.id = r.id) AS page_kind
          FROM (SELECT id, number::text AS label, NULL::uuid AS product_id
                FROM orders WHERE id = ANY($1)
                UNION ALL SELECT id, name, NULL FROM price_lists WHERE id = ANY($1)
@@ -443,6 +448,7 @@ async fn records(
             AuditRecord {
                 label: r.label,
                 product_id: r.product_id,
+                page_kind: r.page_kind.as_deref().map(PageKind::parse),
             },
         )
     })

@@ -555,8 +555,9 @@ export const cs: Dictionary = {
     showReport: "Zobrazit, co zjistila kontrola před importem",
     viewPages: "Zobrazit právní stránky",
     allPublished:
-      "Všechny právní stránky jsou zveřejněné. Šablony přidají jen stránky, které ještě nemáte.",
-    returnsEmpty: "Když pole necháte prázdné, zákazníci vracejí zboží na adresu firmy: {{address}}",
+      "Povinné právní stránky jsou zveřejněné v hlavním jazyce každého trhu; ostatní jazyky se nekontrolují. Šablony přidají jen stránky, které ještě nemáte.",
+    returnsEmpty:
+      "Když pole necháte prázdné, potvrzení o vrácení a nové právní stránky použijí adresu firmy: {{address}}. Právní stránky, které už máte, se nezmění.",
     failed: "Selhalo",
     products: "Nalezené produkty",
     itemsInSource:
@@ -671,6 +672,7 @@ export const cs: Dictionary = {
     testMode: "Testovací režim",
     show: "Zobrazit název a podrobnosti",
     toShipping: "Otevřít způsoby dopravy",
+    about_simulated: "Simulované platby kartou, žádné peníze se nestrhnou.",
   },
   pay: {
     exceptionsTitle: "Platební výjimky",
@@ -1470,7 +1472,7 @@ export const cs: Dictionary = {
     hint_orders:
       "Jeden řádek na položku; řádky se stejným číslem objednávky tvoří jednu objednávku. Importované objednávky se jen archivují: žádná platba, změna skladu, faktura ani e-mail.",
     hint_subscribers:
-      "Přihlásí se jen lidé s datem a zdrojem souhlasu. Ostatní čekají: newslettery dostanou, až se sami přihlásí v obchodě a potvrdí to e-mailem. Samotný import žádný e-mail nepošle.",
+      "Přihlásí se jen lidé s datem a zdrojem souhlasu. Ostatní čekají: newslettery dostanou, až se v obchodě sami přihlásí k odběru newsletteru a potvrdí ho e-mailem. Samotný import žádný e-mail nepošle.",
     market: "Trh",
     file: "Soubor CSV (nejvýše 20 MB)",
     fileRequired: "Vyberte soubor CSV do 20 MB.",
@@ -1508,7 +1510,7 @@ export const cs: Dictionary = {
     count_linked_to_customer: "Propojeno se zákaznickým účtem",
     count_subscribed: "Přihlášeno (se souhlasem)",
     count_pending_not_marketable:
-      "Čekají: newslettery dostanou, až se přihlásí v obchodě a potvrdí to e-mailem",
+      "Čekají: newslettery dostanou, až se v obchodě přihlásí k odběru newsletteru a potvrdí ho e-mailem",
     count_already_subscribed: "Již přihlášeno",
     count_kept_unsubscribed: "Odhlášeno, beze změny",
     archiveSearch: "Číslo objednávky, e-mail nebo jméno",
@@ -1538,7 +1540,7 @@ export const cs: Dictionary = {
       "Vše spojené s adresou a jejím zákaznickým účtem jako soubor JSON pro danou osobu (právo na přístup).",
     erase: "Vymazat jejich údaje",
     eraseHint:
-      "Smaže zákaznický účet, odběr newsletteru a osobní údaje a anonymizuje objednávky. Faktury zůstávají beze změny (daňové předpisy). Nelze, dokud je nějaká objednávka rozpracovaná nebo běží import či export. Smaže také všechny exporty dat obchodu uvedené výše a neprovedené importy z CSV, protože v nich osoba může být.",
+      "Smaže zákaznický účet, odběr newsletteru a osobní údaje a anonymizuje objednávky. Faktury zůstávají beze změny (daňové předpisy). Nelze, dokud je nějaká objednávka rozpracovaná nebo běží import či export.",
     eraseTitle: "Vymazat osobní údaje?",
     eraseConfirm: "Tuto akci nelze vrátit. Pro potvrzení zadejte adresu znovu.",
     confirmEmail: "E-mail znovu",
@@ -1620,6 +1622,8 @@ export const cs: Dictionary = {
     toImportCount: "k importu {{count}}",
     toImportAndBad: "k importu {{count}}, s chybami {{bad}}",
     subjectEmailHint: "Zadejte e-mail osoby, tím se zapnou tlačítka níže.",
+    eraseAlso:
+      "Smažou se také všechny exporty dat obchodu uvedené výše a neprovedené importy z CSV, protože v nich osoba může být.",
   },
   errors: {
     export_busy: "Export se už připravuje.",
@@ -1808,6 +1812,8 @@ export const cs: Dictionary = {
     https_required: "Adresa e-shopu musí začínat https://.",
     blocked_url: "Tato adresa není veřejný web.",
     no_brand_suggestion: "Tento import nenašel název obchodu ani logo.",
+    bank_account_changed:
+      "Bankovní účet mezitím změnil jiný správce. Nic se neuložilo; tohle je účet, který se teď používá.",
   },
   auth: {
     signInTitle: "Přihlášení",
@@ -1854,7 +1860,7 @@ export const cs: Dictionary = {
     twoFactor: "Dvoufázové ověření",
     on: "Zapnuto",
     off: "Vypnuto",
-    lead: "Chraňte svůj účet kódem z ověřovací aplikace (TOTP) při každém přihlášení.",
+    lead: "Chraňte svůj účet kódem z ověřovací aplikace, například Google Authenticator, při každém přihlášení.",
     enable: "Zapnout dvoufázové ověření",
     disable: "Vypnout dvoufázové ověření",
     currentPassword: "Současné heslo",
@@ -2526,7 +2532,7 @@ export const cs: Dictionary = {
     confirmedAt: "Potvrzeno {{at}}",
     cashRounding: "Zahrnout zaokrouhlení hotovosti do základu DPH",
     originHint:
-      "Počítají se prodeje spotřebitelům do všech ostatních zemí EU dohromady, bez DPH, v tomto a předchozím kalendářním roce.",
+      "Pro prodeje spotřebitelům do všech ostatních zemí EU dohromady, bez DPH: letos nejvýše 10 000 € a loni také nejvýše 10 000 €.",
   },
   priceLists: {
     title: "Ceníky",
@@ -2910,7 +2916,7 @@ export const cs: Dictionary = {
       same_origin: "Pokladna je nastavená na tuto adresu.",
     },
     historyNeeded:
-      "Pokladnu sem lze přesunout, jen když na této adrese nikdy neběžel jiný web. Pokud si nejste jistí, nechte současnou adresu.",
+      "Pokladnu sem lze přesunout, jen když na této adrese nikdy neběžel web mimo tuto platformu. Pokud si nejste jistí, nechte současnou adresu.",
     showDetails: "Zobrazit technické údaje",
   },
   adTracking: {
@@ -3454,6 +3460,8 @@ export const cs: Dictionary = {
       "Obchod nedostal potvrzení od poštovního serveru, takže zákazník ho mít může i nemusí.",
     sendingStream: "Skupina odesílání",
     unsubscribeHeader: "Hlavička pro odhlášení",
+    noMailbox: "Schránka příjemce není dostupná.",
+    serverAnswer: "Odpověď poštovního serveru",
   },
   reviews: {
     title: "Recenze",

@@ -152,6 +152,11 @@ export default function ContentLegal() {
                             <span class="sr-only">: {t(`content.${check.code}`)}</span>
                           </A>
                         </Show>
+                        <Show when={check.ok && check.code === "legal_pages"}>
+                          <A class={`ml-auto text-sm ${linkClass}`} href="/content/pages">
+                            {t("content.viewPages")}
+                          </A>
+                        </Show>
                       </div>
                       <ul class="mt-1 list-inside list-disc text-sm text-muted-foreground">
                         <For each={check.missing}>
@@ -249,9 +254,11 @@ export default function ContentLegal() {
           title={t("content.install")}
           description={t(published() ? "content.allPublished" : "content.installDesc")}
           footer={
-            <A href="/content/pages" class={`text-sm ${linkClass}`}>
-              {t(published() ? "content.viewPages" : "content.openPages")}
-            </A>
+            published() ? undefined : (
+              <A href="/content/pages" class={`text-sm ${linkClass}`}>
+                {t("content.openPages")}
+              </A>
+            )
           }
         >
           <div class="flex flex-col gap-4">

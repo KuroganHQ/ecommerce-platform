@@ -155,6 +155,7 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
                 account_name: Some("Demo s.r.o.".into()),
                 fio_token: None,
                 clear_fio_token: false,
+                account_id: None,
             },
         )
         .await
@@ -1074,6 +1075,7 @@ async fn fio_polling_imports_with_the_encrypted_token(db: PgPool) {
             account_name: Some("Demo s.r.o.".into()),
             fio_token: Some("fioToken0123456789".into()),
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await
@@ -2101,6 +2103,7 @@ async fn a_new_iban_retires_the_account_which_still_matches_its_orders(db: PgPoo
             account_name: Some("Demo s.r.o.".into()),
             fio_token: None,
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await

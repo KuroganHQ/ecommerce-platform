@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
@@ -69,6 +70,18 @@ function eventName(event: string): string {
   const known = EVENTS.find((e) => e === event);
   return known ? t(`webhooks.names.${known}`) : event;
 }
+
+const EventNames = (props: { events: readonly string[] }) => (
+  <ul class="flex flex-wrap gap-1">
+    <For each={props.events}>
+      {(e) => (
+        <li class="rounded-sm bg-subtle px-1.5 text-xs" title={e}>
+          {eventName(e)}
+        </li>
+      )}
+    </For>
+  </ul>
+);
 
 function StatusBadge(props: { status: string }) {
   const known = DELIVERY_STATUSES.find((s) => s === props.status);
@@ -340,19 +353,20 @@ export default function Webhooks() {
                               </span>
                               <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @2xl:hidden">
                                 <ActiveBadge active={s.active} />
-                                {plural("webhooks.eventCount", s.events.length)}
                               </div>
+                              <Collapse
+                                class="@3xl:hidden"
+                                summary={
+                                  <span class="text-xs font-normal text-muted-foreground">
+                                    {plural("webhooks.eventCount", s.events.length)}
+                                  </span>
+                                }
+                              >
+                                <EventNames events={s.events} />
+                              </Collapse>
                             </td>
                             <td class={`${tdClass} hidden @3xl:table-cell`}>
-                              <ul class="flex flex-wrap gap-1">
-                                <For each={s.events}>
-                                  {(e) => (
-                                    <li class="rounded-sm bg-subtle px-1.5 text-xs" title={e}>
-                                      {eventName(e)}
-                                    </li>
-                                  )}
-                                </For>
-                              </ul>
+                              <EventNames events={s.events} />
                             </td>
                             <td class={`${tdClass} ${wide}`}>
                               <ActiveBadge active={s.active} />

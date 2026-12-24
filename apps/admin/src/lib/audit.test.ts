@@ -183,6 +183,10 @@ describe("activity log", () => {
         }),
       ),
     ).toMatchObject({ did: "Changed page", record: "Care", href: "/content/pages/g1" });
+    const post = { label: "How to choose", page_kind: "blog_post" as const };
+    expect(
+      sentence(entry({ action: "page.updated", entity: "page", entity_id: "g2", record: post })),
+    ).toMatchObject({ record: "How to choose", href: "/content/blog/g2" });
     expect(
       sentence(
         entry({

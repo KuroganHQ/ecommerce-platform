@@ -7850,6 +7850,16 @@
               }
             }
           },
+          "409": {
+            "description": "bank_account_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "invalid_bank_account",
             "content": {
@@ -27939,6 +27949,17 @@
           "label": {
             "type": "string"
           },
+          "page_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageKind",
+                "description": "Pages only: a blog post has its own editor."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "product_id": {
             "type": [
               "string",
@@ -28034,6 +28055,14 @@
         "type": "object",
         "description": "A field left out keeps the value of the market's current account.",
         "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account the change is meant for: the `id` the person saw. `409 bank_account_changed`\nwhen the market has another account by now."
+          },
           "account_name": {
             "type": [
               "string",
@@ -28056,7 +28085,7 @@
               "string",
               "null"
             ],
-            "description": "Sets the Fio API token (write-only, stored encrypted); omit to keep the current one."
+            "description": "Sets the Fio API token (write-only, stored encrypted); omit to keep the current one.\nSetting or removing it needs `account_id` or `iban`."
           },
           "iban": {
             "type": [

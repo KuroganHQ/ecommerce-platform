@@ -51,6 +51,10 @@ pub struct BankAccount {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BankAccountInput {
+    /// The account the change is meant for: the `id` the person saw. `409 bank_account_changed`
+    /// when the market has another account by now.
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
     /// Spaces are ignored; the check digits are verified. Needed for the first account.
     #[serde(default)]
     pub iban: Option<String>,
@@ -62,6 +66,7 @@ pub struct BankAccountInput {
     #[serde(default)]
     pub account_name: Option<String>,
     /// Sets the Fio API token (write-only, stored encrypted); omit to keep the current one.
+    /// Setting or removing it needs `account_id` or `iban`.
     #[serde(default)]
     pub fio_token: Option<String>,
     /// Removes the stored Fio API token.
@@ -182,6 +187,13 @@ pub async fn configure_account(
     if input.fio_token.is_some() && input.clear_fio_token {
         return Err(invalid(CODE, "set or clear the Fio token, not both"));
     }
+    let changes_token = input.fio_token.is_some() || input.clear_fio_token;
+    if changes_token && input.account_id.is_none() && input.iban.is_none() {
+        return Err(invalid(
+            CODE,
+            "name the account of the Fio token (account_id or iban)",
+        ));
+    }
     // The market row lock serializes concurrent changes of its account.
     let currency = sqlx::query_scalar!(
         "SELECT currency FROM markets WHERE id = $1 FOR UPDATE",
@@ -191,6 +203,12 @@ pub async fn configure_account(
     .await?
     .ok_or(Error::NotFound)?;
     let current = account(tx, market_id).await?;
+    if input.account_id.is_some() && input.account_id != current.as_ref().map(|c| c.id) {
+        return Err(Error::Conflict {
+            code: "bank_account_changed",
+            detail: "this market has another bank account by now; nothing was changed".into(),
+        });
+    }
     let iban = input
         .iban
         .as_deref()

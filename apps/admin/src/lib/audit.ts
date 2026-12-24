@@ -148,7 +148,7 @@ function recordPage(e: Entry): string | undefined {
   if (GONE.test(e.action)) return undefined;
   if (e.entity === "variant")
     return e.record?.product_id ? `/products/${e.record.product_id}` : undefined;
-  const record = RECORD_PAGES[e.entity];
+  const record = e.record?.page_kind === "blog_post" ? "/content/blog" : RECORD_PAGES[e.entity];
   if (record) return e.record ? `${record}/${e.entity_id}` : undefined;
   const run = RUN_PAGES[e.entity];
   return run && e.entity_id ? `${run}/${e.entity_id}` : LIST_PAGES[e.entity];

@@ -6178,6 +6178,7 @@ export interface components {
         /** @description The record an entry is about, as it is now. */
         AuditRecord: {
             label: string;
+            page_kind?: components["schemas"]["PageKind"] | null;
             /**
              * Format: uuid
              * @description The product of a variant or a review.
@@ -6212,6 +6213,12 @@ export interface components {
         /** @description A field left out keeps the value of the market's current account. */
         BankAccountInput: {
             /**
+             * Format: uuid
+             * @description The account the change is meant for: the `id` the person saw. `409 bank_account_changed`
+             *     when the market has another account by now.
+             */
+            account_id?: string | null;
+            /**
              * @description The account holder (shown to customers, PAY by square beneficiary), 1-70 characters.
              *     Needed for the first account.
              */
@@ -6219,7 +6226,10 @@ export interface components {
             bic?: string | null;
             /** @description Removes the stored Fio API token. */
             clear_fio_token?: boolean;
-            /** @description Sets the Fio API token (write-only, stored encrypted); omit to keep the current one. */
+            /**
+             * @description Sets the Fio API token (write-only, stored encrypted); omit to keep the current one.
+             *     Setting or removing it needs `account_id` or `iban`.
+             */
             fio_token?: string | null;
             /** @description Spaces are ignored; the check digits are verified. Needed for the first account. */
             iban?: string | null;
@@ -16208,6 +16218,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description bank_account_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -558,9 +558,9 @@ export const en = {
     showReport: "Show what the check found before the import",
     viewPages: "View legal pages",
     allPublished:
-      "All legal pages are published. Templates add only the pages you do not have yet.",
+      "The required legal pages are published in the main language of each market; other languages are not checked. Templates add only the pages you do not have yet.",
     returnsEmpty:
-      "If you leave it empty, customers send goods back to the company address: {{address}}",
+      "If you leave it empty, confirmations of returns and new legal pages use the company address: {{address}}. Legal pages you already have keep their text.",
     failed: "Failed",
     products: "Products found",
     itemsInSource:
@@ -676,6 +676,7 @@ export const en = {
     testMode: "Test mode",
     show: "Show name and details",
     toShipping: "Open shipping methods",
+    about_simulated: "Simulated card payments, no money is charged.",
   },
   pay: {
     exceptionsTitle: "Payment exceptions",
@@ -1548,7 +1549,7 @@ export const en = {
       "Everything linked to the address and its customer account, as a JSON file for the person (right of access).",
     erase: "Erase their data",
     eraseHint:
-      "Deletes the customer account, newsletter subscription and personal details, and anonymizes their orders. Invoices stay as issued (tax law). Not possible while an order is still in progress or an import or export is running. It also deletes every export of all shop data listed above and CSV imports that were not run, because they may contain the person.",
+      "Deletes the customer account, newsletter subscription and personal details, and anonymizes their orders. Invoices stay as issued (tax law). Not possible while an order is still in progress or an import or export is running.",
     eraseTitle: "Erase personal data?",
     eraseConfirm: "This cannot be undone. Type the address again to confirm.",
     confirmEmail: "Email again",
@@ -1631,6 +1632,8 @@ export const en = {
     toImportCount: "{{count}} to import",
     toImportAndBad: "{{count}} to import, {{bad}} with errors",
     subjectEmailHint: "Enter the person's email to turn on the buttons below.",
+    eraseAlso:
+      "Also deleted: all exports of shop data listed above and CSV imports that were not run, because they may contain the person.",
   },
   errors: {
     export_busy: "An export is already being prepared.",
@@ -1819,6 +1822,8 @@ export const en = {
     https_required: "The shop's address must start with https://.",
     blocked_url: "This address is not a public website.",
     no_brand_suggestion: "This import found no shop name or logo.",
+    bank_account_changed:
+      "Another admin changed the bank account meanwhile. Nothing was saved; this is the account used now.",
   },
   auth: {
     signInTitle: "Sign in",
@@ -1864,7 +1869,7 @@ export const en = {
     twoFactor: "Two-factor authentication",
     on: "On",
     off: "Off",
-    lead: "Protect your account with a code from an authenticator app (TOTP) at every sign-in.",
+    lead: "Protect your account with a code from an authenticator app, for example Google Authenticator, at every sign-in.",
     enable: "Turn on two-factor",
     disable: "Turn off two-factor",
     currentPassword: "Current password",
@@ -2535,7 +2540,7 @@ export const en = {
     confirmedAt: "Confirmed {{at}}",
     cashRounding: "Include cash rounding in the VAT base",
     originHint:
-      "Counts sales to consumers in all other EU countries together, without VAT, in this and the previous calendar year.",
+      "For sales to consumers in all other EU countries together, without VAT: not more than €10,000 this year and not more than that last year.",
   },
   priceLists: {
     title: "Price lists",
@@ -2917,7 +2922,7 @@ export const en = {
       same_origin: "The checkout is set to this address.",
     },
     historyNeeded:
-      "The checkout can move here only if no other website ever ran on this address. If you are not sure, keep the current address.",
+      "The checkout can move here only if no site outside this platform ever ran on this address. If you are not sure, keep the current address.",
     showDetails: "Show technical details",
   },
   adTracking: {
@@ -3463,6 +3468,8 @@ export const en = {
       "The shop got no confirmation from the mail server, so the customer may or may not have it.",
     sendingStream: "Sending stream",
     unsubscribeHeader: "Unsubscribe header",
+    noMailbox: "The recipient's mailbox is not available.",
+    serverAnswer: "Answer of the mail server",
   },
   reviews: {
     title: "Reviews",

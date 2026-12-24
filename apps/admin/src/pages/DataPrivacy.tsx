@@ -227,8 +227,9 @@ function PrivacyRequests() {
               {t("data.access")}
             </Button>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 p-4">
-            <p class="max-w-md text-sm text-muted-foreground">{t("data.eraseHint")}</p>
+          <div class="flex flex-col items-start gap-3 p-4">
+            <p class="text-sm text-muted-foreground">{t("data.eraseHint")}</p>
+            <p class="text-sm">{t("data.eraseAlso")}</p>
             <Button variant="danger" disabled={!valid()} onClick={() => setConfirmOpen(true)}>
               {t("data.erase")}
             </Button>

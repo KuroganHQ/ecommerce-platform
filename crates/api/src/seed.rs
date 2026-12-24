@@ -1353,6 +1353,7 @@ impl Seeder<'_> {
                         account_name: Some("Demo obchod s.r.o.".into()),
                         fio_token: None,
                         clear_fio_token: false,
+                        account_id: None,
                     },
                 )
                 .await?;

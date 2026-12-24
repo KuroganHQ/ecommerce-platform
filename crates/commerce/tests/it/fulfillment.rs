@@ -115,6 +115,7 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
             account_name: Some("Demo s.r.o.".into()),
             fio_token: None,
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await

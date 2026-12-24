@@ -34,7 +34,7 @@ import {
   t,
 } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { emailName } from "../lib/emails.ts";
+import { emailName, mailProblem } from "../lib/emails.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { isErased } from "../lib/orders.ts";
 
@@ -78,7 +78,9 @@ const StatusBadge = (props: { status: string }) => (
 const Problem = (props: { of: Message }) => (
   <Show when={props.of.status !== "accepted" && props.of.last_error}>
     {(error) => (
-      <p class="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{error()}</p>
+      <p class="mt-1 line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
+        {mailProblem(error())}
+      </p>
     )}
   </Show>
 );
@@ -128,7 +130,7 @@ function MessageDetail(props: { id: string }) {
               {(e) => (
                 <>
                   <dt class="text-muted-foreground">{t("emails.lastError")}</dt>
-                  <dd class="text-error-700">{e()}</dd>
+                  <dd class="text-error-700">{mailProblem(e())}</dd>
                 </>
               )}
             </Show>
@@ -154,6 +156,14 @@ function MessageDetail(props: { id: string }) {
             <dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr] [&_dt]:text-muted-foreground">
               <dt>{t("emails.sendingStream")}</dt>
               <dd>{streamLabel(m.stream)}</dd>
+              <Show when={m.last_error}>
+                {(answer) => (
+                  <>
+                    <dt>{t("emails.serverAnswer")}</dt>
+                    <dd class="font-mono text-xs wrap-anywhere">{answer()}</dd>
+                  </>
+                )}
+              </Show>
               <Show when={m.list_unsubscribe}>
                 {(header) => (
                   <>

@@ -169,7 +169,7 @@ const FIX = {
   no_cod_shipping: undefined,
 } as const;
 
-function Unavailable(props: { reason: string }) {
+function Unavailable(props: { reason: string; marketId: string }) {
   const reason = () =>
     (Object.keys(FIX) as (keyof typeof FIX)[]).find((r) => r === props.reason) ?? "not_configured";
   return (
@@ -183,7 +183,7 @@ function Unavailable(props: { reason: string }) {
         )}
       </Show>
       <Show when={reason() === "no_cod_shipping"}>
-        <A class={linkClass} href="/settings/shipping">
+        <A class={linkClass} href={`/settings/shipping?market=${props.marketId}`}>
           {t("payments.toShipping")}
         </A>
       </Show>
@@ -250,10 +250,12 @@ function MethodRow(props: {
       }
     >
       <p class="text-sm text-muted-foreground">
-        {t(`payments.about_${kind}`)}
+        {t(props.testMode ? "payments.about_simulated" : `payments.about_${kind}`)}
         <Show when={shownAs()}>{(label) => ` ${t("payments.shownAs", { name: label() })}`}</Show>
       </p>
-      <Show when={props.problem}>{(reason) => <Unavailable reason={reason()} />}</Show>
+      <Show when={props.problem}>
+        {(reason) => <Unavailable reason={reason()} marketId={marketId} />}
+      </Show>
       <Fold label={t(props.editable ? "payments.change" : "payments.show")} of={name}>
         <MethodForm
           method={props.method}
@@ -452,6 +454,7 @@ function BankAccountRow(props: { market: Market; editable: boolean }) {
             <BankAccountForm
               market={props.market}
               current={account()}
+              onReplaced={() => void qc.invalidateQueries({ queryKey: key() })}
               onSaved={(a) => {
                 qc.setQueryData(key(), a);
                 void qc.invalidateQueries({ queryKey: tenantKey("bank-accounts") });
@@ -472,9 +475,13 @@ function BankAccountForm(props: {
   market: Market;
   current: Schemas["BankAccount"] | undefined;
   onSaved: (a: Schemas["BankAccount"]) => void;
+  onReplaced: () => void;
 }) {
   const [edits, setEdits] = createSignal<Schemas["BankAccountInput"]>({});
-  const set = (edit: Schemas["BankAccountInput"]) => setEdits({ ...edits(), ...edit });
+  /** The first edit names the account the person is looking at. */
+  const set = (edit: Schemas["BankAccountInput"]) =>
+    setEdits({ account_id: props.current?.id, ...edits(), ...edit });
+  const replaced = (e: unknown) => e instanceof ApiError && e.code === "bank_account_changed";
   const save = createMutation(() => ({
     mutationFn: (body: Schemas["BankAccountInput"]) =>
       unwrap(
@@ -486,6 +493,11 @@ function BankAccountForm(props: {
     onSuccess: (account) => {
       props.onSaved(account);
       setEdits({});
+    },
+    onError: (e) => {
+      if (!replaced(e)) return;
+      setEdits({});
+      props.onReplaced();
     },
   }));
   return (
@@ -541,7 +553,9 @@ function BankAccountForm(props: {
             onChange={(clear_fio_token) => set({ clear_fio_token })}
           />
         </Show>
-        <ApiProblem error={save.error} />
+        <Show when={replaced(save.error)} fallback={<ApiProblem error={save.error} />}>
+          <Alert tone="error">{errorMessage(save.error)}</Alert>
+        </Show>
         <Button
           class="self-start"
           type="submit"

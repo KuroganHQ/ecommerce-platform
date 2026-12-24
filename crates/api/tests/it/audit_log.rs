@@ -187,6 +187,8 @@ async fn the_log_names_pages_and_offers_everyone_who_has_entries(db: PgPool) {
 
     let (_, body) = log.get("anna", "limit=2").await;
     assert_eq!(body["items"][1]["record"]["label"], "Jak vybrat mikinu");
+    assert_eq!(body["items"][1]["record"]["page_kind"], "blog_post");
+    assert_eq!(body["items"][0]["record"], Value::Null);
     assert_eq!(body["people"], Value::Null, "only when asked");
 
     let (_, body) = log.get("anna", "with_people=true&actor=petr").await;
