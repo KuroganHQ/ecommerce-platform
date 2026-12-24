@@ -201,10 +201,7 @@ impl Stripe {
         })
     }
 
-    /// Makes sure the intent can no longer be paid. When Stripe refuses or its answer never
-    /// arrives, the intent itself says whether it is cancelled. `409 payment_in_progress` when
-    /// the money is already on its way or arrived.
-    pub async fn cancel_intent(&self, account: &str, id: &str) -> Result<(), Error> {
+    pub async fn ensure_intent_cancelled(&self, account: &str, id: &str) -> Result<(), Error> {
         let path = format!("/v1/payment_intents/{id}");
         let Err(refused) = self
             .call(

@@ -1,7 +1,3 @@
-//! Staff change the items of an order that has no invoice yet (SHOP-182): unpaid card and bank
-//! transfer orders, and cash on delivery before the parcel has a label. `order_lines` always
-//! holds the current items; `order_edits` keeps what they were before and after each change.
-
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::{Duration, Utc};
@@ -53,8 +49,9 @@ pub struct ItemChanges {
 #[serde(deny_unknown_fields)]
 pub struct OrderEditInput {
     pub changes: ItemChanges,
-    /// The totals of the preview staff confirmed.
+    /// The old total of the preview staff confirmed.
     pub old_total_minor: i64,
+    /// The new total of the preview staff confirmed.
     pub new_total_minor: i64,
 }
 
@@ -543,10 +540,6 @@ pub async fn preview(
     Ok(shown)
 }
 
-/// A card payment request is cancelled at Stripe between two transactions: the first finds what
-/// to cancel, the second prices the change again and writes it. If the second never commits, the
-/// order keeps its items and total, and Stripe's `payment_intent.canceled` event lets the
-/// customer pay again.
 #[allow(clippy::too_many_arguments)]
 pub async fn apply(
     db: &PgPool,
@@ -558,46 +551,78 @@ pub async fn apply(
     key: &str,
     input: &OrderEditInput,
 ) -> Result<Answer, Error> {
-    let op = format!("POST /admin/v1/orders/{order_id}/edits");
-    let hash = idempotency::request_hash(
-        &serde_json::to_vec(input).map_err(|e| Error::Internal(e.to_string()))?,
-    );
-    let mut cancelled: Option<Vec<String>> = None;
-    loop {
-        let mut tx = tenant_tx(db, tenant_id).await?;
-        if let Some(stored) = idempotency::begin(&mut tx, &op, key, &hash).await? {
-            return Ok(Answer::Applied(stored.body));
-        }
-        let mut p = prepare(&mut tx, urls, order_id, &input.changes).await?;
-        if p.order.total_minor != input.old_total_minor || p.new_total() != input.new_total_minor {
-            let shown = p.preview();
-            tx.rollback().await?;
-            return Ok(Answer::Outdated(shown));
-        }
-        let payable = payable_intents(&mut tx, &p).await?;
-        let gone = cancelled.as_deref().unwrap_or_default();
-        if payable.iter().all(|i| gone.contains(i)) {
-            write(&mut tx, &mut p, actor).await?;
-            let body =
-                serde_json::to_value(p.preview()).map_err(|e| Error::Internal(e.to_string()))?;
-            idempotency::finish(&mut tx, &op, key, 200, &body).await?;
-            tx.commit().await?;
-            return Ok(Answer::Applied(body));
-        }
-        if cancelled.is_some() {
-            return Err(payments::in_progress());
-        }
+    let request = Request {
+        urls,
+        actor,
+        order_id,
+        key,
+        input,
+    };
+    let (account, payable) = match price_and_write(db, tenant_id, &request, &[]).await? {
+        Step::Answered(answer) => return Ok(answer),
+        Step::CancelFirst { account, intents } => (account, intents),
+    };
+    let stripe = cfg
+        .stripe
+        .as_ref()
+        .ok_or_else(|| Error::Unavailable("stripe is not configured".into()))?;
+    for intent in &payable {
+        stripe.ensure_intent_cancelled(&account, intent).await?;
+    }
+    match price_and_write(db, tenant_id, &request, &payable).await? {
+        Step::Answered(answer) => Ok(answer),
+        Step::CancelFirst { .. } => Err(payments::in_progress()),
+    }
+}
+
+struct Request<'a> {
+    urls: &'a PublicUrls,
+    actor: &'a str,
+    order_id: Uuid,
+    key: &'a str,
+    input: &'a OrderEditInput,
+}
+
+enum Step {
+    Answered(Answer),
+    CancelFirst {
+        account: String,
+        intents: Vec<String>,
+    },
+}
+
+async fn price_and_write(
+    db: &PgPool,
+    tenant_id: Uuid,
+    r: &Request<'_>,
+    cancelled: &[String],
+) -> Result<Step, Error> {
+    let bad = |e: serde_json::Error| Error::Internal(e.to_string());
+    let op = format!("POST /admin/v1/orders/{}/edits", r.order_id);
+    let hash = idempotency::request_hash(&serde_json::to_vec(r.input).map_err(bad)?);
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    if let Some(stored) = idempotency::begin(&mut tx, &op, r.key, &hash).await? {
+        return Ok(Step::Answered(Answer::Applied(stored.body)));
+    }
+    let mut p = prepare(&mut tx, r.urls, r.order_id, &r.input.changes).await?;
+    if p.order.total_minor != r.input.old_total_minor || p.new_total() != r.input.new_total_minor {
+        tx.rollback().await?;
+        return Ok(Step::Answered(Answer::Outdated(p.preview())));
+    }
+    let intents = payable_intents(&mut tx, &p).await?;
+    if intents.iter().any(|i| !cancelled.contains(i)) {
         let account = stripe::account(&mut tx).await?.ok_or(Error::NotFound)?;
         tx.rollback().await?;
-        let stripe = cfg
-            .stripe
-            .as_ref()
-            .ok_or_else(|| Error::Unavailable("stripe is not configured".into()))?;
-        for intent in &payable {
-            stripe.cancel_intent(&account.account_id, intent).await?;
-        }
-        cancelled = Some(payable);
+        return Ok(Step::CancelFirst {
+            account: account.account_id,
+            intents,
+        });
     }
+    write(&mut tx, &mut p, r.actor).await?;
+    let body = serde_json::to_value(p.preview()).map_err(bad)?;
+    idempotency::finish(&mut tx, &op, r.key, 200, &body).await?;
+    tx.commit().await?;
+    Ok(Step::Answered(Answer::Applied(body)))
 }
 
 async fn payable_intents(tx: &mut TenantTx, p: &Prepared) -> Result<Vec<String>, Error> {

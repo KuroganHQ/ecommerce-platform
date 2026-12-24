@@ -477,9 +477,6 @@ async fn update_address(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---------------------------------------------------------------------------------------
-// Items
-
 /// What a change of the items would cost, without changing the order. Any staff member.
 #[utoipa::path(
     post,
@@ -512,7 +509,7 @@ async fn preview_edit(
 pub struct OutdatedOrderEdit {
     #[serde(flatten)]
     pub problem: platform::Problem,
-    /// Missing when the change is not possible any more.
+    /// Only with `order_changed`.
     pub preview: Option<OrderEditPreview>,
 }
 
