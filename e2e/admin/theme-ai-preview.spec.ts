@@ -41,6 +41,8 @@ type Edit = {
   error?: string;
   summary?: string;
   report?: Record<string, unknown>;
+  runs?: { id: string; [field: string]: unknown }[];
+  sent?: unknown[];
   slow?: { versions?: Promise<void>; link?: Promise<void>; page?: Promise<void> };
 };
 
@@ -75,7 +77,11 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
     created_at: at(0),
     updated_at: new Date().toISOString(),
     insight_id: null,
+    continues_run_id: null as string | null,
+    chain_id: RUN,
+    pictures: [] as string[],
   });
+  const runs = () => (edit.runs ?? [{}]).map((r) => ({ ...summary(), ...r }));
   await page.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
   await page.route("**/api/auth/token", (route) =>
     route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
@@ -86,6 +92,18 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
     if (pathname.endsWith("/themes/revisions")) await edit.slow?.versions;
     if (preview) await edit.slow?.link;
     const number = [live, ...edit.versions].find((v) => v.id === preview)?.number;
+    const run = runs().find((r) => pathname.endsWith(`/ai-runs/${r.id}`));
+    if (route.request().method() === "POST" && pathname.endsWith("/ai-pictures"))
+      if (route.request().postData() === "broken")
+        return route.fulfill({
+          headers: cors,
+          status: 422,
+          contentType: "application/problem+json",
+          json: { type: "about:blank", title: "Refused", status: 422, code: "corrupt_image" },
+        });
+      else return route.fulfill({ headers: cors, status: 201, json: { id: crypto.randomUUID() } });
+    if (route.request().method() === "POST" && pathname.endsWith("/ai-runs"))
+      edit.sent?.push(route.request().postDataJSON());
     const json = pathname.endsWith("/v1/me")
       ? {
           user_id: "owner",
@@ -101,10 +119,12 @@ async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
         : pathname.endsWith("/themes/revisions")
           ? { items: [...edit.versions, live] }
           : pathname.endsWith("/ai-runs")
-            ? { items: [summary()], provider: "fake" }
-            : pathname.endsWith(`/ai-runs/${RUN}`)
+            ? route.request().method() === "POST"
+              ? runs()[0]
+              : { items: runs(), provider: "fake" }
+            : run
               ? {
-                  run: summary(),
+                  run,
                   steps: edit.steps,
                   summary: edit.summary ?? null,
                   diff: null,
@@ -304,6 +324,9 @@ test("phone and computer widths switch by keyboard without loading the page agai
   expect(loads).toEqual(["12 /"]);
 });
 
+const nothingToDecide =
+  /^(Accept|Discard|Publish|Test it on some visitors|Přijmout|Zahodit|Zveřejnit|Vyzkoušet na části návštěvníků|Prijať|Zahodiť|Zverejniť|Vyskúšať na časti návštevníkov)$/;
+
 const words = {
   en: [
     "Nothing to change",
@@ -336,7 +359,7 @@ for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
     await expect(run.getByRole("heading", { name: why })).toBeVisible();
     await expect(run.getByText(summary)).toBeVisible();
     await expect(run.getByRole("alert")).toHaveCount(0);
-    await expect(run.getByRole("button")).toHaveCount(0);
+    await expect(run.getByRole("button", { name: nothingToDecide })).toHaveCount(0);
     await expect(run.locator("iframe")).toHaveCount(0);
     await expectAccessible(page, `AI edit with nothing to change, ${locale}`);
   });
@@ -468,5 +491,185 @@ for (const [locale, title, mark, phone, checking] of [
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
     await expectAccessible(page, `running AI edit, ${locale}`, { withoutFrame: title });
+  });
+}
+
+const chain = {
+  en: {
+    steps: "Steps of this design",
+    from: "Continues from step 1",
+    next: "What should change next?",
+    go: "Continue from here",
+    file: "Pictures (up to 3)",
+    remove: "Remove shop.png",
+    wrongType: "Only JPEG, PNG, WebP and GIF images are supported.",
+    borrowed: "This step has no version of its own. You see the one from step 2, where it started.",
+  },
+  cs: {
+    steps: "Kroky tohoto návrhu",
+    from: "Pokračuje od kroku 1",
+    next: "Co se má změnit dál?",
+    go: "Pokračovat odsud",
+    file: "Obrázky (nejvýše 3)",
+    remove: "Odebrat shop.png",
+    wrongType: "Podporované jsou jen obrázky JPEG, PNG, WebP a GIF.",
+    borrowed: "Tento krok nemá vlastní verzi. Vidíte verzi z kroku 2, od kterého začal.",
+  },
+  sk: {
+    steps: "Kroky tohto návrhu",
+    from: "Pokračuje od kroku 1",
+    next: "Čo sa má zmeniť ďalej?",
+    go: "Pokračovať odtiaľto",
+    file: "Obrázky (najviac 3)",
+    remove: "Odstrániť shop.png",
+    wrongType: "Podporované sú len obrázky JPEG, PNG, WebP a GIF.",
+    borrowed: "Tento krok nemá vlastnú verziu. Vidíte verziu z kroku 2, od ktorého začal.",
+  },
+} as const;
+
+const picture = (name: string, mimeType = "image/png") => ({
+  name,
+  mimeType,
+  buffer: Buffer.from("x"),
+});
+
+const id = (n: number) => `0193d1f0-0000-7000-8000-0000000000b${n}`;
+const step = (n: number, from: number | undefined) => ({
+  id: id(n),
+  prompt: `Request ${n}`,
+  chain_id: id(1),
+  continues_run_id: from ? id(from) : null,
+  revision_id: version(11 + n).id,
+  revision_number: 11 + n,
+  created_at: at(10.5 + n),
+});
+
+for (const [locale, say] of Object.entries(chain)) {
+  test(`a discarded step and one without a version are shown and continued (${locale})`, async ({
+    page,
+  }) => {
+    const edit: Edit = {
+      status: "succeeded",
+      versions: [built(13, "ready"), built(12, "ready")],
+      steps: [],
+      runs: [
+        { ...step(3, 2), status: "unchanged", revision_id: null, revision_number: null },
+        { ...step(2, 1), status: "discarded", insight_id: id(9) },
+        step(1, undefined),
+      ],
+    };
+    await open(page, edit, locale);
+    const run = panel(page);
+    const shows13 = async () => {
+      await expect(run.locator("iframe").contentFrame().getByRole("heading")).toHaveText(
+        "Version 13",
+      );
+      await expect(run.getByRole("textbox", { name: say.next })).toBeVisible();
+      await expect(run.getByRole("button", { name: nothingToDecide })).toHaveCount(0);
+    };
+    await expect(run.getByRole("heading", { level: 3 })).toContainText("Request 3");
+    await shows13();
+    await expect(run.getByText(say.borrowed)).toBeVisible();
+    await expectAccessible(page, `a step without a version, ${locale}`);
+
+    await page
+      .getByRole("region", { name: say.steps })
+      .getByRole("button", { name: "2. Request 2" })
+      .click();
+    await expect(run.getByRole("heading", { level: 3 })).toContainText("Request 2");
+    await shows13();
+    await expect(run.getByText(say.borrowed)).toHaveCount(0);
+  });
+
+  test(`the keyboard keeps its place while pictures are added (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const edit: Edit = { status: "failed", versions: [], steps: [], runs: [step(1, undefined)] };
+    await open(page, edit, locale);
+    const run = panel(page);
+    const file = run.getByLabel(say.file);
+    const choose = async (name: string, buffer = "x") => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.keyboard.press("Enter");
+      await (await chooser).setFiles({ ...picture(name), buffer: Buffer.from(buffer) });
+    };
+    await file.focus();
+    await choose("broken.png", "broken");
+    await expect(run.getByRole("alert")).toBeVisible();
+    await expect(file, "after a refusal").toBeFocused();
+    await choose("shop.png");
+    await expect(run.getByText("shop.png")).toBeVisible();
+    await expect(file, "after a success").toBeFocused();
+    await choose("b.png");
+    await expect(run.getByText("b.png")).toBeVisible();
+    await choose("c.png");
+    await expect(file).toHaveCount(0);
+    const chosen = run.getByRole("list").filter({ hasText: "shop.png" });
+    await expect(chosen, "the picker is gone").toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(run.getByRole("button", { name: say.remove })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(file, "after a picture was removed").toBeFocused();
+  });
+
+  test(`an earlier step is shown again and continued with pictures (${locale})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const sent: unknown[] = [];
+    const edit: Edit = {
+      status: "succeeded",
+      versions: [built(14, "ready"), built(13, "ready"), built(12, "ready")],
+      steps: [],
+      runs: [step(3, 1), step(2, 1), step(1, undefined)],
+      sent,
+    };
+    await open(page, edit, locale);
+    const steps = page.getByRole("region", { name: say.steps });
+    await expect(steps.getByRole("listitem")).toHaveCount(3);
+    await expect(steps.getByRole("listitem").nth(2)).toContainText(say.from);
+    await expect(steps.getByText(say.from)).toHaveCount(1);
+    const run = panel(page);
+    await expect(run.locator("iframe").contentFrame().getByRole("heading")).toHaveText(
+      "Version 14",
+    );
+    const next = run.getByRole("textbox", { name: say.next });
+    await next.fill("Make it blue");
+
+    const chosen = steps.getByRole("button", { name: "1. Request 1" });
+    await chosen.focus();
+    await page.keyboard.press("Enter");
+    await expect(steps.getByRole("button", { name: "1. Request 1" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await expect(run.locator("iframe").contentFrame().getByRole("heading")).toHaveText(
+      "Version 12",
+    );
+    await expect(next, "a half-written request survives a look at another step").toHaveValue(
+      "Make it blue",
+    );
+    await expect(chosen, "the chosen step keeps the focus").toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(steps.getByRole("button", { name: "2. Request 2" })).toBeFocused();
+
+    const file = run.getByLabel(say.file);
+    await file.setInputFiles(picture("a.pdf", "application/pdf"));
+    await expect(run.getByRole("alert")).toHaveText(say.wrongType);
+    for (const name of ["shop.png", "b.png", "c.png"]) await file.setInputFiles(picture(name));
+    await expect(run.getByRole("alert")).toHaveCount(0);
+    await expect(file, "no fourth picture").toHaveCount(0);
+    await run.getByRole("button", { name: say.remove }).click();
+    await expect(file).toBeVisible();
+    expect(await tooWide(page)).toEqual([]);
+    await expectAccessible(page, `steps of an AI design, ${locale}`);
+
+    await run.getByRole("button", { name: say.go }).click();
+    await expect.poll(() => sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      prompt: "Make it blue",
+      continues_run_id: id(1),
+      pictures: [{ name: "b.png" }, { name: "c.png" }],
+    });
+    await expect(steps.getByRole("heading")).toBeFocused();
   });
 }

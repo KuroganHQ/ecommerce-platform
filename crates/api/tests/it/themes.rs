@@ -546,3 +546,112 @@ async fn ai_runs_are_admin_only_and_tenant_scoped(db: PgPool) {
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+fn run_ai<'a>(token: &'a str, t: uuid::Uuid, body: Value) -> Call<'a> {
+    Call::post("/admin/v1/themes/ai-runs", body)
+        .token(token)
+        .tenant(t)
+}
+
+async fn cancel_ai(c: &Ctx, run: &Value) {
+    let id = run["id"].as_str().unwrap();
+    let (st, _, _) = Call::post(&format!("/admin/v1/themes/ai-runs/{id}/cancel"), json!({}))
+        .token(&c.owner)
+        .tenant(c.shop.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_names_the_ai_run_it_continues(db: PgPool) {
+    let c = setup(db).await;
+    let t = c.shop.tenant;
+    let (_, first, _) = run_ai(&c.owner, t, json!({ "prompt": "A bar" }))
+        .send(&c.s)
+        .await;
+    cancel_ai(&c, &first).await;
+
+    let more = json!({ "prompt": "Make it blue", "continues_run_id": first["id"] });
+    let (st, _, _) = run_ai(&c.stranger, c.other.tenant, more.clone())
+        .send(&c.s)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, second, _) = run_ai(&c.owner, t, more).send(&c.s).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{second}");
+    assert_eq!(second["continues_run_id"], first["id"]);
+    assert_eq!(second["chain_id"], first["id"]);
+    assert_eq!(second["base_revision_id"], first["base_revision_id"]);
+    cancel_ai(&c, &second).await;
+
+    for other_start in ["base_revision_id", "insight_id"] {
+        let mut both = json!({ "prompt": "x", "continues_run_id": second["id"] });
+        both[other_start] = first["base_revision_id"].clone();
+        let (st, body, _) = run_ai(&c.owner, t, both).send(&c.s).await;
+        assert_eq!(
+            (st, body["code"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_follow_up")),
+            "{other_start}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_request_carries_up_to_three_pictures_of_its_own_shop(db: PgPool) {
+    let c = setup(db).await;
+    let t = c.shop.tenant;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(40, 30)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let send = |token: &str, tenant: uuid::Uuid, bytes: Vec<u8>| {
+        let call = Call::post_raw(
+            "/admin/v1/themes/ai-pictures",
+            bytes,
+            "application/octet-stream",
+        );
+        let (token, s) = (token.to_owned(), c.s.clone());
+        async move { call.token(&token).tenant(tenant).send(&s).await }
+    };
+    let (st, body, _) = send(&c.owner, t, png.clone()).await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+    let mine = json!({ "id": body["id"], "name": "shop.png" });
+    let (st, _, _) = send(&c.clerk, t, png.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, body, _) = send(&c.owner, t, b"%PDF-1.4".to_vec()).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("unsupported_type"))
+    );
+    let (_, body, _) = send(&c.stranger, c.other.tenant, png).await;
+    let theirs = json!({ "id": body["id"], "name": "shop.png" });
+
+    let ask = |pictures: Value| {
+        run_ai(
+            &c.owner,
+            t,
+            json!({ "prompt": "Like this", "pictures": pictures }),
+        )
+    };
+    let (st, body, _) = ask(json!([mine, mine, mine, mine])).send(&c.s).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_pictures"))
+    );
+    let (st, body, _) = ask(json!([mine, theirs])).send(&c.s).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("ai_picture_missing"))
+    );
+    let (st, run, _) = ask(json!([mine, mine, mine])).send(&c.s).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{run}");
+    assert_eq!(run["pictures"], json!(["shop.png", "shop.png", "shop.png"]));
+
+    let (_, library, _) = Call::get("/admin/v1/assets")
+        .token(&c.owner)
+        .tenant(t)
+        .send(&c.s)
+        .await;
+    assert_eq!(library["items"], json!([]));
+}

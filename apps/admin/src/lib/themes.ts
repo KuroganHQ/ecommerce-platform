@@ -222,6 +222,27 @@ export function runTone(status: string): Tone {
   return "neutral";
 }
 
+type Chained = Pick<Schemas["AiThemeRunSummary"], "id" | "chain_id" | "continues_run_id">;
+
+export function chainSteps<R extends Chained>(
+  runs: readonly R[],
+  chain: string | undefined,
+): { run: R; number: number; branchedFrom: number | undefined }[] {
+  const steps = runs.filter((r) => r.chain_id === chain).reverse();
+  return steps.map((run, i) => {
+    const from = steps.findIndex((s) => s.id === run.continues_run_id);
+    return { run, number: i + 1, branchedFrom: from < 0 || from === i - 1 ? undefined : from + 1 };
+  });
+}
+
+export const otherDesigns = <R extends Chained>(
+  runs: readonly R[],
+  chain: string | undefined,
+): R[] =>
+  runs.filter(
+    (r, i) => r.chain_id !== chain && runs.findIndex((o) => o.chain_id === r.chain_id) === i,
+  );
+
 const CHANGES = new Set(["write_file", "replace_in_file", "delete_file", "quick_check"]);
 const CHECKS = new Set(["run_checks", "full_check"]);
 
@@ -257,6 +278,21 @@ export function builtVersions(
         Date.parse(v.created_at) >= Date.parse(run.created_at),
     )
     .sort((a, b) => b.number - a.number);
+}
+
+type Step = ReturnType<
+  typeof chainSteps<Chained & Pick<Schemas["AiThemeRunSummary"], "created_at" | "revision_number">>
+>[number];
+
+export function startedFrom(
+  run: Pick<Chained, "continues_run_id"> | undefined,
+  steps: readonly Step[],
+  versions: readonly Revision[],
+): { version: Revision; number: number } | undefined {
+  const before = steps.find((s) => s.run.id === run?.continues_run_id);
+  if (!before) return undefined;
+  const [version] = builtVersions(before.run, versions);
+  return version ? { version, number: before.number } : startedFrom(before.run, steps, versions);
 }
 
 export function previewMark(

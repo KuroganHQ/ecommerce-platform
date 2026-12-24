@@ -27,6 +27,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::ai_edit::pictures;
 use super::archive::{self, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
@@ -51,6 +52,7 @@ pub const AI_RUN_STUCK_AFTER_MINUTES: i32 = 60;
 /// artifact after it, and so do ready revisions beyond the newest [`KEEP_READY`].
 pub const GC_AFTER_DAYS: i32 = 7;
 pub const KEEP_READY: i64 = 5;
+pub const CHAIN_MAX_AGE_DAYS: i32 = 30;
 /// A21: private objects are handed out as 5-minute presigned URLs.
 const PRESIGN_TTL: Duration = Duration::from_secs(300);
 /// Gate report size limit (it is shown in the admin, not a log store).
@@ -1109,6 +1111,7 @@ pub struct Maintenance {
     pub expired_builds: u64,
     pub expired_ai_runs: u64,
     pub released_revisions: u64,
+    pub expired_pictures: u64,
     pub deleted_artifacts: Vec<String>,
 }
 
@@ -1116,7 +1119,8 @@ pub struct Maintenance {
 /// working AI run to finish) and AI runs whose worker died
 /// (no progress for [`AI_RUN_STUCK_AFTER_MINUTES`]; they would block new runs), releases artifacts of failed
 /// and surplus ready revisions after [`GC_AFTER_DAYS`] (except the theme arm of a running
-/// experiment, SHOP-100), then deletes theme artifacts no
+/// experiment, SHOP-100, and the steps of a chain of AI edits still in use, [`CHAIN_MAX_AGE_DAYS`]),
+/// deletes old reference pictures, then deletes theme artifacts no
 /// revision or channel references any more (published and superseded revisions keep theirs:
 /// rollback targets and retained `/_astro/*` assets, A22).
 pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, Error> {
@@ -1174,10 +1178,17 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
                         SELECT id FROM theme_revisions WHERE status = 'ready'
                         ORDER BY number DESC LIMIT $2)))
                AND r.id NOT IN (SELECT theme_revision_id FROM experiments
-                                WHERE status = 'running' AND theme_revision_id IS NOT NULL)",
+                                WHERE status = 'running' AND theme_revision_id IS NOT NULL)
+               AND NOT (r.status_changed_at > now() - make_interval(days => $4)
+                        AND EXISTS (SELECT 1 FROM ai_theme_runs own JOIN ai_theme_runs step
+                                      ON coalesce(step.chain_id, step.id)
+                                       = coalesce(own.chain_id, own.id)
+                                    WHERE own.id = r.ai_run_id
+                                      AND step.created_at > now() - make_interval(days => $1)))",
             GC_AFTER_DAYS,
             KEEP_READY,
-            expired
+            expired,
+            CHAIN_MAX_AGE_DAYS
         )
         .execute(&mut *tx)
         .await?
@@ -1192,6 +1203,7 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
             .await?,
         );
         tx.commit().await?;
+        out.expired_pictures += pictures::expire(storage, tenant, Utc::now()).await?;
     }
     let candidates = sqlx::query_scalar!(
         "SELECT id FROM platform.theme_artifacts a

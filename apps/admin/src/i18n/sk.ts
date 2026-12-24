@@ -1604,6 +1604,22 @@ export const sk: Dictionary = {
         product:
           "Stránka produktu: hlavná časť sa ukáže za {{ seconds }} s, cieľ je {{ target }} s.",
       },
+      chain: "Kroky tohto návrhu",
+      chainHint: "Vyberte krok a pozrite si ho. Môžete ho prijať, alebo od neho pokračovať.",
+      versionOfStep:
+        "Tento krok nemá vlastnú verziu. Vidíte verziu z kroku {{ number }}, od ktorého začal.",
+      fromStep: "Pokračuje od kroku {{ number }}",
+      next: "Čo sa má zmeniť ďalej?",
+      nextHint: "AI nadviaže na túto verziu. Skoršie kroky zostanú, ako sú.",
+      continue: "Pokračovať odtiaľto",
+      acceptChain: "Prevezmete tento krok so všetkým, čo mu predchádzalo.",
+      pictures: "Obrázky (najviac 3)",
+      picturesHint:
+        "Nepovinné, napríklad snímka obchodu, ktorý sa vám páči. AI z nej prevezme rozloženie a náladu, nie texty, logá ani fotky.",
+      addPicture: "Pridať obrázok",
+      uploading: "Nahráva sa…",
+      removePicture: "Odstrániť {{ name }}",
+      picturesOf: "Obrázky: {{ names }}",
     },
     viewShop: "Zobraziť obchod",
     now: "Váš obchod teraz",
@@ -2195,6 +2211,10 @@ export const sk: Dictionary = {
     redirect_loop: "Nová adresa je rovnaká ako stará.",
     invalid_blocks:
       "Časť obsahu nie je hotová. Doplňte text, otázky alebo produkty, alebo ju odoberte.",
+    ai_picture_missing:
+      "Niektorý z obrázkov už nie je uložený. Odstráňte obrázky a pridajte ich znova.",
+    image_too_large: "Obrázok má príliš veľa pixelov. Použite menší.",
+    corrupt_image: "Obrázok sa nedá prečítať. Uložte ho znova alebo použite iný.",
   },
   auth: {
     signInTitle: "Prihlásenie",

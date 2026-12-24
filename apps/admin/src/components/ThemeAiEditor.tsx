@@ -4,6 +4,9 @@ import {
   Button,
   Card,
   Collapse,
+  describedBy,
+  FileInput,
+  FormGroup,
   Icon,
   linkClass,
   Spinner,
@@ -11,7 +14,17 @@ import {
 } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Index,
+  on,
+  type Setter,
+  Show,
+} from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -19,20 +32,32 @@ import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
   builtVersions,
+  chainSteps,
   diffLines,
+  otherDesigns,
   parseReport,
   previewMark,
   RUN_ACTIVE,
   runPhase,
   runTone,
   slowPages,
+  startedFrom,
 } from "../lib/themes.ts";
+import { ACCEPTED_TYPES, checkFile } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
 import { PreviewFrame, previewLinkQuery } from "./theme/Preview.tsx";
 
 type Run = Schemas["AiThemeRunSummary"];
 type Version = Schemas["RevisionSummary"];
+type NewRun = Schemas["AiThemeNewRun"];
+type Picture = Schemas["AiThemeRequestPicture"];
+interface Draft {
+  prompt: string;
+  pictures: Picture[];
+}
 
+const MAX_PICTURES = 3;
+const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
 const DAY_MS = 86_400_000;
 
 const unsettled = (r: Run) =>
@@ -101,6 +126,219 @@ export function VersionChanges(props: { id: string }) {
   );
 }
 
+function RequestForm(props: {
+  label: string;
+  hint: string;
+  submit: string;
+  main?: boolean;
+  draft: Draft;
+  setDraft: Setter<Draft>;
+  origin: Pick<NewRun, "insight_id" | "continues_run_id">;
+  busy: boolean;
+  onStarted: (run: Run) => void;
+  ref?: (el: HTMLFormElement) => void;
+}) {
+  const fileId = createUniqueId();
+  const picker = () => document.getElementById(fileId);
+  let list: HTMLUListElement | undefined;
+  const pictures = () => props.draft.pictures;
+  const setPictures = (change: (all: Picture[]) => Picture[]) =>
+    props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }));
+  const [error, setError] = createSignal<unknown>();
+  const [refused, setRefused] = createSignal<string>();
+  const start = createMutation(() => ({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/admin/v1/themes/ai-runs", {
+          params: { header: tenantHeader() },
+          body: {
+            prompt: props.draft.prompt.trim(),
+            pictures: pictures().length ? pictures() : undefined,
+            ...props.origin,
+          },
+        }),
+      ),
+    onMutate: () => setError(undefined),
+    onSuccess: (r: Run) => {
+      props.setDraft(emptyDraft());
+      props.onStarted(r);
+    },
+    onError: (e: unknown) => setError(e),
+  }));
+  const upload = createMutation(() => ({
+    mutationFn: async (file: File) => {
+      const { id } = await unwrap(
+        api.POST("/admin/v1/themes/ai-pictures", {
+          params: { header: tenantHeader() },
+          body: [],
+          bodySerializer: () => file,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      );
+      return { id, name: file.name };
+    },
+    onSuccess: (p: Picture) => {
+      const waiting = document.activeElement === picker();
+      setPictures((all) => [...all, p]);
+      if (waiting) (picker() ?? list)?.focus();
+    },
+    onError: (e: unknown) => setRefused(errorMessage(e)),
+  }));
+  const add = (file: File | undefined) => {
+    setRefused(undefined);
+    if (!file || upload.isPending) return;
+    const check = checkFile(file);
+    if (check === "ok") upload.mutate(file);
+    else setRefused(t(`errors.${check}`));
+  };
+  const quotaExceeded = () => {
+    const e = error();
+    return e instanceof ApiError && e.code === "ai_quota_exceeded";
+  };
+  const ready = () => Boolean(props.draft.prompt.trim()) && !props.busy && !upload.isPending;
+  return (
+    <form
+      class="flex flex-col gap-4"
+      ref={(el) => props.ref?.(el)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready() && !start.isPending) start.mutate();
+      }}
+    >
+      <TextField
+        label={props.label}
+        description={props.hint}
+        multiline
+        rows={3}
+        maxLength={4000}
+        value={props.draft.prompt}
+        onChange={(prompt) => props.setDraft((d) => ({ ...d, prompt }))}
+        disabled={start.isPending}
+      />
+      <FormGroup
+        for={fileId}
+        label={t("themes.ai.pictures")}
+        description={t("themes.ai.picturesHint")}
+      >
+        <div class="flex flex-col gap-2">
+          <Show when={pictures().length}>
+            <ul
+              tabIndex={-1}
+              ref={(el) => {
+                list = el;
+              }}
+              class="flex flex-col gap-1 rounded-sm text-sm"
+            >
+              <For each={pictures()}>
+                {(p) => (
+                  <li class="flex items-center gap-2">
+                    <span class="min-w-0 truncate">{p.name}</span>
+                    <Button
+                      category="tertiary"
+                      size="small"
+                      iconOnly
+                      icon="close"
+                      aria-label={t("themes.ai.removePicture", { name: p.name })}
+                      disabled={start.isPending}
+                      onClick={() => {
+                        setPictures((all) => all.filter((o) => o.id !== p.id));
+                        picker()?.focus();
+                      }}
+                    />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+          <Show when={pictures().length < MAX_PICTURES}>
+            <FileInput
+              id={fileId}
+              aria-describedby={describedBy(fileId, { description: t("themes.ai.picturesHint") })}
+              accept={ACCEPTED_TYPES.join(",")}
+              chooseLabel={t("themes.ai.addPicture")}
+              emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
+              disabled={start.isPending}
+              aria-disabled={upload.isPending}
+              onClick={(e) => {
+                if (upload.isPending) e.preventDefault();
+              }}
+              onChange={add}
+              reset
+            />
+          </Show>
+        </div>
+      </FormGroup>
+      <Show when={refused()}>
+        <Alert tone="error">{refused()}</Alert>
+      </Show>
+      <Show when={error()}>
+        <Alert tone="error">
+          <Show when={quotaExceeded()} fallback={errorMessage(error())}>
+            {t("ai.quotaExceeded")}{" "}
+            <A href="/settings/ai" class={linkClass}>
+              {t("ai.seeUsage")}
+            </A>
+          </Show>
+        </Alert>
+      </Show>
+      <div>
+        <Button
+          type="submit"
+          variant={props.main ? "confirm" : "default"}
+          loading={start.isPending}
+          disabled={!ready()}
+        >
+          {props.submit}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const stepNote = ({ run, branchedFrom }: ReturnType<typeof chainSteps<Run>>[number]) =>
+  [
+    branchedFrom && t("themes.ai.fromStep", { number: branchedFrom }),
+    run.pictures.length && t("themes.ai.picturesOf", { names: run.pictures.join(", ") }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+function RunRow(props: {
+  run: Run;
+  number?: number;
+  note?: string;
+  current?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
+      <div class="min-w-48 flex-1">
+        <button
+          type="button"
+          aria-current={props.current ? "step" : undefined}
+          class="line-clamp-2 rounded-sm text-left text-heading wrap-anywhere hover:text-accent-700 hover:underline"
+          classList={{ "font-semibold": props.current !== false }}
+          onClick={() => props.onSelect()}
+        >
+          <Show when={props.number}>{props.number}. </Show>
+          {props.run.prompt}
+        </button>
+        <Show when={props.note}>
+          <p class="text-xs text-muted-foreground wrap-anywhere">{props.note}</p>
+        </Show>
+      </div>
+      <span class="flex items-center gap-3">
+        <Badge tone={runTone(props.run.status)}>
+          {t(`themes.ai.statuses.${props.run.status as "queued"}`)}
+        </Badge>
+        <span class="figures text-xs text-muted-foreground">
+          {formatDateTime(props.run.created_at)}
+        </span>
+      </span>
+    </li>
+  );
+}
+
 export function ThemeAiEditor(props: {
   canEdit: boolean;
   versions: readonly Version[];
@@ -112,7 +350,8 @@ export function ThemeAiEditor(props: {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const initialPrompt = props.initialPrompt ?? "";
-  const [prompt, setPrompt] = createSignal(initialPrompt);
+  const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
+  const [next, setNext] = createSignal(emptyDraft());
   const [insightId, setInsightId] = createSignal(props.insightId);
   const [selected, setSelected] = createSignal<string>();
   const [error, setError] = createSignal<unknown>();
@@ -122,7 +361,7 @@ export function ThemeAiEditor(props: {
     const handedOver = designRequest();
     if (!handedOver) return;
     setDesignRequest(undefined);
-    setPrompt(handedOver);
+    setDraft((d) => ({ ...d, prompt: handedOver }));
     setInsightId(undefined);
     focusPrompt();
   });
@@ -136,7 +375,10 @@ export function ThemeAiEditor(props: {
   }));
   const items = () => runs.data?.items ?? [];
   const current = () => selected() ?? items().slice(0, 1).find(unsettled)?.id;
-  const earlier = () => items().filter((r) => r.id !== current());
+  const chain = () => items().find((r) => r.id === current())?.chain_id;
+  const steps = createMemo(() => chainSteps(items(), chain()));
+  const earlier = () => otherDesigns(items(), chain());
+  let stepsHeading: HTMLHeadingElement | undefined;
   const detail = createQuery(() => ({
     queryKey: tenantKey("theme-ai-run", current()),
     enabled: Boolean(current()),
@@ -160,24 +402,10 @@ export function ThemeAiEditor(props: {
     await qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
   };
 
-  const start = createMutation(() => ({
-    mutationFn: () =>
-      unwrap(
-        api.POST("/admin/v1/themes/ai-runs", {
-          params: { header: tenantHeader() },
-          body: { prompt: prompt().trim(), insight_id: insightId() },
-        }),
-      ),
-    onMutate: () => setError(undefined),
-    onSuccess: async (r: Run) => {
-      setPrompt("");
-      setInsightId(undefined);
-      props.onStarted();
-      setSelected(r.id);
-      await refresh();
-    },
-    onError: (e: unknown) => setError(e),
-  }));
+  const show = async (r: Run) => {
+    await refresh();
+    setSelected(r.id);
+  };
   const act = createMutation(() => ({
     mutationFn: (v: { id: string; action: "cancel" | "accept" | "discard" }) => {
       const opts = { params: { header: tenantHeader(), path: { id: v.id } } };
@@ -212,11 +440,6 @@ export function ThemeAiEditor(props: {
     },
     onError: (e: unknown) => setError(e),
   }));
-  const quotaExceeded = () => {
-    const e = error();
-    return e instanceof ApiError && e.code === "ai_quota_exceeded";
-  };
-
   return (
     <Card
       labelledBy="ai-edit-h"
@@ -232,51 +455,59 @@ export function ThemeAiEditor(props: {
     >
       <div class="flex flex-col gap-4">
         <Show when={props.canEdit && runs.data?.provider !== "disabled"}>
-          <form
-            class="flex flex-col gap-4"
+          <RequestForm
+            main
+            label={t("themes.ai.prompt")}
+            hint={t(busy() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
+            submit={t("themes.ai.start")}
+            draft={draft()}
+            setDraft={setDraft}
+            origin={{ insight_id: insightId() }}
+            busy={busy()}
+            onStarted={(r) => {
+              setInsightId(undefined);
+              props.onStarted();
+              void show(r);
+            }}
             ref={(el) => {
               form = el;
               if (initialPrompt) focusPrompt();
             }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (prompt().trim() && !busy()) start.mutate();
-            }}
-          >
-            <TextField
-              label={t("themes.ai.prompt")}
-              description={t(busy() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
-              multiline
-              rows={3}
-              maxLength={4000}
-              value={prompt()}
-              onChange={setPrompt}
-              disabled={start.isPending}
-            />
-            <div>
-              <Button
-                type="submit"
-                variant="confirm"
-                loading={start.isPending}
-                disabled={!prompt().trim() || busy()}
-              >
-                {t("themes.ai.start")}
-              </Button>
-            </div>
-          </form>
+          />
         </Show>
         <Show when={error()}>
-          <Alert tone="error">
-            <Show when={quotaExceeded()} fallback={errorMessage(error())}>
-              {t("ai.quotaExceeded")}{" "}
-              <A href="/settings/ai" class={linkClass}>
-                {t("ai.seeUsage")}
-              </A>
-            </Show>
-          </Alert>
+          <Alert tone="error">{errorMessage(error())}</Alert>
         </Show>
         <Show when={!runs.data}>
           <QueryState query={runs}>{() => null}</QueryState>
+        </Show>
+        <Show when={steps().length > 1}>
+          <section aria-labelledby="ai-steps-h">
+            <h3
+              id="ai-steps-h"
+              tabIndex={-1}
+              ref={(el) => {
+                stepsHeading = el;
+              }}
+              class="text-base font-semibold text-heading"
+            >
+              {t("themes.ai.chain")}
+            </h3>
+            <p class="mb-2 text-sm text-muted-foreground">{t("themes.ai.chainHint")}</p>
+            <ol class="divide-y divide-border rounded-md border border-border">
+              <Index each={steps()}>
+                {(s) => (
+                  <RunRow
+                    run={s().run}
+                    number={s().number}
+                    current={s().run.id === current()}
+                    note={stepNote(s())}
+                    onSelect={() => setSelected(s().run.id)}
+                  />
+                )}
+              </Index>
+            </ol>
+          </section>
         </Show>
         <Show when={current()}>
           <div class="rounded-md border border-border p-4">
@@ -290,10 +521,17 @@ export function ThemeAiEditor(props: {
                   canEdit={props.canEdit}
                   pending={act.isPending}
                   onAction={(action) => act.mutate({ id: d().run.id, action })}
+                  steps={steps()}
                   versions={props.versions}
                   publish={props.publish}
                   testing={test.isPending}
                   onTest={(insight, revision) => test.mutate({ insight, revision })}
+                  canContinue={props.canEdit && runs.data?.provider !== "disabled" && !busy()}
+                  next={next()}
+                  setNext={setNext}
+                  onContinued={(r) =>
+                    void show(r).then(() => requestAnimationFrame(() => stepsHeading?.focus()))
+                  }
                 />
               )}
             </Show>
@@ -303,25 +541,7 @@ export function ThemeAiEditor(props: {
           <Collapse summary={t("themes.ai.earlier", { count: earlier().length })}>
             <ul class="-ml-5 divide-y divide-border rounded-md border border-border">
               <For each={earlier()}>
-                {(r) => (
-                  <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
-                    <button
-                      type="button"
-                      class="line-clamp-2 min-w-48 flex-1 rounded-sm text-left font-semibold text-heading wrap-anywhere hover:text-accent-700 hover:underline"
-                      onClick={() => setSelected(r.id)}
-                    >
-                      {r.prompt}
-                    </button>
-                    <span class="flex items-center gap-3">
-                      <Badge tone={runTone(r.status)}>
-                        {t(`themes.ai.statuses.${r.status as "queued"}`)}
-                      </Badge>
-                      <span class="figures text-xs text-muted-foreground">
-                        {formatDateTime(r.created_at)}
-                      </span>
-                    </span>
-                  </li>
-                )}
+                {(r) => <RunRow run={r} onSelect={() => setSelected(r.id)} />}
               </For>
             </ul>
           </Collapse>
@@ -336,10 +556,15 @@ function RunView(props: {
   canEdit: boolean;
   pending: boolean;
   onAction: (a: "cancel" | "accept" | "discard") => void;
+  steps: ReturnType<typeof chainSteps<Run>>;
   versions: readonly Version[];
   publish: (id: string) => (() => void) | undefined;
   testing: boolean;
   onTest: (insightId: string, versionId: string) => void;
+  canContinue: boolean;
+  next: Draft;
+  setNext: Setter<Draft>;
+  onContinued: (run: Run) => void;
 }) {
   const run = () => props.detail.run;
   const report = createMemo(() => parseReport(props.detail.report ?? {}));
@@ -353,7 +578,13 @@ function RunView(props: {
       ? t(`themes.ai.phases.${runPhase(run(), props.detail.steps, props.versions)}`)
       : t(`themes.ai.statuses.${run().status as "queued"}`),
   );
-  const built = () => (run().status === "discarded" ? [] : builtVersions(run(), props.versions));
+  const own = () => builtVersions(run(), props.versions);
+  const borrowed = () =>
+    active() || own().length ? undefined : startedFrom(run(), props.steps, props.versions);
+  const built = () => {
+    const from = borrowed();
+    return from ? [from.version] : own();
+  };
   const link = createQuery(() => ({
     ...previewLinkQuery(built()[0]?.id),
     placeholderData: (previous: { id: string | undefined; url: string } | undefined) => previous,
@@ -504,7 +735,10 @@ function RunView(props: {
           </Show>
           <Show when={props.canEdit && run().status === "succeeded"}>
             <div class="flex flex-col gap-3 border-t border-border pt-4">
-              <p class="text-sm text-muted-foreground">{t("themes.ai.acceptHint")}</p>
+              <p class="text-sm text-muted-foreground">
+                {t("themes.ai.acceptHint")}
+                <Show when={run().continues_run_id}> {t("themes.ai.acceptChain")}</Show>
+              </p>
               <div class="flex flex-wrap gap-2">
                 <Show when={acceptable()}>
                   <Button
@@ -525,6 +759,20 @@ function RunView(props: {
               </div>
             </div>
           </Show>
+          <Show when={props.canContinue && !active()}>
+            <div class="border-t border-border pt-4">
+              <RequestForm
+                label={t("themes.ai.next")}
+                hint={t("themes.ai.nextHint")}
+                submit={t("themes.ai.continue")}
+                draft={props.next}
+                setDraft={props.setNext}
+                origin={{ continues_run_id: run().id }}
+                busy={false}
+                onStarted={props.onContinued}
+              />
+            </div>
+          </Show>
         </div>
         <Show when={link.isError}>
           <Alert tone="error">{errorMessage(link.error)}</Alert>
@@ -535,6 +783,7 @@ function RunView(props: {
               version={s().version}
               url={s().url}
               mark={previewMark(s().version.status, run().status)}
+              step={borrowed()?.number}
             />
           )}
         </Show>
@@ -594,6 +843,7 @@ function RunPreview(props: {
   version: Version;
   url: string;
   mark: ReturnType<typeof previewMark>;
+  step: number | undefined;
 }) {
   const title = () => t("themes.previewOf", { number: props.version.number });
   return (
@@ -615,6 +865,9 @@ function RunPreview(props: {
           <Icon name="external-link" />
         </a>
       </div>
+      <Show when={props.step}>
+        {(number) => <p class="text-sm">{t("themes.ai.versionOfStep", { number: number() })}</p>}
+      </Show>
       <PreviewFrame title={title()} url={props.url} />
       <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
     </section>

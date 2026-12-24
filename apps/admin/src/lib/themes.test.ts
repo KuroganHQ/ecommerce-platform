@@ -3,16 +3,19 @@ import type { Schemas } from "./api.ts";
 import {
   aiReview,
   builtVersions,
+  chainSteps,
   colorSections,
   diffLines,
   hexOf,
   newestOther,
+  otherDesigns,
   parseReport,
   previewMark,
   runPhase,
   runTone,
   shopOfPreview,
   slowPages,
+  startedFrom,
   statusTone,
   tokenErrors,
   tokenGroups,
@@ -342,4 +345,56 @@ test("a version of an AI edit opens itself, like every other version", () => {
     mark: "running",
     next: "checks",
   });
+});
+
+const runOf = (id: string, chain_id: string, continues_run_id?: string) => ({
+  id,
+  chain_id,
+  continues_run_id,
+});
+
+test("the steps of a design are listed oldest first and say where the owner went back", () => {
+  const runs = [
+    runOf("d", "a", "a"),
+    runOf("x", "x"),
+    runOf("c", "a", "b"),
+    runOf("b", "a", "a"),
+    runOf("a", "a"),
+  ];
+  expect(chainSteps(runs, "a").map((s) => [s.number, s.run.id, s.branchedFrom])).toEqual([
+    [1, "a", undefined],
+    [2, "b", undefined],
+    [3, "c", undefined],
+    [4, "d", 1],
+  ]);
+  expect(chainSteps(runs, undefined)).toEqual([]);
+});
+
+test("other designs are listed once, by their newest step", () => {
+  const runs = [runOf("d", "c", "c"), runOf("c", "c"), runOf("b", "a", "a"), runOf("a", "a")];
+  expect(otherDesigns(runs, undefined).map((r) => r.id)).toEqual(["d", "b"]);
+  expect(otherDesigns(runs, "c").map((r) => r.id)).toEqual(["b"]);
+});
+
+test("a step without a version of its own shows the one it started from", () => {
+  const made = (id: string, from: string | undefined, revision_number: number | null) => ({
+    ...runOf(id, "a", from),
+    created_at: "2026-01-01T00:00:00Z",
+    revision_number,
+  });
+  const ai = (number: number) => version(number, "failed", { change: "ai", artifact_id: "x" });
+  const runs = [
+    made("e", "d", null),
+    made("d", "b", null),
+    made("c", "a", 3),
+    made("b", "a", 2),
+    made("a", undefined, null),
+  ];
+  const steps = chainSteps(runs, "a");
+  const versions = [ai(3), ai(2)];
+  const from = (n: number) => startedFrom(steps[n - 1]?.run, steps, versions);
+  expect(from(5)).toEqual({ version: ai(2), number: 2 });
+  expect(from(4)).toEqual({ version: ai(2), number: 2 });
+  expect(from(2), "the first step had no version either").toBeUndefined();
+  expect(from(1)).toBeUndefined();
 });

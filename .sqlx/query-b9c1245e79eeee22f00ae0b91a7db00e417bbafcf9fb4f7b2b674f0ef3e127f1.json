@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions r\n             SET artifact_id = NULL, status = 'failed', status_changed_at = now(),\n                 checks = CASE WHEN r.status = 'ready'\n                     THEN r.checks || jsonb_build_object('failures', $3::jsonb) ELSE r.checks END\n             WHERE r.artifact_id IS NOT NULL\n               AND r.status_changed_at < now() - make_interval(days => $1)\n               AND (r.status = 'failed'\n                    OR (r.status = 'ready' AND r.id NOT IN (\n                        SELECT id FROM theme_revisions WHERE status = 'ready'\n                        ORDER BY number DESC LIMIT $2)))\n               AND r.id NOT IN (SELECT theme_revision_id FROM experiments\n                                WHERE status = 'running' AND theme_revision_id IS NOT NULL)\n               AND NOT (r.status_changed_at > now() - make_interval(days => $4)\n                        AND EXISTS (SELECT 1 FROM ai_theme_runs own JOIN ai_theme_runs step\n                                      ON coalesce(step.chain_id, step.id)\n                                       = coalesce(own.chain_id, own.id)\n                                    WHERE own.id = r.ai_run_id\n                                      AND step.created_at > now() - make_interval(days => $1)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Jsonb",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9c1245e79eeee22f00ae0b91a7db00e417bbafcf9fb4f7b2b674f0ef3e127f1"
+}

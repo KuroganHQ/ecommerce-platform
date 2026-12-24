@@ -4,14 +4,14 @@
 
 use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use chrono::{Days, Utc};
 use commerce::ai::Ai;
 use commerce::experiments::{self, Change};
 use commerce::insights::{self, Measure, ThemeChange, Window};
-use commerce::themes::ai_edit::{self, Limits, NewRun};
+use commerce::themes::ai_edit::{self, Limits, NewRun, RequestPicture, pictures};
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, StatusUpdate, ThemeKeys};
 use object_store::path::Path;
@@ -303,22 +303,49 @@ async fn start_from(
     prompt: &str,
     insight_id: Option<Uuid>,
 ) -> Result<ai_edit::RunSummary, Error> {
+    let input = NewRun {
+        prompt: prompt.into(),
+        insight_id,
+        ..NewRun::default()
+    };
+    ask(runtime, &testkit::memory_storage(), ai, tenant, &input).await
+}
+
+async fn ask(
+    runtime: &PgPool,
+    storage: &Storage,
+    ai: &Ai,
+    tenant: Uuid,
+    input: &NewRun,
+) -> Result<ai_edit::RunSummary, Error> {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
-    let r = ai_edit::start(
-        &mut tx,
-        ai,
-        "owner",
-        &NewRun {
-            prompt: prompt.into(),
-            base_revision_id: None,
-            insight_id,
-        },
-    )
-    .await;
+    let r = ai_edit::start(&mut tx, storage, ai, "owner", input).await;
     if r.is_ok() {
         tx.commit().await.unwrap();
     }
     r
+}
+
+async fn step(
+    runtime: &PgPool,
+    storage: &Storage,
+    ai: &Ai,
+    tenant: Uuid,
+    input: &NewRun,
+) -> ai_edit::RunDetail {
+    let run = ask(runtime, storage, ai, tenant, input).await.unwrap();
+    ai_edit::run(runtime, storage, ai, None, tenant, run.id, fast())
+        .await
+        .unwrap();
+    detail(runtime, tenant, run.id).await
+}
+
+fn request(prompt: &str, continues: Option<&ai_edit::RunDetail>) -> NewRun {
+    NewRun {
+        prompt: prompt.into(),
+        continues_run_id: continues.map(|d| d.run.id),
+        ..NewRun::default()
+    }
 }
 
 async fn insight(runtime: &PgPool, tenant: Uuid) -> Uuid {
@@ -1737,9 +1764,9 @@ async fn a_half_checked_version_cannot_be_a_base(db: PgPool) {
         let next = NewRun {
             prompt: "next".into(),
             base_revision_id: Some(h.revision),
-            insight_id: None,
+            ..NewRun::default()
         };
-        let refused = ai_edit::start(&mut tx, &Ai::fake(), "owner", &next).await;
+        let refused = ai_edit::start(&mut tx, &h.storage, &Ai::fake(), "owner", &next).await;
         assert_eq!(refused.unwrap_err().code(), "base_not_validated", "{stage}");
     }
 }
@@ -2483,4 +2510,362 @@ async fn only_pictures_of_the_runs_own_version_are_sent(db: PgPool) {
     let (content, is_error) = blocks(&bodies[1]["messages"][2]);
     assert!(sent(&content).is_empty() && is_error);
     assert!(!bodies[1].to_string().contains(&foreign));
+}
+
+async fn home_page(runtime: &PgPool, storage: &Storage, tenant: Uuid, revision: Uuid) -> String {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let gz = themes::source_archive(&mut tx, storage, revision)
+        .await
+        .unwrap();
+    String::from_utf8(archive::read(&gz).unwrap().files["src/pages/index.astro"].clone()).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let ai = Ai::fake();
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let one = step(&runtime, &storage, &ai, t, &request("Red bar", None)).await;
+    let two = step(&runtime, &storage, &ai, t, &request("Blue bar", Some(&one))).await;
+    let three = step(&runtime, &storage, &ai, t, &request("Big bar", Some(&two))).await;
+    let other = step(
+        &runtime,
+        &storage,
+        &ai,
+        t,
+        &request("Green bar", Some(&one)),
+    )
+    .await;
+    builder.abort();
+
+    for (d, earlier) in [(&two, 1), (&three, 2), (&other, 1)] {
+        assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
+        assert_eq!(d.run.chain_id, one.run.id);
+        let told = format!("Earlier requests seen: {earlier}.");
+        assert!(d.summary.as_ref().unwrap().contains(&told), "{d:?}");
+        assert_eq!(d.run.base_revision_id, one.run.base_revision_id);
+        let diff = d.diff.as_ref().unwrap();
+        assert!(diff.contains(&format!("AI edit: {}", d.run.prompt)));
+        assert!(
+            !diff.contains("Red bar") && !diff.contains("-  <p"),
+            "{diff}"
+        );
+    }
+    let revision = |d: &ai_edit::RunDetail| d.run.revision_id.unwrap();
+    let page = home_page(&runtime, &storage, t, revision(&three)).await;
+    assert_eq!(page.matches("data-ai-edit").count(), 1);
+
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let direct = NewRun {
+        prompt: "x".into(),
+        base_revision_id: Some(revision(&two)),
+        ..NewRun::default()
+    };
+    let refused = ai_edit::start(&mut tx, &storage, &ai, "owner", &direct).await;
+    assert_eq!(refused.unwrap_err().code(), "ai_run_not_accepted");
+    ai_edit::accept(&mut tx, "owner", two.run.id).await.unwrap();
+    for d in [&one, &three, &other] {
+        let refused = themes::publish(&mut tx, "owner", revision(d)).await;
+        assert_eq!(refused.unwrap_err().code(), "ai_run_not_accepted");
+    }
+    let live = themes::publish(&mut tx, "owner", revision(&two)).await;
+    assert_eq!(live.unwrap().status, "published");
+}
+
+fn editor(seen: Arc<Mutex<Vec<Value>>>) -> Ai {
+    scripted(move |messages| {
+        if messages.len() == 1 {
+            seen.lock().unwrap().push(messages[0].clone());
+            let n = seen.lock().unwrap().len();
+            return tool_turn(&[
+                (
+                    "write_file",
+                    json!({"path": "src/components/Bar.astro", "content": format!("<p>v{n}</p>\n")}),
+                ),
+                (
+                    "write_file",
+                    json!({"path": "checks/bar.spec.ts", "content": format!("// check {n}\n")}),
+                ),
+                ("run_checks", json!({})),
+            ]);
+        }
+        end_turn("I could not repair it.")
+    })
+}
+
+fn told(message: &Value) -> Value {
+    let text = message["content"]
+        .as_str()
+        .or(message["content"][0]["text"].as_str())
+        .unwrap();
+    let (_, rest) = text.split_once("<data>\n").unwrap();
+    serde_json::from_str(rest.rsplit_once("\n</data>").unwrap().0).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_step_is_continued_with_its_report_but_never_accepted(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let ai = editor(seen.clone());
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|n, _| n > 1));
+    let failed = step(&runtime, &storage, &ai, t, &request("A bar", None)).await;
+    assert_eq!(failed.run.status, "failed");
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let refused = ai_edit::accept(&mut tx, "owner", failed.run.id).await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_transition");
+    drop(tx);
+
+    let stopped = ask(&runtime, &storage, &ai, t, &request("Wait", Some(&failed)))
+        .await
+        .unwrap();
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    ai_edit::cancel(&mut tx, "owner", stopped.id).await.unwrap();
+    tx.commit().await.unwrap();
+    let stopped = detail(&runtime, t, stopped.id).await;
+
+    let next = step(
+        &runtime,
+        &storage,
+        &ai,
+        t,
+        &request("Repair it", Some(&stopped)),
+    )
+    .await;
+    builder.abort();
+    assert_eq!(next.run.status, "succeeded", "{:?}", next.run.error);
+    let seen = seen.lock().unwrap();
+    let first = told(&seen[0]);
+    assert!(first.get("earlier").is_none() && first.get("last_check").is_none());
+    let data = told(&seen[1]);
+    assert_eq!(data["request"], "Repair it");
+    let requests: Vec<&Value> = data["earlier"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["request"])
+        .collect();
+    assert_eq!(requests, ["A bar", "Wait"]);
+    let results: Vec<&str> = data["earlier"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["result"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        results,
+        ["checks_failed: the last check did not pass", "cancelled"]
+    );
+    assert_eq!(
+        data["last_check"]["failures"],
+        json!(["functional checks: build 1 failed"])
+    );
+    assert!(data["files"].to_string().contains("Bar.astro"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_needs_allowance_and_a_finished_step(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let ai = Ai::fake();
+    let run = start(&runtime, &ai, t, "A bar").await.unwrap();
+    let open = detail(&runtime, t, run.id).await;
+    let more = request("More", Some(&open));
+    let refused = ask(&runtime, &storage, &ai, t, &more).await;
+    assert_eq!(refused.unwrap_err().code(), "ai_run_in_progress");
+    sqlx::query("UPDATE platform.tenants SET ai_monthly_tokens = 0 WHERE id = $1")
+        .bind(t)
+        .execute(&db)
+        .await
+        .unwrap();
+    let refused = ask(&runtime, &storage, &ai, t, &more).await;
+    assert_eq!(refused.unwrap_err().code(), "ai_quota_exceeded");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_keeps_the_insight_of_its_chain(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let ai = Ai::fake();
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let from = insight(&runtime, t).await;
+    let first = NewRun {
+        insight_id: Some(from),
+        ..request("Faster", None)
+    };
+    let one = step(&runtime, &storage, &ai, t, &first).await;
+    let two = step(
+        &runtime,
+        &storage,
+        &ai,
+        t,
+        &request("Even faster", Some(&one)),
+    )
+    .await;
+    builder.abort();
+    assert_eq!(two.run.insight_id, Some(from));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn reference_pictures_go_to_the_model_once(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let mut photo = Cursor::new(Vec::new());
+    image::RgbImage::new(3000, 1000)
+        .write_to(&mut photo, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut photo = photo.into_inner();
+    photo.splice(2..2, *b"\xff\xfe\0\x0bmy secret");
+    let mut chosen = Vec::new();
+    for name in ["a.png", "b.png", "c.png"] {
+        let id = pictures::upload(&storage, t, photo.clone())
+            .await
+            .unwrap()
+            .id;
+        let name = name.into();
+        chosen.push(RequestPicture { id, name });
+    }
+    let key = format!("theme-pictures/{t}/{}", chosen[0].id);
+    let stored = storage.private.get(&Path::from(key)).await.unwrap();
+    let stored = stored.bytes().await.unwrap();
+    let sent = commerce::media::encode::verify(&stored).unwrap();
+    assert_eq!((sent.width, sent.mime), (1568, "image/jpeg"));
+    assert!(!stored.windows(9).any(|w| w == b"my secret"));
+
+    let ai = Ai::fake();
+    let like = NewRun {
+        pictures: chosen,
+        ..request("Like these", None)
+    };
+    let one = step(&runtime, &storage, &ai, t, &like).await;
+    let summary = one.summary.as_ref().unwrap();
+    assert!(summary.contains("Reference pictures seen: 3."), "{summary}");
+    assert_eq!(one.run.pictures, ["a.png", "b.png", "c.png"]);
+    let two = step(&runtime, &storage, &ai, t, &request("Bigger", Some(&one))).await;
+    builder.abort();
+    assert!(!two.summary.unwrap().contains("Reference pictures"));
+    assert!(
+        one.run.tokens - two.run.tokens > 15_000,
+        "three of 1,064 tokens, in six turns"
+    );
+
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let transcript: Value =
+        sqlx::query_scalar("SELECT transcript FROM ai_theme_runs WHERE id = $1")
+            .bind(two.run.id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let names = &told(&transcript[0])["earlier"][0]["pictures"];
+    assert_eq!(names, &json!(["a.png", "b.png", "c.png"]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cleanup_spares_the_steps_of_a_chain_in_use(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let ai = Ai::fake();
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let mut last: Option<ai_edit::RunDetail> = None;
+    let mut steps = Vec::new();
+    for n in 0..7 {
+        let next = request(&format!("Step {n}"), last.as_ref());
+        let done = step(&runtime, &storage, &ai, t, &next).await;
+        steps.push(done.run.revision_id.unwrap());
+        last = Some(done);
+    }
+    builder.abort();
+    let aged = async |sql: &'static str, days: i32| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        sqlx::query(sql).bind(days).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        themes::maintenance(&runtime, &storage).await.unwrap()
+    };
+    const VERSIONS: &str =
+        "UPDATE theme_revisions SET status_changed_at = now() - make_interval(days => $1)
+         WHERE change = 'ai'";
+    assert_eq!(aged(VERSIONS, 8).await.released_revisions, 0);
+    assert_eq!(aged(VERSIONS, 31).await.released_revisions, 2);
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let kept = themes::list(&mut tx).await.unwrap();
+    let gone = |id: &Uuid| kept.iter().any(|r| r.id == *id && r.artifact_id.is_none());
+    assert!(gone(&steps[0]) && gone(&steps[1]) && !gone(&steps[2]));
+    drop(tx);
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    assert!(
+        themes::source_archive(&mut tx, &storage, steps[0])
+            .await
+            .is_ok()
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cleanup_ends_a_chain_a_week_after_its_last_step(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let ai = Ai::fake();
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let mut last: Option<ai_edit::RunDetail> = None;
+    for n in 0..6 {
+        let next = request(&format!("Step {n}"), last.as_ref());
+        last = Some(step(&runtime, &storage, &ai, t, &next).await);
+    }
+    builder.abort();
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    for sql in [
+        "UPDATE theme_revisions SET status_changed_at = now() - interval '8 days' WHERE change = 'ai'",
+        "UPDATE ai_theme_runs SET created_at = now() - interval '8 days'",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let report = themes::maintenance(&runtime, &storage).await.unwrap();
+    assert_eq!(report.released_revisions, 1);
+}
+
+fn picture_id_of(days_ago: u64) -> Uuid {
+    let at = (Utc::now() - Days::new(days_ago))
+        .timestamp()
+        .unsigned_abs();
+    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, at, 0))
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_older_than_a_week_is_refused_before_the_cleanup_takes_it(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ask_with = async |id: Uuid| {
+        let key = Path::from(format!("theme-pictures/{}/{id}", shop.tenant));
+        let stored = PutPayload::from(png(10, 10));
+        storage.private.put(&key, stored).await.unwrap();
+        let name = "a.png".into();
+        let input = NewRun {
+            pictures: vec![RequestPicture { id, name }],
+            ..request("Like this", None)
+        };
+        ask(&runtime, &storage, &Ai::fake(), shop.tenant, &input).await
+    };
+    let refused = ask_with(picture_id_of(8)).await;
+    assert_eq!(refused.unwrap_err().code(), "ai_picture_missing");
+    assert!(ask_with(picture_id_of(6)).await.is_ok());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn reference_pictures_are_deleted_after_a_week(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let fresh = pictures::upload(&storage, shop.tenant, png(10, 10))
+        .await
+        .unwrap();
+    let old = picture_id_of(8);
+    let key = |id: Uuid| Path::from(format!("theme-pictures/{}/{id}", shop.tenant));
+    storage
+        .private
+        .put(&key(old), PutPayload::from(png(10, 10)))
+        .await
+        .unwrap();
+    let report = themes::maintenance(&runtime, &storage).await.unwrap();
+    assert_eq!(report.expired_pictures, 1);
+    assert!(storage.private.head(&key(old)).await.is_err());
+    assert!(storage.private.head(&key(fresh.id)).await.is_ok());
 }

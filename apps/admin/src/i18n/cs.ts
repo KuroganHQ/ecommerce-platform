@@ -1591,6 +1591,22 @@ export const cs: Dictionary = {
         product:
           "Stránka produktu: hlavní část se ukáže za {{ seconds }} s, cíl je {{ target }} s.",
       },
+      chain: "Kroky tohoto návrhu",
+      chainHint: "Vyberte krok a podívejte se na něj. Můžete ho přijmout, nebo od něj pokračovat.",
+      versionOfStep:
+        "Tento krok nemá vlastní verzi. Vidíte verzi z kroku {{ number }}, od kterého začal.",
+      fromStep: "Pokračuje od kroku {{ number }}",
+      next: "Co se má změnit dál?",
+      nextHint: "AI naváže na tuto verzi. Dřívější kroky zůstanou, jak jsou.",
+      continue: "Pokračovat odsud",
+      acceptChain: "Převezmete tento krok se vším, co mu předcházelo.",
+      pictures: "Obrázky (nejvýše 3)",
+      picturesHint:
+        "Nepovinné, například snímek obchodu, který se vám líbí. AI z něj převezme rozvržení a náladu, ne texty, loga ani fotky.",
+      addPicture: "Přidat obrázek",
+      uploading: "Nahrává se…",
+      removePicture: "Odebrat {{ name }}",
+      picturesOf: "Obrázky: {{ names }}",
     },
     viewShop: "Zobrazit obchod",
     now: "Váš obchod teď",
@@ -2182,6 +2198,9 @@ export const cs: Dictionary = {
     redirect_loop: "Nová adresa je stejná jako stará.",
     invalid_blocks:
       "Část obsahu není hotová. Doplňte text, otázky nebo produkty, nebo ji odeberte.",
+    ai_picture_missing: "Některý z obrázků už není uložený. Odeberte obrázky a přidejte je znovu.",
+    image_too_large: "Obrázek má příliš mnoho pixelů. Použijte menší.",
+    corrupt_image: "Obrázek nejde přečíst. Uložte ho znovu, nebo použijte jiný.",
   },
   auth: {
     signInTitle: "Přihlášení",
