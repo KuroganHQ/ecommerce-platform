@@ -116,10 +116,10 @@ impl Ctx {
             self.shop.sk,
             MethodKind::Fake,
             &PaymentMethodInput {
-                enabled: true,
+                enabled: Some(true),
                 name_i18n: Default::default(),
                 timeout_minutes: None,
-                position: 0,
+                position: Some(0),
             },
         )
         .await
