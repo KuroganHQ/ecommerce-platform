@@ -195,7 +195,7 @@ export default function Orders() {
       <PageHeader
         title={t("orders.title")}
         actions={
-          <A href="/orders/new" class={buttonClass({ variant: "confirm" })}>
+          <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
             {t("newOrder.title")}
           </A>
         }

@@ -15,7 +15,6 @@
 	# where theme previews live (WP23; the iframe itself is sandboxed, A21).
 	map {path} {frames} {
 		/orders/new {$PACKETA_FRAME_SRC:https://widget.packeta.com}
-		/orders/new/ {$PACKETA_FRAME_SRC:https://widget.packeta.com}
 		default {$PREVIEW_FRAME_SRC:'none'}
 	}
 	header {

@@ -89,19 +89,64 @@ test("cash on delivery to a point from the map: a double click makes one order",
   expect(stored).not.toContain(known);
 });
 
-test("only this page may frame the map", async () => {
+const loadedAs = () =>
+  page.evaluate(() => {
+    const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return `${entry?.type} ${new URL(entry?.name ?? "").pathname}`;
+  });
+
+test("only this address may frame the map", async () => {
   const frames = async (path: string) =>
     /frame-src ([^;]*)/.exec(
       (await page.request.get(path)).headers()["content-security-policy"] ?? "",
     )?.[1];
   expect(await frames(PAGE)).toMatch(/^http:\/\/mocks\.localhost:\d+$/);
-  for (const path of ["/", "/orders", "/orders/new-x"])
-    expect(await frames(path), path).not.toContain("mocks.");
-  await start();
+  const today = await frames("/");
+  expect(today).not.toContain("mocks.");
+  for (const path of ["/orders", "/orders/new/", `/orders/${crypto.randomUUID()}`])
+    expect(await frames(path), path).toBe(today);
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "New order" }).click();
+  await expect(total()).toBeVisible();
+  expect(await loadedAs()).toBe("navigate /orders/new");
   await page.getByRole("link", { name: "← Orders" }).click();
   await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
-  const loaded = await page.evaluate(() => performance.getEntriesByType("navigation")[0]?.name);
-  expect(new URL(loaded ?? "").pathname).toBe("/orders");
+  expect(await loadedAs()).toBe("navigate /orders");
+});
+
+test("any other way in loads the page once more, and never twice", async () => {
+  await page.goto("/orders/new/");
+  await expect(total()).toBeVisible();
+  await expect(page).toHaveURL(PAGE);
+  expect(await loadedAs()).toBe("reload /orders/new");
+  const own = await page.context().newPage();
+  await own.addInitScript(() => {
+    performance.getEntriesByType = () => [{ name: `${location.origin}/elsewhere` }] as never;
+  });
+  let documents = 0;
+  own.on("request", (request) => {
+    if (request.resourceType() === "document") documents += 1;
+  });
+  await start(own);
+  await own.waitForTimeout(500);
+  expect(documents).toBe(2);
+  await own.close();
+});
+
+test("a map that does not load says what to do and keeps what was filled in", async () => {
+  await start();
+  await addItem();
+  await person(`no-map-${run}@example.test`);
+  await page.getByRole("radio", { name: /výdejní místo/ }).check();
+  await settled();
+  await page.route("**/v6/**", (route) => route.abort());
+  await page.getByRole("button", { name: "Choose a pickup point" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Packeta cannot be reached");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(label("City")).toHaveValue("Praha");
+  await expect(page.getByLabel(/^Quantity: /)).toHaveValue("1");
+  await page.unroute("**/v6/**");
 });
 
 test("a known customer fills the page in, and what staff type meanwhile stays", async () => {

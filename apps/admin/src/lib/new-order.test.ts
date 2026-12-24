@@ -5,11 +5,9 @@ import {
   emptyDraft,
   fillCustomer,
   knownFromOrder,
-  mapUrl,
   orderInput,
   paymentEmail,
   people,
-  pointMessage,
   stillMissing,
 } from "./new-order.ts";
 
@@ -177,45 +175,6 @@ describe("a customer who already ordered", () => {
       { email: "eva@example.test", name: "Eva", customer_id: "c1" },
       { email: "jana@example.test", name: "Jana Nová", order_id: "o3" },
     ]);
-  });
-});
-
-describe("the Packeta map", () => {
-  const map = {} as Window;
-  const said = (data: unknown, more = {}) =>
-    pointMessage({ origin: "https://widget.packeta.com", source: map, data, ...more }, map, {
-      origin: "https://widget.packeta.com",
-    });
-  const answer = {
-    packetaWidgetMessage: true,
-    packetaPoint: { ...point, id: 4101, country: "cz" },
-  };
-
-  test("opens at the address of the widget, without anything about the customer", () => {
-    const url = mapUrl(
-      { script_url: "https://widget.packeta.com/v6/www/js/library.js", api_key: "a b" },
-      "CZ",
-      "cs",
-    );
-    expect(url.href).toBe(
-      "https://widget.packeta.com/v6/#/?apiKey=a+b&country=cz&language=cs&version=6",
-    );
-  });
-
-  test("gives the chosen point, also as text", () => {
-    expect(said(answer)).toEqual({ point });
-    expect(said(JSON.stringify(answer))).toEqual({ point });
-  });
-
-  test("closed without a choice", () => {
-    expect(said({ packetaWidgetMessage: true })).toEqual({ point: null });
-  });
-
-  test("other origins, other windows and other messages are ignored", () => {
-    expect(said(answer, { origin: "https://evil.example" })).toBeUndefined();
-    expect(said(answer, { source: {} as Window })).toBeUndefined();
-    expect(said({ packetaPoint: answer.packetaPoint })).toBeUndefined();
-    expect(said("not json")).toBeUndefined();
   });
 });
 

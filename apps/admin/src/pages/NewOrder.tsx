@@ -44,6 +44,8 @@ import {
 import { vatReasonKey } from "../lib/orders.ts";
 import { useMarkets } from "../lib/queries.ts";
 
+const PAGE = "/orders/new";
+
 type Order = Schemas["ManualOrder"];
 type Preview = Schemas["ManualOrderPreview"];
 
@@ -109,9 +111,11 @@ async function details(person: Person) {
 
 export default function NewOrder() {
   const [loaded] = performance.getEntriesByType("navigation");
-  const ownDocument = !loaded || new URL(loaded.name).pathname === location.pathname;
-  if (!ownDocument) {
-    onMount(() => location.reload());
+  if (loaded && new URL(loaded.name).pathname !== PAGE && !history.state?.reloaded) {
+    onMount(() => {
+      history.replaceState({ ...history.state, reloaded: true }, "", PAGE);
+      location.reload();
+    });
     return <LoadingState label={t("common.loading")} />;
   }
   useBeforeLeave((e) => {
@@ -619,9 +623,10 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           <PickupMap
             widget={widget()}
             country={(draft.elsewhere ? draft.delivery : draft.billing).country}
-            onClose={(point) => {
+            onClose={({ point, unreadable }) => {
               setMapOpen(false);
               if (point) choose({ point });
+              if (unreadable) return stop("error", t("newOrder.mapUnreadable"));
               setTimeout(() => pointChoice?.querySelector("button")?.focus());
             }}
           />
