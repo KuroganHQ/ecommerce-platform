@@ -264,7 +264,8 @@ async function approveDuringSave(refuse: boolean) {
   await expect(approve).toBeVisible({ timeout: 30_000 });
 
   const puts = await hold(page, "**/price-lists/*/prices", "PUT");
-  await price().fill(refuse ? "66.60" : "66.70");
+  const typed = String(Number(await price().inputValue()) + 1);
+  await price().fill(typed);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await puts.asked();
   await approve.click();
@@ -272,32 +273,32 @@ async function approveDuringSave(refuse: boolean) {
   const reload = await hold(page, `**/admin/v1/products/${id}`, "GET");
   puts.answer({ refuse });
   await reload.asked();
-  return reload;
+  return { reload, typed };
 }
 
 test("a text approved while a refused save runs is shown, and nothing typed meanwhile is lost", async () => {
-  const reload = await approveDuringSave(true);
+  const { reload, typed } = await approveDuringSave(true);
   const brand = await field("Brand").inputValue();
   await typeAt(page, field("Brand"), "XYZ");
   await expect(field("Brand"), "locked until the reload is answered").toHaveValue(brand);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await expect(price()).toHaveValue("66.60");
+  await expect(price()).toHaveValue(typed);
   reload.answer();
   await expect(field("SEO title")).not.toHaveValue(`Before approval ${run}`);
-  await expect(price()).toHaveValue("66.60");
+  await expect(price()).toHaveValue(typed);
   await expect(price()).toBeFocused();
   await expect(page.getByText("these prices are not")).toBeVisible();
   await page.unrouteAll();
 });
 
 test("a reload that fails after a save gives the form back", async () => {
-  const reload = await approveDuringSave(false);
+  const { reload, typed } = await approveDuringSave(false);
   const saveButton = page.getByRole("button", { name: "Save", exact: true });
   await expect(saveButton).toBeDisabled();
   reload.answer({ refuse: true });
   await expect(saveButton).toBeEnabled();
   await expect(saveButton).toBeFocused();
-  await expect(price()).toHaveValue("66.70");
+  await expect(price()).toHaveValue(Number(typed).toFixed(2));
   await field("Short description").fill(`After the reload ${run}`);
   await expect(page.getByText(/^Unsaved changes: texts/)).toBeVisible();
   await page.unrouteAll();
