@@ -141,7 +141,7 @@ fn built_sku(handle: &str, cells: &BTreeMap<Col, Arc<str>>) -> String {
     let parts: Vec<&str> = std::iter::once(handle)
         .chain((0..3).filter_map(|n| cells.get(&Col::OptionValue(n)).map(AsRef::as_ref)))
         .collect();
-    let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX / 2)).collect();
+    let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX)).collect();
     let readable = slugs.join("-");
     let nothing_lost = parts
         .iter()
