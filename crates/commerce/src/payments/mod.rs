@@ -1258,6 +1258,24 @@ pub(crate) async fn submit_refund(
     settle_with_stripe(db, payments, tenant_id, refund_id, true).await
 }
 
+async fn part_may_go(db: &sqlx::PgPool, tenant_id: Uuid, refund_id: Uuid) -> Result<bool, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let part = sqlx::query!(
+        r#"SELECT r.status = 'pending' AS "pending!", first.finalized_at IS NOT NULL AS "accepted!"
+           FROM refunds r JOIN refunds first ON first.id = r.part_of WHERE r.id = $1"#,
+        refund_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    match part {
+        Some(p) if p.pending && !p.accepted => Err(Error::Unavailable(
+            "the other payment of the order is refunded first; this one follows".into(),
+        )),
+        Some(p) => Ok(p.pending),
+        None => Ok(true),
+    }
+}
+
 async fn settle_with_stripe(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1268,18 +1286,6 @@ async fn settle_with_stripe(
     let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let r = refund_row(&mut tx, refund_id).await?;
-    let too_early = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT FROM refunds r JOIN refunds first ON first.id = r.part_of
-               WHERE r.id = $1 AND first.finalized_at IS NULL) AS "early!""#,
-        refund_id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if too_early {
-        return Err(Error::Unavailable(
-            "the other payment of the order is refunded first; this one follows".into(),
-        ));
-    }
     let pi = attempt(&mut tx, r.attempt_id)
         .await?
         .provider_ref
@@ -1296,6 +1302,10 @@ async fn settle_with_stripe(
     let result = match known {
         Some(found) => Ok(found),
         None if !send_unknown => return Ok(r),
+        None if !part_may_go(db, tenant_id, refund_id).await? => {
+            let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+            return refund_row(&mut tx, refund_id).await;
+        }
         None => s.refund(&account, &pi, r.amount_minor, refund_id).await,
     };
     let (status, provider_ref, outcome) = match result {

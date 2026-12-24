@@ -968,3 +968,71 @@ async fn an_order_whose_change_waits_is_not_in_the_list_to_ship(db: PgPool) {
     c.drop_change(id, &change_of(&asked)["id"]).await;
     assert_eq!(c.to_ship().await, 1);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_part_staff_paid_back_at_stripe_does_not_block_later_refunds(db: PgPool) {
+    let c = setup(db).await;
+    let (id, order) = c.dearer_swap(20_000, 2).await;
+    let one = |line| json!([{"order_line_id": line_id(&order, line), "quantity": 1}]);
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some(("pi_3", "failed"));
+    c.refund(id, json!({"lines": one(1), "shipping": true}))
+        .await;
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+    let by_hand = json!({"id": "re_dashboard", "object": "refund", "payment_intent": "pi_3",
+                         "amount": 20_000, "currency": "czk", "status": "succeeded"});
+    c.stripe_says("refund.created", by_hand).await;
+    assert_eq!(c.paid_back(id).await, [7_900, 20_000]);
+    let (status, body) = c.refund(id, json!({"lines": one(0)})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = c.cancel(id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(id).await, [35_700, 25_100]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_second_payout_marked_failed_at_the_same_moment_is_not_sent(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let (id, order) = c.dearer_swap(40_000, 1).await;
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some(("pi_2", ""));
+    c.change_paid(id, without(&order, 1)).await;
+    let second = c.refund_ids(id).await[1];
+    let lock = "LOCK TABLE refunds IN ACCESS EXCLUSIVE MODE";
+    let mut busy = c.tx().await;
+    sqlx::query(lock).execute(&mut *busy).await.unwrap();
+    let (pay, tenant) = (&c.pay, c.pay.shop.tenant);
+    let sends =
+        commerce::payments::retry_refund(&pay.runtime, &pay.s.checkout.payments, tenant, second);
+    let first_is_refused = async {
+        waiting(&db, 1).await;
+        let mut tx = c.tx().await;
+        let refused = async {
+            sqlx::query(lock).execute(&mut *tx).await.unwrap();
+            let refuse = "UPDATE refunds SET status = 'failed', finalized_at = now()
+                 WHERE order_id = $1";
+            sqlx::query(refuse)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            waiting(&db, 1).await;
+        };
+        let release = async {
+            waiting(&db, 2).await;
+            busy.rollback().await.unwrap();
+        };
+        tokio::join!(refused, release);
+        tx.commit().await.unwrap();
+    };
+    let (sent, ()) = tokio::join!(sends, first_is_refused);
+    assert_eq!(
+        sent.unwrap().status,
+        commerce::payments::RefundStatus::Failed
+    );
+    assert!(c.stripe.refunds.lock().unwrap().is_empty());
+    for refund in c.refund_ids(id).await {
+        *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+        assert_eq!(c.retry(refund).await.0, StatusCode::OK);
+    }
+    assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+    assert_eq!(c.stripe.refunds.lock().unwrap().len(), 2);
+}

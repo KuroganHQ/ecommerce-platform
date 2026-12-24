@@ -339,7 +339,7 @@ pub(crate) async fn per_payment(
     .map(|r| (r.line, r.attempt))
     .collect();
     if payments.len() > 1 && parts.iter().any(|(_, amount)| *amount > 0) {
-        ensure_no_part_owed(tx, order_id).await?;
+        ensure_no_part_owed(tx, order_id, &payments).await?;
     }
     let first = payments.first().map(|p| p.attempt_id);
     let bought = |line: &Option<Uuid>| line.and_then(|l| bought_later.get(&l).copied()).or(first);
@@ -363,18 +363,27 @@ pub(crate) async fn per_payment(
     Ok(shares)
 }
 
-async fn ensure_no_part_owed(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
-    let owed = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT FROM refunds r
-               WHERE r.order_id = $1 AND r.status = 'failed' AND r.retry_of IS NULL
-                 AND (r.credit_note_id IS NOT NULL OR r.edit_id IS NOT NULL)
-                 AND NOT EXISTS (SELECT FROM refunds again
-                     WHERE again.retry_of = r.id AND again.status <> 'failed')) AS "owed!""#,
+async fn ensure_no_part_owed(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    payments: &[Refundable],
+) -> Result<(), Error> {
+    let owed = sqlx::query!(
+        "SELECT attempt_id, amount_minor FROM refunds r
+         WHERE order_id = $1 AND status = 'failed' AND retry_of IS NULL
+           AND (credit_note_id IS NOT NULL OR edit_id IS NOT NULL)
+           AND NOT EXISTS (SELECT FROM refunds again
+               WHERE again.retry_of = r.id AND again.status <> 'failed')",
         order_id
     )
-    .fetch_one(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
-    if owed {
+    let can_be_retried = owed.iter().any(|r| {
+        payments
+            .iter()
+            .any(|p| p.attempt_id == r.attempt_id && p.left() >= r.amount_minor)
+    });
+    if can_be_retried {
         return Err(Error::Conflict {
             code: "refund_part_failed",
             detail: "a part of an earlier refund failed; try that part again first".into(),
