@@ -1804,7 +1804,7 @@ async fn two_withdrawals_of_one_order_show_together_what_is_owed(db: PgPool) {
     let mut others = everything.lines.clone();
     let shared = others.iter_mut().find(|l| l.quantity == 2).unwrap();
     shared.quantity = 1;
-    let one = vec![shared.clone()];
+    let one = vec![*shared];
     for lines in [&one, &others] {
         run(&runtime, t, async |tx| {
             let c = ctx(tx, s.shop.cz).await;
