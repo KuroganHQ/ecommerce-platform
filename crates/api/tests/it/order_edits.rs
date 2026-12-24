@@ -292,7 +292,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn stripe_reports_success(&self, attempt: Uuid) {
+    pub(crate) async fn stripe_reports_success(&self, attempt: Uuid) {
         let client = self.pay.s.checkout.payments.stripe.as_ref().unwrap();
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         stripe::simulate_payment(db, client, tenant, attempt, Outcome::Succeeded)

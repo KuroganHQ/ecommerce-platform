@@ -41,3 +41,4 @@ mod staff;
 mod storefront;
 mod themes;
 mod todo;
+mod waiting_order_edits;

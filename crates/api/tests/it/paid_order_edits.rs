@@ -10,7 +10,7 @@ use crate::common::*;
 use crate::order_edits::{Ctx, Placed, last_attempt, line_id, lines, setup};
 
 impl Ctx {
-    async fn sell(&self, method: &str) -> Uuid {
+    pub(crate) async fn sell(&self, method: &str) -> Uuid {
         *self.stripe.refunds_are.lock().unwrap() = "succeeded";
         let placed = self.place(method).await;
         let id = placed.id;
@@ -34,7 +34,7 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    async fn issue(&self, id: Uuid) -> Issued {
+    pub(crate) async fn issue(&self, id: Uuid) -> Issued {
         let rates = invoicing::Rates {
             http: reqwest::Client::new(),
             url: "http://127.0.0.1:1/cnb".into(),
@@ -45,7 +45,7 @@ impl Ctx {
             .unwrap()
     }
 
-    async fn documents(&self, id: Uuid) -> Vec<Document> {
+    pub(crate) async fn documents(&self, id: Uuid) -> Vec<Document> {
         let rows: Vec<Value> = sqlx::query_scalar(
             "SELECT document FROM invoices WHERE order_id = $1 ORDER BY created_at, id",
         )
@@ -72,7 +72,7 @@ impl Ctx {
     }
 }
 
-fn without(order: &Value, line: usize) -> Value {
+pub(crate) fn without(order: &Value, line: usize) -> Value {
     json!({"lines": [{"order_line_id": line_id(order, line), "quantity": 0}]})
 }
 
@@ -101,12 +101,12 @@ async fn a_removed_item_of_a_paid_card_order_goes_back_to_the_card_once(db: PgPo
     assert_eq!(original.number, documents[0].number);
 }
 
-const IBAN: &str = "CZ6508000000192000145399";
+pub(crate) const IBAN: &str = "CZ6508000000192000145399";
 
-type Rate = (String, i64, i64);
+pub(crate) type Rate = (String, i64, i64);
 
 impl Ctx {
-    async fn sums(&self, id: Uuid) -> (Vec<Rate>, Vec<Rate>) {
+    pub(crate) async fn sums(&self, id: Uuid) -> (Vec<Rate>, Vec<Rate>) {
         let mut documented = std::collections::BTreeMap::<String, (i64, i64)>::new();
         for r in self.documents(id).await.iter().flat_map(|d| &d.vat_recap) {
             let sum = documented.entry(r.rate.to_string()).or_default();
@@ -124,12 +124,12 @@ impl Ctx {
         (documented.map(|(r, (g, v))| (r, g, v)).collect(), ordered)
     }
 
-    async fn documents_add_up(&self, id: Uuid) {
+    pub(crate) async fn documents_add_up(&self, id: Uuid) {
         let (documented, ordered) = self.sums(id).await;
         assert_eq!(documented, ordered);
     }
 
-    async fn change_paid(&self, id: Uuid, changes: Value) -> Value {
+    pub(crate) async fn change_paid(&self, id: Uuid, changes: Value) -> Value {
         let (status, shown) = self.preview(id, &changes).await;
         assert_eq!(status, StatusCode::OK, "{shown}");
         let url = format!("/admin/v1/orders/{id}/edits");
@@ -142,12 +142,12 @@ impl Ctx {
         shown
     }
 
-    async fn as_owner(&self, path: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn as_owner(&self, path: &str, body: Value) -> (StatusCode, Value) {
         let call = Call::post(path, body);
         self.pay.admin(call, &self.pay.owner).await
     }
 
-    async fn refunds(&self, id: Uuid) -> Vec<(i64, String)> {
+    pub(crate) async fn refunds(&self, id: Uuid) -> Vec<(i64, String)> {
         let order = self.order(id).await;
         let refunds = order["refunds"].as_array().unwrap().iter().map(|r| {
             let status = r["status"].as_str().unwrap().to_owned();
@@ -156,14 +156,14 @@ impl Ctx {
         refunds.collect()
     }
 
-    fn swap(&self, order: &Value, line: usize, to: usize) -> Value {
+    pub(crate) fn swap(&self, order: &Value, line: usize, to: usize) -> Value {
         let mut swap = without(order, line);
         swap["add"] = json!([{"variant_id": self.pay.shop.variants[to], "quantity": 1}]);
         swap
     }
 }
 
-fn shown_documents(shown: &Value) -> Vec<(&str, i64)> {
+pub(crate) fn shown_documents(shown: &Value) -> Vec<(&str, i64)> {
     let documents = shown["documents"].as_array().unwrap().iter();
     documents
         .map(|d| {
