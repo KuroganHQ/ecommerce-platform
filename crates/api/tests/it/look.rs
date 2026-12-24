@@ -212,24 +212,33 @@ async fn the_edge_gets_a_saved_look_with_its_theme_version_only(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_editor_names_the_values_the_live_theme_never_reads(db: PgPool) {
-    let c = setup(&db, "look-unused").await;
+async fn staff_see_how_the_live_theme_uses_the_look(db: PgPool) {
+    let c = setup(&db, "look-usage").await;
     let artifact: String = sqlx::query_scalar("SELECT id FROM platform.theme_artifacts")
         .fetch_one(&c.runtime)
         .await
         .unwrap();
-    let module = "a{--radius-md:1px;border-radius:var(--radius-md-x);color:var(--color-buy);\
-                  font:var( --font-sans, Arial)}";
-    c.s.storage
-        .private
-        .put(
-            &commerce::themes::object_key(&artifact, "server/entry.mjs"),
-            module.into(),
-        )
-        .await
-        .unwrap();
+    let module = commerce::themes::object_key(&artifact, "server/entry.mjs");
+    let usage = async || {
+        let (status, body) = as_user(&c, "clerk", Call::get("/admin/v1/themes/look/usage")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["usage"].clone()
+    };
+    let files = &c.s.storage.private;
 
-    assert_eq!(editor(&c).await["unused"], json!(["radius.md"]));
+    let old = "a{--radius-md:1px;border-radius:var(--radius-md-x);background:var(--color-buy);\
+               font:var( --font-sans, Arial)}";
+    files.put(&module, old.into()).await.unwrap();
+    let expected = json!({ "unused": ["radius.md"], "fixed_buy_label": true });
+    assert_eq!(usage().await, expected);
+
+    let new = "a{color:oklch(from var(--color-buy) clamp(0, (.6 - l) * 1000, 1) 0 0)}";
+    files.put(&module, new.into()).await.unwrap();
+    let expected = json!({ "unused": ["fonts.sans", "radius.md"], "fixed_buy_label": false });
+    assert_eq!(usage().await, expected);
+
+    files.delete(&module).await.unwrap();
+    assert_eq!(usage().await, Value::Null);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

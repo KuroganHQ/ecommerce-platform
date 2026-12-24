@@ -6,7 +6,7 @@
 //! revision. M1 ships one shared default artifact: publishing a new default appends a revision
 //! to every tenant that follows the default (`origin = 'default'`) and activates it.
 //!
-//! M3 (WP23): tenants own theme sources (`custom` revisions: fork, token edit, upload, reset).
+//! M3 (WP23): tenants own theme sources (`custom` revisions: fork, upload, reset, AI edit).
 //! The builder turns a source into an artifact in a sandbox and reports gate results; the
 //! staff previews (A21) and publishes or rolls back. See `docs/decisions/theme-builder-sandbox.md`.
 
@@ -20,8 +20,8 @@ mod revisions;
 pub use builder::ThemeBuilder;
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
 pub use look::{
-    ContrastPair, LookEditor, LookVersion, NewLook, ThemeTest, look_editor, look_versions,
-    publish_look, restore_look,
+    ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact,
+    look_editor, look_usage, look_versions, publish_look, restore_look,
 };
 pub use revisions::*;
 
@@ -74,6 +74,27 @@ pub fn artifact_path_valid(path: &str) -> bool {
 
 pub fn object_key(id: &str, path: &str) -> Path {
     Path::from(format!("artifacts/{id}/{path}"))
+}
+
+/// Every file of an artifact, `manifest.json` included.
+fn manifest_paths(manifest: &Value) -> std::collections::BTreeSet<String> {
+    let mut paths: std::collections::BTreeSet<String> = ["manifest.json".to_owned()].into();
+    for m in manifest["runtime"]["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        paths.insert(format!("server/{}", m.as_str().unwrap_or_default()));
+    }
+    for p in manifest["assets"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(p, _)| p)
+    {
+        paths.insert(format!("client{p}"));
+    }
+    paths
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,22 +153,7 @@ pub fn check_artifact(
             "artifact {id}: the entry module must be entry.mjs"
         )));
     }
-    let mut expected: std::collections::BTreeSet<String> = ["manifest.json".to_owned()].into();
-    for m in manifest["runtime"]["modules"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        expected.insert(format!("server/{}", m.as_str().unwrap_or_default()));
-    }
-    for p in manifest["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(p, _)| p)
-    {
-        expected.insert(format!("client{p}"));
-    }
+    let expected = manifest_paths(&manifest);
     let present: std::collections::BTreeSet<String> =
         files.iter().map(|(p, _)| p.clone()).collect();
     if present != expected || present.len() != files.len() {

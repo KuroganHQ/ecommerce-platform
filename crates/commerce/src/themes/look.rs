@@ -1,20 +1,23 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
+use object_store::ObjectStoreExt;
 use platform::Error;
 use platform::db::TenantTx;
+use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::archive;
+use super::{archive, manifest_paths, object_key};
 use crate::audit;
 use crate::experiments;
 use crate::markets::invalid;
 use crate::notifications::brand::{in_srgb, oklch_lightness, to_hex, wcag_contrast};
 
 const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
+const VARIABLES: [(&str, &str); 3] = [("colors", "color"), ("fonts", "font"), ("radius", "radius")];
 const SYSTEM: &str = "system";
 
 const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
@@ -27,6 +30,7 @@ const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
 
 const BUY_LABEL: &str = "buy-label";
 const BUY_LABEL_TURNS: f64 = 0.6;
+const BUY_LABEL_FOLLOWS: &str = "oklch(from var(--color-buy) clamp(";
 
 const WCAG_TEXT: f64 = 4.5;
 const WCAG_NON_TEXT: f64 = 3.0;
@@ -150,6 +154,7 @@ fn fit(file: &Value, saved: &Value) -> Value {
 }
 
 struct Stored {
+    artifact: Option<String>,
     file: Option<Value>,
     saved: Option<(Uuid, Value)>,
 }
@@ -157,7 +162,7 @@ struct Stored {
 impl Stored {
     async fn load(tx: &mut TenantTx, revision: Uuid) -> Result<Self, Error> {
         let row = sqlx::query!(
-            r#"SELECT t.tokens AS "file?", l.id AS "id?", l.tokens AS "saved?"
+            r#"SELECT t.id AS "artifact?", t.tokens AS "file?", l.id AS "id?", l.tokens AS "saved?"
                FROM theme_revisions r
                LEFT JOIN platform.theme_artifacts t ON t.id = r.artifact_id
                LEFT JOIN LATERAL (SELECT id, tokens FROM theme_looks
@@ -169,6 +174,7 @@ impl Stored {
         .await?
         .ok_or(Error::NotFound)?;
         Ok(Self {
+            artifact: row.artifact,
             saved: row.id.zip(row.saved),
             file: row.file,
         })
@@ -287,6 +293,71 @@ pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
         fonts: SHIPPED_OR_SYSTEM_FONTS.to_vec(),
         contrast: pairs().collect(),
         theme_test: running_theme_test(tx).await?,
+    })
+}
+
+/// How the pages of the live theme use the look.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LookUsage {
+    /// Values no page reads, for example `colors.sale-wash`.
+    pub unused: Vec<String>,
+    /// The text of the buy button does not follow the colour of the button.
+    pub fixed_buy_label: bool,
+}
+
+/// The artifact and the look of the live theme.
+pub async fn live_artifact(tx: &mut TenantTx) -> Result<(Option<String>, Value), Error> {
+    let revision = super::active_id(tx).await?;
+    let live = live(tx, revision).await?;
+    Ok((live.stored.artifact, live.look))
+}
+
+/// Reads the style sheets and scripts of the artifact.
+pub async fn look_usage(
+    storage: &Storage,
+    artifact: &str,
+    look: &Value,
+) -> Result<LookUsage, Error> {
+    let read = async |path: &str| -> Result<_, Error> {
+        let stored = storage.private.get(&object_key(artifact, path)).await?;
+        Ok(stored.bytes().await?)
+    };
+    let manifest: Value = serde_json::from_slice(&read("manifest.json").await?)
+        .map_err(|e| Error::Internal(format!("manifest of artifact {artifact}: {e}")))?;
+    let mut used = BTreeSet::new();
+    let mut fixed_buy_label = true;
+    for path in manifest_paths(&manifest) {
+        if [".css", ".js", ".mjs"]
+            .iter()
+            .any(|end| path.ends_with(end))
+        {
+            let code = read(&path).await?;
+            let code = String::from_utf8_lossy(&code);
+            used.extend(variables_read(&code));
+            fixed_buy_label &= !code.contains(BUY_LABEL_FOLLOWS);
+        }
+    }
+    let mut unused = Vec::new();
+    for (group, variable) in VARIABLES {
+        for (key, _) in look[group].as_object().into_iter().flatten() {
+            if !used.contains(&format!("--{variable}-{key}")) {
+                unused.push(format!("{group}.{key}"));
+            }
+        }
+    }
+    Ok(LookUsage {
+        unused,
+        fixed_buy_label,
+    })
+}
+
+fn variables_read(code: &str) -> impl Iterator<Item = String> {
+    code.split("var(").skip(1).map(|after| {
+        after
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect()
     })
 }
 
@@ -461,6 +532,28 @@ mod tests {
             include_str!("../../../../apps/checkout/src/styles/global.css"),
         ] {
             assert!(css.contains(&rule), "{rule}");
+            assert!(css.contains(BUY_LABEL_FOLLOWS));
+        }
+    }
+
+    /// The admin page runs the same cases (`apps/admin/src/lib/look.test.ts`).
+    #[test]
+    fn contrast_is_the_one_the_admin_page_shows() {
+        let cases: Vec<(String, String, String, String)> =
+            serde_json::from_str(include_str!("contrast-cases.json")).unwrap();
+        for (text, on, ratio, screen) in cases {
+            let tokens = json!({ "colors": { "buy": on, "text": text } });
+            let shown = if text == BUY_LABEL { BUY_LABEL } else { "text" };
+            let (a, b) = (
+                color(&tokens, shown).unwrap(),
+                color(&tokens, "buy").unwrap(),
+            );
+            assert_eq!(
+                format!("{:.2}", wcag_contrast(&a, &b)),
+                ratio,
+                "{text} on {on}"
+            );
+            assert_eq!(in_srgb(&on), screen == "screen", "{on}");
         }
     }
 }

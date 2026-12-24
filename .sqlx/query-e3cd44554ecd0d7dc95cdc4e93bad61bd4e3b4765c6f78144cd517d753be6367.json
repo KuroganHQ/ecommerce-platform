@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.tokens AS \"file?\", l.id AS \"id?\", l.tokens AS \"saved?\"\n               FROM theme_revisions r\n               LEFT JOIN platform.theme_artifacts t ON t.id = r.artifact_id\n               LEFT JOIN LATERAL (SELECT id, tokens FROM theme_looks\n                                  WHERE revision_id = r.id ORDER BY number DESC LIMIT 1) l ON true\n               WHERE r.id = $1",
+  "query": "SELECT t.id AS \"artifact?\", t.tokens AS \"file?\", l.id AS \"id?\", l.tokens AS \"saved?\"\n               FROM theme_revisions r\n               LEFT JOIN platform.theme_artifacts t ON t.id = r.artifact_id\n               LEFT JOIN LATERAL (SELECT id, tokens FROM theme_looks\n                                  WHERE revision_id = r.id ORDER BY number DESC LIMIT 1) l ON true\n               WHERE r.id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "artifact?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.theme_artifacts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "file?",
         "type_info": "Jsonb",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "id?",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "saved?",
         "type_info": "Jsonb",
         "origin": {
@@ -43,10 +54,11 @@
       ]
     },
     "nullable": [
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "5b28dc9f46fb8715ea5694dfcd3a783d14e73585d26df183661c8f03dc0fb5cf"
+  "hash": "e3cd44554ecd0d7dc95cdc4e93bad61bd4e3b4765c6f78144cd517d753be6367"
 }
