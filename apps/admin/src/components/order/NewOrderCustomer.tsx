@@ -7,12 +7,12 @@ import {
   type Draft,
   type Person,
   type Place,
+  validEmail,
 } from "../../lib/new-order.ts";
 import { CustomerSearch } from "./OrderSearch.tsx";
 import { countryName } from "./OrderSections.tsx";
 
 type Group = "billing" | "delivery";
-type Refused = (...codes: string[]) => string | undefined;
 
 function AddressFields(props: {
   place: Place;
@@ -56,7 +56,7 @@ export function CustomerCards(props: {
   draft: Draft;
   countries: readonly string[];
   tried: boolean;
-  refused: Refused;
+  refused: (code: string) => string | undefined;
   onPick: (person: Person) => void;
   onType: (change: Partial<Draft>) => void;
   onChoose: (change: Partial<Draft>) => void;
@@ -100,7 +100,7 @@ export function CustomerCards(props: {
               onChange={(email) => props.onType({ email })}
               error={
                 props.refused("invalid_email") ??
-                (props.tried && !/^\S+@\S+\.\S+$/.test(props.draft.email.trim())
+                (props.tried && !validEmail(props.draft.email)
                   ? t("errors.invalid_email")
                   : undefined)
               }

@@ -83,6 +83,7 @@ export const companyNumbered = (d: Draft) =>
   [d.registration, d.vat].some((number) => number.trim());
 const sent = (place: Place) => ({ ...place, company: place.company.trim() || null });
 
+export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 export const validQuantity = (quantity: string) => /^[1-9]\d{0,2}$/.test(quantity.trim());
 
 export function orderInput(d: Draft): Schemas["ManualOrder"] {
@@ -93,9 +94,7 @@ export function orderInput(d: Draft): Schemas["ManualOrder"] {
       validQuantity(quantity) ? [{ variant_id, quantity: Number(quantity) }] : [],
     ),
     customer_id: d.customer_id,
-    contact: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-      ? { email, phone: d.phone.trim() || null }
-      : null,
+    contact: validEmail(email) ? { email, phone: d.phone.trim() || null } : null,
     addresses:
       whole(d.billing) &&
       (!d.elsewhere || whole(d.delivery)) &&

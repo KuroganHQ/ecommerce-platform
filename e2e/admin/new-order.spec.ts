@@ -67,7 +67,11 @@ test("cash on delivery to a point from the map: a double click makes one order",
   await page.getByRole("button", { name: "Choose a pickup point" }).focus();
   await page.keyboard.press("Enter");
   const map = page.frameLocator("iframe[title='Packeta pickup points']");
-  await map.getByRole("button", { name: /Z-BOX Praha 1/ }).press("Enter");
+  await expect(map.getByRole("button", { name: /Z-BOX Praha 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(map.getByRole("button", { name: /Z-BOX Praha 1/ })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByText("Z-BOX Praha 1, Dlouhá, Dlouhá 1, 110 00 Praha")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose another point" })).toBeFocused();
   await page.getByRole("radio", { name: /Dobírka/ }).check();
@@ -173,6 +177,41 @@ test("a new price is shown before anything is created, and a lost answer makes o
     raise(-1000);
     await page.unroute("**/admin/v1/orders");
   }
+});
+
+test("stock that ran out meanwhile is named, and once it is back the order goes through", async () => {
+  const email = `stock-${run}@example.test`;
+  const variant = `(SELECT id FROM variants WHERE ${ofDemo} AND sku = '${SKU}')`;
+  const [before, reserved] = sql(
+    `SELECT on_hand, reserved FROM inventory_levels WHERE variant_id = ${variant}`,
+  )
+    .split("|")
+    .map(Number) as [number, number];
+  const stock = (onHand: number) =>
+    sql(`UPDATE inventory_levels SET on_hand = ${onHand} WHERE variant_id = ${variant}`);
+  await start();
+  await addItem();
+  await person(email);
+  await page.getByLabel(/^Quantity: /).fill("3");
+  await page.getByRole("radio", { name: /PPL/ }).check();
+  await page.getByRole("radio", { name: /převod/ }).check();
+  await settled();
+  stock(reserved + 2);
+  try {
+    await create().click();
+    await expect(page.getByText("Only 2 in stock.")).toBeVisible();
+    await expect(summary().getByRole("alert")).toContainText("Check the items");
+    expect(placed(email)).toBe(0);
+  } finally {
+    stock(before);
+  }
+  await create().click();
+  await expect(summary().getByRole("alert")).toContainText("The total changed");
+  await create().click();
+  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toBeVisible();
+  expect(placed(email)).toBe(1);
+  await page.goBack();
+  await expect(page).not.toHaveURL(PAGE);
 });
 
 test("the page fits a phone in every language", async () => {

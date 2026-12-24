@@ -69,6 +69,9 @@ const problemText = (error: unknown) =>
       ? t("newOrder.noDomain")
       : errorMessage(error);
 
+const choiceLabel = (name?: string, price?: Schemas["MoneyView"] | null) =>
+  [name, price && viewMoney(price)].filter(Boolean).join(" · ");
+
 const askPreview = (order: Order) =>
   unwrap(api.POST("/admin/v1/orders/preview", { params: { header: tenantHeader() }, body: order }));
 
@@ -187,8 +190,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     setDropped(errorMessage(preview.error));
     choose(change);
   });
-  const refused = (...codes: string[]) =>
-    codes.includes(refusal() ?? "") ? errorMessage(preview.error) : undefined;
+  const refused = (code: string) => (refusal() === code ? errorMessage(preview.error) : undefined);
 
   const market = () => props.markets.find((m) => m.id === draft.market_id) ?? props.first;
   const checkout = () => shown()?.checkout;
@@ -260,7 +262,6 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       .filter((part) => names.includes(part))
       .map((part) => t(`newOrder.missing.${part}`));
   });
-  const itemsWrong = () => draft.lines.some((line) => quantityError(line));
 
   const stop = (tone: "warning" | "error", text: string) => {
     setNotice({ tone, text });
@@ -281,11 +282,12 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     setAsked(order);
     let done = false;
     try {
-      const now = await qc.fetchQuery(previewOf(order));
+      const staleTime = shown()?.short.length ? 0 : Number.POSITIVE_INFINITY;
+      const now = await qc.fetchQuery({ ...previewOf(order), staleTime });
       if (!alive) return;
       setShown(now);
       const { total } = now.checkout.totals;
-      if (itemsWrong()) return stop("error", t("newOrder.checkItems"));
+      if (draft.lines.some(quantityError)) return stop("error", t("newOrder.checkItems"));
       if (missing().length)
         return stop("error", t("newOrder.incomplete", { parts: missing().join(", ") }));
       if (!same(total)) return stop("warning", newTotal(total));
@@ -299,13 +301,14 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (fresh) {
         qc.setQueryData(previewOf(order).queryKey, fresh);
         setShown(fresh);
+        if (fresh.short.length) return stop("error", t("newOrder.checkItems"));
         if (!same(fresh.checkout.totals.total))
           return stop("warning", newTotal(fresh.checkout.totals.total));
       }
       const made = await unwrap(Promise.resolve(answer));
       sending.done();
       done = true;
-      location.assign(`/orders/${made.order_id}`);
+      location.replace(`/orders/${made.order_id}`);
     } catch (e) {
       if (alive) stop("error", problemText(e));
     } finally {
@@ -433,14 +436,15 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                       name="shipping"
                       value={id}
                       checked={draft.method_id === id}
-                      label={`${method()?.name} · ${viewMoney(method()?.price ?? { amount_minor: 0, currency: market().currency as Schemas["Currency"] })}`}
+                      label={choiceLabel(method()?.name, method()?.price)}
                       description={method()?.description ?? undefined}
-                      onChange={() =>
+                      onChange={() => {
+                        setDropped("");
                         choose({
                           method_id: id,
                           needs_point: method()?.needs_pickup_point ?? false,
-                        })
-                      }
+                        });
+                      }}
                     />
                   );
                 }}
@@ -480,20 +484,20 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
               <For each={payments().map((p) => p.kind)}>
                 {(kind) => {
                   const option = () => payments().find((p) => p.kind === kind);
-                  const fee = () => option()?.fee;
                   return (
                     <Radio
                       name="payment"
                       value={kind}
                       checked={draft.payment === kind}
-                      label={[
+                      label={choiceLabel(
                         option()?.name,
-                        fee()?.amount_minor && viewMoney(fee() as Schemas["MoneyView"]),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                        option()?.fee.amount_minor ? option()?.fee : null,
+                      )}
                       description={kind === "fake" ? undefined : t(`newOrder.paymentHint.${kind}`)}
-                      onChange={() => choose({ payment: kind })}
+                      onChange={() => {
+                        setDropped("");
+                        choose({ payment: kind });
+                      }}
                     />
                   );
                 }}
