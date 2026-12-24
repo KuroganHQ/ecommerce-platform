@@ -12,6 +12,24 @@ export interface ShippingForm {
   codFee: string;
   active: boolean;
   position: string;
+  recorded: boolean;
+}
+
+export const takesCounterPayment = (carrier: Schemas["Carrier"], cod: boolean, active: boolean) =>
+  carrier === "personal_pickup" && cod && active;
+
+export const recordingUnconfirmed = (method: Schemas["ShippingMethod"]) =>
+  takesCounterPayment(method.carrier, method.cod_allowed, method.active) &&
+  !method.counter_recording_confirmed_at;
+
+/** What the form must ask about recording: nothing, a confirmation it can wait for, or one it needs. */
+export function recordingAsk(
+  form: ShippingForm,
+  method?: Schemas["ShippingMethod"],
+): "optional" | "required" | undefined {
+  if (!takesCounterPayment(form.carrier, form.cod, form.active)) return undefined;
+  if (method?.counter_recording_confirmed_at) return undefined;
+  return method && recordingUnconfirmed(method) ? "optional" : "required";
 }
 
 export function shippingForm(method?: Schemas["ShippingMethod"]): ShippingForm {
@@ -30,6 +48,7 @@ export function shippingForm(method?: Schemas["ShippingMethod"]): ShippingForm {
     codFee: minorToInput(method?.cod_fee_minor ?? 0),
     active: method?.active ?? true,
     position: String(method?.position ?? 0),
+    recorded: false,
   };
 }
 
@@ -88,5 +107,6 @@ export function shippingInput(
     cod_fee_minor: codFee,
     active: form.active,
     position,
+    ...(form.recorded && { counter_recording_confirmed: true }),
   };
 }

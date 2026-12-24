@@ -790,6 +790,15 @@ export const en = {
     noFee: "No extra fee",
     overUpTo: "Over {{over}}, up to {{weight}}",
     codUnavailable: "Cash on delivery unavailable",
+    recordingTitle: "Record counter payments yourself",
+    recording_eet:
+      "Payments you take at your own counter, in cash or by card, must be recorded in the Czech EET from 1 January 2027, unless you are exempt. The online store does not do it for you.",
+    recording_ekasa:
+      "Payments you take at your own counter, in cash or by card, must be recorded in the Slovak eKasa. The online store does not do it for you.",
+    recorded_eet: "We record these payments ourselves in the “MOJE eet” app or at our till",
+    recorded_ekasa: "We record these payments ourselves in eKasa",
+    confirmRecording: "Confirm",
+    confirmRecordingFirst: "First confirm that you record these payments yourself.",
   },
   carriers: {
     packeta_pickup: "Packeta – pickup point",
@@ -2989,6 +2998,8 @@ export const en = {
         created: "Created shipping method",
         updated: "Changed shipping method",
         deleted: "Deleted shipping method",
+        counter_recording_confirmed:
+          "Confirmed that the shop itself records counter payments for shipping method",
       },
       carrier_account: {
         updated: "Changed the connection to carrier",

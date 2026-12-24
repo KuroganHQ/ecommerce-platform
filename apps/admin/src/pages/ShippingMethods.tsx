@@ -22,7 +22,14 @@ import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
 import { useMarkets, useShippingMethods } from "../lib/queries.ts";
-import { kilograms, type ShippingForm, shippingForm, shippingInput } from "../lib/shipping-form.ts";
+import {
+  kilograms,
+  recordingAsk,
+  recordingUnconfirmed,
+  type ShippingForm,
+  shippingForm,
+  shippingInput,
+} from "../lib/shipping-form.ts";
 
 const carriers: Schemas["Carrier"][] = ["packeta_pickup", "packeta_home", "ppl", "personal_pickup"];
 type Market = Schemas["Market"];
@@ -176,56 +183,84 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                 <tbody>
                   <For each={data.items}>
                     {(m) => (
-                      <tr class="relative hover:bg-subtle">
-                        <td class={tdClass}>
-                          <Show
-                            when={can("admin")}
-                            fallback={<span class="font-semibold text-heading">{name(m)}</span>}
-                          >
-                            <RowButton onClick={() => props.onEdit(m)}>{name(m)}</RowButton>
-                          </Show>
-                          <p class="text-xs text-muted-foreground">{t(`carriers.${m.carrier}`)}</p>
-                          <div class="figures mt-1 @2xl:hidden">
-                            <Price of={m} />
-                          </div>
-                          <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
-                            <State active={m.active} />
-                            <span class="figures">
-                              {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
-                            </span>
-                          </div>
-                        </td>
-                        <td class={`${tdClass} ${wide}`}>
-                          <State active={m.active} />
-                        </td>
-                        <td class={`${tdClass} figures text-right ${wide}`}>
-                          {m.cod_allowed ? codFee(m) : t("shipping.noCod")}
-                        </td>
-                        <td class={`${tdClass} figures text-right ${wide}`}>
-                          <Price of={m} />
-                        </td>
-                        <Show when={can("admin")}>
-                          <td class={`${tdClass} text-right`}>
-                            <RowMenu
-                              name={name(m)}
-                              items={[
-                                {
-                                  label: t("common.edit"),
-                                  icon: "pencil",
-                                  onSelect: () => props.onEdit(m),
-                                },
-                                {
-                                  label: t("common.delete"),
-                                  icon: "remove",
-                                  danger: true,
-                                  separatorBefore: true,
-                                  onSelect: () => setDeleting(m),
-                                },
-                              ]}
-                            />
+                      <>
+                        <tr class="relative hover:bg-subtle">
+                          <td class={tdClass}>
+                            <Show
+                              when={can("admin")}
+                              fallback={<span class="font-semibold text-heading">{name(m)}</span>}
+                            >
+                              <RowButton onClick={() => props.onEdit(m)}>{name(m)}</RowButton>
+                            </Show>
+                            <p class="text-xs text-muted-foreground">
+                              {t(`carriers.${m.carrier}`)}
+                            </p>
+                            <div class="figures mt-1 @2xl:hidden">
+                              <Price of={m} />
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
+                              <State active={m.active} />
+                              <span class="figures">
+                                {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
+                              </span>
+                            </div>
                           </td>
+                          <td class={`${tdClass} ${wide}`}>
+                            <State active={m.active} />
+                          </td>
+                          <td class={`${tdClass} figures text-right ${wide}`}>
+                            {m.cod_allowed ? codFee(m) : t("shipping.noCod")}
+                          </td>
+                          <td class={`${tdClass} figures text-right ${wide}`}>
+                            <Price of={m} />
+                          </td>
+                          <Show when={can("admin")}>
+                            <td class={`${tdClass} text-right`}>
+                              <RowMenu
+                                name={name(m)}
+                                items={[
+                                  {
+                                    label: t("common.edit"),
+                                    icon: "pencil",
+                                    onSelect: () => props.onEdit(m),
+                                  },
+                                  {
+                                    label: t("common.delete"),
+                                    icon: "remove",
+                                    danger: true,
+                                    separatorBefore: true,
+                                    onSelect: () => setDeleting(m),
+                                  },
+                                ]}
+                              />
+                            </td>
+                          </Show>
+                        </tr>
+                        <Show when={recordingUnconfirmed(m) && data.counter_recording}>
+                          {(register) => (
+                            <tr>
+                              <td class={tdClass} colSpan={can("admin") ? 5 : 4}>
+                                <Alert
+                                  tone="warning"
+                                  title={t("shipping.recordingTitle")}
+                                  actions={
+                                    <Show when={can("admin")}>
+                                      <Button
+                                        aria-label={`${t("shipping.confirmRecording")}: ${name(m)}`}
+                                        onClick={() => props.onEdit(m)}
+                                      >
+                                        {t("shipping.confirmRecording")}
+                                      </Button>
+                                    </Show>
+                                  }
+                                >
+                                  {t(`shipping.recording_${register()}`)}
+                                </Alert>
+                              </td>
+                            </tr>
+                          )}
                         </Show>
-                      </tr>
+                      </>
                     )}
                   </For>
                 </tbody>
@@ -260,6 +295,10 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
   const formId = createUniqueId();
   const [form, setForm] = createSignal(shippingForm(target === "new" ? undefined : target));
   const [invalid, setInvalid] = createSignal(false);
+  const [unconfirmed, setUnconfirmed] = createSignal(false);
+  const methods = useShippingMethods(market.id);
+  const ask = () => recordingAsk(form(), target === "new" ? undefined : target);
+  const register = () => (ask() && methods.data?.counter_recording) || undefined;
   const set = (patch: Partial<ShippingForm>) => setForm({ ...form(), ...patch });
   const setTier = (index: number, patch: Partial<ShippingForm["tiers"][number]>) =>
     set({ tiers: form().tiers.map((r, i) => (i === index ? { ...r, ...patch } : r)) });
@@ -305,7 +344,8 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
           e.preventDefault();
           const body = shippingInput(form(), market.id);
           setInvalid(!body);
-          if (body) save.mutate(body);
+          setUnconfirmed(Boolean(register()) && ask() === "required" && !form().recorded);
+          if (body && !unconfirmed()) save.mutate(body);
         }}
       >
         <fieldset disabled={save.isPending} class="flex flex-col gap-4">
@@ -360,6 +400,22 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
             checked={form().active}
             onChange={(active) => set({ active })}
           />
+          <Show when={register()}>
+            {(register) => (
+              <Alert tone="warning" title={t("shipping.recordingTitle")} live>
+                <p>{t(`shipping.recording_${register()}`)}</p>
+                <Checkbox
+                  class="mt-3"
+                  label={t(`shipping.recorded_${register()}`)}
+                  checked={form().recorded}
+                  onChange={(recorded) => {
+                    set({ recorded });
+                    setUnconfirmed(false);
+                  }}
+                />
+              </Alert>
+            )}
+          </Show>
           <Collapse summary={t("shipping.byWeight")} open={form().tiers.length > 0}>
             <div class="flex flex-col gap-3">
               <p class="text-sm text-muted-foreground">{t("shipping.tierHint")}</p>
@@ -417,6 +473,9 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
           </Collapse>
           <Show when={invalid()}>
             <Alert tone="error">{t("shipping.invalid")}</Alert>
+          </Show>
+          <Show when={unconfirmed() && register()}>
+            <Alert tone="error">{t("shipping.confirmRecordingFirst")}</Alert>
           </Show>
           <ApiProblem error={save.error} />
         </fieldset>
