@@ -122,6 +122,7 @@ function Editor(props: { start: Home }) {
   const [unsaved, setUnsaved] = createSignal(false);
   const [theirs, setTheirs] = createSignal<Home>();
   let winnerSince = start.winner_since;
+  let storedHero = pageForm(start).hero;
   let open = true;
 
   const load = (home: Home) => {
@@ -132,6 +133,7 @@ function Editor(props: { start: Home }) {
     setUnpublished(Boolean(home.draft));
     setTheirs(undefined);
     winnerSince = home.winner_since;
+    storedHero = pageForm(home).hero;
   };
   const put = async (page: PageForm) => {
     const { hero_test, hero } = server();
@@ -147,6 +149,7 @@ function Editor(props: { start: Home }) {
       }),
     );
     setRevision({ ...revision(), draft: id });
+    storedHero = hero_test ? heroForm(hero) : page.hero;
     setUnpublished(true);
   };
   const save = async (page: PageForm) => {
@@ -190,16 +193,17 @@ function Editor(props: { start: Home }) {
   });
 
   const lookAgain = () => document.visibilityState === "visible" && void look();
-  const holdBack = (e: BeforeUnloadEvent) => saver.dirty() && e.preventDefault();
+  const bannerWaits = () => !sameHero(form().hero, storedHero);
+  const holdBack = (e: BeforeUnloadEvent) => (saver.dirty() || bannerWaits()) && e.preventDefault();
   window.addEventListener("visibilitychange", lookAgain);
   window.addEventListener("beforeunload", holdBack);
   onCleanup(() => {
     open = false;
     window.removeEventListener("visibilitychange", lookAgain);
     window.removeEventListener("beforeunload", holdBack);
-    if (!saver.dirty()) return;
+    const waits = bannerWaits();
     void saver
-      .afterSaving(async () => true)
+      .afterSaving(async () => !waits)
       .then((saved) => {
         if (!saved)
           showToast({ tone: "error", title: t("homePage.lost"), closeLabel: t("common.close") });
@@ -247,7 +251,11 @@ function Editor(props: { start: Home }) {
   const focus = (selector: string | undefined) =>
     selector ? document.querySelector<HTMLElement>(selector) : undefined;
   let focusNext: string | undefined;
-  const returnFocus = () => focus(focusNext);
+  const returnFocus = () => {
+    const to = focus(focusNext);
+    focusNext = undefined;
+    return to;
+  };
   const row = (id: string) => `[data-section="${id}"]`;
   const PUBLISH = "#home-save button[type=submit]";
   const DISCARD = "#home-save [data-discard]";
@@ -605,7 +613,11 @@ function Editor(props: { start: Home }) {
             )}
           </Show>
           <Card labelledBy="home-sections" title={t("homePage.sections")} padding="none">
-            <ol id="home-list" class="divide-y divide-border">
+            <ol
+              id="home-list"
+              class="divide-y divide-border"
+              inert={discard.isPending || restore.isPending}
+            >
               <Row
                 id="hero"
                 title={typeName("hero")}
@@ -725,6 +737,9 @@ function Editor(props: { start: Home }) {
                     onSelect: () => add(type),
                   }))}
                 />
+                <p class="mt-2 text-sm text-muted-foreground">
+                  {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
+                </p>
               </div>
             </Show>
           </Card>
@@ -859,7 +874,7 @@ function Editor(props: { start: Home }) {
         cancelLabel={t("common.cancel")}
         danger
         onConfirm={() => {
-          focusNext = `${row("hero")} button[aria-expanded]`;
+          focusNext = PUBLISH;
           setAsking(false);
           discard.mutate();
         }}

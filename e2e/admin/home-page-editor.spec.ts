@@ -225,7 +225,9 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
   await expect(added).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Dílna");
   await expect(added).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Text", exact: true }).fill("Šijeme doma.");
+  const text = page.getByRole("textbox", { name: "Text", exact: true });
+  await expect(text).toHaveAccessibleDescription(/at most 4 paragraphs/i);
+  await text.fill("Šijeme doma.");
   await page.getByRole("checkbox", { name: "Slovakia" }).press("Space");
   await expect(page.getByRole("checkbox", { name: "Czechia" })).toBeDisabled();
   await expect(saved(page)).toHaveText(SAVED);
@@ -253,6 +255,11 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
   await expect(
     list(page).getByRole("button", { name: "Picked for you", exact: true }),
   ).toBeFocused();
+  await button(page, "Add section").press("Enter");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Add section")).toBeFocused();
+  await expect(page.getByText("At most 12 sections on the page.")).toBeVisible();
   await expect(saved(page)).toHaveText(SAVED);
   expect(last(s)?.sections.map((x) => [x.type, x.hidden ?? false])).toEqual([
     ["blog", false],
@@ -375,6 +382,65 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
   await expect(heading).toHaveValue("Demo");
   await expect(saved(page)).toHaveText("Shoppers see all your changes.");
+
+  await heading.fill("Omyl");
+  await expect(saved(page)).toHaveText(SAVED);
+  let answer = () => {};
+  s.hold = new Promise((done) => {
+    answer = done;
+  });
+  await button(page, "Discard draft").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const field = page.getByLabel("Heading", { exact: true });
+  await field.focus();
+  await page.keyboard.type(" a víc");
+  await expect(field, "nothing can be typed into a draft that is going away").toHaveValue("Omyl");
+  answer();
+  s.hold = undefined;
+  await expect(heading).toHaveValue("Demo");
+});
+
+test("a banner text that waits for the end of a test is not left without a word", async ({
+  page,
+}) => {
+  const s = shop("Demo");
+  await open(page, [s]);
+  const asks = () =>
+    page.evaluate(() => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    });
+  await button(page, "Main banner Demo").click();
+  await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Rozepsané");
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(await asks(), "everything is saved").toBe(false);
+  s.test = { id: nextId(), name: "Banner" };
+  await button(page, "Move down: Categories: Large cards").click();
+  await expect(page.getByText(/they are not saved while the test runs/)).toBeVisible();
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(await asks()).toBe(true);
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(page.getByText("The last change of the home page was not saved.")).toBeVisible();
+});
+
+test("a picked category that no longer exists can be taken out", async ({ page }) => {
+  const s = shop("Demo");
+  s.live.sections[0] = {
+    id: "categories",
+    type: "categories",
+    layout: "large",
+    category_ids: [nextId()],
+  };
+  await open(page, [s]);
+  await button(page, "Categories Large cards").click();
+  const gone = page.getByRole("checkbox", { name: "No longer exists" });
+  await expect(gone).toBeChecked();
+  await gone.press("Space");
+  await expect(gone).toHaveCount(0);
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[0]?.category_ids).toBeUndefined();
 });
 
 test("a draft older than the live page is published only after a question", async ({ page }) => {
@@ -484,6 +550,7 @@ test("a page with a picture that is still being prepared is saved once it is rea
   await expect(saved(page)).toHaveText(
     "Not saved. Main banner: The picture is being prepared. It will be saved when it is ready.",
   );
+  await expect(page.getByLabel("Picture description")).toHaveAttribute("maxlength", "300");
   s.picture = "ready";
   await expect(saved(page)).toHaveText(SAVED);
 

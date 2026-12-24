@@ -24,6 +24,7 @@ import {
   emptyShows,
   type HeroForm,
   MAX_CATEGORIES,
+  MAX_PARAGRAPHS,
   MAX_PRODUCTS,
   type PictureForm,
   type SectionForm,
@@ -146,7 +147,11 @@ function TextsByLanguage(
               <div data-field={field}>
                 <TextField
                   label={t(LABELS[field])}
-                  description={[hint(field, locale), count(field, locale)]
+                  description={[
+                    hint(field, locale),
+                    count(field, locale),
+                    field === "text" && t("homePage.tooManyParagraphs", { max: MAX_PARAGRAPHS }),
+                  ]
                     .filter(Boolean)
                     .join(" ")}
                   error={props.problem(field, locale)}
@@ -155,6 +160,7 @@ function TextsByLanguage(
                   multiline={field === "subtitle" || field === "text"}
                   rows={field === "text" ? 6 : 3}
                   inputClass={field === "subtitle" || field === "text" ? "h-auto!" : undefined}
+                  maxLength={field === "alt" ? TEXT_LIMITS.alt : undefined}
                   readOnly={props.readOnly}
                 />
               </div>
@@ -351,7 +357,13 @@ const toggled = (ids: string[], id: string, on: boolean) =>
 
 function CategoryFields(props: PartProps) {
   const tree = useCategoryTree();
-  const options = createMemo(() => categoryOptions(tree.data?.items ?? [], contentLocales()));
+  const options = createMemo(() => {
+    const known = categoryOptions(tree.data?.items ?? [], contentLocales());
+    const gone = props.section.categoryIds.filter(
+      (id) => tree.isSuccess && !known.some((o) => o.value === id),
+    );
+    return [...gone.map((value) => ({ value, label: t("homePage.gone") })), ...known];
+  });
   const max = () => MAX_CATEGORIES[props.section.layout === "small" ? "small" : "large"];
   return (
     <>
