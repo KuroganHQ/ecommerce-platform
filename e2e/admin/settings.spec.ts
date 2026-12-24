@@ -265,10 +265,6 @@ test("cash at the shop's own counter needs a confirmation that the shop records 
   await expect(edit).toBeHidden();
   await expect(notice).toHaveCount(0);
   expect(confirmed()).toBe("t");
-  await page.goto("/audit-log");
-  await expect(page.getByRole("main")).toContainText(
-    "Confirmed that the shop itself records counter payments for shipping method Our shop",
-  );
 });
 
 test("a market is made of countries and languages picked by name", async () => {
@@ -302,6 +298,7 @@ test("the activity log tells all of it in sentences", async () => {
     "Changed the bank account",
     "Changed payment method Bank transfer · On",
     "Changed payment method Cash on delivery · Off",
+    "Confirmed that the shop itself records counter payments for shipping method Our shop",
   ])
     await expect(log.getByRole("row", { name: sentence }).first()).toContainText("You");
   await expectAccessible(page, "activity log");
