@@ -1,6 +1,6 @@
 /**
- * One revision through the gates (WP23, spec §12.3, A6): static checks → build → artifact →
- * browser checks on the preview → functional checks → `ready` or `failed` with a report.
+ * One revision through the gates (WP23, spec §12.3, A6): static checks and build side by side →
+ * artifact → browser checks on the preview → functional checks → `ready` or `failed` with a report.
  *
  * Every step runs in its own disposable sandbox container (`docker.ts`, `sandbox.ts`). What
  * the builder trusts: container exit codes; the static and check steps' reports (no theme
@@ -217,17 +217,36 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
   const inMount = { target: "/in" as const, subpath: `${job}/in` };
 
   try {
+    const [staticRun, buildRun] = await Promise.allSettled([
+      step({
+        step: "static",
+        env: { TOKENS_ONLY: tokensOnly ? "1" : "0", HOME: "/tmp" },
+        network: "none",
+        mounts: [inMount],
+        memoryBytes: 2 * GiB,
+        cpus: 2,
+        pids: 256,
+        timeoutMs: 240_000,
+      }),
+      step({
+        step: "build",
+        env: {
+          ASTRO_KEY: Buffer.from(spec.astro_key_hex, "hex").toString("base64"),
+          HOME: "/tmp",
+          NODE_OPTIONS: "--max-old-space-size=2048",
+        },
+        network: "none",
+        mounts: [inMount, { target: "/out", subpath: `${job}/out/build` }],
+        memoryBytes: 3 * GiB,
+        cpus: 2,
+        pids: 512,
+        timeoutMs: 300_000,
+      }),
+    ]);
+
     // 1. Static: archive re-check, contract lint, types. No theme code runs.
-    const st = await step({
-      step: "static",
-      env: { TOKENS_ONLY: tokensOnly ? "1" : "0", HOME: "/tmp" },
-      network: "none",
-      mounts: [inMount],
-      memoryBytes: 2 * GiB,
-      cpus: 2,
-      pids: 256,
-      timeoutMs: 240_000,
-    });
+    if (staticRun.status === "rejected") throw staticRun.reason;
+    const st = staticRun.value;
     const sr = parseResult(st.stdout);
     const violations = (Array.isArray(sr?.violations) ? sr.violations : []) as {
       file: string;
@@ -261,20 +280,8 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     if (report.failures.length) return;
 
     // 2. Build + pack, no network. Only the exit code and the verified artifact count.
-    const b = await step({
-      step: "build",
-      env: {
-        ASTRO_KEY: Buffer.from(spec.astro_key_hex, "hex").toString("base64"),
-        HOME: "/tmp",
-        NODE_OPTIONS: "--max-old-space-size=2048",
-      },
-      network: "none",
-      mounts: [inMount, { target: "/out", subpath: `${job}/out/build` }],
-      memoryBytes: 3 * GiB,
-      cpus: 2,
-      pids: 512,
-      timeoutMs: 300_000,
-    });
+    if (buildRun.status === "rejected") throw buildRun.reason;
+    const b = buildRun.value;
     const br = parseResult(b.stdout);
     const id = typeof br?.artifact_id === "string" ? br.artifact_id : "";
     if (b.exitCode !== 0 || b.timedOut || !/^[0-9a-f]{32}$/.test(id)) {
@@ -329,9 +336,19 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     if (c.exitCode !== 0 || c.timedOut)
       fail(`checks did not complete: ${c.timedOut ? "timed out" : errorSummary(tail(c, 20_000))}`);
     const measured = await safeRead(out, "report.json", 8 * 1024 * 1024);
-    const results = measured
-      ? ((JSON.parse(measured.toString("utf8")) as { results?: PageResult[] }).results ?? [])
-      : [];
+    const { results = [], timings } = measured
+      ? (JSON.parse(measured.toString("utf8")) as {
+          results?: PageResult[];
+          timings?: { browser_ms: number; lighthouse_ms: number };
+        })
+      : {};
+    const summary = await safeRead(out, "result.json", 64 * 1024);
+    const parsed = summary
+      ? (JSON.parse(summary.toString("utf8")) as {
+          measure?: { ok: boolean; ms: number; log: string };
+          smoke?: { ok: boolean; ms: number; log: string };
+        })
+      : {};
     const pages = results.map((r) => {
       const failures = judge(tokensOnly ? { ...r, lcpMs: 0, tbtMs: 0, cls: 0 } : r);
       for (const f of failures) fail(`budget ${r.path}: ${f}`);
@@ -360,29 +377,24 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         pages.every((p) => p.failures.length === 0)
           ? "passed"
           : "failed",
-      ms: c.ms,
+      ms: parsed.measure?.ms ?? c.ms,
+      ...timings,
       lighthouse: !tokensOnly,
       pages,
     });
-    const summary = await safeRead(out, "result.json", 64 * 1024);
-    const parsed = summary
-      ? (JSON.parse(summary.toString("utf8")) as {
-          measure?: { ok: boolean; log: string };
-          smoke?: { ok: boolean; log: string };
-        })
-      : {};
     const smoke = parsed.smoke ?? null;
     if (!parsed.measure?.ok)
       fail(
         `budget: the measurement did not finish (${parsed.measure?.log.slice(-400) ?? "no report"})`,
       );
     if (tokensOnly) {
-      report.steps.push({ name: "smoke", status: "skipped" });
+      report.steps.push({ name: "smoke", status: "skipped", ms: smoke?.ms });
       if (!smoke?.ok) fail(`screenshots: ${smoke?.log.slice(-400) ?? "did not run"}`);
     } else {
       report.steps.push({
         name: "smoke",
         status: smoke?.ok ? "passed" : "failed",
+        ms: smoke?.ms,
         log: smoke?.ok ? "" : smoke?.log,
       });
       if (!smoke?.ok)
