@@ -36307,6 +36307,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a `failed` message was given up; absent once its recipient is erased."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

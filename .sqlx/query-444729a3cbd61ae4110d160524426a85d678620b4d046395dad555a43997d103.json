@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,\n                created_at, accepted_at\n         FROM email_messages\n         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR stream = $2)\n           AND ($3::text IS NULL OR to_email LIKE $3) AND ($4::uuid IS NULL OR id < $4)\n         ORDER BY id DESC LIMIT $5",
+  "query": "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,\n                created_at, accepted_at,\n                CASE WHEN status = 'failed' AND to_email <> $2 THEN updated_at END AS failed_at,\n                sensitive, html, body_text, list_unsubscribe\n         FROM email_messages WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -123,15 +123,62 @@
             "name": "accepted_at"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "failed_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "sensitive",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "email_messages",
+            "name": "sensitive"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "html",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_messages",
+            "name": "html"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "body_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_messages",
+            "name": "body_text"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "list_unsubscribe",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "email_messages",
+            "name": "list_unsubscribe"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Text",
-        "Text",
         "Uuid",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -145,8 +192,13 @@
       false,
       true,
       false,
+      true,
+      null,
+      false,
+      true,
+      true,
       true
     ]
   },
-  "hash": "913d4ef5bfbb315ae9ee304ff5b8640e2a3e6a4bb175c126a668c308f91e12ab"
+  "hash": "444729a3cbd61ae4110d160524426a85d678620b4d046395dad555a43997d103"
 }

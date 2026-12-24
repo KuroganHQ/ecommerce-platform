@@ -8730,6 +8730,11 @@ export interface components {
             attempts: number;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When a `failed` message was given up; absent once its recipient is erased.
+             */
+            failed_at?: string | null;
             /** Format: uuid */
             id: string;
             last_error?: string | null;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,\n                created_at, accepted_at, sensitive, html, body_text, list_unsubscribe\n         FROM email_messages WHERE id = $1",
+  "query": "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,\n                created_at, accepted_at,\n                CASE WHEN status = 'failed' AND to_email <> $6 THEN updated_at END AS failed_at\n         FROM email_messages\n         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR stream = $2)\n           AND ($3::text IS NULL OR to_email LIKE $3) AND ($4::uuid IS NULL OR id < $4)\n         ORDER BY id DESC LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -126,52 +126,19 @@
       },
       {
         "ordinal": 11,
-        "name": "sensitive",
-        "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "email_messages",
-            "name": "sensitive"
-          }
-        }
-      },
-      {
-        "ordinal": 12,
-        "name": "html",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "email_messages",
-            "name": "html"
-          }
-        }
-      },
-      {
-        "ordinal": 13,
-        "name": "body_text",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "email_messages",
-            "name": "body_text"
-          }
-        }
-      },
-      {
-        "ordinal": 14,
-        "name": "list_unsubscribe",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "email_messages",
-            "name": "list_unsubscribe"
-          }
-        }
+        "name": "failed_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -186,11 +153,8 @@
       true,
       false,
       true,
-      false,
-      true,
-      true,
-      true
+      null
     ]
   },
-  "hash": "53353d12eaa9e3876c7cfe14ff9714c14318db97bc29a243d839fc2ca273937a"
+  "hash": "de81acbe7348108a9fe2f8c27ab92fa6061f965f6b2c652e2be279b63a290f83"
 }

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::{LOCALES, SuppressionReason, Template, default_text, suppress};
 use crate::markets::invalid;
+use crate::privacy::ERASED_EMAIL;
 
 // ---------------------------------------------------------------------------------------
 // Sent-email log
@@ -44,6 +45,8 @@ pub struct MessageSummary {
     pub last_error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub accepted_at: Option<DateTime<Utc>>,
+    /// When a `failed` message was given up; absent once its recipient is erased.
+    pub failed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -85,7 +88,8 @@ pub async fn list_messages(tx: &mut TenantTx, f: &MessageFilter) -> Result<Messa
     let mut items: Vec<MessageSummary> = sqlx::query_as!(
         MessageSummary,
         "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,
-                created_at, accepted_at
+                created_at, accepted_at,
+                CASE WHEN status = 'failed' AND to_email <> $6 THEN updated_at END AS failed_at
          FROM email_messages
          WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR stream = $2)
            AND ($3::text IS NULL OR to_email LIKE $3) AND ($4::uuid IS NULL OR id < $4)
@@ -94,7 +98,8 @@ pub async fn list_messages(tx: &mut TenantTx, f: &MessageFilter) -> Result<Messa
         f.stream,
         pattern(f.to.as_deref()),
         f.cursor,
-        limit + 1
+        limit + 1,
+        ERASED_EMAIL
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -114,9 +119,12 @@ pub async fn list_messages(tx: &mut TenantTx, f: &MessageFilter) -> Result<Messa
 pub async fn get_message(tx: &mut TenantTx, id: Uuid) -> Result<MessageDetail, Error> {
     let r = sqlx::query!(
         "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,
-                created_at, accepted_at, sensitive, html, body_text, list_unsubscribe
+                created_at, accepted_at,
+                CASE WHEN status = 'failed' AND to_email <> $2 THEN updated_at END AS failed_at,
+                sensitive, html, body_text, list_unsubscribe
          FROM email_messages WHERE id = $1",
-        id
+        id,
+        ERASED_EMAIL
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -134,6 +142,7 @@ pub async fn get_message(tx: &mut TenantTx, id: Uuid) -> Result<MessageDetail, E
             last_error: r.last_error,
             created_at: r.created_at,
             accepted_at: r.accepted_at,
+            failed_at: r.failed_at,
         },
         sensitive: r.sensitive,
         html: if r.sensitive { None } else { r.html },

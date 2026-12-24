@@ -400,6 +400,28 @@ async fn unreachable_or_deferring_server_retries_then_fails(db: PgPool) {
         Step::Done
     );
     assert_eq!(row(&db, tenant, id2).await.status, "failed");
+
+    let waiting = enqueue(&db, tenant, "k3", Stream::Transactional, "b@example.test").await;
+    let mut tx = tenant_tx(&db, tenant).await.unwrap();
+    sqlx::query("UPDATE email_messages SET to_email = $2 WHERE id = $1")
+        .bind(id)
+        .bind(commerce::privacy::ERASED_EMAIL)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let page = commerce::notifications::admin::list_messages(&mut tx, &Default::default())
+        .await
+        .unwrap();
+    let failed_at = |id: Uuid| {
+        let m = page.items.iter().find(|m| m.id == id).unwrap();
+        serde_json::to_value(m).unwrap()["failed_at"].clone()
+    };
+    assert!(failed_at(id2).is_string(), "the time of the last refusal");
+    assert!(failed_at(waiting).is_null());
+    assert!(
+        failed_at(id).is_null(),
+        "an erasure touches the message later, so its time says nothing"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
