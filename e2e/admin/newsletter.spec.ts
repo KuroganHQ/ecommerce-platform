@@ -342,14 +342,14 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await expect(subject).toBeFocused();
   await expect(subject).toHaveValue("Potvrďte odběr {shop}");
   await subject.pressSequentially(` ${run}`);
-  await texts.getByRole("button", { name: "Save texts" }).click();
+  await page.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   await expect(subject).toHaveValue(`Potvrďte odběr {shop} ${run}`);
   await subject.fill("");
-  await texts.getByRole("button", { name: "Save texts" }).click();
+  await page.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
