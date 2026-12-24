@@ -148,6 +148,10 @@ test("an earlier look goes live again from the history", async () => {
 });
 
 test("a look somebody else published is not overwritten unseen", async () => {
+  const text = page.getByLabel("Text", { exact: true }).first();
+  const start = await text.inputValue();
+  await text.fill("#202020");
+  await text.fill(start);
   await buy().fill("#7a1f1f");
   publishedElsewhere("#303030");
   await button("Publish").click();
@@ -158,7 +162,7 @@ test("a look somebody else published is not overwritten unseen", async () => {
   await expect(alert).toHaveCount(0);
   await expect(button("Publish")).toBeFocused();
   await expect(buy()).toHaveValue("#7a1f1f");
-  await expect(page.getByLabel("Text", { exact: true }).first()).toHaveValue("#303030");
+  await expect(text, "tried and put back is not a change").toHaveValue("#303030");
   await button("Publish").press("Enter");
   await inShop("#7a1f1f");
   expect(await home()).toContain("--color-foreground:#303030;");
@@ -247,6 +251,51 @@ test("a test of the whole theme locks the page and says why", async () => {
   await comeBack();
   await expect(alert).toHaveCount(0);
   await expect(buy()).toBeEditable();
+});
+
+test("a theme version cannot be published before the page knows its colours", async () => {
+  const id = crypto.randomUUID();
+  const list = "**/admin/v1/themes/revisions";
+  await page.route(list, async (route) => {
+    const response = await route.fetch();
+    const { items } = await response.json();
+    const waiting = { id, number: 99, active: false, status: "ready", change: "upload" };
+    const version = { ...items[0], ...waiting, origin: "custom", published_at: null };
+    await route.fulfill({ response, json: { items: [version, ...items] } });
+  });
+  let answer = (_: { status: number; tokens?: object }) => {};
+  await page.route(`${list}/${id}`, async (route) => {
+    const { status, tokens } = await new Promise<{ status: number; tokens?: object }>((resolve) => {
+      answer = resolve;
+    });
+    const response = await route.fetch();
+    await route.fulfill({ response, status, json: { code: "not_found", tokens } });
+  });
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Publish" });
+  const sentence = "This version has other colours, fonts or corners than your shop has now.";
+  const ask = async () => {
+    await page.goto("/themes");
+    const asked = page.waitForRequest(`${list}/${id}`);
+    await button("Publish").first().click();
+    await asked;
+    await expect(confirm).toBeDisabled();
+  };
+
+  await ask();
+  answer({ status: 200, tokens: { colors: { buy: "#010203" }, fonts: {}, radius: {} } });
+  await expect(confirm).toBeEnabled();
+  await expect(dialog).toContainText(sentence);
+  await expect(dialog).toContainText("come back when you go back to the version your shop has now");
+
+  await ask();
+  answer({ status: 404 });
+  await expect(confirm).toBeEnabled();
+  await expect(dialog).not.toContainText(sentence);
+
+  await page.unroute(`${list}/${id}`);
+  await page.unroute(list);
+  await openPage(page, "Online store", PAGE);
 });
 
 test("the page works on a phone", async () => {
