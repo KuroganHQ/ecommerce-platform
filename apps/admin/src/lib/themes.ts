@@ -249,9 +249,12 @@ export function builtVersions(
     .sort((a, b) => b.number - a.number);
 }
 
-export function previewMark(versionStatus: string): "running" | "passed" | "failed" {
-  if (PENDING.has(versionStatus)) return "running";
-  return versionStatus === "failed" ? "failed" : "passed";
+export function previewMark(
+  versionStatus: string,
+  runStatus: string,
+): "running" | "passed" | "failed" {
+  if (!PENDING.has(versionStatus) && versionStatus !== "failed") return "passed";
+  return RUN_ACTIVE.has(runStatus) ? "running" : "failed";
 }
 
 export type DiffKind = "file" | "hunk" | "add" | "del" | "ctx";

@@ -1478,6 +1478,7 @@ export const en = {
         passed: "Passed all checks",
         failed: "Did not pass the checks",
       },
+      stopped: "This edit was stopped, so it cannot be accepted.",
     },
     viewShop: "View shop",
     now: "Your shop now",

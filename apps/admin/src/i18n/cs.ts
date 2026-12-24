@@ -1464,6 +1464,7 @@ export const cs: Dictionary = {
         passed: "Prošla všemi kontrolami",
         failed: "Neprošla kontrolami",
       },
+      stopped: "Úprava byla zastavena, proto ji nejde přijmout.",
     },
     viewShop: "Zobrazit obchod",
     now: "Váš obchod teď",

@@ -250,11 +250,17 @@ test("the built versions of an AI edit are its own, newest first", () => {
 });
 
 test.each([
-  ["checking", "running"],
-  ["ready", "passed"],
-  ["published", "passed"],
-  ["superseded", "passed"],
-  ["failed", "failed"],
-])("a previewed version that is %s is marked %s", (status, mark) => {
-  expect(previewMark(status)).toBe(mark);
+  ["ready", "running", "passed"],
+  ["ready", "succeeded", "passed"],
+  ["published", "accepted", "passed"],
+  ["superseded", "accepted", "passed"],
+  ["ready", "cancelled", "passed"],
+  ["checking", "running", "running"],
+  ["failed", "running", "running"],
+  ["failed", "succeeded", "failed"],
+  ["failed", "failed", "failed"],
+  ["failed", "cancelled", "failed"],
+  ["checking", "cancelled", "failed"],
+])("a version that is %s in an edit that is %s is marked %s", (version, run, mark) => {
+  expect(previewMark(version, run)).toBe(mark);
 });

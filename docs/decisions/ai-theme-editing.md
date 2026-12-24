@@ -93,8 +93,9 @@ revision's source (unified, `similar`, ≤ 1 MB), the last check report, the mod
 counters and usage (`ai_usage.feature = 'theme_edit'`).
 
 The admin shows the newest built version of a run while its checks still run, and keeps the last one
-when the run fails or is stopped. The mark beside it is the check result of the version on screen,
-and Accept needs that version to be the run's final one. Only a new build reloads the frame, on the
+when the run fails or is stopped. The mark says passed once the version on screen has passed, else
+that checks are still running while the run goes on, else that it did not pass. Accept needs a
+finished run whose final version is the one on screen. Only a new build reloads the frame, on the
 home page: every version has its own preview host, so the admin cannot see which page was open.
 
 Every `run_checks` is a normal revision (`change = 'ai'`, `ai_run_id`, the prompt) so the

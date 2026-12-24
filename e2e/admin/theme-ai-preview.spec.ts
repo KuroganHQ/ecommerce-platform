@@ -174,7 +174,7 @@ test("the preview opens with the first build, follows the next one and leaves th
   edit.latest = version(13);
   edit.versions = [edit.latest, built(12, "failed")];
   await expect(progress).toHaveText("We are building the new version.");
-  await expect(first).toBeVisible();
+  await expect(first).toContainText("Checks still running");
   edit.versions = [built(13), built(12, "failed")];
   const second = run.getByRole("region", { name: "Preview of version 13" });
   await expect(second).toContainText("Checks still running");
@@ -227,7 +227,7 @@ for (const late of ["versions", "link"] as const) {
         new RegExp(`//preview-${number}--`),
       );
     };
-    await shows(12, "Did not pass the checks");
+    await shows(12, "Checks still running");
 
     let answer = () => {};
     edit.slow = { [late]: new Promise<void>((resolve) => (answer = resolve)) };
@@ -331,6 +331,28 @@ for (const status of ["failed", "cancelled"]) {
     await expect(run.getByRole("button", { name: /Accept|Publish/ })).toHaveCount(0);
   });
 }
+
+test("a stopped edit shows how its build ended and why it cannot be accepted", async ({ page }) => {
+  const edit: Edit = {
+    status: "running",
+    latest: built(12),
+    versions: [built(12)],
+    steps: [wrote],
+  };
+  await open(page, edit);
+  const run = panel(page);
+  const preview = run.getByRole("region", { name: "Preview of version 12", exact: true });
+  const why = run.getByText("This edit was stopped, so it cannot be accepted.");
+  await expect(preview).toContainText("Checks still running");
+  await expect(why).toHaveCount(0);
+  await run.getByRole("button", { name: "Stop" }).click();
+  edit.status = "cancelled";
+  edit.latest = built(12, "ready");
+  edit.versions = [edit.latest];
+  await expect(why).toBeVisible();
+  await expect(preview).toContainText("Passed all checks");
+  await expect(run.getByRole("button", { name: "Accept" })).toHaveCount(0);
+});
 
 for (const [locale, title, mark, phone, checking] of [
   ["en", "Preview of version 12", "Checks still running", "Phone", "We are checking"],

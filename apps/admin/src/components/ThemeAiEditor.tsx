@@ -362,7 +362,11 @@ function RunView(props: {
   };
   const acceptable = () => {
     const version = shown()?.version;
-    return version && version.id === run().revision_id && previewMark(version.status) === "passed";
+    return (
+      version &&
+      version.id === run().revision_id &&
+      previewMark(version.status, run().status) === "passed"
+    );
   };
   return (
     <article aria-labelledby="ai-run-h" class="flex flex-col gap-4">
@@ -463,6 +467,9 @@ function RunView(props: {
               </Alert>
             )}
           </Show>
+          <Show when={run().status === "cancelled"}>
+            <p class="text-sm text-muted-foreground">{t("themes.ai.stopped")}</p>
+          </Show>
           <Show when={run().status === "discarded"}>
             <p class="text-sm text-muted-foreground">{t("themes.ai.discarded")}</p>
           </Show>
@@ -500,7 +507,15 @@ function RunView(props: {
         <Show when={link.isError}>
           <Alert tone="error">{errorMessage(link.error)}</Alert>
         </Show>
-        <Show when={shown()}>{(s) => <RunPreview version={s().version} url={s().url} />}</Show>
+        <Show when={shown()}>
+          {(s) => (
+            <RunPreview
+              version={s().version}
+              url={s().url}
+              mark={previewMark(s().version.status, run().status)}
+            />
+          )}
+        </Show>
       </div>
       <Collapse summary={t("themes.ai.details")}>
         <div class="-ml-5 flex flex-col gap-4">
@@ -553,8 +568,11 @@ function RunView(props: {
 
 const markTone = { running: "info", passed: "success", failed: "error" } as const;
 
-function RunPreview(props: { version: Version; url: string }) {
-  const mark = () => previewMark(props.version.status);
+function RunPreview(props: {
+  version: Version;
+  url: string;
+  mark: ReturnType<typeof previewMark>;
+}) {
   const title = () => t("themes.previewOf", { number: props.version.number });
   return (
     <section aria-labelledby="ai-preview-h" class="flex min-w-0 flex-col gap-3">
@@ -563,7 +581,7 @@ function RunPreview(props: { version: Version; url: string }) {
           <h4 id="ai-preview-h" class="font-semibold text-heading">
             {title()}
           </h4>
-          <Badge tone={markTone[mark()]}>{t(`themes.ai.marks.${mark()}`)}</Badge>
+          <Badge tone={markTone[props.mark]}>{t(`themes.ai.marks.${props.mark}`)}</Badge>
         </div>
         <a
           class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
