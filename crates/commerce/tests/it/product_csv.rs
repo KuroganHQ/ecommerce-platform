@@ -1,6 +1,3 @@
-//! Products as CSV against Postgres (runtime role): the export, and the import of the edited
-//! file and of plain spreadsheets.
-
 use commerce::catalog::products::{self, Product, ProductStatus};
 use commerce::inventory::{self, MovementRef};
 use commerce::portability::imports::{
@@ -24,7 +21,6 @@ struct Ctx {
     shop: Shop,
 }
 
-/// A file as the merchant's spreadsheet holds it.
 struct Sheet {
     headers: Vec<String>,
     rows: Vec<Vec<String>>,
@@ -142,7 +138,6 @@ impl Ctx {
         run
     }
 
-    /// Outbox events, audit entries of the catalog, price intervals and stock movements.
     async fn traces(&self) -> [i64; 4] {
         let events = sqlx::query_scalar("SELECT count(*) FROM queue.outbox")
             .fetch_one(&self.owner)
@@ -271,7 +266,6 @@ async fn stock_moves_by_the_difference_and_only_once(db: PgPool) {
     c.step(run.id, "apply").await;
     assert_eq!(c.stock().await, 14);
 
-    // The worker died before it marked the run applied: the job runs again.
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     sqlx::query("UPDATE data_imports SET status = 'applying' WHERE id = $1")
         .bind(run.id)
@@ -490,7 +484,6 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
     assert_eq!((again.records, again.invalid_rows), (0, 0), "{again:?}");
     assert_eq!(c.traces().await, before);
 
-    // One more size, and another name for the product.
     let mut s = c.sheet().await;
     s.set("H-1", "title", "Hrnek zelený");
     let mut row = s

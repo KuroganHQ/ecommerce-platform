@@ -78,7 +78,6 @@ impl DataImportKind {
             Self::Customers => customers::FIELDS,
             Self::Orders => orders::FIELDS,
             Self::Subscribers => subscribers::FIELDS,
-            // The columns are known by name; there is nothing to map.
             Self::Products => &[],
         }
     }
@@ -829,7 +828,6 @@ pub async fn run_step(
     Ok(())
 }
 
-/// Stores the dry run's report.
 pub(super) async fn analyzed(
     tx: &mut TenantTx,
     id: Uuid,
@@ -862,7 +860,6 @@ pub(super) async fn save_progress(
     Ok(())
 }
 
-/// Marks the run applied, optionally with a new report, and deletes its files.
 pub(super) async fn finish(
     tx: &mut TenantTx,
     id: Uuid,

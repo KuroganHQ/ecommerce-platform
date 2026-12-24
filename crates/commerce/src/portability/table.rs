@@ -80,8 +80,6 @@ fn delimiter(bytes: &[u8]) -> u8 {
     )
 }
 
-/// Opens a file: its reader and its unique headers. `flexible`: rows may be longer or shorter
-/// than the header.
 pub(super) fn open(
     bytes: &[u8],
     max_columns: usize,
@@ -118,7 +116,6 @@ pub(super) fn open(
     Ok((reader, headers))
 }
 
-/// Calls `f` with the line and the cells of every row that is not blank.
 pub(super) fn each_row(
     mut reader: csv::Reader<&[u8]>,
     max_cell: usize,

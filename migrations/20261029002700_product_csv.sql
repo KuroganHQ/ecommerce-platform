@@ -1,4 +1,3 @@
--- SHOP-183: products as one more kind of the CSV import.
 ALTER TABLE data_imports
     DROP CONSTRAINT data_imports_kind_check,
     ADD CONSTRAINT data_imports_kind_check

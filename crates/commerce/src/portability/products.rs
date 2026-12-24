@@ -1,16 +1,3 @@
-//! Products as CSV: export, and the import that brings the same file (or a spreadsheet with
-//! the same column names) back.
-//!
-//! One model serves all three steps. [`load`] reads products as the file shows them; the export
-//! writes that, and [`diff`] compares a file with it. The dry run reports the difference, the
-//! apply step computes it again on the locked product and writes only that, through the same
-//! services as the admin (audit, price history, events). So importing a file twice changes
-//! nothing the second time, and a retried job goes on where it stopped.
-//!
-//! Stock: orders come in between export and import, so a file with the stock at the export
-//! moves the stock by the difference. The export's stamp is part of that column's name and of
-//! the movements' reference: what earlier imports of the same export already moved is taken off.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::Utc;
@@ -36,21 +23,13 @@ use crate::inventory::{self, Adjustment, MAX_QUANTITY};
 use crate::markets::invalid;
 use crate::pricing::{self, PriceItem, PriceUpsert, cart::MAX_AMOUNT};
 
-/// Products read at a time.
 const CHUNK: usize = 500;
-/// Rows of the preview, and characters of a value in it.
 const PREVIEW_ROWS: usize = 50;
 const PREVIEW_CHARS: usize = 200;
 
-// ---------------------------------------------------------------------------------------
-// The shop as the file shows it
-
 struct Shop {
-    /// The language of the texts: the default market's.
     locale: String,
-    /// Markets with a price list: code and list.
     markets: Vec<(String, Uuid)>,
-    /// Category id -> its path, root first.
     categories: HashMap<Uuid, String>,
 }
 
@@ -70,17 +49,14 @@ struct Variant {
     gtin: String,
     weight_g: Option<i32>,
     values: Vec<String>,
-    /// Price list -> price and crossed-out price.
     prices: HashMap<Uuid, (i64, Option<i64>)>,
     on_hand: i32,
     reserved: i32,
     track: bool,
     allow_backorder: bool,
-    /// Units moved by earlier imports of the file's export.
-    moved: i32,
+    moved_since_export: i32,
 }
 
-/// An option's code, and the label of every value code.
 type OptionLabels = (String, HashMap<String, String>);
 
 fn label(names: &I18n, locale: &str) -> String {
@@ -135,7 +111,6 @@ async fn shop(tx: &mut TenantTx) -> Result<Shop, Error> {
     })
 }
 
-/// The products `ids`, in a fixed number of queries.
 async fn load(
     tx: &mut TenantTx,
     shop: &Shop,
@@ -184,7 +159,6 @@ async fn load(
             i.categories.push(path.clone());
         }
     }
-    // Product -> its options in order.
     let mut options: HashMap<Uuid, Vec<OptionLabels>> = HashMap::new();
     for r in sqlx::query!(
         r#"SELECT product_id, code, name_i18n, "values" AS vals FROM product_options
@@ -241,7 +215,7 @@ async fn load(
                  AND starts_with(ref_id, $2)
                GROUP BY variant_id"#,
             &variant_ids,
-            export_ref(stamp)
+            movements_of_export(stamp)
         )
         .fetch_all(&mut **tx)
         .await?
@@ -276,22 +250,17 @@ async fn load(
                 reserved: r.reserved,
                 track: r.track,
                 allow_backorder: r.allow_backorder,
-                moved: moved.get(&r.id).copied().unwrap_or(0),
+                moved_since_export: moved.get(&r.id).copied().unwrap_or(0),
             });
         }
     }
     Ok(items)
 }
 
-/// The start of the reference of every stock movement that came from this export.
-fn export_ref(stamp: &str) -> String {
+fn movements_of_export(stamp: &str) -> String {
     format!("csv:{stamp}:")
 }
 
-// ---------------------------------------------------------------------------------------
-// Export
-
-/// Every variant of the shop as a CSV file; audited.
 pub async fn export(tx: &mut TenantTx, actor: &str, format: CsvFormat) -> Result<Vec<u8>, Error> {
     let shop = shop(tx).await?;
     let options = sqlx::query_scalar!(
@@ -385,20 +354,13 @@ fn cell_text(item: &Item, id: Uuid, v: &Variant, first: bool, col: Col) -> Strin
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Which product and variant a row is about
-
-/// The rows of one product.
 struct Group {
-    /// `None`: a new product.
     product: Option<Uuid>,
     rows: Vec<GroupRow>,
 }
 
 struct GroupRow {
-    /// Index into [`File::lines`].
     index: usize,
-    /// `None`: a new variant.
     variant: Option<Uuid>,
 }
 
@@ -413,7 +375,6 @@ fn bad(
     report.error(line.line, field, code, detail);
 }
 
-/// Groups the rows by product. An identifier of another shop is simply not found.
 async fn resolve(
     tx: &mut TenantTx,
     file: &File,
@@ -457,8 +418,7 @@ async fn resolve(
     }
     let (mut seen_skus, mut seen_variants) = (HashSet::new(), HashSet::new());
     let mut rows: Vec<(Owner<'_>, GroupRow)> = Vec::new();
-    // Title -> the known product the file has under it: a row without identifiers joins it.
-    let mut titles: HashMap<&str, Uuid> = HashMap::new();
+    let mut product_by_title: HashMap<&str, Uuid> = HashMap::new();
     for (index, line) in file.lines.iter().enumerate() {
         if line.too_long {
             let detail = "the row has more cells than the header";
@@ -518,7 +478,7 @@ async fn resolve(
                     continue;
                 }
                 if let Some(t) = title {
-                    titles.entry(t).or_insert(p);
+                    product_by_title.entry(t).or_insert(p);
                 }
                 Owner::Known(p)
             }
@@ -550,7 +510,7 @@ async fn resolve(
     for (owner, row) in rows {
         let key = match owner {
             Owner::Known(p) => Ok(p),
-            Owner::Titled(t) => titles.get(t).copied().ok_or(t),
+            Owner::Titled(t) => product_by_title.get(t).copied().ok_or(t),
         };
         let at = *index.entry(key).or_insert_with(|| {
             groups.push(Group {
@@ -564,25 +524,18 @@ async fn resolve(
     Ok(groups)
 }
 
-// ---------------------------------------------------------------------------------------
-// What a file changes
-
 struct Change {
     col: Col,
     old: String,
     new: String,
 }
 
-/// What one row changes. `changes` holds every field for the preview; prices and stock are
-/// written from their own lists, the rest goes into the product document.
 struct RowDiff {
     line: u64,
     variant: Option<Uuid>,
-    /// After the import.
     sku: String,
     title: String,
     changes: Vec<Change>,
-    /// Price list and amount.
     prices: Vec<(Uuid, i64)>,
     stock: Option<Adjustment>,
 }
@@ -597,7 +550,6 @@ impl RowDiff {
 
 type Problem = (Col, &'static str, String);
 
-/// The rows of `group` that change something; rows with a mistake go to the report.
 fn diff(
     shop: &Shop,
     file: &File,
@@ -605,7 +557,6 @@ fn diff(
     item: Option<&Item>,
     report: &mut DataImportReport,
 ) -> Vec<RowDiff> {
-    // Fields of the product a row above already gave a new value.
     let mut taken: BTreeMap<Col, String> = BTreeMap::new();
     let mut out = Vec::new();
     for row in &group.rows {
@@ -653,7 +604,6 @@ fn row_diff(
     taken: &BTreeMap<Col, String>,
 ) -> Result<RowDiff, Problem> {
     let mut changes: Vec<Change> = Vec::new();
-    // A cell that differs from the shop, unless a row above says the same for the product.
     let mut text = |col: Col,
                     old: &str,
                     parse: &dyn Fn(&str) -> table::CellResult<String>|
@@ -776,7 +726,6 @@ fn row_diff(
     })
 }
 
-/// Markets may share a price list: the column that differs from today's price counts.
 fn price_changes(
     shop: &Shop,
     file: &File,
@@ -854,9 +803,9 @@ fn stock_change(
         (Some(_), Some(v)) => Some(number(v)?),
         _ => None,
     };
-    let (on_hand, moved) = variant.map_or((0, 0), |v| (v.on_hand, v.moved));
+    let (on_hand, already_moved) = variant.map_or((0, 0), |v| (v.on_hand, v.moved_since_export));
     let delta = match exported {
-        Some(exported) => wanted - exported - moved,
+        Some(exported) => (wanted - exported) - already_moved,
         None => wanted - on_hand,
     };
     if delta == 0 {
@@ -897,9 +846,6 @@ fn stock_change(
     }))
 }
 
-// ---------------------------------------------------------------------------------------
-// The product document after the import
-
 fn unique_code(text: &str, fallback: &str, taken: impl Fn(&str) -> bool) -> String {
     let base = Some(slugify(text, 60))
         .filter(|c| !c.is_empty())
@@ -910,14 +856,12 @@ fn unique_code(text: &str, fallback: &str, taken: impl Fn(&str) -> bool) -> Stri
         .unwrap_or(base)
 }
 
-/// The document with the rows' changes; validated. `category_ids` are added to it. `slug` is
-/// the address of a product that has no text in the shop's language yet.
 fn document(
     shop: &Shop,
     before: Option<&Product>,
     rows: &[RowDiff],
     category_ids: &[Uuid],
-    slug: &str,
+    slug_if_untranslated: &str,
 ) -> Result<ProductInput, Error> {
     let name = |text: &str| I18n::from([(shop.locale.clone(), text.to_owned())]);
     let mut p = match before {
@@ -945,7 +889,7 @@ fn document(
             p.translations.push(ProductTranslation {
                 locale: shop.locale.clone(),
                 name: rows.first().map_or("", |r| &r.title).to_owned(),
-                slug: slug.to_owned(),
+                slug: slug_if_untranslated.to_owned(),
                 description_html: String::new(),
                 short_description: String::new(),
                 seo_title: None,
@@ -1029,7 +973,6 @@ fn document(
                 _ => {}
             }
         }
-        // Pictures and parameters of one variant refer to it by SKU.
         let sku = p.variants[at].sku.clone();
         if r.variant.is_some() && sku != sku_before {
             let refs = p.media.iter_mut().map(|m| &mut m.variant_sku);
@@ -1049,7 +992,6 @@ fn document(
     Ok(p)
 }
 
-/// The category of a path, creating the levels that are missing.
 async fn category(
     tx: &mut TenantTx,
     actor: &str,
@@ -1093,10 +1035,6 @@ async fn category(
     Ok(parent)
 }
 
-// ---------------------------------------------------------------------------------------
-// The worker steps
-
-/// Every group with its product as the shop has it now, `CHUNK` products per transaction.
 async fn chunk_items(
     db: &PgPool,
     tenant_id: Uuid,
@@ -1134,7 +1072,6 @@ fn preview(file: &File, d: &RowDiff) -> RowChange {
     }
 }
 
-/// The dry run and the apply step of a product import. `Ok(Err(..))`: the file is unusable.
 pub(super) async fn run(
     db: &PgPool,
     tenant_id: Uuid,
@@ -1190,7 +1127,6 @@ async fn analyze(
     groups: &[Group],
     report: &mut DataImportReport,
 ) -> Result<(), Error> {
-    // Prices and stock come first in the preview.
     let (mut first, mut then) = (Vec::new(), Vec::new());
     for chunk in groups.chunks(CHUNK) {
         let items = chunk_items(db, tenant_id, shop, file, chunk).await?;
@@ -1246,7 +1182,6 @@ async fn analyze(
     Ok(())
 }
 
-/// The product as a whole is refused: none of its rows is imported.
 fn skip(report: &mut DataImportReport, rows: &[RowDiff], e: &Error) {
     report.invalid_rows += u32::try_from(rows.len()).unwrap_or(0);
     let line = rows.first().map_or(0, |r| r.line);
@@ -1284,18 +1219,16 @@ async fn apply_groups(
         }
     }
     progress.total = progress.done;
-    // The dry run's counts and preview stay; the mistakes are the ones of this step.
-    let mut done = run.report.clone().unwrap_or_default();
-    done.errors = report.errors;
-    done.truncated = report.truncated;
-    done.invalid_rows = report.invalid_rows;
+    let mut final_report = run.report.clone().unwrap_or_default();
+    final_report.errors = report.errors;
+    final_report.truncated = report.truncated;
+    final_report.invalid_rows = report.invalid_rows;
     let mut tx = tenant_tx(db, tenant_id).await?;
-    imports::finish(&mut tx, run.id, &progress, Some(&done)).await?;
+    imports::finish(&mut tx, run.id, &progress, Some(&final_report)).await?;
     tx.commit().await?;
     Ok(())
 }
 
-/// One product in one transaction; returns its rows that were not imported.
 async fn apply_group(
     db: &PgPool,
     tenant_id: Uuid,
@@ -1309,7 +1242,6 @@ async fn apply_group(
     let mut tx = tenant_tx(db, tenant_id).await?;
     let item = match group.product {
         Some(id) => {
-            // Imports of the same product run one after the other.
             sqlx::query_scalar!("SELECT id FROM products WHERE id = $1 FOR UPDATE", id)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -1369,7 +1301,6 @@ async fn write(
         let mut category_ids = Vec::new();
         for c in rows.iter().flat_map(RowDiff::document) {
             if c.col == Col::Categories {
-                // The new ones are appended to the old ones.
                 let added = c.new.strip_prefix(&c.old).unwrap_or(&c.new);
                 for path in file::category_paths(added) {
                     category_ids.extend(category(tx, actor, &shop.locale, &path).await?);
@@ -1409,7 +1340,7 @@ async fn write(
         if let Some(adjustment) = &r.stock {
             let reference = match stamp {
                 Some(stamp) if adjustment.delta.is_some() => {
-                    format!("{}{import_id}", export_ref(stamp))
+                    format!("{}{import_id}", movements_of_export(stamp))
                 }
                 _ => format!("csv:{import_id}"),
             };

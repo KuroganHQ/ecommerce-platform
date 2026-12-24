@@ -314,7 +314,6 @@ async fn exports_and_privacy_requests_need_a_fresh_sign_in(db: PgPool) {
     assert!(doc["customer"].is_null());
 }
 
-/// Uploads `csv` as a product import, runs the dry run and, when asked, applies it.
 async fn import_products(c: &Ctx, token: &str, csv: &str, apply: bool) -> serde_json::Value {
     let (status, created, _) = Call::post(
         "/admin/v1/data-imports",
@@ -381,7 +380,6 @@ async fn a_product_file_goes_out_and_comes_back_with_new_prices_and_stock(db: Pg
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(csv.contains(";129,00;5,20;10;10"), "{csv}");
 
-    // The merchant's edit in the spreadsheet, and one piece sold in the meantime.
     let edited = csv.replace(";129,00;5,20;10;10", ";139,00;5,50;15;10");
     let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
         .await

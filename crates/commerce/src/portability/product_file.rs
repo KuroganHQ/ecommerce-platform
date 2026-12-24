@@ -1,6 +1,3 @@
-//! The product CSV itself: its columns, how a cell is written so that a spreadsheet gives it
-//! back unchanged, and reading a file into rows. Pure code: no database, no I/O.
-
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -9,9 +6,7 @@ use utoipa::ToSchema;
 use super::table::{self, FileError};
 use crate::catalog::products::MAX_OPTIONS;
 
-/// Shops with many markets, and spreadsheets with columns of their own.
 const MAX_COLUMNS: usize = 500;
-/// A product description's limit.
 const MAX_CELL: usize = crate::catalog::MAX_HTML;
 /// Excel cuts longer cells when it opens a file.
 pub const EXCEL_CELL: usize = 32_767;
@@ -31,14 +26,12 @@ pub enum Col {
     Sku,
     Gtin,
     Weight,
-    /// Index into [`File::markets`] (import) or the shop's priced markets (export).
     Price(usize),
     Stock,
     StockExported,
 }
 
 impl Col {
-    /// The header, for every column that does not depend on the shop or the export.
     pub fn header(self) -> String {
         match self {
             Self::ProductId => "product_id".into(),
@@ -77,7 +70,6 @@ impl Col {
         .chain((0..MAX_OPTIONS).flat_map(|n| [Self::OptionName(n), Self::OptionValue(n)]))
     }
 
-    /// Holds text a spreadsheet might run or rewrite.
     fn is_text(self) -> bool {
         matches!(
             self,
@@ -159,7 +151,6 @@ fn guard(v: &str) -> String {
     }
 }
 
-/// Undoes [`guard`] exactly; any other `'` belongs to the text.
 fn unguard(v: &str) -> &str {
     match v.strip_prefix('\'') {
         Some(rest) if rewritten(rest) => rest,
@@ -175,11 +166,9 @@ pub fn cell(col: Col, v: &str) -> String {
     }
 }
 
-/// A row that is not blank: its line in the file and its non-empty cells.
 #[derive(Debug, Clone)]
 pub struct Line {
     pub line: u64,
-    /// More cells than the header: the columns cannot be trusted.
     pub too_long: bool,
     cells: BTreeMap<Col, String>,
 }
@@ -193,11 +182,8 @@ impl Line {
 #[derive(Debug)]
 pub struct File {
     pub headers: Vec<String>,
-    /// Columns the import does not know.
     pub ignored: Vec<String>,
-    /// Market codes of the price columns ([`Col::Price`]).
     pub markets: Vec<String>,
-    /// Which export the `stock_exported` column belongs to.
     pub stamp: Option<String>,
     pub lines: Vec<Line>,
 }
@@ -264,7 +250,6 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
     })
 }
 
-/// `Clothing > T-shirts | Sale` as paths, root first.
 pub fn category_paths(v: &str) -> Vec<Vec<String>> {
     v.split('|')
         .map(|path| {
