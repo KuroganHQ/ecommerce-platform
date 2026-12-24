@@ -397,6 +397,18 @@ test("the theme page neither shows nor offers a version made for a test", async 
   await expect(page).toHaveURL(new RegExp(`${comparison}$`));
 });
 
+test("a version made for a test that was live before can be brought back", async ({ page }) => {
+  await admin(page, {
+    versions: [version(2, { status: "superseded", published_at: at(-30) }), live],
+    runs: [run(1, { status: "accepted" })],
+  });
+  await page.goto("/themes");
+  await main(page).getByText("Show all versions (2)").click();
+  await page.getByRole("button", { name: "Actions: Version 2" }).click();
+  await page.getByRole("menuitem", { name: "Go back to this version" }).click();
+  await expect(page.getByRole("dialog", { name: "Go back to version 2?" })).toBeVisible();
+});
+
 const leave = {
   "another shop": async (page: Page) => {
     await page.getByRole("button", { name: /^Shop: / }).click();
