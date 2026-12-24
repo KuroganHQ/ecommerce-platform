@@ -24,7 +24,7 @@ export const nearLimit = (r: Pick<PageResult, "lcpMs" | "tbtMs" | "cls">) =>
 
 export interface HomeText {
   section: string;
-  part: "heading" | "text" | "button";
+  part: "heading" | "text" | "button" | "links";
   text: string;
 }
 
