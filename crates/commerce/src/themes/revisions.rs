@@ -717,7 +717,8 @@ async fn primary_host(tx: &mut TenantTx) -> Result<String, Error> {
     sqlx::query_scalar!(
         "SELECT d.hostname FROM platform.domains d JOIN markets m ON m.id = d.market_id
          WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL
-         ORDER BY d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+         ORDER BY platform.is_platform_hostname(d.hostname) DESC, d.is_primary DESC,
+                  m.created_at, d.hostname LIMIT 1",
         tx.tenant_id()
     )
     .fetch_optional(&mut **tx)

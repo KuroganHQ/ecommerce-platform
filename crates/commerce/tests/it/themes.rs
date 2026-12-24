@@ -152,6 +152,35 @@ async fn active_artifact(runtime: &PgPool, host: &str) -> Option<String> {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn previews_stay_on_the_platforms_address(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let a = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+    let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
+    sqlx::query("UPDATE platform.domains SET is_primary = false WHERE tenant_id = $1")
+        .bind(a.tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,
+                                       certificate_at)
+         VALUES ('www.alpha.example', $1, $2, true, now(), now())",
+    )
+    .bind(a.tenant)
+    .bind(a.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let fork = themes::fork(&mut tx, &storage, "owner").await.unwrap();
+    tx.commit().await.unwrap();
+    let built = "a0000000000000000000000000000001";
+    let check = build(&runtime, &storage, &a, fork.id, built, "#ff8800").await;
+    assert_eq!(check.preview_host, "preview-2--alpha.localhost");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn fork_build_preview_publish_rollback(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let storage = testkit::memory_storage();
