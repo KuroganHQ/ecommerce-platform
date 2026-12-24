@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, SelectField, showToast } from "@platform/ui
 import { createSignal, For, Show } from "solid-js";
 import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { formatMoney } from "../lib/money.ts";
+import { formatMoney, parseMoney } from "../lib/money.ts";
 import { download } from "../lib/portability.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { Th, tableClass, tdClass } from "./Page.tsx";
@@ -70,7 +70,8 @@ function productFieldLabel(field: string, markets: Market[]): string {
 
 function shownValue(field: string, value: string, markets: Market[]): string {
   const market = marketOf(field, markets);
-  if (market) return formatMoney(Math.round(Number(value) * 100), market.currency, locale());
+  const amount = market && parseMoney(value);
+  if (market && amount != null) return formatMoney(amount, market.currency, locale());
   const status = field === "status" && STATUSES.find((s) => s === value);
   return status ? t(`status.${status}`) : value;
 }
@@ -136,28 +137,28 @@ export function ProductExport() {
 }
 
 export function ProductNotes(props: { report: Report; applied: boolean }) {
-  const set = () => props.report.counts.stock_set ?? 0;
-  const created = () => props.report.counts.new_products ?? 0;
-  const named = () => props.report.new_products ?? [];
+  const stockSetRows = () => props.report.counts.stock_set ?? 0;
+  const newProducts = () => props.report.counts.new_products ?? 0;
+  const firstNewProducts = () => props.report.new_products ?? [];
   return (
     <>
-      <Show when={created()}>
+      <Show when={newProducts()}>
         <Alert
           tone={props.applied ? "info" : "warning"}
           title={plural(
             props.applied ? "data.products.madeProducts" : "data.products.newProducts",
-            created(),
+            newProducts(),
           )}
         >
           <ul class="list-disc ps-4">
-            <For each={named()}>
+            <For each={firstNewProducts()}>
               {(p) => (
                 <li class="wrap-anywhere">
                   {p.title} <span class="font-mono text-xs">{p.sku}</span>
                 </li>
               )}
             </For>
-            <Show when={created() > named().length}>
+            <Show when={newProducts() > firstNewProducts().length}>
               <li>{t("data.products.andMore")}</li>
             </Show>
           </ul>
@@ -171,12 +172,15 @@ export function ProductNotes(props: { report: Report; applied: boolean }) {
           {t("data.products.ignored", { columns: props.report.ignored?.join(", ") ?? "" })}
         </Alert>
       </Show>
-      <Show when={set()}>
-        <Alert tone="warning">{plural("data.products.stockSet", set())}</Alert>
+      <Show when={stockSetRows()}>
+        <Alert tone="warning">{plural("data.products.stockSet", stockSetRows())}</Alert>
       </Show>
     </>
   );
 }
+
+const notInProductColumn = (row: Schemas["RowChange"]) =>
+  row.created ? row.fields.filter((f) => f.field !== "title" && f.field !== "sku") : row.fields;
 
 export function ProductChanges(props: { report: Report; applied: boolean }) {
   const markets = useMarkets();
@@ -211,11 +215,7 @@ export function ProductChanges(props: { report: Report; applied: boolean }) {
                   </td>
                   <td class={`${tdClass} wrap-anywhere`}>
                     <ul class="flex flex-col gap-1">
-                      <For
-                        each={row.fields.filter(
-                          (f) => !row.created || (f.field !== "title" && f.field !== "sku"),
-                        )}
-                      >
+                      <For each={notInProductColumn(row)}>
                         {(f) => (
                           <li>
                             <span class="text-muted-foreground">
