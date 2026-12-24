@@ -4,6 +4,7 @@ import { testContext } from "../rate-client";
 import {
   createTenant,
   expectAccessible,
+  hold,
   magicLink,
   openPage,
   run,
@@ -333,8 +334,15 @@ test("a market is corrected by keyboard until its first order fixes the currency
   await dialog.getByLabel("Currency").selectOption("PLN");
   await press(dialog.getByRole("checkbox", { name: "Czech" }), "Space");
   await expect(dialog.getByRole("status").last()).toContainText("stay saved");
+  const saving = await hold(page, "**/admin/v1/markets/*", "PATCH");
   await press(dialog.getByRole("button", { name: "Save" }));
+  await saving.asked();
+  await page.keyboard.press("Escape");
+  await expect(dialog, "the answer finds the dialog it belongs to").toBeVisible();
+  await expect(dialog.getByLabel("Name")).toBeDisabled();
+  saving.answer();
   await expect(dialog).toBeHidden();
+  await page.unroute("**/admin/v1/markets/*");
   await expect(row.getByText("Slovensko", { exact: true })).toBeFocused();
   await expect(row).toContainText("PLN");
   expect(market(), "another admin added a country meanwhile").toBe("{SK,CZ}|PLN|sk|{sk}");

@@ -166,7 +166,9 @@ export default function Markets() {
     setError(undefined);
     setOpen(true);
   };
+  const saving = () => create.isPending || update.isPending;
   const changeOpen = (o: boolean) => {
+    if (saving()) return;
     const id = editId();
     setOpen(o);
     if (!o && id) focusRow(id);
@@ -326,139 +328,143 @@ export default function Markets() {
             else create.mutate();
           }}
         >
-          <TextField
-            label={t("markets.name")}
-            description={t("markets.nameHint")}
-            value={form().name}
-            onChange={(name) => set({ name })}
-            required
-            maxLength={200}
-          />
-          <Show
-            when={!locked()}
-            fallback={
-              <Alert tone="info" title={t("markets.locked")}>
-                <p>
-                  {t("markets.sellsTo")}: {edited()?.country_codes.map(countryName).join(", ")}
-                </p>
-                <p>
-                  {t("markets.currency")}: {edited()?.currency}
-                </p>
-              </Alert>
-            }
-          >
-            <fieldset class="flex flex-col gap-2">
-              <legend class={`${labelClass} mb-2`}>{t("markets.countries")}</legend>
-              <Index each={form().countries}>
-                {(country, i) => (
-                  <div class="flex items-center gap-2">
-                    <SelectField
-                      hideLabel
-                      class="flex-1"
-                      label={t("markets.country", { number: i + 1 })}
-                      value={country()}
-                      options={EU_COUNTRIES.map((c) => ({ value: c, label: countryName(c) }))}
-                      onChange={(c) =>
-                        set({ countries: form().countries.map((x, j) => (i === j ? c : x)) })
-                      }
-                    />
-                    <Show when={form().countries.length > 1}>
-                      <Button
-                        category="tertiary"
-                        iconOnly
-                        icon="remove"
-                        aria-label={`${t("common.remove")}: ${countryName(country())}`}
-                        onClick={() =>
-                          set({ countries: form().countries.filter((_, j) => j !== i) })
+          <fieldset disabled={saving()} class="flex min-w-0 flex-col gap-4">
+            <TextField
+              label={t("markets.name")}
+              description={t("markets.nameHint")}
+              value={form().name}
+              onChange={(name) => set({ name })}
+              required
+              maxLength={200}
+            />
+            <Show
+              when={!locked()}
+              fallback={
+                <Alert tone="info" title={t("markets.locked")}>
+                  <p>
+                    {t("markets.sellsTo")}: {edited()?.country_codes.map(countryName).join(", ")}
+                  </p>
+                  <p>
+                    {t("markets.currency")}: {edited()?.currency}
+                  </p>
+                </Alert>
+              }
+            >
+              <fieldset class="flex flex-col gap-2">
+                <legend class={`${labelClass} mb-2`}>{t("markets.countries")}</legend>
+                <Index each={form().countries}>
+                  {(country, i) => (
+                    <div class="flex items-center gap-2">
+                      <SelectField
+                        hideLabel
+                        class="flex-1"
+                        label={t("markets.country", { number: i + 1 })}
+                        value={country()}
+                        options={EU_COUNTRIES.map((c) => ({ value: c, label: countryName(c) }))}
+                        onChange={(c) =>
+                          set({ countries: form().countries.map((x, j) => (i === j ? c : x)) })
                         }
                       />
-                    </Show>
-                  </div>
-                )}
-              </Index>
-              <Show when={EU_COUNTRIES.find((c) => !form().countries.includes(c))}>
-                {(next) => (
-                  <Button
-                    class="self-start"
-                    category="tertiary"
-                    icon="plus"
-                    onClick={() => set({ countries: [...form().countries, next()] })}
-                  >
-                    {t("markets.addCountry")}
-                  </Button>
-                )}
-              </Show>
+                      <Show when={form().countries.length > 1}>
+                        <Button
+                          category="tertiary"
+                          iconOnly
+                          icon="remove"
+                          aria-label={`${t("common.remove")}: ${countryName(country())}`}
+                          onClick={() =>
+                            set({ countries: form().countries.filter((_, j) => j !== i) })
+                          }
+                        />
+                      </Show>
+                    </div>
+                  )}
+                </Index>
+                <Show when={EU_COUNTRIES.find((c) => !form().countries.includes(c))}>
+                  {(next) => (
+                    <Button
+                      class="self-start"
+                      category="tertiary"
+                      icon="plus"
+                      onClick={() => set({ countries: [...form().countries, next()] })}
+                    >
+                      {t("markets.addCountry")}
+                    </Button>
+                  )}
+                </Show>
+              </fieldset>
+              <SelectField
+                label={t("markets.currency")}
+                value={form().currency}
+                options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+                onChange={(currency) => set({ currency })}
+                description={editId() && t("markets.currencyHint")}
+              />
+              <p role="status" class={`${hintClass} empty:hidden`}>
+                {movesBankAccount() ? t("markets.checkBankAccount") : ""}
+              </p>
+            </Show>
+            <fieldset class="flex flex-col gap-2">
+              <legend class={`${labelClass} mb-2`}>{t("markets.locales")}</legend>
+              <div class="flex flex-wrap gap-4">
+                <For each={choices()}>
+                  {(l) => (
+                    <Checkbox
+                      label={languageName(l)}
+                      checked={form().locales.includes(l)}
+                      onChange={(on) => setLanguage(l, on)}
+                    />
+                  )}
+                </For>
+              </div>
+              <p role="status" class={`${hintClass} empty:hidden`}>
+                {removesLanguage() ? t("markets.languageRemoved") : ""}
+              </p>
             </fieldset>
-            <SelectField
-              label={t("markets.currency")}
-              value={form().currency}
-              options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-              onChange={(currency) => set({ currency })}
-              description={editId() && t("markets.currencyHint")}
-            />
-            <p role="status" class={`${hintClass} empty:hidden`}>
-              {movesBankAccount() ? t("markets.checkBankAccount") : ""}
-            </p>
-          </Show>
-          <fieldset class="flex flex-col gap-2">
-            <legend class={`${labelClass} mb-2`}>{t("markets.locales")}</legend>
-            <div class="flex flex-wrap gap-4">
-              <For each={choices()}>
-                {(l) => (
-                  <Checkbox
-                    label={languageName(l)}
-                    checked={form().locales.includes(l)}
-                    onChange={(on) => setLanguage(l, on)}
-                  />
-                )}
-              </For>
-            </div>
-            <p role="status" class={`${hintClass} empty:hidden`}>
-              {removesLanguage() ? t("markets.languageRemoved") : ""}
-            </p>
+            <Show when={form().locales.length > 1}>
+              <SelectField
+                label={t("markets.defaultLocale")}
+                value={form().default_locale}
+                options={form().locales.map((l) => ({ value: l, label: languageName(l) }))}
+                onChange={(default_locale) => set({ default_locale })}
+              />
+            </Show>
+            <Show when={!editId()}>
+              <SelectField
+                label={t("markets.taxMode")}
+                value={form().tax_mode}
+                options={[
+                  { value: "gross", label: t("markets.gross") },
+                  { value: "net", label: t("markets.net") },
+                ]}
+                onChange={(v) => set({ tax_mode: v as TaxMode })}
+              />
+              <TextField
+                label={t("markets.code")}
+                description={t("markets.codeHint")}
+                value={form().code}
+                placeholder={code()}
+                onChange={(value) => set({ code: value })}
+                maxLength={32}
+              />
+              <Checkbox
+                label={t("markets.isDefault")}
+                description={t("markets.isDefaultHint")}
+                checked={form().is_default}
+                onChange={(is_default) => set({ is_default })}
+              />
+            </Show>
           </fieldset>
-          <Show when={form().locales.length > 1}>
-            <SelectField
-              label={t("markets.defaultLocale")}
-              value={form().default_locale}
-              options={form().locales.map((l) => ({ value: l, label: languageName(l) }))}
-              onChange={(default_locale) => set({ default_locale })}
-            />
-          </Show>
-          <Show when={!editId()}>
-            <SelectField
-              label={t("markets.taxMode")}
-              value={form().tax_mode}
-              options={[
-                { value: "gross", label: t("markets.gross") },
-                { value: "net", label: t("markets.net") },
-              ]}
-              onChange={(v) => set({ tax_mode: v as TaxMode })}
-            />
-            <TextField
-              label={t("markets.code")}
-              description={t("markets.codeHint")}
-              value={form().code}
-              placeholder={code()}
-              onChange={(value) => set({ code: value })}
-              maxLength={32}
-            />
-            <Checkbox
-              label={t("markets.isDefault")}
-              description={t("markets.isDefaultHint")}
-              checked={form().is_default}
-              onChange={(is_default) => set({ is_default })}
-            />
-          </Show>
           <Show when={error()}>
             <Alert tone="error">{error()}</Alert>
           </Show>
           <div class="flex justify-end gap-2">
-            <Button onClick={() => changeOpen(false)}>{t("common.cancel")}</Button>
+            <Button disabled={saving()} onClick={() => changeOpen(false)}>
+              {t("common.cancel")}
+            </Button>
             <Button
               type="submit"
               variant="confirm"
-              loading={create.isPending || update.isPending}
+              loading={saving()}
               disabled={!form().locales.length}
             >
               {t(editId() ? "common.save" : "common.create")}

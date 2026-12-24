@@ -6863,7 +6863,10 @@ export interface operations {
     resolve_redirect: {
         parameters: {
             query: {
-                /** @description Requested path (`/stary-produkt`); the query string is ignored. */
+                /**
+                 * @description Requested path (`/stary-produkt`); a query string is kept only when the redirect drops
+                 *     a language prefix.
+                 */
                 path: string;
             };
             header: {

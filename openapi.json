@@ -8684,6 +8684,107 @@
         ]
       }
     },
+    "/admin/v1/markets/{id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Changes a market (owner/admin; login at most 15 minutes old, else `401 reauth_required`).",
+        "operationId": "update_market",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Market"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/markets/{id}/bank-account": {
       "get": {
         "tags": [
@@ -25649,7 +25750,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Requested path (`/stary-produkt`); the query string is ignored.",
+            "description": "Requested path (`/stary-produkt`); a query string is kept only when the redirect drops\na language prefix.",
             "required": true,
             "schema": {
               "type": "string"
@@ -29305,6 +29406,7 @@
               "insight.reopened",
               "tenant.created",
               "market.created",
+              "market.updated",
               "domain.added",
               "domain.verified",
               "domain.made_main",
@@ -37765,6 +37867,7 @@
           "locales",
           "tax_mode",
           "is_default",
+          "has_orders",
           "created_at"
         ],
         "properties": {
@@ -37786,6 +37889,10 @@
           },
           "default_locale": {
             "type": "string"
+          },
+          "has_orders": {
+            "type": "boolean",
+            "description": "The market has an order in any state, so its currency and countries are fixed."
           },
           "id": {
             "type": "string",
@@ -37861,6 +37968,52 @@
             "description": "Address of the default market's shop; absent without a verified domain."
           }
         }
+      },
+      "MarketUpdate": {
+        "type": "object",
+        "description": "The fields to change; an absent field keeps its value.",
+        "properties": {
+          "country_codes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`409 market_has_orders` once the market has an order."
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`409 market_has_orders` once the market has an order; `409 market_has_amounts` while\namounts in the old currency are left, `409 market_has_watches` while a shopper waits\nfor a price in it."
+          },
+          "default_locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locales": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Texts of a language that is left out stay stored."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Match": {
         "type": "string",
