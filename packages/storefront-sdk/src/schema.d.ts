@@ -2525,7 +2525,8 @@ export interface components {
             bank_transfer?: components["schemas"]["BankTransferView"] | null;
             /**
              * @description Whether this viewer may start or continue payments: the order token alone is read-only
-             *     (A4); the browser that placed the order or its signed-in customer may pay.
+             *     (A4); the browser that placed the order, its signed-in customer or the holder of a link
+             *     that asked for the payment may pay.
              */
             can_pay: boolean;
             /** @description Whether a new attempt can be started now (A10); only for a viewer who may pay. */
@@ -2536,6 +2537,8 @@ export interface components {
              */
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
+            /** @description Whether the right to pay comes from the emailed link alone. */
+            pays_by_link: boolean;
             status: components["schemas"]["PaymentStatus"];
         };
         /** @description A pickup point as chosen in the carrier's widget (snapshot). */

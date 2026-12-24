@@ -35,7 +35,7 @@ use super::customer::{
 };
 use super::{CART_HEADER, CartHeader, Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
-use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, parse_json};
+use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, in_tx, parse_json};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -402,7 +402,7 @@ async fn put_shipping(
 ) -> Result<Response, Error> {
     let input: ShippingInput = parse_json(&body)?;
     let confirmed = match &input.pickup_point {
-        Some(point) => verify_pickup_point(&s, &shopper, &point.id).await?,
+        Some(point) => verify_pickup_point(&s, shopper.tenant_id, &point.id).await?,
         None => None,
     };
     let token = cart_token(&headers)?;
@@ -417,15 +417,15 @@ async fn put_shipping(
 /// WP12: the widget's choice is re-checked with Packeta (the tenant's key, else the
 /// platform's). An unknown point is refused; an unreachable service does not block checkout
 /// (the label call validates again). Answers the point's country when Packeta names it.
-async fn verify_pickup_point(
+pub(crate) async fn verify_pickup_point(
     s: &AppState,
-    shopper: &Shopper,
+    tenant_id: Uuid,
     point: &str,
 ) -> Result<Option<String>, Error> {
     let Some(carriers) = &s.carriers else {
         return Ok(None);
     };
-    let tenant_key = with_ctx(s, shopper, async |tx, _| {
+    let tenant_key = in_tx(s, tenant_id, async |tx| {
         commerce::carriers::packeta_public_key(tx).await
     })
     .await?;

@@ -23,6 +23,8 @@
 //!
 //! Provider init runs after the commit (`payments::init`).
 
+pub mod manual;
+
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
@@ -38,6 +40,7 @@ use crate::cart::{self, CartView, Priced, VatRow};
 use crate::checkout_access;
 use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesCheck, ViesStatus};
 use crate::consent::{self, ConsentChoice, ConsentPurpose, Purposes, Source, Subject};
+use crate::content::{self, LegalType, PageKind};
 use crate::customers::{self, AddressInput};
 use crate::idempotency;
 use crate::inventory::{self, MovementRef};
@@ -63,6 +66,7 @@ const VIES_OUTAGE_HOLDS: chrono::Duration = chrono::Duration::minutes(5);
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
 const MAX_NOTE: usize = 1000;
+const STAFF_ORDER_PAYMENT_DAYS: i64 = 7;
 
 /// The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -719,13 +723,18 @@ fn goods_discount(full: &PricedCart) -> i64 {
     full.lines.iter().map(|l| l.discount_minor).sum()
 }
 
-fn legal(ctx: &Context) -> Legal {
-    Legal {
-        terms_url: ctx.page_url("/pages/obchodni-podminky"),
-        withdrawal_url: ctx.page_url("/pages/odstoupeni-od-smlouvy"),
-        privacy_url: ctx.page_url("/pages/ochrana-osobnich-udaju"),
+async fn legal(tx: &mut TenantTx, ctx: &Context) -> Result<Legal, Error> {
+    let published = storefront::content::legal_pages(tx, ctx).await?;
+    let url = |kind: LegalType| match published.iter().find(|(k, _)| *k == kind) {
+        Some((_, page)) => ctx.url(&page.href),
+        None => ctx.page_url(&PageKind::Legal.path(content::legal::slug(&ctx.locale, kind))),
+    };
+    Ok(Legal {
+        terms_url: url(LegalType::Terms),
+        withdrawal_url: url(LegalType::Withdrawal),
+        privacy_url: url(LegalType::Privacy),
         text_version: consent::TEXT_VERSION.into(),
-    }
+    })
 }
 
 pub(crate) fn payment_name(ctx: &Context, m: &payments::PaymentMethod) -> String {
@@ -844,7 +853,7 @@ pub async fn view(
             vat_total: ctx.money(full.vat_minor),
             total: ctx.money(full.total_minor),
         },
-        legal: legal(ctx),
+        legal: legal(tx, ctx).await?,
         missing: missing.into_iter().map(str::to_owned).collect(),
     })
 }
@@ -983,8 +992,63 @@ pub async fn place_order(
     let st = state(tx, cart_ref.id).await?;
     let notes = reviewed_notes(st.version, input)?;
     let note_written = notes.is_some();
+    let (stored, token) = place(
+        tx,
+        ctx,
+        settings,
+        &cart_ref,
+        &st,
+        Placing {
+            agreed_total_minor: input.total_minor,
+            notes,
+            customer_id: placer.customer_id,
+            by: PlacedBy::Shopper,
+        },
+    )
+    .await?;
+    if let Some(email) = &st.email {
+        record_consents(tx, input, email, placer).await?;
+    }
+    let rotated_capability = checkout_access::convert(tx, ctx, &cart_ref, note_written).await?;
+    idempotency::finish(tx, &op, key, 201, &to_json(&stored)?).await?;
+    Ok(Placement {
+        order_id: stored.order_id,
+        number: stored.number,
+        attempt_id: stored.attempt_id,
+        token,
+        replayed: false,
+        rotated_capability,
+    })
+}
 
-    hold_market(tx, ctx, cart_ref.id).await?;
+struct Placing<'a> {
+    agreed_total_minor: i64,
+    notes: Option<String>,
+    customer_id: Option<Uuid>,
+    by: PlacedBy<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum PlacedBy<'a> {
+    Shopper,
+    Staff(&'a str),
+}
+
+impl PlacedBy<'_> {
+    fn is_staff(self) -> bool {
+        matches!(self, Self::Staff(_))
+    }
+}
+
+async fn place(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    settings: &Settings,
+    cart: &cart::CartRef,
+    st: &State,
+    placing: Placing<'_>,
+) -> Result<(StoredPlacement, String), Error> {
+    hold_market(tx, ctx, cart.id).await?;
 
     // Validation (A3, §10.3 step 1).
     let missing = |what: &str| invalid("checkout_incomplete", format!("{what} is missing"));
@@ -1010,7 +1074,7 @@ pub async fn place_order(
         })?;
 
     // Re-price (step 2) with the selected method's live rate.
-    let c = compute(tx, ctx, cart_ref.id, &st).await?;
+    let c = compute(tx, ctx, cart.id, st).await?;
     let method = c.method.clone().ok_or_else(|| missing("shipping_method"))?;
     if method.carrier.needs_pickup_point() {
         let point = st
@@ -1053,7 +1117,7 @@ pub async fn place_order(
         ));
     }
     let full = &c.full;
-    if full.total_minor != input.total_minor {
+    if full.total_minor != placing.agreed_total_minor {
         return Err(conflict(
             "price_changed",
             "the total changed; review the order again",
@@ -1107,6 +1171,8 @@ pub async fn place_order(
     let (status, _) = order_on_placement(payment_kind);
     let expires_at: Option<DateTime<Utc>> = if kind.is_cod() {
         None
+    } else if placing.by.is_staff() {
+        Some(now + chrono::Duration::days(STAFF_ORDER_PAYMENT_DAYS))
     } else {
         pay.timeout().map(|t| now + t)
     };
@@ -1130,8 +1196,8 @@ pub async fn place_order(
         tx.tenant_id(),
         number,
         ctx.market.id,
-        cart_ref.id,
-        placer.customer_id,
+        cart.id,
+        placing.customer_id,
         email,
         st.phone,
         ctx.locale,
@@ -1153,7 +1219,7 @@ pub async fn place_order(
         to_json(&snapshot)?,
         kind.as_str(),
         st.pickup_point.as_ref().map(to_json).transpose()?,
-        notes,
+        placing.notes,
         expires_at,
         now,
         st.company.as_ref().map(to_json).transpose()?,
@@ -1274,25 +1340,22 @@ pub async fn place_order(
     .await?;
 
     // Timeline, consents, outbox, email.
+    let (actor, terms_event) = match placing.by {
+        PlacedBy::Shopper => ("customer", "legal_accepted"),
+        PlacedBy::Staff(id) => (id, "terms_sent"),
+    };
     orders::event(
         tx,
         order_id,
         "placed",
         &json!({ "number": number.to_string(), "total_minor": full.total_minor,
                  "payment_method": kind, "attempt_id": attempt_id, "status": status }),
-        "customer",
+        actor,
     )
     .await?;
-    orders::event(
-        tx,
-        order_id,
-        "legal_accepted",
-        &json!({ "terms": true, "withdrawal_information": true,
-                 "text_version": consent::TEXT_VERSION }),
-        "customer",
-    )
-    .await?;
-    record_consents(tx, input, &email, placer).await?;
+    let terms = json!({ "terms": true, "withdrawal_information": true,
+                        "text_version": consent::TEXT_VERSION });
+    orders::event(tx, order_id, terms_event, &terms, actor).await?;
     platform::queue::publish(
         &mut **tx,
         orders::CREATED_EVENT,
@@ -1300,24 +1363,21 @@ pub async fn place_order(
                  "total_minor": full.total_minor, "currency": ctx.market.currency.code() }),
     )
     .await?;
-    let token = orders::issue_token(tx, order_id).await?;
-    let view = orders::view(tx, order_id).await?;
-    send_confirmation(tx, ctx, &view, &token).await?;
-    let rotated_capability = checkout_access::convert(tx, ctx, &cart_ref, note_written).await?;
-    let stored = StoredPlacement {
-        order_id,
-        number: number.to_string(),
-        attempt_id,
+    let token = if placing.by.is_staff() && kind.is_online() {
+        orders::issue_payment_token(tx, order_id).await?
+    } else {
+        orders::issue_token(tx, order_id).await?
     };
-    idempotency::finish(tx, &op, key, 201, &to_json(&stored)?).await?;
-    Ok(Placement {
-        order_id,
-        number: stored.number,
-        attempt_id,
+    let view = orders::view(tx, order_id).await?;
+    send_confirmation(tx, ctx, &view, &token, placing.by).await?;
+    Ok((
+        StoredPlacement {
+            order_id,
+            number: number.to_string(),
+            attempt_id,
+        },
         token,
-        replayed: false,
-        rotated_capability,
-    })
+    ))
 }
 
 /// A20: the optional checkboxes are unchecked by default; only a ticked one is a choice, so
@@ -1388,19 +1448,22 @@ pub(crate) fn order_vars(o: &OrderView, url: String) -> Value {
     })
 }
 
+fn due(o: &OrderView) -> Option<String> {
+    o.payment.expires_at.map(|d| match o.locale.as_str() {
+        "en" => d.format("%Y-%m-%d").to_string(),
+        _ => d.format("%-d. %-m. %Y").to_string(),
+    })
+}
+
 /// Bank-transfer instructions for `bank_transfer.mjml` (null for other methods).
 fn bank_vars(o: &OrderView) -> Value {
     let Some(b) = &o.payment.bank_transfer else {
         return Value::Null;
     };
-    let due = o.payment.expires_at.map(|d| match o.locale.as_str() {
-        "en" => d.format("%Y-%m-%d").to_string(),
-        _ => d.format("%-d. %-m. %Y").to_string(),
-    });
     json!({
         "iban": b.iban, "bic": b.bic, "account_name": b.account_name,
         "variable_symbol": b.variable_symbol, "amount": b.amount.formatted,
-        "message": b.message, "qr_svg": b.qr_svg, "due": due,
+        "message": b.message, "qr_svg": b.qr_svg, "due": due(o),
     })
 }
 
@@ -1412,6 +1475,7 @@ async fn send_confirmation(
     ctx: &Context,
     o: &OrderView,
     token: &str,
+    by: PlacedBy<'_>,
 ) -> Result<(), Error> {
     let l = o.locale.as_str();
     let point = o
@@ -1430,6 +1494,11 @@ async fn send_confirmation(
             )
         });
     let links = storefront::links(tx, ctx).await?;
+    let legal = if by.is_staff() {
+        Some(legal(tx, ctx).await?)
+    } else {
+        None
+    };
     let vars = json!({
         "order": order_vars(o, links.href(PlatformLink::Order(token))),
         "vat": o.vat.iter().map(|r| json!({
@@ -1447,6 +1516,8 @@ async fn send_confirmation(
             "cod": o.payment.method == MethodKind::Cod,
         },
         "bank": bank_vars(o),
+        "pay_until": due(o).filter(|_| by.is_staff() && o.payment.method.is_online()),
+        "legal": legal,
     });
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
     notifications::enqueue(

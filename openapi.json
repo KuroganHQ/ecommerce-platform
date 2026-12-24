@@ -9385,6 +9385,170 @@
             "staff_jwt": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Creates the order and emails the customer its confirmation with a way to pay. Cash on\ndelivery is confirmed at once; an unpaid order waits 7 days. Needs an `Idempotency-Key`: the\nsame request again answers the same order. A `409` about its price, stock or shipping\ncarries the order as it would be now.",
+        "operationId": "create_order",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewManualOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "idempotency_key_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such market, or it has no verified domain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "price_changed | insufficient_stock | shipping_unavailable | cart_empty (with `preview`) | idempotency_conflict (without)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderRefused"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "checkout_incomplete, or as for the preview",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/orders/preview": {
+      "post": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Prices an order staff are taking by phone or email, by the rules of checkout: today's\nprices, VAT, shipping and payment methods, and what is still missing. Stores nothing.",
+        "operationId": "preview_order",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualOrderPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such market, or it has no verified domain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_variant | unknown_customer | unknown_shipping_method | unknown_payment_method | cod_not_allowed | pickup_point_required | ship_to_not_allowed | invalid_*",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
       }
     },
     "/admin/v1/orders/{id}": {
@@ -29539,6 +29703,7 @@
               "order.cod_collected",
               "order.cod_delivered",
               "order.cod_remitted",
+              "order.created",
               "order.exception_resolved",
               "refund.created",
               "withdrawal.goods_received",
@@ -33214,6 +33379,22 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "CreatedOrder": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "number"
+        ],
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -38236,6 +38417,95 @@
           }
         }
       },
+      "ManualOrder": {
+        "type": "object",
+        "description": "The order as far as staff filled it in. Prices, languages and VAT come from the market.",
+        "required": [
+          "market_id",
+          "lines"
+        ],
+        "properties": {
+          "addresses": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddressesInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContactInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "An existing account the order belongs to; the contact still says where the emails go."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewLine"
+            }
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shipping": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShippingInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualOrderPreview": {
+        "type": "object",
+        "required": [
+          "checkout",
+          "short"
+        ],
+        "properties": {
+          "checkout": {
+            "$ref": "#/components/schemas/CheckoutView",
+            "description": "The priced order, what can be chosen and what is still missing."
+          },
+          "short": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortLine"
+            },
+            "description": "Lines that `checkout` holds only as far as the stock goes; the order cannot be created\nwith them."
+          }
+        }
+      },
       "Market": {
         "type": "object",
         "required": [
@@ -39167,6 +39437,29 @@
         },
         "additionalProperties": false
       },
+      "NewManualOrder": {
+        "type": "object",
+        "required": [
+          "order",
+          "total_minor",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "The currency of that total."
+          },
+          "order": {
+            "$ref": "#/components/schemas/ManualOrder"
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The total of the preview staff confirmed."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewMarket": {
         "type": "object",
         "required": [
@@ -40020,6 +40313,30 @@
             "description": "Pass as `cursor` for the next page; `null` on the last page."
           }
         }
+      },
+      "OrderRefused": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Problem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "preview": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ManualOrderPreview",
+                    "description": "The order with today's prices and stock; missing when it cannot be priced any more\nand when the `Idempotency-Key` is refused."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why the order was not created, and what it would be now."
       },
       "OrderStatus": {
         "type": "string",
@@ -41120,7 +41437,8 @@
           "method",
           "status",
           "can_retry",
-          "can_pay"
+          "can_pay",
+          "pays_by_link"
         ],
         "properties": {
           "attempt": {
@@ -41147,7 +41465,7 @@
           },
           "can_pay": {
             "type": "boolean",
-            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order or its signed-in customer may pay."
+            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order, its signed-in customer or the holder of a link\nthat asked for the payment may pay."
           },
           "can_retry": {
             "type": "boolean",
@@ -41163,6 +41481,10 @@
           },
           "method": {
             "$ref": "#/components/schemas/MethodKind"
+          },
+          "pays_by_link": {
+            "type": "boolean",
+            "description": "Whether the right to pay comes from the emailed link alone."
           },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
@@ -45509,6 +45831,29 @@
           "price_market": {
             "type": "string",
             "description": "The name of the shop's main market."
+          }
+        }
+      },
+      "ShortLine": {
+        "type": "object",
+        "description": "A line the stock does not cover.",
+        "required": [
+          "variant_id",
+          "requested",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requested": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

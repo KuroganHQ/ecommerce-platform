@@ -19,6 +19,7 @@ pub mod admin_home;
 pub mod admin_insights;
 pub mod admin_inventory;
 pub mod admin_look;
+pub mod admin_manual_orders;
 pub mod admin_marketing;
 pub mod admin_media;
 pub mod admin_orders;
@@ -229,6 +230,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_content::routes())
         .merge(admin_feeds::routes())
         .merge(admin_orders::routes())
+        .merge(admin_manual_orders::routes())
         .merge(admin_ai::routes())
         .merge(admin_payments::routes())
         .merge(admin_fulfillment::routes())

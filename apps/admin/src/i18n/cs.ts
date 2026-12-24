@@ -1287,6 +1287,7 @@ export const cs: Dictionary = {
   orderEvents: {
     placed: "Objednávka vytvořena",
     legal_accepted: "Zákazník souhlasil s podmínkami",
+    terms_sent: "Zákazníkovi jsme poslali obchodní podmínky",
     confirmed: "Objednávka potvrzena",
     processing: "Zpracování zahájeno",
     shipped: "Odesláno",
@@ -2979,6 +2980,7 @@ export const cs: Dictionary = {
         cod_collected: "Zaznamenáno vybrání dobírky u objednávky",
         cod_delivered: "Zaznamenáno doručení zásilky u objednávky",
         cod_remitted: "Zaznamenáno vyplacení dobírky u objednávky",
+        created: "Vytvořena objednávka",
         exception_resolved: "Vyřízen problém s platbou objednávky",
       },
       refund: {

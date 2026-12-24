@@ -248,6 +248,7 @@ const entryKeys = [
   "payment_waiting",
   "payment_received",
   "legal_accepted",
+  "terms_sent",
   "confirmed",
   "processing",
   "shipped",

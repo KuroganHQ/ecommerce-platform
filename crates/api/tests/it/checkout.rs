@@ -1837,3 +1837,43 @@ async fn overlapping_saves_of_a_counter_payment_take_turns(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(c.confirmations().await.len(), 2);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn checkout_links_the_legal_pages_the_shop_published(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart().await;
+    let links = async || {
+        let (_, view, _) = c
+            .checkout(&cart, Call::get("/storefront/v1/checkout"))
+            .await;
+        let path = |key: &str| {
+            let url = view["legal"][key].as_str().unwrap();
+            url.split_once(":8080").unwrap().1.to_owned()
+        };
+        [
+            path("terms_url"),
+            path("withdrawal_url"),
+            path("privacy_url"),
+        ]
+    };
+    let platform = [
+        "/pages/obchodni-podminky",
+        "/pages/odstoupeni-od-smlouvy",
+        "/pages/ochrana-osobnich-udaju",
+    ];
+    assert_eq!(links().await, platform, "nothing is published yet");
+    for (kind, locale, slug) in [
+        ("terms", "cs", "nase-podminky"),
+        ("withdrawal", "sk", "odstupenie-od-zmluvy"),
+    ] {
+        publish_legal_page(&c.runtime, c.shop.tenant, kind, locale, slug).await;
+    }
+    assert_eq!(
+        links().await,
+        [
+            "/pages/nase-podminky",
+            "/pages/odstupenie-od-zmluvy",
+            platform[2]
+        ]
+    );
+}

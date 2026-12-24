@@ -1065,6 +1065,8 @@ mod tests {
             "vat_exempt": false,
             "shipping": {"method": "Zásilkovna", "pickup_point": "Z-BOX, Dlouhá 1, 110 00 Praha", "address": null},
             "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true},
+            "pay_until": null,
+            "legal": null,
             "sold_out": [{"name": "Tričko", "detail": "M", "sku": "T-M", "available": 0}],
             "low": [{"name": "Mikina", "detail": "", "sku": "M-1", "available": 2}],
             "limit": 5,
@@ -1109,6 +1111,59 @@ mod tests {
             assert!(text.contains("Z-BOX, Dlouhá 1"), "{text}");
             assert!(text.contains("152,21 Kč"));
             assert!(text.contains("Zaplatíte při převzetí"));
+        }
+    }
+
+    #[test]
+    fn a_confirmation_can_ask_for_the_payment_and_link_the_terms() {
+        let mut vars = json!({
+            "order": {"number": "100001", "lines": [], "totals": [], "total": "877 Kč",
+                      "url": "http://x/o/abc"},
+            "shipping": {"method": "PPL", "pickup_point": null, "address": "Dlouhá 1"},
+            "payment": {"method": "Karta", "bank_transfer": false, "cod": false},
+            "vat": [],
+            "pay_until": null,
+            "legal": null,
+        });
+        let usual = render(Template::OrderConfirmation, "cs", &brand(), &vars).unwrap();
+        vars["pay_until"] = json!("31. 12. 2026");
+        vars["legal"] = json!({"terms_url": "http://x/pages/terms",
+                               "withdrawal_url": "http://x/pages/withdrawal"});
+        for (locale, button, terms, withdrawal) in [
+            (
+                "cs",
+                "Zaplatit objednávku",
+                "Obchodní podmínky",
+                "Informace o odstoupení od smlouvy",
+            ),
+            (
+                "sk",
+                "Zaplatiť objednávku",
+                "Obchodné podmienky",
+                "Informácie o odstúpení od zmluvy",
+            ),
+            (
+                "en",
+                "Pay for the order",
+                "Terms and conditions",
+                "Right of withdrawal",
+            ),
+        ] {
+            let r = render(Template::OrderConfirmation, locale, &brand(), &vars).unwrap();
+            for body in [&r.html, &r.text] {
+                for part in [
+                    button,
+                    terms,
+                    withdrawal,
+                    "31. 12. 2026",
+                    "http://x/o/abc",
+                    "http://x/pages/terms",
+                    "http://x/pages/withdrawal",
+                ] {
+                    assert!(body.contains(part), "{locale}: {part} in {body}");
+                }
+                assert!(!usual.html.contains(button) && !usual.text.contains(terms));
+            }
         }
     }
 

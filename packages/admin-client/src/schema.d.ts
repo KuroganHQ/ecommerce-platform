@@ -2217,7 +2217,33 @@ export interface paths {
         /** Orders, newest first. */
         get: operations["list_orders"];
         put?: never;
-        post?: never;
+        /**
+         * Creates the order and emails the customer its confirmation with a way to pay. Cash on
+         *     delivery is confirmed at once; an unpaid order waits 7 days. Needs an `Idempotency-Key`: the
+         *     same request again answers the same order. A `409` about its price, stock or shipping
+         *     carries the order as it would be now.
+         */
+        post: operations["create_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/orders/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prices an order staff are taking by phone or email, by the rules of checkout: today's
+         *     prices, VAT, shipping and payment methods, and what is still missing. Stores nothing.
+         */
+        post: operations["preview_order"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6638,7 +6664,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7733,6 +7759,11 @@ export interface components {
         CreatedImport: {
             run: components["schemas"]["ImportRun"];
             upload?: components["schemas"]["UploadTarget"] | null;
+        };
+        CreatedOrder: {
+            number: string;
+            /** Format: uuid */
+            order_id: string;
         };
         /**
          * @description Currencies used by EU markets: the euro and the member states' own currencies.
@@ -9328,6 +9359,30 @@ export interface components {
              */
             applied: boolean;
         };
+        /** @description The order as far as staff filled it in. Prices, languages and VAT come from the market. */
+        ManualOrder: {
+            addresses?: components["schemas"]["AddressesInput"] | null;
+            contact?: components["schemas"]["ContactInput"] | null;
+            /**
+             * Format: uuid
+             * @description An existing account the order belongs to; the contact still says where the emails go.
+             */
+            customer_id?: string | null;
+            lines: components["schemas"]["NewLine"][];
+            /** Format: uuid */
+            market_id: string;
+            payment?: components["schemas"]["PaymentInput"] | null;
+            shipping?: components["schemas"]["ShippingInput"] | null;
+        };
+        ManualOrderPreview: {
+            /** @description The priced order, what can be chosen and what is still missing. */
+            checkout: components["schemas"]["CheckoutView"];
+            /**
+             * @description Lines that `checkout` holds only as far as the stock goes; the order cannot be created
+             *     with them.
+             */
+            short: components["schemas"]["ShortLine"][];
+        };
         Market: {
             code: string;
             country_codes: string[];
@@ -9614,6 +9669,16 @@ export interface components {
             };
             /** Format: uuid */
             version?: string | null;
+        };
+        NewManualOrder: {
+            /** @description The currency of that total. */
+            currency: string;
+            order: components["schemas"]["ManualOrder"];
+            /**
+             * Format: int64
+             * @description The total of the preview staff confirmed.
+             */
+            total_minor: number;
         };
         NewMarket: {
             /**
@@ -9913,6 +9978,10 @@ export interface components {
              * @description Pass as `cursor` for the next page; `null` on the last page.
              */
             next_cursor?: string | null;
+        };
+        /** @description Why the order was not created, and what it would be now. */
+        OrderRefused: components["schemas"]["Problem"] & {
+            preview?: components["schemas"]["ManualOrderPreview"] | null;
         };
         /** @enum {string} */
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
@@ -10255,7 +10324,8 @@ export interface components {
             bank_transfer?: components["schemas"]["BankTransferView"] | null;
             /**
              * @description Whether this viewer may start or continue payments: the order token alone is read-only
-             *     (A4); the browser that placed the order or its signed-in customer may pay.
+             *     (A4); the browser that placed the order, its signed-in customer or the holder of a link
+             *     that asked for the payment may pay.
              */
             can_pay: boolean;
             /** @description Whether a new attempt can be started now (A10); only for a viewer who may pay. */
@@ -10266,6 +10336,8 @@ export interface components {
              */
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
+            /** @description Whether the right to pay comes from the emailed link alone. */
+            pays_by_link: boolean;
             status: components["schemas"]["PaymentStatus"];
         };
         /** @description The main numbers of a period, to compare another period with. */
@@ -11682,6 +11754,15 @@ export interface components {
             currency: string;
             /** @description The name of the shop's main market. */
             price_market: string;
+        };
+        /** @description A line the stock does not cover. */
+        ShortLine: {
+            /** Format: int32 */
+            available: number;
+            /** Format: int32 */
+            requested: number;
+            /** Format: uuid */
+            variant_id: string;
         };
         /**
          * @description An arm of a two-arm experiment.
@@ -18251,6 +18332,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOrderPage"];
+                };
+            };
+        };
+    };
+    create_order: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewManualOrder"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedOrder"];
+                };
+            };
+            /** @description idempotency_key_required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such market, or it has no verified domain */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description price_changed | insufficient_stock | shipping_unavailable | cart_empty (with `preview`) | idempotency_conflict (without) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["OrderRefused"];
+                };
+            };
+            /** @description checkout_incomplete, or as for the preview */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_order: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualOrder"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualOrderPreview"];
+                };
+            };
+            /** @description No such market, or it has no verified domain */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description unknown_variant | unknown_customer | unknown_shipping_method | unknown_payment_method | cod_not_allowed | pickup_point_required | ship_to_not_allowed | invalid_* */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -24,6 +24,7 @@ mod home;
 mod http;
 mod insights;
 mod look;
+mod manual_orders;
 mod marketing;
 mod markets;
 mod payments;

@@ -86,18 +86,44 @@ pub async fn origin(
 
 /// Mints a read-only capability for `/o/<token>` (A4).
 pub async fn issue_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Error> {
+    mint_token(tx, order_id, false).await
+}
+
+pub async fn issue_payment_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Error> {
+    mint_token(tx, order_id, true).await
+}
+
+async fn mint_token(tx: &mut TenantTx, order_id: Uuid, can_pay: bool) -> Result<String, Error> {
     let minted = capability::mint();
     sqlx::query!(
-        "INSERT INTO order_tokens (token_hash, tenant_id, order_id, expires_at)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO order_tokens (token_hash, tenant_id, order_id, expires_at, can_pay)
+         VALUES ($1, $2, $3, $4, $5)",
         minted.hash,
         tx.tenant_id(),
         order_id,
-        Utc::now() + Duration::days(TOKEN_DAYS)
+        Utc::now() + Duration::days(TOKEN_DAYS),
+        can_pay
     )
     .execute(&mut **tx)
     .await?;
     Ok(minted.token)
+}
+
+pub(crate) async fn link_pays(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    link_hash: &[u8],
+) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM order_tokens t JOIN orders o ON o.id = t.order_id
+               WHERE t.token_hash = $1 AND t.order_id = $2 AND t.can_pay AND t.expires_at > now()
+                 AND o.status = 'pending' AND o.payment_expires_at > now()) AS "pays!""#,
+        link_hash,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// The order behind a capability token, `404` for unknown or expired tokens.
@@ -471,8 +497,11 @@ pub struct PaymentView {
     /// Whether a new attempt can be started now (A10); only for a viewer who may pay.
     pub can_retry: bool,
     /// Whether this viewer may start or continue payments: the order token alone is read-only
-    /// (A4); the browser that placed the order or its signed-in customer may pay.
+    /// (A4); the browser that placed the order, its signed-in customer or the holder of a link
+    /// that asked for the payment may pay.
     pub can_pay: bool,
+    /// Whether the right to pay comes from the emailed link alone.
+    pub pays_by_link: bool,
     /// Unpaid orders are cancelled after this.
     pub expires_at: Option<DateTime<Utc>>,
     /// Bank transfer: account, variable symbol, amount and the QR code (A25).
@@ -714,6 +743,7 @@ pub(crate) async fn view_in(
             }),
             can_retry,
             can_pay: true,
+            pays_by_link: false,
             expires_at: o.payment_expires_at,
             bank_transfer,
         },

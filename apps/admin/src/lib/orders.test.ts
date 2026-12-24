@@ -448,6 +448,7 @@ describe("timeline", () => {
       "payment_waiting",
       "placed",
     ]);
+    expect(keys([placed, event("terms_sent")], [])).toEqual(["terms_sent", "placed"]);
     expect(keys([placed], [attempt({ status: "succeeded" })])).toEqual(["placed"]);
     expect(keys([placed], [attempt({ method: "cod", status: "pending" })])).toEqual(["placed"]);
   });

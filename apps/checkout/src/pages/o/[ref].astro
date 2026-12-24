@@ -14,7 +14,7 @@ const [shop, order] = await Promise.all([api.shop(), api.order(ref)]);
 const m = shop?.messages ?? {};
 const documents = order ? await api.orderDocuments(ref) : null;
 const token = order
-  ? order.payment.can_pay
+  ? order.payment.can_pay && !order.payment.pays_by_link
     ? pageToken(Astro.request)
     : grantPageToken(Astro.request)
   : undefined;

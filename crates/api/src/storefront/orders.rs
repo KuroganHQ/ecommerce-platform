@@ -2,8 +2,8 @@
 //! and retries. The order capability token (90 days) is a **read-only** credential: the page
 //! works from the confirmation email in any browser. Paying (a new attempt, provider init)
 //! additionally needs the checkout cart capability the order was placed with (the same
-//! browser) or the session of the order's customer. The edge maps `/_p/orders/<token>/*` here
-//! and forwards both.
+//! browser), the session of the order's customer, or a link whose email asked for the payment.
+//! The edge maps `/_p/orders/<token>/*` here and forwards both headers.
 
 use axum::Json;
 use axum::body::Bytes;
@@ -85,8 +85,19 @@ pub(super) async fn may_pay(
 
 pub(super) struct Authorized {
     pub(super) order: Uuid,
-    may_pay: bool,
+    access: Access,
     page: String,
+}
+
+impl Authorized {
+    fn require_payer(&self) -> Result<(), Error> {
+        if self.access == Access::Read {
+            return Err(Error::Forbidden {
+                code: "payment_not_allowed",
+            });
+        }
+        Ok(())
+    }
 }
 
 pub(super) async fn authorize(
@@ -98,9 +109,14 @@ pub(super) async fn authorize(
     match r {
         OrderRef::Token(t) => {
             let order = orders::by_token(tx, t).await?;
+            let access = if may_pay(tx, ctx, headers, order).await? {
+                Access::Pay
+            } else {
+                order_access::link(tx, order, t).await?
+            };
             Ok(Authorized {
                 order,
-                may_pay: may_pay(tx, ctx, headers, order).await?,
+                access,
                 page: format!("/o/{t}"),
             })
         }
@@ -112,7 +128,7 @@ pub(super) async fn authorize(
             let access = order_access::authorize(tx, ctx, *id, credentials).await?;
             Ok(Authorized {
                 order: *id,
-                may_pay: access == Access::Pay,
+                access,
                 page: format!("/o/{id}"),
             })
         }
@@ -127,8 +143,9 @@ async fn read(
 ) -> Result<OrderView, Error> {
     let a = authorize(tx, ctx, headers, r).await?;
     let mut view = orders::view(tx, a.order).await?;
-    view.payment.can_pay = a.may_pay;
-    view.payment.can_retry &= a.may_pay;
+    view.payment.can_pay = a.access != Access::Read;
+    view.payment.pays_by_link = a.access == Access::PayByLink;
+    view.payment.can_retry &= view.payment.can_pay;
     Ok(view)
 }
 
@@ -181,12 +198,6 @@ async fn get_payment(
     Ok(no_store(Json(view).into_response()))
 }
 
-fn not_allowed() -> Error {
-    Error::Forbidden {
-        code: "payment_not_allowed",
-    }
-}
-
 /// A new payment attempt after a failed one, within the order's payment window (A10). Needs
 /// the right to pay (`403 payment_not_allowed`).
 #[utoipa::path(
@@ -210,9 +221,7 @@ async fn new_attempt(
     let r = order_ref(token_path)?;
     let (attempt, page) = with_ctx(&s, &shopper, async |tx, ctx| {
         let a = authorize(tx, ctx, &headers, &r).await?;
-        if !a.may_pay {
-            return Err(not_allowed());
-        }
+        a.require_payer()?;
         Ok((
             payments::retry(tx, &s.checkout.payments, a.order).await?,
             a.page,
@@ -256,9 +265,7 @@ async fn init_attempt(
         if payments::attempt(tx, attempt).await?.order_id != a.order {
             return Err(Error::NotFound);
         }
-        if !a.may_pay {
-            return Err(not_allowed());
-        }
+        a.require_payer()?;
         Ok(a.page)
     })
     .await?;
@@ -331,9 +338,7 @@ async fn simulate_attempt(
         if a.order_id != order.order || a.method != payments::MethodKind::Stripe {
             return Err(Error::NotFound);
         }
-        if !order.may_pay {
-            return Err(not_allowed());
-        }
+        order.require_payer()?;
         Ok(())
     })
     .await?;

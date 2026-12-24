@@ -1296,6 +1296,7 @@ export const en = {
   orderEvents: {
     placed: "Order placed",
     legal_accepted: "Customer accepted the terms",
+    terms_sent: "Terms sent to the customer",
     confirmed: "Order confirmed",
     processing: "Processing started",
     shipped: "Shipped",
@@ -3004,6 +3005,7 @@ export const en = {
         cod_collected: "Recorded cash on delivery as collected for order",
         cod_delivered: "Recorded the parcel as delivered for order",
         cod_remitted: "Recorded the cash-on-delivery payout for order",
+        created: "Created order",
         exception_resolved: "Settled the payment problem of order",
       },
       refund: {
