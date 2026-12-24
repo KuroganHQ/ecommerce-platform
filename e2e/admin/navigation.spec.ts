@@ -72,7 +72,11 @@ test("the overview lists every settings page by topic", async () => {
     "Import",
     "Assistant",
   ]);
-  await expect(main.getByRole("link")).toHaveCount(18);
+  await expect(main.getByRole("link")).toHaveCount(19);
+  await expect(main.getByRole("link", { name: "Account security" })).toHaveAttribute(
+    "href",
+    "/account/security",
+  );
   await expectAccessible(page, "settings overview");
   await main.getByRole("link", { name: "Markets", exact: true }).click();
   await expect(page).toHaveURL("/markets");

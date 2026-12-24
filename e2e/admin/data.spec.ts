@@ -127,7 +127,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await apply(page);
   const outcome = page.getByRole("status").filter({ hasText: /\d+ of \d+ done/ });
   await expect(outcome.getByText("Subscribed (with consent)")).toBeVisible();
-  await expect(outcome.getByText("Waiting, get no newsletters")).toBeVisible();
+  await expect(outcome.getByText(/^Waiting: they get newsletters after/)).toBeVisible();
 
   // Full export: prepared in the background, then downloaded through a short-lived link.
   await openPage(page, "Settings", "Team and security", "Export and privacy");
