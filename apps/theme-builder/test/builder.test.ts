@@ -251,7 +251,7 @@ describe("pipeline", () => {
     return { run, statuses, uploads, specs, workDir, revision };
   }
 
-  test("lint violations fail the revision before anything is built", async () => {
+  test("lint violations fail the revision and nothing is handed over", async () => {
     const h = await harness({
       static: async () => ({
         exitCode: 0,
@@ -265,7 +265,7 @@ describe("pipeline", () => {
     expect(last?.[1].failures).toEqual([
       "lint: src/x.astro:2 foreign-fetch: fetch to another origin",
     ]);
-    expect(h.specs.map((s) => [s.step, s.network])).toEqual([["static", "none"]]);
+    expect(h.specs.every((s) => s.network === "none")).toBe(true);
     expect(h.uploads).toEqual([]);
   });
 
@@ -345,16 +345,28 @@ describe("pipeline", () => {
 
   /** What a completed check step leaves: report, summary, both screenshots of the page. */
   const checkOutput =
-    (opts: { page?: Record<string, unknown>; shots?: string[]; exitCode?: number } = {}) =>
+    (
+      opts: {
+        page?: Record<string, unknown>;
+        shots?: string[];
+        exitCode?: number;
+        timings?: Record<string, number>;
+        measureMs?: number;
+        smokeMs?: number;
+      } = {},
+    ) =>
     async (s: SandboxSpec, work: string) => {
       const out = path.join(work, s.job, "out/check");
       await writeFile(
         path.join(out, "report.json"),
-        JSON.stringify({ results: [page(opts.page)] }),
+        JSON.stringify({ results: [page(opts.page)], timings: opts.timings }),
       );
       await writeFile(
         path.join(out, "result.json"),
-        JSON.stringify({ measure: { ok: true, log: "" }, smoke: { ok: true, log: "" } }),
+        JSON.stringify({
+          measure: { ok: true, ms: opts.measureMs, log: "" },
+          smoke: { ok: true, ms: opts.smokeMs, log: "" },
+        }),
       );
       await mkdir(path.join(out, "shots"));
       for (const n of opts.shots ?? ["home-mobile", "home-desktop"])
@@ -387,6 +399,66 @@ describe("pipeline", () => {
     ]);
     // The job directory is gone afterwards.
     await expect(readFile(path.join(h.workDir, h.revision, "in/source.tar.gz"))).rejects.toThrow();
+  });
+
+  test("static checks and the build run at the same time", async () => {
+    let buildStarted: (together: boolean) => void = () => {};
+    const together = new Promise<boolean>((r) => {
+      buildStarted = r;
+    });
+    const h = await harness({
+      static: async () => {
+        setTimeout(() => buildStarted(false), 1000);
+        expect(await together, "the build started while the static checks ran").toBe(true);
+        return passedStatic();
+      },
+      build: async (s, work) => {
+        buildStarted(true);
+        return tinyBuild(s, work);
+      },
+      check: checkOutput(),
+    });
+    await h.run();
+    expect(h.statuses.at(-1)?.[1].failures).toEqual([]);
+    expect(h.statuses.at(-1)?.[0]).toBe("ready");
+  });
+
+  test("a good build is never handed over when the static checks fail", async () => {
+    const h = await harness({
+      static: async () => ({
+        stdout:
+          '@@result {"violations":[],"typecheck":{"ok":false,"ms":5,"log":"ts(2322)"},"checks":[]}',
+      }),
+      build: tinyBuild,
+      check: checkOutput(),
+    });
+    await h.run();
+    const [status, report] = h.statuses.at(-1) ?? [];
+    expect(status).toBe("failed");
+    expect(report?.failures).toEqual(["types (astro check): ts(2322)"]);
+    expect(report?.artifact_id).toBeUndefined();
+    expect(h.uploads).toEqual([]);
+    expect(h.specs.map((s) => s.step).sort()).toEqual(["build", "static"]);
+  });
+
+  test("the report shows the time of each part", async () => {
+    const h = await harness({
+      static: passedStatic,
+      build: tinyBuild,
+      check: checkOutput({
+        timings: { browser_ms: 9000, lighthouse_ms: 20_000 },
+        measureMs: 30_000,
+        smokeMs: 7000,
+      }),
+    });
+    await h.run();
+    const steps = h.statuses.at(-1)?.[1].steps ?? [];
+    expect(steps.find((s) => s.name === "budget")).toMatchObject({
+      ms: 30_000,
+      browser_ms: 9000,
+      lighthouse_ms: 20_000,
+    });
+    expect(steps.find((s) => s.name === "smoke")).toMatchObject({ ms: 7000 });
   });
 
   test("a budget failure fails the revision with the numbers", async () => {

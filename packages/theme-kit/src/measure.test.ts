@@ -1,0 +1,96 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "vitest";
+import type { PageResult } from "./budget.ts";
+
+const MEASURE = fileURLToPath(new URL("./measure.ts", import.meta.url));
+
+const html = (body: string) =>
+  `<!doctype html><html lang="en"><head><title>Shop</title><link rel="icon" href="data:,"></head><body><main><h1>Shop</h1>${body}</main></body></html>`;
+
+async function measure(listener: RequestListener, args: string[]) {
+  const server = createServer(listener);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const out = path.join(await mkdtemp(path.join(tmpdir(), "measure-")), "report.json");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const child = spawn(process.execPath, [MEASURE, "--base", base, "--out", out, ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let log = "";
+    child.stdout.on("data", (c) => {
+      log += c;
+    });
+    child.stderr.on("data", (c) => {
+      log += c;
+    });
+    const code = await new Promise((r) => child.on("close", r));
+    const report = JSON.parse(await readFile(out, "utf8").catch(() => "{}")) as {
+      results: (PageResult & { lighthouseRuns: unknown[] })[];
+      timings: Record<string, number>;
+    };
+    return { code, log, report };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test("the pages are visited at the same time", { timeout: 60_000 }, async () => {
+  const waiting = new Map<string, (() => void)[]>();
+  let most = 0;
+  const release = () => {
+    for (const send of [...waiting.values()].flat()) send();
+    waiting.clear();
+  };
+  const { code, log, report } = await measure(
+    (req, res) => {
+      const url = req.url ?? "";
+      const send = () =>
+        res
+          .writeHead(200, { "content-type": "text/html", "x-edge-subrequests": "1" })
+          .end(html("<p>Text</p>"));
+      waiting.set(url, [...(waiting.get(url) ?? []), send]);
+      most = Math.max(most, waiting.size);
+      if (waiting.size === 3) release();
+      else setTimeout(release, 1500);
+    },
+    ["--pages", "/,/c/x,/p/y", "--skip-lighthouse", "--no-fail"],
+  );
+  expect(code, log).toBe(0);
+  expect(most).toBe(3);
+  expect(report.results.map((r) => r.path)).toEqual(["/", "/c/x", "/p/y"]);
+});
+
+test("Lighthouse runs once on a fast page and three times on one over a limit", {
+  timeout: 120_000,
+}, async () => {
+  const { code, log, report } = await measure(
+    (req, res) => {
+      const busy = "const end = performance.now() + 400; while (performance.now() < end);";
+      if (req.url === "/busy.js")
+        return res.writeHead(200, { "content-type": "text/javascript" }).end(busy);
+      const slow = req.url === "/slow" ? '<script src="/busy.js" defer></script>' : "";
+      res
+        .writeHead(200, { "content-type": "text/html", "x-edge-subrequests": "1" })
+        .end(html(`<p>Text</p>${slow}`));
+    },
+    ["--pages", "/,/slow", "--runs", "3"],
+  );
+  expect(
+    report.results.map((r) => [r.path, r.lighthouseRuns.length]),
+    log,
+  ).toEqual([
+    ["/", 1],
+    ["/slow", 3],
+  ]);
+  expect(code).toBe(1);
+  expect(log).toMatch(/\/slow .*FAIL: .*TBT \d+ ms > 150/);
+  expect(report.timings.lighthouse_ms).toBeGreaterThan(0);
+  expect(report.timings.browser_ms).toBeGreaterThan(0);
+});
