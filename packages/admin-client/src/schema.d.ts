@@ -1745,6 +1745,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/invoices/{id}/e-invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Slovak e-invoice (UBL, Peppol BIS Billing 3.0) of an invoice or credit note. The shop
+         *     sends it through its certified provider.
+         */
+        get: operations["e_invoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/invoices/{id}/pdf": {
         parameters: {
             query?: never;
@@ -7546,6 +7566,10 @@ export interface components {
         DownloadLink: {
             url: string;
         };
+        EInvoice: {
+            /** @description What the document lacks for the file; empty when it can be downloaded. */
+            missing: components["schemas"]["Missing"][];
+        };
         /** @description One block of a campaign; `type` selects it. */
         EmailBlock: {
             text: string;
@@ -8345,6 +8369,7 @@ export interface components {
             role: components["schemas"]["Role"];
         };
         InvoiceSummary: {
+            e_invoice?: components["schemas"]["EInvoice"] | null;
             /** Format: uuid */
             id: string;
             /** Format: date */
@@ -8755,6 +8780,11 @@ export interface components {
         };
         /** @enum {string} */
         MethodKind: "stripe" | "bank_transfer" | "cod" | "fake";
+        /**
+         * @description What the file needs and the document lacks.
+         * @enum {string}
+         */
+        Missing: "supplier_company_id" | "supplier_tax_id" | "supplier_vat_id" | "supplier_address" | "customer_company_id" | "customer_tax_id" | "customer_address" | "vat_in_euros";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */
@@ -16069,6 +16099,48 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    e_invoice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description no such document, or it needs no e-invoice */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description e_invoice_incomplete */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,6 +23,7 @@
 pub mod cnb;
 pub mod document;
 pub mod prague;
+pub mod ubl;
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use object_store::ObjectStoreExt;
@@ -607,18 +608,29 @@ pub struct InvoiceSummary {
     pub total: MoneyView,
     /// The PDF is rendered (downloadable).
     pub pdf_ready: bool,
+    /// Set when the document must also go out as a Slovak e-invoice.
+    pub e_invoice: Option<EInvoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct EInvoice {
+    /// What the document lacks for the file; empty when it can be downloaded.
+    pub missing: Vec<ubl::Missing>,
 }
 
 pub async fn list_for_order(
     tx: &mut TenantTx,
     order_id: Uuid,
 ) -> Result<Vec<InvoiceSummary>, Error> {
-    let locale = sqlx::query_scalar!("SELECT locale FROM orders WHERE id = $1", order_id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
-    sqlx::query!(
-        "SELECT id, kind, number, issued_on, taxable_supply_date, total_minor, currency,
+    let order = sqlx::query!(
+        "SELECT locale, ship_to_country FROM orders WHERE id = $1",
+        order_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    let rows = sqlx::query!(
+        "SELECT id, kind, number, issued_on, taxable_supply_date, total_minor, currency, document,
                 pdf_key IS NOT NULL AS \"pdf_ready!\"
          FROM invoices WHERE order_id = $1 ORDER BY created_at, id",
         order_id
@@ -626,24 +638,37 @@ pub async fn list_for_order(
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|r| {
-        let currency = Currency::parse(&r.currency)
-            .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-        Ok(InvoiceSummary {
-            id: r.id,
-            kind: if r.kind == "credit_note" {
-                DocumentKind::CreditNote
-            } else {
-                DocumentKind::Invoice
-            },
-            number: r.number,
-            issued_on: r.issued_on,
-            taxable_supply_date: r.taxable_supply_date,
-            total: Money::new(r.total_minor, currency).view(Locale::from_tag(&locale)),
-            pdf_ready: r.pdf_ready,
-        })
+    .map(|mut r| {
+        let doc = serde_json::from_value::<Document>(r.document.take())
+            .map_err(|e| Error::Internal(format!("stored invoice {}: {e}", r.id)))?;
+        Ok((r, doc))
     })
-    .collect()
+    .collect::<Result<Vec<_>, Error>>()?;
+    let e_invoiced = rows
+        .iter()
+        .any(|(_, d)| d.kind == DocumentKind::Invoice && ubl::needed(d, &order.ship_to_country));
+    rows.into_iter()
+        .map(|(r, doc)| {
+            let currency = Currency::parse(&r.currency)
+                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+            Ok(InvoiceSummary {
+                id: r.id,
+                kind: if r.kind == "credit_note" {
+                    DocumentKind::CreditNote
+                } else {
+                    DocumentKind::Invoice
+                },
+                number: r.number,
+                issued_on: r.issued_on,
+                taxable_supply_date: r.taxable_supply_date,
+                total: Money::new(r.total_minor, currency).view(Locale::from_tag(&order.locale)),
+                pdf_ready: r.pdf_ready,
+                e_invoice: e_invoiced.then(|| EInvoice {
+                    missing: ubl::missing(&doc),
+                }),
+            })
+        })
+        .collect()
 }
 
 /// The order's documents whose PDF is rendered, with their private-bucket keys (customer
@@ -681,6 +706,23 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<(Uuid, Document, Option<
     let doc = serde_json::from_value(r.document)
         .map_err(|e| Error::Internal(format!("stored invoice {id}: {e}")))?;
     Ok((r.order_id, doc, r.pdf_key))
+}
+
+/// The number and the Slovak e-invoice file of a document. `404` when it needs none.
+pub async fn e_invoice(tx: &mut TenantTx, id: Uuid) -> Result<(String, Vec<u8>), Error> {
+    let (order_id, doc, _) = get(tx, id).await?;
+    let ship_to = sqlx::query_scalar!("SELECT ship_to_country FROM orders WHERE id = $1", order_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    let needed = match &doc.original {
+        Some(original) => ubl::needed(&get(tx, original.id).await?.1, &ship_to),
+        None => ubl::needed(&doc, &ship_to),
+    };
+    if !needed {
+        return Err(Error::NotFound);
+    }
+    let xml = ubl::xml(&doc)?;
+    Ok((doc.number, xml))
 }
 
 /// Records the rendered PDF (the only change an issued document allows).

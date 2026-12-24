@@ -83,7 +83,7 @@ impl Company {
     }
 }
 
-fn compact(v: Option<&str>) -> Option<String> {
+pub(crate) fn compact(v: Option<&str>) -> Option<String> {
     v.map(|v| {
         v.chars()
             .filter(|c| !matches!(c, ' ' | '\u{a0}' | '.' | '-'))
@@ -93,7 +93,7 @@ fn compact(v: Option<&str>) -> Option<String> {
     .filter(|v| !v.is_empty())
 }
 
-fn digits(s: &str, min: usize, max: usize) -> bool {
+pub(crate) fn digits(s: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, kind, number, issued_on, taxable_supply_date, total_minor, currency,\n                pdf_key IS NOT NULL AS \"pdf_ready!\"\n         FROM invoices WHERE order_id = $1 ORDER BY created_at, id",
+  "query": "SELECT id, kind, number, issued_on, taxable_supply_date, total_minor, currency, document,\n                pdf_key IS NOT NULL AS \"pdf_ready!\"\n         FROM invoices WHERE order_id = $1 ORDER BY created_at, id",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "document",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "document"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "pdf_ready!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -100,8 +111,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "38fe7d201ef98650845f6cd07c86fe53ff251813b50a32e4bc0fca9c16e7fdf7"
+  "hash": "879100e5b9847a82804df089a112407a877d96606f64b6c54d362840d7b335c7"
 }
