@@ -161,3 +161,17 @@ test("an address remembered as leading to a removed domain opens the shop itself
   leadsTo["removed.localhost"] = "gone";
   expect((await get(`${kept}/`)).status).toBe(200);
 });
+
+test("checkout serves the shop's media on its own domain and is not redirected", async () => {
+  for (const checkout of [
+    "http://checkout.old.localhost:8280",
+    MAIN.replace("www", "checkout.www"),
+  ]) {
+    const own = await get(`${checkout}/media/t-demo/a/x.avif`);
+    expect(own.headers.get("location"), checkout).toBeNull();
+    expect(api.calls.at(-1)?.url).toBe("http://media.test/media/t-demo/a/x.avif");
+    const calls = api.calls.length;
+    expect((await get(`${checkout}/media/t-other/a/x.avif`)).status, checkout).toBe(404);
+    expect(api.calls.length).toBe(calls);
+  }
+});

@@ -42,6 +42,7 @@ const due = order?.payment.expires_at
 <Checkout
   title={order ? t(m, "order.title", { number: order.number }) : t(m, "order.status")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}

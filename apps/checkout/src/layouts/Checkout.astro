@@ -1,10 +1,13 @@
 ---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import type { Image } from "@platform/storefront-sdk/types";
 import FreshOnRestore from "../islands/FreshOnRestore";
 import "../styles/global.css";
 
 interface Props {
   title: string;
   shopName: string;
+  logo?: Image | null | undefined;
   shopUrl: string;
   lang?: string;
   /** Localized "My account" (from the shop's messages). */
@@ -20,6 +23,7 @@ interface Props {
 const {
   title,
   shopName,
+  logo,
   shopUrl,
   lang = "cs",
   accountLabel = "Můj účet",
@@ -30,6 +34,12 @@ const {
   pageToken,
   platformLinks = true,
 } = Astro.props;
+const mark =
+  logo &&
+  imageAttrs(logo, {
+    sizes: `${Math.min(240, Math.ceil((36 * logo.width) / logo.height))}px`,
+    eager: true,
+  });
 const width = wide ? "max-w-5xl" : "max-w-3xl";
 const fresh =
   Astro.request.method === "POST" ? Astro.url.pathname : `${Astro.url.pathname}${Astro.url.search}`;
@@ -49,10 +59,18 @@ const fresh =
   <body class="min-h-dvh">
     <header class="border-b border-border bg-card">
       <div class:list={["mx-auto flex h-14 items-center justify-between px-4", width]}>
-        <a href={shopUrl} class="font-display font-extrabold">{shopName}</a>
+        {
+          mark ? (
+            <a href={shopUrl} class="flex h-11 max-w-60 min-w-0 items-center">
+              <img {...mark} class="h-9 w-auto max-w-full object-contain object-left" />
+            </a>
+          ) : (
+            <a href={shopUrl} class="font-display font-extrabold">{shopName}</a>
+          )
+        }
         {
           platformLinks && (
-            <nav aria-label={accountLabel} class="flex gap-4 text-sm">
+            <nav aria-label={accountLabel} class="flex shrink-0 gap-4 pl-4 text-sm">
               <a href={`${accountUrl ?? ""}/account`} class="underline-offset-4 hover:underline">
                 {accountLabel}
               </a>

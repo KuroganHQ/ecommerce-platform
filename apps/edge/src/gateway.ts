@@ -2340,6 +2340,20 @@ ${
     });
   }
 
+  async function media(site: Site, p: string): Promise<Response> {
+    // The public bucket is shared; a shop serves only its own tenant's images.
+    if (!p.startsWith(`/media/${site.tenant_id}/`) || p.includes(".."))
+      return text(404, "Not found");
+    const res = await upstream(new Request(`${opts.mediaOrigin}${p}`));
+    const headers = new Headers();
+    for (const k of ["content-type", "cache-control", "etag", "last-modified"]) {
+      const v = res.headers.get(k);
+      if (v) headers.set(k, v);
+    }
+    headers.set("x-content-type-options", "nosniff");
+    return new Response(res.body, { status: res.status, headers });
+  }
+
   async function shop(
     site: Site,
     req: Request,
@@ -2434,19 +2448,7 @@ ${
     if (isPlatformPath(p)) return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });
-    if (p.startsWith("/media/")) {
-      // The public bucket is shared; a shop serves only its own tenant's images.
-      if (!p.startsWith(`/media/${site.tenant_id}/`) || p.includes(".."))
-        return text(404, "Not found");
-      const res = await upstream(new Request(`${opts.mediaOrigin}${p}`));
-      const headers = new Headers();
-      for (const k of ["content-type", "cache-control", "etag", "last-modified"]) {
-        const v = res.headers.get(k);
-        if (v) headers.set(k, v);
-      }
-      headers.set("x-content-type-options", "nosniff");
-      return new Response(res.body, { status: res.status, headers });
-    }
+    if (p.startsWith("/media/")) return media(site, p);
     if (/^\/(robots\.txt|llms\.txt|sitemap[a-z0-9_-]*\.xml|feeds\/.+)$/.test(p)) {
       const res = await upstream(
         new Request(`${opts.apiOrigin}/storefront/v1/files${p}`, { headers: apiHeaders(site) }),
@@ -2612,6 +2614,7 @@ ${
       return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });
+    if (p.startsWith("/media/")) return media(site, p);
     const checkoutArtifact = site.checkout_artifact ?? opts.checkoutArtifact;
     if (!checkoutArtifact)
       return text(503, "Checkout is not available yet", { "retry-after": "60" });

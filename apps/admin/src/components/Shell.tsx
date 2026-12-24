@@ -204,220 +204,223 @@ export function Shell(props: { children: JSX.Element }) {
   };
 
   return (
-    <QueryState query={me}>
-      {(data) => (
-        <Switch>
-          <Match when={data.memberships.length === 0}>
-            <main class="mx-auto max-w-md p-8">
-              <EmptyState
-                title={t("app.noAccessTitle")}
-                description={t("app.noAccessDesc")}
-                action={<Button onClick={logout}>{t("auth.signOut")}</Button>}
-              />
-            </main>
-          </Match>
-          <Match when={current()}>
-            {(m) => {
-              const shop = () => (
-                <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
-                  <Avatar name={m().name} shape="square" size={32} />
-                  <span class="flex min-w-0 flex-col">
-                    <span class="text-xs text-muted-foreground">{t("app.shop")}</span>
-                    <span class="truncate text-sm font-semibold text-heading">{m().name}</span>
-                  </span>
-                </div>
-              );
-              const sidebar = (withHide: boolean) => (
-                <div class="flex h-full flex-col gap-2">
-                  <div class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
-                    <A
-                      href="/"
-                      class="flex min-w-0 items-center gap-2 rounded-md font-semibold text-heading"
-                      onClick={closeDrawer}
-                    >
-                      <span class="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
-                        <Icon name="package" size={14} />
-                      </span>
-                      <span class="truncate text-sm">{t("app.name")}</span>
-                    </A>
-                    <Show when={withHide}>
-                      <TooltipButton
-                        category="tertiary"
-                        iconOnly
-                        icon="sidebar"
-                        aria-label={t("app.hideSidebar")}
-                        tooltip={t("app.hideSidebar")}
-                        onClick={() => toggleSidebar(false)}
-                      />
-                    </Show>
+    <>
+      <QueryState query={me}>{() => null}</QueryState>
+      <Show when={!me.isError && me.data}>
+        {(data) => (
+          <Switch>
+            <Match when={data().memberships.length === 0}>
+              <main class="mx-auto max-w-md p-8">
+                <EmptyState
+                  title={t("app.noAccessTitle")}
+                  description={t("app.noAccessDesc")}
+                  action={<Button onClick={logout}>{t("auth.signOut")}</Button>}
+                />
+              </main>
+            </Match>
+            <Match when={current()}>
+              {(m) => {
+                const shop = () => (
+                  <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
+                    <Avatar name={m().name} shape="square" size={32} />
+                    <span class="flex min-w-0 flex-col">
+                      <span class="text-xs text-muted-foreground">{t("app.shop")}</span>
+                      <span class="truncate text-sm font-semibold text-heading">{m().name}</span>
+                    </span>
                   </div>
-                  <div class="px-2">
-                    <Show
-                      when={data.memberships.length > 1}
-                      fallback={<div class="flex rounded-md px-2 py-1.5">{shop()}</div>}
-                    >
-                      <Menu
-                        triggerLabel={`${t("app.shop")}: ${m().name}`}
-                        triggerClass="flex w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 hover:bg-subtle"
-                        placement="bottom-start"
-                        trigger={
-                          <>
-                            {shop()}
-                            <Icon name="chevron-down" class="text-muted-foreground" />
-                          </>
-                        }
-                        items={data.memberships.map((x) => ({
-                          label: x.name,
-                          icon: x.tenant_id === m().tenant_id ? ("check" as const) : undefined,
-                          onSelect: () => switchTenant(x.tenant_id),
-                        }))}
-                      />
-                    </Show>
-                  </div>
-                  <div class="px-2">
-                    <SearchButton onClick={() => showSearch(true)} />
-                  </div>
-                  <SidebarNav onPick={closeDrawer} />
-                </div>
-              );
-              const crumbs = (): BreadcrumbItem[] => {
-                const { area, section, page } = locate(location.pathname);
-                const items: BreadcrumbItem[] = [{ label: m().name, href: "/" }];
-                const link = (label: TextKey, href: string) =>
-                  items.push({
-                    label: t(label),
-                    href: location.pathname === href ? undefined : href,
-                  });
-                if (area === "settings") link("nav.settings", settingsOverview.href);
-                if (section && section.label !== page?.label)
-                  items.push({ label: t(section.label) });
-                if (page && page !== settingsOverview) link(page.label, page.href);
-                return items;
-              };
-              return (
-                <div class="flex min-h-dvh bg-subtle">
-                  <a
-                    href="#main"
-                    class="sr-only z-50 rounded-md bg-card px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-                  >
-                    {t("app.skip")}
-                  </a>
-                  <Show when={sidebarOpen()}>
-                    <aside class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block">
-                      {sidebar(true)}
-                    </aside>
-                  </Show>
-                  <Drawer
-                    open={drawerOpen()}
-                    onOpenChange={setDrawerOpen}
-                    title={t("app.menu")}
-                    hideTitle
-                    closeLabel={t("common.close")}
-                  >
-                    {sidebar(false)}
-                  </Drawer>
-                  <AdminSearch
-                    open={searchOpen()}
-                    onOpenChange={showSearch}
-                    fallbackFocus={() => menuButton}
-                  />
-                  <div class="flex min-w-0 flex-1 flex-col">
-                    <header class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
-                      <Button
-                        ref={menuButton}
-                        category="tertiary"
-                        iconOnly
-                        icon="hamburger"
-                        class="md:hidden"
-                        aria-label={t("app.menu")}
-                        aria-expanded={drawerOpen()}
-                        onClick={() => setDrawerOpen(true)}
-                      />
-                      <Show when={!sidebarOpen()}>
+                );
+                const sidebar = (withHide: boolean) => (
+                  <div class="flex h-full flex-col gap-2">
+                    <div class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
+                      <A
+                        href="/"
+                        class="flex min-w-0 items-center gap-2 rounded-md font-semibold text-heading"
+                        onClick={closeDrawer}
+                      >
+                        <span class="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
+                          <Icon name="package" size={14} />
+                        </span>
+                        <span class="truncate text-sm">{t("app.name")}</span>
+                      </A>
+                      <Show when={withHide}>
                         <TooltipButton
                           category="tertiary"
                           iconOnly
                           icon="sidebar"
-                          class="hidden md:inline-flex"
-                          aria-label={t("app.showSidebar")}
-                          tooltip={t("app.showSidebar")}
-                          onClick={() => toggleSidebar(true)}
+                          aria-label={t("app.hideSidebar")}
+                          tooltip={t("app.hideSidebar")}
+                          onClick={() => toggleSidebar(false)}
                         />
                       </Show>
-                      <div class="min-w-0 flex-1">
-                        <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
-                      </div>
-                      <AssistantToggle />
-                      <Menu
-                        triggerLabel={t("app.language")}
-                        trigger={
-                          <>
-                            <Icon name="earth" class="text-muted-foreground" />
-                            <span class="uppercase">{locale()}</span>
-                          </>
-                        }
-                        items={LOCALES.map((l: Locale) => ({
-                          label: t(`common.locale_${l}`),
-                          icon: l === locale() ? ("check" as const) : undefined,
-                          onSelect: () => setLocale(l),
-                        }))}
-                      />
-                      <Menu
-                        triggerLabel={t("app.accountMenu")}
-                        trigger={
-                          <>
-                            <Avatar name={claims()?.email ?? "?"} size={24} />
-                            <Icon name="chevron-down" size={14} class="text-muted-foreground" />
-                          </>
-                        }
-                        header={
-                          <span class="flex flex-col items-start gap-1.5">
-                            <span class="break-all">
-                              {t("auth.signedInAs", { email: claims()?.email ?? "" })}
-                            </span>
-                            <Badge>{t(`roles.${m().role}`)}</Badge>
-                          </span>
-                        }
-                        items={[
-                          {
-                            label: t("nav.security"),
-                            icon: "lock",
-                            onSelect: () => navigate("/account/security"),
-                          },
-                          {
-                            label: theme() === "dark" ? t("app.themeLight") : t("app.themeDark"),
-                            icon: theme() === "dark" ? "sun" : "moon",
-                            onSelect: () => setTheme(theme() === "dark" ? "light" : "dark"),
-                          },
-                          {
-                            label: t("auth.signOut"),
-                            icon: "power",
-                            separatorBefore: true,
-                            onSelect: () => void logout(),
-                          },
-                        ]}
-                      />
-                    </header>
-                    <main
-                      id="main"
-                      tabindex="-1"
-                      class="@container mx-0 mb-0 flex-1 border-border bg-background px-4 py-4 outline-none md:mr-2 md:mb-2 md:rounded-lg md:border md:px-6 md:py-5"
-                      classList={{ "md:ml-2": !sidebarOpen() }}
-                    >
-                      {props.children}
-                    </main>
+                    </div>
+                    <div class="px-2">
+                      <Show
+                        when={data().memberships.length > 1}
+                        fallback={<div class="flex rounded-md px-2 py-1.5">{shop()}</div>}
+                      >
+                        <Menu
+                          triggerLabel={`${t("app.shop")}: ${m().name}`}
+                          triggerClass="flex w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 hover:bg-subtle"
+                          placement="bottom-start"
+                          trigger={
+                            <>
+                              {shop()}
+                              <Icon name="chevron-down" class="text-muted-foreground" />
+                            </>
+                          }
+                          items={data().memberships.map((x) => ({
+                            label: x.name,
+                            icon: x.tenant_id === m().tenant_id ? ("check" as const) : undefined,
+                            onSelect: () => switchTenant(x.tenant_id),
+                          }))}
+                        />
+                      </Show>
+                    </div>
+                    <div class="px-2">
+                      <SearchButton onClick={() => showSearch(true)} />
+                    </div>
+                    <SidebarNav onPick={closeDrawer} />
                   </div>
-                  <AssistantPanel />
-                  <PlanWatch />
-                </div>
-              );
-            }}
-          </Match>
-          <Match when={true}>
-            <LoadingState label={t("common.loading")} />
-          </Match>
-        </Switch>
-      )}
-    </QueryState>
+                );
+                const crumbs = (): BreadcrumbItem[] => {
+                  const { area, section, page } = locate(location.pathname);
+                  const items: BreadcrumbItem[] = [{ label: m().name, href: "/" }];
+                  const link = (label: TextKey, href: string) =>
+                    items.push({
+                      label: t(label),
+                      href: location.pathname === href ? undefined : href,
+                    });
+                  if (area === "settings") link("nav.settings", settingsOverview.href);
+                  if (section && section.label !== page?.label)
+                    items.push({ label: t(section.label) });
+                  if (page && page !== settingsOverview) link(page.label, page.href);
+                  return items;
+                };
+                return (
+                  <div class="flex min-h-dvh bg-subtle">
+                    <a
+                      href="#main"
+                      class="sr-only z-50 rounded-md bg-card px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+                    >
+                      {t("app.skip")}
+                    </a>
+                    <Show when={sidebarOpen()}>
+                      <aside class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block">
+                        {sidebar(true)}
+                      </aside>
+                    </Show>
+                    <Drawer
+                      open={drawerOpen()}
+                      onOpenChange={setDrawerOpen}
+                      title={t("app.menu")}
+                      hideTitle
+                      closeLabel={t("common.close")}
+                    >
+                      {sidebar(false)}
+                    </Drawer>
+                    <AdminSearch
+                      open={searchOpen()}
+                      onOpenChange={showSearch}
+                      fallbackFocus={() => menuButton}
+                    />
+                    <div class="flex min-w-0 flex-1 flex-col">
+                      <header class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
+                        <Button
+                          ref={menuButton}
+                          category="tertiary"
+                          iconOnly
+                          icon="hamburger"
+                          class="md:hidden"
+                          aria-label={t("app.menu")}
+                          aria-expanded={drawerOpen()}
+                          onClick={() => setDrawerOpen(true)}
+                        />
+                        <Show when={!sidebarOpen()}>
+                          <TooltipButton
+                            category="tertiary"
+                            iconOnly
+                            icon="sidebar"
+                            class="hidden md:inline-flex"
+                            aria-label={t("app.showSidebar")}
+                            tooltip={t("app.showSidebar")}
+                            onClick={() => toggleSidebar(true)}
+                          />
+                        </Show>
+                        <div class="min-w-0 flex-1">
+                          <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
+                        </div>
+                        <AssistantToggle />
+                        <Menu
+                          triggerLabel={t("app.language")}
+                          trigger={
+                            <>
+                              <Icon name="earth" class="text-muted-foreground" />
+                              <span class="uppercase">{locale()}</span>
+                            </>
+                          }
+                          items={LOCALES.map((l: Locale) => ({
+                            label: t(`common.locale_${l}`),
+                            icon: l === locale() ? ("check" as const) : undefined,
+                            onSelect: () => setLocale(l),
+                          }))}
+                        />
+                        <Menu
+                          triggerLabel={t("app.accountMenu")}
+                          trigger={
+                            <>
+                              <Avatar name={claims()?.email ?? "?"} size={24} />
+                              <Icon name="chevron-down" size={14} class="text-muted-foreground" />
+                            </>
+                          }
+                          header={
+                            <span class="flex flex-col items-start gap-1.5">
+                              <span class="break-all">
+                                {t("auth.signedInAs", { email: claims()?.email ?? "" })}
+                              </span>
+                              <Badge>{t(`roles.${m().role}`)}</Badge>
+                            </span>
+                          }
+                          items={[
+                            {
+                              label: t("nav.security"),
+                              icon: "lock",
+                              onSelect: () => navigate("/account/security"),
+                            },
+                            {
+                              label: theme() === "dark" ? t("app.themeLight") : t("app.themeDark"),
+                              icon: theme() === "dark" ? "sun" : "moon",
+                              onSelect: () => setTheme(theme() === "dark" ? "light" : "dark"),
+                            },
+                            {
+                              label: t("auth.signOut"),
+                              icon: "power",
+                              separatorBefore: true,
+                              onSelect: () => void logout(),
+                            },
+                          ]}
+                        />
+                      </header>
+                      <main
+                        id="main"
+                        tabindex="-1"
+                        class="@container mx-0 mb-0 flex-1 border-border bg-background px-4 py-4 outline-none md:mr-2 md:mb-2 md:rounded-lg md:border md:px-6 md:py-5"
+                        classList={{ "md:ml-2": !sidebarOpen() }}
+                      >
+                        {props.children}
+                      </main>
+                    </div>
+                    <AssistantPanel />
+                    <PlanWatch />
+                  </div>
+                );
+              }}
+            </Match>
+            <Match when={true}>
+              <LoadingState label={t("common.loading")} />
+            </Match>
+          </Switch>
+        )}
+      </Show>
+    </>
   );
 }

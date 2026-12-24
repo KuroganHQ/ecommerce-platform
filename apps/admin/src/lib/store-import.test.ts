@@ -77,13 +77,15 @@ describe("brand suggestion actions", () => {
     expect(nameAction("", "Moje Kočka")).toBeUndefined();
   });
 
-  it("offers the logo once it is processed and not yet the email logo", () => {
-    expect(logoAction({ id: "a", status: "ready" }, null)).toBe("apply");
-    expect(logoAction({ id: "a", status: "ready" }, "b")).toBe("apply");
-    expect(logoAction({ id: "a", status: "ready" }, "a")).toBe("in_use");
-    expect(logoAction({ id: "a", status: "pending" }, null)).toBe("processing");
-    expect(logoAction({ id: "a", status: "processing" }, null)).toBe("processing");
-    expect(logoAction({ id: "a", status: "failed" }, null)).toBe("failed");
+  it("offers the logo once it is processed and until the shop shows it", () => {
+    const ready = { id: "a", status: "ready" } as const;
+    expect(logoAction(ready, { logo_asset_id: null, logo_in_shop: false })).toBe("apply");
+    expect(logoAction(ready, { logo_asset_id: "b", logo_in_shop: true })).toBe("apply");
+    expect(logoAction(ready, { logo_asset_id: "a", logo_in_shop: true })).toBe("in_use");
+    expect(logoAction(ready, { logo_asset_id: "a", logo_in_shop: false })).toBe("apply");
+    expect(logoAction({ id: "a", status: "pending" }, undefined)).toBe("processing");
+    expect(logoAction({ id: "a", status: "processing" }, undefined)).toBe("processing");
+    expect(logoAction({ id: "a", status: "failed" }, undefined)).toBe("failed");
   });
 });
 

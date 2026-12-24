@@ -6,14 +6,14 @@ import {
   Collapse,
   EmptyState,
   linkClass,
-  Spinner,
   showToast,
   Tabs,
   TextField,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { type Accessor, createMemo, createSignal, For, type JSX, Show } from "solid-js";
+import { type Accessor, createMemo, createSignal, For, Show } from "solid-js";
+import { ActionButton } from "../components/ActionButton.tsx";
 import { ContentAsset } from "../components/ContentAsset.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
@@ -38,34 +38,6 @@ type Header = ReturnType<typeof tenantHeader>;
 type Edits = { form: HeroForm; winnerSince: Editor["winner_since"] };
 
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
-
-function ActionButton(props: {
-  onClick?: () => void;
-  submit?: boolean;
-  small?: boolean;
-  off: boolean;
-  pending: boolean;
-  label?: string;
-  children: JSX.Element;
-}) {
-  return (
-    <Button
-      type={props.submit ? "submit" : "button"}
-      variant={props.submit ? "confirm" : "default"}
-      size={props.small ? "small" : "medium"}
-      aria-label={props.label}
-      aria-disabled={props.off}
-      aria-busy={props.pending}
-      class={props.off && !props.pending ? "opacity-60" : ""}
-      onClick={() => !props.off && props.onClick?.()}
-    >
-      <Show when={props.pending}>
-        <Spinner size="sm" />
-      </Show>
-      {props.children}
-    </Button>
-  );
-}
 
 export default function HomePage() {
   const qc = useQueryClient();

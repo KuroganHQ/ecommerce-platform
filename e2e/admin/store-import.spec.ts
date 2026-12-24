@@ -69,7 +69,7 @@ test("reads the old shop and shows its brand, feed and problems", async () => {
   await expect(problems).toContainText("The page's product data cannot be read");
   await expect(problems).toContainText("Price in another currency than the market");
   expect(sql(`SELECT count(*) FROM products WHERE tenant_id = '${tenant}'`)).toBe("0");
-  await expect(findings().getByRole("button", { name: "Use as email logo" })).toBeEnabled({
+  await expect(findings().getByRole("button", { name: "Use as shop logo" })).toBeEnabled({
     timeout: 60_000,
   });
   await expectAccessible(page, "store-import-run");
@@ -84,11 +84,13 @@ test("applies the name and the logo only when asked", async () => {
   await findings().getByRole("button", { name: "Use as shop name", exact: true }).click();
   await expect(page.getByText("Shop name updated.")).toBeVisible();
   expect(sql(`SELECT name FROM platform.tenants WHERE id = '${tenant}'`)).toBe("Stará Kočka");
-  await findings().getByRole("button", { name: "Use as email logo", exact: true }).click();
-  await expect(page.getByText("Email logo updated.")).toBeVisible();
+  await findings().getByRole("button", { name: "Use as shop logo", exact: true }).click();
+  await expect(page.getByText("Shop logo updated.")).toBeVisible();
   await expect(findings().getByText("In use", { exact: true })).toHaveCount(2);
   expect(
-    sql(`SELECT logo_asset_id IS NOT NULL FROM email_settings WHERE tenant_id = '${tenant}'`),
+    sql(
+      `SELECT logo_asset_id IS NOT NULL AND logo_in_shop FROM email_settings WHERE tenant_id = '${tenant}'`,
+    ),
   ).toBe("t");
   expect(
     sql(

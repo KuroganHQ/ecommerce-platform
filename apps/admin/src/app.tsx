@@ -64,6 +64,7 @@ const Segments = lazy(() => import("./pages/Segments.tsx"));
 const Campaigns = lazy(() => import("./pages/Campaigns.tsx"));
 const CampaignEditor = lazy(() => import("./pages/CampaignEditor.tsx"));
 const Emails = lazy(() => import("./pages/Emails.tsx"));
+const Brand = lazy(() => import("./pages/Brand.tsx"));
 const EmailBranding = lazy(() => import("./pages/EmailBranding.tsx"));
 const Themes = lazy(() => import("./pages/Themes.tsx"));
 const HomePage = lazy(() => import("./pages/HomePage.tsx"));
@@ -174,6 +175,7 @@ export function App() {
           <Route path="/settings/domains" component={Domains} />
           <Route path="/settings/checkout-origins" component={CheckoutOrigins} />
           <Route path="/settings/emails" component={Emails} />
+          <Route path="/settings/brand" component={Brand} />
           <Route path="/settings/email-branding" component={EmailBranding} />
           <Route path="/settings/staff-emails" component={StaffEmails} />
           <Route path="/marketing/subscribers" component={Subscribers} />

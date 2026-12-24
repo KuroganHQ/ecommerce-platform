@@ -278,65 +278,6 @@ pub async fn remove_suppression(tx: &mut TenantTx, actor: &str, email: &str) -> 
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------
-// Branding: logo and texts
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct EmailBranding {
-    /// An image asset of the tenant shown at the top of every email (`null` = the shop name).
-    pub logo_asset_id: Option<Uuid>,
-}
-
-pub async fn branding(tx: &mut TenantTx) -> Result<EmailBranding, Error> {
-    Ok(EmailBranding {
-        logo_asset_id: sqlx::query_scalar!("SELECT logo_asset_id FROM email_settings")
-            .fetch_optional(&mut **tx)
-            .await?
-            .flatten(),
-    })
-}
-
-pub async fn set_branding(
-    tx: &mut TenantTx,
-    actor: &str,
-    input: &EmailBranding,
-) -> Result<EmailBranding, Error> {
-    if let Some(asset) = input.logo_asset_id {
-        let ready = sqlx::query_scalar!(
-            r#"SELECT status = 'ready' AS "ready!" FROM assets WHERE id = $1"#,
-            asset
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
-        if ready != Some(true) {
-            return Err(invalid(
-                "invalid_logo",
-                "the logo must be a processed image of this shop",
-            ));
-        }
-    }
-    sqlx::query!(
-        "INSERT INTO email_settings (tenant_id, logo_asset_id) VALUES ($1, $2)
-         ON CONFLICT (tenant_id) DO UPDATE SET logo_asset_id = EXCLUDED.logo_asset_id,
-             updated_at = now()",
-        tx.tenant_id(),
-        input.logo_asset_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    crate::audit::record(
-        tx,
-        actor,
-        "email_branding.update",
-        "email_settings",
-        None,
-        &json!({ "logo_asset_id": input.logo_asset_id }),
-    )
-    .await?;
-    branding(tx).await
-}
-
 /// One editable template text set in one language: the platform default and the tenant's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TemplateText {

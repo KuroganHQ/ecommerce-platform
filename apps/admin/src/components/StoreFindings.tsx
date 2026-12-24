@@ -4,6 +4,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { For, Match, Show, Switch } from "solid-js";
 import { errorMessage, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { brandQuery } from "../lib/brand.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { feedImporterHref, logoAction, nameAction } from "../lib/store-import.ts";
@@ -14,11 +15,7 @@ const COUNTS = ["product_urls", "pages_fetched", "pages_without_product", "pages
 export function StoreFindings(props: { site: Schemas["SiteReport"]; runId: string }) {
   const qc = useQueryClient(),
     { me, current } = useMembership();
-  const branding = createQuery(() => ({
-    queryKey: tenantKey("email-branding"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/email-branding", { params: { header: tenantHeader() } })),
-  }));
+  const brand = createQuery(brandQuery);
   const logo = createQuery(() => ({
     queryKey: tenantKey("asset", props.site.logo_asset_id),
     enabled: !!props.site.logo_asset_id,
@@ -47,7 +44,7 @@ export function StoreFindings(props: { site: Schemas["SiteReport"]; runId: strin
         closeLabel: t("common.close"),
       });
       void me.refetch();
-      void qc.invalidateQueries({ queryKey: tenantKey("email-branding") });
+      void qc.invalidateQueries({ queryKey: tenantKey("brand") });
     },
     onError: (e: unknown) =>
       showToast({ title: errorMessage(e), tone: "error", closeLabel: t("common.close") }),
@@ -100,8 +97,7 @@ export function StoreFindings(props: { site: Schemas["SiteReport"]; runId: strin
           <Show when={props.site.logo_asset_id}>
             <QueryState query={logo}>
               {(asset) => {
-                const state = () =>
-                  branding.isPending ? undefined : logoAction(asset, branding.data?.logo_asset_id);
+                const state = () => (brand.isPending ? undefined : logoAction(asset, brand.data));
                 return (
                   <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex min-w-0 flex-col gap-2">

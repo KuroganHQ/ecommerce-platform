@@ -2905,6 +2905,7 @@ export interface components {
             locale: string;
             /** @description Locales of this market, the default first, each with its home page URL. */
             locales: components["schemas"]["Alternate"][];
+            logo?: components["schemas"]["Image"] | null;
             /** @description The tenant's markets (other shops of the same merchant). */
             markets: components["schemas"]["MarketLink"][];
             menus: components["schemas"]["Menus"];

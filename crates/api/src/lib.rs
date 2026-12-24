@@ -6,6 +6,7 @@ pub mod admin;
 pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
+pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
 pub mod admin_domains;
@@ -149,6 +150,7 @@ pub struct MailEvents {
         (name = "feeds", description = "Admin API: feed imports (Heureka, Google) and export feeds"),
         (name = "content", description = "Admin API: pages, blog, menus, legal entity and templates, go-live checklist"),
         (name = "home", description = "Admin API: the home page hero (draft, preview, publish, versions)"),
+        (name = "brand", description = "Admin API: the shop's name and logo"),
         (name = "checkout", description = "Admin API: shipping and payment methods, orders, customers"),
         (name = "ai", description = "Admin API: AI helpers (proposals, glossary, bulk edit by prompt, usage)"),
         (name = "payments", description = "Admin API: bank accounts and statements, payment exceptions, Stripe Connect, cash on delivery"),
@@ -160,7 +162,7 @@ pub struct MailEvents {
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
-        (name = "email", description = "Admin API: sent emails, suppressions, email logo and texts"),
+        (name = "email", description = "Admin API: sent emails, suppressions, email texts"),
         (name = "reviews", description = "Admin API: review moderation (publish, reject, hide) and replies"),
         (name = "experiments", description = "Admin API: A/B experiments (create, start, stop, read the readout, promote)"),
         (name = "insights", description = "Admin API: ranked findings of the nightly detectors, with optional AI hypotheses"),
@@ -240,6 +242,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_insights::routes())
         .merge(admin_experiments::routes())
         .merge(admin_home::routes())
+        .merge(admin_brand::routes())
         .merge(admin_flows::routes())
         .merge(storefront::routes())
         .merge(storefront_search::routes())

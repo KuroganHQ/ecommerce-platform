@@ -1187,6 +1187,20 @@ describe("platform routes backed by the real API (WP6)", () => {
     expect(api.calls.map((c) => c.url)).toEqual(["http://media.test/media/t-demo/a/x.avif"]);
   });
 
+  test("the checkout origin serves the media of its own shop only", async () => {
+    const checkout = "http://checkout.demo.localhost";
+    api.calls.length = 0;
+    expect((await get(`${checkout}/media/t-other/a/x.avif`)).status).toBe(404);
+    expect((await get(`${checkout}/media/t-demo/../t-other/x.avif`)).status).toBe(404);
+    expect((await get(`${checkout}/media/t-demo/a/x.avif`, {}, { method: "POST" })).status).toBe(
+      405,
+    );
+    expect(api.calls).toEqual([]);
+    const res = await get(`${checkout}/media/t-demo/a/x.avif`);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(api.calls.map((c) => c.url)).toEqual(["http://media.test/media/t-demo/a/x.avif"]);
+  });
+
   test("a tenant without a published theme gets 503, not someone else's artifact", async () => {
     resolver.set(
       "new.localhost",

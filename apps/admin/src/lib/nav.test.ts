@@ -75,7 +75,16 @@ describe("the menu a role sees", () => {
       analytics: ["/analytics", "/insights", "/experiments"],
     });
     expect(Object.entries(outline("settings", owner))).toEqual([
-      ["shop", ["/markets", "/settings/domains", "/settings/checkout-origins", "/content/legal"]],
+      [
+        "shop",
+        [
+          "/settings/brand",
+          "/markets",
+          "/settings/domains",
+          "/settings/checkout-origins",
+          "/content/legal",
+        ],
+      ],
       ["payments", ["/settings/payments", "/settings/tax"]],
       ["shipping", ["/settings/shipping", "/settings/carriers"]],
       ["emails", ["/settings/emails", "/settings/email-branding", "/settings/staff-emails"]],
@@ -88,7 +97,7 @@ describe("the menu a role sees", () => {
 
   it("hides the topics a staff member can open nothing in", () => {
     expect(outline("settings", staff)).toEqual({
-      shop: ["/markets", "/settings/domains", "/content/legal"],
+      shop: ["/settings/brand", "/markets", "/settings/domains", "/content/legal"],
       payments: ["/settings/payments", "/settings/tax"],
       shipping: ["/settings/shipping"],
       emails: ["/settings/email-branding", "/settings/staff-emails"],
@@ -120,7 +129,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /home-page /feeds /data/archived-orders /settings/search
-      /settings/recommendations /settings/ai /markets /settings/shipping /settings/payments
+      /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/payments
       /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/carriers /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,

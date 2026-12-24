@@ -105,6 +105,8 @@ pub struct MarketLink {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ShopModel {
     pub name: String,
+    /// Show it instead of the name where a light background carries it; `None` = the name.
+    pub logo: Option<Image>,
     /// Active locale (`cs`); also the `lang` of pages.
     pub locale: String,
     pub currency: String,
@@ -184,6 +186,17 @@ async fn category_tree(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<CategoryR
     .await?)
 }
 
+async fn logo(tx: &mut TenantTx, ctx: &Context) -> Result<Option<Image>, Error> {
+    let variants = sqlx::query_scalar!(
+        "SELECT a.variants FROM email_settings s
+         JOIN assets a ON a.id = s.logo_asset_id AND a.status = 'ready'
+         WHERE s.logo_in_shop"
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(variants.and_then(|v| image_from(&v, &ctx.shop_name)))
+}
+
 pub async fn shop(
     tx: &mut TenantTx,
     ctx: &Context,
@@ -254,6 +267,7 @@ pub async fn shop(
     let links = super::links(tx, ctx).await?;
     Ok(ShopModel {
         name: ctx.shop_name.clone(),
+        logo: logo(tx, ctx).await?,
         locale: ctx.locale.clone(),
         currency: ctx.market.currency.code().into(),
         base_path: ctx.base_path(),

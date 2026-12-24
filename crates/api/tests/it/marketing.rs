@@ -1,7 +1,7 @@
 //! Email marketing through the router (WP18): the newsletter flow on the storefront API
 //! (sign-up, confirmation read vs. confirm, preferences, one-click unsubscribe, signed clicks),
 //! the admin API (roles, fresh sign-in for exports, segments, campaigns, email log without
-//! sensitive bodies, suppressions, branding and texts) and the SES/SNS bounce endpoint.
+//! sensitive bodies, suppressions and texts) and the SES/SNS bounce endpoint.
 
 use std::time::Duration;
 
@@ -466,21 +466,6 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
             .unwrap();
     assert!(subject.starts_with("Potvrďte odběr u ") && subject.ends_with('!'));
     tx.commit().await.unwrap();
-    let (status, _, _) = Call::put(
-        "/admin/v1/email-branding",
-        json!({"logo_asset_id": uuid::Uuid::now_v7()}),
-    )
-    .tenant(c.shop.tenant)
-    .token(&boss)
-    .send(&c.s)
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "unknown asset");
-    let (status, _, _) = Call::put("/admin/v1/email-branding", json!({"logo_asset_id": null}))
-        .tenant(c.shop.tenant)
-        .token(&clerk)
-        .send(&c.s)
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

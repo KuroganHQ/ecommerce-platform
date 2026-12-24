@@ -29,6 +29,7 @@ const saved = page?.kind === "addresses" ? await api.savedAddresses() : [];
 <Checkout
   title={t(m, "checkout.title")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={back}
   lang={locale}
   accountLabel={t(m, "account.nav")}

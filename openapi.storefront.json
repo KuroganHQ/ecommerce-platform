@@ -13072,6 +13072,17 @@
             },
             "description": "Locales of this market, the default first, each with its home page URL."
           },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "Show it instead of the name where a light background carries it; `None` = the name."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "markets": {
             "type": "array",
             "items": {

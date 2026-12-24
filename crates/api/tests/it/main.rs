@@ -10,6 +10,7 @@ mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
 mod audit_log;
+mod brand;
 mod catalog;
 mod checkout;
 mod company;

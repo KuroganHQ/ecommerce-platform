@@ -366,7 +366,10 @@ async fn brand_needs_admin_and_a_suggestion(db: PgPool) {
     );
     let (status, body) = c.admin(Call::post(&brand, json!({ "name": true }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body, json!({ "name": "Nová Kočka", "logo_asset_id": null }));
+    assert_eq!(
+        body,
+        json!({ "name": "Nová Kočka", "logo_asset_id": null, "logo_in_shop": false })
+    );
     assert_eq!(
         c.count("SELECT count(*) FROM audit_log WHERE action = 'import.brand_applied'")
             .await,
