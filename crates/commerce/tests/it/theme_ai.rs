@@ -548,6 +548,63 @@ async fn failed_checks_are_repaired_within_the_cycle_limit(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_piece_of_a_file_is_replaced_only_where_it_is_unique(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = scripted(|messages| {
+        let page = "src/pages/index.astro";
+        let replace =
+            |old: &str, new: &str| json!({ "path": page, "old_text": old, "new_text": new });
+        match messages.iter().filter(|m| m["role"] == "assistant").count() {
+            0 => tool_turn(&[
+                ("replace_in_file", replace("Base", "Layout")),
+                ("replace_in_file", replace("no such text", "x")),
+                (
+                    "replace_in_file",
+                    replace("<h1>Default</h1>", "<h1>Sale</h1>"),
+                ),
+                (
+                    "write_file",
+                    json!({"path": "checks/sale.spec.ts", "content": "// sale\n"}),
+                ),
+                ("run_checks", json!({})),
+            ]),
+            _ => end_turn("The heading says Sale."),
+        }
+    });
+    let builder = spawn_builder(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+    );
+    let run = start(&runtime, &ai, shop.tenant, "sale").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    builder.abort();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    let replaced: Vec<(bool, &str)> = d
+        .steps
+        .iter()
+        .filter(|s| s.tool == "replace_in_file")
+        .map(|s| (s.ok, s.detail.as_str()))
+        .collect();
+    assert_eq!(
+        replaced.iter().map(|r| r.0).collect::<Vec<_>>(),
+        [false, false, true],
+        "{replaced:?}"
+    );
+    assert!(replaced[0].1.contains("2 times"), "{replaced:?}");
+    assert!(replaced[1].1.contains("not found"), "{replaced:?}");
+    assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
+    let diff = d.diff.unwrap();
+    assert!(
+        diff.contains("-  <h1>Default</h1>\n+  <h1>Sale</h1>") && diff.contains(" <Base shop"),
+        "{diff}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn limits_end_runs(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
     let builder = spawn_builder(
