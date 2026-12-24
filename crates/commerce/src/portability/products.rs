@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use platform::Error;
 use platform::db::{TenantTx, tenant_snapshot, tenant_tx};
+use platform::queue;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -31,6 +33,10 @@ const CHUNK: usize = 500;
 const PREVIEW_ROWS: usize = 50;
 const PREVIEW_CHARS: usize = 200;
 const PREVIEW_NEW: usize = 10;
+const ROWS_PER_TURN: u32 = 50;
+const LONGEST_TURN: Duration = Duration::from_secs(30);
+/// Written by the outbox for every event, into the queue that also sends the shop's emails.
+const EVENT_JOB: &str = "events.log";
 
 struct Shop {
     locale: String,
@@ -1112,6 +1118,7 @@ async fn analyze(
     first.append(&mut then);
     first.truncate(PREVIEW_ROWS);
     report.changes = first;
+    report.errors.sort_by_key(|e| e.line);
     let unchanged = report.rows - report.records - report.invalid_rows;
     report.count("unchanged", usize::try_from(unchanged).unwrap_or(0));
     Ok(())
@@ -1121,6 +1128,23 @@ fn skip(report: &mut DataImportReport, rows: &[RowDiff], e: &Error) {
     report.invalid_rows += u32::try_from(rows.len()).unwrap_or(0);
     let line = rows.first().map_or(0, |r| r.line);
     report.error(line, None, e.code(), e.to_string());
+}
+
+async fn let_waiting_jobs_run(db: &PgPool) -> Result<(), Error> {
+    let started = Instant::now();
+    while started.elapsed() < LONGEST_TURN {
+        let jobs = queue::stats(db)
+            .await?
+            .into_iter()
+            .filter(|s| s.kind == EVENT_JOB)
+            .filter_map(|s| s.oldest_due_seconds)
+            .fold(0.0, f64::max);
+        if jobs.max(queue::outbox_lag(db).await?) < 1.0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Ok(())
 }
 
 async fn apply_groups(
@@ -1136,9 +1160,14 @@ async fn apply_groups(
         total: run.report.as_ref().map_or(0, |r| r.records),
         ..run.progress.clone()
     };
+    let mut next_turn = progress.done + ROWS_PER_TURN;
     for chunk in groups.chunks(CHUNK) {
         let items = chunk_items(db, tenant_id, shop, file, chunk).await?;
         for group in chunk {
+            if progress.done >= next_turn {
+                let_waiting_jobs_run(db).await?;
+                next_turn = progress.done + ROWS_PER_TURN;
+            }
             let item = group.product.and_then(|id| items.get(&id));
             let quiet = &mut DataImportReport::default();
             if diff(shop, file, group, item, quiet).is_empty() && quiet.invalid_rows == 0 {
@@ -1154,6 +1183,7 @@ async fn apply_groups(
         }
     }
     progress.total = progress.done;
+    report.errors.sort_by_key(|e| e.line);
     let mut final_report = run.report.clone().unwrap_or_default();
     final_report.errors = report.errors;
     final_report.truncated = report.truncated;

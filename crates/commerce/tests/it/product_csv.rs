@@ -162,6 +162,11 @@ impl Ctx {
         out
     }
 
+    async fn count(&self, sql: &'static str) -> i64 {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
+    }
+
     async fn stock(&self) -> i32 {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         inventory::get(&mut tx, self.shop.variants[0])
@@ -413,8 +418,7 @@ async fn mistakes_are_listed_and_the_rest_is_imported(db: PgPool) {
         v.sort_unstable();
         v
     };
-    let mut got = codes(&run);
-    got.sort_unstable();
+    let got = codes(&run);
     let want: Vec<_> = sorted(want.map(|(l, c)| (l - 1, c)).to_vec());
     assert_eq!(got, want);
     let r = run.report.as_ref().unwrap();
@@ -698,4 +702,55 @@ async fn a_product_without_a_text_in_the_main_language_can_be_changed(db: PgPool
     c.import("sku,title\nMUG-1,Hrnek\n").await;
     let mug = c.product_with("MUG-1").await;
     assert_eq!(mug.translations.len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_large_import_lets_waiting_jobs_go_first(db: PgPool) {
+    let c = setup(db).await;
+    let rows: String = (0..120).map(|n| format!("Zboží {n},Z-{n},10\n")).collect();
+    let run = c.analyzed(&format!("title,sku,price_cz\n{rows}")).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    imports::apply(&mut tx, "boss", run.id).await.unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE queue.jobs SET status = 'done'")
+        .execute(&c.owner)
+        .await
+        .unwrap();
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT queue.enqueue('events.log', '{}', NULL, 'default', now() - interval '1 minute')",
+    )
+    .fetch_one(&c.owner)
+    .await
+    .unwrap();
+    let dispatcher = tokio::spawn({
+        let db = c.owner.clone();
+        async move {
+            loop {
+                sqlx::query(
+                    "UPDATE queue.outbox SET dispatched_at = now() WHERE dispatched_at IS NULL",
+                )
+                .execute(&db)
+                .await
+                .unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    });
+    let import = tokio::spawn({
+        let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
+        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+    });
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    let made = c.count("SELECT count(*) FROM products").await;
+    assert!((2..120).contains(&made), "it waits after a part: {made}");
+    assert!(!import.is_finished());
+
+    sqlx::query("UPDATE queue.jobs SET status = 'done' WHERE id = $1")
+        .bind(waiting)
+        .execute(&c.owner)
+        .await
+        .unwrap();
+    import.await.unwrap().unwrap();
+    dispatcher.abort();
+    assert_eq!(c.count("SELECT count(*) FROM products").await, 121);
 }
