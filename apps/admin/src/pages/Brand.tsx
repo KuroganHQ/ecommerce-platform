@@ -6,7 +6,7 @@ import { assetsQuery, ContentAsset } from "../components/ContentAsset.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
 import { t } from "../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { brandQuery } from "../lib/brand.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { refusal } from "../lib/content-api.ts";
@@ -48,31 +48,35 @@ export default function Brand() {
   const [error, setError] = createSignal<string>();
   let logoField: HTMLFieldSetElement | undefined;
 
-  const stored = (field: keyof Change, saved: Schemas["Brand"]) => {
-    qc.setQueryData(tenantKey("brand"), saved);
-    setEdits((old) => ({ ...old, [field]: undefined }));
-  };
   const save = createMutation(() => ({
-    mutationFn: async (change: Change) => {
+    mutationFn: async (sent: Change) => {
       setError(undefined);
-      const params = { header: tenantHeader() };
-      if (change.name !== undefined)
+      const header = tenantHeader();
+      const key = tenantKey("brand");
+      const stored = (field: keyof Change, saved: Schemas["Brand"]) => {
+        qc.setQueryData(key, saved);
+        setEdits((now) => (now[field] === sent[field] ? { ...now, [field]: undefined } : now));
+      };
+      if (sent.name !== undefined)
         stored(
           "name",
-          await unwrap(api.PUT("/admin/v1/brand/name", { params, body: { name: change.name } })),
+          await unwrap(
+            api.PUT("/admin/v1/brand/name", { params: { header }, body: { name: sent.name } }),
+          ),
         );
-      if (change.logo !== undefined)
+      if (sent.logo !== undefined)
         stored(
           "logo",
           await unwrap(
             api.PUT("/admin/v1/brand/logo", {
-              params,
-              body: { logo_asset_id: change.logo || null },
+              params: { header },
+              body: { logo_asset_id: sent.logo || null },
             }),
           ),
         );
+      if (tenantId() === header["X-Tenant-Id"])
+        showToast({ title: t("brand.saved"), closeLabel: t("common.close") });
     },
-    onSuccess: () => showToast({ title: t("brand.saved"), closeLabel: t("common.close") }),
     onError: (e: unknown) => setError(refusal(e)),
     onSettled: () => me.refetch(),
   }));

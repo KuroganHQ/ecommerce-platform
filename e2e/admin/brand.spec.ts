@@ -169,7 +169,7 @@ test("what the owner changes while a save is pending stays", async () => {
 test("a save that answers after a change of shop leaves the other shop alone", async () => {
   createTenant(`${slug}-b`, "Other shop", owner);
   await page.setViewportSize({ width: 1280, height: 860 });
-  await page.reload();
+  await page.goto("/settings/brand");
   await name().fill("Late");
   const answer = await pendingRename();
   await page.getByRole("button", { name: /^Shop: / }).click();
