@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT currency, country_codes FROM markets WHERE id = $1 FOR KEY SHARE",
+  "query": "SELECT m.currency, m.country_codes, c.currency AS shown_currency\n         FROM markets m JOIN carts c ON c.market_id = m.id\n         WHERE m.id = $1 AND c.id = $2 FOR KEY SHARE OF m",
   "describe": {
     "columns": [
       {
@@ -24,17 +24,30 @@
             "name": "country_codes"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "shown_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "currency"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "86f2bd5b031000a21d269120cc1087c1f6c2f8a3630060bf5244585e29f8e510"
+  "hash": "a79811b308439394051ebb0019bd8857afa8a07da3427a6467b7f1268475f5c7"
 }

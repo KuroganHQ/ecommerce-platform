@@ -80,8 +80,8 @@ pub struct MarketUpdate {
     pub name: Option<String>,
     /// `409 market_has_orders` once the market has an order.
     pub country_codes: Option<Vec<String>>,
-    /// `409 market_has_orders` once the market has an order; `409 market_has_prices` or
-    /// `409 market_has_shipping_prices` while amounts in the old currency are left.
+    /// `409 market_has_orders` once the market has an order; `409 market_has_amounts` while
+    /// amounts in the old currency are left.
     pub currency: Option<String>,
     pub default_locale: Option<String>,
     /// Texts of a language that is left out stay stored.
@@ -335,6 +335,15 @@ pub async fn update(
     )
     .execute(&mut **tx)
     .await?;
+    if new_currency {
+        sqlx::query!(
+            "UPDATE bank_accounts SET currency = $2, updated_at = now() WHERE market_id = $1",
+            id,
+            after.currency
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
     audit::record(
         tx,
         actor,
@@ -360,31 +369,30 @@ async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
                           WHERE s.market_id = m.id
                             AND (s.price_minor > 0 OR s.cod_fee_minor > 0
                                  OR s.free_over_minor IS NOT NULL
-                                 OR s.weight_tiers <> '[]')) AS "shipping!"
+                                 OR s.weight_tiers <> '[]')) AS "shipping!",
+                  EXISTS (SELECT 1 FROM flow_watches w
+                          WHERE w.market_id = m.id AND w.target_minor IS NOT NULL
+                            AND (w.status = 'confirmed'
+                                 OR w.status = 'pending' AND w.confirm_expires_at > now()))
+                      AS "watches!"
            FROM markets m WHERE m.id = $1"#,
         id
     )
     .fetch_one(&mut **tx)
     .await?;
-    let refused = |code, detail: &str| {
-        Err(Error::Conflict {
-            code,
-            detail: detail.into(),
-        })
+    let place = if left.prices {
+        "its price list"
+    } else if left.shipping {
+        "its shipping prices"
+    } else if left.watches {
+        "a shopper's price watch"
+    } else {
+        return Ok(());
     };
-    if left.prices {
-        return refused(
-            "market_has_prices",
-            "the market uses a price list in the old currency",
-        );
-    }
-    if left.shipping {
-        return refused(
-            "market_has_shipping_prices",
-            "the market has shipping prices in the old currency",
-        );
-    }
-    Ok(())
+    Err(Error::Conflict {
+        code: "market_has_amounts",
+        detail: format!("the market still has amounts in the old currency in {place}"),
+    })
 }
 
 #[cfg(test)]

@@ -791,6 +791,7 @@ async fn a_language_taken_away_leads_to_the_address_without_it(db: PgPool) {
         ("/en/", "/"),
         ("/en/p/tee-en", "/p/tee-en"),
         ("/en/search?q=tee&page=2", "/search?q=tee&page=2"),
+        ("/en/nothing-here?utm=1", "/nothing-here?utm=1"),
     ] {
         assert_eq!(target(from).await.as_deref(), Some(to), "{from}");
     }
