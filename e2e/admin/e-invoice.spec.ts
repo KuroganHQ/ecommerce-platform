@@ -21,6 +21,9 @@ const SELLER = {
 test("staff download the e-invoice of a Slovak company, or read what it lacks", async ({
   browser,
 }) => {
+  sql(`INSERT INTO platform.exchange_rates (currency, fixing_date, amount, rate_milli)
+       VALUES ('EUR', (now() AT TIME ZONE 'Europe/Prague')::date, 1, 24305)
+       ON CONFLICT DO NOTHING`);
   const shopper = await newPage(browser, "sk-SK");
   await toCheckout(shopper, SK, "tricko-oversize", 2);
   await fillContactAndAddress(shopper, `e-invoice-${run}@example.test`, "Bratislava");
