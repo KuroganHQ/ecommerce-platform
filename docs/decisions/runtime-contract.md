@@ -187,6 +187,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `<shop>/_p/e`, `/_p/newsletter` (POST) | events beacon, newsletter |
 | `<shop>/_p/consent`, `checkout.<shop>/_p/consent` (GET, POST) | anonymous cookie consent only, never a customer (A20, C9, `consent-contract.md`) |
 | `<shop>/_p/speculation-rules.json` | rules |
+| `preview-<n>--<shop>/_p/look-preview.js` | preview hosts only, in pages the admin frames: shows unsaved colours, fonts and corners that the admin origin posts, checked against the token allowlist; saves nothing |
 | `<shop>/account[/addresses\|security\|verify\|orders/<uuid>]`, same on `checkout.<shop>` | `308`, `no-store`, to the same path and query on the market's account origin (SHOP-95, §13) |
 | other `/_p/*`, `/_edge/*` | 404 |
 | `<shop>/media/*` | media origin (image variants) |

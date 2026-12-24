@@ -159,7 +159,7 @@ test.afterAll(async () => {
 });
 
 let forked = 0;
-let tokens = 0;
+let green = 0;
 
 test("theme actions wait for the revision list", async () => {
   let markRequested!: () => void;
@@ -246,30 +246,27 @@ test("forking the default theme builds and passes every gate", async () => {
   expect(sandbox).toBe("none");
 });
 
-test("a token change builds on the fast path and previews behind its token", async () => {
+test("a version with other colours previews behind its token", async () => {
   test.setTimeout(6 * 60_000);
-  await page.goto("/themes");
-  const editor = page.getByRole("region", { name: "Colours, fonts and corners" });
-  await editor.getByRole("textbox", { name: "Buy button", exact: true }).fill(GREEN);
-  tokens = latest() + 1;
-  await editor.getByRole("button", { name: "Save as a new version" }).click();
-  await expect(page.getByText(`Version ${tokens} is being built and checked.`)).toBeVisible();
-  const result = await settled(tokens);
+  const files = defaultTheme();
+  const own = JSON.parse(files.get("theme.tokens.json")?.toString() ?? "");
+  own.colors.buy = GREEN;
+  files.set("theme.tokens.json", Buffer.from(JSON.stringify(own)));
+  green = latest() + 1;
+  await upload("green.tar.gz", archive(files));
+  await expect(page.getByText(`Version ${green} is being built and checked.`)).toBeVisible();
+  const result = await settled(green);
   expect(result.failures).toEqual([]);
   expect(result.status).toBe("ready");
-  const [pipeline] = sql(
-    `SELECT checks->>'pipeline' FROM theme_revisions WHERE tenant_id = ${DEMO} AND number = ${tokens}`,
-  );
-  expect(pipeline).toBe("tokens");
 
   // Preview in the admin: a sandboxed iframe on the preview origin.
   await page.goto("/themes");
   await newVersion().getByRole("button", { name: "Preview" }).click();
-  const frame = page.locator(`iframe[title="Preview of version ${tokens}"]`);
+  const frame = page.locator(`iframe[title="Preview of version ${green}"]`);
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
   const src = (await frame.getAttribute("src")) ?? "";
   expect(src).toMatch(
-    new RegExp(`^http://preview-${tokens}--demo\\.localhost:${port}/\\?preview_token=`),
+    new RegExp(`^http://preview-${green}--demo\\.localhost:${port}/\\?preview_token=`),
   );
   await expect(frame.contentFrame().locator("main")).toBeVisible();
   expect(
@@ -284,11 +281,11 @@ test("a token change builds on the fast path and previews behind its token", asy
   // Token-bound: no token, or this token on another revision's host, gets nothing.
   const stranger = await context.browser()?.newContext();
   const p = await stranger?.newPage();
-  const bare = await p?.goto(`http://preview-${tokens}--demo.localhost:${port}/`);
+  const bare = await p?.goto(`http://preview-${green}--demo.localhost:${port}/`);
   expect(bare?.status()).toBe(401);
   const token = new URL(src).searchParams.get("preview_token") ?? "";
   const other = await p?.goto(
-    `http://preview-${tokens - 1}--demo.localhost:${port}/?preview_token=${token}`,
+    `http://preview-${green - 1}--demo.localhost:${port}/?preview_token=${token}`,
   );
   expect(other?.status()).toBe(401);
   const good = await p?.goto(src);
@@ -307,23 +304,19 @@ test("publishing changes the storefront; rolling back restores it", async () => 
   const before = await buyColor(shopPage);
   expect(before).not.toBe(GREEN);
   await openHistory();
-  const editor = page.getByRole("region", { name: "Colours, fonts and corners" });
-  await editor.getByRole("textbox", { name: "Buy button", exact: true }).fill("#123456");
   await newVersion().getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "This version has other colours, fonts or corners than your shop has now.",
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText(`Version ${tokens} is live.`)).toBeVisible();
+  await expect(page.getByText(`Version ${green} is live.`)).toBeVisible();
   await expect(newVersion()).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
-    `Version ${tokens}`,
+    `Version ${green}`,
   );
   await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
     /Newest version that is not live.*Version \d+/,
   );
-  await expect(editor.getByRole("alert")).toContainText("Another version went live");
-  await expect(editor.getByRole("button", { name: "Save as a new version" })).toBeDisabled();
-  await editor.getByRole("button", { name: "Load the current ones" }).click();
-  await expect(editor.getByRole("alert")).toHaveCount(0);
-  await expect(editor.getByRole("textbox", { name: "Buy button", exact: true })).toHaveValue(GREEN);
   await shopPage.reload();
   expect(await buyColor(shopPage)).toBe(GREEN);
   const audit = sql(

@@ -72,9 +72,9 @@ Residual risks (accepted, documented):
 
 | Step | Container | Gate |
 |---|---|---|
-| `static` | none | unpack + tree re-check; contract lint (foreign fetch, URL imports, eval, inline scripts/handlers, `set:html` outside sanitized HTML/JSON-LD, cookies, `cloudflare:*`, required routes, tokens schema, locked platform files, no content collections); `astro check` (skipped for token-only revisions) |
+| `static` | none | unpack + tree re-check; contract lint (foreign fetch, URL imports, eval, inline scripts/handlers, `set:html` outside sanitized HTML/JSON-LD, cookies, `cloudflare:*`, required routes, tokens schema, locked platform files, no content collections); `astro check` |
 | `build` | none | `astro build` with the tenant's `ASTRO_KEY` (HMAC of `THEME_SECRET`, reproducible: same source → same artifact id), `theme-kit pack`, then `verifyArtifact` in the builder and registration by the API (`checking`) |
-| `check` | internal | on `https://preview-<n>--<shop>` via Caddy (h2, `--host-resolver-rules=MAP *.localhost caddy`): `theme-kit measure` (Lighthouse mobile, one run per page, median of up to 3 near or over a limit, skipped for token-only; JS gzip first load + full scroll, with and without the consented RUM visit; calls per page ≤ 10; axe serious/critical = 0; CSP violations; third-party origins) on home, the fullest category and its first product; `theme-kit smoke --preview` (browse → category → product → add to cart → handoff reaches "Checkout is disabled in preview"; skipped for token-only); merchant screenshots (home/category/product × mobile/desktop, private bucket) |
+| `check` | internal | on `https://preview-<n>--<shop>` via Caddy (h2, `--host-resolver-rules=MAP *.localhost caddy`): `theme-kit measure` (Lighthouse mobile, one run per page, median of up to 3 near or over a limit; JS gzip first load + full scroll, with and without the consented RUM visit; calls per page ≤ 10; axe serious/critical = 0; CSP violations; third-party origins) on home, the fullest category and its first product; `theme-kit smoke --preview` (browse → category → product → add to cart → handoff reaches "Checkout is disabled in preview"); merchant screenshots (home/category/product × mobile/desktop, private bucket) |
 | `functional` | internal | the revision's `checks/*.spec.ts` (Playwright, `baseURL` = preview) — the hook WP24's AI loop writes one per change; untrusted, exit code only |
 
 `static` and `build` start together. The artifact goes to the API, and a preview exists, only after both passed.
@@ -97,14 +97,12 @@ Why 80 %: over 18 single runs on the demo home, category and product page (2 CPU
 main thread the lowest TBT was 87 % of its median. A page whose median is over a limit would have to
 read more than 20 % too low to pass on one run.
 
-The token fast path is only granted on a base revision that passed the full gates (`ready`/`published`/`superseded`) or follows the platform default; otherwise `409 base_not_validated`.
-
 `ready` needs every gate; failures are stored as readable reasons in `checks.failures`
 (`lint: src/x.astro:2 foreign-fetch: …`, `budget /p/x: JS 58.6 kB gz > 30`, build log tail).
 Measured on the local stack (seeded demo shop, 2026-12-24): a full pipeline takes 35-39 s (static
-beside build 5-6 s, page visits 9 s, Lighthouse 15 s, smoke and six screenshots 5-6 s); a token-only
-one 17-19 s. The serial version took 104-114 s and 40-42 s on the same machine and day. A page near or
-over a limit adds about 10 s for its two extra Lighthouse runs. The report has the time of each part:
+beside build 5-6 s, page visits 9 s, Lighthouse 15 s, smoke and six screenshots 5-6 s).
+The serial version took 104-114 s on the same machine and day. A page near or over a limit adds
+about 10 s for its two extra Lighthouse runs. The report has the time of each part:
 `ms` per step, and `browser_ms` and `lighthouse_ms` on `budget`.
 
 ## 4. Revisions, publish, rollback, reset, GC
@@ -114,9 +112,8 @@ over a limit adds about 10 s for its two extra Lighthouse runs. The report has t
   (A9), one transaction with `FOR UPDATE` on `theme_active`, audit (`theme.published` /
   `theme.rolled_back`), then an edge purge of the tenant.
 - Fork = the default theme's source (`make theme-build` publishes it with the default artifact,
-  deterministic tar.gz) copied to `theme-sources/<tenant>/<revision>.tar.gz`. Token edit = the
-  base revision's source with a new `theme.tokens.json`. Reset = the latest default source +
-  the live look. A tenant that publishes a custom revision stops following new defaults
+  deterministic tar.gz) copied to `theme-sources/<tenant>/<revision>.tar.gz`. Reset = the latest
+  default source + the live look. A tenant that publishes a custom revision stops following new defaults
   (A30); rolling back to a default revision follows the default again.
 - Look (SHOP-175) = the colours, fonts and corners of a revision: the newest `theme_looks` row
   of the revision, else the tokens of its artifact. Publishing one (`POST /admin/v1/themes/look`)
