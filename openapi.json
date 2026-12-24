@@ -36484,7 +36484,8 @@
           "supplier_address",
           "customer_company_id",
           "customer_tax_id",
-          "customer_address"
+          "customer_address",
+          "vat_in_euros"
         ]
       },
       "MoneyView": {

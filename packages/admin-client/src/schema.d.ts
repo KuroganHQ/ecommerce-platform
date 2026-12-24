@@ -8784,7 +8784,7 @@ export interface components {
          * @description What the file needs and the document lacks.
          * @enum {string}
          */
-        Missing: "supplier_company_id" | "supplier_tax_id" | "supplier_vat_id" | "supplier_address" | "customer_company_id" | "customer_tax_id" | "customer_address";
+        Missing: "supplier_company_id" | "supplier_tax_id" | "supplier_vat_id" | "supplier_address" | "customer_company_id" | "customer_tax_id" | "customer_address" | "vat_in_euros";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */

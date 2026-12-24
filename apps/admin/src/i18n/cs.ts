@@ -106,6 +106,7 @@ export const cs: Dictionary = {
       customer_company_id: "IČO zákazníka",
       customer_tax_id: "DIČ zákazníka",
       customer_address: "ulice, město nebo PSČ zákazníka",
+      vat_in_euros: "DPH v eurech, protože prodej je v jiné měně",
     },
   },
   assistant: {

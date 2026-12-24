@@ -107,6 +107,7 @@ export const en = {
       customer_company_id: "the customer's company ID (IČO)",
       customer_tax_id: "the customer's tax ID (DIČ)",
       customer_address: "the customer's street, city or postcode",
+      vat_in_euros: "the VAT in euros, because the sale is in another currency",
     },
   },
   assistant: {

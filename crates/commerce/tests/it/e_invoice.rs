@@ -277,3 +277,16 @@ fn what_is_missing_is_named_and_no_file_is_made() {
     );
     assert_eq!(ubl::xml(&doc).unwrap_err().code(), "e_invoice_incomplete");
 }
+
+#[test]
+fn a_sale_in_another_currency_lacks_the_vat_in_euros() {
+    let mut src = order();
+    src.currency = Currency::Czk;
+    let doc = document::invoice(&src, issue("FV202700003", "stripe", true));
+    assert!(ubl::needed(&doc, "SK"));
+    assert_eq!(
+        serde_json::to_value(ubl::missing(&doc)).unwrap(),
+        serde_json::json!(["vat_in_euros"])
+    );
+    assert_eq!(ubl::xml(&doc).unwrap_err().code(), "e_invoice_incomplete");
+}

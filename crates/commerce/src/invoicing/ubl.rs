@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 use super::document::{DocLine, Document, DocumentKind, LineKind};
 use crate::company::{VatTreatment, compact, digits};
-use crate::money::div_round_half_up;
+use crate::money::{Currency, div_round_half_up};
 use crate::tax::TaxRate;
 
 /// Whether the act requires an e-invoice (§ 85o(2) and (3) of Slovak Act No. 222/2004): a
@@ -35,6 +35,8 @@ pub enum Missing {
     CustomerCompanyId,
     CustomerTaxId,
     CustomerAddress,
+    /// § 74(1)(i) of the act; a document in another currency does not state it.
+    VatInEuros,
 }
 
 const COMMERCIAL_INVOICE: &str = "380";
@@ -103,6 +105,9 @@ fn parties(d: &Document) -> Result<(Party<'_>, Party<'_>), Vec<Missing>> {
         {
             missing.push(field);
         }
+    }
+    if d.currency != Currency::Eur {
+        missing.push(Missing::VatInEuros);
     }
     if missing.is_empty() {
         Ok((supplier, customer))

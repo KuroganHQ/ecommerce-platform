@@ -74,6 +74,17 @@ test("staff download the e-invoice of a Slovak company, or read what it lacks", 
     main.getByText("The e-invoice file cannot be made. Missing or not valid: your tax ID (DIČ)."),
   ).toBeVisible();
   await expect(main.getByRole("button", { name: "E-invoice (XML)" })).toHaveCount(0);
+  await expect(main.getByText("Complete your own details")).toBeVisible();
   await expectAccessible(page, "order without its e-invoice");
+
+  overrideInvoiceSupplier(SELLER);
+  sql(
+    `UPDATE invoices SET document = jsonb_set(document, '{currency}', '"CZK"')
+     WHERE order_id = '${id}'`,
+  );
+  await page.reload();
+  await expect(main.getByText("Missing or not valid: the VAT in euros")).toBeVisible();
+  await expect(main.getByText("Complete your own details")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "E-invoice (XML)" })).toHaveCount(0);
   await page.context().close();
 });
