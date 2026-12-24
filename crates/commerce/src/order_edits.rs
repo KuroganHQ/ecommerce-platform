@@ -94,6 +94,8 @@ pub struct OrderEditPreview {
     pub difference: MoneyView,
     /// What the customer of a paid order gets back; only an admin can confirm such a change.
     pub refund: Option<MoneyView>,
+    /// The refund is a bank transfer: confirming needs `iban`.
+    pub needs_iban: bool,
     /// The documents of a change of an invoiced order.
     pub documents: Vec<EditDocument>,
     /// Send it back to apply exactly this change. Another change of the order or of a price makes
@@ -242,6 +244,10 @@ impl Prepared {
         self.settlement.as_ref().map_or(0, |s| s.refund_minor)
     }
 
+    fn needs_iban(&self) -> bool {
+        self.refund_minor() > 0 && self.order.payment_method == MethodKind::BankTransfer.as_str()
+    }
+
     fn documents(&self) -> &[EditDocument] {
         self.settlement.as_ref().map_or(&[], |s| &s.documents)
     }
@@ -307,6 +313,7 @@ impl Prepared {
             new_total: money(self.new_total()),
             difference: money(self.new_total() - self.order.total_minor),
             refund: Some(self.refund_minor()).filter(|m| *m > 0).map(money),
+            needs_iban: self.needs_iban(),
             documents: self.documents().to_vec(),
             confirmation: self.confirmation(),
         }
@@ -867,6 +874,12 @@ async fn price_and_write(
         });
     }
     let iban = refunds::clean_iban(r.input.iban.as_deref())?;
+    if p.needs_iban() && iban.is_none() {
+        return Err(invalid(
+            "iban_required",
+            "enter the account the money goes back to",
+        ));
+    }
     let intents = payable_intents(&mut tx, &p).await?;
     if intents.iter().any(|i| !cancelled.contains(i)) {
         let account = stripe::account(&mut tx).await?.ok_or(Error::NotFound)?;
@@ -965,7 +978,7 @@ async fn settle_paid(
     now: DateTime<Utc>,
 ) -> Result<Option<Uuid>, Error> {
     let order_id = p.order.id;
-    let reason = match Locale::from_tag(&p.ctx.locale) {
+    let reason = match Locale::from_tag(&s.kept.locale) {
         Locale::Cs => "změna objednávky",
         Locale::Sk => "zmena objednávky",
         Locale::En => "order changed",
@@ -1005,8 +1018,9 @@ async fn tell_customer(
         o.payment.status,
         PaymentStatus::Unpaid | PaymentStatus::Failed
     );
-    let refund = shown.refund.as_ref().map(|amount| {
-        json!({ "amount": amount.formatted, "iban": iban.as_deref().unwrap_or_default(),
+    let refund = shown.refund.as_ref().map(|back| {
+        let amount = Money::new(back.amount_minor, o.currency).format(Locale::from_tag(&o.locale));
+        json!({ "amount": amount, "iban": iban.as_deref().unwrap_or_default(),
                 "method": match (method, &iban) {
                     (MethodKind::Stripe, _) => "card",
                     (_, Some(_)) => "bank",

@@ -932,9 +932,7 @@ pub async fn cancel(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut o = orders::lock(&mut tx, order_id).await?;
     let paid = matches!(o.payment_status.as_str(), "paid" | "partially_refunded");
-    if paid {
-        invoicing::ensure_no_invoice_pending(&mut tx, order_id).await?;
-    }
+    invoicing::ensure_no_invoice_pending(&mut tx, order_id).await?;
     let live = sqlx::query!(
         "SELECT id, status FROM shipments WHERE order_id = $1 AND status <> 'cancelled'",
         order_id

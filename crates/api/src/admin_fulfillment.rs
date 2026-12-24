@@ -528,7 +528,7 @@ pub struct OutdatedOrderEdit {
         (status = 200, body = OrderEditPreview),
         (status = 403, description = "insufficient_role", body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
-        (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change | iban_required | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn edit_order(

@@ -370,6 +370,14 @@ async fn pieces_refunded_before_a_change_stay_refunded_once(db: PgPool) {
     let documents = c.documents(id).await;
     let totals: Vec<i64> = documents.iter().map(|d| d.totals.gross_minor).collect();
     assert_eq!(totals, [65_500, -14_900, -29_800]);
+    let total = c.order(id).await["order"]["total"]["amount_minor"].clone();
+    assert_eq!(total, 35_700);
+    let (documented, ordered) = c.sums(id).await;
+    let (rate, gross, vat) = ordered[0].clone();
+    assert_eq!(documented, [(rate, gross - 14_900, vat - 2_586)]);
+    let (_, _, text) = c.emails().await.pop().unwrap();
+    assert!(text.contains("Zpět dostanete 298,00"), "{text}");
+    assert!(text.contains("Celkem: 357,00"), "{text}");
     let (_, rest) = c
         .as_owner(&format!("{url}/preview"), json!({"shipping": true}))
         .await;
@@ -431,7 +439,15 @@ async fn a_shop_without_vat_credits_exactly_what_was_paid(db: PgPool) {
 async fn sales_figures_count_a_change_once(db: PgPool) {
     let c = setup(db).await;
     let id = c.sell("stripe").await;
+    c.sql("UPDATE orders SET locale = 'en' WHERE id = $1", id)
+        .await;
     c.change_paid(id, without(&c.order(id).await, 1)).await;
+    let (_, _, text) = c.emails().await.pop().unwrap();
+    assert!(text.contains("You get CZK\u{a0}149.00 back"), "{text}");
+    assert_eq!(
+        c.documents(id).await[1].reason.as_deref(),
+        Some("order changed")
+    );
     let line = line_id(&c.order(id).await, 0).clone();
     let today = chrono::Utc::now().date_naive();
     let url = format!("/admin/v1/analytics/dashboard?from={today}&to={today}");
@@ -498,4 +514,68 @@ async fn equal_added_items_are_one_line_and_their_number_is_limited(db: PgPool) 
     let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
     c.refused(id, &json!({"add": many}), unprocessable, "too_many_lines")
         .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refunded_order_is_cancelled_only_after_its_last_invoice_and_ends_at_zero(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("bank_transfer").await;
+    c.sql(
+        "INSERT INTO bank_transactions (id, tenant_id, bank_account_id, attempt_id, bank_tx_id,
+             booked_on, amount_minor, currency, source, raw, status)
+         SELECT gen_random_uuid(), a.tenant_id, b.id, a.id, 'short', current_date, 10000, 'CZK',
+             'camt053', '{}', 'matched'
+         FROM payment_attempts a JOIN bank_accounts b ON b.tenant_id = a.tenant_id
+         WHERE a.order_id = $1",
+        id,
+    )
+    .await;
+    c.price(0, 100).await;
+    let swap = c.swap(&c.order(id).await, 1, 0);
+    let shown = c.change_paid(id, swap).await;
+    assert_eq!(shown["refund"]["amount_minor"], 10_000);
+    assert_eq!(c.order(id).await["order"]["payment"]["status"], "refunded");
+
+    let cancel = format!("/admin/v1/orders/{id}/cancel");
+    let (status, body) = c.as_owner(&cancel, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "invoice_pending");
+    assert!(matches!(c.issue(id).await, Issued::New(_)));
+    let (status, body) = c.as_owner(&cancel, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(matches!(c.issue(id).await, Issued::Existing(_)));
+    let totals = c.documents(id).await;
+    let left: i64 = totals.iter().map(|d| d.totals.gross_minor).sum();
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_transfer_goes_back_only_to_an_account_staff_entered(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("bank_transfer").await;
+    let before = c.order(id).await;
+    let changes = without(&before, 1);
+    let (_, shown) = c.preview(id, &changes).await;
+    assert_eq!(shown["needs_iban"], true);
+    let url = format!("/admin/v1/orders/{id}/edits");
+    for (iban, code) in [
+        (Value::Null, "iban_required"),
+        (json!(" "), "iban_required"),
+        (json!("CZ00"), "invalid_iban"),
+    ] {
+        let body = json!({"changes": changes, "confirmation": shown["confirmation"], "iban": iban});
+        let key = Uuid::now_v7().to_string();
+        let call = Call::post(&url, body).key(&key);
+        let (status, body) = c.pay.admin(call, &c.pay.owner).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], code);
+    }
+    assert_eq!(c.order(id).await, before);
+
+    c.price(1, 12_900).await;
+    let (_, same) = c.preview(id, &c.swap(&before, 0, 1)).await;
+    assert_eq!(same["needs_iban"], false);
+    let card = c.sell("stripe").await;
+    let (_, card) = c.preview(card, &without(&c.order(card).await, 1)).await;
+    assert_eq!(card["needs_iban"], false);
 }
