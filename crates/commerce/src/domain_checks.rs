@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use platform::Error;
 use platform::config::DomainConfig;
 use platform::db::{TenantTx, tenant_tx};
@@ -25,6 +25,7 @@ pub const JOB: &str = "domains.check";
 /// How long a domain is checked by itself after it was added or "Check now".
 const CHECK_HOURS: i64 = 72;
 const CHECK_NOW_PAUSE_SECS: i64 = 30;
+const POSTGRES_SUBSECOND_DIGITS: u16 = 6;
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// DNS answers are other people's text: keep what a person needs to recognise them.
 const MAX_FOUND: usize = 5;
@@ -254,7 +255,6 @@ impl Checker {
             .json()
             .await
             .map_err(unavailable)?;
-        // Any other status is the resolver failing, not the name lacking a record.
         match answers.status {
             NO_ERROR | NO_SUCH_NAME => Ok(answers.answer),
             status => Err(Error::Unavailable(format!("DNS lookup: status {status}"))),
@@ -513,9 +513,7 @@ async fn state(db: &PgPool, tenant_id: Uuid, due: &Due) -> Result<Option<State>,
 
 /// When the first check of a new domain is due and until when it is repeated.
 pub(crate) fn window() -> (DateTime<Utc>, DateTime<Utc>) {
-    let now = Utc::now();
-    // Postgres keeps microseconds; the job is matched on the exact value.
-    let now = DateTime::from_timestamp_micros(now.timestamp_micros()).unwrap_or(now);
+    let now = Utc::now().trunc_subsecs(POSTGRES_SUBSECOND_DIGITS);
     (now, now + TimeDelta::hours(CHECK_HOURS))
 }
 

@@ -724,7 +724,6 @@ async fn an_unproven_domain_does_not_block_the_shop_that_proves_it(db: PgPool) {
         .unwrap();
     assert_eq!(resolved.tenant_slug, "beta");
 
-    // Proven: the other shop can neither prove it later nor add it again.
     let late = tenancy::verify_domain(&runtime, host, &[typed_in.txt_value()]).await;
     assert_eq!(late.unwrap_err().code(), "domain_unavailable");
     tenancy::create_tenant(&runtime, &owner("gamma"))

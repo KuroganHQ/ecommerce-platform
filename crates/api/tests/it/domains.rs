@@ -122,7 +122,6 @@ async fn another_shops_domain_is_out_of_reach(owner: PgPool) {
         assert_eq!(refusal(&s, "owner-b", b, call).await.0, 404);
     }
 
-    // Unproven, the name is still free to type in; proven by A, B is told that and nothing else.
     assert_eq!(
         refusal(&s, "owner-b", b, Call::post(LIST, add(market_b)))
             .await

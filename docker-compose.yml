@@ -22,7 +22,6 @@ x-runtime-db: &runtime-db
   RUST_LOG: ${RUST_LOG:-info}
   # WP14: key for stored integration secrets (webhook signing secrets, AES-256-GCM).
   SECRETS_KEY: ${SECRETS_KEY:-0000000000000000000000000000000000000000000000000000000000000001}
-  # Shops' own domains: what merchants point at. DNS and certificates come from the mocks here.
   DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-shops.localhost}
   DOMAIN_APEX_ADDRESSES: ${DOMAIN_APEX_ADDRESSES:-}
   DNS_QUERY_URL: http://mocks:4010/dns/query

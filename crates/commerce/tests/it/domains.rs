@@ -251,7 +251,6 @@ async fn a_domain_is_checked_until_it_works_and_says_what_is_wrong(owner: PgPool
             .all(|r| r.status == RecordStatus::Unchecked)
     );
 
-    // No TXT record, an old web host, and an alias to somebody else's shop system.
     shop.net.set(HOST, 1, &[(1, "198.51.100.7")]);
     shop.net
         .set(&checkout, 1, &[(5, "old.example."), (1, "198.51.100.8")]);
@@ -268,7 +267,6 @@ async fn a_domain_is_checked_until_it_works_and_says_what_is_wrong(owner: PgPool
     );
     assert!(d.checked_at.is_some() && d.next_check_at > d.checked_at);
 
-    // Proven, but the addresses are still wrong.
     let value = format!("\"{}\"", added.txt_value());
     shop.net.set(&added.txt_name(), 16, &[(16, &value)]);
     shop.check().await.unwrap();
@@ -276,7 +274,6 @@ async fn a_domain_is_checked_until_it_works_and_says_what_is_wrong(owner: PgPool
     assert_eq!(d.state, DomainState::WaitingDns);
     assert_eq!(d.records[0].status, RecordStatus::Ok);
 
-    // Right addresses; the certificate covers the shop but not its checkout yet.
     shop.net.alias(HOST);
     shop.net.alias(&checkout);
     shop.net.0.lock().unwrap().certificates = vec![HOST.into()];
@@ -294,11 +291,9 @@ async fn a_domain_is_checked_until_it_works_and_says_what_is_wrong(owner: PgPool
 async fn an_address_without_cname_must_be_only_ours(owner: PgPool) {
     let shop = Shop::new(&owner).await;
     shop.add(HOST).await;
-    // A provider that flattens the CNAME answers with our address.
     shop.net.set(HOST, 1, &[(1, "192.0.2.10")]);
     shop.check().await.unwrap();
     assert_eq!(shop.get(HOST).await.records[1].status, RecordStatus::Ok);
-    // The registrar's parking page is still there over IPv6.
     shop.net.set(HOST, 28, &[(28, "2001:db8::7")]);
     shop.check().await.unwrap();
     let r = &shop.get(HOST).await.records[1];
@@ -373,7 +368,6 @@ async fn the_main_domain_takes_the_redirects_and_the_links(owner: PgPool) {
     assert!(ctx.url("/").contains(HOST), "canonical and email links");
     drop(tx);
 
-    // Broken later: nobody is sent to a main domain that does not work.
     shop.net.set(HOST, 1, &[(1, "198.51.100.7")]);
     shop.a_minute_later().await;
     shop.check_now(HOST).await.unwrap();
@@ -401,7 +395,6 @@ async fn removing_a_domain_never_leaves_the_shop_without_a_main_one(owner: PgPoo
     shop.remove(HOST).await.unwrap();
     assert_eq!(shop.main().await, "alpha.localhost");
 
-    // The same shop can connect it again.
     shop.working(HOST).await;
     let mut tx = tenant_tx(&shop.db, shop.tenant).await.unwrap();
     let actions: Vec<String> =

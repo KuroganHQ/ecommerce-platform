@@ -65,7 +65,6 @@ CREATE TRIGGER domain_updated_proven AFTER UPDATE OF verified_at ON platform.dom
     FOR EACH ROW WHEN (OLD.verified_at IS NULL AND NEW.verified_at IS NOT NULL)
     EXECUTE FUNCTION platform.domain_proven();
 
--- app_runtime may not delete checkout origins itself; the claim stays.
 CREATE FUNCTION platform.domain_removed() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''

@@ -564,7 +564,6 @@ struct Held {
 
 async fn held(tx: &mut TenantTx, host: &str) -> Result<Held, Error> {
     let host = normalize_host(host)?;
-    // Every change of a market's main domain takes the market's rows in one order.
     sqlx::query_as!(
         Held,
         r#"SELECT d.hostname, d.market_id, d.is_primary AS is_main,
