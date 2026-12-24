@@ -503,6 +503,54 @@ async fn a_section_names_only_what_the_shop_has(db: PgPool) {
         .await;
 }
 
+impl Ctx {
+    async fn editor(&self) -> Value {
+        let (status, body) = self.admin(Call::get(HOME)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn sql(&self, sql: &'static str, id: Uuid) {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query(sql).bind(id).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn market_added_later(&self) -> Uuid {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let market = commerce::markets::NewMarket {
+            code: "pl".into(),
+            name: "Polska".into(),
+            country_codes: vec!["PL".into()],
+            currency: "EUR".into(),
+            default_locale: "pl".into(),
+            locales: vec!["pl".into()],
+            tax_mode: commerce::markets::TaxMode::Gross,
+            is_default: false,
+        };
+        let id = commerce::markets::create(&mut tx, "clerk", &market)
+            .await
+            .unwrap()
+            .id;
+        for sql in [
+            "INSERT INTO platform.hostname_claims (hostname, tenant_id, platform_issued)
+             VALUES ('later.localhost', $1, true)",
+            "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
+             VALUES ('later.localhost', $1, $2, true, now())",
+        ] {
+            let query = sqlx::query(sql).bind(self.shop.tenant);
+            let query = if sql.contains("$2") {
+                query.bind(id)
+            } else {
+                query
+            };
+            query.execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        id
+    }
+}
+
 fn every_type(c: &Ctx, picture: Uuid) -> Value {
     let mut story = story("s-story");
     story["image"] = json!({"asset_id": picture, "alt": {"cs": "Dílna", "sk": "Dielňa"}});
@@ -555,6 +603,214 @@ async fn staff_publish_and_put_back_a_page_with_any_sections(db: PgPool) {
     assert_eq!(outline(&c.home(c.shop.cz).await), shown);
     c.restore(&versions[3]).await;
     assert_eq!(c.home(c.shop.cz).await["sections"], before["sections"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_discarded_draft_is_gone_and_the_live_page_stays(db: PgPool) {
+    let c = setup(&db, "home-discard").await;
+    c.publish(&title("Jaro")).await;
+    let saved = c.save(&title("Léto")).await;
+    for _ in 0..2 {
+        let (status, body) = c.admin(Call::delete(DRAFT)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    }
+    assert_eq!(c.editor().await["draft"], Value::Null);
+    c.refused(Call::post(PUBLISH, saved), "home_draft_changed")
+        .await;
+    assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_goes_live_with_a_description_or_as_decoration(db: PgPool) {
+    let c = setup(&db, "home-alt").await;
+    let asset = c.asset(c.shop.tenant, "ready").await;
+    let page = |image: Value, hidden: bool| {
+        let mut story = story("s-story");
+        story["image"] = image;
+        story["hidden"] = json!(hidden);
+        json!({ "hero": {"image": {"asset_id": asset}}, "sections": [story] })
+    };
+    let bare = json!({ "asset_id": asset });
+    let saved = c.save(&page(bare.clone(), false)).await;
+    let (status, body) = c.admin(Call::post(PUBLISH, saved)).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("home_picture_undescribed")
+        ),
+        "{body}"
+    );
+    assert_eq!(c.versions().await.len(), 0);
+
+    c.publish(&page(bare, true)).await;
+    let described = json!({"asset_id": asset, "alt": {"cs": "Dílna", "sk": "Dielňa"}});
+    c.publish(&page(described, false)).await;
+    let decoration = json!({"asset_id": asset, "decorative": true});
+    c.publish(&page(decoration, false)).await;
+    assert_eq!(c.home(c.shop.cz).await["sections"][1]["image"]["alt"], "");
+
+    let mut both = story("s-story");
+    both["image"] = json!({
+        "asset_id": asset, "decorative": true, "alt": {"cs": "Dílna", "sk": "Dielňa"},
+    });
+    c.refused_draft(json!([both]), "invalid_home", "described decoration")
+        .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn personal_picks_keep_their_place_in_a_market_added_later(db: PgPool) {
+    let c = setup(&db, "home-later").await;
+    let sections = json!([
+        in_market(story("s-cz"), c.shop.cz),
+        in_market(story("s-sk"), c.shop.sk),
+        story("s-all"),
+        {"id": "for-you", "type": "for_you"},
+    ]);
+    let draft = json!({ "hero": {}, "sections": sections });
+    c.publish(&draft).await;
+    let saved = c.save(&draft).await;
+    let later = c.market_added_later().await;
+
+    let picks = ("for_you", "");
+    assert!(outline(&c.home(c.shop.cz).await).contains(&picks));
+    assert_eq!(
+        outline(&c.home(later).await),
+        [("hero", ""), ("text_picture", "")]
+    );
+    let (status, body) = c.admin(Call::post(PUBLISH, saved)).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_home")),
+        "{body}"
+    );
+    let live = c.versions().await;
+    c.restore(&live[0]).await;
+    assert_eq!(outline(&c.home(later).await).len(), 2, "undo still works");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picked_product_in_stock_again_reaches_the_cached_page(db: PgPool) {
+    let c = setup(&db, "home-restock").await;
+    c.publish(&json!({ "hero": {}, "sections": picked(&[c.shop.product]) }))
+        .await;
+    c.sql(
+        "UPDATE inventory_levels SET on_hand = 0 WHERE variant_id IN
+         (SELECT id FROM variants WHERE product_id = $1)",
+        c.shop.product,
+    )
+    .await;
+    let mut other = testkit::catalog::product_input("OTHER", 1);
+    other.category_ids = vec![c.shop.category];
+    testkit::catalog::create(&c.runtime, c.shop.tenant, &other).await;
+    c.sql(
+        "UPDATE products SET created_at = now() - interval '1 year' WHERE id = $1",
+        c.shop.product,
+    )
+    .await;
+
+    let sold_out = c.home(c.shop.cz).await;
+    assert_eq!(outline(&sold_out), [("hero", "")]);
+    let tag = json!(format!("product:{}", c.shop.product));
+    assert!(
+        sold_out["cache"]["tags"].as_array().unwrap().contains(&tag),
+        "{}",
+        sold_out["cache"]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_editor_says_what_a_draft_lacks(db: PgPool) {
+    let c = setup(&db, "home-lacks").await;
+    let fresh = c.editor().await;
+    let ids = |sections: &Value| -> Vec<String> {
+        let sections = sections.as_array().unwrap().iter();
+        sections
+            .map(|s| s["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        ids(&fresh["sections"]),
+        [
+            "categories",
+            "by-category",
+            "featured",
+            "for-you",
+            "spotlight",
+            "home-blog"
+        ]
+    );
+    assert_eq!(fresh["draft"], Value::Null);
+    assert_eq!(fresh["supported_sections"], json!(["hero"]), "no theme yet");
+    assert_eq!(fresh["missing_translations"], json!([]));
+    let no_posts =
+        |market: Uuid| json!({"section": "home-blog", "market": market, "reason": "no_posts"});
+    let empty =
+        |home: &Value, why: &Value| home["empty_sections"].as_array().unwrap().contains(why);
+    assert!(empty(&fresh, &no_posts(c.shop.cz)) && empty(&fresh, &no_posts(c.shop.sk)));
+
+    c.sql(
+        "UPDATE inventory_levels SET on_hand = 0 WHERE variant_id IN
+         (SELECT id FROM variants WHERE product_id = $1)",
+        c.shop.product,
+    )
+    .await;
+    let closed = c.collection().await;
+    c.sql(
+        "UPDATE collections SET ends_at = now() - interval '1 day' WHERE id = $1",
+        closed,
+    )
+    .await;
+    let mut czech = story("s-cs");
+    czech["heading"] = json!({"cs": "Náš příběh"});
+    czech["text"] = json!({"cs": "Šijeme doma."});
+    czech["image_side"] = json!("left");
+    let mut hidden = czech.clone();
+    hidden["id"] = json!("s-hidden");
+    hidden["hidden"] = json!(true);
+    let mut only_cz = czech.clone();
+    only_cz["id"] = json!("s-only");
+    let sections = json!([
+        czech,
+        hidden,
+        in_market(only_cz, c.shop.cz),
+        picked(&[c.shop.product])[0],
+        {"id": "s-old", "type": "products", "layout": "row",
+         "source": {"kind": "collection", "id": closed}},
+    ]);
+    let hero = json!({"title": {"sk": "Leto"}});
+    let saved = c.save(&json!({ "hero": hero, "sections": sections })).await;
+
+    let home = c.editor().await;
+    assert_eq!(home["draft"]["id"], saved["draft"]);
+    assert_eq!(home["draft"]["hero"], hero);
+    assert_eq!(home["draft"]["sections"], sections);
+    assert_eq!(
+        ids(&home["sections"]),
+        ids(&fresh["sections"]),
+        "the live ones"
+    );
+    assert_eq!(
+        home["missing_translations"],
+        json!([
+            {"section": "hero", "locale": "cs"},
+            {"section": "s-cs", "locale": "sk"},
+        ])
+    );
+    let market = c.shop.cz;
+    let in_cz: Vec<&Value> = home["empty_sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["market"] == market.to_string())
+        .collect();
+    assert_eq!(
+        json!(in_cz),
+        json!([
+            {"section": "s-picked", "market": market, "reason": "sold_out"},
+            {"section": "s-old", "market": market, "reason": "collection_closed"},
+        ])
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

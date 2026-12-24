@@ -457,7 +457,6 @@ pub async fn save_draft(
 pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
     lock_unless_tested(tx).await?;
     let number = begin_version(tx).await?;
-    let live = stored(tx, Shown::Live).await?;
     let published = sqlx::query!(
         "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
          WHERE id = $3 AND number IS NULL RETURNING sections, own_sections",
@@ -473,13 +472,6 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
     })?;
     let published = Content::parse(published.sections, published.own_sections)?;
     sections::check_ready(tx, &published.sections()).await?;
-    if published.own_sections != live.own_sections {
-        return Err(Error::Conflict {
-            code: "home_sections_not_open",
-            detail: "only the hero can be published until themes are checked with a full home page"
-                .into(),
-        });
-    }
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
