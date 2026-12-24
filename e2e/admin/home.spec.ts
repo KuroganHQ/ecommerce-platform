@@ -19,6 +19,7 @@ const declaration = `home-${run}`;
 
 let page: Page;
 let flagged = "";
+let second = "";
 
 test.beforeAll(async ({ browser }) => {
   const ofDemo = "tenant_id = (SELECT id FROM platform.tenants WHERE slug = 'demo')";
@@ -27,6 +28,12 @@ test.beforeAll(async ({ browser }) => {
        AND status = 'delivered' AND exception IS NULL ORDER BY id DESC LIMIT 2`,
   ).split("\n");
   flagged = late;
+  second =
+    sql(
+      `INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency, completed_at)
+       SELECT tenant_id, id, 'fake', 'succeeded', 50000, 'CZK', now() FROM orders WHERE id = '${flagged}'
+       RETURNING id`,
+    ).split("\n")[0] ?? "";
   sql(`UPDATE orders SET exception = 'duplicate_payment' WHERE id = '${flagged}'`);
   sql(`INSERT INTO withdrawals (tenant_id, order_id, email, locale, channel, declaration,
                                 refund_due_at)
@@ -43,6 +50,7 @@ test.afterAll(async () => {
   sql(`DELETE FROM reviews WHERE customer_name = '${reviewer}'`);
   sql(`DELETE FROM withdrawals WHERE declaration = '${declaration}'`);
   sql(`UPDATE orders SET exception = NULL WHERE id = '${flagged}'`);
+  sql(`DELETE FROM payment_attempts WHERE id = '${second}'`);
   await page.context().close();
 });
 
