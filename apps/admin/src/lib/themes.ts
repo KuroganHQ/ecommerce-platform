@@ -222,7 +222,8 @@ export function runTone(status: string): Tone {
   return "neutral";
 }
 
-const CHANGES = new Set(["write_file", "replace_in_file", "delete_file"]);
+const CHANGES = new Set(["write_file", "replace_in_file", "delete_file", "quick_check"]);
+const CHECKS = new Set(["run_checks", "full_check"]);
 
 export type RunPhase = "waiting" | "reading" | "changing" | "building" | "checking";
 
@@ -235,14 +236,10 @@ export function runPhase(
   const last = steps.at(-1);
   if (run.revision_id) {
     const version = versions.find((v) => v.id === run.revision_id);
-    const reported =
-      version &&
-      !PENDING.has(version.status) &&
-      last &&
-      Date.parse(last.at) > Date.parse(version.status_changed_at);
+    const reported = version && last && Date.parse(last.at) > Date.parse(version.status_changed_at);
     if (!reported) return version?.artifact_id ? "checking" : "building";
   }
-  if (last?.tool === "run_checks") return last.ok ? "checking" : "changing";
+  if (last && CHECKS.has(last.tool)) return last.ok ? "checking" : "changing";
   return CHANGES.has(last?.tool ?? "") ? "changing" : "reading";
 }
 
