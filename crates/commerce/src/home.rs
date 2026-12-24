@@ -19,7 +19,8 @@ pub const CHANGED_EVENT: &str = "home.changed";
 const CODE: &str = "invalid_home";
 const SYSTEM: &str = "system";
 
-/// The first section of the home page. A field without a text shows the built-in one.
+/// The first section of the home page. A field without a text in
+/// any language shows the built-in one; else a language without one shows another language's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HomeHero {

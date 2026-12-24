@@ -22,7 +22,14 @@ import { formatDateTime, languageInText, languageName, t } from "../i18n/index.t
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
 import { HERO_FIELDS } from "../lib/experiments.ts";
-import { HERO_LIMITS, type HeroForm, heroForm, heroInput, sameHero } from "../lib/home-page.ts";
+import {
+  emptyShows,
+  HERO_LIMITS,
+  type HeroForm,
+  heroForm,
+  heroInput,
+  sameHero,
+} from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type Editor = Schemas["HomeEditor"];
@@ -162,13 +169,21 @@ export default function HomePage() {
       const winnerSince = edits() ? edits()?.winnerSince : data().winner_since;
       setEdits({ form: { ...form(), ...patch }, winnerSince });
     };
+    const hint = (texts: Record<string, string>, l: string, standard: string) =>
+      ({ standard, other: t("homePage.otherLanguage"), none: undefined })[
+        emptyShows(texts, l) ?? "none"
+      ];
     const texts = (l: string) => (
       <div class="flex min-w-0 flex-col gap-5">
         <For each={HERO_FIELDS}>
           {(field) => (
             <TextField
               label={t(`homePage.${field}`)}
-              description={t("homePage.standard", { text: data().standard[field]?.[l] ?? "" })}
+              description={hint(
+                form()[field],
+                l,
+                t("homePage.standard", { text: data().standard[field]?.[l] ?? "" }),
+              )}
               value={form()[field][l] ?? ""}
               onChange={(v) => update({ [field]: { ...form()[field], [l]: v } })}
               maxLength={HERO_LIMITS[field]}
@@ -180,7 +195,7 @@ export default function HomePage() {
         <Show when={form().image}>
           <TextField
             label={t("homePage.alt")}
-            description={t("homePage.altHint")}
+            description={hint(form().alt, l, t("homePage.altHint"))}
             value={form().alt[l] ?? ""}
             onChange={(v) => update({ alt: { ...form().alt, [l]: v } })}
             maxLength={300}

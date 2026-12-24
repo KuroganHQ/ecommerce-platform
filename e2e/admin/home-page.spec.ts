@@ -78,6 +78,9 @@ test("the owner sees the hero in the shop before shoppers do, in each language",
   await expect(page.getByLabel("Picture description")).toBeVisible();
   await page.getByLabel("Picture description").fill("Vlněná čepice");
   await page.getByRole("tab", { name: "Slovak" }).click();
+  await expect(heading()).toHaveAccessibleDescription(
+    "Shoppers in this language see the text of another language until you fill this in.",
+  );
   await heading().fill("Teplo na zimu po slovensky");
 
   const frame = page.locator('iframe[title="Preview"]');
@@ -89,7 +92,7 @@ test("the owner sees the hero in the shop before shoppers do, in each language",
     );
   }).toPass({ timeout: 45_000 });
   await expect(button("Preview")).toBeFocused();
-  await shows("Your changes in Slovak. They are not published yet.");
+  await shows("Shop language: Slovak. Your changes, not published yet.");
   await expect(frame.contentFrame().getByRole("img", { name: "Vlněná čepice" })).toBeVisible();
   expect(await hero(), "shoppers still see the old page").toBe(before);
   await expectAccessible(page, "home page editor");
@@ -101,7 +104,7 @@ test("the owner sees the hero in the shop before shoppers do, in each language",
   await page.keyboard.press("Enter");
   await expect(page.getByText("The home page is live.")).toBeVisible();
   await expect(button("Publish")).toBeFocused();
-  await shows("What shoppers see now, in Slovak.");
+  await shows("Shop language: Slovak. This is what shoppers see now.");
   await live("Teplo na zimu");
   await live("Teplo na zimu po slovensky", "/sk");
 });

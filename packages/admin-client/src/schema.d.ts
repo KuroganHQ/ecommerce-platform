@@ -8398,7 +8398,10 @@ export interface components {
              */
             winner_since?: string | null;
         };
-        /** @description The first section of the home page. A field without a text shows the built-in one. */
+        /**
+         * @description The first section of the home page. A field without a text in
+         *     any language shows the built-in one; else a language without one shows another language's.
+         */
         HomeHero: {
             cta?: components["schemas"]["BTreeMap"] | null;
             image?: components["schemas"]["HomeImage"] | null;

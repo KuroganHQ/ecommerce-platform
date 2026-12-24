@@ -39,3 +39,9 @@ const ordered = (hero: Schemas["HomeHero"]) =>
 
 export const sameHero = (a: HeroForm, b: HeroForm) =>
   ordered(heroInput(a)) === ordered(heroInput(b));
+
+export function emptyShows(texts: Texts, locale: string): "standard" | "other" | undefined {
+  const { [locale]: own, ...others } = compactI18n(texts);
+  if (Object.keys(others).length === 0) return "standard";
+  return own ? undefined : "other";
+}
