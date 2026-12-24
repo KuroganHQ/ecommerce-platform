@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { expectAccessible, openPage, tooWide } from "./support.ts";
 
 const SHOPS = {
   "0193d1f0-0000-7000-8000-000000000001": "Demo",
@@ -90,7 +91,7 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
     iat: Math.floor(Date.now() / 1000),
   };
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const reads = (path: string, tenant: string | undefined): Json => {
+  const reads = (path: string, tenant: string | undefined): Json | undefined => {
     const mine = tenant === DEMO;
     const list = (items: Json[]) => ({ items: mine ? items : [] });
     const wanted = path.split("/").at(-1);
@@ -135,7 +136,7 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
     if (path.endsWith("/experiments")) return list(shop.experiments);
     if (path.includes("/experiments/"))
       return { experiment: shop.experiments.find((e) => e.id === wanted), readout: null };
-    return { items: [] };
+    return undefined;
   };
   const api = async (route: Route) => {
     const request = route.request();
@@ -158,7 +159,10 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
         contentType: special.status < 400 ? "application/json" : "application/problem+json",
         body: JSON.stringify(special.json),
       });
-    return route.fulfill({ headers: cors, json: reads(pathname, tenant) });
+    const json = reads(pathname, tenant);
+    return route.fulfill(
+      json ? { headers: cors, json } : { headers: cors, status: 404, json: { code: "not_found" } },
+    );
   };
   await page.addInitScript(
     ([l, t]) => {
@@ -183,8 +187,7 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
 }
 
 const main = (page: Page) => page.getByRole("main");
-const button = (page: Page, name: string) =>
-  main(page).getByRole("button", { name, exact: true });
+const button = (page: Page, name: string) => main(page).getByRole("button", { name, exact: true });
 const describe = (page: Page) => page.getByRole("textbox", { name: "What should be different?" });
 
 test("a goal and a description start a version for a test", async ({ page }) => {
@@ -213,3 +216,320 @@ test("a goal and a description start a version for a test", async ({ page }) => 
   ]);
   await expect(main(page).getByRole("status").first()).toHaveText("AI is reading your theme.");
 });
+
+const prepared = {
+  id: id("c", 1),
+  name: "add-to-cart-r2",
+  version: 1,
+  status: "draft",
+  stop_reason: null,
+  promoted_at: null,
+  change: { kind: "theme", revision_id: id("a", 2), revision_number: 2 },
+  created_at: at(-1),
+  started_at: null,
+  stopped_at: null,
+};
+const ready = (): Partial<Shop> => ({ runs: [run(1)], versions: [version(2), live] });
+const comparison = `/experiments/new/${id("b", 1)}`;
+const both = (page: Page, name = "Both versions") =>
+  page.getByRole("region", { name, exact: true });
+const pane = (page: Page, name: string) =>
+  both(page).getByRole("region", { name: new RegExp(`^${name}`) });
+const shows = (page: Page, name: string, number: number, path: string) =>
+  expect(pane(page, name).locator("iframe").contentFrame().getByRole("main")).toHaveText(
+    new RegExp(`Version ${number}\\s*${path}$`),
+  );
+const quota = {
+  status: 429,
+  json: { type: "about:blank", title: "Quota", status: 429, code: "ai_quota_exceeded" },
+};
+
+test("both versions stand side by side and one button prepares the test", async ({ page }) => {
+  const shop = await admin(page, ready());
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/experiments") return undefined;
+    shop.experiments = [prepared];
+    shop.runs = [run(1, { status: "accepted" })];
+    return { status: 201, json: prepared };
+  };
+  await page.goto(comparison);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "More people add a product to the cart" }),
+  ).toBeVisible();
+  await shows(page, "Current version", 1, "/");
+  await shows(page, "New version", 2, "/");
+  await expect(main(page).getByText("Your shop changed since")).toHaveCount(0);
+  await expect(button(page, "Accept")).toHaveCount(0);
+  await expect(button(page, "Publish")).toHaveCount(0);
+
+  await both(page).getByRole("radio", { name: "Product" }).focus();
+  await both(page).getByText("Product", { exact: true }).click();
+  await shows(page, "Current version", 1, "/p/yoga");
+  await shows(page, "New version", 2, "/p/yoga");
+  await both(page).getByText("Computer", { exact: true }).click();
+  for (const frame of await both(page).locator("iframe").all())
+    await expect.poll(() => frame.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(1280);
+  await expectAccessible(page, "both versions of a test");
+
+  await button(page, "Use this version in the test").click();
+  await expect(page).toHaveURL(new RegExp(`/experiments/${prepared.id}$`));
+  expect(shop.sent.map(({ path, body }) => [path, body])).toEqual([
+    [
+      "/admin/v1/experiments",
+      { name: "add-to-cart-r2", change: { kind: "ai_run", run_id: id("b", 1) } },
+    ],
+  ]);
+  await main(page).getByRole("link", { name: "Compare both versions" }).click();
+  await expect(main(page).getByText("Version 2 is in a test.")).toBeVisible();
+  await expect(button(page, "Use this version in the test")).toHaveCount(0);
+  await expect(main(page).getByRole("link", { name: "Open the test" })).toHaveAttribute(
+    "href",
+    `/experiments/${prepared.id}`,
+  );
+});
+
+test("the merchant asks for a change before the test", async ({ page }) => {
+  const shop = await admin(page, ready());
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/themes/ai-runs") return undefined;
+    const next = run(2, {
+      status: "running",
+      continues_run_id: id("b", 1),
+      revision_id: null,
+      revision_number: null,
+    });
+    shop.runs = [next, run(1)];
+    return { status: 201, json: next };
+  };
+  await page.goto(comparison);
+  await page.getByRole("textbox", { name: "What should change next?" }).fill("Make it green");
+  await button(page, "Continue from here").click();
+  await expect(
+    main(page).getByRole("region", { name: "Steps of this design" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  await expect(page).toHaveURL(new RegExp(`${comparison}$`));
+  expect(shop.sent.map((s) => s.body)).toEqual([
+    { prompt: "Make it green", continues_run_id: id("b", 1) },
+  ]);
+  await expect(button(page, "Use this version in the test")).toHaveCount(0);
+  shop.runs = [
+    run(2, { continues_run_id: id("b", 1), revision_id: id("a", 3), revision_number: 3 }),
+    run(1),
+  ];
+  shop.versions = [version(3), version(2), live];
+  await shows(page, "New version", 3, "/");
+  await expect(button(page, "Use this version in the test")).toBeVisible();
+});
+
+for (const [name, change] of [
+  ["another theme version went live", { versions: [version(3, { active: true }), version(2)] }],
+  ["the look was changed", { looks: [{ id: id("c", 9), live: true, published_at: at(-1) }] }],
+] as [string, Partial<Shop>][]) {
+  test(`a note says that the shop changed: ${name}`, async ({ page }) => {
+    await admin(page, { ...ready(), ...change });
+    await page.goto(comparison);
+    await expect(
+      main(page).getByText(
+        "Your shop changed since this version was made. The test would compare those changes too.",
+      ),
+    ).toBeVisible();
+    await expect(button(page, "Use this version in the test")).toBeEnabled();
+  });
+}
+
+test("a version that failed says why and can be continued", async ({ page }) => {
+  await admin(page, {
+    versions: [version(2, { status: "failed" }), live],
+    runs: [run(1, { status: "failed", error: "checks_failed: the button is too small" })],
+  });
+  await page.goto("/experiments");
+  const row = main(page).getByRole("row").filter({ hasText: "Request 1" });
+  await expect(row).toContainText("Failed");
+  await row.getByRole("link").click();
+  await expect(main(page).getByRole("alert")).toContainText("the button is too small");
+  await expect(button(page, "Use this version in the test")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "What should change next?" })).toBeVisible();
+});
+
+test("a merchant who comes back finds the test in preparation", async ({ page }) => {
+  await admin(page, {
+    versions: [version(4), version(2), live],
+    runs: [
+      run(3, { chain_id: id("b", 3), prompt: "Bigger button" }),
+      run(1, { status: "accepted" }),
+    ],
+    experiments: [prepared],
+  });
+  await page.goto("/experiments");
+  const table = main(page).getByRole("table", { name: "Experiments" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("row").nth(1)).toContainText("Bigger button");
+  await expect(table.getByRole("row").nth(1)).toContainText("Ready for review");
+  await expect(table.getByRole("row").nth(2)).toContainText("add-to-cart-r2");
+  await expectAccessible(page, "tests in preparation");
+  await table.getByRole("link", { name: "Bigger button" }).click();
+  await expect(page).toHaveURL(new RegExp(`/experiments/new/${id("b", 3)}$`));
+  await page.goto(`/experiments/new/${id("b", 8)}`);
+  await expect(main(page).getByText("This test is not here")).toBeVisible();
+});
+
+test("the theme page neither shows nor offers a version made for a test", async ({ page }) => {
+  const shop = await admin(page, {
+    versions: [version(2), live],
+    runs: [run(1, { status: "accepted" })],
+  });
+  await page.goto("/themes");
+  await expect(main(page).getByRole("heading", { name: /Change with AI/ })).toBeVisible();
+  await main(page).getByText("Show all versions (2)").click();
+  const row = main(page).getByRole("row").filter({ hasText: "Version 2" });
+  await expect(row).toContainText("Not published");
+  await expect(main(page).getByText("is ready to publish")).toHaveCount(0);
+  await expect(main(page).getByText("Request 1")).toHaveCount(0);
+  await expect(main(page).getByText(/Show earlier requests/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Actions: Version 2" }).click();
+  await expect(page.getByRole("menuitem", { name: "Preview" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Publish" })).toHaveCount(0);
+
+  shop.runs = [run(1, { status: "running" })];
+  await page.goto("/themes");
+  await expect(main(page).getByText(/^AI is still working on the last request/)).toHaveCount(1);
+  await main(page).getByRole("link", { name: "Show what AI is working on" }).click();
+  await expect(page).toHaveURL(new RegExp(`${comparison}$`));
+});
+
+const leave = {
+  "another shop": async (page: Page) => {
+    await page.getByRole("button", { name: /^Shop: / }).click();
+    await page.getByRole("menuitem", { name: "Other" }).click();
+    await expect(page.getByRole("button", { name: "Shop: Other" })).toBeVisible();
+    await openPage(page, "Analytics", "Experiments");
+  },
+  "another page": async (page: Page) => {
+    await main(page).getByRole("link", { name: "← Experiments" }).click();
+  },
+};
+
+for (const [where, go] of Object.entries(leave)) {
+  for (const [what, path, press] of [
+    ["the goal form", "/experiments/new", "Prepare the new version"],
+    ["the comparison", comparison, "Use this version in the test"],
+  ] as const) {
+    test(`a late answer to ${what} changes nothing in ${where}`, async ({ page }) => {
+      const shop = await admin(page, ready());
+      const form = path === "/experiments/new";
+      let answer = () => {};
+      const late = new Promise<void>((resolve) => (answer = resolve));
+      let answered = () => {};
+      const done = new Promise<void>((resolve) => (answered = resolve));
+      shop.answer = async (asked) => {
+        if (!asked.startsWith("POST")) return undefined;
+        await late;
+        setTimeout(answered, 300);
+        return { status: 201, json: form ? run(1) : prepared };
+      };
+      await page.goto(path);
+      if (form) await describe(page).fill("Bigger button");
+      await button(page, press).click();
+      await expect.poll(() => shop.sent.length).toBe(1);
+      await go(page);
+      await expect(page).toHaveURL(/\/experiments$/);
+      await main(page).getByRole("link", { name: "Start from a goal" }).first().click();
+      await describe(page).fill("Typed later");
+      answer();
+      await done;
+      await expect(page).toHaveURL(/\/experiments\/new$/);
+      await expect(describe(page)).toHaveValue("Typed later");
+      expect(shop.sent.map((s) => s.shop)).toEqual([DEMO]);
+    });
+  }
+}
+
+test("a refusal and fresh lists keep what the merchant typed", async ({ page }) => {
+  const shop = await admin(page, { runs: [run(1, { status: "running" })] });
+  await page.goto("/experiments/new");
+  await expect(button(page, "Prepare the new version")).toBeDisabled();
+  await page.getByRole("radio", { name: "Something else" }).check();
+  await describe(page).fill("Bigger button");
+  shop.runs = [run(1)];
+  await expect(button(page, "Prepare the new version")).toBeEnabled();
+  shop.answer = async (path) => (path.startsWith("POST") ? quota : undefined);
+  await button(page, "Prepare the new version").click();
+  await expect(main(page).getByRole("alert").getByRole("link")).toHaveAttribute(
+    "href",
+    "/settings/ai",
+  );
+  await expect(describe(page)).toHaveValue("Bigger button");
+  await expect(page.getByRole("radio", { name: "Something else" })).toBeChecked();
+});
+
+const estimates = [
+  [{ buyers: 0, days: 56, weeks: null, fits: false }, /^No estimate is possible yet/],
+  [{ buyers: 40, days: 56, weeks: 41, fits: false }, /about 41 weeks, but every test stops after/],
+] as const;
+for (const [estimate, text] of estimates) {
+  test(`the goal form says it before AI is used: ${estimate.buyers} buyers`, async ({ page }) => {
+    await admin(page, { estimate });
+    await page.goto("/experiments/new");
+    await expect(main(page).getByText(text)).toBeVisible();
+    await describe(page).fill("Bigger button");
+    await expect(button(page, "Prepare the new version")).toBeEnabled();
+  });
+}
+
+test("staff without the right see the versions and cannot start or use anything", async ({
+  page,
+}) => {
+  await admin(page, { ...ready(), role: "staff" });
+  await page.goto("/experiments");
+  await expect(main(page).getByRole("link", { name: "Request 1" })).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Start from a goal" })).toHaveCount(0);
+  await main(page).getByRole("link", { name: "Request 1" }).click();
+  await shows(page, "New version", 2, "/");
+  for (const name of ["Use this version in the test", "Discard", "Continue from here"])
+    await expect(button(page, name)).toHaveCount(0);
+  await page.goto("/experiments/new");
+  await expect(main(page).getByRole("textbox")).toHaveCount(0);
+});
+
+test("a shop without AI is told so", async ({ page }) => {
+  await admin(page, { provider: "disabled" });
+  await page.goto("/experiments/new");
+  await expect(main(page).getByText(/^AI is switched off in this shop/)).toBeVisible();
+  await expect(main(page).getByRole("textbox")).toHaveCount(0);
+});
+
+for (const [locale, form, group, tabs] of [
+  ["en", "What should be different?", "Both versions", ["Current version", "New version"]],
+  ["cs", "Co má být jinak?", "Obě verze", ["Současná verze", "Nová verze"]],
+  ["sk", "Čo má byť inak?", "Obe verzie", ["Súčasná verzia", "Nová verzia"]],
+] as const) {
+  test(`a phone shows the two versions as tabs (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await admin(page, ready(), locale);
+    await page.goto("/experiments");
+    await expect(main(page).getByRole("link", { name: "Request 1" })).toBeVisible();
+    expect(await tooWide(page)).toEqual([]);
+    await page.goto("/experiments/new");
+    await expect(page.getByRole("textbox", { name: form })).toBeVisible();
+    expect(await tooWide(page)).toEqual([]);
+    await expectAccessible(page, `goal form, ${locale}`);
+
+    await page.goto(comparison);
+    const versions = both(page, group);
+    const heading = versions.locator("iframe").contentFrame().getByRole("heading");
+    await versions.getByRole("tab", { name: tabs[0] }).focus();
+    await expect(heading).toHaveText("Version 1");
+    await page.keyboard.press("ArrowRight");
+    await expect(versions.getByRole("tab", { name: tabs[1] })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(heading).toHaveText("Version 2");
+    await expect(versions.locator("iframe")).toHaveCount(1);
+    expect(await tooWide(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `versions as tabs, ${locale}`);
+  });
+}
