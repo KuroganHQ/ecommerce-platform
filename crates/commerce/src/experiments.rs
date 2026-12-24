@@ -14,6 +14,7 @@ use crate::audit;
 use crate::catalog::code_valid;
 use crate::consent::{self, Subject};
 use crate::content::legal;
+use crate::home::{self, HeroTest};
 use crate::markets::invalid;
 use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
@@ -494,6 +495,27 @@ async fn snapshot(
     )))
 }
 
+/// The running experiment, if it is the hero it changes.
+pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTest>, Error> {
+    let Some(id) = sqlx::query_scalar!("SELECT id FROM experiments WHERE status = 'running'")
+        .fetch_optional(&mut **tx)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let e = fetch(tx, id).await?;
+    Ok(matches!(e.change, Change::Hero { .. }).then_some(HeroTest { id, name: e.name }))
+}
+
+/// When a hero arm was last promoted. Besides the hero, only a theme can be.
+pub(crate) async fn hero_promoted_at(tx: &mut TenantTx) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(promoted_at) FROM experiments WHERE theme_revision_id IS NULL"
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 pub async fn list(tx: &mut TenantTx) -> Result<Vec<Experiment>, Error> {
     sqlx::query_as!(
         Row,
@@ -698,7 +720,7 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
             ("revision_id", json!(revision_id))
         }
         Change::Hero { hero } => {
-            pages::merge_hero(tx, hero).await?;
+            home::merge_hero(tx, actor, hero).await?;
             ("hero", json!(hero))
         }
     };

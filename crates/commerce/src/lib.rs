@@ -25,6 +25,7 @@ pub mod experiments;
 pub mod feeds;
 pub mod flows;
 pub mod fulfillment;
+pub mod home;
 pub mod id;
 pub mod idempotency;
 pub mod insights;

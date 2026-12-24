@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use commerce::experiments::{
     self, Assignment, Change, Experiment, NewChange, NewExperiment, Status, StopReason,
 };
+use commerce::home::{self, HomeHero, Shown};
 use commerce::storefront::pages::{self, Hero, HeroCopy};
 use commerce::storefront::{self, PublicUrls};
 use commerce::themes;
@@ -21,6 +22,7 @@ use crate::tenancy::db_code;
 use crate::theme_arms::{artifact, revision};
 
 const MIGRATION: i64 = 20261029000500;
+const HOME_VERSIONS: i64 = 20261029002500;
 
 async fn refused(runtime: &PgPool, tenant: Uuid, sql: &'static str, id: Uuid) -> Option<String> {
     update(runtime, tenant, sql, id)
@@ -221,7 +223,7 @@ async fn home_hero(runtime: &PgPool, shop: &Shop, market: Uuid) -> Hero {
     let ctx = storefront::context(&mut tx, &PublicUrls::default(), market, None, Utc::now())
         .await
         .unwrap();
-    pages::home(&mut tx, &ctx).await.unwrap().hero
+    pages::home(&mut tx, &ctx, Shown::Live).await.unwrap().hero
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -231,15 +233,20 @@ async fn the_home_page_shows_the_stored_hero_copy(db: PgPool) {
     let default = home_hero(&runtime, &shop, shop.cz).await;
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
-        .bind(shop.tenant)
-        .bind(json!({
-            "title": {"cs": "Podzimní výprodej", "sk": "Jesenný výpredaj"},
-            "cta": {"cs": "Vybrat si"},
-        }))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
+         VALUES ($1, 1, jsonb_build_array($2::jsonb), 'boss')",
+    )
+    .bind(shop.tenant)
+    .bind(json!({
+        "id": "hero",
+        "type": "hero",
+        "title": {"cs": "Podzimní výprodej", "sk": "Jesenný výpredaj"},
+        "cta": {"cs": "Vybrat si"},
+    }))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let cz = home_hero(&runtime, &shop, shop.cz).await;
@@ -253,6 +260,33 @@ async fn the_home_page_shows_the_stored_hero_copy(db: PgPool) {
     assert_eq!(
         sk.cta.label, "Vybrat si",
         "a text without the locale falls back like other i18n texts"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hero_from_before_the_versions_becomes_the_first_one(db: PgPool) {
+    let migrator = sqlx::migrate!("../../migrations");
+    migrator.run_to(HOME_VERSIONS - 1, &db).await.unwrap();
+    let (runtime, tenant) = setup(&db, "life-home-move").await;
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
+        .bind(tenant)
+        .bind(json!({"title": {"cs": "Podzim", "sk": "Jeseň"}}))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    migrator.run(&db).await.unwrap();
+    let versions = in_tx(&runtime, tenant, home::versions).await.unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0].number, 1);
+    assert_eq!(
+        versions[0].hero,
+        HomeHero {
+            title: texts(&[("cs", "Podzim"), ("sk", "Jeseň")]),
+            ..HomeHero::default()
+        }
     );
 }
 

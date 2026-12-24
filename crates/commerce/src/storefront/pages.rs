@@ -21,6 +21,7 @@ use super::{
 use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
+use crate::home::{self, Shown};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
@@ -396,68 +397,49 @@ impl HeroCopy {
     }
 }
 
-pub(crate) async fn merge_hero(tx: &mut TenantTx, hero: &HeroCopy) -> Result<(), Error> {
-    let hero = serde_json::to_value(hero).map_err(|e| Error::Internal(e.to_string()))?;
-    sqlx::query!(
-        "INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)
-         ON CONFLICT (tenant_id) DO UPDATE SET hero = home_settings.hero || EXCLUDED.hero",
-        tx.tenant_id(),
-        hero
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-async fn own_hero(tx: &mut TenantTx) -> Result<Option<HeroCopy>, Error> {
-    sqlx::query_scalar!("SELECT hero FROM home_settings")
-        .fetch_optional(&mut **tx)
-        .await?
-        .map(|hero| {
-            serde_json::from_value(hero)
-                .map_err(|e| Error::Internal(format!("home_settings.hero: {e}")))
-        })
-        .transpose()
-}
-
-pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
-    let own = own_hero(tx).await?;
+/// The built-in hero texts in each of `locales`.
+pub(crate) async fn standard_hero(
+    tx: &mut TenantTx,
+    locales: &BTreeSet<String>,
+) -> Result<HeroCopy, Error> {
     let shop_name = sqlx::query_scalar!(
         "SELECT name FROM platform.tenants WHERE id = $1",
         tx.tenant_id()
     )
     .fetch_one(&mut **tx)
     .await?;
-    let now = |asked: &Option<I18n>, own: Option<&I18n>, standard: &dyn Fn(&str) -> String| {
-        let text = |locale: &String| match own {
-            Some(texts) => texts.get(locale).cloned(),
-            None => Some(standard(locale)),
-        };
-        asked.as_ref().map(|texts| {
+    let texts = |text: &dyn Fn(&str) -> String| {
+        Some(locales.iter().map(|l| (l.clone(), text(l))).collect())
+    };
+    Ok(HeroCopy {
+        title: texts(&|l| messages::text(l, "home.hero_title").to_owned()),
+        subtitle: texts(&|_| shop_name.clone()),
+        cta: texts(&|l| messages::text(l, "home.hero_cta").to_owned()),
+    })
+}
+
+/// The live texts of the fields and languages `asked` has.
+pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
+    let own = home::hero(tx, Shown::Live).await?.unwrap_or_default();
+    let locales = [&asked.title, &asked.subtitle, &asked.cta]
+        .into_iter()
+        .flatten()
+        .flat_map(|texts| texts.keys().cloned())
+        .collect();
+    let standard = standard_hero(tx, &locales).await?;
+    let now = |asked: &Option<I18n>, own: Option<I18n>, standard: Option<I18n>| {
+        let texts = own.or(standard).unwrap_or_default();
+        asked.as_ref().map(|asked| {
             texts
-                .keys()
-                .filter_map(|l| Some((l.clone(), text(l)?)))
+                .into_iter()
+                .filter(|(l, _)| asked.contains_key(l))
                 .collect()
         })
     };
-    let message = |key: &'static str| move |l: &str| messages::text(l, key).to_owned();
-    let own = own.as_ref();
     Ok(HeroCopy {
-        title: now(
-            &asked.title,
-            own.and_then(|h| h.title.as_ref()),
-            &message("home.hero_title"),
-        ),
-        subtitle: now(
-            &asked.subtitle,
-            own.and_then(|h| h.subtitle.as_ref()),
-            &|_| shop_name.clone(),
-        ),
-        cta: now(
-            &asked.cta,
-            own.and_then(|h| h.cta.as_ref()),
-            &message("home.hero_cta"),
-        ),
+        title: now(&asked.title, own.title, standard.title),
+        subtitle: now(&asked.subtitle, own.subtitle, standard.subtitle),
+        cta: now(&asked.cta, own.cta, standard.cta),
     })
 }
 
@@ -491,7 +473,18 @@ async fn category_image(
     Ok(variants.and_then(|v| image_from(&v, alt)))
 }
 
-pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
+/// The picture of asset `id`, if the shop still has it.
+async fn asset_image(tx: &mut TenantTx, id: Uuid, alt: &str) -> Result<Option<Image>, Error> {
+    let variants = sqlx::query_scalar!(
+        "SELECT variants FROM assets WHERE id = $1 AND status = 'ready'",
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(variants.and_then(|v| image_from(&v, alt)))
+}
+
+pub async fn home(tx: &mut TenantTx, ctx: &Context, shown: Shown) -> Result<HomePage, Error> {
     let tree = category_tree(tx, ctx).await?;
     let mut categories = Vec::new();
     for c in tree.iter().filter(|c| c.parent_id.is_none()) {
@@ -547,10 +540,19 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
             })],
             robots: None,
         },
-        cache: CacheHints::public(60, tags),
+        cache: match shown {
+            Shown::Live => CacheHints::public(60, tags),
+            Shown::Draft => CacheHints::private(),
+        },
     };
-    if let Some(hero) = own_hero(tx).await? {
-        hero.apply(ctx, &mut page);
+    if let Some(hero) = home::hero(tx, shown).await? {
+        hero.copy().apply(ctx, &mut page);
+        if let Some(own) = &hero.image {
+            let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
+            if let Some(image) = asset_image(tx, own.asset_id, &alt).await? {
+                page.hero.image = Some(image);
+            }
+        }
     }
     Ok(page)
 }

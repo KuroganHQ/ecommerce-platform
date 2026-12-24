@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO home_versions (tenant_id, sections, created_by) VALUES ($1, $2, $3)\n         ON CONFLICT (tenant_id) WHERE number IS NULL\n         DO UPDATE SET sections = EXCLUDED.sections, created_by = EXCLUDED.created_by,\n                       updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8c1d64623c2fc52b7014b6d4d82dc3baec4b0e1db86b3b5a6f95e3129cebf28"
+}

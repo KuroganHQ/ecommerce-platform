@@ -12,6 +12,16 @@ use uuid::Uuid;
 /// A21: preview links live at most one hour.
 pub const PREVIEW_TTL_SECS: i64 = 3600;
 
+const DRAFT: &str = "draft";
+
+/// What a preview token lets its holder see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PreviewGrant {
+    pub revision: Uuid,
+    /// The draft of the home page too.
+    pub draft: bool,
+}
+
 /// Not `Debug`: holds the secret.
 #[derive(Clone)]
 pub struct ThemeKeys {
@@ -34,11 +44,14 @@ impl ThemeKeys {
         mac
     }
 
-    fn preview_mac(&self, tenant: Uuid, revision: Uuid, expires: i64) -> Hmac<Sha256> {
+    fn preview_mac(&self, tenant: Uuid, revision: Uuid, expires: i64, draft: bool) -> Hmac<Sha256> {
         let mut mac = self.mac("preview-token:v1");
         mac.update(tenant.as_bytes());
         mac.update(revision.as_bytes());
         mac.update(&expires.to_be_bytes());
+        if draft {
+            mac.update(DRAFT.as_bytes());
+        }
         mac
     }
 
@@ -46,21 +59,39 @@ impl ThemeKeys {
     /// from the preview host on verification.
     pub fn preview_token(&self, tenant: Uuid, revision: Uuid, expires: i64) -> String {
         let tag = self
-            .preview_mac(tenant, revision, expires)
+            .preview_mac(tenant, revision, expires, false)
             .finalize()
             .into_bytes();
         format!("{}.{expires}.{}", revision.simple(), hex::encode(tag))
     }
 
-    /// The revision a token grants, if it is authentic for `tenant`, not expired and not
+    /// `<revision uuid>.<expires unix>.draft.<hex HMAC>`: a preview token that also shows the
+    /// draft of the home page.
+    pub fn draft_token(&self, tenant: Uuid, revision: Uuid, expires: i64) -> String {
+        let tag = self
+            .preview_mac(tenant, revision, expires, true)
+            .finalize()
+            .into_bytes();
+        format!(
+            "{}.{expires}.{DRAFT}.{}",
+            revision.simple(),
+            hex::encode(tag)
+        )
+    }
+
+    /// What a token grants, if it is authentic for `tenant`, not expired and not
     /// valid for longer than [`PREVIEW_TTL_SECS`] (constant-time MAC comparison).
-    pub fn verify_preview(&self, tenant: Uuid, token: &str, now: i64) -> Option<Uuid> {
+    pub fn verify_preview(&self, tenant: Uuid, token: &str, now: i64) -> Option<PreviewGrant> {
         if token.len() > 128 {
             return None;
         }
-        let mut parts = token.split('.');
-        let (rev, exp, tag) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() || rev.len() != 32 || tag.len() != 64 {
+        let parts: Vec<&str> = token.split('.').collect();
+        let (rev, exp, tag, draft) = match parts[..] {
+            [rev, exp, tag] => (rev, exp, tag, false),
+            [rev, exp, DRAFT, tag] => (rev, exp, tag, true),
+            _ => return None,
+        };
+        if rev.len() != 32 || tag.len() != 64 {
             return None;
         }
         let revision = Uuid::try_parse(rev).ok()?;
@@ -69,10 +100,10 @@ impl ThemeKeys {
             return None;
         }
         let tag = hex::decode(tag).ok()?;
-        self.preview_mac(tenant, revision, expires)
+        self.preview_mac(tenant, revision, expires, draft)
             .verify_slice(&tag)
             .ok()?;
-        Some(revision)
+        Some(PreviewGrant { revision, draft })
     }
 
     /// The tenant's 256-bit `ASTRO_KEY` (raw bytes; Astro wants it base64-encoded).
@@ -95,7 +126,22 @@ mod tests {
         let (t1, t2) = (Uuid::now_v7(), Uuid::now_v7());
         let (r1, r2) = (Uuid::now_v7(), Uuid::now_v7());
         let token = keys.preview_token(t1, r1, NOW + 600);
-        assert_eq!(keys.verify_preview(t1, &token, NOW), Some(r1));
+        let granted = |draft| {
+            Some(PreviewGrant {
+                revision: r1,
+                draft,
+            })
+        };
+        assert_eq!(keys.verify_preview(t1, &token, NOW), granted(false));
+        let of_draft = keys.draft_token(t1, r1, NOW + 600);
+        assert_eq!(keys.verify_preview(t1, &of_draft, NOW), granted(true));
+        let (head, tag) = token.rsplit_once('.').unwrap();
+        for changed in [
+            format!("{head}.draft.{tag}"),
+            of_draft.replacen(".draft.", ".", 1),
+        ] {
+            assert_eq!(keys.verify_preview(t1, &changed, NOW), None);
+        }
         // Another tenant, expired, too long-lived, tampered, another key.
         assert_eq!(keys.verify_preview(t2, &token, NOW), None);
         assert_eq!(keys.verify_preview(t1, &token, NOW + 600), None);

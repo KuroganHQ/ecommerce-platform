@@ -62,18 +62,10 @@ struct Ctx {
     _jwks: Jwks,
 }
 
-async fn setup(db: PgPool) -> Ctx {
-    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
-    let runtime = testkit::runtime_pool(&db, 4).await;
-    let shop = testkit::storefront::shop(&runtime, "shop").await;
-    let other = testkit::storefront::shop(&runtime, "other").await;
-    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
-    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
-    testkit::staff(&runtime, other.tenant, "stranger", "owner").await;
-    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
-    // The default theme + its source, as `make theme-build` publishes them.
+/// The default theme + its source, as `make theme-build` publishes them.
+pub(crate) async fn default_theme(s: &api::AppState, runtime: &PgPool) {
     themes::register_artifact(
-        &runtime,
+        runtime,
         &s.storage,
         DEFAULT,
         ArtifactKind::Theme,
@@ -100,12 +92,24 @@ async fn setup(db: PgPool) -> Ctx {
     sqlx::query(
         "UPDATE platform.theme_artifacts SET source_key = 'theme-sources/default/x.tar.gz'",
     )
-    .execute(&runtime)
+    .execute(runtime)
     .await
     .unwrap();
-    themes::publish_default(&runtime, "platform", DEFAULT)
+    themes::publish_default(runtime, "platform", DEFAULT)
         .await
         .unwrap();
+}
+
+async fn setup(db: PgPool) -> Ctx {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "shop").await;
+    let other = testkit::storefront::shop(&runtime, "other").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
+    testkit::staff(&runtime, other.tenant, "stranger", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    default_theme(&s, &runtime).await;
     Ctx {
         s,
         owner: sign(&claims("boss")),
