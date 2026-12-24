@@ -563,7 +563,7 @@ export const sk: Dictionary = {
     showReport: "Zobraziť, čo zistila kontrola pred importom",
     viewPages: "Zobraziť právne stránky",
     allPublished:
-      "Povinné právne stránky sú zverejnené v hlavnom jazyku každého trhu; ostatné jazyky sa nekontrolujú. Šablóny pridajú len stránky, ktoré ešte nemáte.",
+      "Povinné právne stránky sú zverejnené v hlavnom jazyku každého trhu. Šablóny pridajú len stránky, ktoré ešte nemáte.",
     returnsEmpty:
       "Ak pole necháte prázdne, potvrdenia o vrátení a nové právne stránky použijú adresu firmy: {{address}}. Právne stránky, ktoré už máte, sa nezmenia.",
     failed: "Zlyhalo",

@@ -555,7 +555,7 @@ export const cs: Dictionary = {
     showReport: "Zobrazit, co zjistila kontrola před importem",
     viewPages: "Zobrazit právní stránky",
     allPublished:
-      "Povinné právní stránky jsou zveřejněné v hlavním jazyce každého trhu; ostatní jazyky se nekontrolují. Šablony přidají jen stránky, které ještě nemáte.",
+      "Povinné právní stránky jsou zveřejněné v hlavním jazyce každého trhu. Šablony přidají jen stránky, které ještě nemáte.",
     returnsEmpty:
       "Když pole necháte prázdné, potvrzení o vrácení a nové právní stránky použijí adresu firmy: {{address}}. Právní stránky, které už máte, se nezmění.",
     failed: "Selhalo",

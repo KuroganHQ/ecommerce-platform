@@ -558,7 +558,7 @@ export const en = {
     showReport: "Show what the check found before the import",
     viewPages: "View legal pages",
     allPublished:
-      "The required legal pages are published in the main language of each market; other languages are not checked. Templates add only the pages you do not have yet.",
+      "The required legal pages are published in the main language of each market. Templates add only the pages you do not have yet.",
     returnsEmpty:
       "If you leave it empty, confirmations of returns and new legal pages use the company address: {{address}}. Legal pages you already have keep their text.",
     failed: "Failed",
