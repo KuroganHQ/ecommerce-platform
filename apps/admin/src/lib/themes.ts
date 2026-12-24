@@ -260,7 +260,7 @@ export function previewMark(
 interface OtherVersion {
   version: Revision;
   mark: "running" | "passed" | "failed";
-  next: "ai" | "checks" | "preview";
+  next: "checks" | "preview";
 }
 
 export function newestOther(
@@ -271,11 +271,10 @@ export function newestOther(
   const [version] = items.filter((r) => !r.active).sort((a, b) => b.number - a.number);
   if (!version || version.id === waitingVersion(items, runs, now)?.id) return undefined;
   const run = runs.find((r) => r.revision_id === version.id);
-  const open = run && (RUN_ACTIVE.has(run.status) || run.status === "succeeded");
   return {
     version,
     mark: PENDING.has(version.status) ? "running" : previewMark(version.status, run?.status ?? ""),
-    next: open ? "ai" : version.status !== "failed" && version.artifact_id ? "preview" : "checks",
+    next: version.status !== "failed" && version.artifact_id ? "preview" : "checks",
   };
 }
 

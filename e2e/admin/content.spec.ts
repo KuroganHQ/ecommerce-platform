@@ -79,8 +79,13 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await install.getByRole("checkbox", { name: "Czech", exact: true }).check();
   await install.getByRole("checkbox", { name: "Slovak", exact: true }).uncheck();
   await install.getByRole("checkbox", { name: "English", exact: true }).uncheck();
+  const checklist = page.getByRole("region", { name: "Legal checklist", exact: true });
+  const createMissing = checklist.getByRole("link", { name: "Create the missing pages as drafts" });
+  await expect(createMissing).toHaveAttribute("href", /#legal-pages$/);
   await install.getByRole("button", { name: "Create draft legal pages", exact: true }).click();
   await expect(install.getByRole("status")).toContainText("Drafts created: 6. Already there: 0.");
+  await expect(checklist.getByRole("link", { name: "View legal pages" })).toBeVisible();
+  await expect(createMissing).toHaveCount(0);
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {

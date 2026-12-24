@@ -15,8 +15,8 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { languageInText, languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { contentError } from "../lib/content-api.ts";
-import { legalInput, missingLabel } from "../lib/content-form.ts";
+import { contentError, useContentPages } from "../lib/content-api.ts";
+import { lacksLegalPage, legalInput, missingLabel } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
@@ -52,6 +52,7 @@ export default function ContentLegal() {
     queryFn: () =>
       unwrap(api.GET("/admin/v1/legal-entity", { params: { header: tenantHeader() } })),
   }));
+  const pages = useContentPages();
   const [draft, setDraft] = createSignal<Schemas["LegalEntity"]>({
     company_name: "",
     company_id: "",
@@ -112,6 +113,8 @@ export default function ContentLegal() {
     onError: (e: unknown) => setError(contentError(e)),
   }));
   const published = () => report.data?.checks.find((c) => c.code === "legal_pages")?.ok;
+  const creatable = (check: Schemas["GoLiveCheck"]) =>
+    can("admin") && !!pages.data && lacksLegalPage(check.missing, pages.data.items);
   const companyAddress = () => {
     const place = `${draft().postal_code} ${draft().city}`.trim();
     return [draft().street, place].filter(Boolean).join(", ") || "—";
@@ -155,21 +158,19 @@ export default function ContentLegal() {
                         <Badge tone={check.ok ? "success" : "warning"}>
                           {t(check.ok ? "content.ok" : "content.missing")}
                         </Badge>
-                        <Show when={!check.ok}>
-                          <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
-                            {t(check.code === "legal_pages" ? "content.toDrafts" : "content.fix")}
-                            <span class="sr-only">: {t(`content.${check.code}`)}</span>
+                        <Show when={check.code === "legal_pages"}>
+                          <A
+                            class={`ml-auto text-sm ${linkClass}`}
+                            href={creatable(check) ? FIX.legal_pages : "/content/pages"}
+                          >
+                            {t(creatable(check) ? "content.createMissing" : "content.viewPages")}
                           </A>
                         </Show>
-                        <Show when={check.ok && check.code === "legal_pages"}>
-                          <span class="ml-auto flex flex-wrap gap-x-4 text-sm">
-                            <A class={`@2xl:hidden ${linkClass}`} href={FIX.legal_pages}>
-                              {t("content.toDrafts")}
-                            </A>
-                            <A class={linkClass} href="/content/pages">
-                              {t("content.viewPages")}
-                            </A>
-                          </span>
+                        <Show when={!check.ok && check.code !== "legal_pages"}>
+                          <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
+                            {t("content.fix")}
+                            <span class="sr-only">: {t(`content.${check.code}`)}</span>
+                          </A>
                         </Show>
                       </div>
                       <ul class="mt-1 list-inside list-disc text-sm text-muted-foreground">

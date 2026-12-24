@@ -198,19 +198,16 @@ export default function Themes() {
               type="button"
               class={linkClass}
               onClick={() => {
-                if (o().next === "ai") jumpTo("ai-edit-h");
-                else if (o().next === "checks") setChecksOf(o().version.id);
+                if (o().next === "checks") setChecksOf(o().version.id);
                 else openPreview.mutate(o().version);
               }}
             >
               {t(
-                o().next === "ai"
-                  ? "themes.toAiEdit"
-                  : o().next === "preview"
-                    ? "themes.preview"
-                    : o().mark === "failed"
-                      ? "themes.seeWhy"
-                      : "themes.showChecks",
+                o().next === "preview"
+                  ? "themes.preview"
+                  : o().mark === "failed"
+                    ? "themes.seeWhy"
+                    : "themes.showChecks",
               )}
               <span class="sr-only">: {t("themes.version", { number: o().version.number })}</span>
             </button>

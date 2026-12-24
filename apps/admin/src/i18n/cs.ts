@@ -717,8 +717,7 @@ export const cs: Dictionary = {
     postDateHint: "Zobrazí se u článku. Prázdné pole znamená den, kdy ho zveřejníte.",
     orderHint: "Šipky posouvají odkazy v rámci jejich úrovně.",
     noEntries: "Zatím žádné položky",
-    beyondLegal:
-      "Tento seznam platby nekontroluje. Jestli zákazníci opravdu mohou zaplatit, ukazuje stránka",
+    beyondLegal: "Tento seznam platby nekontroluje. Platební metody se nastavují na stránce",
     installTitle: "Právní stránky ze šablon",
     publishedOn: "{{date}}",
     trySearch: "Vyzkoušet v obchodě",
@@ -726,9 +725,7 @@ export const cs: Dictionary = {
     viewPublishedPage: "Zobrazit zveřejněnou stránku",
     viewPublishedPost: "Zobrazit zveřejněný článek",
     noText: "(bez textu)",
-    menuLanguage:
-      "Seznam ukazuje názvy v tomto jazyce: {{language}}, a kde chybí, v jiném. Všechny uvidíte po otevření položky.",
-    toDrafts: "Přejít ke konceptům",
+    menuLanguage: "Seznam ukazuje názvy v tomto jazyce: {{language}}, a kde chybí, v jiném.",
     address: "Adresa",
     checkedOn: "Zkontrolováno",
     waitingImportText:
@@ -738,6 +735,7 @@ export const cs: Dictionary = {
       few: "Zkontrolovat {{count}} produkty",
       other: "Zkontrolovat {{count}} produktů",
     },
+    createMissing: "Vytvořit chybějící stránky jako koncepty",
   },
   checkout: {
     market: "Trh",
@@ -1632,7 +1630,6 @@ export const cs: Dictionary = {
     previewWidth: "Šířka náhledu",
     widths: { phone: "Telefon", computer: "Počítač" },
     newestOther: "Nejnovější verze, která není v obchodě",
-    toAiEdit: "Přejít k úpravě od AI",
   },
   nav: {
     themes: "Vzhled obchodu",

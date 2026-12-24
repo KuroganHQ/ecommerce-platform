@@ -284,17 +284,19 @@ test("the newest version beside the live one is any newer or older one that no o
   ).toMatchObject({ version: { number: 3 }, mark: "failed", next: "checks" });
 });
 
-test("a version of an AI edit that waits for its approval leads to that edit", () => {
+test("a version of an AI edit opens itself, like every other version", () => {
   const items = [
     version(3, "ready", { change: "ai", artifact_id: "a3" }),
     version(2, "published", { active: true }),
   ];
   const run = (status: string) => [{ revision_id: items[0]?.id, status }];
-  expect(newestOther(items, run("succeeded"), now)).toMatchObject({ mark: "passed", next: "ai" });
-  expect(newestOther(items, run("discarded"), now)?.next).toBe("preview");
+  expect(newestOther(items, run("succeeded"), now)).toMatchObject({
+    mark: "passed",
+    next: "preview",
+  });
   const building = [version(3, "building", { change: "ai" }), ...items.slice(1)];
-  expect(newestOther(building, run("running"), now)).toMatchObject({ mark: "running", next: "ai" });
-  expect(newestOther(building, run("cancelled"), now), "nothing to look at yet").toMatchObject({
+  expect(newestOther(building, run("running"), now)).toMatchObject({
+    mark: "running",
     next: "checks",
   });
 });

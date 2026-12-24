@@ -727,8 +727,7 @@ export const sk: Dictionary = {
     postDateHint: "Zobrazí sa pri článku. Prázdne pole znamená deň, keď ho zverejníte.",
     orderHint: "Šípky posúvajú odkazy v rámci ich úrovne.",
     noEntries: "Zatiaľ žiadne položky",
-    beyondLegal:
-      "Tento zoznam platby nekontroluje. Či zákazníci naozaj môžu zaplatiť, ukazuje stránka",
+    beyondLegal: "Tento zoznam platby nekontroluje. Platobné metódy sa nastavujú na stránke",
     installTitle: "Právne stránky zo šablón",
     publishedOn: "{{date}}",
     trySearch: "Vyskúšať v obchode",
@@ -736,9 +735,7 @@ export const sk: Dictionary = {
     viewPublishedPage: "Zobraziť zverejnenú stránku",
     viewPublishedPost: "Zobraziť zverejnený článok",
     noText: "(bez textu)",
-    menuLanguage:
-      "Zoznam ukazuje názvy v tomto jazyku: {{language}}, a kde chýba, v inom. Všetky uvidíte po otvorení položky.",
-    toDrafts: "Prejsť ku konceptom",
+    menuLanguage: "Zoznam ukazuje názvy v tomto jazyku: {{language}}, a kde chýba, v inom.",
     address: "Adresa",
     checkedOn: "Skontrolované",
     waitingImportText:
@@ -748,6 +745,7 @@ export const sk: Dictionary = {
       few: "Skontrolovať {{count}} produkty",
       other: "Skontrolovať {{count}} produktov",
     },
+    createMissing: "Vytvoriť chýbajúce stránky ako koncepty",
   },
   checkout: {
     market: "Trh",
@@ -1644,7 +1642,6 @@ export const sk: Dictionary = {
     previewWidth: "Šírka náhľadu",
     widths: { phone: "Telefón", computer: "Počítač" },
     newestOther: "Najnovšia verzia, ktorá nie je v obchode",
-    toAiEdit: "Prejsť k úprave od AI",
   },
   nav: {
     themes: "Vzhľad obchodu",

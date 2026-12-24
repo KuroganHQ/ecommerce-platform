@@ -723,8 +723,7 @@ export const en = {
     postDateHint: "Shown with the article. Empty means the day you publish it.",
     orderHint: "Arrows move links within their level.",
     noEntries: "No entries yet",
-    beyondLegal:
-      "This list does not check payments. Whether customers can really pay is on the page",
+    beyondLegal: "This list does not check payments. Payment methods are set on the page",
     installTitle: "Legal pages from templates",
     publishedOn: "on {{date}}",
     trySearch: "Try it in the shop",
@@ -733,8 +732,7 @@ export const en = {
     viewPublishedPost: "View published article",
     noText: "(no text)",
     menuLanguage:
-      "The list shows the names in {{language}}, or in another language where that one is missing. Open an entry to see all of them.",
-    toDrafts: "Go to the drafts",
+      "The list shows the names in {{language}}, or in another language where that one is missing.",
     address: "Address",
     checkedOn: "Checked",
     waitingImportText:
@@ -744,6 +742,7 @@ export const en = {
       few: "Review {{count}} products",
       other: "Review {{count}} products",
     },
+    createMissing: "Create the missing pages as drafts",
   },
   checkout: {
     market: "Market",
@@ -1643,7 +1642,6 @@ export const en = {
     previewWidth: "Preview width",
     widths: { phone: "Phone", computer: "Computer" },
     newestOther: "Newest version that is not live",
-    toAiEdit: "Go to the AI edit",
   },
   nav: {
     themes: "Theme",

@@ -119,7 +119,7 @@ export default function ContentMenus() {
       }
       case "page": {
         const page = pages.data?.items.find((p) => p.id === link.id);
-        return page ? firstContent(page.title) : pages.data && null;
+        return page ? productName(page.title) : pages.data && null;
       }
       case "product":
         return picked()[link.id] ?? null;
