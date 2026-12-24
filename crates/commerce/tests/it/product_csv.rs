@@ -9,16 +9,18 @@ use commerce::pricing;
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::db::tenant_tx;
+use platform::http::SafeClient;
 use platform::storage::Storage;
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
 
 pub(crate) struct Ctx {
-    owner: PgPool,
+    pub(crate) owner: PgPool,
     pub(crate) runtime: PgPool,
     pub(crate) storage: Storage,
     pub(crate) shop: Shop,
+    pub(crate) fetch: SafeClient,
 }
 
 struct Sheet {
@@ -70,14 +72,21 @@ pub(crate) async fn setup(db: PgPool) -> Ctx {
         runtime,
         storage: testkit::memory_storage(),
         shop,
+        fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
     }
 }
 
 impl Ctx {
     pub(crate) async fn export(&self, format: CsvFormat) -> String {
-        let bytes = export(&self.runtime, self.shop.tenant, "boss", format)
-            .await
-            .unwrap();
+        let bytes = export(
+            &self.runtime,
+            &self.storage,
+            self.shop.tenant,
+            "boss",
+            format,
+        )
+        .await
+        .unwrap();
         String::from_utf8(bytes).unwrap()
     }
 
@@ -91,6 +100,13 @@ impl Ctx {
         }
     }
 
+    pub(crate) async fn run_step(&self, id: Uuid, step: &str) {
+        let (db, tenant) = (&self.runtime, self.shop.tenant);
+        imports::run_step_with(db, &self.storage, &self.fetch, tenant, id, step)
+            .await
+            .unwrap();
+    }
+
     pub(crate) async fn step(&self, id: Uuid, step: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         match step {
@@ -100,9 +116,7 @@ impl Ctx {
             _ => imports::apply(&mut tx, "boss", id).await.unwrap(),
         };
         tx.commit().await.unwrap();
-        imports::run_step(&self.runtime, &self.storage, self.shop.tenant, id, step)
-            .await
-            .unwrap();
+        self.run_step(id, step).await;
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         imports::get(&mut tx, id).await.unwrap()
     }
@@ -166,6 +180,12 @@ impl Ctx {
 
     pub(crate) async fn count(&self, sql: &'static str) -> i64 {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
+    }
+
+    pub(crate) async fn sum(&self, sql: &str) -> i64 {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let sql = sqlx::AssertSqlSafe(sql.to_owned());
         sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
     }
 
@@ -728,6 +748,7 @@ async fn the_export_stamp_of_another_shop_means_nothing_here(db: PgPool) {
         runtime: c.runtime.clone(),
         storage: c.storage.clone(),
         shop: testkit::storefront::shop(&c.runtime, "other").await,
+        fetch: c.fetch.clone(),
     };
     let mut s = theirs.sheet().await;
     s.set("TEE-1", "stock", "17");

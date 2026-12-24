@@ -221,7 +221,7 @@ async fn export_products(
     staff.require(Role::Admin)?;
     let q = query_params(query)?;
     let actor = &staff.user.user_id;
-    let csv = products::export(&s.db, staff.tenant_id, actor, q.format).await?;
+    let csv = products::export(&s.db, &s.storage, staff.tenant_id, actor, q.format).await?;
     let mut res = csv.into_response();
     let h = res.headers_mut();
     h.insert(

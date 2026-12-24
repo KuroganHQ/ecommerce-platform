@@ -21,6 +21,7 @@ use object_store::signer::{HeaderValue, Method, SignedUrlOptions};
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use platform::http::SafeClient;
 use platform::queue::{self, NewJob};
 use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
@@ -164,7 +165,8 @@ pub struct DataImportReport {
     /// DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
     /// `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
     /// `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
-    /// `new_products`, `unchanged`).
+    /// `untracked` (new variants without stock tracking), `new_products`, `new_pictures`,
+    /// `unchanged`).
     pub counts: BTreeMap<String, u32>,
     pub errors: Vec<RowError>,
     /// More errors than listed (200).
@@ -180,6 +182,17 @@ pub struct DataImportReport {
     /// Products: the first 10 products the file would create (`counts.new_products` in all).
     #[serde(default)]
     pub new_products: Vec<NewProduct>,
+    /// Products: set when the file is Shopify's product export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shopify: Option<ShopifyFile>,
+}
+
+/// Where the prices of a Shopify file go: it names no currency.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ShopifyFile {
+    /// The name of the shop's main market.
+    pub price_market: String,
+    pub currency: String,
 }
 
 /// A product a file would create, by its first row.
@@ -247,7 +260,7 @@ pub struct DataImportProgress {
     pub created: u32,
     pub updated: u32,
     /// Subscribers: how many were subscribed, left pending, already subscribed or kept.
-    /// Products: `price_changes`, `stock_changes` and `new_products` as written.
+    /// Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.
     pub outcomes: BTreeMap<String, u32>,
 }
 
@@ -710,11 +723,23 @@ async fn read_object(storage: &Storage, key: &Path) -> Result<Option<Vec<u8>>, E
     }
 }
 
-/// The worker step (`analyze` or `apply`). `Err` only for retryable failures; problems with
-/// the file end the run as `failed`.
 pub async fn run_step(
     db: &PgPool,
     storage: &Storage,
+    tenant_id: Uuid,
+    id: Uuid,
+    step: &str,
+) -> Result<(), Error> {
+    let fetch = SafeClient::new(Vec::<String>::new()).map_err(internal)?;
+    run_step_with(db, storage, &fetch, tenant_id, id, step).await
+}
+
+/// The worker step (`analyze` or `apply`). `Err` only for retryable failures; problems with
+/// the file end the run as `failed`.
+pub async fn run_step_with(
+    db: &PgPool,
+    storage: &Storage,
+    fetch: &SafeClient,
     tenant_id: Uuid,
     id: Uuid,
     step: &str,
@@ -760,7 +785,7 @@ pub async fn run_step(
         .await;
     };
     if r.kind == DataImportKind::Products {
-        return products::run(db, tenant_id, &r, bytes, step == "apply").await;
+        return products::run(db, storage, fetch, tenant_id, &r, bytes, step == "apply").await;
     }
     let (kind, mapping, d2) = (r.kind, r.mapping.clone(), d.clone());
     let parsed = tokio::task::spawn_blocking(move || validate(kind, &bytes, &mapping, &d2))
