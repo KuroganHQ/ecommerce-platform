@@ -37,7 +37,8 @@ export const sk: Dictionary = {
     generating: "Pripravuje sa dokument…",
     documentReady: "Dokument je pripravený",
     refundException: "Vrátiť {{amount}}",
-    refundExceptionConfirm: "{{amount}} sa vráti zákazníkovi rovnakou cestou, akou prišlo.",
+    refundExceptionConfirm:
+      "{{amount}} sa vráti zákazníkovi rovnakou cestou, akou prišlo. Ak prišlo bankovým prevodom, pošlite peniaze zo svojej banky sami: obchod vrátenie len zaznamená.",
     receive: "Potvrdiť prevzatie tovaru",
     proof: "Zaznamenať doklad o odoslaní",
     refundDue: "Vrátiť platbu do",
@@ -974,6 +975,7 @@ export const sk: Dictionary = {
       refundTo: "Peniaze pošlite na účet zákazníka {{iban}}.",
     },
     alreadyRefunded: "Za tento tovar už boli peniaze vrátené inak.",
+    nothingLeft: "Z peňazí za objednávku už nie je čo vracať.",
     seeRefunds: "Zobraziť vrátené platby",
     partlyRefunded: "Za {{done}} z {{total}} kusov už boli peniaze vrátené.",
     refundRest: "Zvyšok vráťte v objednávke",

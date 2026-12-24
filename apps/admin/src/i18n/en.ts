@@ -37,7 +37,8 @@ export const en = {
     generating: "Preparing document…",
     documentReady: "Document ready",
     refundException: "Return {{amount}}",
-    refundExceptionConfirm: "{{amount}} goes back to the customer the way it came.",
+    refundExceptionConfirm:
+      "{{amount}} goes back to the customer the way it came. If it came by bank transfer, send it from your bank yourself: the shop only records the return.",
     receive: "Confirm goods received",
     proof: "Record proof of dispatch",
     refundDue: "Refund due",
@@ -972,6 +973,7 @@ export const en = {
       refundTo: "Send the money to the customer's account {{iban}}.",
     },
     alreadyRefunded: "These goods were already refunded in another way.",
+    nothingLeft: "The order has no money left to return.",
     seeRefunds: "See the refunds",
     partlyRefunded: "The money for {{done}} of {{total}} pieces was already refunded.",
     refundRest: "Refund the rest from the order",
