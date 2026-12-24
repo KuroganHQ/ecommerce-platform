@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion};
 use commerce::themes::{self, PreviewLink};
 use platform::Error;
+use platform::db::tenant_snapshot;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -41,10 +42,8 @@ async fn get_home(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<HomeEditor>, Error> {
-    let editor = in_tx(&s, staff.tenant_id, async |tx| {
-        home::editor(tx, &s.public_urls, Utc::now()).await
-    })
-    .await?;
+    let mut tx = tenant_snapshot(&s.db, staff.tenant_id).await?;
+    let editor = home::editor(&mut tx, &s.public_urls, Utc::now()).await?;
     Ok(Json(editor))
 }
 
