@@ -11881,7 +11881,8 @@
           "method",
           "status",
           "can_retry",
-          "can_pay"
+          "can_pay",
+          "pays_by_link"
         ],
         "properties": {
           "attempt": {
@@ -11908,7 +11909,7 @@
           },
           "can_pay": {
             "type": "boolean",
-            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order or its signed-in customer may pay."
+            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order, its signed-in customer or the holder of a link\nthat asked for the payment may pay."
           },
           "can_retry": {
             "type": "boolean",
@@ -11924,6 +11925,10 @@
           },
           "method": {
             "$ref": "#/components/schemas/MethodKind"
+          },
+          "pays_by_link": {
+            "type": "boolean",
+            "description": "Whether the right to pay comes from the emailed link alone."
           },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
