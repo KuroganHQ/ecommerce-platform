@@ -79,9 +79,8 @@ async fn list_domains(
 }
 
 /// Adds a domain to a market (owner; login at most 15 minutes old). It is checked by itself
-/// until it works. `409 domain_unavailable` when
-/// the name cannot be connected; `422 bare_domain` when
-/// the platform has no addresses for a domain without `www`.
+/// until it works. `409 domain_unavailable` when the name cannot be connected; `422 bare_domain`
+/// when the platform has no addresses for a domain without `www`.
 #[utoipa::path(
     post,
     path = "/admin/v1/domains",

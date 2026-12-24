@@ -175,7 +175,6 @@ pub(crate) fn records(
     out
 }
 
-/// Looks names up over DNS over HTTPS (JSON) and opens the shop's address.
 #[derive(Clone)]
 pub struct Checker {
     cfg: DomainConfig,
@@ -261,7 +260,6 @@ impl Checker {
         }
     }
 
-    /// The TXT values of `name`.
     pub async fn txt(&self, name: &str) -> Result<Vec<String>, Error> {
         let answers = self.query(name, TXT).await?;
         Ok(answers
@@ -370,7 +368,6 @@ pub(crate) async fn schedule(
     Ok(())
 }
 
-/// Starts the automatic checks of `host` again from now.
 pub async fn check_now(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
     let host = tenancy::normalize_host(host)?;
     let tenant_id = tx.tenant_id();
@@ -495,7 +492,6 @@ struct State {
     check_until: DateTime<Utc>,
 }
 
-/// The domain as this job finds it; `None` when it is gone or a newer check is queued.
 async fn state(db: &PgPool, tenant_id: Uuid, due: &Due) -> Result<Option<State>, Error> {
     Ok(sqlx::query_as!(
         State,
@@ -511,7 +507,6 @@ async fn state(db: &PgPool, tenant_id: Uuid, due: &Due) -> Result<Option<State>,
     .await?)
 }
 
-/// When the first check of a new domain is due and until when it is repeated.
 pub(crate) fn window() -> (DateTime<Utc>, DateTime<Utc>) {
     let now = Utc::now().trunc_subsecs(POSTGRES_SUBSECOND_DIGITS);
     (now, now + TimeDelta::hours(CHECK_HOURS))

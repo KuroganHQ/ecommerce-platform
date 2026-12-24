@@ -214,7 +214,6 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
     })
 }
 
-/// A domain a shop added, with the token that proves it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Domain {
     pub hostname: String,
@@ -222,7 +221,6 @@ pub struct Domain {
     pub verified: bool,
 }
 
-/// Where the ownership TXT record of `host` must be published.
 pub fn txt_name(host: &str) -> String {
     format!("_commerce-verification.{host}")
 }
@@ -241,7 +239,6 @@ impl Domain {
     }
 }
 
-/// How many own domains a shop may have, proven or not.
 const MAX_DOMAINS: i64 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -451,7 +448,6 @@ pub async fn add_market_domain(
     })
 }
 
-/// Leaves the market without a main domain and returns the one it had.
 async fn clear_main(tx: &mut TenantTx, market_id: Uuid) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar!(
         "UPDATE platform.domains SET is_primary = false
@@ -584,7 +580,6 @@ async fn held(tx: &mut TenantTx, host: &str) -> Result<Held, Error> {
     .ok_or(Error::NotFound)
 }
 
-/// Makes a working domain its market's main one; the others redirect to it.
 pub async fn make_main_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result<(), Error> {
     let d = held(tx, host).await?;
     if d.is_main {
@@ -606,7 +601,6 @@ pub async fn make_main_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Res
     domain_changed(tx, &d.hostname).await
 }
 
-/// Moves the main flag to `host` and returns the domain that had it.
 async fn set_main(tx: &mut TenantTx, market_id: Uuid, host: &str) -> Result<Option<String>, Error> {
     let before = clear_main(tx, market_id).await?;
     sqlx::query!(
