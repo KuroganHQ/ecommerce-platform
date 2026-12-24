@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.artifact_id AS \"artifact_id!\", r.number FROM theme_active a\n         JOIN theme_revisions r ON r.id = a.revision_id",
+  "query": "SELECT r.id, r.artifact_id AS \"artifact_id!\", r.number FROM theme_active a\n         JOIN theme_revisions r ON r.id = a.revision_id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "artifact_id!",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "number",
         "type_info": "Int4",
         "origin": {
@@ -30,9 +41,10 @@
       "Left": []
     },
     "nullable": [
+      false,
       true,
       false
     ]
   },
-  "hash": "fa0d08dcabaf4b5be6fee440afb6baeba1fc9adaa566ec303dd454d7225c2341"
+  "hash": "4b220228653feca95b1d80e21672d4cc2f686b52a805685864bff6e27856c0f7"
 }

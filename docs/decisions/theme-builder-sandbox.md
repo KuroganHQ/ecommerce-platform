@@ -116,8 +116,14 @@ over a limit adds about 10 s for its two extra Lighthouse runs. The report has t
 - Fork = the default theme's source (`make theme-build` publishes it with the default artifact,
   deterministic tar.gz) copied to `theme-sources/<tenant>/<revision>.tar.gz`. Token edit = the
   base revision's source with a new `theme.tokens.json`. Reset = the latest default source +
-  the active tokens. A tenant that publishes a custom revision stops following new defaults
+  the live look. A tenant that publishes a custom revision stops following new defaults
   (A30); rolling back to a default revision follows the default again.
+- Look (SHOP-175) = the colours, fonts and corners of a revision: the newest `theme_looks` row
+  of the revision, else the tokens of its artifact. Publishing one (`POST /admin/v1/themes/look`)
+  needs no build. `/internal/v1/resolve` sends a saved look with the host; the edge writes it
+  into each page as one `<style>` that the CSP allows by hash, and purges as for a theme. A new
+  default revision keeps the shop's saved look; forks, resets and AI edits start with it in
+  their `theme.tokens.json`; any other revision comes with its own.
 - Artifact GC (worker `themes.maintenance`, hourly): failed revisions and `ready` revisions
   beyond the newest 5 release their artifact after 7 days; theme artifacts no revision or
   channel references are then deleted (objects listed by their manifest; the row is deleted

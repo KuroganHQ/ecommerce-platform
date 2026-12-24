@@ -77,3 +77,81 @@ async fn an_admin_publishes_a_colour_without_a_theme_build_and_takes_it_back(db:
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     assert_eq!(shop_tokens(&c).await, before);
 }
+
+async fn refused(c: &Ctx, user: &str, body: Value) -> (StatusCode, String, String) {
+    let (status, body) = as_user(c, user, Call::post(LOOK, body)).await;
+    let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
+    (status, text("code"), text("detail"))
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_look_is_refused_when_it_is_unreadable_unlisted_or_out_of_date(db: PgPool) {
+    let c = setup(&db, "look-refused").await;
+    let before = shop_tokens(&c).await;
+    let start = editor(&c).await;
+    let good = with_buy(&start, "#7a1f1f");
+
+    let (status, ..) = refused(&c, "clerk", good.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, code, detail) = refused(&c, "boss", with_buy(&start, "#0f9b23")).await;
+    assert_eq!(
+        (status, code.as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "unreadable_look")
+    );
+    assert!(detail.contains("buy-label on buy is 3.66:1"), "{detail}");
+
+    for (group, key, value) in [
+        ("colors", "buy", "red;}</style><script>"),
+        ("colors", "buy", "url(//evil.example)"),
+        ("colors", "buy", "oklch(1.2.3 0 0)"),
+        ("colors", "extra", "#000000"),
+        ("fonts", "sans", "Comic Sans MS"),
+        ("fonts", "sans", "Arial, \"Open"),
+        ("radius", "md", "1em"),
+    ] {
+        let mut input = good.clone();
+        input["tokens"][group][key] = json!(value);
+        let (status, code, _) = refused(&c, "boss", input).await;
+        assert_eq!(
+            (status, code.as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid_look"),
+            "{value}"
+        );
+    }
+    assert_eq!(shop_tokens(&c).await, before);
+
+    let (status, body) = as_user(&c, "boss", Call::post(LOOK, good.clone())).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, code, _) = refused(&c, "boss", good).await;
+    assert_eq!(
+        (status, code.as_str()),
+        (StatusCode::CONFLICT, "look_changed")
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn another_shop_neither_sees_nor_restores_a_look(db: PgPool) {
+    let c = setup(&db, "look-mine").await;
+    let other = testkit::storefront::shop(&c.runtime, "look-other").await;
+    testkit::staff(&c.runtime, other.tenant, "stranger", "owner").await;
+    let change = with_buy(&editor(&c).await, "#7a1f1f");
+    let (status, body) = as_user(&c, "boss", Call::post(LOOK, change)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (_, list) = as_user(&c, "clerk", Call::get(VERSIONS)).await;
+
+    let stranger = sign(&claims("stranger"));
+    let theirs = |call: Call<'static>| call.token(&stranger).tenant(other.tenant);
+    let (status, body, _) = theirs(Call::get(VERSIONS)).send(&c.s).await;
+    assert_eq!((status, body), (StatusCode::OK, json!({ "items": [] })));
+    let uri = format!(
+        "{VERSIONS}/{}/restore",
+        list["items"][0]["id"].as_str().unwrap()
+    );
+    let (status, ..) = Call::post(&uri, json!({}))
+        .token(&stranger)
+        .tenant(other.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "it has no live theme");
+}

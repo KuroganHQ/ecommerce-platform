@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.version, e.name, e.arms, e.theme_arm, r.artifact_id AS \"theme_artifact?\"\n           FROM experiments e LEFT JOIN theme_revisions r ON r.id = e.theme_revision_id\n           WHERE e.status = 'running'",
+  "query": "SELECT e.id, e.version, e.name, e.arms, e.theme_arm, e.theme_revision_id,\n                  r.artifact_id AS \"theme_artifact?\"\n           FROM experiments e LEFT JOIN theme_revisions r ON r.id = e.theme_revision_id\n           WHERE e.status = 'running'",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "theme_revision_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "experiments",
+            "name": "theme_revision_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "theme_artifact?",
         "type_info": "Text",
         "origin": {
@@ -79,8 +90,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "e26629aa34c50e15c11f2d9859d075c96862e0908e310c0e121577b405467cff"
+  "hash": "1cf7320c3f18f4abc741c8778a0501eff4df01f2c077efced6b7b5796824917d"
 }

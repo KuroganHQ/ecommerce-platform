@@ -42,6 +42,9 @@ pub struct ThemeArm {
     pub arm: String,
     /// The revision's artifact, which the edge renders for this arm's visitors.
     pub artifact: String,
+    /// The look saved for the revision, as `look` of the resolved host is for the live one.
+    #[schema(value_type = Option<Object>)]
+    pub look: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -167,27 +170,37 @@ pub async fn running(tx: &mut TenantTx) -> Result<Option<ExperimentRef>, Error> 
 async fn running_with_arms(
     tx: &mut TenantTx,
 ) -> Result<Option<(ExperimentRef, serde_json::Value)>, Error> {
-    Ok(sqlx::query!(
-        r#"SELECT e.id, e.version, e.name, e.arms, e.theme_arm, r.artifact_id AS "theme_artifact?"
+    let Some(r) = sqlx::query!(
+        r#"SELECT e.id, e.version, e.name, e.arms, e.theme_arm, e.theme_revision_id,
+                  r.artifact_id AS "theme_artifact?"
            FROM experiments e LEFT JOIN theme_revisions r ON r.id = e.theme_revision_id
            WHERE e.status = 'running'"#
     )
     .fetch_optional(&mut **tx)
     .await?
-    .map(|r| {
-        (
-            ExperimentRef {
-                id: r.id,
-                version: r.version,
-                name: r.name,
-                theme_arm: r
-                    .theme_arm
-                    .zip(r.theme_artifact)
-                    .map(|(arm, artifact)| ThemeArm { arm, artifact }),
-            },
-            r.arms,
-        )
-    }))
+    else {
+        return Ok(None);
+    };
+    let look = match r.theme_revision_id {
+        Some(revision) => themes::look::saved(tx, revision).await?,
+        None => None,
+    };
+    Ok(Some((
+        ExperimentRef {
+            id: r.id,
+            version: r.version,
+            name: r.name,
+            theme_arm: r
+                .theme_arm
+                .zip(r.theme_artifact)
+                .map(|(arm, artifact)| ThemeArm {
+                    arm,
+                    artifact,
+                    look,
+                }),
+        },
+        r.arms,
+    )))
 }
 
 pub const GUARDRAILS_JOB: &str = "experiments.guardrails";

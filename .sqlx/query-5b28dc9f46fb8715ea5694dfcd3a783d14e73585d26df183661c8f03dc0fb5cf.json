@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.tokens AS \"file?\", l.id AS \"id?\", l.tokens AS \"saved?\"\n               FROM theme_revisions r\n               LEFT JOIN platform.theme_artifacts t ON t.id = r.artifact_id\n               LEFT JOIN LATERAL (SELECT id, tokens FROM theme_looks\n                                  WHERE revision_id = r.id ORDER BY number DESC LIMIT 1) l ON true\n               WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "platform.theme_artifacts",
+            "name": "tokens"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_looks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "saved?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme_looks",
+            "name": "tokens"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "5b28dc9f46fb8715ea5694dfcd3a783d14e73585d26df183661c8f03dc0fb5cf"
+}
