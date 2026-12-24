@@ -799,30 +799,44 @@ async fn staff_cannot_send_an_exempt_order_to_another_country(db: PgPool) {
     assert_eq!(refused.code(), "country_change_not_allowed");
 }
 
-type Payout = Arc<Mutex<(String, Option<Uuid>)>>;
+#[derive(Clone, Default)]
+struct Card {
+    /// What Stripe answers to a payout; empty while Stripe is down.
+    answer: Arc<Mutex<String>>,
+    payouts: Arc<Mutex<usize>>,
+}
+
+impl Card {
+    fn answers(&self, status: &str) {
+        *self.answer.lock().unwrap() = status.into();
+    }
+
+    async fn start(&self) -> String {
+        let card = self.clone();
+        serve(axum::Router::new().route(
+            "/v1/refunds",
+            axum::routing::get(async || axum::Json(json!({"data": [], "has_more": false}))).post(
+                move || async move {
+                    let status = card.answer.lock().unwrap().clone();
+                    if status.is_empty() {
+                        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                    }
+                    let mut payouts = card.payouts.lock().unwrap();
+                    *payouts += 1;
+                    Ok(axum::Json(
+                        json!({"id": format!("re_{payouts}"), "status": status}),
+                    ))
+                },
+            ),
+        ))
+        .await
+    }
+}
 
 impl Ctx {
-    async fn with_card_payouts(mut self) -> (Self, Payout) {
-        let payout: Payout = Arc::new(Mutex::new(("pending".into(), None)));
-        let (listed, sent) = (payout.clone(), payout.clone());
-        let api_url = serve(
-            axum::Router::new().route(
-                "/v1/refunds",
-                axum::routing::get(move || async move {
-                    let (status, refund) = listed.lock().unwrap().clone();
-                    let known = refund.map(
-                        |id| json!({"id": "re_1", "status": status, "metadata": {"refund_id": id}}),
-                    );
-                    axum::Json(
-                        json!({"data": known.into_iter().collect::<Vec<_>>(), "has_more": false}),
-                    )
-                })
-                .post(move || async move {
-                    axum::Json(json!({"id": "re_1", "status": sent.lock().unwrap().0}))
-                }),
-            ),
-        )
-        .await;
+    async fn with_card_payouts(mut self) -> (Self, Card) {
+        let card = Card::default();
+        let api_url = card.start().await;
         self.s.checkout = Arc::new(commerce::checkout::Settings {
             payments: commerce::payments::Payments {
                 stripe: Some(commerce::payments::stripe::Stripe::new(
@@ -839,38 +853,8 @@ impl Ctx {
             },
             ..(*self.s.checkout).clone()
         });
-        (self, payout)
-    }
-}
-
-impl Ctx {
-    async fn stripe_reports(&self, refund: Uuid, status: &str) {
-        let stripe = self.s.checkout.payments.stripe.as_ref().unwrap();
-        let event = json!({"id": format!("evt_{refund}"), "object": "event",
-            "type": "refund.updated", "livemode": false, "account": self.account(),
-            "created": now(), "data": {"object": {"id": "re_1", "object": "refund",
-                "payment_intent": "pi_1", "amount": 422, "currency": "eur", "status": status,
-                "metadata": {"refund_id": refund}}}});
-        let body = serde_json::to_vec(&event).unwrap();
-        let signature = stripe.sign(&body, chrono::Utc::now()).unwrap();
-        assert!(
-            commerce::payments::stripe::receive(&self.runtime, stripe, &signature, &body)
-                .await
-                .unwrap()
-        );
-        let id: Uuid =
-            sqlx::query_scalar("SELECT id FROM platform.provider_events WHERE event_id = $1")
-                .bind(event["id"].as_str().unwrap())
-                .fetch_one(&self.runtime)
-                .await
-                .unwrap();
-        commerce::payments::stripe::process_event(&self.runtime, id)
-            .await
-            .unwrap();
-    }
-
-    fn account(&self) -> String {
-        format!("acct_{}", self.shop.tenant.simple())
+        testkit::staff(&self.runtime, self.shop.tenant, "owner", "owner").await;
+        (self, card)
     }
 }
 
@@ -879,19 +863,79 @@ impl Sold<'_> {
         let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
             .await
             .unwrap();
-        sqlx::query(
-            "INSERT INTO stripe_accounts (tenant_id, account_id, livemode) VALUES ($1, $2, false)",
-        )
-        .bind(self.c.shop.tenant)
-        .bind(self.c.account())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO stripe_accounts (tenant_id, account_id, livemode) VALUES ($1, 'acct_1', false)")
+            .bind(self.c.shop.tenant)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
         sqlx::query("UPDATE payment_attempts SET method = 'stripe', provider_ref = 'pi_1'")
             .execute(&mut *tx)
             .await
             .unwrap();
         tx.commit().await.unwrap();
+    }
+
+    async fn staff_refunds_one(&self) -> (StatusCode, Value) {
+        let token = sign(&claims("owner"));
+        let (status, body, _) = Call::post(
+            &format!("/admin/v1/orders/{}/refunds", self.order),
+            json!({"lines": [{"order_line_id": self.line, "quantity": 1}]}),
+        )
+        .token(&token)
+        .tenant(self.c.shop.tenant)
+        .send(&self.c.s)
+        .await;
+        (status, body)
+    }
+
+    async fn refund_job_runs(&self) {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        let refund: Uuid = sqlx::query_scalar("SELECT id FROM refunds")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        commerce::refunds::resume(
+            &self.c.runtime,
+            &self.c.s.checkout.payments,
+            &self.c.s.public_urls,
+            self.c.shop.tenant,
+            refund,
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn stripe_settles(&self, status: &str) {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE refunds SET status = $1")
+            .bind(status)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn dispatched_and_invoiced(&self) -> i64 {
+        self.dispatch().await;
+        let commerce::invoicing::Issued::New(id) = self.issue().await else {
+            panic!("no invoice at dispatch");
+        };
+        self.document(id).await.totals.gross_minor
+    }
+
+    async fn credit_notes(&self) -> i64 {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query_scalar("SELECT count(*) FROM invoices WHERE kind = 'credit_note'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
     }
 
     async fn assert_documents_match_the_money(&self) {
@@ -912,83 +956,65 @@ impl Sold<'_> {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_refund_pending_at_dispatch_is_credited_once_and_only_if_it_succeeds(db: PgPool) {
-    use commerce::invoicing::Issued;
-    let (mut c, payout) = setup(db.clone()).await.with_card_payouts().await;
-    for (settled, credited) in [("succeeded", true), ("failed", false)] {
-        c.shop = testkit::storefront::shop(&c.runtime, settled).await;
-        c.prepare_shop().await;
-        *payout.lock().unwrap() = ("pending".into(), None);
-        let sold = c.sell(Some(slovak_company())).await;
-        sold.paid_by_card().await;
-        let input = commerce::refunds::RefundInput {
-            lines: vec![commerce::invoicing::document::RefundLine {
-                order_line_id: sold.line,
-                quantity: 1,
-            }],
-            ..Default::default()
-        };
-        let _ = commerce::refunds::refund_order(
-            &c.runtime,
-            &c.s.checkout.payments,
-            &c.s.public_urls,
-            c.shop.tenant,
-            "t",
-            sold.order,
-            &input,
-        )
-        .await;
-        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
-            .await
-            .unwrap();
-        let (refund, status): (Uuid, String) = sqlx::query_as("SELECT id, status FROM refunds")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-        drop(tx);
-        assert_eq!(status, "pending");
-
-        sold.dispatch().await;
-        let Issued::New(invoice) = sold.issue().await else {
-            panic!("no invoice at dispatch");
-        };
-        assert_eq!(sold.document(invoice).await.totals.gross_minor, EXEMPT);
-
-        *payout.lock().unwrap() = (settled.into(), Some(refund));
-        c.stripe_reports(refund, settled).await;
-        let queued: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM queue.jobs
-             WHERE kind = 'refunds.finalize' AND idempotency_key = 'refund_settled:' || $1::text",
-        )
-        .bind(refund)
-        .fetch_one(&db)
+async fn a_refund_stripe_accepted_answers_success_and_pays_once(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("pending");
+    let (status, body) = sold.staff_refunds_one().await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["refund"]["status"], "pending", "{body}");
+    assert_eq!(*card.payouts.lock().unwrap(), 1);
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
         .await
         .unwrap();
-        assert_eq!(
-            queued, 1,
-            "the settled refund is finished even after its job gave up"
-        );
-        commerce::refunds::resume(
-            &c.runtime,
-            &c.s.checkout.payments,
-            &c.s.public_urls,
-            c.shop.tenant,
-            refund,
-        )
+    let refunds: i64 = sqlx::query_scalar("SELECT count(*) FROM refunds")
+        .fetch_one(&mut *tx)
         .await
         .unwrap();
-        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
-            .await
-            .unwrap();
-        let notes: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM invoices WHERE kind = 'credit_note'")
-                .fetch_one(&mut *tx)
-                .await
-                .unwrap();
-        drop(tx);
-        assert_eq!(notes, i64::from(credited), "{settled}");
-        sold.assert_documents_match_the_money().await;
-    }
+    assert_eq!(refunds, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_accepted_before_dispatch_is_left_out_of_the_invoice(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("pending");
+    assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT - 422);
+    sold.stripe_settles("succeeded").await;
+    sold.refund_job_runs().await;
+    assert_eq!(sold.credit_notes().await, 0);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_accepted_only_after_dispatch_is_credited_once(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    let (status, _) = sold.staff_refunds_one().await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT);
+    card.answers("succeeded");
+    sold.refund_job_runs().await;
+    sold.refund_job_runs().await;
+    assert_eq!(sold.credit_notes().await, 1);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_that_failed_before_dispatch_stays_on_the_invoice(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("pending");
+    assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
+    sold.stripe_settles("failed").await;
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT);
+    assert_eq!(sold.credit_notes().await, 0);
+    sold.assert_documents_match_the_money().await;
 }
 
 impl Ctx {

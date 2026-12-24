@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT lines AS \"lines!\" FROM refunds\n           WHERE order_id = $1 AND lines IS NOT NULL\n             AND status = 'succeeded' AND finalized_at IS NOT NULL",
+  "query": "SELECT lines AS \"lines!\" FROM refunds\n           WHERE order_id = $1 AND lines IS NOT NULL\n             AND status <> 'failed' AND finalized_at IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       true
     ]
   },
-  "hash": "87bc3c97bce34dae32831c70d5873f7db5cb96f29c5876aab25c03f729475a29"
+  "hash": "6a25ce56a5e4e9c280d3f417dce698d0fbef02b501245d7206ea9b5bef32648f"
 }

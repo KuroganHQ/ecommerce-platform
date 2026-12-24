@@ -977,15 +977,6 @@ async fn apply_refund_object(tx: &mut TenantTx, re: &Value) -> Result<Processed,
             )
             .execute(&mut **tx)
             .await?;
-            if status != super::RefundStatus::Pending {
-                let mut job = platform::queue::NewJob::new(
-                    crate::refunds::FINALIZE_JOB,
-                    json!({ "refund_id": id }),
-                );
-                job.tenant_id = Some(tx.tenant_id());
-                job.idempotency_key = Some(format!("refund_settled:{id}"));
-                platform::queue::enqueue(&mut **tx, &job).await?;
-            }
             format!("refund {id} {status:?}").to_lowercase()
         }
         None => {

@@ -136,15 +136,15 @@ pub(crate) async fn leave_out_refunded(
     order_id: Uuid,
     src: &mut invoicing::document::OrderSource,
 ) -> Result<(), Error> {
-    let settled = sqlx::query_scalar!(
+    let finalized = sqlx::query_scalar!(
         r#"SELECT lines AS "lines!" FROM refunds
            WHERE order_id = $1 AND lines IS NOT NULL
-             AND status = 'succeeded' AND finalized_at IS NOT NULL"#,
+             AND status <> 'failed' AND finalized_at IS NOT NULL"#,
         order_id
     )
     .fetch_all(&mut **tx)
     .await?;
-    let (lines, charges) = tally(&settled);
+    let (lines, charges) = tally(&finalized);
     for l in &mut src.lines {
         let done = lines.get(&l.id).copied().unwrap_or_default();
         l.quantity -= done.quantity;
@@ -423,10 +423,8 @@ pub async fn finalize(
     orders::lock(&mut tx, order_id).await?;
     let r = sqlx::query!(
         "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,
-                r.reason, r.amount_minor, r.provider_ref, a.method,
-                coalesce(o.vat_decision->>'treatment' = 'intra_eu_exempt', false) AS \"exempt!\"
-         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id
-         JOIN orders o ON o.id = r.order_id WHERE r.id = $1",
+                r.reason, r.amount_minor, r.provider_ref, a.method
+         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id WHERE r.id = $1",
         refund_id
     )
     .fetch_one(&mut *tx)
@@ -448,8 +446,7 @@ pub async fn finalize(
     // A payout the provider has not acknowledged yet is not documented as done: its credit
     // note and the withdrawal's completion wait until it is submitted (the backstop job and
     // "retry" submit it).
-    let invoiced_at_dispatch = r.exempt;
-    if r.status == "pending" && (r.provider_ref.is_none() || invoiced_at_dispatch) {
+    if r.status == "pending" && r.provider_ref.is_none() {
         return Err(Error::Unavailable(
             "the refund is recorded, but the payment provider has not confirmed it yet; it is \
              retried automatically"
