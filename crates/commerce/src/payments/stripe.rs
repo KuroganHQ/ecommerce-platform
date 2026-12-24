@@ -904,13 +904,17 @@ async fn apply_refund(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Er
     if refunded <= 0 || refunded > a.amount_minor {
         return Ok(Processed::Rejected("refunded amount out of range".into()));
     }
-    if !super::is_retained(tx, a.id).await? {
+    let mut order = orders::lock(tx, a.order_id).await?;
+    let mut others = super::refundable(tx, &[a.order_id]).await?;
+    others.retain(|p| p.retained);
+    if !others.iter().any(|p| p.attempt_id == a.id) {
         return Ok(Processed::Ignored(
             "refund of a duplicate or late payment: the order keeps its payment".into(),
         ));
     }
-    let full = refunded == a.amount_minor;
-    let mut order = orders::lock(tx, a.order_id).await?;
+    others.retain(|p| p.attempt_id != a.id);
+    let full = refunded == a.amount_minor && others.iter().all(|p| p.refunded >= p.limit());
+    let refunded = refunded + others.iter().map(|p| p.refunded).sum::<i64>();
     let target = if full {
         "refunded"
     } else {
@@ -934,7 +938,7 @@ async fn apply_refund(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Er
     .await?;
     Ok(Processed::Applied(format!(
         "refunded {refunded} of {}",
-        a.amount_minor
+        a.amount_minor + others.iter().map(|p| p.limit()).sum::<i64>()
     )))
 }
 

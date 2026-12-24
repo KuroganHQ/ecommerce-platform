@@ -1331,6 +1331,7 @@ async fn place(
     let attempt_id = payments::create_attempt(
         tx,
         order_id,
+        None,
         kind,
         full.total_minor,
         ctx.market.currency.code(),

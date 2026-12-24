@@ -22,6 +22,7 @@ use crate::cart::VatRow;
 use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
 use crate::money::{Currency, Locale, Money, MoneyView};
+use crate::order_edits::{self, WaitingChange};
 use crate::payments::{self, Attempt, AttemptStatus, MethodKind};
 use crate::pricing::cart::{ChargeKind, VatRecapRow};
 use crate::promotions::coupons;
@@ -118,7 +119,9 @@ pub(crate) async fn link_pays(
         r#"SELECT EXISTS (
                SELECT 1 FROM order_tokens t JOIN orders o ON o.id = t.order_id
                WHERE t.token_hash = $1 AND t.order_id = $2 AND t.can_pay AND t.expires_at > now()
-                 AND o.status = 'pending' AND o.payment_expires_at > now()) AS "pays!""#,
+                 AND (o.status = 'pending' AND o.payment_expires_at > now()
+                      OR EXISTS (SELECT FROM order_edits e WHERE e.order_id = o.id
+                                 AND e.status = 'waiting' AND e.expires_at > now()))) AS "pays!""#,
         link_hash,
         order_id
     )
@@ -504,6 +507,9 @@ pub struct PaymentView {
     pub pays_by_link: bool,
     /// Unpaid orders are cancelled after this.
     pub expires_at: Option<DateTime<Utc>>,
+    /// A change of a paid order's items that takes effect once the customer pays the difference.
+    /// While it waits, `attempt`, `can_retry`, `expires_at` and `bank_transfer` are about it.
+    pub change: Option<WaitingChange>,
     /// Bank transfer: account, variable symbol, amount and the QR code (A25).
     pub bank_transfer: Option<payments::bank::BankTransferView>,
 }
@@ -676,16 +682,23 @@ pub(crate) async fn view_in(
         .transpose()?,
         None => None,
     };
-    let can_retry = status == OrderStatus::Pending
-        && !method.is_cod()
+    let change = order_edits::waiting(tx, id)
+        .await?
+        .map(|w| w.view(currency, locale));
+    let expires_at = change
+        .as_ref()
+        .map_or(o.payment_expires_at, |c| Some(c.expires_at));
+    let owes = status == OrderStatus::Pending
         && matches!(
             payment_status,
             PaymentStatus::Failed | PaymentStatus::Unpaid
-        )
+        );
+    let can_retry = (owes || change.is_some())
+        && !method.is_cod()
         && !latest
             .as_ref()
             .is_some_and(|a: &Attempt| a.status == AttemptStatus::Pending)
-        && o.payment_expires_at.is_none_or(|e| e > Utc::now());
+        && expires_at.is_none_or(|e| e > Utc::now());
     Ok(OrderView {
         id: o.id,
         number: o.number.to_string(),
@@ -744,7 +757,8 @@ pub(crate) async fn view_in(
             can_retry,
             can_pay: true,
             pays_by_link: false,
-            expires_at: o.payment_expires_at,
+            expires_at,
+            change,
             bank_transfer,
         },
         notes: o.notes,

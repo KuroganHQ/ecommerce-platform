@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (l->>'id')::uuid AS \"line!\", e.paid_attempt_id AS \"attempt!\"\n           FROM order_edits e, jsonb_array_elements(e.after->'lines') l\n           WHERE e.order_id = $1 AND e.paid_attempt_id IS NOT NULL\n             AND NOT e.before->'lines' @> jsonb_build_array(jsonb_build_object('id', l->'id'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "attempt!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_edits",
+            "name": "paid_attempt_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "d30fac3b9cdc41aec73a8529248fc859558acacc8b318d395a252691c93c8a8a"
+}

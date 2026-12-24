@@ -26,7 +26,8 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const [action, setAction] = createSignal<NextAction | null>(null);
   const base = `/_p/orders/${props.order}`;
   const open = () =>
-    p().attempt?.status === "pending" && (p().status === "unpaid" || p().status === "authorized");
+    p().attempt?.status === "pending" &&
+    (Boolean(p().change) || p().status === "unpaid" || p().status === "authorized");
 
   const loadAgain = () => location.assign(afterNewAttempt(location.href));
   const watch = watchPayment({

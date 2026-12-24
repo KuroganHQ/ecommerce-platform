@@ -156,6 +156,26 @@ impl Ctx {
         refunds.collect()
     }
 
+    pub(crate) async fn withdraw_everything(&self, id: Uuid) -> String {
+        for sql in [
+            "UPDATE orders SET status = 'delivered' WHERE id = $1",
+            "INSERT INTO shipments (tenant_id, order_id, carrier, status, shipped_at, created_by)
+             SELECT tenant_id, id, 'packeta_home', 'delivered', now(), 't' FROM orders WHERE id = $1",
+            "WITH w AS (
+                 INSERT INTO withdrawals (tenant_id, order_id, email, locale, channel,
+                     declaration, refund_due_at)
+                 SELECT tenant_id, id, email, locale, 'web', 'd', now() FROM orders WHERE id = $1
+                 RETURNING id, tenant_id, order_id)
+             INSERT INTO return_lines (tenant_id, withdrawal_id, order_line_id, quantity, status)
+             SELECT w.tenant_id, w.id, l.id, l.quantity, 'approved'
+             FROM w JOIN order_lines l ON l.order_id = w.order_id",
+        ] {
+            self.sql(sql, id).await;
+        }
+        let withdrawal = self.order(id).await["withdrawals"][0]["id"].clone();
+        format!("/admin/v1/withdrawals/{}", withdrawal.as_str().unwrap())
+    }
+
     pub(crate) fn swap(&self, order: &Value, line: usize, to: usize) -> Value {
         let mut swap = without(order, line);
         swap["add"] = json!([{"variant_id": self.pay.shop.variants[to], "quantity": 1}]);
@@ -318,23 +338,7 @@ async fn a_later_withdrawal_returns_only_what_is_left(db: PgPool) {
     let c = setup(db).await;
     let id = c.sell("stripe").await;
     c.change_paid(id, without(&c.order(id).await, 1)).await;
-    for sql in [
-        "UPDATE orders SET status = 'delivered' WHERE id = $1",
-        "INSERT INTO shipments (tenant_id, order_id, carrier, status, shipped_at, created_by)
-         SELECT tenant_id, id, 'packeta_home', 'delivered', now(), 't' FROM orders WHERE id = $1",
-        "WITH w AS (
-             INSERT INTO withdrawals (tenant_id, order_id, email, locale, channel,
-                 declaration, refund_due_at)
-             SELECT tenant_id, id, email, locale, 'web', 'd', now() FROM orders WHERE id = $1
-             RETURNING id, tenant_id, order_id)
-         INSERT INTO return_lines (tenant_id, withdrawal_id, order_line_id, quantity, status)
-         SELECT w.tenant_id, w.id, l.id, l.quantity, 'approved'
-         FROM w JOIN order_lines l ON l.order_id = w.order_id",
-    ] {
-        c.sql(sql, id).await;
-    }
-    let withdrawal = c.order(id).await["withdrawals"][0]["id"].clone();
-    let url = format!("/admin/v1/withdrawals/{}", withdrawal.as_str().unwrap());
+    let url = c.withdraw_everything(id).await;
     let (status, body) = c.as_owner(&format!("{url}/receive"), json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["amount"]["amount_minor"], 20_800);
@@ -477,7 +481,6 @@ async fn a_paid_order_refuses_what_a_change_cannot_settle(db: PgPool) {
     let conflict = StatusCode::CONFLICT;
     c.refused(id, &changes, conflict, "invoice_pending").await;
     c.issue(id).await;
-    c.refused(id, &c.one_more(), conflict, "total_higher").await;
     c.sql(
         "UPDATE orders SET payment_expires_at = now() - interval '1 day' WHERE id = $1",
         id,

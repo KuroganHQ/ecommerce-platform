@@ -1,11 +1,22 @@
+use std::collections::HashMap;
+
 use axum::http::StatusCode;
-use commerce::invoicing::Issued;
+use commerce::carriers::Carriers;
+use commerce::fulfillment::{self, LabelInput};
+use commerce::invoicing::{Issued, prague};
+use commerce::order_edits as edits;
+use commerce::payments::bank;
+use commerce::payments::statements::{Statement, StatementLine};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, last_attempt, lines, setup};
+use crate::order_edits::{Ctx, last_attempt, line_id, lines, setup, waiting};
+use crate::paid_order_edits::{shown_documents, without};
+use crate::payments::signed;
+
+const CONFLICT: StatusCode = StatusCode::CONFLICT;
 
 impl Ctx {
     async fn ask_for_more(&self, id: Uuid, changes: &Value) -> Value {
@@ -18,17 +29,146 @@ impl Ctx {
         self.order(id).await
     }
 
-    async fn emailed_page(&self) -> String {
-        let text: String = sqlx::query_scalar(
-            "SELECT body_text FROM email_messages WHERE template = 'order_change_due'
-             ORDER BY created_at DESC LIMIT 1",
+    async fn asked(&self) -> Vec<(String, String)> {
+        sqlx::query_as(
+            "SELECT subject, body_text FROM email_messages WHERE template = 'order_change_due'
+             ORDER BY created_at, id",
         )
-        .fetch_one(&mut *self.tx().await)
+        .fetch_all(&mut *self.tx().await)
         .await
-        .unwrap();
+        .unwrap()
+    }
+
+    async fn emailed_page(&self) -> String {
+        let (_, text) = self.asked().await.pop().unwrap();
         let token = &text.split("/o/").nth(1).unwrap()[..64];
         format!("/storefront/v1/orders/{token}")
     }
+
+    async fn open_from_email(&self, attempt: Uuid) -> (StatusCode, Value) {
+        let init = format!(
+            "{}/payment-attempts/{attempt}/init",
+            self.emailed_page().await
+        );
+        let (status, body, _) = self.pay.sf(Call::post(&init, json!({}))).await;
+        (status, body)
+    }
+
+    async fn pay_difference(&self, id: Uuid) -> Value {
+        let attempt = last_attempt(&self.order(id).await);
+        let (status, body) = self.open_from_email(attempt).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        self.stripe_reports_success(attempt).await;
+        self.order(id).await
+    }
+
+    async fn transfer(&self, id: Uuid, bank_tx_id: &str, amount_minor: i64) -> String {
+        let number = self.order(id).await["order"]["number"].clone();
+        let line = StatementLine {
+            bank_tx_id: bank_tx_id.into(),
+            booked_on: chrono::Utc::now().date_naive(),
+            amount_minor,
+            currency: "CZK".into(),
+            variable_symbol: number.as_str().map(str::to_owned),
+            counterparty: None,
+            counterparty_name: None,
+            message: None,
+            raw: json!({}),
+        };
+        let mut tx = self.tx().await;
+        let account = bank::account(&mut tx, self.pay.shop.cz).await.unwrap();
+        let statement = Statement {
+            lines: vec![line],
+            ..Statement::default()
+        };
+        let account = account.unwrap().id;
+        bank::import(&mut tx, "t", account, "camt053", &statement)
+            .await
+            .unwrap();
+        let status = sqlx::query_scalar(
+            "SELECT status || coalesce(' ' || reason, '') FROM bank_transactions
+             WHERE bank_tx_id = $1",
+        )
+        .bind(bank_tx_id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        status
+    }
+
+    async fn time_runs_out(&self, db: &PgPool, id: Uuid) {
+        sqlx::raw_sql("GRANT UPDATE ON order_edits TO app_runtime")
+            .execute(db)
+            .await
+            .unwrap();
+        let past = "UPDATE order_edits SET expires_at = now() - interval '1 minute'
+             WHERE order_id = $1 AND status = 'waiting'";
+        self.sql(past, id).await;
+    }
+
+    async fn drop_change(&self, id: Uuid, edit: &Value) -> (StatusCode, Value) {
+        let url = format!("/admin/v1/orders/{id}/edits/{}", edit.as_str().unwrap());
+        let call = Call::delete(&url);
+        self.pay.admin(call, &self.pay.employee).await
+    }
+
+    /// Succeeded refunds per payment, the first payment first.
+    async fn paid_back(&self, id: Uuid) -> Vec<i64> {
+        sqlx::query_scalar(
+            "SELECT coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                 WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint
+             FROM payment_attempts a WHERE a.order_id = $1 AND a.status = 'succeeded'
+             ORDER BY a.created_at, a.id",
+        )
+        .bind(id)
+        .fetch_all(&mut *self.tx().await)
+        .await
+        .unwrap()
+    }
+
+    async fn refund(&self, id: Uuid, body: Value) -> (StatusCode, Value) {
+        self.as_owner(&format!("/admin/v1/orders/{id}/refunds"), body)
+            .await
+    }
+
+    async fn cancel(&self, id: Uuid) -> (StatusCode, Value) {
+        self.as_owner(&format!("/admin/v1/orders/{id}/cancel"), json!({}))
+            .await
+    }
+
+    async fn label(&self, id: Uuid) -> Result<(), platform::Error> {
+        let nowhere = || "http://127.0.0.1:1/x".to_owned();
+        let carriers = Carriers::new(nowhere(), nowhere(), nowhere(), None).unwrap();
+        let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
+        let storage = testkit::memory_storage();
+        fulfillment::create_label(
+            db,
+            &carriers,
+            &storage,
+            tenant,
+            "t",
+            id,
+            &LabelInput::default(),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Without the change `sell` makes before the payment.
+    async fn activity(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT action FROM audit_log WHERE action LIKE 'order.change%'
+                 OR action = 'order.items_changed' ORDER BY id OFFSET 1",
+        )
+        .fetch_all(&mut *self.tx().await)
+        .await
+        .unwrap()
+    }
+}
+
+fn change_of(order: &Value) -> &Value {
+    &order["order"]["payment"]["change"]
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -44,25 +184,21 @@ async fn an_added_item_of_a_paid_card_order_waits_until_the_customer_pays_from_t
     assert_eq!(shown["due"]["amount_minor"], 14_900);
     assert_eq!(shown["days_to_pay"], 7);
 
-    let waiting = c.ask_for_more(id, &c.one_more()).await;
-    assert_eq!(waiting["order"]["lines"], before["order"]["lines"]);
-    assert_eq!(waiting["order"]["total"]["amount_minor"], 35_700);
-    assert_eq!(waiting["order"]["payment"]["status"], "paid");
-    let change = &waiting["order"]["payment"]["change"];
+    let asked = c.ask_for_more(id, &c.one_more()).await;
+    assert_eq!(asked["order"]["lines"], before["order"]["lines"]);
+    assert_eq!(asked["order"]["total"]["amount_minor"], 35_700);
+    assert_eq!(asked["order"]["payment"]["status"], "paid");
+    let change = change_of(&asked);
     assert_eq!(change["difference"]["amount_minor"], 14_900);
     assert_eq!(change["new_total"]["amount_minor"], 50_600);
     assert_eq!(change["added"][0]["quantity"], 1);
     assert_eq!(c.reserved().await, [1, 2]);
     assert_eq!(c.documents(id).await, invoice);
 
-    let page = c.emailed_page().await;
-    let (_, view, _) = c.pay.sf(Call::get(&page)).await;
+    let (_, view, _) = c.pay.sf(Call::get(&c.emailed_page().await)).await;
     assert_eq!(view["payment"]["can_pay"], true, "{view}");
-    let attempt = last_attempt(&waiting);
-    let init = format!("{page}/payment-attempts/{attempt}/init");
-    let (status, body, _) = c.pay.sf(Call::post(&init, json!({}))).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    c.stripe_reports_success(attempt).await;
+    let attempt = last_attempt(&asked);
+    c.pay_difference(id).await;
     c.stripe_reports_success(attempt).await;
 
     let after = c.order(id).await;
@@ -77,4 +213,493 @@ async fn an_added_item_of_a_paid_card_order_waits_until_the_customer_pays_from_t
     assert_eq!(documents[0], invoice[0]);
     assert_eq!(documents[1].totals.gross_minor, 14_900);
     c.documents_add_up(id).await;
+    let activity = ["order.change_waiting", "order.items_changed"];
+    assert_eq!(c.activity().await, activity);
+    assert_eq!(c.asked().await.len(), 1);
+    assert_eq!(c.emails().await.len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_dearer_swap_of_a_paid_transfer_is_paid_with_the_order_number(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("bank_transfer").await;
+    c.price(0, 40_000).await;
+    c.sql(
+        "INSERT INTO product_tax_categories (tenant_id, product_id, country, code)
+         SELECT DISTINCT tenant_id, product_id, 'CZ', 'reduced' FROM order_lines WHERE order_id = $1
+         ON CONFLICT (tenant_id, product_id, country) DO UPDATE SET code = 'reduced'",
+        id,
+    )
+    .await;
+    let before = c.order(id).await;
+    let swap = c.swap(&before, 1, 0);
+    let (_, shown) = c.preview(id, &swap).await;
+    assert_eq!(shown["due"]["amount_minor"], 25_100);
+    let documents = [("credit_note", -14_900), ("invoice", 40_000)];
+    assert_eq!(shown_documents(&shown), documents);
+    let asked = c.ask_for_more(id, &swap).await;
+    assert_eq!(
+        change_of(&asked)["removed"][0]["total"]["amount_minor"],
+        14_900
+    );
+    assert_eq!(c.reserved().await, [2, 1]);
+    let (_, text) = c.asked().await.pop().unwrap();
+    let number = asked["order"]["number"].as_str().unwrap();
+    for part in ["251,00", "608,00", "Variabilní symbol", number] {
+        assert!(text.contains(part), "{part} not in {text}");
+    }
+    let (_, view, _) = c.pay.sf(Call::get(&c.emailed_page().await)).await;
+    let bank = &view["payment"]["bank_transfer"];
+    assert_eq!(bank["amount"]["amount_minor"], 25_100);
+    assert_eq!(bank["variable_symbol"], number);
+    assert!(bank["qr_svg"].as_str().unwrap().contains("<svg"));
+
+    assert_eq!(
+        c.transfer(id, "short", 20_000).await,
+        "partial amount_short"
+    );
+    assert_eq!(c.transfer(id, "difference", 25_100).await, "matched");
+    let after = c.order(id).await;
+    assert_eq!(after["order"]["total"]["amount_minor"], 60_800);
+    assert_eq!(lines(&after), [[1, 12_900, 12_900], [1, 40_000, 40_000]]);
+    assert_eq!(c.reserved().await, [2, 0]);
+    let (status, body) = c.cancel(id).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("invoice_pending"))
+    );
+    assert!(matches!(c.issue(id).await, Issued::New(_)));
+    let issued = c.documents(id).await;
+    let totals: Vec<i64> = issued.iter().map(|d| d.totals.gross_minor).collect();
+    assert_eq!(totals, [35_700, -14_900, 40_000]);
+    assert_eq!(
+        issued[2].taxable_supply_date,
+        prague::date(chrono::Utc::now())
+    );
+    c.documents_add_up(id).await;
+    assert_eq!(
+        c.transfer(id, "twice", 25_100).await,
+        "unmatched already_paid"
+    );
+
+    let (status, body) = c.cancel(id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(id).await, [35_700, 25_100]);
+    let left: i64 = c
+        .documents(id)
+        .await
+        .iter()
+        .map(|d| d.totals.gross_minor)
+        .sum();
+    assert_eq!(left, 0);
+    assert_eq!(c.order(id).await["order"]["payment"]["status"], "refunded");
+    assert_eq!(c.reserved().await, [0, 0]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_nobody_pays_lapses_once_and_late_money_goes_back(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let id = c.sell("bank_transfer").await;
+    let before = c.order(id).await;
+    c.ask_for_more(id, &c.one_more()).await;
+    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 0);
+    c.time_runs_out(&db, id).await;
+    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 1);
+    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 0);
+    let after = c.order(id).await;
+    assert_eq!(after["order"]["lines"], before["order"]["lines"]);
+    assert_eq!(change_of(&after), &Value::Null);
+    assert_eq!(after["actions"]["create_label"], true);
+    assert_eq!(c.reserved().await, [1, 1]);
+    let activity = ["order.change_waiting", "order.change_expired"];
+    assert_eq!(c.activity().await, activity);
+
+    assert_eq!(c.transfer(id, "late", 14_900).await, "matched");
+    let late = c.order(id).await;
+    assert_eq!(late["order"]["exception"], "late_payment");
+    assert_eq!(late["order"]["total"]["amount_minor"], 35_700);
+    assert_eq!(late["exception_money"]["to_return"]["amount_minor"], 14_900);
+    let url = format!("/admin/v1/orders/{id}/exception/refund");
+    let (status, body) = c.as_owner(&url, json!({})).await;
+    assert!(status.is_success(), "{status} {body}");
+    assert_eq!(c.paid_back(id).await, [0, 14_900]);
+    assert_eq!(c.order(id).await["order"]["payment"]["status"], "paid");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_drop_a_waiting_change_unless_the_customer_is_paying(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    let before = c.order(id).await;
+    let asked = c.ask_for_more(id, &c.one_more()).await;
+    let (edit, attempt) = (change_of(&asked)["id"].clone(), last_attempt(&asked));
+    assert_eq!(asked["actions"]["create_label"], false);
+    let refused = c.label(id).await.unwrap_err();
+    assert!(matches!(
+        refused,
+        platform::Error::Conflict {
+            code: "change_waiting",
+            ..
+        }
+    ));
+    c.refused(id, &without(&before, 1), CONFLICT, "change_waiting")
+        .await;
+    let (status, body) = c.refund(id, json!({"shipping": true})).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("change_waiting"))
+    );
+
+    assert_eq!(c.open_from_email(attempt).await.0, StatusCode::OK);
+    c.stripe.becomes("pi_3", "succeeded");
+    for (status, body) in [c.drop_change(id, &edit).await, c.cancel(id).await] {
+        assert_eq!(
+            (status, &body["code"]),
+            (CONFLICT, &json!("payment_in_progress"))
+        );
+    }
+    assert_eq!(change_of(&c.order(id).await)["id"], edit);
+    assert_eq!(c.reserved().await, [1, 2]);
+
+    c.stripe.becomes("pi_3", "requires_payment_method");
+    for _ in 0..2 {
+        assert_eq!(c.drop_change(id, &edit).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(c.stripe.status("pi_3"), "canceled");
+    let after = c.order(id).await;
+    assert_eq!(after["order"]["lines"], before["order"]["lines"]);
+    assert_eq!(c.reserved().await, [1, 1]);
+    let activity = ["order.change_waiting", "order.change_dropped"];
+    assert_eq!(c.activity().await, activity);
+    let (status, body) = c.open_from_email(attempt).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    c.stripe_reports_success(attempt).await;
+    let late = c.order(id).await;
+    assert_eq!(late["order"]["exception"], "late_payment");
+    assert_eq!(late["order"]["total"]["amount_minor"], 35_700);
+    let nobody = json!(Uuid::now_v7());
+    assert_eq!(c.drop_change(id, &nobody).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_card_payment_of_the_difference_can_be_tried_again_but_counts_once(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    let first = last_attempt(&c.ask_for_more(id, &c.one_more()).await);
+    assert_eq!(c.open_from_email(first).await.0, StatusCode::OK);
+    let mut tx = c.tx().await;
+    let failed = commerce::payments::Outcome::Failed;
+    commerce::payments::apply_outcome(&mut tx, first, failed, "t")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let page = c.emailed_page().await;
+    let (_, view, _) = c.pay.sf(Call::get(&page)).await;
+    assert_eq!(view["payment"]["status"], "paid");
+    assert_eq!(view["payment"]["can_retry"], true);
+    let again = format!("{page}/payment-attempts");
+    let (status, body, _) = c.pay.sf(Call::post(&again, json!({}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let after = c.pay_difference(id).await;
+    assert_eq!(after["order"]["total"]["amount_minor"], 50_600);
+    assert_eq!(after["order"]["exception"], Value::Null);
+    let (status, body) = c.drop_change(id, &after["attempts"][2]["edit_id"]).await;
+    assert_eq!((status, &body["code"]), (CONFLICT, &json!("change_ended")));
+
+    c.stripe_reports_success(first).await;
+    let twice = c.order(id).await;
+    assert_eq!(twice["order"]["exception"], "duplicate_payment");
+    assert_eq!(twice["order"]["total"]["amount_minor"], 50_600);
+    assert_eq!(
+        twice["exception_money"]["to_return"]["amount_minor"],
+        14_900
+    );
+    assert_eq!(c.reserved().await, [1, 2]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn confirming_a_dearer_change_twice_asks_for_the_money_once(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    let changes = c.one_more();
+    let (_, shown) = c.preview(id, &changes).await;
+    let (first, second) = tokio::join!(
+        c.confirm(id, &changes, &shown, "same"),
+        c.confirm(id, &changes, &shown, "same")
+    );
+    assert_eq!(first, (StatusCode::OK, shown.clone()));
+    assert_eq!(second, first);
+    let (status, body) = c.confirm(id, &changes, &shown, "other").await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("change_waiting"))
+    );
+    assert_eq!(c.order(id).await["attempts"].as_array().unwrap().len(), 3);
+    assert_eq!(c.asked().await.len(), 1);
+    assert_eq!(c.reserved().await, [1, 2]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cancelling_the_order_drops_the_waiting_change_first(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    let attempt = last_attempt(&c.ask_for_more(id, &c.one_more()).await);
+    assert_eq!(c.open_from_email(attempt).await.0, StatusCode::OK);
+    let (status, body) = c.cancel(id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.stripe.status("pi_3"), "canceled");
+    assert_eq!(c.paid_back(id).await, [35_700]);
+    assert_eq!(c.reserved().await, [0, 0]);
+    let activity = ["order.change_waiting", "order.change_dropped"];
+    assert_eq!(c.activity().await, activity);
+    c.stripe_reports_success(attempt).await;
+    let late = c.order(id).await;
+    assert_eq!(late["order"]["status"], "cancelled");
+    assert_eq!(late["order"]["exception"], "late_payment");
+    assert_eq!(late["exception_money"]["to_return"]["amount_minor"], 14_900);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_and_the_deadline_or_a_drop_at_the_same_moment_have_one_winner(db: PgPool) {
+    let c = setup(db.clone()).await;
+    for (payment_first, dropped) in [(true, false), (false, false), (true, true), (false, true)] {
+        let id = c.sell("stripe").await;
+        let held = c.reserved().await;
+        let asked = c.ask_for_more(id, &c.one_more()).await;
+        let (edit, attempt) = (change_of(&asked)["id"].clone(), last_attempt(&asked));
+        if !dropped {
+            c.time_runs_out(&db, id).await;
+        }
+        let mut busy = c.tx().await;
+        sqlx::query("SELECT 1 FROM orders WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .execute(&mut *busy)
+            .await
+            .unwrap();
+        let turn = async |first: bool| waiting(&db, if first { 0 } else { 1 }).await;
+        let pay = async {
+            turn(payment_first).await;
+            let mut tx = c.tx().await;
+            let succeeded = commerce::payments::Outcome::Succeeded;
+            commerce::payments::apply_outcome(&mut tx, attempt, succeeded, "t")
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        };
+        let end = async {
+            turn(!payment_first).await;
+            if dropped {
+                c.drop_change(id, &edit).await.0
+            } else {
+                edits::expire_due(&c.pay.runtime, 100).await.unwrap();
+                StatusCode::NO_CONTENT
+            }
+        };
+        let release = async {
+            waiting(&db, 2).await;
+            busy.rollback().await.unwrap();
+        };
+        let ((), ended, ()) = tokio::join!(pay, end, release);
+        let after = c.order(id).await;
+        assert_eq!(change_of(&after), &Value::Null);
+        let applied = payment_first && dropped;
+        let total = if applied { 50_600 } else { 35_700 };
+        assert_eq!(after["order"]["total"]["amount_minor"], total);
+        let exception = if applied {
+            Value::Null
+        } else {
+            json!("late_payment")
+        };
+        assert_eq!(after["order"]["exception"], exception);
+        let expected = if applied {
+            CONFLICT
+        } else {
+            StatusCode::NO_CONTENT
+        };
+        assert_eq!(ended, expected);
+        let more = i32::from(applied);
+        assert_eq!(c.reserved().await, [held[0], held[1] + more]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_later_refund_goes_back_through_the_payment_that_bought_the_piece(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    c.ask_for_more(id, &c.one_more()).await;
+    let order = c.pay_difference(id).await;
+    c.issue(id).await;
+    let piece = |line| json!({"lines": [{"order_line_id": line_id(&order, line), "quantity": 1}]});
+    let (status, body) = c.refund(id, piece(2)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [0, 14_900]);
+    let charge = json!({"id": "ch_1", "object": "charge", "payment_intent": "pi_3",
+                        "amount": 14_900, "amount_refunded": 14_900, "currency": "czk"});
+    let event = json!({"id": "evt_ch", "type": "charge.refunded", "livemode": false,
+                       "account": "acct_1", "data": {"object": charge}})
+    .to_string();
+    let signature = signed(&c.pay, &event);
+    let (status, body, _) = Call::post_raw("/webhooks/stripe", event, "application/json")
+        .header("stripe-signature", signature)
+        .send(&c.pay.s)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    c.pay.process_events().await;
+    let status = c.order(id).await["order"]["payment"]["status"].clone();
+    assert_eq!(status, "partially_refunded");
+    let (status, body) = c.refund(id, piece(0)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [12_900, 14_900]);
+    let documents = c.documents(id).await;
+    let corrects = |n: usize| documents[n].original.as_ref().unwrap().number.clone();
+    assert_eq!(corrects(2), documents[1].number);
+    assert_eq!(corrects(3), documents[0].number);
+
+    let (status, body) = c.cancel(id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(id).await, [35_700, 14_900]);
+    let left: i64 = c
+        .documents(id)
+        .await
+        .iter()
+        .map(|d| d.totals.gross_minor)
+        .sum();
+    assert_eq!(left, 0);
+    assert_eq!(c.order(id).await["order"]["payment"]["status"], "refunded");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_piece_paid_by_two_payments_goes_back_through_both_and_a_failed_part_is_paid_again(
+    db: PgPool,
+) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    c.price(0, 40_000).await;
+    let swap = c.swap(&c.order(id).await, 1, 0);
+    c.ask_for_more(id, &swap).await;
+    let order = c.pay_difference(id).await;
+    c.issue(id).await;
+    let piece = json!({"lines": [{"order_line_id": line_id(&order, 1), "quantity": 1}]});
+
+    *c.stripe.keeps_money_of.lock().unwrap() = "pi_2";
+    let (status, body) = c.refund(id, piece.clone()).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("refund_rejected"))
+    );
+    assert_eq!(c.paid_back(id).await, [0, 0]);
+    assert_eq!(c.documents(id).await.len(), 3);
+
+    *c.stripe.keeps_money_of.lock().unwrap() = "pi_3";
+    let (status, body) = c.refund(id, piece).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["plan"]["amount"]["amount_minor"], 40_000);
+    assert_eq!(body["refund"]["status"], "failed");
+    assert_eq!(c.paid_back(id).await, [14_900, 0]);
+    let documents = c.documents(id).await;
+    assert_eq!(documents.len(), 4);
+    assert_eq!(documents[3].totals.gross_minor, -40_000);
+
+    *c.stripe.keeps_money_of.lock().unwrap() = "";
+    let failed = body["refund"]["id"].as_str().unwrap();
+    let (status, body) = c
+        .as_owner(&format!("/admin/v1/refunds/{failed}/retry"), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+    assert_eq!(c.documents(id).await.len(), 4);
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT body_text FROM email_messages WHERE template = 'order_refunded'",
+    )
+    .fetch_all(&mut *c.tx().await)
+    .await
+    .unwrap();
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains("400,00"), "{}", told[0]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_after_a_paid_change_returns_both_payments(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    c.ask_for_more(id, &c.one_more()).await;
+    c.pay_difference(id).await;
+    c.issue(id).await;
+    let url = c.withdraw_everything(id).await;
+    let (_, body) = c.as_owner(&format!("{url}/receive"), json!({})).await;
+    assert_eq!(body["amount"]["amount_minor"], 50_600);
+    let (status, body) = c.as_owner(&format!("{url}/refund"), json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [35_700, 14_900]);
+    let order = c.order(id).await;
+    assert_eq!(order["withdrawals"][0]["status"], "refunded");
+    let totals: Vec<i64> = c
+        .documents(id)
+        .await
+        .iter()
+        .map(|d| d.totals.gross_minor)
+        .collect();
+    assert_eq!(totals, [35_700, 14_900, -35_700, -14_900]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cheaper_change_after_a_paid_one_returns_the_money_and_sales_count_it_once(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = c.tx().await;
+    sqlx::query("UPDATE tax_profiles SET vat_payer = false, vat_id = NULL")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = c.sell("stripe").await;
+    c.ask_for_more(id, &c.one_more()).await;
+    let order = c.pay_difference(id).await;
+    c.issue(id).await;
+    let today = chrono::Utc::now().date_naive();
+    let url = format!("/admin/v1/analytics/dashboard?from={today}&to={today}");
+    let revenue = async || {
+        let (_, d) = c.pay.admin(Call::get(&url), &c.pay.owner).await;
+        d["sales"][0]["revenue_minor"].as_i64().unwrap()
+    };
+    assert_eq!(revenue().await, 50_600);
+    c.change_paid(id, without(&order, 2)).await;
+    assert_eq!(c.paid_back(id).await, [0, 14_900]);
+    assert_eq!(revenue().await, 35_700);
+    let (status, body) = c.refund(id, json!({"shipping": true})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [7_900, 14_900]);
+    assert_eq!(revenue().await, 27_800);
+    let documents = c.documents(id).await;
+    assert!(documents.iter().all(|d| d.vat_recap.is_empty()));
+    let totals: Vec<i64> = documents.iter().map(|d| d.totals.gross_minor).collect();
+    assert_eq!(totals, [35_700, 14_900, -14_900, -7_900]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_email_about_the_difference_is_in_the_language_of_the_order(db: PgPool) {
+    let c = setup(db).await;
+    let expected: HashMap<&str, [&str; 2]> = [
+        ("cs", ["Doplatek k objednávce", "uhradíte doplatek 149,00"]),
+        ("sk", ["Doplatok k objednávke", "uhradíte doplatok 149,00"]),
+        (
+            "en",
+            ["difference to pay", "the difference of CZK\u{a0}149.00"],
+        ),
+    ]
+    .into();
+    for (locale, [subject, sentence]) in expected {
+        let id = c.sell("stripe").await;
+        let mut tx = c.tx().await;
+        sqlx::query("UPDATE orders SET locale = $2 WHERE id = $1")
+            .bind(id)
+            .bind(locale)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        c.ask_for_more(id, &c.one_more()).await;
+        let (title, text) = c.asked().await.pop().unwrap();
+        assert!(title.contains(subject), "{title}");
+        assert!(text.contains(sentence), "{text}");
+    }
 }

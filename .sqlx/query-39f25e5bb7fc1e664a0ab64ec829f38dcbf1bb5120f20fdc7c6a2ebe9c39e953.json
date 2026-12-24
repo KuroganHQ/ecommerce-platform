@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM refunds r JOIN refunds first ON first.id = r.part_of\n               WHERE r.id = $1 AND first.finalized_at IS NULL) AS \"early!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "early!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "39f25e5bb7fc1e664a0ab64ec829f38dcbf1bb5120f20fdc7c6a2ebe9c39e953"
+}

@@ -1150,8 +1150,11 @@ async fn payments_expire(ctx: Ctx, _job: Job, urls: PublicUrls) -> Result<(), Jo
     let expired = commerce::checkout::expire_due(&ctx.db, &urls, 500)
         .await
         .map_err(|e| JobError::Retry(e.to_string()))?;
-    if expired > 0 {
-        tracing::info!(expired, "unpaid orders expired");
+    let changes = commerce::order_edits::expire_due(&ctx.db, 500)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))?;
+    if expired + changes > 0 {
+        tracing::info!(expired, changes, "unpaid orders and changes expired");
     }
     Ok(())
 }

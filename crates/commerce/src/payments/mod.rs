@@ -38,6 +38,7 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
+use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
 
@@ -497,6 +498,8 @@ impl AttemptStatus {
 pub struct Attempt {
     pub id: Uuid,
     pub order_id: Uuid,
+    /// The change of a paid order's items this pays the difference of.
+    pub edit_id: Option<Uuid>,
     pub method: MethodKind,
     pub status: AttemptStatus,
     pub amount_minor: i64,
@@ -518,8 +521,8 @@ pub struct Attempt {
 /// reading one after taking that lock sees settled data.
 pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     let r = sqlx::query!(
-        "SELECT id, order_id, method, status, amount_minor, currency, provider_ref, expires_at,
-                created_at, completed_at, variable_symbol, cod_status, tender, collector
+        "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,
+                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector
          FROM payment_attempts WHERE id = $1",
         id
     )
@@ -529,6 +532,7 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     Ok(Attempt {
         id: r.id,
         order_id: r.order_id,
+        edit_id: r.edit_id,
         method: MethodKind::parse(&r.method)?,
         status: AttemptStatus::parse(&r.status),
         amount_minor: r.amount_minor,
@@ -571,9 +575,11 @@ pub async fn attempts(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Attempt>,
 /// A new pending attempt for the order's total (placement or a retry). A bank transfer
 /// carries its receiving account, variable symbol and instructions (A25); cash on delivery
 /// starts `pending` with an unknown tender (A16).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_attempt(
     tx: &mut TenantTx,
     order_id: Uuid,
+    edit_id: Option<Uuid>,
     method: MethodKind,
     amount_minor: i64,
     currency: &str,
@@ -588,9 +594,10 @@ pub(crate) async fn create_attempt(
     let cod = method.is_cod();
     Ok(sqlx::query_scalar!(
         "INSERT INTO payment_attempts (id, tenant_id, order_id, method, amount_minor, currency,
-             expires_at, bank_account_id, variable_symbol, instructions, cod_status, tender)
+             expires_at, bank_account_id, variable_symbol, instructions, cod_status, tender,
+             edit_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                 CASE WHEN $11 THEN 'pending' END, CASE WHEN $11 THEN 'unknown' END)
+                 CASE WHEN $11 THEN 'pending' END, CASE WHEN $11 THEN 'unknown' END, $12)
          RETURNING id",
         crate::id::new_id(),
         tx.tenant_id(),
@@ -602,7 +609,8 @@ pub(crate) async fn create_attempt(
         bank.map(|b| b.account_id),
         bank.map(|b| b.variable_symbol.clone()),
         bank.map(|b| b.instructions.clone()),
-        cod
+        cod,
+        edit_id
     )
     .fetch_one(&mut **tx)
     .await?)
@@ -626,6 +634,16 @@ pub async fn init(
     )
     .fetch_one(&mut *tx)
     .await?;
+    // The deadline holds whether or not the expiry job ran yet (A10).
+    let payable = match a.edit_id {
+        Some(edit) => order_edits::waiting(&mut tx, a.order_id)
+            .await?
+            .is_some_and(|w| w.id == edit && w.open()),
+        None => {
+            matches!(window.status.as_str(), "pending" | "confirmed")
+                && window.payment_expires_at.is_none_or(|e| e > Utc::now())
+        }
+    };
     let stripe_account = match a.method {
         MethodKind::Stripe => stripe::account(&mut tx).await?,
         _ => None,
@@ -643,10 +661,7 @@ pub async fn init(
     if a.status != AttemptStatus::Pending {
         return Err(not_pending());
     }
-    // The deadline holds whether or not the expiry job ran yet (A10).
-    if (window.status != "pending" && window.status != "confirmed")
-        || window.payment_expires_at.is_some_and(|e| e <= Utc::now())
-    {
+    if !payable {
         return Err(Error::Conflict {
             code: "payment_window_closed",
             detail: "the time to pay this order ran out".into(),
@@ -753,7 +768,8 @@ fn unavailable() -> Error {
 }
 
 /// A new attempt after a failed one (A10), within the order's payment window. The order must
-/// be `pending` with payment `failed` (or `unpaid` without an open attempt).
+/// be `pending` with payment `failed` (or `unpaid` without an open attempt), or a change of its
+/// items must wait for the difference.
 pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Result<Uuid, Error> {
     let mut order = orders::lock(tx, order_id).await?;
     let method = MethodKind::parse(&order.payment_method)?;
@@ -766,9 +782,14 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let window_open = order.payment_expires_at.is_none_or(|e| e > Utc::now());
-    let retriable = !method.is_cod() && method != MethodKind::BankTransfer;
-    if order.status != "pending" || open.is_some() || !window_open || !retriable {
+    let change = order_edits::waiting(tx, order_id).await?;
+    let window_open = match &change {
+        Some(w) => w.open(),
+        None => {
+            order.status == "pending" && order.payment_expires_at.is_none_or(|e| e > Utc::now())
+        }
+    };
+    if open.is_some() || !window_open || !method.is_online() {
         return Err(Error::Conflict {
             code: "retry_not_allowed",
             detail: "this order cannot be paid again".into(),
@@ -780,10 +801,15 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
     let id = create_attempt(
         tx,
         order_id,
+        change.as_ref().map(|w| w.id),
         method,
-        order.total_minor,
+        change
+            .as_ref()
+            .map_or(order.total_minor, |w| w.difference_minor()),
         &order.currency,
-        order.payment_expires_at,
+        change
+            .as_ref()
+            .map_or(order.payment_expires_at, |w| Some(w.expires_at)),
         None,
     )
     .await?;
@@ -823,6 +849,7 @@ pub async fn apply_outcome(
         .await?;
         orders::expire_unpaid(tx, &mut order, "system").await?;
     }
+    order_edits::lapse(tx, order_id).await?;
     let a = attempt(tx, attempt_id).await?;
     let target = match outcome {
         Outcome::Succeeded => AttemptStatus::Succeeded,
@@ -871,6 +898,9 @@ pub async fn apply_outcome(
     )
     .await?;
     match outcome {
+        Outcome::Succeeded if a.edit_id.is_some() => {
+            order_edits::difference_paid(tx, &mut order, &a, actor).await?;
+        }
         // Another attempt already paid the order: the money is recorded, never refused, and the
         // order is flagged for a refund (A10).
         Outcome::Succeeded
@@ -981,7 +1011,7 @@ pub async fn refund_row(tx: &mut TenantTx, id: Uuid) -> Result<Refund, Error> {
 pub(crate) struct Refundable {
     pub order_id: Uuid,
     pub attempt_id: Uuid,
-    /// The payment the order keeps (`orders.paid_attempt_id`).
+    /// The order keeps it: its first payment, or the one that paid for a change of its items.
     pub retained: bool,
     /// What the customer was to pay.
     pub asked: i64,
@@ -1002,11 +1032,18 @@ impl Refundable {
     pub fn left(&self) -> i64 {
         (self.limit() - self.reserved).max(0)
     }
+}
 
-    /// What is left when less came in than was asked.
-    pub fn short_left(&self) -> Option<i64> {
-        (self.received < self.asked).then(|| self.left())
-    }
+/// What is left of the payments an order keeps, when less came in than was asked.
+pub(crate) fn short_left(payments: &[Refundable], order_id: Uuid) -> Option<i64> {
+    let kept = || {
+        payments
+            .iter()
+            .filter(|p| p.order_id == order_id && p.retained)
+    };
+    kept()
+        .any(|p| p.received < p.asked)
+        .then(|| kept().map(Refundable::left).sum())
 }
 
 pub(crate) async fn refundable(
@@ -1019,7 +1056,8 @@ pub(crate) async fn refundable(
     Ok(sqlx::query_as!(
         Refundable,
         r#"SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,
-                  a.id IS NOT DISTINCT FROM o.paid_attempt_id AS "retained!",
+                  (a.id IS NOT DISTINCT FROM o.paid_attempt_id OR EXISTS (
+                      SELECT FROM order_edits e WHERE e.paid_attempt_id = a.id)) AS "retained!",
                   coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t
                       WHERE t.attempt_id = a.id AND t.status = 'matched'),
                       a.amount_minor)::bigint AS "received!",
@@ -1090,6 +1128,7 @@ pub struct RefundDetails {
     pub iban: Option<String>,
     pub credit_note_id: Option<Uuid>,
     pub edit_id: Option<Uuid>,
+    pub part_of: Option<Uuid>,
 }
 
 /// Records a refund of `amount_minor` of a successful attempt under the (locked) order: the
@@ -1144,8 +1183,8 @@ pub(crate) async fn record_refund(
     };
     sqlx::query!(
         "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency, reason,
-             status, created_by, lines, withdrawal_id, iban, credit_note_id, edit_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+             status, created_by, lines, withdrawal_id, iban, credit_note_id, edit_id, part_of)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
         id,
         tenant_id,
         order_id,
@@ -1159,7 +1198,8 @@ pub(crate) async fn record_refund(
         details.withdrawal_id,
         details.iban,
         details.credit_note_id,
-        details.edit_id
+        details.edit_id,
+        details.part_of
     )
     .execute(&mut **tx)
     .await?;
@@ -1232,6 +1272,18 @@ async fn settle_with_stripe(
     let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let r = refund_row(&mut tx, refund_id).await?;
+    let too_early = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM refunds r JOIN refunds first ON first.id = r.part_of
+               WHERE r.id = $1 AND first.finalized_at IS NULL) AS "early!""#,
+        refund_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if too_early {
+        return Err(Error::Unavailable(
+            "the other payment of the order is refunded first; this one follows".into(),
+        ));
+    }
     let pi = attempt(&mut tx, r.attempt_id)
         .await?
         .provider_ref
@@ -1294,26 +1346,26 @@ async fn settle_with_stripe(
 }
 
 /// Derives the order's payment state from the refund ledger (under the order lock): only
-/// refunds of the order's retained payment (`orders.paid_attempt_id`) refund the order;
+/// refunds of the payments the order keeps refund the order;
 /// returning a duplicate or late payment leaves the order's payment as it is (A10).
 pub(crate) async fn settle_refunds(
     tx: &mut TenantTx,
     order: &mut orders::OrderRow,
     actor: &str,
 ) -> Result<(), Error> {
-    let payments = refundable(tx, &[order.id]).await?;
-    let Some(retained) = payments.iter().find(|p| p.retained) else {
+    let mut kept = refundable(tx, &[order.id]).await?;
+    kept.retain(|p| p.retained);
+    if kept.is_empty() {
         return Ok(());
-    };
-    let refunded = retained.refunded;
+    }
+    let refunded: i64 = kept.iter().map(|p| p.refunded).sum();
+    let limit: i64 = kept.iter().map(Refundable::limit).sum();
     // Both directions: a refund that failed after it counted puts the state back.
     let reversed = match (order.payment_status.as_str(), refunded) {
         ("refunded" | "partially_refunded", r) if r <= 0 => {
             Some(PaymentCommand::RefundReversed { none_left: true })
         }
-        ("refunded", r) if r < retained.limit() => {
-            Some(PaymentCommand::RefundReversed { none_left: false })
-        }
+        ("refunded", r) if r < limit => Some(PaymentCommand::RefundReversed { none_left: false }),
         _ => None,
     };
     if let Some(command) = reversed {
@@ -1323,7 +1375,7 @@ pub(crate) async fn settle_refunds(
     if refunded <= 0 {
         return Ok(());
     }
-    let full = refunded >= retained.limit();
+    let full = refunded >= limit;
     let target = if full {
         "refunded"
     } else {
@@ -1344,18 +1396,6 @@ pub(crate) async fn settle_refunds(
         .await?;
     }
     Ok(())
-}
-
-/// Whether `attempt_id` is the payment its order keeps (`orders.paid_attempt_id`).
-pub(crate) async fn is_retained(tx: &mut TenantTx, attempt_id: Uuid) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT o.paid_attempt_id IS NOT DISTINCT FROM a.id AS "retained!"
-           FROM payment_attempts a JOIN orders o ON o.id = a.order_id WHERE a.id = $1"#,
-        attempt_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .unwrap_or(false))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, order_id FROM payment_attempts\n             WHERE bank_account_id = $1 AND variable_symbol = $2",
+  "query": "SELECT id, order_id FROM payment_attempts\n             WHERE bank_account_id = $1 AND variable_symbol = $2\n             ORDER BY status = 'pending' DESC, amount_minor = $3 DESC, created_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -29,7 +29,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
@@ -37,5 +38,5 @@
       false
     ]
   },
-  "hash": "71929dcd0b45545d92406e92f510845d17d6049b468b05ac2c186543348593a4"
+  "hash": "40d7e523ce007a95d17b3c6aae227dfef43e39e49af84f7d969ca0f984fde86f"
 }

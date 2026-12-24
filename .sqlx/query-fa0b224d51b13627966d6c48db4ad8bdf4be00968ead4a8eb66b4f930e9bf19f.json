@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM order_tokens t JOIN orders o ON o.id = t.order_id\n               WHERE t.token_hash = $1 AND t.order_id = $2 AND t.can_pay AND t.expires_at > now()\n                 AND (o.status = 'pending' AND o.payment_expires_at > now()\n                      OR EXISTS (SELECT FROM order_edits e WHERE e.order_id = o.id\n                                 AND e.status = 'waiting' AND e.expires_at > now()))) AS \"pays!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pays!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fa0b224d51b13627966d6c48db4ad8bdf4be00968ead4a8eb66b4f930e9bf19f"
+}

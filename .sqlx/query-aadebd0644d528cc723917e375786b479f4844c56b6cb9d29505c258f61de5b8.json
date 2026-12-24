@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.paid_attempt_id IS NOT DISTINCT FROM a.id AS \"retained!\"\n           FROM payment_attempts a JOIN orders o ON o.id = a.order_id WHERE a.id = $1",
+  "query": "SELECT status = 'applied' AS \"applied!\" FROM order_edits WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "retained!",
+        "name": "applied!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "dd67264fe2e54b0533e8b9e7adfb857c4e383179df37f1640111b0b3e2b0f254"
+  "hash": "aadebd0644d528cc723917e375786b479f4844c56b6cb9d29505c258f61de5b8"
 }

@@ -21,6 +21,8 @@ use crate::payments;
 pub(crate) struct StripeStub {
     pub(crate) refunds_are: Arc<Mutex<&'static str>>,
     pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
+    /// The payment intent whose refunds fail.
+    pub(crate) keeps_money_of: Arc<Mutex<&'static str>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
     held: Arc<tokio::sync::RwLock<()>>,
@@ -118,7 +120,10 @@ impl StripeStub {
             let mut fields = body.split('&').filter_map(|f| f.split_once('='));
             fields.find(|(k, _)| k.contains(name)).unwrap().1.to_owned()
         };
-        let status = *self.refunds_are.lock().unwrap();
+        let mut status = *self.refunds_are.lock().unwrap();
+        if field("payment_intent") == *self.keeps_money_of.lock().unwrap() {
+            status = "failed";
+        }
         if status.is_empty() {
             return (StatusCode::BAD_GATEWAY, Json(Value::Null));
         }
@@ -131,11 +136,11 @@ impl StripeStub {
         (StatusCode::OK, Json(answer))
     }
 
-    fn status(&self, id: &str) -> &'static str {
+    pub(crate) fn status(&self, id: &str) -> &'static str {
         self.intents.lock().unwrap()[id]
     }
 
-    fn becomes(&self, id: &str, status: &'static str) {
+    pub(crate) fn becomes(&self, id: &str, status: &'static str) {
         self.intents.lock().unwrap().insert(id.into(), status);
     }
 }
@@ -147,8 +152,8 @@ pub(crate) struct Ctx {
 
 pub(crate) struct Placed {
     pub(crate) id: Uuid,
-    page: String,
-    cart: String,
+    pub(crate) page: String,
+    pub(crate) cart: String,
 }
 
 pub(crate) async fn setup(db: PgPool) -> Ctx {

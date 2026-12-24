@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id FROM refunds r\n         WHERE r.order_id = $1 AND r.status = 'pending' AND r.attempt_id IS DISTINCT FROM $2",
+  "query": "SELECT r.id FROM refunds r\n         WHERE r.order_id = $1 AND r.status = 'pending' AND r.attempt_id = ANY($2)",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,12 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e35c53f4c08cb904879efef9b3dfb14c5cfd50b7896a82363d287b5ef30e6870"
+  "hash": "19031fd6c702b161e69c0e0a021ffdb0aab98e4ea00955097cd97e8aff3a1bcd"
 }

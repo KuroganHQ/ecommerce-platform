@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT exception, status, paid_attempt_id FROM orders WHERE id = $1\n             AND exception IS NOT NULL AND exception_resolved_at IS NULL",
+  "query": "SELECT exception, status FROM orders WHERE id = $1\n             AND exception IS NOT NULL AND exception_resolved_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -24,17 +24,6 @@
             "name": "status"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "paid_attempt_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "orders",
-            "name": "paid_attempt_id"
-          }
-        }
       }
     ],
     "parameters": {
@@ -44,9 +33,8 @@
     },
     "nullable": [
       true,
-      false,
-      true
+      false
     ]
   },
-  "hash": "02151a23cf6f7c9ad709a76ba3b363f388a7b1f567be62f2cb1309fa56cc7708"
+  "hash": "2e4a182d68a9c3a2eab2029d84ce1e1b361dd8b0c22fd637b376abdac3ac5f36"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM refunds WHERE order_id = $1 AND attempt_id IS DISTINCT FROM $2\n         ORDER BY created_at, id",
+  "query": "SELECT id FROM refunds WHERE order_id = $1 AND attempt_id = ANY($2)\n         ORDER BY created_at, id",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,12 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "1f94ef6b27956663dd8de4d6275e54c04a6720430a7dc4f24adc4f0a5ce7b9ae"
+  "hash": "94953f7933a105d4f9e8336a7e508f4ec8706d439f45271aa502272492b212b5"
 }

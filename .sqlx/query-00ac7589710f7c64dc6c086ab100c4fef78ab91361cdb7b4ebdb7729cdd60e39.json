@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (placed_at AT TIME ZONE 'UTC')::date AS \"date!\", currency AS \"currency!\",\n                  sum(net)::bigint AS \"revenue_minor!\", count(*) AS \"orders!\"\n           FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,\n                        CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE\n                        o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                            WHERE r.order_id = o.id\n                              AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (\n                                  SELECT e.paid_attempt_id FROM order_edits e\n                                  WHERE e.order_id = o.id))\n                              AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net\n                 FROM orders o) orders\n           WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'\n             AND ($3::uuid IS NULL OR market_id = $3)\n           GROUP BY 1, 2 ORDER BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "date!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revenue_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "00ac7589710f7c64dc6c086ab100c4fef78ab91361cdb7b4ebdb7729cdd60e39"
+}
