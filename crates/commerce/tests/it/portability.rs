@@ -26,6 +26,10 @@ struct Ctx {
     shop: Shop,
 }
 
+fn no_fetch() -> platform::http::SafeClient {
+    platform::http::SafeClient::new(Vec::<String>::new()).unwrap()
+}
+
 async fn setup(db: PgPool) -> Ctx {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
@@ -75,9 +79,16 @@ impl Ctx {
             _ => imports::apply(&mut tx, "boss", id).await.unwrap(),
         };
         tx.commit().await.unwrap();
-        imports::run_step(&self.runtime, &self.storage, self.shop.tenant, id, step)
-            .await
-            .unwrap();
+        imports::run_step(
+            &self.runtime,
+            &self.storage,
+            &no_fetch(),
+            self.shop.tenant,
+            id,
+            step,
+        )
+        .await
+        .unwrap();
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         imports::get(&mut tx, id).await.unwrap()
     }
@@ -217,9 +228,16 @@ async fn a_bad_file_or_mapping_fails_the_run_and_can_be_reanalyzed(db: PgPool) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    imports::run_step(&c.runtime, &c.storage, c.shop.tenant, run.id, "analyze")
-        .await
-        .unwrap();
+    imports::run_step(
+        &c.runtime,
+        &c.storage,
+        &no_fetch(),
+        c.shop.tenant,
+        run.id,
+        "analyze",
+    )
+    .await
+    .unwrap();
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let run = imports::get(&mut tx, run.id).await.unwrap();
     assert_eq!(run.status, DataImportStatus::Analyzed, "{:?}", run.error);
@@ -998,9 +1016,16 @@ async fn a_retried_apply_resumes_after_the_last_committed_batch(db: PgPool) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    imports::run_step(&c.runtime, &c.storage, c.shop.tenant, run.id, "apply")
-        .await
-        .unwrap();
+    imports::run_step(
+        &c.runtime,
+        &c.storage,
+        &no_fetch(),
+        c.shop.tenant,
+        run.id,
+        "apply",
+    )
+    .await
+    .unwrap();
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let done = imports::get(&mut tx, run.id).await.unwrap();
     tx.commit().await.unwrap();

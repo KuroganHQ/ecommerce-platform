@@ -2034,13 +2034,14 @@ export const sk: Dictionary = {
     count_stock_changes: "Zmeny skladu",
     count_new_products: "Nové produkty",
     count_unchanged: "Riadky bez zmeny",
+    count_new_pictures: "Nové obrázky",
     products: {
       format: "Vaša tabuľka",
       semicolon: "Česká alebo slovenská (bodkočiarky, desatinná čiarka)",
       comma: "Anglická (čiarky, desatinná bodka)",
       download: "Stiahnuť produkty",
       notInFile:
-        "Do kategórií import produkty len pridáva, zo žiadnej ich neodoberie. V súbore nie sú: ďalšie jazyky, obrázky, parametre, bezpečnosť produktov, pôvodné ceny, sady a recenzie.",
+        "Do kategórií import produkty len pridáva, zo žiadnej ich neodoberie. V súbore nie sú: ďalšie jazyky, parametre, bezpečnosť produktov, pôvodné ceny, sady a recenzie.",
       nothing: "Súbor zodpovedá obchodu. Nie je čo meniť.",
       ignored: "Tieto stĺpce sa neimportujú: {{columns}}",
       stockSet: {
@@ -2077,6 +2078,8 @@ export const sk: Dictionary = {
       field_weight_g: "Hmotnosť (g)",
       field_price: "Cena, {{market}}",
       field_stock: "Sklad",
+      field_images: "Obrázky",
+      field_handle: "Adresa (handle)",
       refused: "Žiadny z týchto riadkov sa neimportuje.",
       error_duplicate_sku: "Rovnakého variantu sa týka už iný riadok vyššie.",
       error_unknown_product: "Taký produkt v obchode nie je.",
@@ -2102,6 +2105,23 @@ export const sk: Dictionary = {
       error_missing_option_name: "Voľba má hodnotu, ale nemá názov.",
       error_invalid_variants:
         "Varianty produktu k sebe nesedia: každý potrebuje vlastnú kombináciu volieb.",
+      error_invalid_image: "Toto nie je webová adresa obrázka.",
+      error_image_failed: "Obrázok sa nepodarilo stiahnuť. Zvyšku produktu sa to netýka.",
+      error_too_many_images: "Produkt môže mať najviac 100 obrázkov. Tento sa vynechá.",
+      error_gift_card: "Darčekové karty sa neimportujú.",
+      goesOn:
+        "Import pobeží ďalej, aj keď túto stránku opustíte. S mnohými obrázkami môže trvať niekoľko minút.",
+      shopifyHint:
+        "Prechádzate zo Shopify? Nahrajte súbor s produktmi tak, ako ste ho tam exportovali. Nové produkty prídu ako koncepty aj s obrázkami. Neprevezmú sa: štítky, daňová kategória Shopify, metafields, voľba „predávať aj po vypredaní“, darčekové karty, presmerovania zo starých adries, ďalšie jazyky, texty pre vyhľadávače, pôvodné ceny, ceny iných trhov a čiarové kódy, ktoré nie sú EAN. Ak má váš obchod v Shopify viac pobočiek, sklad v súbore nie je.",
+      shopifyTitle: "Súbor s produktmi zo Shopify",
+      shopifyPrices:
+        "Súbor neuvádza menu. Jeho ceny patria trhu {{market}} a počítajú sa v mene {{currency}}.",
+      untracked: {
+        one: "{{count}} nový variant nemá v Shopify sledovaný sklad. Zostane v predaji bez počítania kusov.",
+        few: "{{count}} nové varianty nemajú v Shopify sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+        other:
+          "{{count}} nových variantov nemá v Shopify sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+      },
     },
   },
   errors: {

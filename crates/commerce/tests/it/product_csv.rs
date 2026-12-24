@@ -102,7 +102,7 @@ impl Ctx {
 
     pub(crate) async fn run_step(&self, id: Uuid, step: &str) {
         let (db, tenant) = (&self.runtime, self.shop.tenant);
-        imports::run_step_with(db, &self.storage, &self.fetch, tenant, id, step)
+        imports::run_step(db, &self.storage, &self.fetch, tenant, id, step)
             .await
             .unwrap();
     }
@@ -300,9 +300,7 @@ async fn stock_moves_by_the_difference_and_only_once(db: PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    imports::run_step(&c.runtime, &c.storage, c.shop.tenant, run.id, "apply")
-        .await
-        .unwrap();
+    c.run_step(run.id, "apply").await;
     assert_eq!(c.stock().await, 14, "a retried job does not move it again");
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let retried = imports::get(&mut tx, run.id).await.unwrap();
@@ -649,7 +647,8 @@ async fn an_import_waits_for_a_save_in_the_admin_and_keeps_it(db: PgPool) {
         .unwrap();
     let import = tokio::spawn({
         let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
-        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+        let fetch = c.fetch.clone();
+        async move { imports::run_step(&db, &storage, &fetch, tenant, run.id, "apply").await }
     });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(!import.is_finished(), "the save holds the product");
@@ -801,7 +800,8 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
     };
     let import = tokio::spawn({
         let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
-        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+        let fetch = c.fetch.clone();
+        async move { imports::run_step(&db, &storage, &fetch, tenant, run.id, "apply").await }
     });
     let part = queue("SELECT 1").await;
     assert_eq!(part, 51, "its events are not dispatched yet");

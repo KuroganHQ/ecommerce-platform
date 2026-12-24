@@ -67,6 +67,7 @@ const COUNTS = [
   "new_products",
   "price_changes",
   "stock_changes",
+  "new_pictures",
   "unchanged",
 ] as const;
 type CountKey = (typeof COUNTS)[number];
@@ -354,6 +355,9 @@ function RunDetail() {
             </Show>
             <Show when={run.error}>
               <Alert tone="error">{run.error}</Alert>
+            </Show>
+            <Show when={run.kind === "products" && run.status === "applying"}>
+              <p class="text-sm">{t("data.products.goesOn")}</p>
             </Show>
             <Show when={run.status === "applying" || run.status === "applied"}>
               <div role="status" class="rounded-lg border border-border p-4">

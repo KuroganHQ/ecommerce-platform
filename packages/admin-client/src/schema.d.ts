@@ -7820,7 +7820,7 @@ export interface components {
             done: number;
             /**
              * @description Subscribers: how many were subscribed, left pending, already subscribed or kept.
-             *     Products: `price_changes`, `stock_changes` and `new_products` as written.
+             *     Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.
              */
             outcomes: {
                 [key: string]: number;
@@ -7838,7 +7838,8 @@ export interface components {
              * @description DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
              *     `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
              *     `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
-             *     `new_products`, `unchanged`).
+             *     `untracked` (new variants without stock tracking), `new_products`, `new_pictures`,
+             *     `unchanged`).
              */
             counts: {
                 [key: string]: number;
@@ -7876,6 +7877,7 @@ export interface components {
              * @description Data rows in the file.
              */
             rows: number;
+            shopify?: components["schemas"]["ShopifyFile"] | null;
             /** @description More errors than listed (200). */
             truncated: boolean;
         };
@@ -11544,6 +11546,12 @@ export interface components {
             trust: components["schemas"]["Trust"];
             /** @description The public withdrawal form (`/withdraw`, A19) of the shop's checkout mode. */
             withdrawal_url: string;
+        };
+        /** @description Where the prices of a Shopify file go: it names no currency. */
+        ShopifyFile: {
+            currency: string;
+            /** @description The name of the shop's main market. */
+            price_market: string;
         };
         /**
          * @description An arm of a two-arm experiment.

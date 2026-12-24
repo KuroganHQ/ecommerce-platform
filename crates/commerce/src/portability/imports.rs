@@ -723,20 +723,9 @@ async fn read_object(storage: &Storage, key: &Path) -> Result<Option<Vec<u8>>, E
     }
 }
 
-pub async fn run_step(
-    db: &PgPool,
-    storage: &Storage,
-    tenant_id: Uuid,
-    id: Uuid,
-    step: &str,
-) -> Result<(), Error> {
-    let fetch = SafeClient::new(Vec::<String>::new()).map_err(internal)?;
-    run_step_with(db, storage, &fetch, tenant_id, id, step).await
-}
-
 /// The worker step (`analyze` or `apply`). `Err` only for retryable failures; problems with
 /// the file end the run as `failed`.
-pub async fn run_step_with(
+pub async fn run_step(
     db: &PgPool,
     storage: &Storage,
     fetch: &SafeClient,

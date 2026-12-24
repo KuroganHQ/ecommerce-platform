@@ -2034,13 +2034,14 @@ export const en = {
     count_stock_changes: "Stock changes",
     count_new_products: "New products",
     count_unchanged: "Rows without a change",
+    count_new_pictures: "New pictures",
     products: {
       format: "Your spreadsheet",
       semicolon: "Czech or Slovak (semicolons, decimal comma)",
       comma: "English (commas, decimal point)",
       download: "Download products",
       notInFile:
-        "The import adds products to categories and takes them out of none. Not in the file: other languages, pictures, parameters, product safety, compare-at prices, bundles and reviews.",
+        "The import adds products to categories and takes them out of none. Not in the file: other languages, parameters, product safety, compare-at prices, bundles and reviews.",
       nothing: "The file matches the shop. There is nothing to change.",
       ignored: "These columns are not imported: {{columns}}",
       stockSet: {
@@ -2078,6 +2079,8 @@ export const en = {
       field_weight_g: "Weight (g)",
       field_price: "Price, {{market}}",
       field_stock: "Stock",
+      field_images: "Pictures",
+      field_handle: "Address (handle)",
       refused: "None of these rows is imported.",
       error_duplicate_sku: "Another row above is about the same variant.",
       error_unknown_product: "The shop has no such product.",
@@ -2103,6 +2106,24 @@ export const en = {
       error_missing_option_name: "The option has a value but no name.",
       error_invalid_variants:
         "The variants of this product do not fit together: each needs its own combination of options.",
+      error_invalid_image: "This is not the web address of a picture.",
+      error_image_failed:
+        "The picture could not be downloaded. The rest of the product is not affected.",
+      error_too_many_images: "A product takes at most 100 pictures. This one is left out.",
+      error_gift_card: "Gift cards are not imported.",
+      goesOn:
+        "The import goes on when you leave this page. With many pictures it can take several minutes.",
+      shopifyHint:
+        'Moving from Shopify? Upload the product file as you exported it there. New products arrive as drafts with their pictures. Not taken over: tags, Shopify\'s tax category, metafields, "continue selling when out of stock", gift cards, redirects from old addresses, other languages, texts for search engines, compare-at prices, prices of other markets and barcodes that are not an EAN. If your Shopify store has several locations, the file holds no stock.',
+      shopifyTitle: "A product file from Shopify",
+      shopifyPrices:
+        "The file names no currency. Its prices belong to the market {{market}} and count as {{currency}}.",
+      untracked: {
+        one: "{{count}} new variant has no stock tracking at Shopify. It will stay on sale without counting pieces.",
+        few: "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
+        other:
+          "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
+      },
     },
   },
   errors: {

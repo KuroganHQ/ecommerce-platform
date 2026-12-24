@@ -49,7 +49,7 @@ use crate::catalog::products::{
 use crate::catalog::{I18n, ean_valid, sanitize_html};
 use crate::inventory::{self, Adjustment};
 use crate::markets::invalid;
-use crate::media::{self, UploadTarget};
+use crate::media::{self, FromUrl, UploadTarget};
 use crate::pricing::{self, PriceItem, PriceUpsert};
 use crate::redirects::{self, RedirectInput};
 
@@ -1318,51 +1318,27 @@ impl ApplyCtx<'_> {
             if out.contains_key(url) || out.len() >= MAX_IMAGES * 2 {
                 continue;
             }
-            let mut tx = tenant_tx(self.db, self.tenant_id).await?;
-            if let Some(id) = mapped(&mut tx, self.source, "asset", url).await?
-                && sqlx::query_scalar!("SELECT id FROM assets WHERE id = $1", id)
-                    .fetch_optional(&mut *tx)
-                    .await?
-                    .is_some()
-            {
-                out.insert(url.to_owned(), id);
-                continue;
-            }
-            tx.commit().await?;
-            let fetched = match self.fetch.get(url, Limits::IMAGE).await {
-                Ok(f) => f,
-                Err(e) => {
-                    progress.images_failed += 1;
-                    report.problem(item_id, "image_failed", format!("{url}: {e}"));
-                    continue;
-                }
-            };
-            let filename = fetched
-                .url
-                .path_segments()
-                .and_then(|mut s| s.next_back())
-                .map(str::to_owned);
-            let mut tx = tenant_tx(self.db, self.tenant_id).await?;
-            match media::ingest(
-                &mut tx,
+            let got = media::from_url(
+                self.db,
                 self.storage,
-                self.actor,
-                filename.as_deref(),
-                fetched.bytes,
+                self.fetch,
+                (self.tenant_id, self.actor),
+                self.source.as_str(),
+                url,
             )
-            .await
-            {
-                Ok(asset) => {
-                    map(&mut tx, self.source, "asset", url, asset.id).await?;
-                    tx.commit().await?;
+            .await?;
+            match got {
+                FromUrl::Known(id) => {
+                    out.insert(url.to_owned(), id);
+                }
+                FromUrl::Downloaded(id) => {
                     progress.images_downloaded += 1;
-                    out.insert(url.to_owned(), asset.id);
+                    out.insert(url.to_owned(), id);
                 }
-                Err(e @ Error::Validation { .. }) => {
+                FromUrl::Refused(why) => {
                     progress.images_failed += 1;
-                    report.problem(item_id, "image_failed", format!("{url}: {e}"));
+                    report.problem(item_id, "image_failed", format!("{url}: {why}"));
                 }
-                Err(e) => return Err(e),
             }
         }
         Ok(out)
