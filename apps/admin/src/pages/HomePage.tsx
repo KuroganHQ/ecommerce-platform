@@ -413,6 +413,8 @@ function Editor(props: { start: Home }) {
   const changed = () => unpublished() || mine();
 
   const winnerIsLive = (home: Home) => (home.winner_since ?? null) !== (winnerSince ?? null);
+  const discarded = (home: Home) =>
+    !home.draft && sameRevision({ ...home.revision, draft: revision().draft }, revision());
   const takeTheirs = (home: Home) => {
     void saver.discardingUnsaved(async () => load(home));
     jumpTo("home-sections");
@@ -575,9 +577,11 @@ function Editor(props: { start: Home }) {
                   </>
                 }
               >
-                {t(winnerIsLive(home()) ? "homePage.overtaken" : "homePage.theirs")}{" "}
-                <Show when={home().changed_by}>
-                  {(email) => t("homePage.changedBy", { email: email() })}
+                <Show when={!discarded(home())} fallback={t("homePage.theirsDiscarded")}>
+                  {t(winnerIsLive(home()) ? "homePage.overtaken" : "homePage.theirs")}{" "}
+                  <Show when={home().changed_by}>
+                    {(email) => t("homePage.changedBy", { email: email() })}
+                  </Show>
                 </Show>
               </Alert>
             )}

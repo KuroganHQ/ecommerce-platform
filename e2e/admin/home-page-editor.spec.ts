@@ -358,6 +358,16 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   expect(s.draft?.hero.title?.cs, "their draft is not discarded").toBe("Jejich 3");
   await button(page, "Load the saved version").click();
   await expect(heading).toHaveValue("Jejich 3");
+
+  s.draft = undefined;
+  s.revision = { ...s.revision, draft: null };
+  await heading.fill("Moje 2");
+  await expect(notice).toBeVisible();
+  await expect(page.getByText("The draft was discarded.", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Last changed by/), "nobody knows who did it").toHaveCount(0);
+  await button(page, "Keep my changes").click();
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.hero.title?.cs).toBe("Moje 2");
   await button(page, "Discard draft").click();
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(button(page, "Discard draft")).toBeFocused();
