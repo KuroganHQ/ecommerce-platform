@@ -15,7 +15,7 @@ use commerce::ai::{self, Ai, Outcome, marks};
 use commerce::catalog::products;
 use commerce::pricing;
 use platform::db::tenant_tx;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
@@ -26,6 +26,86 @@ async fn setup(db: &PgPool) -> (PgPool, Shop, Ai) {
     let runtime = testkit::runtime_pool(db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
     (runtime, shop, Ai::fake())
+}
+
+/// The configured AI services against a stub Messages API that answers every call with `reply`
+/// and names the model that was asked for.
+pub async fn anthropic(reply: Value) -> Ai {
+    let app = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+            let mut reply = reply.clone();
+            reply["model"] = body["model"].clone();
+            reply["usage"] = json!({ "input_tokens": 100, "output_tokens": 20 });
+            async move { axum::Json(reply) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let env = move |key: &str| match key {
+        "ANTHROPIC_API_KEY" => Some("sk-test".to_owned()),
+        "ANTHROPIC_BASE_URL" => Some(url.clone()),
+        _ => None,
+    };
+    Ai::from_config(&platform::config::AiConfig::from_lookup(&env).unwrap()).unwrap()
+}
+
+pub fn text_reply(stop_reason: &str, output: &Value) -> Value {
+    json!({ "stop_reason": stop_reason,
+            "content": [{ "type": "text", "text": output.to_string() }] })
+}
+
+pub async fn models_used(runtime: &PgPool, tenant: Uuid) -> Vec<(String, String)> {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    sqlx::query_as("SELECT feature, model FROM ai_usage ORDER BY at, id")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
+    let (runtime, shop, _) = setup(&db).await;
+    let ai = anthropic(text_reply("end_turn", &json!({}))).await;
+    let product = shop.product.to_string();
+    let mut translate = request(ProposalKind::Translate, EntityType::Product, &product);
+    translate.target_locales = vec!["sk".into()];
+    let long_text = "Měkké bavlněné tričko. ".repeat(100);
+
+    for kind in [ProposalKind::ProductDescription, ProposalKind::Seo] {
+        propose(
+            &runtime,
+            &shop,
+            &ai,
+            &request(kind, EntityType::Product, &product),
+        )
+        .await;
+    }
+    bulk(&runtime, &shop, &ai, "Raise all prices by 5 %").await;
+    propose(&runtime, &shop, &ai, &translate).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let mut input =
+        commerce::ai::fields::product_input(&products::get(&mut tx, shop.product).await.unwrap());
+    input.translations[0].description_html = format!("<p>{long_text}</p>");
+    products::replace(&mut tx, STAFF, shop.product, &input)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    propose(&runtime, &shop, &ai, &translate).await;
+
+    let used = models_used(&runtime, shop.tenant).await;
+    let used: Vec<(&str, &str)> = used.iter().map(|(f, m)| (f.as_str(), m.as_str())).collect();
+    assert_eq!(
+        used,
+        [
+            ("product_description", "claude-sonnet-5-6"),
+            ("seo", "claude-sonnet-5-6"),
+            ("bulk_plan", "claude-sonnet-5-6"),
+            ("translate", "claude-haiku-5-5"),
+            ("translate", "claude-sonnet-5-6"),
+        ]
+    );
 }
 
 fn request(kind: ProposalKind, t: EntityType, id: &str) -> NewProposal {
