@@ -189,7 +189,11 @@ function Report(props: {
             .filter(Boolean)
             .join(" ")}
         >
-          <div class="max-h-96 overflow-y-auto">
+          <div
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
+            tabIndex={0}
+            class="max-h-96 overflow-y-auto -outline-offset-2"
+          >
             <table class={tableClass} aria-labelledby="row-errors">
               <thead>
                 <tr>
