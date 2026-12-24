@@ -12,6 +12,7 @@ export interface Site {
   locales: string[];
   /** Canonical shop host of this market (the checkout origin is `checkout.<shop_host>`). */
   shop_host: string;
+  redirect_host?: string | undefined;
   /** The market's account origin host (A1); legacy `/account*` links redirect there. */
   account_host?: string | undefined;
   /** Public storefront token the edge injects; never exposed to theme code. */
@@ -153,6 +154,7 @@ interface Resolved {
   hostname: string;
   kind?: "shop" | "account";
   shop_hostname?: string;
+  redirect_hostname?: string | null;
   account_hostname?: string;
   tenant_id: string;
   market_id: string;
@@ -200,6 +202,7 @@ function toSite(r: Resolved): Site {
     locale: r.default_locale,
     locales: r.locales,
     shop_host: r.shop_hostname ?? r.hostname,
+    redirect_host: r.redirect_hostname ?? undefined,
     account_host: r.account_hostname,
     storefront_token: r.storefront_token,
     theme_artifact: r.theme_artifact,
