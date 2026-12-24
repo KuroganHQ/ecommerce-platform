@@ -277,33 +277,30 @@ pub async fn update(
     tx: &mut TenantTx,
     actor: &str,
     id: Uuid,
-    input: &MarketUpdate,
+    input: MarketUpdate,
 ) -> Result<Market, Error> {
     sqlx::query!("SELECT id FROM markets WHERE id = $1 FOR UPDATE", id)
         .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+        .await?;
     let before = list(tx)
         .await?
         .into_iter()
         .find(|m| m.id == id)
         .ok_or(Error::NotFound)?;
-    let mut after = before.clone();
-    if let Some(name) = &input.name {
-        name.trim().clone_into(&mut after.name);
-    }
-    if let Some(countries) = &input.country_codes {
-        after.country_codes.clone_from(countries);
-    }
-    if let Some(currency) = &input.currency {
-        after.currency.clone_from(currency);
-    }
-    if let Some(locale) = &input.default_locale {
-        after.default_locale.clone_from(locale);
-    }
-    if let Some(locales) = &input.locales {
-        after.locales.clone_from(locales);
-    }
+    let after = Market {
+        name: input
+            .name
+            .map_or_else(|| before.name.clone(), |n| n.trim().to_owned()),
+        country_codes: input
+            .country_codes
+            .unwrap_or_else(|| before.country_codes.clone()),
+        currency: input.currency.unwrap_or_else(|| before.currency.clone()),
+        default_locale: input
+            .default_locale
+            .unwrap_or_else(|| before.default_locale.clone()),
+        locales: input.locales.unwrap_or_else(|| before.locales.clone()),
+        ..before.clone()
+    };
     NewMarket {
         code: after.code.clone(),
         name: after.name.clone(),

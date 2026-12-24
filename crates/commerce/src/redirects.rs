@@ -332,8 +332,6 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
     Ok(())
 }
 
-/// The redirect for a requested path, if any: the merchant's own rule (query string ignored),
-/// else the same address without the prefix of a language the market does not offer.
 pub async fn resolve(
     tx: &mut TenantTx,
     market: &MarketCtx,
@@ -353,15 +351,15 @@ pub async fn resolve(
         to_path: r.to_path,
         code: u16::try_from(r.code).unwrap_or(301),
     });
-    Ok(rule.or_else(|| without_language(market, requested)))
+    Ok(rule.or_else(|| without_unused_prefix(market, requested)))
 }
 
-fn without_language(market: &MarketCtx, requested: &str) -> Option<ResolvedRedirect> {
+fn without_unused_prefix(market: &MarketCtx, requested: &str) -> Option<ResolvedRedirect> {
     let (locale, rest) = requested
         .strip_prefix('/')
         .map(|p| p.split_at(p.find(['/', '?']).unwrap_or(p.len())))?;
-    let prefixed = locale != market.default_locale && market.locales.iter().any(|l| l == locale);
-    if !is_locale(locale) || prefixed {
+    let in_use = locale != market.default_locale && market.locales.iter().any(|l| l == locale);
+    if !is_locale(locale) || in_use {
         return None;
     }
     let to_path = if rest.starts_with('/') {

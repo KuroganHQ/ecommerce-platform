@@ -1297,7 +1297,7 @@ async fn change_market(
     market: Uuid,
     change: MarketUpdate,
 ) -> Result<markets::Market, Error> {
-    markets::update(tx, ACTOR, market, &change).await
+    markets::update(tx, ACTOR, market, change).await
 }
 
 fn ships_to(country: &str) -> MarketUpdate {

@@ -164,7 +164,7 @@ async fn update_market(
     let input: MarketUpdate = parse_json(&body)?;
     let actor = &staff.user.user_id;
     let market = in_tx(&s, staff.tenant_id, async |tx| {
-        markets::update(tx, actor, id, &input).await
+        markets::update(tx, actor, id, input).await
     })
     .await?;
     Ok(Json(market))
