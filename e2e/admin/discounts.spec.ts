@@ -198,7 +198,7 @@ test("a price typed while another one for the same field is being saved stays", 
   expect(prices()).not.toContain("52000|");
 });
 
-test("a typed price somebody else stored meanwhile is no draft any more", async () => {
+test("a typed price stays until it is saved or the field says what is stored", async () => {
   const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
   const store = (from: number, to: number) =>
     sql(
@@ -216,23 +216,53 @@ test("a typed price somebody else stored meanwhile is no draft any more", async 
   await expect(bar()).toBeVisible();
   store(49_990, 52_000);
   await awayAndBack();
-  await expect(henley).toHaveValue("520.00");
   await expect(bar()).toHaveCount(0);
 
   store(52_000, 53_000);
   await awayAndBack();
-  await expect(henley).toHaveValue("530.00");
+  await expect(henley).toHaveValue("520");
+  await expect(bar()).toBeVisible();
+  await henley.fill("530");
+  await henley.blur();
   await expect(bar()).toHaveCount(0);
 
   await henley.fill("520");
   store(53_000, 52_000);
   await awayAndBack();
-  await expect(henley).toHaveValue("520.00");
+  await expect(bar()).toHaveCount(0);
   await henley.fill("530");
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(bar()).toHaveCount(0);
   expect(prices()).toContain("53000|");
   store(53_000, 49_990);
+  await page.reload();
+});
+
+test("a saved price is no draft any more, even when the page is left before the list is fresh", async () => {
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/admin/v1/price-lists/*/prices*", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await henley.fill("520");
+  const saved = page.waitForResponse((r) => r.request().method() === "PUT");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await row("Tričko Henley").getByRole("link", { name: "Tričko Henley" }).click();
+  await expect(page.getByRole("heading", { name: "Edit product", level: 1 })).toBeVisible();
+  answer();
+  await saved;
+  await page.unroute("**/admin/v1/price-lists/*/prices*");
+  const ofList = `price_list_id = (SELECT id FROM price_lists WHERE name = '${list}')`;
+  sql(`UPDATE variant_prices SET amount_minor = 53000 WHERE ${ofList} AND amount_minor = 52000`);
+  await page.goBack();
+  await expect(henley).toHaveValue("530.00");
+  await expect(bar()).toHaveCount(0);
+  sql(`UPDATE variant_prices SET amount_minor = 49990 WHERE ${ofList} AND amount_minor = 53000`);
   await page.reload();
 });
 

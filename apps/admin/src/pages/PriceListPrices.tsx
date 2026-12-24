@@ -204,19 +204,21 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
       ),
     onSuccess: async (saved) => {
       setKnown({ ...known(), ...Object.fromEntries(saved.items.map((p) => [p.variant_id, p])) });
+      setTyped(
+        withoutUnchanged(
+          typed(),
+          saved.items.map((p) => p.variant_id),
+          known(),
+        ),
+      );
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
       await reload();
     },
   }));
   const pricesAreMoving = () => save.isPending || pages.isFetching;
-  const isBeingEdited = (variant: string) =>
-    [variant, owners()[variant]?.id ?? variant].some((id) =>
-      document.getElementById(fieldId(id))?.contains(document.activeElement),
-    );
-  const forgetUnchanged = () => {
-    if (!pricesAreMoving()) setTyped(withoutUnchanged(typed(), known(), isBeingEdited));
+  const leave = (variants: readonly string[]) => {
+    if (!pricesAreMoving()) setTyped(withoutUnchanged(typed(), variants, known()));
   };
-  createEffect(on([pricesAreMoving, known], forgetUnchanged));
   const stop = createMutation(() => ({
     mutationFn: (variant: string) =>
       unwrap(
@@ -262,7 +264,11 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
     return (
-      <div id={fieldId(id)} class="ml-auto w-fit max-w-40 text-right" onFocusOut={forgetUnchanged}>
+      <div
+        id={fieldId(id)}
+        class="ml-auto w-fit max-w-40 text-right"
+        onFocusOut={() => leave(variants.map((v) => v.id))}
+      >
         <TextField
           class="items-end"
           hideLabel

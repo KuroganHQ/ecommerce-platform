@@ -33,24 +33,22 @@ describe("typed prices", () => {
 
 describe("what is typed and what is stored", () => {
   it("forgets a draft that says what is stored, so a later change by somebody else stays", () => {
-    const left = withoutUnchanged({ mug: "249", bag: "" }, known);
+    const left = withoutUnchanged({ mug: "249", bag: "" }, ["mug", "bag"], known);
     expect(left).toEqual({});
     const changedMeanwhile = { ...known, mug: { amount_minor: 19_900 } };
     expect(priceChanges(left, changedMeanwhile).items).toEqual([]);
   });
   it("the first price is a change again once somebody stored the typed one", () => {
     const stored = { ...known, bag: { amount_minor: 52_000 } };
-    expect(withoutUnchanged({ bag: "520" }, stored)).toEqual({});
+    expect(withoutUnchanged({ bag: "520" }, ["bag"], stored)).toEqual({});
     expect(priceChanges({ bag: "499" }, stored).items).toEqual([
       { variant_id: "bag", amount_minor: 49_900 },
     ]);
   });
-  it("keeps what differs, what cannot be read and what is being edited", () => {
+  it("keeps what differs, what cannot be read and the other fields", () => {
     const typed = { mug: "250", bag: "abc" };
-    expect(withoutUnchanged(typed, known)).toEqual(typed);
-    expect(withoutUnchanged({ mug: "249", bag: "499" }, known, (id) => id === "mug")).toEqual({
-      mug: "249",
-    });
+    expect(withoutUnchanged(typed, ["mug", "bag"], known)).toEqual(typed);
+    expect(withoutUnchanged({ mug: "249", bag: "499" }, ["bag"], known)).toEqual({ mug: "249" });
   });
 });
 

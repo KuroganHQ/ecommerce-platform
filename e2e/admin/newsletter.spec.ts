@@ -137,7 +137,7 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const sending = page.getByRole("dialog", { name: "Send the campaign" });
-  await expect(sending.getByText(/^As of now, \d+ (person|people) will get it\.$/)).toBeVisible();
+  await expect(sending.getByText(/^Current estimate: \d+ (person|people)$/)).toBeVisible();
   await expectAccessible(page, "send dialog");
   await sending.getByRole("button", { name: "Cancel" }).click();
 
@@ -246,7 +246,7 @@ test("a campaign goes out only after the number of people is known, or cannot be
   const send = sending.getByRole("button", { name: "Send now" });
   await expect(send).toBeDisabled();
   counted();
-  await expect(sending.getByText(/^As of now, \d+ (person|people) will get it\.$/)).toBeVisible();
+  await expect(sending.getByText(/^Current estimate: \d+ (person|people)$/)).toBeVisible();
   await expect(send).toBeEnabled();
   await sending.getByRole("button", { name: "Cancel" }).click();
 

@@ -28,12 +28,12 @@ export function priceChanges(
 
 export function withoutUnchanged(
   typed: TypedAmounts,
+  variants: readonly string[],
   known: KnownPrices,
-  isBeingEdited: (variant: string) => boolean = () => false,
 ): TypedAmounts {
   return Object.fromEntries(
     Object.entries(typed).filter(
-      ([id, text]) => isBeingEdited(id) || !isUnchanged(text, known[id]),
+      ([id, text]) => !variants.includes(id) || !isUnchanged(text, known[id]),
     ),
   );
 }

@@ -3358,9 +3358,9 @@ export const sk: Dictionary = {
     waitingResults: "Čaká sa na výsledky",
     cancelledAt: "Zrušené",
     audience: {
-      one: "K tejto chvíli ju dostane {{count}} človek.",
-      few: "K tejto chvíli ju dostanú {{count}} ľudia.",
-      other: "K tejto chvíli ju dostane {{count}} ľudí.",
+      one: "Aktuálny odhad: {{count}} človek",
+      few: "Aktuálny odhad: {{count}} ľudia",
+      other: "Aktuálny odhad: {{count}} ľudí",
     },
     clickers: "Príjemcovia, ktorí klikli",
     countFailed: "Počet sa nepodarilo načítať.",
