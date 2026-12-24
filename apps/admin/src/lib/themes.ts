@@ -120,7 +120,6 @@ export function shopOfPreview(url: string): string {
   return `${protocol}//${host.replace(/^preview-\d+--/, "")}`;
 }
 
-/** `link` opened on `page` of the same preview host; `page` comes from the previewed theme. */
 export function previewAt(link: string, page: string): string {
   const { origin, searchParams } = new URL(link);
   if (!URL.canParse(page, link)) return link;
@@ -223,7 +222,6 @@ export function runTone(status: string): Tone {
 
 export type RunPhase = "waiting" | "reading" | "changing" | "building" | "checking";
 
-/** What an active AI edit is doing now. A step is stored only once its turn is over. */
 export function runPhase(
   run: AiRun,
   steps: readonly Pick<Schemas["AiThemeStep"], "tool" | "ok" | "at">[],
@@ -244,7 +242,6 @@ export function runPhase(
   return last?.tool === "write_file" || last?.tool === "delete_file" ? "changing" : "reading";
 }
 
-/** A shop has one active AI edit at a time, so the AI versions made since it started are its own. */
 export function builtVersion(
   run: Pick<Schemas["AiThemeRunSummary"], "created_at" | "revision_number">,
   versions: readonly Revision[],

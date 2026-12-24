@@ -1,5 +1,3 @@
-/** The preview beside a running AI theme edit. Every answer is scripted: the spec needs only the admin. */
-
 import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible, tooWide } from "./support.ts";
 
@@ -43,7 +41,6 @@ type Edit = {
   error?: string;
 };
 
-/** The admin signed in as an owner, showing `edit`; the returned list holds every frame load. */
 async function open(page: Page, edit: Edit, locale = "en"): Promise<string[]> {
   const loads: string[] = [];
   const cors = {

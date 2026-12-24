@@ -6,7 +6,6 @@ import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { previewAt } from "../../lib/themes.ts";
 
-/** A preview link lives for an hour. */
 const LINK_FRESH_MS = 50 * 60_000;
 
 export const previewLink = (id: string) =>
@@ -41,7 +40,6 @@ export function useWidth() {
   return { width, measure, screen: (): Screen => (width() < 520 ? "phone" : "computer") };
 }
 
-/** A new `url` loads in the same frame, so the frame keeps the keyboard focus. */
 export function PreviewFrame(props: { title: string; url: string | undefined }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();

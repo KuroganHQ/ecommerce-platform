@@ -369,12 +369,12 @@ export function priceToMinor(input: string): number | null {
   const minor = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
   return minor > 0 ? minor : null;
 }
-/** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
 function previewPageReport(adminOrigin = "null") {
   const script = `parent.postMessage({ previewPage: location.pathname + location.search }, ${JSON.stringify(adminOrigin)})`;
   return { script, hash: `sha256-${createHash("sha256").update(script).digest("base64")}` };
 }
 
+/** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
 const PREVIEW_COOKIE = "__Host-preview";
 const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/;
 const PREVIEW_NOTICE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
@@ -2793,8 +2793,7 @@ ${
    * `preview-<n>--<shop>` (WP23, A21). The admin's link carries `?preview_token=`; the edge has
    * the API verify it (tenant + revision + expiry, HMAC), swaps it for a host-only partitioned
    * cookie (the preview lives in the admin's iframe) and redirects to the clean URL. Every
-   * response is `no-store` + `noindex`; theme pages may be framed by the admin origin only. A
-   * framed page reports its path to the admin, which opens the next build on the same page.
+   * response is `no-store` + `noindex`; theme pages may be framed by the admin origin only.
    */
   async function preview(
     raw: Request,
