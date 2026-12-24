@@ -13,6 +13,7 @@
 //! See `docs/decisions/ai-theme-editing.md`.
 
 pub mod fake;
+mod page_data;
 pub mod tools;
 
 use std::collections::BTreeMap;
@@ -52,7 +53,8 @@ pub const FEATURE: &str = "theme_edit";
 const SYSTEM: &str = include_str!("system.md");
 const TASK: &str = "Implement the merchant's request (`request` below) in this shop's theme. \
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
-functional check.";
+functional check; `files` are the theme files you can edit (path and size in bytes); `page_data` \
+is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
 const MAX_PROMPT_CHARS: usize = 4_000;
 const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
@@ -112,7 +114,7 @@ pub struct NewRun {
 pub struct RunSummary {
     pub id: Uuid,
     pub prompt: String,
-    /// `queued`, `running`, `succeeded`, `failed`, `cancelled`, `accepted` or `discarded`.
+    /// `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`.
     pub status: String,
     pub cancel_requested: bool,
     pub base_revision_id: Uuid,
@@ -139,7 +141,7 @@ pub struct RunSummary {
 #[schema(as = AiThemeStep)]
 pub struct Step {
     pub at: DateTime<Utc>,
-    /// `list_files`, `read_file`, `write_file`, `delete_file` or `run_checks`.
+    /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`.
     pub tool: String,
     pub path: Option<String>,
     pub ok: bool,
@@ -620,7 +622,13 @@ pub async fn run(
         "role": "user",
         "content": platform::ai::user_content(
             TASK,
-            &json!({ "request": r.summary.prompt, "locale": locale, "pages": pages }),
+            &json!({
+                "request": r.summary.prompt,
+                "locale": locale,
+                "pages": pages,
+                "files": tools::list(&source.files, "").content,
+                "page_data": page_data::describe(),
+            }),
         ),
     });
     let mut agent = Agent {
@@ -671,6 +679,24 @@ fn failure_code(e: &AiError) -> &'static str {
         AiError::Truncated => "ai_truncated",
         AiError::InvalidOutput(_) => "ai_invalid_output",
     }
+}
+
+fn speed_notes(checks: &Value) -> Vec<String> {
+    checks["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["pages"].as_array())
+        .flatten()
+        .filter_map(|page| {
+            Some(format!(
+                "{}: LCP {} ms is over the target of {} ms, within the LCP limit",
+                page["path"].as_str()?,
+                page["lcp_ms"].as_i64()?,
+                page["missed_lcp_target_ms"].as_i64()?
+            ))
+        })
+        .collect()
 }
 
 pub(crate) fn cap(s: &str, chars: usize) -> String {
@@ -1001,6 +1027,7 @@ impl Agent<'_> {
                 "status": r.status,
                 "revision": revision.number,
                 "failures": failures,
+                "notes": speed_notes(&r.checks),
             })
             .to_string();
             let outcome = if ready {
@@ -1049,6 +1076,15 @@ impl Agent<'_> {
         Ok(())
     }
 
+    fn failed_to_change(&self) -> bool {
+        let edits = ["write_file", "replace_in_file", "delete_file"];
+        self.checks_run > 0
+            || self
+                .steps
+                .iter()
+                .any(|s| !s.ok && edits.contains(&s.tool.as_str()))
+    }
+
     fn checked(&self) -> bool {
         self.last_check
             .as_ref()
@@ -1073,6 +1109,13 @@ impl Agent<'_> {
         let (status, error) = match end {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
+            End::Stopped(reason)
+                if self.files == self.base
+                    && !reason.trim().is_empty()
+                    && !self.failed_to_change() =>
+            {
+                ("unchanged", None)
+            }
             End::Stopped(_) if self.files == self.base => (
                 "failed",
                 Some("no_changes: the agent changed nothing".to_owned()),
@@ -1089,7 +1132,7 @@ impl Agent<'_> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
             "UPDATE ai_theme_runs
-             SET status = CASE WHEN cancel_requested AND $2 = 'succeeded' THEN 'cancelled' ELSE $2 END,
+             SET status = CASE WHEN cancel_requested AND $2 IN ('succeeded', 'unchanged') THEN 'cancelled' ELSE $2 END,
                  summary = $3, error = $4, diff = $5, report = $6,
                  finished_at = now(), updated_at = now()
              WHERE id = $1",

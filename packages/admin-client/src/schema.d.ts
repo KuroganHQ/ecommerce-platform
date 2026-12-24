@@ -5993,7 +5993,7 @@ export interface components {
             revision_id?: string | null;
             /** Format: int32 */
             revision_number?: number | null;
-            /** @description `queued`, `running`, `succeeded`, `failed`, `cancelled`, `accepted` or `discarded`. */
+            /** @description `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`. */
             status: string;
             /** Format: int64 */
             tokens: number;
@@ -6009,7 +6009,7 @@ export interface components {
             detail: string;
             ok: boolean;
             path?: string | null;
-            /** @description `list_files`, `read_file`, `write_file`, `delete_file` or `run_checks`. */
+            /** @description `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`. */
             tool: string;
         };
         Alternate: {

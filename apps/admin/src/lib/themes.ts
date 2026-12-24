@@ -14,7 +14,9 @@ export interface StepView {
 
 export interface PageBudget {
   path: string;
+  kind: string;
   lcpMs: number | null;
+  missedLcpTargetMs: number | null;
   tbtMs: number | null;
   cls: number | null;
   jsKb: number | null;
@@ -55,7 +57,9 @@ export function parseReport(checks: unknown): ReportView {
     const o = obj(p);
     return {
       path: str(o.path),
+      kind: str(o.kind),
       lcpMs: num(o.lcp_ms),
+      missedLcpTargetMs: num(o.missed_lcp_target_ms),
       tbtMs: num(o.tbt_ms),
       cls: num(o.cls),
       jsKb: kb(o.js_gzip),
@@ -72,6 +76,13 @@ export function parseReport(checks: unknown): ReportView {
     failures: arr(c.failures).map(str).filter(Boolean),
   };
 }
+
+export const slowPages = (report: ReportView) =>
+  report.pages.flatMap(({ kind, lcpMs, missedLcpTargetMs }) =>
+    lcpMs !== null && missedLcpTargetMs !== null
+      ? [{ kind, seconds: Math.ceil(lcpMs / 10) / 100, target: missedLcpTargetMs / 1000 }]
+      : [],
+  );
 
 /** Statuses that are still moving (the list polls while one exists). */
 export const PENDING = new Set(["draft", "building", "checking"]);
@@ -211,6 +222,8 @@ export function runTone(status: string): Tone {
   return "neutral";
 }
 
+const CHANGES = new Set(["write_file", "replace_in_file", "delete_file"]);
+
 export type RunPhase = "waiting" | "reading" | "changing" | "building" | "checking";
 
 export function runPhase(
@@ -230,7 +243,7 @@ export function runPhase(
     if (!reported) return version?.artifact_id ? "checking" : "building";
   }
   if (last?.tool === "run_checks") return last.ok ? "checking" : "changing";
-  return last?.tool === "write_file" || last?.tool === "delete_file" ? "changing" : "reading";
+  return CHANGES.has(last?.tool ?? "") ? "changing" : "reading";
 }
 
 export function builtVersions(

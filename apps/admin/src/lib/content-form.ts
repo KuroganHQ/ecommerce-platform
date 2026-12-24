@@ -158,13 +158,13 @@ export function updateMenu(
           },
   );
 }
-/** `company_name`, `terms:cs`, `terms:cs (unfinished)` or a product name, as words. */
 export function lacksLegalPage(
   missing: string[],
   pages: Pick<Schemas["PageSummary"], "legal_type">[],
 ): boolean {
   return missing.some((value) => !pages.some((p) => p.legal_type === value.split(":")[0]));
 }
+/** `company_name`, `terms:cs`, `terms:cs (unfinished)` or a product name, as words. */
 export function missingLabel(
   value: string,
   labels: Record<string, string>,

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { verifyArtifact } from "@platform/theme-kit";
-import { judge, type PageResult } from "@platform/theme-kit/budget";
+import { advise, BUDGET, judge, type PageResult } from "@platform/theme-kit/budget";
 import type { Docker, SandboxSpec, StepResult } from "./docker.ts";
 
 export const SCREENSHOTS = [
@@ -357,6 +357,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         path: r.path,
         kind: r.kind,
         lcp_ms: tokensOnly ? null : Math.round(r.lcpMs),
+        ...(!tokensOnly && advise(r).length ? { missed_lcp_target_ms: BUDGET.lcpTargetMs } : {}),
         tbt_ms: tokensOnly ? null : Math.round(r.tbtMs),
         cls: tokensOnly ? null : r.cls,
         js_gzip: r.jsGzip,
