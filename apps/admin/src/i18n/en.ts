@@ -1573,6 +1573,8 @@ export const en = {
         delete_file: "Deleted",
         run_checks: "Ran the checks",
         replace_in_file: "Replaced a part",
+        quick_check: "Checked the code",
+        full_check: "We checked the speed",
       },
       waitForRun: "AI is still working on the last request. Wait for it to finish, or stop it.",
       earlier: "Show earlier requests ({{ count }})",

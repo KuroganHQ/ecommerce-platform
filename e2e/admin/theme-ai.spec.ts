@@ -71,7 +71,8 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
   await expect(preview.getByText("Passed all checks")).toBeVisible();
   await expect(run.getByText(/Version \d+ passed all checks\./)).toBeVisible();
   await run.locator("summary").filter({ hasText: "Show the steps and the code" }).click();
-  await expect(run.getByText("Ran the checks")).toBeVisible();
+  for (const step of ["Checked the code", "Ran the checks", "We checked the speed"])
+    await expect(run.getByText(step)).toBeVisible();
   const diff = run.getByRole("region", { name: "Changes in the code" });
   await expect(diff).toContainText("+++ b/src/pages/index.astro");
   await expect(diff).toContainText("data-ai-edit");
