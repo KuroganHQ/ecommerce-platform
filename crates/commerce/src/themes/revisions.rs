@@ -10,9 +10,6 @@
 //!   └──────────────────►┴──────────► failed ◄──┘                 │     another publish ▼
 //!                                                               └──── rollback ◄── superseded
 //! ```
-//!
-//! An AI version is checked in two parts (`check_stage`): it stays `checking` after the `fast` part
-//! (`fast_passed`) and can only become `ready` from the `full` one, which the agent loop starts.
 
 use std::time::Duration;
 
@@ -441,9 +438,7 @@ pub(crate) async fn create(
     Ok(r.summary())
 }
 
-/// Starts the full check of an AI version that passed the fast one. `false`: it is not waiting for
-/// one any more.
-pub(crate) async fn start_full_check(tx: &mut TenantTx, id: Uuid) -> Result<bool, Error> {
+pub(crate) async fn start_full_check(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let started = sqlx::query!(
         "UPDATE theme_revisions SET check_stage = 'full', status_changed_at = now()
          WHERE id = $1 AND status = 'checking' AND check_stage = 'fast_passed'",
@@ -460,11 +455,9 @@ pub(crate) async fn start_full_check(tx: &mut TenantTx, id: Uuid) -> Result<bool
         job.idempotency_key = Some(format!("theme-build:{id}:full"));
         queue::enqueue(&mut **tx, &job).await?;
     }
-    Ok(started)
+    Ok(())
 }
 
-/// Fails the versions an AI run leaves behind, so that none holds a build slot. The builder's
-/// later callbacks for them are refused like for any failed version.
 pub(crate) async fn fail_unfinished(tx: &mut TenantTx, run: Uuid) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE theme_revisions

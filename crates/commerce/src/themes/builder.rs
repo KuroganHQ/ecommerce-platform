@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-/// Covers the wait for another shop's quick check in front (each is stopped after 4 minutes).
 const QUICK_CHECK_TIMEOUT: Duration = Duration::from_secs(500);
 
 /// The theme builder service (WP23). Not `Debug`: it holds the service token.

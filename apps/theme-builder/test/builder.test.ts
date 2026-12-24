@@ -469,7 +469,6 @@ describe("pipeline", () => {
     });
   });
 
-  /** A version that passed the fast check, as the API hands it over for the full one. */
   const fullCheck = (): Partial<BuildSpec> => ({
     change: "ai",
     status: "checking",

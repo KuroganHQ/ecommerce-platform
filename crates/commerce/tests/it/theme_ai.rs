@@ -99,7 +99,7 @@ async fn publish_default(runtime: &PgPool, storage: &Storage) {
 type Verdict = Arc<dyn Fn(usize, &Source) -> bool + Send + Sync>;
 
 /// The WP23 builder for one tenant: every draft revision is built; `verdict(n, source)` decides
-/// whether the n-th build (from 1) passes the gates. Every full check finds a fast shop.
+/// whether the n-th build (from 1) passes the gates.
 fn spawn_builder(
     runtime: PgPool,
     storage: Storage,
@@ -119,13 +119,12 @@ async fn report(runtime: &PgPool, tenant: Uuid, id: Uuid, status: &str, checks: 
     tx.commit().await.unwrap();
 }
 
-/// `lcp(n)`: the product page's LCP in the n-th full check (from 1).
 fn spawn_builder_with(
     runtime: PgPool,
     storage: Storage,
     tenant: Uuid,
     verdict: Verdict,
-    lcp: fn(usize) -> i64,
+    product_lcp_ms: fn(usize) -> i64,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut n = 0;
@@ -144,7 +143,7 @@ fn spawn_builder_with(
                 let fast = spec.full_check.expect("the fast check's report");
                 assert_eq!(fast.report["fast"], true);
                 assert!(fast.preview.preview_host.starts_with("preview-"));
-                let ms = lcp(full);
+                let ms = product_lcp_ms(full);
                 let mut page = json!({ "path": "/p/x", "lcp_ms": ms });
                 if ms > 1500 {
                     page["missed_lcp_target_ms"] = json!(1500);
@@ -1593,8 +1592,6 @@ struct HalfChecked {
     revision: Uuid,
 }
 
-/// A version with a build whose full check never came, in an AI run that claims to be accepted:
-/// only the version's own state can refuse it.
 async fn half_checked(db: &PgPool) -> HalfChecked {
     let (runtime, storage, shop) = setup(db).await;
     let ai = Ai::fake();
@@ -1731,7 +1728,6 @@ async fn only_the_full_check_makes_an_ai_version_ready(db: PgPool) {
     assert_eq!(passed.unwrap().status, "ready");
 }
 
-/// Writes `<p>v{n}</p>` and runs the checks in every odd turn, stops in every even one.
 fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>) -> Ai {
     scripted(move |messages| {
         *seen.lock().unwrap() = messages.to_vec();
@@ -1756,9 +1752,7 @@ fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>) -> Ai {
 
 struct Edited {
     detail: ai_edit::RunDetail,
-    /// What the platform told the agent between its turns, tool results aside.
     told: Vec<String>,
-    /// (number, status) of the run's versions.
     versions: Vec<(i32, String)>,
 }
 

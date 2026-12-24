@@ -28,9 +28,7 @@ export interface BuildSpec {
   change: string;
   status: string;
   tokens_only: boolean;
-  /** An AI version is checked in two parts: `fast` (all but Lighthouse), then `full` (Lighthouse). */
   check_stage?: string | null;
-  /** The full check of a version that passed the fast one: its preview and its report so far. */
   full_check?: { preview: CheckSpec; report: Report } | null;
   astro_key_hex: string;
 }
@@ -197,7 +195,6 @@ const staticSpec = (job: string, tokensOnly: boolean): Omit<SandboxSpec, "job" |
   timeoutMs: 240_000,
 });
 
-/** Archive re-check, contract lint, types. No theme code runs in this step. */
 function readStatic(st: StepResult) {
   const steps: StepReport[] = [];
   const failures: string[] = [];
@@ -233,7 +230,6 @@ function readStatic(st: StepResult) {
   return { steps, failures, functional: (Array.isArray(sr?.checks) ? sr.checks : []) as string[] };
 }
 
-/** The static step alone, on a source that belongs to no revision: why it fails, empty = passed. */
 export async function quickCheck(
   cfg: Pick<PipelineConfig, "docker" | "workDir">,
   source: Buffer,
@@ -295,7 +291,6 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
   const step = sandboxStep(cfg.docker, job);
   const fail = (m: string) => report.failures.push(m);
 
-  /** The browser gates on the preview (platform code only) and what they measured. */
   const browserChecks = async (check: CheckSpec, lighthouse: "run" | "skip" | "only") => {
     const c = await step({
       step: "check",
@@ -384,7 +379,6 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       }),
     ]);
 
-    // 1. Static.
     if (staticRun.status === "rejected") throw staticRun.reason;
     const { steps, failures, functional } = readStatic(staticRun.value);
     report.steps.push(...steps);

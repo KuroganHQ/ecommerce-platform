@@ -30,7 +30,6 @@ const { values } = parseArgs({
     out: { type: "string", default: ".perf/report.json" },
     "no-fail": { type: "boolean", default: false },
     "skip-lighthouse": { type: "boolean", default: false },
-    /** Only LCP, TBT and CLS: the other gates of this build already passed. */
     "only-lighthouse": { type: "boolean", default: false },
     explain: { type: "boolean", default: false },
     /** `name=value` sent with every request (the preview token cookie, WP23). */

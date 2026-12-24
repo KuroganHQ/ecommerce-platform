@@ -95,10 +95,8 @@ pub fn check_spec(note: &str) -> String {
     )
 }
 
-/// The note without the merchant's words: what the demo agent falls back to after a failed check.
 const PLAIN_NOTE: &str = "AI edit";
 
-/// Whether the platform's last word on the version was a failed check.
 fn check_failed(messages: &[Value]) -> bool {
     match messages.last().and_then(|m| m["content"].as_str()) {
         Some(told) => data_block(told).is_some_and(|d| d["failures"].is_array()),
@@ -106,7 +104,7 @@ fn check_failed(messages: &[Value]) -> bool {
     }
 }
 
-/// The scripted agent: one step per assistant turn so far, with one repair of a failed check.
+/// The scripted agent: one step per assistant turn so far.
 pub fn agent(messages: &[Value]) -> Value {
     let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
     match turn {

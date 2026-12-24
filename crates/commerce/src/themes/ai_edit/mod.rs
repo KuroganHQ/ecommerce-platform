@@ -560,7 +560,6 @@ enum End {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Verdict {
     Failed,
-    /// Every gate but Lighthouse.
     Fast,
     Full,
 }
@@ -573,6 +572,11 @@ struct Checked {
     verdict: Verdict,
     report: Value,
     outcome: tools::Outcome,
+}
+
+struct Passed {
+    checked: Checked,
+    summary: String,
 }
 
 struct Agent<'a> {
@@ -597,8 +601,7 @@ struct Agent<'a> {
     cost: i64,
     model: Option<String>,
     last_check: Option<Checked>,
-    /// The version that passed the full check, and the closing message that came with it.
-    passed: Option<(Checked, String)>,
+    passed: Option<Passed>,
 }
 
 /// Runs the agent loop of a run (the `themes.ai_edit` job). Errors are infrastructure trouble
@@ -943,8 +946,6 @@ impl Agent<'_> {
         });
     }
 
-    /// The model stopped: checks what it left unchecked and runs the full check on exactly that
-    /// version. `Continue`: what the model has to hear before the run can end.
     async fn stopped(&mut self, text: String) -> Result<ControlFlow<End, String>, Error> {
         use ControlFlow::{Break, Continue};
         if self.files == self.base {
@@ -976,7 +977,10 @@ impl Agent<'_> {
         let first = self.passed.is_none();
         if full.verdict == Verdict::Full {
             let notes = speed_notes(&full.report);
-            self.passed = Some((full, text.clone()));
+            self.passed = Some(Passed {
+                checked: full,
+                summary: text.clone(),
+            });
             if first && runs_left && !notes.is_empty() {
                 let data = json!({ "notes": notes });
                 return Ok(Continue(platform::ai::user_content(SPEED_NOTE, &data)));
@@ -1054,7 +1058,6 @@ impl Agent<'_> {
         Ok(cancel.then_some(End::Cancelled))
     }
 
-    /// `quick_check`: contract lint and types of the workspace, without a revision or a check run.
     async fn quick_check(&self) -> Result<Result<tools::Outcome, End>, Error> {
         let Some(builder) = self.builder else {
             return Ok(Ok(tools::Outcome::err(
@@ -1085,8 +1088,7 @@ impl Agent<'_> {
         }))
     }
 
-    /// `run_checks`: the workspace becomes an AI revision, built and put through every gate but
-    /// Lighthouse by the WP23 builder.
+    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
     /// `Err(end)`: the run was cancelled or timed out while waiting.
     async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
         if self.files == self.base {
@@ -1153,7 +1155,7 @@ impl Agent<'_> {
             }
         };
         self.checks_run += 1;
-        let (verdict, report) = match self.verdict_of(revision.id).await? {
+        let (verdict, report) = match self.record_verdict(revision.id).await? {
             Ok(v) => v,
             Err(end) => return Ok(Err(end)),
         };
@@ -1169,12 +1171,11 @@ impl Agent<'_> {
         Ok(Ok(outcome))
     }
 
-    /// Lighthouse on the version that passed everything else.
     async fn full_check(&self, fast: Checked) -> Result<Result<Checked, End>, Error> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         start_full_check(&mut tx, fast.revision).await?;
         tx.commit().await?;
-        let (verdict, report) = match self.verdict_of(fast.revision).await? {
+        let (verdict, report) = match self.record_verdict(fast.revision).await? {
             Ok(v) => v,
             Err(end) => return Ok(Err(end)),
         };
@@ -1186,9 +1187,7 @@ impl Agent<'_> {
         }))
     }
 
-    /// Waits for the builder's verdict on a version and stores the evidence at once (a crash later
-    /// keeps it).
-    async fn verdict_of(&self, revision: Uuid) -> Result<Result<(Verdict, Value), End>, Error> {
+    async fn record_verdict(&self, revision: Uuid) -> Result<Result<(Verdict, Value), End>, Error> {
         loop {
             tokio::time::sleep(self.limits.poll).await;
             if let Some(end) = self.interrupted().await? {
@@ -1257,6 +1256,12 @@ impl Agent<'_> {
             .is_some_and(|c| c.files == self.files)
     }
 
+    fn go_back_to(&mut self, passed: Passed) -> End {
+        self.files = passed.checked.files.clone();
+        self.last_check = Some(passed.checked);
+        End::Stopped(passed.summary)
+    }
+
     fn ready(&self) -> bool {
         self.checked()
             && self
@@ -1265,16 +1270,13 @@ impl Agent<'_> {
                 .is_some_and(|c| c.verdict == Verdict::Full)
     }
 
-    /// Final status, diff, report and summary. A version that passed the full check stands when
-    /// what came after it did not pass.
+    /// Final status, diff, report and summary.
     async fn finish(mut self, mut end: End) -> Result<(), Error> {
         if !matches!(end, End::Cancelled)
             && !self.ready()
-            && let Some((checked, summary)) = self.passed.take()
+            && let Some(passed) = self.passed.take()
         {
-            self.files = checked.files.clone();
-            self.last_check = Some(checked);
-            end = End::Stopped(summary);
+            end = self.go_back_to(passed);
         }
         let summary = match &end {
             End::Stopped(text) => Some(text.clone()),
