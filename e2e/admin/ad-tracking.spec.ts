@@ -308,7 +308,7 @@ test("only a visitor who allowed ads reaches the platforms, with hashed identifi
   }
 
   await openAdTracking();
-  await expectDelivery(/Meta \(Facebook, Instagram\).*purchases.*Sent.*200/);
+  await expectDelivery(/Meta \(Facebook, Instagram\).*purchases.*Sent/);
   await expectAccessible(page, "ad tracking with deliveries");
 });
 

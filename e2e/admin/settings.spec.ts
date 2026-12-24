@@ -132,8 +132,21 @@ test("switching off the last real way to pay asks first", async () => {
   await expect(offer("Test payment")).not.toBeChecked();
   await expect(page.getByText("order without paying")).toHaveCount(0);
 
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const save = "**/admin/v1/markets/*/payment-methods/bank_transfer";
+  await page.route(save, async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
   await flip("Bank transfer").click();
   await dialog.getByRole("button", { name: "Switch off" }).click();
+  await expect(offer("Test payment"), "waits for the other switch").toBeDisabled();
+  release();
+  await expect(offer("Test payment")).toBeEnabled();
+  await page.unroute(save);
   await expect(offer("Bank transfer")).not.toBeChecked();
   expect(
     sql(`SELECT enabled FROM payment_methods WHERE tenant_id = '${tenant}'
@@ -141,6 +154,33 @@ test("switching off the last real way to pay asks first", async () => {
   ).toBe("f");
   await flip("Bank transfer").click();
   await expect(page.getByText("Bank transfer is on")).toBeVisible();
+});
+
+test("a way to pay that could not be checked is not counted on", async () => {
+  const cod = `tenant_id = '${tenant}' AND kind = 'cod'`;
+  sql(`UPDATE payment_methods SET enabled = true WHERE ${cod}`);
+  const shipping = "**/admin/v1/shipping-methods*";
+  let fail = () => {};
+  const asked = new Promise<void>((resolve) => {
+    fail = resolve;
+  });
+  await page.route(shipping, async (route) => {
+    await asked;
+    await route.fulfill({ status: 500 });
+  });
+  await page.reload();
+  await expect(offer("Bank transfer")).toBeChecked();
+  await expect(offer("Bank transfer"), "waits for the shipping methods").toBeDisabled();
+  fail();
+  await expect(offer("Bank transfer")).toBeEnabled();
+  await flip("Bank transfer").click();
+  const dialog = page.getByRole("dialog", { name: /^Switch off Bank transfer in / });
+  await expect(dialog).toContainText("could not be checked");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.unroute(shipping);
+  sql(`UPDATE payment_methods SET enabled = false WHERE ${cod}`);
+  await page.reload();
+  await expect(offer("Cash on delivery")).not.toBeChecked();
 });
 
 test("on a phone Save stays in view on a long form", async () => {

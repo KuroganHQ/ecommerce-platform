@@ -187,15 +187,17 @@ test("a failing receiver shows a retrying delivery; a succeeded one can be redel
 });
 
 test("a delivery that was given up is reachable from the top of the page", async () => {
+  await openWebhooks();
+  await expect(page.getByRole("table", { name: "Delivery log" })).toBeVisible();
+  await expect(page.getByText("Some deliveries failed")).toHaveCount(0);
   sql(`UPDATE webhook_deliveries SET status = 'dead', last_error = 'HTTP 500', response_code = 500
     WHERE id = (SELECT d.id FROM webhook_deliveries d JOIN platform.tenants t ON t.id = d.tenant_id
                 WHERE t.slug = 'wh-${run}' ORDER BY d.id LIMIT 1)`);
-  await openWebhooks();
-  await page.reload();
+  await page.getByRole("button", { name: "Refresh" }).click();
   await page.getByRole("button", { name: "Show failed deliveries" }).click();
-  await expect(page.getByRole("heading", { name: "Deliveries" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Delivery log" })).toBeInViewport();
   await expect(page.getByLabel("Status")).toHaveValue("dead");
-  const log = page.getByRole("table", { name: "Deliveries" });
+  const log = page.getByRole("table", { name: "Delivery log" });
   await expect(log.getByRole("row", { name: /Failed.*500/ })).toHaveCount(1);
   await expect(log.getByRole("row", { name: /Succeeded/ })).toHaveCount(0);
   await expect(page.getByText("Some deliveries failed")).toHaveCount(0);

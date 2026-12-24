@@ -159,6 +159,13 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   const row = log.getByRole("row", { name: new RegExp(`Podzimní novinky ${run}`) });
   await expect(row).toContainText(tester);
   await expectAccessible(page, "email log");
+  sql(`UPDATE email_messages SET accepted_at = created_at + interval '3 hours'
+    WHERE to_email = '${tester}' AND status = 'accepted'`);
+  await page.reload();
+  await page.getByLabel("Recipient's address").fill(tester);
+  await expect(row, "a late email keeps its place in the list").toContainText(
+    /Created [^·]+ sent |Created .+sent /,
+  );
   const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row).toBeVisible();
@@ -328,7 +335,7 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await texts.getByLabel("Language").selectOption("cs");
   const subject = texts.getByRole("textbox", { name: "Subject", exact: true });
   await subject.fill("Potvrďte odběr ");
-  await texts.getByRole("button", { name: "Insert shop name: Subject" }).click();
+  await texts.getByRole("button", { name: /^Insert shop name.*Subject$/ }).click();
   await expect(subject).toBeFocused();
   await expect(subject).toHaveValue("Potvrďte odběr {shop}");
   await subject.pressSequentially(` ${run}`);
