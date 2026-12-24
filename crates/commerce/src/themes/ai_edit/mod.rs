@@ -114,7 +114,7 @@ pub struct NewRun {
 pub struct RunSummary {
     pub id: Uuid,
     pub prompt: String,
-    /// `queued`, `running`, `succeeded`, `failed`, `cancelled`, `accepted` or `discarded`.
+    /// `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`.
     pub status: String,
     pub cancel_requested: bool,
     pub base_revision_id: Uuid,
@@ -141,7 +141,7 @@ pub struct RunSummary {
 #[schema(as = AiThemeStep)]
 pub struct Step {
     pub at: DateTime<Utc>,
-    /// `list_files`, `read_file`, `write_file`, `delete_file` or `run_checks`.
+    /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`.
     pub tool: String,
     pub path: Option<String>,
     pub ok: bool,
