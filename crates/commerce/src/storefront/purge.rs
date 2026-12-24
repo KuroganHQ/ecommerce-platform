@@ -13,7 +13,6 @@ pub enum Purge {
     Tags(Vec<String>),
 }
 
-/// A domain was proven, removed, made the main one, or started or stopped working.
 pub const DOMAIN_CHANGED_EVENT: &str = "domain.changed";
 
 /// Event types that change what the storefront renders.

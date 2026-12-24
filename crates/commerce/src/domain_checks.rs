@@ -1,5 +1,3 @@
-//! Custom domains: the DNS records a merchant sets, and the worker's check that they work.
-
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::time::Duration;
@@ -22,12 +20,10 @@ use crate::tenancy::{self, is_local};
 
 pub const JOB: &str = "domains.check";
 
-/// How long a domain is checked by itself after it was added or "Check now".
-const CHECK_HOURS: i64 = 72;
+const AUTO_CHECK_HOURS: i64 = 72;
 const CHECK_NOW_PAUSE_SECS: i64 = 30;
 const POSTGRES_SUBSECOND_DIGITS: u16 = 6;
 const TIMEOUT: Duration = Duration::from_secs(5);
-/// DNS answers are other people's text: keep what a person needs to recognise them.
 const MAX_FOUND: usize = 5;
 const MAX_FOUND_CHARS: usize = 255;
 
@@ -89,8 +85,7 @@ fn is_bare(host: &str) -> bool {
     psl::domain_str(host) == Some(host)
 }
 
-/// Refuses names the platform cannot serve with its configuration.
-pub fn admit(cfg: &DomainConfig, host: &str) -> Result<(), Error> {
+pub fn ensure_connectable(cfg: &DomainConfig, host: &str) -> Result<(), Error> {
     let host = tenancy::normalize_host(host)?;
     let reserved = || {
         invalid(
@@ -288,7 +283,6 @@ impl Checker {
         Ok(out)
     }
 
-    /// The addresses that count as the platform's: the configured ones and the CNAME target's.
     async fn platform_ips(&self) -> Result<BTreeSet<IpAddr>, Error> {
         let mut ours: BTreeSet<IpAddr> = self.cfg.apex_addresses.iter().copied().collect();
         if let Some(target) = &self.cfg.cname_target {
@@ -316,7 +310,6 @@ impl Checker {
         }))
     }
 
-    /// Whether the internet gets a valid certificate for `host`. We order none here (SHOP-18).
     async fn has_certificate(&self, host: &str) -> bool {
         match &self.cfg.certificate_check_url {
             Some(url) => {
@@ -347,22 +340,24 @@ fn found(values: Vec<String>) -> Finding {
 #[derive(Serialize, Deserialize)]
 struct Due {
     hostname: String,
-    /// The `next_check_at` this job was queued for; a newer schedule makes it stale.
-    at: DateTime<Utc>,
+    next_check_at: DateTime<Utc>,
 }
 
 pub(crate) async fn schedule(
     tx: &mut TenantTx,
     host: &str,
-    at: DateTime<Utc>,
+    next_check_at: DateTime<Utc>,
 ) -> Result<(), Error> {
-    let mut job = NewJob::new(JOB, json!({ "hostname": host, "at": at }));
+    let mut job = NewJob::new(
+        JOB,
+        json!({ "hostname": host, "next_check_at": next_check_at }),
+    );
     job.tenant_id = Some(tx.tenant_id());
-    job.run_at = Some(at);
+    job.run_at = Some(next_check_at);
     job.idempotency_key = Some(format!(
         "{JOB}:{}:{host}:{}",
         tx.tenant_id(),
-        at.timestamp_micros()
+        next_check_at.timestamp_micros()
     ));
     queue::enqueue(&mut **tx, &job).await?;
     Ok(())
@@ -381,7 +376,7 @@ pub async fn check_now(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
            RETURNING next_check_at AS "at!""#,
         tenant_id,
         host,
-        CHECK_HOURS as i32,
+        AUTO_CHECK_HOURS as i32,
         CHECK_NOW_PAUSE_SECS as f64
     )
     .fetch_optional(&mut **tx)
@@ -405,13 +400,10 @@ pub async fn check_now(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
     })
 }
 
-/// Every minute at first, then a tenth of the time passed, at most hourly.
 fn pause(elapsed: TimeDelta) -> TimeDelta {
     (elapsed / 10).clamp(TimeDelta::minutes(1), TimeDelta::hours(1))
 }
 
-/// The `domains.check` job: proves the name, looks at the addresses and the certificate, stores
-/// what it saw and queues the next check while the domain does not work yet.
 pub async fn run(
     db: &PgPool,
     checker: &Checker,
@@ -454,7 +446,7 @@ pub async fn run(
         && checker.has_certificate(host).await
         && checker.has_certificate(&checkout_host).await;
 
-    let wait = pause(Utc::now() - (now.check_until - TimeDelta::hours(CHECK_HOURS)));
+    let wait = pause(Utc::now() - (now.check_until - TimeDelta::hours(AUTO_CHECK_HOURS)));
     let mut tx = tenant_tx(db, tenant_id).await?;
     let Some(next) = sqlx::query_scalar!(
         "UPDATE platform.domains
@@ -466,7 +458,7 @@ pub async fn run(
          RETURNING next_check_at",
         tenant_id,
         host,
-        due.at,
+        due.next_check_at,
         serde_json::to_value(&check).map_err(|e| Error::Internal(e.to_string()))?,
         works,
         wait.num_seconds() as f64
@@ -501,7 +493,7 @@ async fn state(db: &PgPool, tenant_id: Uuid, due: &Due) -> Result<Option<State>,
            WHERE tenant_id = $1 AND hostname = $2 AND next_check_at = $3"#,
         tenant_id,
         due.hostname,
-        due.at
+        due.next_check_at
     )
     .fetch_optional(db)
     .await?)
@@ -509,7 +501,7 @@ async fn state(db: &PgPool, tenant_id: Uuid, due: &Due) -> Result<Option<State>,
 
 pub(crate) fn window() -> (DateTime<Utc>, DateTime<Utc>) {
     let now = Utc::now().trunc_subsecs(POSTGRES_SUBSECOND_DIGITS);
-    (now, now + TimeDelta::hours(CHECK_HOURS))
+    (now, now + TimeDelta::hours(AUTO_CHECK_HOURS))
 }
 
 #[cfg(test)]
@@ -529,7 +521,8 @@ mod tests {
 
     #[test]
     fn names_the_platform_cannot_serve_are_refused() {
-        let code = |apex: &[&str], host: &str| admit(&cfg(apex), host).map_err(|e| e.code());
+        let code =
+            |apex: &[&str], host: &str| ensure_connectable(&cfg(apex), host).map_err(|e| e.code());
         assert_eq!(code(&[], "www.lnen.cz"), Ok(()));
         for own in ["platform.example", "x.platform.example", "demo.localhost"] {
             assert_eq!(code(&[], own), Err("reserved_hostname"), "{own}");
@@ -543,7 +536,9 @@ mod tests {
             ..cfg(&[])
         };
         assert_eq!(
-            admit(&unset, "www.lnen.cz").unwrap_err().code(),
+            ensure_connectable(&unset, "www.lnen.cz")
+                .unwrap_err()
+                .code(),
             "service_unavailable"
         );
     }

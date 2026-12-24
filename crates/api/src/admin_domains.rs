@@ -1,5 +1,3 @@
-//! The shop's domains (`/admin/v1/domains`): staff see them, owners change them.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
@@ -106,7 +104,7 @@ async fn add_domain(
     staff.require(Role::Owner)?;
     staff.require_fresh_auth()?;
     let input: DomainInput = parse_json(&body)?;
-    domain_checks::admit(&s.domains, &input.hostname)?;
+    domain_checks::ensure_connectable(&s.domains, &input.hostname)?;
     let actor = &staff.user.user_id;
     let domain = in_tx(&s, staff.tenant_id, async |tx| {
         let d =

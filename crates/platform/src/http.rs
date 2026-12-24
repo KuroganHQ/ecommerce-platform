@@ -256,8 +256,6 @@ impl SafeClient {
         Ok((res.status().as_u16(), bytes))
     }
 
-    /// Whether `https://<host>/` answers over TLS with a certificate that is valid for `host`.
-    /// The status does not matter; a redirect is an answer and is not followed.
     pub async fn has_certificate(&self, host: &str) -> bool {
         let Ok(url) = self.check(&format!("https://{host}/")) else {
             return false;

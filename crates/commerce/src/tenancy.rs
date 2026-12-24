@@ -269,7 +269,6 @@ pub struct ShopDomain {
     pub next_check_at: Option<DateTime<Utc>>,
 }
 
-/// Every domain of the shop, the main one of each market first.
 pub async fn domains(tx: &mut TenantTx, cfg: &DomainConfig) -> Result<Vec<ShopDomain>, Error> {
     let rows = sqlx::query!(
         r#"SELECT d.hostname, d.market_id, d.is_primary, d.verification_token, d.dns_check,
@@ -318,8 +317,6 @@ pub async fn domains(tx: &mut TenantTx, cfg: &DomainConfig) -> Result<Vec<ShopDo
         .collect()
 }
 
-/// [`add_market_domain`] for the operator: the tenant by slug, the market by code (the default
-/// market when `None`).
 pub async fn add_domain(
     db: &PgPool,
     tenant_slug: &str,
@@ -349,7 +346,6 @@ pub async fn add_domain(
     Ok(domain)
 }
 
-/// Names that never reach a shop at the edge, or that nobody can own.
 fn check_custom_host(host: &str) -> Result<(), Error> {
     if host.parse::<std::net::IpAddr>().is_ok() || psl::domain_str(host).is_none() {
         return Err(invalid(
@@ -366,8 +362,6 @@ fn check_custom_host(host: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Adds a domain to a market. `*.localhost` names are verified immediately; any other waits for
-/// its TXT record, and until then it blocks nobody else from proving the same name.
 pub async fn add_market_domain(
     tx: &mut TenantTx,
     actor: &str,
@@ -469,7 +463,6 @@ async fn domain_changed(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The same answer whether another shop uses the name or gave it up.
 fn unavailable(host: &str) -> Error {
     Error::Conflict {
         code: "domain_unavailable",
@@ -499,8 +492,6 @@ fn domain_error(e: sqlx::Error, host: &str) -> Error {
     }
 }
 
-/// Gives `host` to the shop whose token is among its TXT records. `false` when no shop's is and
-/// nobody holds the name yet. A name another shop proved stays there (`409 domain_unavailable`).
 pub async fn verify_domain(db: &PgPool, host: &str, txt_records: &[String]) -> Result<bool, Error> {
     let host = normalize_host(host)?;
     let added = sqlx::query!(
@@ -613,8 +604,6 @@ async fn set_main(tx: &mut TenantTx, market_id: Uuid, host: &str) -> Result<Opti
     Ok(before)
 }
 
-/// Removes an own domain. The main one only when no other own domain works; the platform's
-/// address is the main one again then.
 pub async fn remove_domain(tx: &mut TenantTx, actor: &str, host: &str) -> Result<(), Error> {
     let d = held(tx, host).await?;
     if d.platform {

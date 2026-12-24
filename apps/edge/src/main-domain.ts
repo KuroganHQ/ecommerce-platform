@@ -1,6 +1,5 @@
 /**
- * A page read on another domain of the market goes to its main domain (`redirect_host`, set by the
- * API only while the main domain works). `no-store`: browsers keep a cached 301 for ever, and two
+ * `no-store`: browsers keep a cached 301 for ever, and two
  * of them would loop after the shop changes its main domain back.
  */
 export function mainDomainRedirect(

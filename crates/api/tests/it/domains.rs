@@ -1,5 +1,3 @@
-//! `/admin/v1/domains`: who may do what, and what another shop learns.
-
 use std::time::Duration;
 
 use api::AppState;

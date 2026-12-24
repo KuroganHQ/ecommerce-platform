@@ -435,19 +435,14 @@ impl ThemeConfig {
     }
 }
 
-/// Custom shop domains: what merchants point their DNS at and how the worker checks it.
 #[derive(Debug, Clone)]
 pub struct DomainConfig {
-    /// `DOMAIN_CNAME_TARGET`: unset = merchants cannot add domains.
     pub cname_target: Option<String>,
     /// `DOMAIN_APEX_ADDRESSES` (comma-separated): for bare domains (`example.cz`), which take no
     /// CNAME. Unset = they are refused with the advice to connect `www`.
     pub apex_addresses: Vec<IpAddr>,
-    /// `DNS_QUERY_URL`: a DNS over HTTPS endpoint with JSON answers.
     pub dns_query_url: Url,
-    /// `CERTIFICATE_CHECK_URL`: answers `?host=` instead of a TLS connection; `APP_ENV=dev` only.
     pub certificate_check_url: Option<Url>,
-    /// Merchants may add `*.localhost` names (`APP_ENV=dev`).
     pub local_names: bool,
 }
 

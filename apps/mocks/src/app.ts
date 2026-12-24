@@ -26,13 +26,8 @@ viesRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
 
-/**
- * The internet as custom domains see it (spec A29): DNS records and certificates that tests and
- * operators publish. `GET /dns/query` answers like a public DNS over HTTPS resolver (JSON), which
- * is what the platform asks in production. In memory: records vanish on restart.
- */
-const TYPES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
-type RecordType = keyof typeof TYPES;
+const DNS_TYPE_CODES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
+type RecordType = keyof typeof DNS_TYPE_CODES;
 const records = new Map<string, string[]>();
 const certificates = new Set<string>();
 const MAX_NAMES = 10_000;
@@ -47,8 +42,8 @@ const recordsOf = (name: string, type: RecordType) => records.get(`${type} ${nam
 
 app.get("/dns/query", (c) => {
   const name = dnsName(c.req.query("name"));
-  const type = (Object.keys(TYPES) as RecordType[]).find(
-    (t) => t === c.req.query("type") || String(TYPES[t]) === c.req.query("type"),
+  const type = (Object.keys(DNS_TYPE_CODES) as RecordType[]).find(
+    (t) => t === c.req.query("type") || String(DNS_TYPE_CODES[t]) === c.req.query("type"),
   );
   if (!name || !type) return c.json({ error: "invalid name or type" }, 400);
   const answer: { name: string; type: number; TTL: number; data: string }[] = [];
@@ -56,13 +51,13 @@ app.get("/dns/query", (c) => {
   for (let hop = 0; type !== "CNAME" && hop < 8; hop++) {
     const alias = recordsOf(at, "CNAME")[0];
     if (!alias) break;
-    answer.push({ name: at, type: TYPES.CNAME, TTL: 60, data: `${alias}.` });
+    answer.push({ name: at, type: DNS_TYPE_CODES.CNAME, TTL: 60, data: `${alias}.` });
     at = alias;
   }
   for (const value of recordsOf(at, type))
     answer.push({
       name: at,
-      type: TYPES[type],
+      type: DNS_TYPE_CODES[type],
       TTL: 60,
       data: type === "TXT" ? JSON.stringify(value) : value,
     });
@@ -82,7 +77,7 @@ app.put("/dns/records", async (c) => {
     Array.isArray(values) &&
     values.length <= 20 &&
     values.every((r) => typeof r === "string" && r.length <= 255);
-  if (!name || typeof type !== "string" || !Object.hasOwn(TYPES, type) || !valid)
+  if (!name || typeof type !== "string" || !Object.hasOwn(DNS_TYPE_CODES, type) || !valid)
     return c.json({ error: "expected { name, type, records: string[] }" }, 400);
   const key = `${type} ${name}`;
   if (!records.has(key) && records.size >= MAX_NAMES) return c.json({ error: "zone full" }, 507);

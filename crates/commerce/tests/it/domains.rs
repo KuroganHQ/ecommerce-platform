@@ -1,6 +1,3 @@
-//! A shop's own domains, from typing the name in to removing it, against a local DNS and
-//! certificate stand-in.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -151,7 +148,6 @@ impl Shop {
         .unwrap()
     }
 
-    /// Runs the newest queued check, as the worker does.
     async fn check(&self) -> Result<(), Error> {
         let payload = self.queued().await;
         domain_checks::run(&self.db, &self.checker, self.tenant, &payload).await

@@ -117,7 +117,6 @@ pub struct AppState {
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,
-    /// What merchants point their own domains at.
     pub domains: platform::config::DomainConfig,
 }
 

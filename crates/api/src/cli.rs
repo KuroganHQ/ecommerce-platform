@@ -209,7 +209,7 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
             market,
             primary,
         } => {
-            domain_checks::admit(&domain_config()?, &host)?;
+            domain_checks::ensure_connectable(&domain_config()?, &host)?;
             let d = tenancy::add_domain(db, &tenant, &host, market.as_deref(), primary).await?;
             print_json(&json!({
                 "hostname": d.hostname,
