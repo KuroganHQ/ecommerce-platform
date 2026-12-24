@@ -2,50 +2,54 @@ import type { OrderPayment } from "@platform/storefront-sdk/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { watchPayment } from "./payment-watch";
 
-const payment = (attempt: string, status = "pending") =>
-  ({ status: "unpaid", attempt: { id: attempt, status } }) as OrderPayment;
+const payment = (attempt: string, attemptStatus = "pending", status = "unpaid") =>
+  ({ status, attempt: { id: attempt, status: attemptStatus } }) as OrderPayment;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function form(answers: OrderPayment[]) {
-  const shown: OrderPayment[] = [];
+function page(answers: OrderPayment[], initial = payment("old")) {
+  const shown: string[] = [];
   const reload = vi.fn();
   const read = vi.fn(async () => answers.shift() ?? null);
-  const watch = watchPayment({
-    attempt: "old",
-    waiting: () => shown.at(-1)?.status !== "paid",
-    read,
-    show: (p) => shown.push(p),
-    reload,
-  });
+  const watch = watchPayment({ initial, read, show: (p) => shown.push(p.status), reload });
   watch.start();
   return { shown, reload, read, watch };
 }
 
-test("the page loads again once the order has another payment request than its form", async () => {
-  const f = form([payment("old"), payment("new"), payment("new")]);
-  await vi.advanceTimersByTimeAsync(2_000);
-  expect(f.shown).toHaveLength(1);
-  expect(f.reload).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(f.shown).toHaveLength(1);
-  expect(f.reload).toHaveBeenCalledOnce();
-  expect(f.read).toHaveBeenCalledTimes(2);
-});
+const failed = payment("old", "failed", "failed");
+const replaced = payment("new");
 
-test("a paid order stops the questions without loading the page again", async () => {
-  const f = form([{ ...payment("old", "succeeded"), status: "paid" } as OrderPayment]);
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(f.read).toHaveBeenCalledOnce();
-  expect(f.reload).not.toHaveBeenCalled();
-});
+test.each([
+  ["while its form waits", [payment("old"), replaced, replaced], payment("old")],
+  ["after a payment failed on it", [failed, replaced, replaced], payment("old")],
+  ["when it opened after a failed payment", [failed, replaced, replaced], failed],
+])(
+  "the page loads again once, %s, when the order has another payment request",
+  async (_, answers, initial) => {
+    const p = page([...answers], initial);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(p.shown).toEqual([answers[0]?.status]);
+    expect(p.reload).toHaveBeenCalledOnce();
+    expect(p.read).toHaveBeenCalledTimes(2);
+  },
+);
 
-test("the questions end after three minutes and start again after a failed payment", async () => {
-  const f = form([]);
+test.each(["paid", "expired", "refunded"])(
+  "the page stops asking once the order is %s",
+  async (status) => {
+    const p = page([payment("old", "succeeded", status)]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(p.read).toHaveBeenCalledOnce();
+    expect(p.reload).not.toHaveBeenCalled();
+  },
+);
+
+test("the page stops asking after three minutes, until something starts it again", async () => {
+  const p = page([]);
   await vi.advanceTimersByTimeAsync(600_000);
-  expect(f.read).toHaveBeenCalledTimes(90);
-  f.watch.start();
+  expect(p.read).toHaveBeenCalledTimes(90);
+  p.watch.start();
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(f.read).toHaveBeenCalledTimes(91);
+  expect(p.read).toHaveBeenCalledTimes(91);
 });

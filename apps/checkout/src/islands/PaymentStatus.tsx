@@ -29,8 +29,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
 
   const loadAgain = () => location.assign(afterNewAttempt(location.href));
   const watch = watchPayment({
-    attempt: props.initial.attempt?.id,
-    waiting: open,
+    initial: props.initial,
     read: async () => {
       const r = await call<OrderPayment>("GET", `${base}/payment`);
       return r.ok ? r.data : null;
@@ -61,12 +60,13 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   async function go(path: string) {
     setBusy(true);
     setError("");
+    watch.stop();
     const r = await call<PaymentStart>("POST", path, {});
     const next = r.data?.action;
     if (r.ok && next?.type === "redirect") return location.assign(next.url);
     setBusy(false);
     if (r.ok) return loadAgain();
-    setError(t(m, "checkout.error"));
+    failed(t(m, "checkout.error"));
   }
 
   async function simulate(outcome: "succeeded" | "failed") {
