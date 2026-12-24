@@ -1019,6 +1019,60 @@ async fn a_running_test_of_the_hero_locks_it(db: PgPool) {
         c.refused(call, "hero_test_running").await;
     }
     assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
+
+    let mut same_hero = title("Jaro");
+    same_hero["sections"] = json!([story("s-during")]);
+    c.publish(&same_hero).await;
+    assert_eq!(
+        c.home(c.shop.cz).await["sections"][1]["id"],
+        "s-during",
+        "the other sections stay open"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn sections_change_while_the_hero_is_tested(db: PgPool) {
+    let c = setup(&db, "home-tested").await;
+    let page = |hero: &str, section: &str| {
+        let mut page = title(hero);
+        page["sections"] = json!([story(section)]);
+        page
+    };
+    c.publish(&page("Zima", "s-old")).await;
+    c.publish(&page("Jaro", "s-one")).await;
+    c.publish(&page("Jaro", "s-two")).await;
+    let shown = async || c.home(c.shop.cz).await["sections"][1]["id"].clone();
+    let waiting = c.save(&page("Léto", "s-later")).await;
+    let test = start_with(&c.runtime, c.shop.tenant, hero_arms()).await;
+
+    c.refused(Call::post(PUBLISH, waiting.clone()), "hero_test_running")
+        .await;
+    c.refused(
+        Call::put(DRAFT, page("Léto", "s-three")),
+        "hero_test_running",
+    )
+    .await;
+    assert_eq!(
+        c.editor().await["draft"]["id"],
+        waiting["draft"],
+        "a draft with another hero waits for the end of the test"
+    );
+
+    let versions = c.versions().await;
+    c.restore(&versions[1]).await;
+    assert_eq!(shown().await, "s-one", "a version with the same hero");
+    let other = format!("{VERSIONS}/{}/restore", versions[2]["id"].as_str().unwrap());
+    c.refused(Call::post(&other, json!({})), "hero_test_running")
+        .await;
+
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::experiments::stop(&mut tx, "boss", test)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (status, body) = c.admin(Call::post(PUBLISH, waiting)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(shown().await, "s-later");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1234,18 +1288,17 @@ async fn a_theme_is_checked_with_every_section_at_its_limits(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn promoting_a_winner_drops_the_draft_and_can_be_undone(db: PgPool) {
+async fn a_winner_becomes_the_hero_of_the_page_and_of_the_open_draft(db: PgPool) {
     let c = setup(&db, "home-winner").await;
     c.publish(&title("Jaro")).await;
-    let saved = c.save(&title("Léto")).await;
-    let (_, before) = c.admin(Call::get(HOME)).await;
+    let mut draft = title("Léto");
+    draft["hero"]["subtitle"] = json!({ "cs": "Rozepsaný text" });
+    draft["sections"] = json!([story("s-draft")]);
+    let saved = c.save(&draft).await;
+    let before = c.editor().await;
     assert_eq!(before["winner_since"], Value::Null);
 
-    let arms = json!([
-        {"key": "control", "weight": 50, "config": {}},
-        {"key": "variant", "weight": 50, "config": {"hero": {"title": {"cs": "Podzim"}}}},
-    ]);
-    let id = start_with(&c.runtime, c.shop.tenant, arms).await;
+    let id = start_with(&c.runtime, c.shop.tenant, hero_arms()).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     commerce::experiments::promote(&mut tx, "clerk", id)
         .await
@@ -1253,16 +1306,26 @@ async fn promoting_a_winner_drops_the_draft_and_can_be_undone(db: PgPool) {
     tx.commit().await.unwrap();
 
     assert_eq!(c.hero(c.shop.cz).await["title"], "Podzim");
-    let (_, after) = c.admin(Call::get(HOME)).await;
+    let after = c.editor().await;
     assert_ne!(after["winner_since"], Value::Null);
+    draft["hero"]["title"] = json!({ "cs": "Podzim" });
+    assert_eq!(after["draft"]["hero"], draft["hero"]);
+    assert_eq!(after["draft"]["sections"][0]["id"], "s-draft");
+
     c.refused(Call::post(PUBLISH, saved), "home_draft_changed")
         .await;
     c.refused(Call::put(DRAFT, title("Léto")), "hero_winner_newer")
         .await;
-    let mut seen = title("Léto");
-    seen["winner_since"] = after["winner_since"].clone();
-    c.save(&seen).await;
-    c.restore(&c.versions().await[1]).await;
+    let kept = json!({ "draft": after["draft"]["id"] });
+    let (status, body) = c.admin(Call::post(PUBLISH, kept)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let live = c.home(c.shop.cz).await;
+    assert_eq!(live["hero"]["title"], "Podzim");
+    assert_eq!(live["sections"][1]["id"], "s-draft");
+
+    let versions = c.versions().await;
+    c.restore(versions.iter().find(|v| v["number"] == 2).unwrap())
+        .await;
     assert_eq!(c.hero(c.shop.cz).await["title"], "Jaro");
 }
 

@@ -109,7 +109,8 @@ read more than 20 % too low to pass on one run.
 Measured on the local stack (seeded demo shop, 2026-12-24): a full pipeline takes 35-39 s (static
 beside build 5-6 s, page visits 9 s, Lighthouse 15 s, smoke and six screenshots 5-6 s).
 The serial version took 104-114 s on the same machine and day. A page near or over a limit adds
-about 10 s for its two extra Lighthouse runs. The report has the time of each part:
+about 10 s for its two extra Lighthouse runs. The home page with every section at its limits is near
+one in the default theme, so these times now come with those 10 s. The report has the time of each part:
 `ms` per step, and `browser_ms` and `lighthouse_ms` on `budget`.
 
 ## 4. Revisions, publish, rollback, reset, GC

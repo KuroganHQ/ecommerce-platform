@@ -72,7 +72,7 @@ pub enum HomeSectionContent {
 }
 
 /// Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
-/// are gone. `no_products`: none is sold in the market. `collection_closed`: it is gone, has not
+/// are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
 /// started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

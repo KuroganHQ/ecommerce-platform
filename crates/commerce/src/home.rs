@@ -205,7 +205,7 @@ async fn insert(
     .await?)
 }
 
-/// The running A/B test that changes the hero, which locks it.
+/// The running A/B test that changes the hero, which locks it; the other sections stay open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HeroTest {
     pub id: Uuid,
@@ -257,7 +257,7 @@ pub struct HomeEditor {
     /// The built-in texts in every language of the shop's markets.
     pub standard: HeroCopy,
     pub hero_test: Option<HeroTest>,
-    /// When the winner of an A/B test last became the hero, which dropped the draft of then.
+    /// When the winner of an A/B test last became the hero, of the live page and of the draft.
     pub winner_since: Option<DateTime<Utc>>,
 }
 
@@ -356,8 +356,10 @@ pub async fn editor(
     })
 }
 
-async fn lock_unless_tested(tx: &mut TenantTx) -> Result<(), Error> {
-    lock(tx).await?;
+async fn refuse_tested(tx: &mut TenantTx, live: &HomeHero, new: &HomeHero) -> Result<(), Error> {
+    if live == new {
+        return Ok(());
+    }
     match experiments::running_hero_test(tx).await? {
         Some(test) => Err(Error::Conflict {
             code: "hero_test_running",
@@ -401,22 +403,22 @@ pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
 }
 
 pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    lock_unless_tested(tx).await?;
-    let number = begin_version(tx).await?;
-    let from = sqlx::query_scalar!(
-        r#"INSERT INTO home_versions (tenant_id, number, sections, own_sections, created_by)
-           SELECT tenant_id, $2, sections, own_sections, $3 FROM home_versions
-           WHERE id = $1 AND number IS NOT NULL
-           RETURNING (SELECT number FROM home_versions WHERE id = $1) AS "from!""#,
-        id,
-        number,
-        actor
+    lock(tx).await?;
+    let from = sqlx::query!(
+        r#"SELECT number AS "number!", sections, own_sections FROM home_versions
+           WHERE id = $1 AND number IS NOT NULL"#,
+        id
     )
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    let restored = Content::parse(from.sections, from.own_sections)?;
+    let live = stored(tx, Shown::Live).await?;
+    refuse_tested(tx, &live.hero, &restored.hero).await?;
+    let number = begin_version(tx).await?;
+    insert(tx, actor, Some(number), &restored).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
-    let diff = json!({ "number": number, "restored": from });
+    let diff = json!({ "number": number, "restored": from.number });
     audit::record(tx, actor, "home.restored", "home_page", None, &diff).await?;
     Ok(())
 }
@@ -428,7 +430,9 @@ pub async fn save_draft(
     new_sections: Option<Vec<HomeSection>>,
     winner_since: Option<DateTime<Utc>>,
 ) -> Result<Uuid, Error> {
-    lock_unless_tested(tx).await?;
+    lock(tx).await?;
+    let live = stored(tx, Shown::Live).await?;
+    refuse_tested(tx, &live.hero, &hero).await?;
     if experiments::hero_promoted_at(tx).await? > winner_since {
         return Err(Error::Conflict {
             code: "hero_winner_newer",
@@ -444,17 +448,15 @@ pub async fn save_draft(
         draft
     } else {
         sections::validate(tx, &[HomeSection::hero(hero.clone())]).await?;
-        Content {
-            hero,
-            ..stored(tx, Shown::Live).await?
-        }
+        Content { hero, ..live }
     };
     discard_draft(tx).await?;
     insert(tx, actor, None, &draft).await
 }
 
 pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
-    lock_unless_tested(tx).await?;
+    lock(tx).await?;
+    let live = stored(tx, Shown::Live).await?;
     let number = begin_version(tx).await?;
     let published = sqlx::query!(
         "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
@@ -470,6 +472,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
         detail: "the draft was saved again or dropped; save yours and publish that".into(),
     })?;
     let published = Content::parse(published.sections, published.own_sections)?;
+    refuse_tested(tx, &live.hero, &published.hero).await?;
     sections::check_publishable(tx, &published.sections()).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number });
@@ -477,25 +480,41 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
     Ok(())
 }
 
+impl HomeHero {
+    fn take(&mut self, copy: &HeroCopy) {
+        for (field, text) in [
+            (&mut self.title, &copy.title),
+            (&mut self.subtitle, &copy.subtitle),
+            (&mut self.cta, &copy.cta),
+        ] {
+            if text.is_some() {
+                field.clone_from(text);
+            }
+        }
+    }
+}
+
 pub(crate) async fn merge_hero(
     tx: &mut TenantTx,
     actor: &str,
     copy: &HeroCopy,
 ) -> Result<(), Error> {
+    let draft = sqlx::query!(
+        "DELETE FROM home_versions WHERE number IS NULL
+         RETURNING sections, own_sections, created_by"
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     let number = begin_version(tx).await?;
     let mut live = stored(tx, Shown::Live).await?;
-    let hero = &mut live.hero;
-    for (field, text) in [
-        (&mut hero.title, &copy.title),
-        (&mut hero.subtitle, &copy.subtitle),
-        (&mut hero.cta, &copy.cta),
-    ] {
-        if text.is_some() {
-            field.clone_from(text);
-        }
-    }
+    live.hero.take(copy);
     insert(tx, actor, Some(number), &live).await?;
-    discard_draft(tx).await
+    if let Some(draft) = draft {
+        let mut content = Content::parse(draft.sections, draft.own_sections)?;
+        content.hero.take(copy);
+        insert(tx, &draft.created_by, None, &content).await?;
+    }
+    Ok(())
 }
 
 pub async fn discard(tx: &mut TenantTx) -> Result<(), Error> {

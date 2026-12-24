@@ -53,9 +53,11 @@ pub enum SectionPart {
     Heading,
     Text,
     Button,
+    Links,
 }
 
-/// A text of a section that the page of every theme has to show. A button has to be a link.
+/// A text of a section that the page of every theme has to show. A button has to be a link; for
+/// `links` the text is in the address of a visible one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SectionText {
     /// The type of the section.
@@ -141,10 +143,20 @@ impl Filler {
             CategoryLayout::Large => MAX_LARGE_CATEGORIES,
             CategoryLayout::Small => MAX_SMALL_CATEGORIES,
         };
+        let title = self.text(MAX_HEADING);
+        let own_links = format!("?limits={}", self.texts);
         HomeSectionContent::Categories {
             layout,
-            title: Some(self.text(MAX_HEADING)),
-            tiles: tiles.iter().cycle().take(most).cloned().collect(),
+            title: Some(title),
+            tiles: tiles
+                .iter()
+                .cycle()
+                .take(most)
+                .map(|tile| CategoryTile {
+                    href: format!("{}{own_links}", tile.href),
+                    ..tile.clone()
+                })
+                .collect(),
             product_count: Some(1_234),
         }
     }
@@ -266,9 +278,14 @@ pub(super) async fn fill(
 }
 
 pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
-    use SectionPart::{Button, Heading, Text};
+    use SectionPart::{Button, Heading, Links, Text};
+    let tile = CategoryTile {
+        label: String::new(),
+        href: String::new(),
+        image: None,
+    };
     let mut found = Vec::new();
-    for view in Filler::new(Uuid::nil()).sections(&[], &[], &[]) {
+    for view in Filler::new(Uuid::nil()).sections(&[], &[tile], &[]) {
         let (section, texts) = match view.content {
             HomeSectionContent::Hero(h) => (
                 "hero",
@@ -278,9 +295,13 @@ pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
                     (Button, h.cta.label),
                 ],
             ),
-            HomeSectionContent::Categories { title, .. } => (
+            HomeSectionContent::Categories { title, tiles, .. } => (
                 "categories",
-                title.into_iter().map(|title| (Heading, title)).collect(),
+                title
+                    .into_iter()
+                    .map(|title| (Heading, title))
+                    .chain(tiles.into_iter().take(1).map(|tile| (Links, tile.href)))
+                    .collect(),
             ),
             HomeSectionContent::Products { title, .. } => ("products", vec![(Heading, title)]),
             HomeSectionContent::ForYou {} => continue,
@@ -327,7 +348,7 @@ mod tests {
     fn a_lost_text_cannot_hide_behind_another() {
         let all = ["hero", "categories", "products", "blog", "text_picture"].map(str::to_owned);
         let texts = required_texts(&all);
-        assert_eq!(texts.len(), 3 + 2 + 3 + 1 + 4 * 6);
+        assert_eq!(texts.len(), 3 + 2 * 2 + 3 + 1 + 4 * 6);
         let buttons = texts.iter().filter(|t| t.part == SectionPart::Button);
         assert_eq!(buttons.count(), 5);
         for (i, a) in texts.iter().enumerate() {
