@@ -47,7 +47,11 @@ const paid = /1\s000,00\sKč/;
 test("the list names the customer and what they spent, and opens their page", async () => {
   await page.goto("/customers");
   await page.getByRole("searchbox", { name: "Search by name or email" }).fill(name);
-  await expect(main().getByRole("status").filter({ hasText: "1 customer" })).toBeVisible();
+  await expect(
+    main()
+      .getByRole("status")
+      .filter({ hasText: /\b1 customer\b/ }),
+  ).toBeVisible();
   const row = main().locator("tbody tr");
   await expect(row).toContainText(email);
   await expect(row.getByRole("cell", { name: "2", exact: true })).toBeVisible();
