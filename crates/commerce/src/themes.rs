@@ -432,11 +432,10 @@ pub async fn publish_default(
 }
 
 /// The tenant's active artifact and the earlier ones whose assets stay served (A22).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ActiveTheme {
     pub artifact_id: Option<String>,
     pub retained: Vec<String>,
-    /// The look saved for it: what its pages need on top of the artifact.
     #[schema(value_type = Option<Object>)]
     pub look: Option<Value>,
 }
@@ -471,7 +470,6 @@ pub async fn active(tx: &mut TenantTx) -> Result<ActiveTheme, Error> {
     })
 }
 
-/// The look of the live theme (for `GET /shop` and emails).
 pub async fn active_tokens(tx: &mut TenantTx) -> Result<Option<Value>, Error> {
     match active_id(tx).await? {
         Some(id) => look::of(tx, id).await,

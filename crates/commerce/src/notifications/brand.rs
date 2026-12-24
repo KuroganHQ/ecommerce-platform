@@ -134,7 +134,7 @@ pub fn colors(tokens: &Value) -> Colors {
         card: get("card", d.card),
         ink: get("foreground", d.ink),
         muted: get("muted-foreground", d.muted),
-        accent_ink: if contrast("#ffffff", &accent) < contrast("#111111", &accent) {
+        accent_ink: if wcag_contrast("#ffffff", &accent) < wcag_contrast("#111111", &accent) {
             "#111111".into()
         } else {
             "#ffffff".into()
@@ -194,8 +194,7 @@ pub fn to_hex(color: &str) -> Option<String> {
     ))
 }
 
-/// Linear sRGB channels of `#rrggbb`.
-fn linear(hex: &str) -> [f64; 3] {
+fn linear_srgb(hex: &str) -> [f64; 3] {
     [1, 3, 5].map(|i| {
         let v = f64::from(u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0))
             / 255.0;
@@ -207,19 +206,17 @@ fn linear(hex: &str) -> [f64; 3] {
     })
 }
 
-/// WCAG contrast ratio of two `#rrggbb`, 1 to 21.
-pub(crate) fn contrast(a: &str, b: &str) -> f64 {
+pub(crate) fn wcag_contrast(a: &str, b: &str) -> f64 {
     let luminance = |hex| {
-        let [r, g, b] = linear(hex);
+        let [r, g, b] = linear_srgb(hex);
         0.2126 * r + 0.7152 * g + 0.0722 * b
     };
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// The OKLCH lightness of `#rrggbb`, 0 to 1.
-pub(crate) fn lightness(hex: &str) -> f64 {
-    let [r, g, b] = linear(hex);
+pub(crate) fn oklch_lightness(hex: &str) -> f64 {
+    let [r, g, b] = linear_srgb(hex);
     0.210_454_255_3 * (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_994_5 * b).cbrt()
         + 0.793_617_785 * (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt()
         - 0.004_072_046_8 * (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt()

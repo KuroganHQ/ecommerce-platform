@@ -1,6 +1,3 @@
-//! The look of a theme revision: its colours, fonts and corner radius. The newest one saved for
-//! the revision counts, else the tokens its artifact was built with.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -15,13 +12,12 @@ use super::archive;
 use crate::audit;
 use crate::experiments;
 use crate::markets::invalid;
-use crate::notifications::brand::{contrast, lightness, to_hex};
+use crate::notifications::brand::{oklch_lightness, to_hex, wcag_contrast};
 
 const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
 const SYSTEM: &str = "system";
 
-/// Fonts a shop can choose. None is loaded from a third party.
-const FONTS: [&str; 5] = [
+const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
     "Figtree, \"Figtree Fallback\", system-ui, sans-serif",
     "Arial, Helvetica, sans-serif",
     "Verdana, Geneva, sans-serif",
@@ -29,17 +25,16 @@ const FONTS: [&str; 5] = [
     "system-ui, sans-serif",
 ];
 
-/// The label of the buy button: its style sheet makes it white on a `buy` darker than
-/// [`BUY_LABEL_TURNS`], else black.
 const BUY_LABEL: &str = "buy-label";
 const BUY_LABEL_TURNS: f64 = 0.6;
 
-/// Where the default theme and the checkout put text on a ground, and the least contrast
-/// (WCAG 2.2, 1.4.3 and 1.4.11). The footer shows `panel-foreground` at 70 to 85 % opacity,
-/// so the solid colour needs more.
+const WCAG_TEXT: f64 = 4.5;
+const WCAG_NON_TEXT: f64 = 3.0;
+const FOOTER_TEXT_BEFORE_ITS_OPACITY: f64 = 7.5;
+
 const PAIRS: &[(f64, &str, &[&str])] = &[
     (
-        4.5,
+        WCAG_TEXT,
         "foreground",
         &[
             "background",
@@ -52,7 +47,7 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
         ],
     ),
     (
-        4.5,
+        WCAG_TEXT,
         "muted-foreground",
         &[
             "background",
@@ -62,14 +57,14 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
             "review-wash",
         ],
     ),
-    (4.5, "subtle", &["background", "card", "muted"]),
+    (WCAG_TEXT, "subtle", &["background", "card", "muted"]),
     (
-        4.5,
+        WCAG_TEXT,
         "identity-ink",
         &["background", "card", "muted", "identity-wash"],
     ),
     (
-        4.5,
+        WCAG_TEXT,
         "card",
         &[
             "foreground",
@@ -80,19 +75,19 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
             "stock-in",
         ],
     ),
-    (4.5, "sale", &["background"]),
-    (4.5, "stock-in", &["background", "review-wash"]),
-    (4.5, "stock-low", &["background", "card"]),
-    (4.5, BUY_LABEL, &["buy", "buy-hover"]),
+    (WCAG_TEXT, "sale", &["background"]),
+    (WCAG_TEXT, "stock-in", &["background", "review-wash"]),
+    (WCAG_TEXT, "stock-low", &["background", "card"]),
+    (WCAG_TEXT, BUY_LABEL, &["buy", "buy-hover"]),
     (
-        7.5,
+        FOOTER_TEXT_BEFORE_ITS_OPACITY,
         "panel-foreground",
         &["panel", "panel-raised", "panel-deep"],
     ),
-    (3.0, "input", &["background", "card"]),
-    (3.0, "identity", &["background"]),
+    (WCAG_NON_TEXT, "input", &["background", "card"]),
+    (WCAG_NON_TEXT, "identity", &["background"]),
     (
-        3.0,
+        WCAG_NON_TEXT,
         "rating",
         &["background", "card", "muted", "review-wash"],
     ),
@@ -119,7 +114,7 @@ fn pairs() -> impl Iterator<Item = ContrastPair> {
 fn color(tokens: &Value, key: &str) -> Option<String> {
     if key == BUY_LABEL {
         let buy = color(tokens, "buy")?;
-        let white = lightness(&buy) < BUY_LABEL_TURNS;
+        let white = oklch_lightness(&buy) < BUY_LABEL_TURNS;
         return Some(if white { "#ffffff" } else { "#000000" }.into());
     }
     tokens["colors"][key].as_str().and_then(to_hex)
@@ -129,7 +124,7 @@ fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
     pairs()
         .filter_map(|pair| {
             let (text, on) = (color(tokens, pair.text)?, color(tokens, pair.on)?);
-            let ratio = contrast(&text, &on);
+            let ratio = wcag_contrast(&text, &on);
             (ratio < pair.min).then(|| {
                 let ContrastPair { text, on, min } = pair;
                 (
@@ -141,7 +136,6 @@ fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
         .collect()
 }
 
-/// `saved` for a theme built with `file`: a key only the theme has keeps its value.
 fn fit(file: &Value, saved: &Value) -> Value {
     let group = |g: &str| -> Map<String, Value> {
         file[g]
@@ -189,17 +183,14 @@ impl Stored {
     }
 }
 
-/// The look saved for a revision, if any: what a page needs on top of the revision's artifact.
 pub(crate) async fn saved(tx: &mut TenantTx, revision: Uuid) -> Result<Option<Value>, Error> {
     Ok(Stored::load(tx, revision).await?.saved())
 }
 
-/// The look of a revision; `None` before it is built.
 pub(crate) async fn of(tx: &mut TenantTx, revision: Uuid) -> Result<Option<Value>, Error> {
     Ok(Stored::load(tx, revision).await?.look())
 }
 
-/// The new default revision of a shop keeps the look of the one before.
 pub(crate) async fn carry_over(
     tx: &mut TenantTx,
     actor: &str,
@@ -212,7 +203,6 @@ pub(crate) async fn carry_over(
     Ok(())
 }
 
-/// Callers hold the row of `theme_active`, so numbers follow each other.
 async fn insert(
     tx: &mut TenantTx,
     actor: &str,
@@ -293,7 +283,7 @@ pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
         revision_id: live.revision,
         version: live.stored.saved.map(|(id, _)| id),
         tokens: live.look,
-        fonts: FONTS.to_vec(),
+        fonts: SHIPPED_OR_SYSTEM_FONTS.to_vec(),
         contrast: pairs().collect(),
         theme_test: running_theme_test(tx).await?,
     })
@@ -340,7 +330,7 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
         .map(|(_, v)| v)
         .collect();
     for (key, value) in tokens["fonts"].as_object().into_iter().flatten() {
-        if !in_use.contains(&value) && !FONTS.iter().any(|f| value == f) {
+        if !in_use.contains(&value) && !SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| value == f) {
             return Err(bad(format!("fonts.{key}: choose one of the listed fonts")));
         }
     }
@@ -373,7 +363,6 @@ async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
     live(tx, revision).await
 }
 
-/// Saves `tokens` as the live look. The first one of a revision also saves the look before it.
 async fn go_live(
     tx: &mut TenantTx,
     actor: &str,
@@ -386,7 +375,6 @@ async fn go_live(
     insert(tx, actor, live.revision, tokens).await
 }
 
-/// The caller purges the edge afterwards.
 pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Result<(), Error> {
     let live = lock_live(tx).await?;
     let version = live.stored.saved.as_ref().map(|(id, _)| *id);
@@ -403,8 +391,6 @@ pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Re
     Ok(())
 }
 
-/// Puts an earlier look live again, on the theme of today. It was live before, so its contrast
-/// is not checked. The caller purges the edge afterwards.
 pub async fn restore_look(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     let live = lock_live(tx).await?;
     let from = sqlx::query!("SELECT number, tokens FROM theme_looks WHERE id = $1", id)
@@ -429,7 +415,6 @@ pub struct LookVersion {
     pub live: bool,
 }
 
-/// The newest 50 looks of all the shop's theme revisions.
 pub async fn look_versions(tx: &mut TenantTx) -> Result<Vec<LookVersion>, Error> {
     Ok(sqlx::query_as!(
         LookVersion,
@@ -459,7 +444,18 @@ mod tests {
             assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);
         }
         for (_, font) in tokens["fonts"].as_object().unwrap() {
-            assert!(FONTS.iter().any(|f| font == f), "{font}");
+            assert!(SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| font == f), "{font}");
+        }
+    }
+
+    #[test]
+    fn the_buy_button_turns_its_label_where_the_style_sheets_do() {
+        let rule = format!("clamp(0, ({BUY_LABEL_TURNS} - l) * 1000, 1)");
+        for css in [
+            include_str!("../../../../themes/conversion/src/styles/global.css"),
+            include_str!("../../../../apps/checkout/src/styles/global.css"),
+        ] {
+            assert!(css.contains(&rule), "{rule}");
         }
     }
 }

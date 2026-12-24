@@ -341,8 +341,7 @@ async fn default_source(tx: &mut TenantTx, storage: &Storage) -> Result<Source, 
 }
 
 /// The source a revision was built from: its own archive, or (for revisions following the
-/// default) the default artifact's source, falling back to the current default. Its tokens are
-/// the revision's look.
+/// default) the default artifact's source, falling back to the current default.
 pub(crate) async fn revision_source(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -483,8 +482,8 @@ pub(crate) async fn fail_unfinished(tx: &mut TenantTx, run: Uuid) -> Result<(), 
     Ok(())
 }
 
-/// A tenant-owned copy of the default theme with the look the tenant saved, if any (the tenant
-/// then stops following the default once it publishes a custom revision, A30).
+/// A tenant-owned copy of the default theme (the tenant then stops following the default
+/// once it publishes a custom revision, A30).
 pub async fn fork(
     tx: &mut TenantTx,
     storage: &Storage,
