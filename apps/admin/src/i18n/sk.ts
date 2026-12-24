@@ -2109,6 +2109,8 @@ export const sk: Dictionary = {
       error_image_failed: "Obrázok sa nepodarilo stiahnuť. Zvyšku produktu sa to netýka.",
       error_too_many_images: "Produkt môže mať najviac 100 obrázkov. Tento sa vynechá.",
       error_gift_card: "Darčekové karty sa neimportujú.",
+      noPriceList:
+        "Hlavný trh zatiaľ nemá cenník, takže ceny zo súboru nie je kam uložiť. Vytvorte cenník, zaškrtnite v ňom hlavný trh a potom tento súbor skontrolujte znova.",
       goesOn:
         "Import pobeží ďalej, aj keď túto stránku opustíte. S mnohými obrázkami môže trvať niekoľko minút.",
       shopifyHint:

@@ -690,8 +690,18 @@ async fn a_shopify_file_needs_a_place_for_its_prices(db: PgPool) {
     ];
     let run = c.analyzed(&csv(OLD_HEADER, &[&row])).await;
     assert_eq!(run.status, DataImportStatus::Failed);
-    assert!(run.error.unwrap().contains("price list"));
+    assert!(run.error.unwrap().contains("has no price list"));
     assert!(run.report.is_none(), "no market is named");
+
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET price_list_id = $1 WHERE is_default")
+        .bind(c.shop.czk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let again = c.step(run.id, "analyze").await;
+    assert_eq!(again.status, DataImportStatus::Analyzed, "the same upload");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -354,7 +354,14 @@ function RunDetail() {
               </Show>
             </Show>
             <Show when={run.error}>
-              <Alert tone="error">{run.error}</Alert>
+              <Alert tone="error">
+                <Show when={run.error?.includes("has no price list")} fallback={run.error}>
+                  <p>{t("data.products.noPriceList")}</p>
+                  <A class={linkClass} href="/price-lists">
+                    {t("nav.priceLists")}
+                  </A>
+                </Show>
+              </Alert>
             </Show>
             <Show when={run.kind === "products" && run.status === "applying"}>
               <p class="text-sm">{t("data.products.goesOn")}</p>

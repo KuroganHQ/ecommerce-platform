@@ -1238,7 +1238,7 @@ pub(super) async fn run(
     };
     if file.shopify && file.markets.iter().all(Vec::is_empty) {
         let detail = format!(
-            "the main market {} has no price list, so the prices of a Shopify file have no place",
+            "the main market {} has no price list for the prices of this file; create one and check the file again",
             shop.main_market.price_market
         );
         return imports::fail(db, tenant_id, run.id, &detail).await;

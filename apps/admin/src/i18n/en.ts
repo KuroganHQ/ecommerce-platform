@@ -2111,6 +2111,8 @@ export const en = {
         "The picture could not be downloaded. The rest of the product is not affected.",
       error_too_many_images: "A product takes at most 100 pictures. This one is left out.",
       error_gift_card: "Gift cards are not imported.",
+      noPriceList:
+        "Your main market has no price list yet, so the prices in the file have nowhere to go. Create a price list, tick the main market in it, and then check this file again.",
       goesOn:
         "The import goes on when you leave this page. With many pictures it can take several minutes.",
       shopifyHint:
