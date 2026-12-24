@@ -112,7 +112,7 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 | Rebrand (colours, fonts, radii) | `theme.tokens.json`; checkout follows automatically |
 | A web font | replace the woff2 under `src/fonts/` (with its licence), its `@font-face` and metric-matched fallback in `global.css`, and the family in `theme.tokens.json`, and its preload in `Base.astro`; one font at most (LCP budget) |
 | Header / navigation | `components/Header.astro` (mobile sheet included) |
-| Home sections | `pages/index.astro` (hero, category promo, category tiles, best-seller carousel, category spotlight, blog) |
+| Home sections | `sections/<type>.astro`, one file per section type; the shop's data decides which sections show and in what order (`pages/index.astro` loops over them). The file names tell the platform which types the theme supports |
 | Card content | `components/ProductCard.astro` (keep the stanza order; adjust `CARD_SIZES` if the grid changes) |
 | Product page layout | `pages/p/[slug].astro`; gallery width ↔ `GALLERY_SIZES` |
 | Buttons / chips / surfaces | utilities `btn`, `btn-buy`, `btn-primary`, `btn-secondary`, `chip`, `surface`, `sheet` in `global.css` |

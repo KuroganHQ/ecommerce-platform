@@ -79,7 +79,7 @@ async fn home(
     let shown = shown(&s, &shopper, &headers);
     let arm = header_str(&headers, EXPERIMENT_HEADER).and_then(Assignment::parse);
     with_ctx(&s, &shopper, async |tx, ctx| {
-        let mut page = pages::home(tx, ctx, shown).await?;
+        let mut page = pages::home(tx, ctx, Some(engine(&s)), shown).await?;
         if let Some(a) = &arm
             && let Some(config) = experiments::arm_config(tx, a).await?
         {

@@ -12,8 +12,12 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::experiments;
-use crate::markets::invalid;
 use crate::storefront::pages::{self, HeroCopy};
+
+pub(crate) mod sections;
+
+pub use sections::HomeSection;
+use sections::HomeSectionKind;
 
 pub const CHANGED_EVENT: &str = "home.changed";
 const CODE: &str = "invalid_home";
@@ -48,32 +52,29 @@ pub struct HomeImage {
     pub alt: I18n,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct HeroLimits {
+    pub title: usize,
+    pub subtitle: usize,
+    pub cta: usize,
+}
+
+pub(crate) const HERO_LIMITS: HeroLimits = HeroLimits {
+    title: 80,
+    subtitle: 200,
+    cta: 30,
+};
+
 impl HomeHero {
-    async fn validate(&self, tx: &mut TenantTx) -> Result<(), Error> {
+    fn check_texts(&self) -> Result<(), Error> {
         for (field, texts, max) in [
-            ("hero title", &self.title, 80),
-            ("hero subtitle", &self.subtitle, 200),
-            ("hero cta", &self.cta, 30),
+            ("hero title", &self.title, HERO_LIMITS.title),
+            ("hero subtitle", &self.subtitle, HERO_LIMITS.subtitle),
+            ("hero cta", &self.cta, HERO_LIMITS.cta),
         ] {
             if let Some(texts) = texts {
                 check_i18n(field, CODE, texts, max, true)?;
             }
-        }
-        let Some(image) = &self.image else {
-            return Ok(());
-        };
-        check_i18n("hero picture description", CODE, &image.alt, 300, false)?;
-        let ready = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1 AND status = 'ready') AS "ready!""#,
-            image.asset_id
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        if !ready {
-            return Err(invalid(
-                "invalid_home_image",
-                "the picture must be a processed image of this shop",
-            ));
         }
         Ok(())
     }
@@ -87,37 +88,32 @@ impl HomeHero {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Section {
-    id: String,
-    #[serde(flatten)]
-    kind: SectionKind,
+#[derive(Debug, Default, PartialEq)]
+struct Content {
+    hero: HomeHero,
+    own_sections: Option<Vec<HomeSection>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum SectionKind {
-    Hero(HomeHero),
-}
-
-fn sections(hero: HomeHero) -> Result<Value, Error> {
-    serde_json::to_value([Section {
-        id: "hero".into(),
-        kind: SectionKind::Hero(hero),
-    }])
-    .map_err(|e| Error::Internal(e.to_string()))
-}
-
-fn hero_of(sections: Value) -> Result<HomeHero, Error> {
-    let sections: Vec<Section> = serde_json::from_value(sections)
-        .map_err(|e| Error::Internal(format!("home_versions.sections: {e}")))?;
-    Ok(sections
-        .into_iter()
-        .map(|s| match s.kind {
-            SectionKind::Hero(hero) => hero,
+impl Content {
+    fn parse(sections: Value, own_sections: bool) -> Result<Self, Error> {
+        let sections: Vec<HomeSection> = serde_json::from_value(sections)
+            .map_err(|e| Error::Internal(format!("home_versions.sections: {e}")))?;
+        let mut sections = sections.into_iter();
+        let hero = match sections.next().map(|s| s.kind) {
+            Some(HomeSectionKind::Hero(hero)) => hero,
+            _ => HomeHero::default(),
+        };
+        Ok(Self {
+            hero,
+            own_sections: own_sections.then(|| sections.collect()),
         })
-        .next()
-        .unwrap_or_default())
+    }
+
+    fn sections(&self) -> Vec<HomeSection> {
+        let mut sections = vec![HomeSection::hero(self.hero.clone())];
+        sections.extend(self.own_sections.iter().flatten().cloned());
+        sections
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,16 +122,31 @@ pub enum Shown {
     DraftOrLive,
 }
 
-pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<Option<HomeHero>, Error> {
-    sqlx::query_scalar!(
-        "SELECT sections FROM home_versions WHERE number IS NOT NULL OR $1
+async fn stored(tx: &mut TenantTx, shown: Shown) -> Result<Content, Error> {
+    sqlx::query!(
+        "SELECT sections, own_sections FROM home_versions WHERE number IS NOT NULL OR $1
          ORDER BY number DESC NULLS FIRST LIMIT 1",
         shown == Shown::DraftOrLive
     )
     .fetch_optional(&mut **tx)
     .await?
-    .map(hero_of)
-    .transpose()
+    .map_or_else(
+        || Ok(Content::default()),
+        |v| Content::parse(v.sections, v.own_sections),
+    )
+}
+
+pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<HomeHero, Error> {
+    Ok(stored(tx, shown).await?.hero)
+}
+
+pub(crate) async fn page(
+    tx: &mut TenantTx,
+    shown: Shown,
+) -> Result<(HomeHero, Vec<HomeSection>), Error> {
+    let Content { hero, own_sections } = stored(tx, shown).await?;
+    let sections = own_sections.unwrap_or_else(|| sections::standard().to_vec());
+    Ok((hero, sections))
 }
 
 pub(crate) async fn lock(tx: &mut TenantTx) -> Result<(), Error> {
@@ -156,27 +167,29 @@ async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
     if let Some(latest) = latest {
         return Ok(latest + 1);
     }
-    insert_version(tx, SYSTEM, 1, HomeHero::default()).await?;
+    insert(tx, SYSTEM, Some(1), &Content::default()).await?;
     Ok(2)
 }
 
-async fn insert_version(
+async fn insert(
     tx: &mut TenantTx,
     author: &str,
-    number: i32,
-    hero: HomeHero,
-) -> Result<(), Error> {
-    sqlx::query!(
-        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
-         VALUES ($1, $2, $3, $4)",
+    number: Option<i32>,
+    content: &Content,
+) -> Result<Uuid, Error> {
+    let sections =
+        serde_json::to_value(content.sections()).map_err(|e| Error::Internal(e.to_string()))?;
+    Ok(sqlx::query_scalar!(
+        "INSERT INTO home_versions (tenant_id, number, sections, own_sections, created_by)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id",
         tx.tenant_id(),
         number,
-        sections(hero)?,
+        sections,
+        content.own_sections.is_some(),
         author
     )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// The running A/B test that changes the hero, which locks it.
@@ -200,11 +213,12 @@ pub struct HomeEditor {
 
 pub async fn editor(tx: &mut TenantTx) -> Result<HomeEditor, Error> {
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
+    let winner_since = experiments::hero_promoted_at(tx).await?;
     Ok(HomeEditor {
-        hero: hero(tx, Shown::Live).await?.unwrap_or_default(),
+        hero: hero(tx, Shown::Live).await?,
         standard: pages::standard_hero(tx, &locales).await?,
         hero_test: experiments::running_hero_test(tx).await?,
-        winner_since: experiments::hero_promoted_at(tx).await?,
+        winner_since,
     })
 }
 
@@ -232,7 +246,8 @@ pub struct HomeVersion {
 
 pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
     sqlx::query!(
-        r#"SELECT v.id, v.number AS "number!", v.sections, v.updated_at, s.email AS "email?"
+        r#"SELECT v.id, v.number AS "number!", v.sections, v.own_sections, v.updated_at,
+                  s.email AS "email?"
            FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by
            WHERE v.number IS NOT NULL ORDER BY v.number DESC LIMIT 50"#
     )
@@ -243,7 +258,7 @@ pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
         Ok(HomeVersion {
             id: v.id,
             number: v.number,
-            hero: hero_of(v.sections)?,
+            hero: Content::parse(v.sections, v.own_sections)?.hero,
             author_email: v.email,
             published_at: v.updated_at,
         })
@@ -255,8 +270,8 @@ pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Err
     lock_unless_tested(tx).await?;
     let number = begin_version(tx).await?;
     let from = sqlx::query_scalar!(
-        r#"INSERT INTO home_versions (tenant_id, number, sections, created_by)
-           SELECT tenant_id, $2, sections, $3 FROM home_versions
+        r#"INSERT INTO home_versions (tenant_id, number, sections, own_sections, created_by)
+           SELECT tenant_id, $2, sections, own_sections, $3 FROM home_versions
            WHERE id = $1 AND number IS NOT NULL
            RETURNING (SELECT number FROM home_versions WHERE id = $1) AS "from!""#,
         id,
@@ -275,7 +290,8 @@ pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Err
 pub async fn save_draft(
     tx: &mut TenantTx,
     actor: &str,
-    hero: &HomeHero,
+    hero: HomeHero,
+    new_sections: Option<Vec<HomeSection>>,
     winner_since: Option<DateTime<Utc>>,
 ) -> Result<Uuid, Error> {
     lock_unless_tested(tx).await?;
@@ -285,35 +301,47 @@ pub async fn save_draft(
             detail: "the winner of an A/B test became the hero after the editor read it".into(),
         });
     }
-    hero.validate(tx).await?;
+    let draft = if new_sections.is_some() {
+        let draft = Content {
+            hero,
+            own_sections: new_sections,
+        };
+        sections::validate(tx, &draft.sections()).await?;
+        draft
+    } else {
+        sections::validate(tx, &[HomeSection::hero(hero.clone())]).await?;
+        Content {
+            hero,
+            ..stored(tx, Shown::Live).await?
+        }
+    };
     discard_draft(tx).await?;
-    Ok(sqlx::query_scalar!(
-        "INSERT INTO home_versions (tenant_id, sections, created_by) VALUES ($1, $2, $3)
-         RETURNING id",
-        tx.tenant_id(),
-        sections(hero.clone())?,
-        actor
-    )
-    .fetch_one(&mut **tx)
-    .await?)
+    insert(tx, actor, None, &draft).await
 }
 
 pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
     lock_unless_tested(tx).await?;
     let number = begin_version(tx).await?;
+    let live = stored(tx, Shown::Live).await?;
     let published = sqlx::query!(
         "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
-         WHERE id = $3 AND number IS NULL",
+         WHERE id = $3 AND number IS NULL RETURNING sections, own_sections",
         number,
         actor,
         draft
     )
-    .execute(&mut **tx)
-    .await?;
-    if published.rows_affected() == 0 {
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| Error::Conflict {
+        code: "home_draft_changed",
+        detail: "the draft was saved again or dropped; save yours and publish that".into(),
+    })?;
+    if Content::parse(published.sections, published.own_sections)?.own_sections != live.own_sections
+    {
         return Err(Error::Conflict {
-            code: "home_draft_changed",
-            detail: "the draft was saved again or dropped; save yours and publish that".into(),
+            code: "home_sections_not_open",
+            detail: "only the hero can be published until themes are checked with a full home page"
+                .into(),
         });
     }
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
@@ -328,7 +356,8 @@ pub(crate) async fn merge_hero(
     copy: &HeroCopy,
 ) -> Result<(), Error> {
     let number = begin_version(tx).await?;
-    let mut hero = hero(tx, Shown::Live).await?.unwrap_or_default();
+    let mut live = stored(tx, Shown::Live).await?;
+    let hero = &mut live.hero;
     for (field, text) in [
         (&mut hero.title, &copy.title),
         (&mut hero.subtitle, &copy.subtitle),
@@ -338,7 +367,7 @@ pub(crate) async fn merge_hero(
             field.clone_from(text);
         }
     }
-    insert_version(tx, actor, number, hero).await?;
+    insert(tx, actor, Some(number), &live).await?;
     discard_draft(tx).await
 }
 

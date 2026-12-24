@@ -4,7 +4,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use commerce::home::{self, HomeEditor, HomeHero, HomeVersion};
+use commerce::home::{self, HomeEditor, HomeHero, HomeSection, HomeVersion};
 use commerce::themes::{self, PreviewLink};
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,8 @@ async fn get_home(
 #[serde(deny_unknown_fields)]
 pub struct HomeDraft {
     pub hero: HomeHero,
+    /// The sections under the hero, in their order: at most 11. Left out = the live ones.
+    pub sections: Option<Vec<HomeSection>>,
     /// The `winner_since` the editor has read; a draft older than the live winner is refused.
     pub winner_since: Option<DateTime<Utc>>,
 }
@@ -76,7 +78,7 @@ pub struct PublishDraft {
     responses(
         (status = 200, body = SavedDraft),
         (status = 409, description = "hero_test_running, hero_winner_newer", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_body, invalid_home, invalid_home_image", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_home, invalid_home_image, unknown_reference", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn save_home_draft(
@@ -87,7 +89,7 @@ async fn save_home_draft(
     let draft: HomeDraft = parse_json(&body)?;
     let actor = &staff.user.user_id;
     let id = in_tx(&s, staff.tenant_id, async |tx| {
-        home::save_draft(tx, actor, &draft.hero, draft.winner_since).await
+        home::save_draft(tx, actor, draft.hero, draft.sections, draft.winner_since).await
     })
     .await?;
     Ok(Json(SavedDraft { id }))
@@ -139,7 +141,7 @@ async fn preview_home(
     request_body = PublishDraft,
     responses(
         (status = 204),
-        (status = 409, description = "home_draft_changed, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed, home_sections_not_open, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn publish_home(

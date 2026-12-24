@@ -23,6 +23,9 @@ export const TILE_SIZES =
 export const HERO_SIZES =
   "(min-width: 80rem) 32rem, (min-width: 64rem) calc(41.7vw - 1.25rem), (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)";
 
+export const TEXT_PICTURE_SIZES =
+  "(min-width: 80rem) 38.5rem, (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)";
+
 /** Home lead-category card photo: 2/5 of the card (half the container from 48rem). */
 export const PROMO_SIZES =
   "(min-width: 80rem) 13rem, (min-width: 48rem) calc(20vw - 3rem), calc(40vw - 2.5rem)";

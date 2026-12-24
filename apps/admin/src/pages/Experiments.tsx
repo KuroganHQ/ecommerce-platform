@@ -34,6 +34,7 @@ import {
   STATUS_TONE,
   stopMessage,
 } from "../lib/experiments.ts";
+import { HERO_LIMITS } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
 
@@ -228,7 +229,7 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
             value={text(l, f)}
             onChange={(v) => setText(l, f, v)}
             error={missing(l, f)}
-            maxLength={200}
+            maxLength={HERO_LIMITS[f]}
           />
         )}
       </For>

@@ -395,6 +395,9 @@ async fn the_edges_arm_overrides_the_home_hero_in_the_page_model(db: PgPool) {
         }
         let (status, body, _) = call.send(&s).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        for field in ["title", "subtitle", "cta", "image"] {
+            assert_eq!(body["sections"][0][field], body["hero"][field]);
+        }
         body["hero"].clone()
     };
 

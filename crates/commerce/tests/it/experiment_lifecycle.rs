@@ -223,7 +223,10 @@ async fn home_hero(runtime: &PgPool, shop: &Shop, market: Uuid) -> Hero {
     let ctx = storefront::context(&mut tx, &PublicUrls::default(), market, None, Utc::now())
         .await
         .unwrap();
-    pages::home(&mut tx, &ctx, Shown::Live).await.unwrap().hero
+    pages::home(&mut tx, &ctx, None, Shown::Live)
+        .await
+        .unwrap()
+        .hero
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -461,7 +464,7 @@ async fn create_refuses_a_bad_name_or_hero_copy(db: PgPool) {
         subtitle: None,
         cta: None,
     };
-    let long = "x".repeat(201);
+    let long = "x".repeat(81);
     for (input, expected, why) in [
         (
             hero_change("Homepage", title("Ahoj")),
@@ -503,7 +506,7 @@ async fn create_refuses_a_bad_name_or_hero_copy(db: PgPool) {
         (
             hero_change("homepage", title(&long)),
             "invalid_experiment_config",
-            "a text over 200 characters",
+            "a title over the 80 characters of the home page",
         ),
     ] {
         assert_eq!(

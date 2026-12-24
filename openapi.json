@@ -7127,7 +7127,7 @@
             }
           },
           "422": {
-            "description": "invalid_body, invalid_home, invalid_home_image",
+            "description": "invalid_body, invalid_home, invalid_home_image, unknown_reference",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7242,7 +7242,7 @@
         "responses": {
           "204": {},
           "409": {
-            "description": "home_draft_changed, hero_test_running",
+            "description": "home_draft_changed, home_sections_not_open, hero_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31570,6 +31570,13 @@
           }
         }
       },
+      "CategoryLayout": {
+        "type": "string",
+        "enum": [
+          "large",
+          "small"
+        ]
+      },
       "CategoryMove": {
         "type": "object",
         "required": [
@@ -36484,6 +36491,24 @@
           }
         }
       },
+      "HomeButton": {
+        "type": "object",
+        "required": [
+          "label",
+          "href"
+        ],
+        "properties": {
+          "href": {
+            "type": "string",
+            "description": "A shop path (`/c/tricka`) or an `https:`, `mailto:` or `tel:` URL."
+          },
+          "label": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "At most 30 characters per language."
+          }
+        },
+        "additionalProperties": false
+      },
       "HomeDraft": {
         "type": "object",
         "required": [
@@ -36492,6 +36517,16 @@
         "properties": {
           "hero": {
             "$ref": "#/components/schemas/HomeHero"
+          },
+          "sections": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections under the hero, in their order: at most 11. Left out = the live ones."
           },
           "winner_since": {
             "type": [
@@ -36612,6 +36647,7 @@
       "HomePage": {
         "type": "object",
         "required": [
+          "sections",
           "hero",
           "categories",
           "featured",
@@ -36626,7 +36662,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CategoryTile"
-            }
+            },
+            "description": "Every main category of the shop."
           },
           "featured": {
             "type": "array",
@@ -36655,7 +36692,14 @@
           },
           "hero": {
             "$ref": "#/components/schemas/Hero",
-            "description": "Placeholder built from the catalog until CMS blocks exist (WP13)."
+            "description": "The hero of `sections`, for themes written before them; so are the next four fields."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionView"
+            },
+            "description": "What the page shows, in this order."
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
@@ -36675,6 +36719,442 @@
           }
         },
         "additionalProperties": false
+      },
+      "HomeSection": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HomeSectionKind"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string",
+                "description": "Names the section across edits and is its address on the page: the id of the standard\nsection of the same type (`featured`), or `s-` and 1 to 62 of a-z and 0-9."
+              },
+              "markets": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The markets that show it; empty = every market."
+              }
+            }
+          }
+        ],
+        "description": "One section of the home page. The hero is always the first one."
+      },
+      "HomeSectionContent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Hero",
+                "description": "Always the first section; the page's only h1."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hero"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Always the first section; the page's only h1."
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "tiles",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/CategoryLayout"
+              },
+              "product_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Products in the first category; only with large cards.",
+                "minimum": 0
+              },
+              "tiles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CategoryTile"
+                }
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`None` for large cards without a heading of their own."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "title",
+              "products",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/ProductLayout"
+              },
+              "more": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link",
+                    "description": "Where \"view all\" leads."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "products": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProductCard"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The place of the personal picks (`/_p/recommendations?context=home`).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "posts",
+              "more",
+              "type"
+            ],
+            "properties": {
+              "more": {
+                "$ref": "#/components/schemas/Link"
+              },
+              "posts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlogPostSummary"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "blog"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "paragraphs",
+              "image_side",
+              "type"
+            ],
+            "properties": {
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image_side": {
+                "$ref": "#/components/schemas/ImageSide"
+              },
+              "paragraphs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Plain text."
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text_picture"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "HomeSectionKind": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeHero"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hero"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "description": "At most 2 sections.",
+            "required": [
+              "layout",
+              "type"
+            ],
+            "properties": {
+              "category_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "At most 3 large or 12 small ones; empty = the shop's first main categories."
+              },
+              "heading": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BTreeMap"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "layout": {
+                "$ref": "#/components/schemas/CategoryLayout"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "At most 3 sections.",
+            "required": [
+              "layout",
+              "source",
+              "type"
+            ],
+            "properties": {
+              "heading": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BTreeMap"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "layout": {
+                "$ref": "#/components/schemas/ProductLayout"
+              },
+              "source": {
+                "$ref": "#/components/schemas/ProductSource"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Shows only to visitors who allowed personalisation. At most 1, after two other sections.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The newest posts. At most 1 section.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "heading": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BTreeMap"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "blog"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "At most 4 sections. Its texts need the same languages.",
+            "required": [
+              "heading",
+              "text",
+              "type"
+            ],
+            "properties": {
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HomeButton"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "heading": {
+                "$ref": "#/components/schemas/BTreeMap"
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HomeImage"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image_side": {
+                "$ref": "#/components/schemas/ImageSide"
+              },
+              "text": {
+                "$ref": "#/components/schemas/BTreeMap",
+                "description": "Plain text, at most 600 characters per language; each line is a paragraph, at most 4."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text_picture"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A heading that is left out is the built-in one. At most 60 characters per language."
+      },
+      "HomeSectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HomeSectionContent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique on the page; stays the same when the section moves."
+              }
+            }
+          }
+        ],
+        "description": "One section of the home page, ready to render. Sections without content are left out."
       },
       "HomeVersion": {
         "type": "object",
@@ -36829,6 +37309,13 @@
             "minimum": 0
           }
         }
+      },
+      "ImageSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ]
       },
       "ImportReport": {
         "type": "object",
@@ -42542,6 +43029,13 @@
         },
         "additionalProperties": false
       },
+      "ProductLayout": {
+        "type": "string",
+        "enum": [
+          "row",
+          "grid"
+        ]
+      },
       "ProductMedia": {
         "type": "object",
         "required": [
@@ -42655,6 +43149,101 @@
             "description": "The shop's published \"how we verify reviews\" page (Omnibus disclosure)."
           }
         }
+      },
+      "ProductSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An open seasonal collection, else the best sellers, else the newest products.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "automatic"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The shop's first main category.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "first_category"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "category"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "collection"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "product_ids",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "picked"
+                ]
+              },
+              "product_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "1 to 8 products."
+              }
+            }
+          }
+        ]
       },
       "ProductStatus": {
         "type": "string",

@@ -1,0 +1,28 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import { HERO_SIZES } from "../lib/images";
+import type { SectionProps } from "../lib/sections";
+
+const { section, firstRow } = Astro.props as SectionProps<"hero">;
+const { title, subtitle, cta, image } = section;
+---
+
+<section class="container-shop mt-4 md:mt-6">
+  <div class:list={["grid overflow-hidden rounded-xl bg-muted", image && "md:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"]}>
+    <div class="order-2 grid content-center justify-items-start gap-5 px-5 py-8 md:order-1 md:gap-6 md:px-10 md:py-14 lg:px-14 lg:py-20">
+      <h1 class="text-display md:text-display-lg">{title}</h1>
+      <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground md:text-lg">{subtitle}</p>
+      <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+        <a href={cta.href} class="btn btn-primary h-13 px-7 text-base">{cta.label}</a>
+        {firstRow && <a href={`#${firstRow.id}`} class="btn btn-secondary h-13 px-7 text-base">{firstRow.title}</a>}
+      </div>
+    </div>
+    {
+      image && (
+        <div class="relative order-1 aspect-[4/3] md:order-2 md:aspect-auto md:min-h-[32rem]">
+          <img {...imageAttrs(image, { sizes: HERO_SIZES, width: 640, priority: true })} class="absolute inset-0 size-full object-cover" />
+        </div>
+      )
+    }
+  </div>
+</section>

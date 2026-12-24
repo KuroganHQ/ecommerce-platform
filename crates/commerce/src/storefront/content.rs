@@ -323,8 +323,11 @@ pub async fn cms_page(
     }))
 }
 
-/// `/blog`: published posts, newest first.
-pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, Error> {
+pub(super) async fn newest_posts(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    limit: i64,
+) -> Result<Vec<BlogPostSummary>, Error> {
     let rows = sqlx::query!(
         r#"SELECT p.id, p.published_at AS "published_at!", a.variants AS "image?",
                   t.title, t.slug, t.excerpt, t.blocks
@@ -339,11 +342,11 @@ pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, E
         ctx.now,
         ctx.locale,
         ctx.market.default_locale,
-        BLOG_POSTS
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
-    let posts = rows
+    Ok(rows
         .into_iter()
         .map(|r| {
             let excerpt = if r.excerpt.is_empty() {
@@ -360,7 +363,12 @@ pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, E
                 published_at: r.published_at,
             }
         })
-        .collect();
+        .collect())
+}
+
+/// `/blog`: published posts, newest first.
+pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, Error> {
+    let posts = newest_posts(tx, ctx, BLOG_POSTS).await?;
     let title = messages::text(&ctx.locale, "blog.title").to_owned();
     Ok(BlogIndex {
         seo: Seo {

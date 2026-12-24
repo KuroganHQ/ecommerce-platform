@@ -14,7 +14,7 @@ use crate::audit;
 use crate::catalog::code_valid;
 use crate::consent::{self, Subject};
 use crate::content::legal;
-use crate::home::{self, HeroTest};
+use crate::home::{self, HeroLimits, HeroTest};
 use crate::markets::invalid;
 use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
@@ -73,13 +73,18 @@ pub struct ArmConfig {
 }
 
 pub(crate) const CONFIG: &str = "invalid_experiment_config";
+const LEGACY_HERO_LIMITS: HeroLimits = HeroLimits {
+    title: 200,
+    subtitle: 200,
+    cta: 200,
+};
 
 impl ArmConfig {
     fn parse(config: &serde_json::Value) -> Result<Self, Error> {
         let c: Self =
             serde_json::from_value(config.clone()).map_err(|e| invalid(CONFIG, e.to_string()))?;
         if let Some(h) = &c.hero {
-            h.validate()?;
+            h.validate(LEGACY_HERO_LIMITS)?;
         }
         Ok(c)
     }
@@ -557,7 +562,7 @@ pub async fn create(
     }
     let (kind, variant, revision) = match &input.change {
         NewChange::Hero { hero } => {
-            hero.validate()?;
+            hero.validate(home::HERO_LIMITS)?;
             let locales = crate::ai::market_locales(tx).await?;
             for (field, texts) in [
                 ("title", &hero.title),

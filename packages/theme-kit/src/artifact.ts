@@ -41,6 +41,11 @@ export interface ArtifactManifest {
   assets: Record<string, AssetEntry>;
   /** Design tokens (theme.tokens.json, spec A6), used by the checkout origin. */
   tokens: ThemeTokens | null;
+  /**
+   * Home page section types the theme renders: the file names of its `src/sections/`. Absent on
+   * a theme without that folder and on checkouts.
+   */
+  sections?: string[];
   /** CSP hashes of the only inline code allowed: Astro's island bootstrap (spec A26). */
   csp: { script_hashes: string[]; style_hashes: string[] };
 }
@@ -83,7 +88,7 @@ export const sha256 = (data: string | Uint8Array) =>
 /**
  * The content address of an artifact: sha256 over every server module and client asset
  * (path + content hash, in that order, each sorted), the tokens, the CSP hashes, the platform
- * runtime and the kind. `packArtifact` assigns it; the edge recomputes it after downloading an
+ * runtime, the kind and the section types. `packArtifact` assigns it; the edge recomputes it after downloading an
  * artifact, so a tampered or incomplete download can never run.
  */
 export function artifactId(input: {
@@ -94,6 +99,7 @@ export function artifactId(input: {
   assets: Record<string, AssetEntry>;
   tokens: ThemeTokens | null;
   csp: ArtifactManifest["csp"];
+  sections?: string[];
 }): string {
   const digest = createHash("sha256");
   for (const [f, h] of [...input.server].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -102,6 +108,7 @@ export function artifactId(input: {
     digest.update(`client${p}\0${input.assets[p]?.sha256}\n`);
   digest.update(`tokens\0${JSON.stringify(input.tokens)}\ncsp\0${JSON.stringify(input.csp)}\n`);
   digest.update(`runtime\0${JSON.stringify(RUNTIME)}\nkind\0${input.kind}\n`);
+  if (input.sections) digest.update(`sections\0${JSON.stringify(input.sections)}\n`);
   return digest.digest("hex").slice(0, 32);
 }
 
@@ -117,6 +124,18 @@ async function listFiles(dir: string, rel = ""): Promise<string[]> {
   return out.sort();
 }
 
+async function sectionTypes(projectDir: string): Promise<string[] | undefined> {
+  const entries = await readdir(path.join(projectDir, "src/sections"), {
+    withFileTypes: true,
+  }).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  });
+  return entries
+    ?.flatMap((e) => (e.isFile() && /^([a-z][a-z_]{0,63})\.astro$/.exec(e.name)?.[1]) || [])
+    .sort();
+}
+
 /**
  * Packs an Astro Cloudflare build (`dist/server` + `dist/client`) into an immutable,
  * content-addressed artifact directory `<outRoot>/<id>/`. Returns the manifest.
@@ -126,7 +145,7 @@ export async function packArtifact(opts: {
   outRoot: string;
   kind: ArtifactKind;
   tokensFile?: string;
-  /** Project that produced `dist` (resolves the pinned Astro). Defaults to `dist/..`. */
+  /** Project that produced `dist` (its Astro and its sections). Defaults to `dist/..`. */
   projectDir?: string;
 }): Promise<ArtifactManifest> {
   const serverDir = path.join(opts.dist, "server");
@@ -172,8 +191,10 @@ export async function packArtifact(opts: {
   const tokens = opts.tokensFile
     ? validateTokens(JSON.parse(await readFile(opts.tokensFile, "utf8")))
     : null;
-  const csp = await astroInlineHashes(opts.projectDir ?? path.dirname(path.resolve(opts.dist)));
-  const id = artifactId({ kind: opts.kind, server: serverHashes, assets, tokens, csp });
+  const projectDir = opts.projectDir ?? path.dirname(path.resolve(opts.dist));
+  const csp = await astroInlineHashes(projectDir);
+  const sections = opts.kind === "theme" ? await sectionTypes(projectDir) : undefined;
+  const id = artifactId({ kind: opts.kind, server: serverHashes, assets, tokens, csp, sections });
 
   const manifest: ArtifactManifest = {
     schema: 1,
@@ -187,6 +208,7 @@ export async function packArtifact(opts: {
     },
     assets,
     tokens,
+    sections,
     csp,
   };
 
@@ -307,6 +329,7 @@ export async function verifyArtifact(root: string, id: string): Promise<Artifact
     assets: m.assets,
     tokens: m.tokens,
     csp: m.csp,
+    sections: m.sections,
   });
   if (computed !== id) throw new Error(`artifact ${id}: content address mismatch (${computed})`);
   return m;

@@ -1799,6 +1799,8 @@ export interface components {
              */
             version: number;
         };
+        /** @enum {string} */
+        CategoryLayout: "large" | "small";
         CategorySuggestion: {
             /** Format: uuid */
             id: string;
@@ -2154,6 +2156,7 @@ export interface components {
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
+            /** @description Every main category of the shop. */
             categories: components["schemas"]["CategoryTile"][];
             /**
              * @description Public home recommendations: an open seasonal collection, else the market's best
@@ -2164,9 +2167,57 @@ export interface components {
             featured_strategy?: components["schemas"]["Strategy"] | null;
             /** @description The seasonal collection's heading, if `featured` is one. */
             featured_title?: string | null;
-            /** @description Placeholder built from the catalog until CMS blocks exist (WP13). */
+            /** @description The hero of `sections`, for themes written before them; so are the next four fields. */
             hero: components["schemas"]["Hero"];
+            /** @description What the page shows, in this order. */
+            sections: components["schemas"]["HomeSectionView"][];
             seo: components["schemas"]["Seo"];
+        };
+        HomeSectionContent: (components["schemas"]["Hero"] & {
+            /** @enum {string} */
+            type: "hero";
+        }) | {
+            layout: components["schemas"]["CategoryLayout"];
+            /**
+             * Format: int32
+             * @description Products in the first category; only with large cards.
+             */
+            product_count?: number | null;
+            tiles: components["schemas"]["CategoryTile"][];
+            /** @description `None` for large cards without a heading of their own. */
+            title?: string | null;
+            /** @enum {string} */
+            type: "categories";
+        } | {
+            layout: components["schemas"]["ProductLayout"];
+            more?: components["schemas"]["Link"] | null;
+            products: components["schemas"]["ProductCard"][];
+            title: string;
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "for_you";
+        } | {
+            more: components["schemas"]["Link"];
+            posts: components["schemas"]["BlogPostSummary"][];
+            title: string;
+            /** @enum {string} */
+            type: "blog";
+        } | {
+            button?: components["schemas"]["Link"] | null;
+            image?: components["schemas"]["Image"] | null;
+            image_side: components["schemas"]["ImageSide"];
+            /** @description Plain text. */
+            paragraphs: string[];
+            title: string;
+            /** @enum {string} */
+            type: "text_picture";
+        };
+        /** @description One section of the home page, ready to render. Sections without content are left out. */
+        HomeSectionView: components["schemas"]["HomeSectionContent"] & {
+            /** @description Unique on the page; stays the same when the section moves. */
+            id: string;
         };
         IdentifyCallback: {
             /** @description The account origin's identify code, from the callback URL. */
@@ -2200,6 +2251,8 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        /** @enum {string} */
+        ImageSide: "left" | "right";
         Legal: {
             privacy_url: string;
             terms_url: string;
@@ -2667,6 +2720,8 @@ export interface components {
             /** @description Variants sold in this market, in the merchant's order. */
             variants: components["schemas"]["VariantView"][];
         };
+        /** @enum {string} */
+        ProductLayout: "row" | "grid";
         ProductPage: {
             breadcrumbs: components["schemas"]["Link"][];
             cache: components["schemas"]["CacheHints"];

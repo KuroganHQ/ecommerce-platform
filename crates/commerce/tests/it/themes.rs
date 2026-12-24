@@ -152,6 +152,36 @@ async fn active_artifact(runtime: &PgPool, host: &str) -> Option<String> {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_artifact_keeps_the_sections_its_theme_renders(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let old = "0123456789abcdef0123456789abcdef";
+    let new = "fedcba9876543210fedcba9876543210";
+    let mut files = artifact(new, "#ff8800");
+    let mut manifest: Value = serde_json::from_slice(&files[0].1).unwrap();
+    manifest["sections"] = json!(["blog", "hero"]);
+    files[0].1 = serde_json::to_vec(&manifest).unwrap();
+    for (id, files) in [(old, artifact(old, "#ff8800")), (new, files)] {
+        themes::register_artifact(
+            &runtime,
+            &storage,
+            id,
+            themes::ArtifactKind::Theme,
+            None,
+            files,
+        )
+        .await
+        .unwrap();
+    }
+    let stored: Vec<Option<Vec<String>>> =
+        sqlx::query_scalar("SELECT sections FROM platform.theme_artifacts ORDER BY id")
+            .fetch_all(&runtime)
+            .await
+            .unwrap();
+    assert_eq!(stored, [None, Some(vec!["blog".into(), "hero".into()])]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn previews_stay_on_the_platforms_address(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let storage = testkit::memory_storage();

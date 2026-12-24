@@ -9252,6 +9252,13 @@
           }
         }
       },
+      "CategoryLayout": {
+        "type": "string",
+        "enum": [
+          "large",
+          "small"
+        ]
+      },
       "CategorySuggestion": {
         "type": "object",
         "required": [
@@ -10519,6 +10526,7 @@
       "HomePage": {
         "type": "object",
         "required": [
+          "sections",
           "hero",
           "categories",
           "featured",
@@ -10533,7 +10541,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CategoryTile"
-            }
+            },
+            "description": "Every main category of the shop."
           },
           "featured": {
             "type": "array",
@@ -10562,12 +10571,241 @@
           },
           "hero": {
             "$ref": "#/components/schemas/Hero",
-            "description": "Placeholder built from the catalog until CMS blocks exist (WP13)."
+            "description": "The hero of `sections`, for themes written before them; so are the next four fields."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionView"
+            },
+            "description": "What the page shows, in this order."
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
           }
         }
+      },
+      "HomeSectionContent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Hero",
+                "description": "Always the first section; the page's only h1."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hero"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Always the first section; the page's only h1."
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "tiles",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/CategoryLayout"
+              },
+              "product_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Products in the first category; only with large cards.",
+                "minimum": 0
+              },
+              "tiles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CategoryTile"
+                }
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`None` for large cards without a heading of their own."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "title",
+              "products",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/ProductLayout"
+              },
+              "more": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link",
+                    "description": "Where \"view all\" leads."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "products": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProductCard"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The place of the personal picks (`/_p/recommendations?context=home`).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "posts",
+              "more",
+              "type"
+            ],
+            "properties": {
+              "more": {
+                "$ref": "#/components/schemas/Link"
+              },
+              "posts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlogPostSummary"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "blog"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "paragraphs",
+              "image_side",
+              "type"
+            ],
+            "properties": {
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image_side": {
+                "$ref": "#/components/schemas/ImageSide"
+              },
+              "paragraphs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Plain text."
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text_picture"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "HomeSectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HomeSectionContent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique on the page; stays the same when the section moves."
+              }
+            }
+          }
+        ],
+        "description": "One section of the home page, ready to render. Sections without content are left out."
       },
       "IdentifyCallback": {
         "type": "object",
@@ -10641,6 +10879,13 @@
             "minimum": 0
           }
         }
+      },
+      "ImageSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ]
       },
       "Legal": {
         "type": "object",
@@ -12312,6 +12557,13 @@
             "description": "Variants sold in this market, in the merchant's order."
           }
         }
+      },
+      "ProductLayout": {
+        "type": "string",
+        "enum": [
+          "row",
+          "grid"
+        ]
       },
       "ProductPage": {
         "type": "object",
