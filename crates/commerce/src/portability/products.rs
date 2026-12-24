@@ -35,8 +35,6 @@ const PREVIEW_CHARS: usize = 200;
 const PREVIEW_NEW: usize = 10;
 const ROWS_PER_TURN: u32 = 50;
 const LONGEST_TURN: Duration = Duration::from_secs(30);
-/// Written by the outbox for every event, into the queue that also sends the shop's emails.
-const EVENT_JOB: &str = "events.log";
 
 struct Shop {
     locale: String,
@@ -1150,7 +1148,7 @@ async fn oldest_event_job(db: &PgPool) -> Result<f64, Error> {
     Ok(queue::stats(db)
         .await?
         .into_iter()
-        .filter(|s| s.kind == EVENT_JOB)
+        .filter(|s| s.kind == queue::JOB_OF_EVERY_EVENT)
         .filter_map(|s| s.oldest_due_seconds)
         .fold(0.0, f64::max))
 }

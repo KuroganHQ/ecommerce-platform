@@ -213,6 +213,8 @@ pub async fn purge<'c>(db: impl PgExecutor<'c>, older_than: Duration) -> Result<
     .await
 }
 
+pub const JOB_OF_EVERY_EVENT: &str = "events.log";
+
 /// Depth and lag of unfinished jobs per kind and status (`/metrics`).
 #[derive(Debug, Clone)]
 pub struct KindStats {

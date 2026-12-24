@@ -35,7 +35,6 @@ pub async fn tenant_tx(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx:
     scoped(pool.begin().await?, tenant_id).await
 }
 
-/// Like [`tenant_tx`], and all its queries see the data of one moment.
 pub async fn tenant_snapshot(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx::Error> {
     let tx = pool
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
