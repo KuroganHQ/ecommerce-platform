@@ -2,6 +2,7 @@ import { t } from "@platform/storefront-sdk/format";
 import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefront-sdk/types";
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
+import { paymentNote } from "../lib/payment-note";
 import { afterNewAttempt, returnedFromProvider } from "../lib/payment-return";
 import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
@@ -85,13 +86,8 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   }
 
   const message = () => {
-    const s = p().status;
-    if (s === "paid") return t(m, "order.payment_paid");
-    if (p().method === "cod") return t(m, "order.cod_note");
-    if (s === "expired") return t(m, "order.payment_expired");
-    if (s === "failed") return t(m, "order.payment_failed");
-    if (p().method === "bank_transfer") return t(m, "order.bank_transfer_note");
-    return t(m, "order.payment_waiting");
+    const note = paymentNote(p());
+    return note && t(m, note);
   };
 
   return (
