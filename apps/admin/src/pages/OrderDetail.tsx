@@ -4,6 +4,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 import { OrderHeader } from "../components/order/OrderHeader.tsx";
 import {
+  afterDelivery,
   Customer,
   Delivery,
   Documents,
@@ -14,7 +15,7 @@ import {
   Timeline,
 } from "../components/order/OrderSections.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
-import { useHashTarget } from "../components/order/shared.tsx";
+import { useHashTarget, viewMoney } from "../components/order/shared.tsx";
 import { WithdrawalList } from "../components/order/WithdrawalList.tsx";
 import { QueryState } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
@@ -32,7 +33,7 @@ const problemTones: Record<ProblemState, Tone> = {
 };
 
 const problem = (order: Schemas["OrderView"], money: Schemas["ExceptionMoney"]) =>
-  problemText(order.exception, money, (amount) => amount.formatted);
+  problemText(order.exception, money);
 
 export default function OrderDetail() {
   const params = useParams();
@@ -71,8 +72,8 @@ export default function OrderDetail() {
           {(_identity) => (
             <>
               <OrderHeader data={data()} onRefresh={() => void query.refetch()} />
-              <div class="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start">
-                <div class="flex min-w-0 flex-col gap-4">
+              <div class="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr] @4xl:items-start">
+                <div class="contents min-w-0 flex-col gap-4 @xl:flex">
                   <Show when={data().exception_money}>
                     {(money) => (
                       <Alert
@@ -85,7 +86,7 @@ export default function OrderDetail() {
                                 <RefundException
                                   main={!steps(data()).next && !steps(data()).returning}
                                   orderId={data().order.id}
-                                  amount={money().to_return.formatted}
+                                  amount={viewMoney(money().to_return)}
                                 />
                               </Show>
                               <ResolveOrderException
@@ -115,7 +116,7 @@ export default function OrderDetail() {
                     <Shipments data={data()} />
                   </Show>
                   <Show when={data().withdrawals.length}>
-                    <Card title={t("fulfillment.withdrawals")} padding="none">
+                    <Card class={afterDelivery} title={t("fulfillment.withdrawals")} padding="none">
                       <WithdrawalList order={data().order} items={data().withdrawals} />
                     </Card>
                   </Show>
@@ -123,7 +124,7 @@ export default function OrderDetail() {
                     <Refunds data={data()} />
                   </Show>
                 </div>
-                <aside class="grid min-w-0 gap-4 @xl:grid-cols-2 @xl:items-start @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:grid-cols-1">
+                <aside class="contents min-w-0 gap-4 @xl:grid @xl:grid-cols-2 @xl:items-start @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:grid-cols-1">
                   <Customer data={data()} />
                   <Delivery data={data()} />
                   <Payment data={data()} cash={steps(data()).cash} />

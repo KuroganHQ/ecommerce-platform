@@ -2,7 +2,7 @@
 //! product pages and recorded in the price intervals, including future scheduled starts and
 //! ends (A18): every write here recomputes the timelines.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use platform::Error;
@@ -182,10 +182,21 @@ pub async fn live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Vec<Sale>, Er
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OverlappingSale {
+    pub id: Uuid,
+    pub name: String,
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SalePage {
     pub items: Vec<Sale>,
     /// The names (locale -> text) of the products these sales target, by product id.
     pub product_names: BTreeMap<Uuid, I18n>,
+    /// By sale id: the other running or planned sales that lower the same price at the same time.
+    /// The lowest resulting price wins.
+    pub overlaps: BTreeMap<Uuid, Vec<OverlappingSale>>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
 }
@@ -231,8 +242,83 @@ pub async fn list(tx: &mut TenantTx, cursor: Option<Uuid>, limit: i64) -> Result
     Ok(SalePage {
         items,
         product_names,
+        overlaps: overlaps(tx, Utc::now()).await?,
         next_cursor,
     })
+}
+
+async fn overlaps(
+    tx: &mut TenantTx,
+    now: DateTime<Utc>,
+) -> Result<BTreeMap<Uuid, Vec<OverlappingSale>>, Error> {
+    let live = live(tx, now).await?;
+    if live.len() < 2 {
+        return Ok(BTreeMap::new());
+    }
+    let mut goods: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+    let listed = sqlx::query!(
+        r#"WITH RECURSIVE live AS (
+               SELECT id, targets FROM sales
+               WHERE (ends_at IS NULL OR ends_at > $1) AND NOT coalesce((targets ->> 'all')::bool, false)
+           ), down (sale_id, category_id) AS (
+               SELECT l.id, c.value::uuid
+               FROM live l, jsonb_array_elements_text(l.targets -> 'category_ids') c
+               UNION
+               SELECT d.sale_id, c.id FROM down d JOIN categories c ON c.parent_id = d.category_id
+           )
+           SELECT d.sale_id AS "sale_id!", pc.product_id AS "product_id!"
+           FROM down d JOIN product_categories pc ON pc.category_id = d.category_id"#,
+        now
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for r in listed {
+        goods.entry(r.sale_id).or_default().insert(r.product_id);
+    }
+    for s in &live {
+        goods
+            .entry(s.id)
+            .or_default()
+            .extend(&s.targets.product_ids);
+    }
+    let priced = sqlx::query!(
+        "SELECT DISTINCT v.product_id, l.currency
+         FROM variant_prices p
+         JOIN variants v ON v.id = p.variant_id
+         JOIN price_lists l ON l.id = p.price_list_id"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let lowers = |s: &Sale, product: &Uuid, currency: &str| {
+        let in_currency = match &s.discount {
+            SaleDiscount::Fixed { currency: c, .. } => c.code() == currency,
+            SaleDiscount::Percent { .. } => true,
+        };
+        in_currency && (s.targets.all || goods[&s.id].contains(product))
+    };
+    let meets = |a: &Sale, b: &Sale| {
+        a.ends_at.is_none_or(|e| b.starts_at < e)
+            && b.ends_at.is_none_or(|e| a.starts_at < e)
+            && priced.iter().any(|p| {
+                lowers(a, &p.product_id, &p.currency) && lowers(b, &p.product_id, &p.currency)
+            })
+    };
+    Ok(live
+        .iter()
+        .filter_map(|a| {
+            let others: Vec<OverlappingSale> = live
+                .iter()
+                .filter(|b| a.id != b.id && meets(a, b))
+                .map(|b| OverlappingSale {
+                    id: b.id,
+                    name: b.name.clone(),
+                    starts_at: b.starts_at,
+                    ends_at: b.ends_at,
+                })
+                .collect();
+            (!others.is_empty()).then_some((a.id, others))
+        })
+        .collect())
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Sale, Error> {

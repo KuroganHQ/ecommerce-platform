@@ -3,6 +3,7 @@ import { A, Navigate, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
 import { NextSteps } from "../components/NextSteps.tsx";
+import { lateText } from "../components/order/shared.tsx";
 import { PageHeader } from "../components/Page.tsx";
 import { errorMessage, formatDay, locale, plural, t } from "../i18n/index.ts";
 import { formatNumber, presetRange } from "../lib/analytics.ts";
@@ -106,6 +107,11 @@ function Today() {
 
 const rowClass = "flex min-h-16 items-center gap-3 px-4 py-2.5";
 
+const said = (detail: NonNullable<TodoRow["detail"]>) =>
+  detail.late === undefined
+    ? t(detail.text, { date: formatDay(detail.date) })
+    : lateText(detail.late);
+
 function TodoLink(props: { row: TodoRow }) {
   return (
     <A href={props.row.href} class={`${rowClass} hover:bg-muted`}>
@@ -115,8 +121,12 @@ function TodoLink(props: { row: TodoRow }) {
         </span>
         <Show when={props.row.detail}>
           {(detail) => (
-            <span class="text-muted-foreground">
-              {t(detail().text, { date: formatDay(detail().date) })}
+            <span
+              class={
+                props.row.detail?.late === undefined ? "text-muted-foreground" : "text-error-700"
+              }
+            >
+              {said(detail())}
             </span>
           )}
         </Show>

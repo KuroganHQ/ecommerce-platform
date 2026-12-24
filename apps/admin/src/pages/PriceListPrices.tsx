@@ -102,6 +102,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   const [stopping, setStopping] = createSignal<Goods>();
   const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   const [target, setTarget] = createSignal<string>();
+  const [justSaved, setJustSaved] = createSignal<ReadonlySet<string>>(new Set());
   const key = () => tenantKey("price-list-prices", props.list.id);
 
   const pages = createInfiniteQuery(() => ({
@@ -211,6 +212,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           known(),
         ),
       );
+      setJustSaved(new Set(saved.items.map((p) => p.variant_id)));
       showToast({ title: t("prices.saved"), closeLabel: t("common.close") });
       await reload();
     },
@@ -263,6 +265,14 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
   };
   const field = (id: string, label: string, variants: readonly Variant[]) => {
     const shared = () => sharedText(variants.map((v) => priceText(v.id)));
+    const said = () => {
+      const all = variants.length > 1;
+      if (shared() === undefined) return undefined;
+      if (variants.some((v) => typed()[v.id] !== undefined))
+        return all ? plural("priceLists.changesAll", variants.length) : t("priceLists.notSavedYet");
+      if (!variants.some((v) => justSaved().has(v.id))) return undefined;
+      return all ? plural("priceLists.savedAll", variants.length) : t("priceLists.savedOne");
+    };
     return (
       <div
         id={fieldId(id)}
@@ -280,10 +290,17 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           inputMode="decimal"
           inputClass="figures w-28 text-right"
         />
-        <Show when={variants.length > 1}>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {plural("priceLists.allVariants", variants.length)}
-          </p>
+        <Show
+          when={said()}
+          fallback={
+            <Show when={variants.length > 1}>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {plural("priceLists.allVariants", variants.length)}
+              </p>
+            </Show>
+          }
+        >
+          {(text) => <p class="mt-0.5 text-xs font-semibold text-heading">{text()}</p>}
         </Show>
       </div>
     );
@@ -501,25 +518,32 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
           content: table,
         }))}
       />
-      <Show when={changed() > 0}>
+      <Show when={products().length > 0 || changed() > 0}>
         <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
           <div class="flex flex-wrap items-center gap-2">
-            <span role="status" class="figures mr-auto text-sm font-semibold text-heading">
-              {plural("priceLists.changed", changed())}
-            </span>
-            <Button
-              disabled={save.isPending}
-              onClick={() => {
-                save.reset();
-                setTyped({});
-              }}
+            <Show
+              when={changed() > 0}
+              fallback={
+                <p class="mr-auto text-sm text-muted-foreground">{t("priceLists.howSaved")}</p>
+              }
             >
-              {t("priceLists.discard")}
-            </Button>
+              <span role="status" class="figures mr-auto text-sm font-semibold text-heading">
+                {plural("priceLists.changed", changed())}
+              </span>
+              <Button
+                disabled={save.isPending}
+                onClick={() => {
+                  save.reset();
+                  setTyped({});
+                }}
+              >
+                {t("priceLists.discard")}
+              </Button>
+            </Show>
             <Button
               variant="confirm"
               loading={save.isPending}
-              disabled={problems().length > 0}
+              disabled={changed() === 0 || problems().length > 0}
               onClick={() => save.mutate(changes().items)}
             >
               {t("prices.save")}

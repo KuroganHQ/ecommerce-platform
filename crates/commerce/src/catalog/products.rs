@@ -1078,6 +1078,8 @@ pub struct ProductSummary {
     /// The lowest price the default market sells a variant for now, in `currency` minor units;
     /// absent when it sells none.
     pub price_from: Option<i64>,
+    /// While a sale lowers `price_from`: the regular price of that variant.
+    pub regular_from: Option<i64>,
     /// The variants differ in price.
     pub price_varies: bool,
     /// How many variants the default market sells now.
@@ -1135,6 +1137,7 @@ pub async fn list(
                    ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
                    LIMIT 1) AS image,
                   m.currency AS "currency?", price.lowest AS price_from,
+                  nullif(price.regular, price.lowest) AS regular_from,
                   coalesce(price.lowest <> price.highest, false) AS "price_varies!",
                   price.priced AS "priced_count!",
                   (SELECT sum(coalesce(l.on_hand - l.reserved, 0)) FROM variants v
@@ -1151,8 +1154,11 @@ pub async fn list(
            LEFT JOIN markets m ON m.is_default
            LEFT JOIN LATERAL (
                SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,
-                      count(*) AS priced
+                      count(*) AS priced,
+                      (array_agg(coalesce(b.amount_minor, i.amount_minor)
+                                 ORDER BY i.amount_minor, v.id))[1] AS regular
                FROM variants v JOIN price_intervals i ON i.variant_id = v.id
+               LEFT JOIN variant_prices b ON b.price_list_id = i.price_list_id AND b.variant_id = v.id
                WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id
                  AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())
            ) price ON true
@@ -1177,6 +1183,7 @@ pub async fn list(
                 variant_count: r.variant_count,
                 image: r.image,
                 price_from: r.price_from,
+                regular_from: r.regular_from,
                 price_varies: r.price_varies,
                 priced_count: r.priced_count,
                 currency: r.currency,

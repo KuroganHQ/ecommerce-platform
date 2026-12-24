@@ -133,6 +133,18 @@ export function daysLeft(iso: string, now = new Date()): number {
   return (day(new Date(iso)) - day(now)) / 86_400_000;
 }
 
+export const daysLate = (iso: string, now = new Date()) => Math.max(0, -daysLeft(iso, now));
+
+export function openReturn(
+  order: Pick<Schemas["AdminOrderSummary"], "open_return" | "return_due_at">,
+  now = new Date(),
+): { key: "open" } | { key: "late"; days: number } | undefined {
+  if (!order.open_return) return undefined;
+  return order.return_due_at && new Date(order.return_due_at) < now
+    ? { key: "late", days: daysLate(order.return_due_at, now) }
+    : { key: "open" };
+}
+
 export function archivedLines(lines: unknown): { name: string; quantity: number }[] {
   if (!Array.isArray(lines)) return [];
   return lines.flatMap((line: unknown) => {

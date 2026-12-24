@@ -1,0 +1,155 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status, p.brand, p.created_at, p.updated_at,\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t\n                            WHERE t.product_id = p.id), '{}') AS \"name!\",\n                  (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.is_default) AS default_sku,\n                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS \"variant_count!\",\n                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id\n                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r\n                   WHERE pm.product_id = p.id\n                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int\n                   LIMIT 1) AS image,\n                  m.currency AS \"currency?\", price.lowest AS price_from,\n                  nullif(price.regular, price.lowest) AS regular_from,\n                  coalesce(price.lowest <> price.highest, false) AS \"price_varies!\",\n                  price.priced AS \"priced_count!\",\n                  (SELECT sum(coalesce(l.on_hand - l.reserved, 0)) FROM variants v\n                       LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                   WHERE v.product_id = p.id AND coalesce(l.track, true)) AS stock\n           FROM (SELECT * FROM products p\n                 WHERE ($1::uuid IS NULL OR p.id < $1)\n                   AND ($2::text IS NULL OR p.status = $2)\n                   AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM product_categories c\n                                                    WHERE c.product_id = p.id AND c.category_id = $3))\n                   AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))\n                 ORDER BY p.id DESC\n                 LIMIT $5) p\n           LEFT JOIN markets m ON m.is_default\n           LEFT JOIN LATERAL (\n               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,\n                      count(*) AS priced,\n                      (array_agg(coalesce(b.amount_minor, i.amount_minor)\n                                 ORDER BY i.amount_minor, v.id))[1] AS regular\n               FROM variants v JOIN price_intervals i ON i.variant_id = v.id\n               LEFT JOIN variant_prices b ON b.price_list_id = i.price_list_id AND b.variant_id = v.id\n               WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id\n                 AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())\n           ) price ON true\n           ORDER BY p.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "brand",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "brand"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "name!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "default_sku",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "variant_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "image",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "price_from",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "regular_from",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "price_varies!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "priced_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "stock",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "df37db5f4f2c00eb777c949d3dcd1b3046993f05f2f5b6708b3006fda3dcaf71"
+}

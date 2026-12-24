@@ -19,7 +19,7 @@ import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
-import { contentLocales, errorMessage, locale, productName, t } from "../i18n/index.ts";
+import { contentLocales, errorMessage, formatDate, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { discountState } from "../lib/discounts.ts";
@@ -126,6 +126,33 @@ export default function Sales() {
   }));
   const rows = () => sales.data?.pages.flatMap((p) => p.items) ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("sales") });
+
+  const overlaps = () => sales.data?.pages[0]?.overlaps ?? {};
+  const overlap = (s: Sale) => (
+    <For each={overlaps()[s.id]}>
+      {(other) => {
+        const row = rows().find((r) => r.id === other.id);
+        return (
+          <p class="mt-1 wrap-anywhere text-xs text-warning-700">
+            {t("sales.overlapsWith")}{" "}
+            <Show when={row} fallback={other.name}>
+              {(target) => (
+                <button
+                  type="button"
+                  class={`relative z-10 ${linkClass}`}
+                  onClick={() => open(target())}
+                >
+                  {other.name}
+                </button>
+              )}
+            </Show>{" "}
+            ({formatDate(other.starts_at)} – {other.ends_at ? formatDate(other.ends_at) : "…"}).{" "}
+            {t("sales.lowestWins")}
+          </p>
+        );
+      }}
+    </For>
+  );
 
   const discountText = (s: Sale) =>
     s.discount.type === "percent"
@@ -282,6 +309,7 @@ export default function Sales() {
                             <Targets names={targetNames(s)} />
                             <DiscountStatus of={s} />
                           </div>
+                          {overlap(s)}
                         </td>
                         <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
                           <Targets names={targetNames(s)} />

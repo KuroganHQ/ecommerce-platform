@@ -117,6 +117,7 @@ export async function expectAccessible(
   name: string,
   { withoutFrame }: { withoutFrame?: string } = {},
 ): Promise<void> {
+  await expect(page.locator("body"), `${name}: every text got its values`).not.toContainText("{{");
   const scan = new AxeBuilder({ page });
   if (withoutFrame) scan.exclude(`iframe[title="${withoutFrame}"]`);
   const result = await scan
@@ -269,6 +270,11 @@ export async function openPage(page: Page, ...path: string[]): Promise<void> {
   for (const name of inSettings && toSettings ? path.slice(1) : path)
     await menu.getByRole("link", { name, exact: true }).click();
 }
+
+export const adminMoney = (money: { amount_minor: number; currency: string }) =>
+  new Intl.NumberFormat("en", { style: "currency", currency: money.currency }).format(
+    money.amount_minor / 100,
+  );
 
 export const assistant = (page: Page) =>
   page

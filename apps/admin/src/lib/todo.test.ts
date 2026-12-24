@@ -21,12 +21,19 @@ const waiting = {
 
 describe("what waits for staff", () => {
   it("links every kind to the list with the counted rows", () => {
-    expect(todoRows(waiting, staff).map((r) => [r.href, r.count, r.detail?.date])).toEqual([
+    const before = new Date("2026-12-24T09:00:00Z");
+    expect(todoRows(waiting, staff, before).map((r) => [r.href, r.count, r.detail?.date])).toEqual([
       ["/orders?to_ship=true", 3, "2026-12-18T09:00:00Z"],
       ["/payments/exceptions", 1, undefined],
       ["/withdrawals", 2, "2026-12-28T09:00:00Z"],
       ["/marketing/reviews", 5, "2026-12-19T09:00:00Z"],
     ]);
+  });
+
+  it("says how late the refund is once its deadline has passed", () => {
+    const after = new Date("2026-12-30T10:00:00Z");
+    const row = todoRows(waiting, staff, after).find((r) => r.href === "/withdrawals");
+    expect(row?.detail).toEqual({ late: 2 });
   });
 
   it("leaves out kinds with nothing waiting", () => {

@@ -31,6 +31,8 @@ import {
   toLocalInput,
 } from "../lib/money.ts";
 
+import { useMarkets } from "../lib/queries.ts";
+
 type Coupon = Schemas["Coupon"];
 type Kind = Schemas["CouponDiscount"]["type"];
 
@@ -130,6 +132,7 @@ function CopyButton(props: { text: string }) {
 
 export default function Coupons() {
   const qc = useQueryClient();
+  const markets = useMarkets();
   const [editing, setEditing] = createSignal<Coupon | "new" | null>(null);
   const [deleting, setDeleting] = createSignal<Coupon | null>(null);
   const [form, setForm] = createSignal<Form>(blank());
@@ -168,6 +171,14 @@ export default function Coupons() {
     t("coupons.from", {
       amount: formatMoney(c.min_subtotal_minor, c.currency ?? "EUR", locale()),
     });
+
+  const validIn = (c: Coupon) => {
+    const all = markets.data?.items ?? [];
+    const names = all.filter((m) => m.currency === c.currency).map((m) => m.name);
+    return c.currency && all.length > 1 && names.length > 0
+      ? t("coupons.validIn", { markets: names.join(", ") })
+      : undefined;
+  };
 
   const valid = () => {
     const f = form();
@@ -344,6 +355,9 @@ export default function Coupons() {
                         <td class={`${tdClass} figures text-right`}>
                           <span class="font-semibold text-heading">{discountText(c)}</span>
                           <Show when={minimumText(c)}>
+                            {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
+                          </Show>
+                          <Show when={validIn(c)}>
                             {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
                           </Show>
                         </td>

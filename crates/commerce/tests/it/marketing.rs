@@ -608,7 +608,8 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
     // Preview for Anna uses her affinity (Merino first); a test send goes to staff only.
     let preview = campaigns::preview(&mut tx, &urls(), campaign.id, Some(a), None, Utc::now())
         .await
-        .unwrap();
+        .unwrap()
+        .email;
     assert!(preview.html.contains("Pro vás"));
     let pos = |html: &str, name: &str| html.find(name).unwrap();
     assert!(
@@ -618,7 +619,8 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
     // Without personal signals: the fallback (no sales yet: newest first).
     let public = campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
         .await
-        .unwrap();
+        .unwrap()
+        .email;
     assert!(pos(&public.html, "Product LIN") < pos(&public.html, "Product MER"));
     tx.commit().await.unwrap();
     testkit::staff(&runtime, s.tenant, "boss", "owner").await;
@@ -820,7 +822,14 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
     let (runtime, s) = setup(&db, "reach").await;
-    for name in ["gets", "gets-too", "blocked", "complained", "refused"] {
+    for name in [
+        "gets",
+        "gets-too",
+        "blocked",
+        "complained",
+        "refused",
+        "no-shop",
+    ] {
         subscribed(&runtime, &s, &format!("{name}@example.com")).await;
     }
     let refused = subscribed(&runtime, &s, "account-refused@example.com").await;
@@ -851,6 +860,16 @@ async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query("UPDATE platform.domains SET verified_at = NULL WHERE market_id = $1")
+        .bind(s.sk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE subscribers SET market_id = $1 WHERE email = 'no-shop@example.com'")
+        .bind(s.sk)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     let preview = segments::preview(&mut tx, &Rules::default(), Utc::now())
         .await
         .unwrap();
@@ -860,6 +879,7 @@ async fn the_preview_counts_whom_the_campaign_reaches(db: PgPool) {
         sent_campaign(&runtime, &s, vec![EmailBlock::Heading { text: "T".into() }]).await;
     assert_eq!(messages.len(), 2);
     assert_eq!(preview.count, 2);
+    assert_eq!(preview.by_locale, BTreeMap::from([("cs".to_owned(), 2)]));
     let mut shown: Vec<_> = preview.sample.iter().map(|m| m.email.as_str()).collect();
     shown.sort_unstable();
     assert_eq!(shown, ["gets-too@example.com", "gets@example.com"]);

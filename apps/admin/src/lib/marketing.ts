@@ -340,6 +340,27 @@ export function contentProblem(content: Record<string, LocaleContent>): ContentP
   return null;
 }
 
+const sentBlock = (b: EmailBlock): EmailBlock =>
+  b.type === "image" && !b.href ? { type: b.type, asset_id: b.asset_id, alt: b.alt } : b;
+
+export function finishedContent(c: LocaleContent): {
+  content: LocaleContent;
+  missing: ("subject" | { n: number; type: EmailBlockType })[];
+} {
+  const blocks = c.blocks.map((block, i) => ({ block, n: i + 1, ok: blockValid(block) }));
+  return {
+    content: {
+      subject: c.subject.trim(),
+      preheader: c.preheader?.trim() ?? "",
+      blocks: blocks.filter((b) => b.ok).map((b) => sentBlock(b.block)),
+    },
+    missing: [
+      ...(c.subject.trim() ? [] : (["subject"] as const)),
+      ...blocks.filter((b) => !b.ok).map((b) => ({ n: b.n, type: b.block.type })),
+    ],
+  };
+}
+
 /**
  * The request body: explicit fields only (the API denies unknown ones), empty languages dropped,
  * languages sorted like the API returns them (so bodies compare equal to the saved campaign).
@@ -356,9 +377,7 @@ export function campaignInput(
     out[locale] = {
       subject: c.subject.trim(),
       preheader: c.preheader?.trim() ?? "",
-      blocks: c.blocks.map((b) =>
-        b.type === "image" && !b.href ? { type: b.type, asset_id: b.asset_id, alt: b.alt } : b,
-      ),
+      blocks: c.blocks.map(sentBlock),
     };
   }
   return { name: name.trim(), segment_id: segmentId || null, content: out };
@@ -389,6 +408,9 @@ export function resultsKnown(
 ): boolean {
   return s.sent === 0 || s.accepted + s.failed + s.uncertain > 0;
 }
+
+export const stillSending = (c: Pick<Schemas["Campaign"], "status" | "stats">) =>
+  c.status === "sending" || c.stats.sent > c.stats.accepted + c.stats.failed + c.stats.uncertain;
 
 export function withBucketPictures(bucket: string, html: string): string {
   return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + bucket);

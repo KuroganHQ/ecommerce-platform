@@ -18,14 +18,14 @@ import {
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { errorMessage, formatDate, formatDateTime, LOCALES, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, formatDateTime, LOCALES, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { type Collection, collectionState } from "../lib/collections.ts";
+import { type Collection, collectionState, homeCounts } from "../lib/collections.ts";
 import { tenantKey } from "../lib/me.ts";
 import { instant, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -199,6 +199,50 @@ export default function Collections() {
       {t(`collections.state_${collectionState(c)}`)}
     </Badge>
   );
+  const homeMarket = () => markets.data?.items.find((m) => m.is_default);
+  const home = createQuery(() => ({
+    queryKey: tenantKey("collections", "home", homeMarket()?.id),
+    enabled: homeMarket() !== undefined,
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/recommendations/explain", {
+          params: {
+            header: tenantHeader(),
+            query: { market_id: homeMarket()?.id ?? "", context: "home" },
+          },
+        }),
+      ),
+  }));
+  const onHome = createMemo(() =>
+    homeCounts(
+      rows(),
+      (home.data?.result.items ?? [])
+        .filter((i) => i.strategy === "seasonal")
+        .map((i) => i.product.id),
+    ),
+  );
+  const where = (c: Collection) => {
+    if (c.kind === "manual") return t("collections.whereManual");
+    const count = home.data && onHome().get(c.id);
+    if (count === undefined) return undefined;
+    return count > 0 ? plural("collections.onHome", count) : t("collections.notOnHome");
+  };
+  const leftOut = (c: Collection) => {
+    if (!onHome().has(c.id)) return undefined;
+    const skipped = home.data?.result.skipped ?? [];
+    return (["not_sold", "out_of_stock", "excluded"] as const)
+      .flatMap((reason) => {
+        const n = skipped.filter(
+          (s) =>
+            s.strategy === "seasonal" &&
+            s.reason === reason &&
+            c.product_ids.includes(s.product_id),
+        ).length;
+        const why = t(`recommendations.reason_${reason}`).toLocaleLowerCase();
+        return n > 0 ? [t("collections.leftOut", { count: n, reason: why })] : [];
+      })
+      .join(", ");
+  };
   const schedule = (c: Collection) => (
     <Show when={c.starts_at || c.ends_at} fallback={t("collections.always")}>
       <Show when={c.starts_at}>
@@ -277,6 +321,22 @@ export default function Collections() {
                             </button>
                             <span class="block text-sm font-normal text-muted-foreground">
                               {t(`collections.kind_${c.kind}`)}
+                              <Show when={where(c)}>
+                                {(text) => (
+                                  <>
+                                    {" · "}
+                                    <span
+                                      classList={{
+                                        "font-semibold text-success-700":
+                                          (onHome().get(c.id) ?? 0) > 0,
+                                      }}
+                                    >
+                                      {text()}
+                                    </span>
+                                  </>
+                                )}
+                              </Show>
+                              <Show when={leftOut(c)}>{(text) => <>{`, ${text()}`}</>}</Show>
                             </span>
                             <span class="mt-1 block @2xl:hidden">{state(c)}</span>
                             <span class="figures block text-xs text-muted-foreground @3xl:hidden">

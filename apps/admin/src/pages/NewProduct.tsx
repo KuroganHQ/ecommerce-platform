@@ -205,13 +205,13 @@ export default function NewProduct() {
                     </div>
                   </Show>
                   <For each={lists()}>
-                    {(list, i) => (
+                    {(list) => (
                       <TextField
                         label={t("prices.price", { currency: priceListLabel(list, lists()) })}
                         description={
-                          i() === 0
-                            ? t("prices.withTax")
-                            : t("prices.withTaxOptional", { markets: marketsOf(list) })
+                          marketsOf(list)
+                            ? t("prices.withTaxOptional", { markets: marketsOf(list) })
+                            : t("prices.withTax")
                         }
                         value={prices[list.id] ?? ""}
                         onChange={(v) => setPrices(list.id, v)}
@@ -223,6 +223,7 @@ export default function NewProduct() {
                   </For>
                   <TextField
                     label={t("inventory.onHand")}
+                    description={t("editor.stockHint")}
                     value={stock()}
                     onChange={setStock}
                     inputMode="numeric"
