@@ -24,6 +24,7 @@ export interface Site {
    * (or cached, prerendered, open in a tab) before a publish keep working (spec A22).
    */
   retained_artifacts: string[];
+  look?: unknown;
   /** The platform checkout artifact (same for every tenant); `null` if none is published. */
   checkout_artifact?: string | null;
   checkout_origins?: CheckoutPolicy[];
@@ -57,7 +58,7 @@ export interface RunningExperiment {
   version: number;
   name: string;
   /** A whole-theme test: this arm's visitors get another revision's artifact (SHOP-100). */
-  theme_arm?: { arm: string; artifact: string } | null;
+  theme_arm?: { arm: string; artifact: string; look?: unknown } | null;
 }
 
 export type CheckoutMode = "isolated" | "same_origin";
@@ -163,6 +164,7 @@ interface Resolved {
   storefront_token: string;
   theme_artifact: string | null;
   retained_artifacts: string[];
+  look?: unknown;
   checkout_artifact: string | null;
   checkout_origins: CheckoutPolicy[];
   experiment?: RunningExperiment | null;
@@ -207,6 +209,7 @@ function toSite(r: Resolved): Site {
     storefront_token: r.storefront_token,
     theme_artifact: r.theme_artifact,
     retained_artifacts: r.retained_artifacts,
+    look: r.look,
     checkout_artifact: r.checkout_artifact,
     checkout_origins: r.checkout_origins,
     experiment: r.experiment ?? null,
@@ -221,6 +224,7 @@ export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.(draft\.)?[0-9a-f]{64}
 export interface PreviewResolver {
   /** The site to serve on a preview host for a token; `null` if not authentic/expired. */
   resolve(host: string, token: string, now?: number): Promise<Site | null>;
+  purge(tenantId?: string): void;
 }
 
 /**
@@ -267,6 +271,11 @@ export class ApiPreviewResolver implements PreviewResolver {
     if (this.#cache.size >= 1000) this.#cache.delete(this.#cache.keys().next().value ?? "");
     this.#cache.set(key, { site, until });
     return site;
+  }
+  purge(tenantId?: string) {
+    for (const [key, { site }] of this.#cache) {
+      if (!tenantId || site?.tenant_id === tenantId) this.#cache.delete(key);
+    }
   }
 }
 

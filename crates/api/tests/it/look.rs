@@ -155,3 +155,57 @@ async fn another_shop_neither_sees_nor_restores_a_look(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "it has no live theme");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_edge_gets_a_saved_look_with_its_theme_version_only(db: PgPool) {
+    let c = setup(&db, "look-edge").await;
+    let internal = async |uri: String| {
+        let (status, body, _) = Call::get(&uri).token(SERVICE_TOKEN).send(&c.s).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let live = "/internal/v1/resolve?host=look-edge.localhost";
+    assert!(internal(live.into()).await["look"].is_null());
+
+    let start = editor(&c).await;
+    let change = with_buy(&start, "#7a1f1f");
+    let (status, body) = as_user(&c, "boss", Call::post(LOOK, change)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        internal(live.into()).await["look"]["colors"]["buy"],
+        "#7a1f1f"
+    );
+
+    let preview = async |revision: &str| {
+        let uri = format!("/admin/v1/themes/revisions/{revision}/preview");
+        let (status, link) = as_user(&c, "clerk", Call::post(&uri, json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{link}");
+        let url = link["url"].as_str().unwrap();
+        let (host, token) = url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.split_once("/?preview_token="))
+            .unwrap();
+        internal(format!(
+            "/internal/v1/previews/resolve?host={host}&token={token}"
+        ))
+        .await["site"]["look"]
+            .clone()
+    };
+    let shown = preview(start["revision_id"].as_str().unwrap()).await;
+    assert_eq!(shown["colors"]["buy"], "#7a1f1f");
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let other: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO theme_revisions (tenant_id, number, artifact_id, origin, change, source_key,
+                                      status, created_by)
+         SELECT tenant_id, number + 1, artifact_id, 'custom', 'upload', 'x', 'ready', 'o'
+         FROM theme_revisions RETURNING id",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert!(preview(&other.to_string()).await.is_null());
+}

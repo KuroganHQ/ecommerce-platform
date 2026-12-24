@@ -81,6 +81,7 @@ beforeAll(async () => {
     upstream: api.fn,
     log: () => {},
     previews: {
+      purge: () => {},
       resolve: async () => ({
         ...site({ theme_artifact: theme.id, redirect_host: "www.lnen.example" }),
         preview: { revision: 1, expiresAt: Date.now() + 60_000 },

@@ -839,6 +839,7 @@ pub async fn resolve_preview(
     let Some(artifact) = artifact else {
         return Ok(None);
     };
+    site.look = look::saved(&mut tx, grant.revision).await?;
     tx.commit().await?;
     site.hostname = host.to_owned();
     site.theme_artifact = Some(artifact);

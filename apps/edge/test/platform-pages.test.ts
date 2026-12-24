@@ -149,6 +149,7 @@ beforeAll(async () => {
     packetaWidgetUrl: "http://mocks.localhost:8280/packeta/library.js",
     pageTokenSecret: SECRET,
     previews: {
+      purge: () => {},
       resolve: async (host, token) =>
         host === "preview-1--fresh.localhost" && token === PREVIEW_TOKEN
           ? { ...fresh, preview: { revision: 1, expiresAt: Date.now() + 60_000 } }
