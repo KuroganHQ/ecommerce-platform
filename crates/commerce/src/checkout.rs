@@ -983,8 +983,53 @@ pub async fn place_order(
     let st = state(tx, cart_ref.id).await?;
     let notes = reviewed_notes(st.version, input)?;
     let note_written = notes.is_some();
+    let (stored, token) = place(
+        tx,
+        ctx,
+        settings,
+        &cart_ref,
+        &st,
+        Placing {
+            total_minor: input.total_minor,
+            notes,
+            customer_id: placer.customer_id,
+        },
+    )
+    .await?;
+    if let Some(email) = &st.email {
+        record_consents(tx, input, email, placer).await?;
+    }
+    let rotated_capability = checkout_access::convert(tx, ctx, &cart_ref, note_written).await?;
+    idempotency::finish(tx, &op, key, 201, &to_json(&stored)?).await?;
+    Ok(Placement {
+        order_id: stored.order_id,
+        number: stored.number,
+        attempt_id: stored.attempt_id,
+        token,
+        replayed: false,
+        rotated_capability,
+    })
+}
 
-    hold_market(tx, ctx, cart_ref.id).await?;
+/// What an order needs besides its cart and checkout state.
+struct Placing {
+    /// The total (minor units) the buyer agreed to.
+    total_minor: i64,
+    notes: Option<String>,
+    customer_id: Option<Uuid>,
+}
+
+/// Turns a reviewed cart into an order (steps 3-9 of the module docs), the one way every order
+/// is placed. The caller converts the cart. Also returns the order's emailed capability.
+async fn place(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    settings: &Settings,
+    cart: &cart::CartRef,
+    st: &State,
+    placing: Placing,
+) -> Result<(StoredPlacement, String), Error> {
+    hold_market(tx, ctx, cart.id).await?;
 
     // Validation (A3, §10.3 step 1).
     let missing = |what: &str| invalid("checkout_incomplete", format!("{what} is missing"));
@@ -1010,7 +1055,7 @@ pub async fn place_order(
         })?;
 
     // Re-price (step 2) with the selected method's live rate.
-    let c = compute(tx, ctx, cart_ref.id, &st).await?;
+    let c = compute(tx, ctx, cart.id, st).await?;
     let method = c.method.clone().ok_or_else(|| missing("shipping_method"))?;
     if method.carrier.needs_pickup_point() {
         let point = st
@@ -1053,7 +1098,7 @@ pub async fn place_order(
         ));
     }
     let full = &c.full;
-    if full.total_minor != input.total_minor {
+    if full.total_minor != placing.total_minor {
         return Err(conflict(
             "price_changed",
             "the total changed; review the order again",
@@ -1130,8 +1175,8 @@ pub async fn place_order(
         tx.tenant_id(),
         number,
         ctx.market.id,
-        cart_ref.id,
-        placer.customer_id,
+        cart.id,
+        placing.customer_id,
         email,
         st.phone,
         ctx.locale,
@@ -1153,7 +1198,7 @@ pub async fn place_order(
         to_json(&snapshot)?,
         kind.as_str(),
         st.pickup_point.as_ref().map(to_json).transpose()?,
-        notes,
+        placing.notes,
         expires_at,
         now,
         st.company.as_ref().map(to_json).transpose()?,
@@ -1292,7 +1337,6 @@ pub async fn place_order(
         "customer",
     )
     .await?;
-    record_consents(tx, input, &email, placer).await?;
     platform::queue::publish(
         &mut **tx,
         orders::CREATED_EVENT,
@@ -1303,21 +1347,14 @@ pub async fn place_order(
     let token = orders::issue_token(tx, order_id).await?;
     let view = orders::view(tx, order_id).await?;
     send_confirmation(tx, ctx, &view, &token).await?;
-    let rotated_capability = checkout_access::convert(tx, ctx, &cart_ref, note_written).await?;
-    let stored = StoredPlacement {
-        order_id,
-        number: number.to_string(),
-        attempt_id,
-    };
-    idempotency::finish(tx, &op, key, 201, &to_json(&stored)?).await?;
-    Ok(Placement {
-        order_id,
-        number: stored.number,
-        attempt_id,
+    Ok((
+        StoredPlacement {
+            order_id,
+            number: number.to_string(),
+            attempt_id,
+        },
         token,
-        replayed: false,
-        rotated_capability,
-    })
+    ))
 }
 
 /// A20: the optional checkboxes are unchecked by default; only a ticked one is a choice, so
