@@ -11478,7 +11478,7 @@ export interface components {
             vies?: components["schemas"]["ViesAnswer"] | null;
         };
         /** @enum {string} */
-        VatReason: "private_buyer" | "seller_not_vat_payer" | "no_vat_number" | "domestic_number" | "domestic_delivery" | "personal_pickup" | "vat_number_invalid" | "vies_unavailable" | "vat_number_confirmed";
+        VatReason: "private_buyer" | "seller_not_vat_payer" | "no_vat_number" | "domestic_number" | "domestic_delivery" | "personal_pickup" | "delivery_country_unconfirmed" | "vat_number_invalid" | "vies_unavailable" | "vat_number_confirmed";
         VatRow: {
             gross: components["schemas"]["MoneyView"];
             net: components["schemas"]["MoneyView"];

@@ -97,6 +97,7 @@ export function companyLine(c: Company, m: Record<string, string>): string {
 const VAT_NOTES: ReadonlySet<string> = new Set([
   "vat_number_confirmed",
   "vies_unavailable",
+  "delivery_country_unconfirmed",
   "vat_number_invalid",
 ]);
 

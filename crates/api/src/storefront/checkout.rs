@@ -63,22 +63,24 @@ fn cart_token(headers: &HeaderMap) -> Result<String, Error> {
 async fn write_checkout(
     s: &AppState,
     shopper: &Shopper,
+    token: &str,
     when: VatCheck,
     write: impl AsyncFnOnce(&mut TenantTx, &Context) -> Result<cart::CartRef, Error>,
 ) -> Result<Response, Error> {
     let written = with_ctx(s, shopper, async |tx, ctx| {
         let c = write(tx, ctx).await?;
         match checkout::vat_number_to_check(tx, ctx, c.id, when).await? {
-            Some(number) => Ok(Err((c, number))),
+            Some(number) => Ok(Err(number)),
             None => checkout::view(tx, ctx, &s.checkout, &c).await.map(Ok),
         }
     })
     .await?;
     let view = match written {
         Ok(view) => view,
-        Err((c, number)) => {
+        Err(number) => {
             let status = s.vies.check(&number).await;
             with_ctx(s, shopper, async |tx, ctx| {
+                let c = checkout_access::open(tx, ctx, token).await?;
                 checkout::store_vies_answer(tx, c.id, &number, status).await?;
                 checkout::view(tx, ctx, &s.checkout, &c).await
             })
@@ -99,13 +101,13 @@ async fn check_vat_number(
         if !open {
             return Ok(None);
         }
-        let number = checkout::vat_number_to_check(tx, ctx, c.id, when).await?;
-        Ok(number.map(|n| (c, n)))
+        checkout::vat_number_to_check(tx, ctx, c.id, when).await
     })
     .await?;
-    if let Some((c, number)) = pending {
+    if let Some(number) = pending {
         let status = s.vies.check(&number).await;
-        with_ctx(s, shopper, async |tx, _| {
+        with_ctx(s, shopper, async |tx, ctx| {
+            let (c, _) = checkout_access::open_for_order(tx, ctx, token).await?;
             checkout::store_vies_answer(tx, c.id, &number, status).await
         })
         .await?;
@@ -219,7 +221,7 @@ async fn put_details(
     details: Details,
 ) -> Result<Response, Error> {
     let token = cart_token(headers)?;
-    write_checkout(s, shopper, VatCheck::Addresses, async |tx, ctx| {
+    write_checkout(s, shopper, &token, VatCheck::Addresses, async |tx, ctx| {
         checkout::set_isolated_details(tx, ctx, &token, &details).await
     })
     .await
@@ -399,13 +401,14 @@ async fn put_shipping(
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: ShippingInput = parse_json(&body)?;
-    if let Some(point) = &input.pickup_point {
-        verify_pickup_point(&s, &shopper, &point.id).await?;
-    }
+    let confirmed = match &input.pickup_point {
+        Some(point) => verify_pickup_point(&s, &shopper, &point.id).await?,
+        None => None,
+    };
     let token = cart_token(&headers)?;
-    write_checkout(&s, &shopper, VatCheck::Options, async |tx, ctx| {
+    write_checkout(&s, &shopper, &token, VatCheck::Options, async |tx, ctx| {
         let c = checkout_access::open(tx, ctx, &token).await?;
-        checkout::set_shipping(tx, ctx, &c, &input).await?;
+        checkout::set_shipping(tx, ctx, &c, &input, confirmed.as_deref()).await?;
         Ok(c)
     })
     .await
@@ -413,10 +416,14 @@ async fn put_shipping(
 
 /// WP12: the widget's choice is re-checked with Packeta (the tenant's key, else the
 /// platform's). An unknown point is refused; an unreachable service does not block checkout
-/// (the label call validates again).
-async fn verify_pickup_point(s: &AppState, shopper: &Shopper, point: &str) -> Result<(), Error> {
+/// (the label call validates again). Answers the point's country when Packeta names it.
+async fn verify_pickup_point(
+    s: &AppState,
+    shopper: &Shopper,
+    point: &str,
+) -> Result<Option<String>, Error> {
     let Some(carriers) = &s.carriers else {
-        return Ok(());
+        return Ok(None);
     };
     let tenant_key = with_ctx(s, shopper, async |tx, _| {
         commerce::carriers::packeta_public_key(tx).await
@@ -424,17 +431,17 @@ async fn verify_pickup_point(s: &AppState, shopper: &Shopper, point: &str) -> Re
     .await?;
     let Some(key) = tenant_key.or_else(|| s.checkout.packeta.as_ref().map(|p| p.api_key.clone()))
     else {
-        return Ok(());
+        return Ok(None);
     };
     match commerce::carriers::packeta::validate_point(carriers, &key, point).await {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(Error::Validation {
+        Ok(Some(known)) => Ok(known.country),
+        Ok(None) => Err(Error::Validation {
             code: "invalid_pickup_point",
             detail: "Packeta does not know this pickup point; choose another one".into(),
         }),
         Err(e) => {
             tracing::warn!(error = %e, "pickup point validation unavailable; accepted");
-            Ok(())
+            Ok(None)
         }
     }
 }
@@ -458,7 +465,7 @@ async fn put_payment(
 ) -> Result<Response, Error> {
     let input: PaymentInput = parse_json(&body)?;
     let token = cart_token(&headers)?;
-    write_checkout(&s, &shopper, VatCheck::Options, async |tx, ctx| {
+    write_checkout(&s, &shopper, &token, VatCheck::Options, async |tx, ctx| {
         let c = checkout_access::open(tx, ctx, &token).await?;
         checkout::set_payment(tx, ctx, &s.checkout, &c, &input).await?;
         Ok(c)

@@ -30,10 +30,10 @@ const statuses: Record<number, string> = {
   10: "returned",
   11: "cancelled",
 };
-const pointIds = new Set(
+const points = new Map(
   Object.values(POINTS)
     .flat()
-    .map((point) => point.id),
+    .map((point) => [point.id, point]),
 );
 const escapeXml = (value: string) =>
   value.replace(
@@ -97,7 +97,7 @@ export function packetaApiRoutes(app: Hono) {
           errors.push([name, "Required, maximum 200 characters"]);
       const addressId = get("addressId");
       const home = ["106", "131"].includes(addressId);
-      if (!home && !pointIds.has(addressId)) errors.push(["addressId", "Unknown address id"]);
+      if (!home && !points.has(addressId)) errors.push(["addressId", "Unknown address id"]);
       if (home)
         for (const name of ["street", "city", "zip"])
           if (!get(name)) errors.push([name, "Required for home delivery"]);
@@ -188,15 +188,24 @@ export function packetaApiRoutes(app: Hono) {
         401,
       );
     const point = body.point;
-    const valid =
-      typeof point === "object" &&
-      point !== null &&
-      "id" in point &&
-      typeof point.id === "string" &&
-      pointIds.has(point.id);
+    const known =
+      typeof point === "object" && point !== null && "id" in point && typeof point.id === "string"
+        ? points.get(point.id)
+        : undefined;
     return c.json({
-      isValid: valid,
-      errors: valid ? [] : [{ code: "PointNotFound", description: "Pickup point not found" }],
+      isValid: known !== undefined,
+      ...(known && {
+        point: {
+          name: known.name,
+          address: {
+            street: known.street,
+            city: known.city,
+            zip: known.zip,
+            country: known.country,
+          },
+        },
+      }),
+      errors: known ? [] : [{ code: "PointNotFound", description: "Pickup point not found" }],
     });
   });
 }

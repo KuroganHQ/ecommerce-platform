@@ -13462,6 +13462,7 @@
           "domestic_number",
           "domestic_delivery",
           "personal_pickup",
+          "delivery_country_unconfirmed",
           "vat_number_invalid",
           "vies_unavailable",
           "vat_number_confirmed"

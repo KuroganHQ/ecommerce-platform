@@ -181,6 +181,8 @@ pub enum VatReason {
     DomesticNumber,
     DomesticDelivery,
     PersonalPickup,
+    /// The carrier did not confirm that the pickup point is in the shipping country.
+    DeliveryCountryUnconfirmed,
     VatNumberInvalid,
     ViesUnavailable,
     VatNumberConfirmed,
@@ -201,7 +203,11 @@ pub struct Sale<'a> {
     pub company: Option<&'a Company>,
     pub ship_to: &'a str,
     pub personal_pickup: bool,
+    pub pickup_point: Option<ConfirmedCountry<'a>>,
 }
+
+/// The country a pickup point is in according to its carrier, never according to the buyer.
+pub type ConfirmedCountry<'a> = Option<&'a str>;
 
 impl<'a> Sale<'a> {
     pub fn number_to_confirm(&self) -> Result<&'a str, VatReason> {
@@ -222,6 +228,9 @@ impl<'a> Sale<'a> {
         }
         if self.personal_pickup {
             return Err(VatReason::PersonalPickup);
+        }
+        if self.pickup_point.is_some_and(|c| c != Some(self.ship_to)) {
+            return Err(VatReason::DeliveryCountryUnconfirmed);
         }
         Ok(number)
     }
@@ -397,6 +406,7 @@ mod tests {
             company: Some(&sk),
             ship_to: "SK",
             personal_pickup: false,
+            pickup_point: None,
         };
         let check = |status| ViesCheck {
             vat_number: "SK2120123456".into(),
@@ -474,6 +484,22 @@ mod tests {
                 },
                 &valid,
                 VatReason::PersonalPickup,
+            ),
+            (
+                Sale {
+                    pickup_point: Some(Some("CZ")),
+                    ..sale
+                },
+                &valid,
+                VatReason::DeliveryCountryUnconfirmed,
+            ),
+            (
+                Sale {
+                    pickup_point: Some(None),
+                    ..sale
+                },
+                &valid,
+                VatReason::DeliveryCountryUnconfirmed,
             ),
             (sale, &invalid, VatReason::VatNumberInvalid),
             (sale, &down, VatReason::ViesUnavailable),

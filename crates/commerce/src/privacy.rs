@@ -613,7 +613,7 @@ pub async fn erase(
     sqlx::query!(
         "UPDATE carts SET email = NULL, phone = NULL, billing_address = NULL,
              shipping_address = NULL, pickup_point = NULL, customer_id = NULL, company = NULL,
-             vies_check = NULL, updated_at = now()
+             vies_check = NULL, pickup_country = NULL, updated_at = now()
          WHERE lower(btrim(email)) = $1 OR customer_id = $2
             OR id IN (SELECT cart_id FROM orders WHERE id = ANY($3))",
         s.email,

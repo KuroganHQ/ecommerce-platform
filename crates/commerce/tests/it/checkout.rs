@@ -195,6 +195,7 @@ async fn fill(
             method_id: m.pickup,
             pickup_point: Some(point()),
         },
+        None,
     )
     .await
     .unwrap();
@@ -631,6 +632,7 @@ async fn stale_summaries_and_missing_consent_are_refused(db: PgPool) {
             method_id: m.home,
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap();
@@ -675,6 +677,7 @@ async fn ship_to_pickup_and_cod_rules(db: PgPool) {
             method_id: m.pickup,
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap_err();
@@ -690,6 +693,7 @@ async fn ship_to_pickup_and_cod_rules(db: PgPool) {
                 ..point()
             }),
         },
+        None,
     )
     .await
     .unwrap_err();
@@ -714,6 +718,7 @@ async fn ship_to_pickup_and_cod_rules(db: PgPool) {
             method_id: m.home,
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap();

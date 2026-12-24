@@ -58,6 +58,7 @@ use crate::tenancy::CheckoutMode;
 /// Idempotency operation of order placement (scoped to the cart).
 const PLACE_OP: &str = "POST /checkout/place-order";
 const VIES_ANSWER_HOLDS: chrono::Duration = chrono::Duration::hours(1);
+const VIES_OUTAGE_HOLDS: chrono::Duration = chrono::Duration::minutes(5);
 /// Order numbers start here (six digits; at most ten, they are the variable symbol, A25).
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
@@ -244,12 +245,13 @@ struct State {
     payment_method: Option<MethodKind>,
     company: Option<Company>,
     vies_check: Option<ViesCheck>,
+    pickup_country: Option<String>,
 }
 
 async fn state(tx: &mut TenantTx, cart_id: Uuid) -> Result<State, Error> {
     let r = sqlx::query!(
         "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,
-                pickup_point, payment_method, company, vies_check
+                pickup_point, payment_method, company, vies_check, pickup_country
          FROM carts WHERE id = $1",
         cart_id
     )
@@ -270,6 +272,7 @@ async fn state(tx: &mut TenantTx, cart_id: Uuid) -> Result<State, Error> {
             .transpose()?,
         company: from_json(r.company)?,
         vies_check: from_json(r.vies_check)?,
+        pickup_country: r.pickup_country,
     })
 }
 
@@ -411,9 +414,10 @@ pub async fn vat_number_to_check(
         .as_ref()
         .filter(|c| c.vat_number == number)
         .map(|c| &c.answer);
-    let status = known.map(|a| a.status);
     let ask = match when {
-        VatCheck::Addresses => matches!(status, None | Some(ViesStatus::Unavailable)),
+        VatCheck::Addresses => known.is_none_or(|a| {
+            a.status == ViesStatus::Unavailable && Utc::now() - a.checked_at > VIES_OUTAGE_HOLDS
+        }),
         VatCheck::Options => known.is_none(),
         VatCheck::Placement => known.is_some_and(|a| {
             a.status == ViesStatus::Valid && Utc::now() - a.checked_at > VIES_ANSWER_HOLDS
@@ -459,16 +463,21 @@ fn sale<'a>(
             .or(st.billing.as_ref())
             .map_or("", |a| a.country.as_str()),
         personal_pickup: method.is_some_and(|m| m.carrier == Carrier::PersonalPickup),
+        pickup_point: method
+            .filter(|m| m.carrier.needs_pickup_point())
+            .map(|_| st.pickup_country.as_deref()),
     }
 }
 
 /// Selects a shipping method (and the pickup point for pickup carriers). A COD payment
-/// selection is dropped when the new method does not allow COD.
+/// selection is dropped when the new method does not allow COD. `confirmed_country`: where the
+/// carrier itself says the point is.
 pub async fn set_shipping(
     tx: &mut TenantTx,
     ctx: &Context,
     cart: &cart::CartRef,
     input: &ShippingInput,
+    confirmed_country: Option<&str>,
 ) -> Result<(), Error> {
     let method = shipping::get(tx, input.method_id)
         .await
@@ -502,12 +511,13 @@ pub async fn set_shipping(
         "UPDATE carts SET shipping_method_id = $2, pickup_point = $3,
              payment_method = CASE WHEN payment_method = 'cod' AND NOT $4 THEN NULL
                                    ELSE payment_method END,
-             updated_at = now()
+             pickup_country = $5, updated_at = now()
          WHERE id = $1",
         cart.id,
         method.id,
         pickup.as_ref().map(to_json).transpose()?,
-        method.cod_allowed
+        method.cod_allowed,
+        confirmed_country.filter(|_| pickup.is_some())
     )
     .execute(&mut **tx)
     .await?;

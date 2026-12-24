@@ -265,6 +265,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
             },
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap();

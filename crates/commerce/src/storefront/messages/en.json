@@ -151,6 +151,7 @@
   "checkout.company_vat_invalid": "Check the VAT number. It must belong to the country of the billing address and start with its prefix.",
   "checkout.vat_exempt": "VAT (exempt)",
   "checkout.vat_number_confirmed": "The price is without VAT. VIES confirmed the VAT number and we send the goods to another EU country.",
+  "checkout.delivery_country_unconfirmed": "The carrier did not confirm the country of the pickup point, so we charge VAT.",
   "checkout.vies_unavailable": "VIES could not check the VAT number right now, so we charge VAT.",
   "checkout.vat_number_invalid": "VIES did not confirm this VAT number, so we charge VAT.",
   "checkout.company_dic": "Tax ID (DIČ)",

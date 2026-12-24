@@ -15,6 +15,7 @@ use crate::common::*;
 struct Vies {
     answer: Arc<Mutex<Value>>,
     asked: Arc<Mutex<Vec<Value>>>,
+    held: Arc<tokio::sync::RwLock<()>>,
 }
 
 impl Vies {
@@ -22,12 +23,14 @@ impl Vies {
         let vies = Self {
             answer: Arc::new(Mutex::new(json!({"valid": true}))),
             asked: Arc::default(),
+            held: Arc::default(),
         };
         let stub = vies.clone();
         let router = axum::Router::new().route(
             "/check-vat-number",
             axum::routing::post(move |axum::Json(body): axum::Json<Value>| async move {
                 stub.asked.lock().unwrap().push(body);
+                drop(stub.held.read().await);
                 axum::Json(stub.answer.lock().unwrap().clone())
             }),
         );
@@ -69,52 +72,59 @@ async fn setup(db: PgPool) -> Ctx {
         vies: client,
         ..state(runtime.clone(), &jwks, Duration::from_secs(30))
     };
-    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
-        .await
-        .unwrap();
-    let home = commerce::shipping::create(
-        &mut tx,
-        "t",
-        &ShippingMethodInput {
-            market_id: shop.sk,
-            carrier: Carrier::Ppl,
-            name_i18n: [("sk".to_owned(), "PPL".to_owned())].into(),
-            description_i18n: Default::default(),
-            price_minor: 390,
-            free_over_minor: None,
-            weight_tiers: vec![],
-            cod_allowed: false,
-            cod_fee_minor: 0,
-            active: true,
-            position: 0,
-        },
-    )
-    .await
-    .unwrap()
-    .id;
-    commerce::payments::configure(
-        &mut tx,
-        "t",
-        &s.checkout.payments,
-        shop.sk,
-        MethodKind::Fake,
-        &PaymentMethodInput {
-            enabled: true,
-            name_i18n: Default::default(),
-            timeout_minutes: None,
-            position: 0,
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    Ctx {
+    let mut c = Ctx {
         vies,
         runtime,
         s,
         shop,
-        home,
+        home: Uuid::nil(),
         _jwks: jwks,
+    };
+    c.prepare_shop().await;
+    c
+}
+
+impl Ctx {
+    async fn prepare_shop(&mut self) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        self.home = commerce::shipping::create(
+            &mut tx,
+            "t",
+            &ShippingMethodInput {
+                market_id: self.shop.sk,
+                carrier: Carrier::Ppl,
+                name_i18n: [("sk".to_owned(), "PPL".to_owned())].into(),
+                description_i18n: Default::default(),
+                price_minor: 390,
+                free_over_minor: None,
+                weight_tiers: vec![],
+                cod_allowed: false,
+                cod_fee_minor: 0,
+                active: true,
+                position: 0,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        commerce::payments::configure(
+            &mut tx,
+            "t",
+            &self.s.checkout.payments,
+            self.shop.sk,
+            MethodKind::Fake,
+            &PaymentMethodInput {
+                enabled: true,
+                name_i18n: Default::default(),
+                timeout_minutes: None,
+                position: 0,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
     }
 }
 
@@ -591,6 +601,7 @@ async fn an_exempt_prepaid_order_is_invoiced_at_dispatch_without_what_was_refund
     assert_eq!(note.totals.vat_minor, 0);
     assert_eq!(note.vat_treatment, invoice.vat_treatment);
     assert_eq!(note.customer, invoice.customer);
+    sold.assert_documents_match_the_money().await;
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -642,4 +653,423 @@ async fn another_shipping_country_drops_the_vies_answer(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{view}");
     assert_eq!(view["vat_decision"]["reason"], "vies_unavailable");
     assert_eq!(c.vies.asked().len(), 2);
+}
+
+async fn serve(router: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    url
+}
+
+impl Ctx {
+    /// Packeta answers every point check with `answer`; `null` is an outage.
+    async fn with_packeta(mut self, answer: Value) -> (Self, Uuid) {
+        let url = serve(axum::Router::new().route(
+            "/validate",
+            axum::routing::post(move || async move {
+                if answer.is_null() {
+                    return Err(StatusCode::INTERNAL_SERVER_ERROR);
+                }
+                Ok(axum::Json(answer))
+            }),
+        ))
+        .await;
+        self.s.carriers = Some(
+            commerce::carriers::Carriers::new(
+                "http://127.0.0.1:1".into(),
+                format!("{url}/validate"),
+                "http://127.0.0.1:1".into(),
+                None,
+            )
+            .unwrap(),
+        );
+        self.s.checkout = Arc::new(commerce::checkout::Settings {
+            packeta: Some(commerce::checkout::PacketaWidget {
+                script_url: "http://widget.test/library.js".into(),
+                api_key: "0123456789abcdef".into(),
+            }),
+            ..(*self.s.checkout).clone()
+        });
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        let pickup = commerce::shipping::create(
+            &mut tx,
+            "t",
+            &ShippingMethodInput {
+                market_id: self.shop.sk,
+                carrier: Carrier::PacketaPickup,
+                name_i18n: [("sk".to_owned(), "Packeta".to_owned())].into(),
+                description_i18n: Default::default(),
+                price_minor: 390,
+                free_over_minor: None,
+                weight_tiers: vec![],
+                cod_allowed: false,
+                cod_fee_minor: 0,
+                active: true,
+                position: 1,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        tx.commit().await.unwrap();
+        (self, pickup)
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_pickup_point_is_exempt_only_when_packeta_confirms_its_country(db: PgPool) {
+    let c = setup(db).await;
+    let at = |country: &str| json!({"isValid": true, "point": {"address": {"country": country}}});
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    commerce::inventory::adjust(
+        &mut tx,
+        "t",
+        c.shop.variants[0],
+        "more",
+        &commerce::inventory::Adjustment {
+            delta: Some(10),
+            on_hand: None,
+            note: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let mut c = c;
+    for (answer, reason, total) in [
+        (at("sk"), "vat_number_confirmed", EXEMPT),
+        (at("cz"), "delivery_country_unconfirmed", TAXED),
+        (Value::Null, "delivery_country_unconfirmed", TAXED),
+        (
+            json!({"isValid": true}),
+            "delivery_country_unconfirmed",
+            TAXED,
+        ),
+    ] {
+        let pickup;
+        (c, pickup) = c.with_packeta(answer.clone()).await;
+        let cart = c.checkout_cart(3).await;
+        c.fill(&cart, Some(slovak_company())).await;
+        let (status, view) = c
+            .step(
+                &cart,
+                "shipping",
+                json!({"method_id": pickup, "pickup_point": {"id": "4101", "name": "Z-BOX",
+                       "street": "Obchodná 1", "city": "Bratislava", "zip": "811 06",
+                       "country": "SK"}}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(view["vat_decision"]["reason"], reason, "{answer}");
+        assert_eq!(view["totals"]["total"]["amount_minor"], total);
+        let (status, placed) = c.place(&cart, &view, "k").await;
+        assert_eq!(status, StatusCode::CREATED, "{placed}");
+        assert_eq!(c.order(&placed).await["vat_decision"]["reason"], reason);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_cannot_send_an_exempt_order_to_another_country(db: PgPool) {
+    let c = setup(db).await;
+    let sold = c.sell(Some(slovak_company())).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE markets SET country_codes = '{SK,CZ}'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let domestic = commerce::checkout::CheckoutAddress {
+        name: "Eva Kováčová".into(),
+        company: None,
+        street: "Dlouhá 1".into(),
+        city: "Praha".into(),
+        postal_code: "110 00".into(),
+        country: "CZ".into(),
+        phone: None,
+    };
+    let refused =
+        commerce::fulfillment::update_shipping_address(&mut tx, "t", sold.order, &domestic)
+            .await
+            .unwrap_err();
+    assert_eq!(refused.code(), "country_change_not_allowed");
+}
+
+type Payout = Arc<Mutex<(String, Option<Uuid>)>>;
+
+impl Ctx {
+    async fn with_card_payouts(mut self) -> (Self, Payout) {
+        let payout: Payout = Arc::new(Mutex::new(("pending".into(), None)));
+        let (listed, sent) = (payout.clone(), payout.clone());
+        let api_url = serve(
+            axum::Router::new().route(
+                "/v1/refunds",
+                axum::routing::get(move || async move {
+                    let (status, refund) = listed.lock().unwrap().clone();
+                    let known = refund.map(
+                        |id| json!({"id": "re_1", "status": status, "metadata": {"refund_id": id}}),
+                    );
+                    axum::Json(
+                        json!({"data": known.into_iter().collect::<Vec<_>>(), "has_more": false}),
+                    )
+                })
+                .post(move || async move {
+                    axum::Json(json!({"id": "re_1", "status": sent.lock().unwrap().0}))
+                }),
+            ),
+        )
+        .await;
+        self.s.checkout = Arc::new(commerce::checkout::Settings {
+            payments: commerce::payments::Payments {
+                stripe: Some(commerce::payments::stripe::Stripe::new(
+                    &platform::config::StripeConfig {
+                        mode: platform::config::StripeMode::Simulator,
+                        api_url: api_url.parse().unwrap(),
+                        secret_key: "sk_test_x".into(),
+                        publishable_key: None,
+                        webhook_secret: "whsec_test_0123456789".into(),
+                    },
+                    reqwest::Client::new(),
+                )),
+                ..self.s.checkout.payments.clone()
+            },
+            ..(*self.s.checkout).clone()
+        });
+        (self, payout)
+    }
+}
+
+impl Ctx {
+    async fn stripe_reports(&self, refund: Uuid, status: &str) {
+        let stripe = self.s.checkout.payments.stripe.as_ref().unwrap();
+        let event = json!({"id": format!("evt_{refund}"), "object": "event",
+            "type": "refund.updated", "livemode": false, "account": self.account(),
+            "created": now(), "data": {"object": {"id": "re_1", "object": "refund",
+                "payment_intent": "pi_1", "amount": 422, "currency": "eur", "status": status,
+                "metadata": {"refund_id": refund}}}});
+        let body = serde_json::to_vec(&event).unwrap();
+        let signature = stripe.sign(&body, chrono::Utc::now()).unwrap();
+        assert!(
+            commerce::payments::stripe::receive(&self.runtime, stripe, &signature, &body)
+                .await
+                .unwrap()
+        );
+        let id: Uuid =
+            sqlx::query_scalar("SELECT id FROM platform.provider_events WHERE event_id = $1")
+                .bind(event["id"].as_str().unwrap())
+                .fetch_one(&self.runtime)
+                .await
+                .unwrap();
+        commerce::payments::stripe::process_event(&self.runtime, id)
+            .await
+            .unwrap();
+    }
+
+    fn account(&self) -> String {
+        format!("acct_{}", self.shop.tenant.simple())
+    }
+}
+
+impl Sold<'_> {
+    async fn paid_by_card(&self) {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO stripe_accounts (tenant_id, account_id, livemode) VALUES ($1, $2, false)",
+        )
+        .bind(self.c.shop.tenant)
+        .bind(self.c.account())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE payment_attempts SET method = 'stripe', provider_ref = 'pi_1'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Invoices and credit notes add up to the money the shop keeps.
+    async fn assert_documents_match_the_money(&self) {
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        let (documented, kept): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT coalesce(sum(total_minor), 0)::bigint FROM invoices),
+                    (SELECT total_minor FROM orders)
+                    - (SELECT coalesce(sum(amount_minor), 0)::bigint FROM refunds
+                       WHERE status = 'succeeded')",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(documented, kept);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_pending_at_dispatch_is_credited_once_and_only_if_it_succeeds(db: PgPool) {
+    use commerce::invoicing::Issued;
+    let (mut c, payout) = setup(db.clone()).await.with_card_payouts().await;
+    for (settled, credited) in [("succeeded", true), ("failed", false)] {
+        c.shop = testkit::storefront::shop(&c.runtime, settled).await;
+        c.prepare_shop().await;
+        *payout.lock().unwrap() = ("pending".into(), None);
+        let sold = c.sell(Some(slovak_company())).await;
+        sold.paid_by_card().await;
+        let input = commerce::refunds::RefundInput {
+            lines: vec![commerce::invoicing::document::RefundLine {
+                order_line_id: sold.line,
+                quantity: 1,
+            }],
+            ..Default::default()
+        };
+        let _ = commerce::refunds::refund_order(
+            &c.runtime,
+            &c.s.checkout.payments,
+            &c.s.public_urls,
+            c.shop.tenant,
+            "t",
+            sold.order,
+            &input,
+        )
+        .await;
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let (refund, status): (Uuid, String) = sqlx::query_as("SELECT id, status FROM refunds")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        assert_eq!(status, "pending");
+
+        sold.dispatch().await;
+        let Issued::New(invoice) = sold.issue().await else {
+            panic!("no invoice at dispatch");
+        };
+        assert_eq!(sold.document(invoice).await.totals.gross_minor, EXEMPT);
+
+        *payout.lock().unwrap() = (settled.into(), Some(refund));
+        c.stripe_reports(refund, settled).await;
+        let queued: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM queue.jobs
+             WHERE kind = 'refunds.finalize' AND idempotency_key = 'refund_settled:' || $1::text",
+        )
+        .bind(refund)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(
+            queued, 1,
+            "the settled refund is finished even after its job gave up"
+        );
+        commerce::refunds::resume(
+            &c.runtime,
+            &c.s.checkout.payments,
+            &c.s.public_urls,
+            c.shop.tenant,
+            refund,
+        )
+        .await
+        .unwrap();
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let notes: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM invoices WHERE kind = 'credit_note'")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        drop(tx);
+        assert_eq!(notes, i64::from(credited), "{settled}");
+        sold.assert_documents_match_the_money().await;
+    }
+}
+
+impl Ctx {
+    async fn revoke_capability_while_vies_answers(&self, asked: usize) {
+        while self.vies.asked().len() < asked {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE carts SET checkout_token_hash = sha256('another') WHERE company IS NOT NULL",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn stored_vies_status(&self) -> Option<String> {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query_scalar("SELECT vies_check->>'status' FROM carts WHERE company IS NOT NULL")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_capability_revoked_while_vies_answers_reads_and_writes_nothing(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let hold = c.vies.held.clone().write_owned().await;
+    let ((status, body), ()) = tokio::join!(c.addresses(&cart, Some(slovak_company())), async {
+        c.revoke_capability_while_vies_answers(1).await;
+        drop(hold);
+    });
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.to_string().contains("50123456"));
+    assert_eq!(c.stored_vies_status().await, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_capability_revoked_during_the_check_at_placement_places_nothing(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, Some(slovak_company())).await;
+    c.age_vies_answer(61).await;
+    c.vies.answers(down());
+    let hold = c.vies.held.clone().write_owned().await;
+    let ((status, body), ()) = tokio::join!(c.place(&cart, &view, "k"), async {
+        c.revoke_capability_while_vies_answers(2).await;
+        drop(hold);
+    });
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(c.stored_vies_status().await.as_deref(), Some("valid"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_scripted_submit_after_a_409_goes_through_with_vies_back_up(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let shown = c.fill(&cart, Some(slovak_company())).await;
+    c.age_vies_answer(61).await;
+    c.vies.answers(down());
+    let (status, _) = c.place(&cart, &shown, "k-1").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    c.vies.answers(json!({"valid": true}));
+    let (status, _) = c
+        .step(&cart, "contact", json!({"email": "eva@example.test"}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, view) = c.addresses(&cart, Some(slovak_company())).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["totals"]["total"]["amount_minor"], TAXED);
+    let (status, placed) = c.place(&cart, &view, "k-2").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    assert_eq!(c.order(&placed).await["total"]["amount_minor"], TAXED);
 }

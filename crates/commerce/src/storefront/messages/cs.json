@@ -151,6 +151,7 @@
   "checkout.company_vat_invalid": "Zkontrolujte DIČ plátce DPH. Musí patřit zemi fakturační adresy a začínat její předponou.",
   "checkout.vat_exempt": "DPH (osvobozeno)",
   "checkout.vat_number_confirmed": "Cena je bez DPH. Číslo plátce je ověřené ve VIES a zboží posíláme do jiné země EU.",
+  "checkout.delivery_country_unconfirmed": "Zemi výdejního místa se nepodařilo ověřit u dopravce, proto účtujeme DPH.",
   "checkout.vies_unavailable": "Číslo plátce DPH se teď nepodařilo ověřit ve VIES, proto účtujeme DPH.",
   "checkout.vat_number_invalid": "VIES toto číslo plátce DPH nepotvrdil, proto účtujeme DPH.",
   "checkout.company_dic": "DIČ",

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,\n                r.reason, r.amount_minor, r.provider_ref, a.method\n         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id WHERE r.id = $1",
+  "query": "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,\n                r.reason, r.amount_minor, r.provider_ref, a.method,\n                coalesce(o.vat_decision->>'treatment' = 'intra_eu_exempt', false) AS \"exempt!\"\n         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id\n         JOIN orders o ON o.id = r.order_id WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,12 @@
             "name": "method"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "exempt!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -129,8 +135,9 @@
       true,
       false,
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "315164b84759fcc65a499878bd5ec11f8e19acda957037d27949d6c60939d26f"
+  "hash": "aea88219964995e933e823dd3600c528baaa505e7689d6a63c7ed30f66a410db"
 }
