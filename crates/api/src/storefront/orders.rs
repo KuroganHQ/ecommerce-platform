@@ -17,7 +17,7 @@ use commerce::orders::{self, OrderView, PaymentView};
 use commerce::payments::{self, Outcome, stripe};
 use commerce::storefront::Context;
 use platform::Error;
-use platform::db::TenantTx;
+use platform::db::{TenantTx, tenant_snapshot};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -136,13 +136,18 @@ pub(super) async fn authorize(
 }
 
 async fn read(
-    tx: &mut TenantTx,
-    ctx: &Context,
+    s: &AppState,
+    shopper: &Shopper,
     headers: &HeaderMap,
     r: &OrderRef,
 ) -> Result<OrderView, Error> {
-    let a = authorize(tx, ctx, headers, r).await?;
-    let mut view = orders::view(tx, a.order).await?;
+    let a = with_ctx(s, shopper, async |tx, ctx| {
+        authorize(tx, ctx, headers, r).await
+    })
+    .await?;
+    let mut tx = tenant_snapshot(&s.db, shopper.tenant_id).await?;
+    let mut view = orders::view(&mut tx, a.order).await?;
+    tx.commit().await?;
     view.payment.can_pay = a.access != Access::Read;
     view.payment.pays_by_link = a.access == Access::PayByLink;
     view.payment.can_retry &= view.payment.can_pay;
@@ -166,10 +171,7 @@ async fn get_order(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        read(tx, ctx, &headers, &r).await
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?;
     Ok(no_store(Json(view).into_response()))
 }
 
@@ -191,10 +193,7 @@ async fn get_payment(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        Ok(read(tx, ctx, &headers, &r).await?.payment)
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?.payment;
     Ok(no_store(Json(view).into_response()))
 }
 
@@ -343,9 +342,6 @@ async fn simulate_attempt(
     })
     .await?;
     stripe::simulate_payment(&s.db, stripe, shopper.tenant_id, attempt, input.outcome).await?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        Ok(read(tx, ctx, &headers, &r).await?.payment)
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?.payment;
     Ok(no_store((StatusCode::ACCEPTED, Json(view)).into_response()))
 }

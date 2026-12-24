@@ -695,6 +695,62 @@ async fn staff_confirm_the_items_they_saw_and_not_only_the_totals(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn several_added_items_keep_the_order_staff_asked_for(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let id = c.place("bank_transfer").await.id;
+    let [first, second] = c.pay.shop.variants;
+    let changes = json!({"add": [{"variant_id": second}, {"variant_id": first}]});
+    sqlx::raw_sql("CREATE SEQUENCE cart_line_ids; GRANT USAGE ON cart_line_ids TO app_runtime")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut shown = Vec::new();
+    for ids in [
+        "ALTER TABLE cart_lines ALTER COLUMN id
+         SET DEFAULT lpad(nextval('cart_line_ids')::text, 32, '0')::uuid",
+        "ALTER TABLE cart_lines ALTER COLUMN id
+         SET DEFAULT lpad((1000000 - nextval('cart_line_ids'))::text, 32, '0')::uuid",
+    ] {
+        sqlx::raw_sql(ids).execute(&db).await.unwrap();
+        let (status, preview) = c.preview(id, &changes).await;
+        assert_eq!(status, StatusCode::OK, "{preview}");
+        shown.push(preview);
+    }
+    assert_eq!(shown[0], shown[1]);
+    let (status, body) = c.confirm(id, &changes, &shown[0], "k").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let order = c.order(id).await;
+    assert_eq!(order["order"]["lines"][1]["variant_id"], json!(second));
+    assert_eq!(order["order"]["lines"][2]["variant_id"], json!(first));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_order_page_shows_a_total_and_a_payment_request_that_belong_together(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let placed = c.place("stripe").await;
+    let old = last_attempt(&c.order(placed.id).await);
+    let mut change = c.tx().await;
+    for sql in [
+        "LOCK TABLE payment_attempts IN ACCESS EXCLUSIVE MODE",
+        "UPDATE orders SET total_minor = 35700",
+        "UPDATE payment_attempts SET status = 'expired'",
+        "INSERT INTO payment_attempts (tenant_id, order_id, method, amount_minor, currency)
+         SELECT tenant_id, id, 'stripe', 35700, 'CZK' FROM orders",
+    ] {
+        sqlx::query(sql).execute(&mut *change).await.unwrap();
+    }
+    let page = Call::get(&placed.page).header("x-cart-token", placed.cart.clone());
+    let ((status, page, _), ()) = tokio::join!(c.pay.sf(page), async {
+        waiting(&db, 1).await;
+        change.commit().await.unwrap();
+    });
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"]["amount_minor"], 20_800);
+    assert_eq!(page["payment"]["attempt"]["id"], json!(old));
+    assert_eq!(page["payment"]["attempt"]["status"], "pending");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_transfer_assigned_during_the_change_does_not_pay_the_new_total(db: PgPool) {
     let c = setup(db.clone()).await;
     let id = c.place("bank_transfer").await.id;

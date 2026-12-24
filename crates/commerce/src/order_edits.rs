@@ -367,7 +367,10 @@ async fn todays_items(
     for line in add {
         cart::add_line(tx, ctx, &cart, line).await?;
     }
-    let today = cart::priced(tx, ctx, id).await?;
+    let mut today = cart::priced(tx, ctx, id).await?;
+    today
+        .lines
+        .sort_by_key(|l| add.iter().position(|a| a.variant_id == l.variant_id));
     sqlx::query("ROLLBACK TO SAVEPOINT todays_items")
         .execute(&mut **tx)
         .await?;
