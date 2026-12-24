@@ -1480,6 +1480,19 @@ export const en = {
       details: "Show the steps and the code",
       acceptHint:
         "Look at the preview first. Accepting does not change your shop yet: you publish the version in the next step.",
+      phases: {
+        waiting: "Waiting for its turn.",
+        reading: "AI is reading your theme.",
+        changing: "AI is changing the theme.",
+        building: "We are building the new version.",
+        checking: "We are checking the new version: speed, accessibility and a purchase.",
+      },
+      marks: {
+        running: "Checks still running",
+        passed: "Passed all checks",
+        failed: "Did not pass the checks",
+      },
+      stopped: "This edit was stopped, so it cannot be accepted.",
     },
     viewShop: "View shop",
     now: "Your shop now",
@@ -1576,6 +1589,8 @@ export const en = {
     parts: "Parts of the page",
     pendingShortText:
       "We build it, check its accessibility and the size of its scripts, and take pictures of it. It usually takes about a minute. You can leave this page.",
+    previewWidth: "Preview width",
+    widths: { phone: "Phone", computer: "Computer" },
   },
   nav: {
     themes: "Theme",

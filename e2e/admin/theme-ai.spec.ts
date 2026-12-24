@@ -61,7 +61,14 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
 
   // The run: tool steps, a real build + gates (the agent's functional check included).
   const run = ai.getByRole("article").filter({ hasText: prompt });
-  await expect(run.getByText("Ready for review")).toBeVisible({ timeout: 12 * 60_000 });
+  const preview = run.getByRole("region", { name: /^Preview of version \d+$/ });
+  await expect(preview.getByText("Checks still running")).toBeVisible({ timeout: 5 * 60_000 });
+  await expect(preview.locator("iframe").contentFrame().locator("[data-ai-edit]")).toHaveText(note);
+  await expect(run.getByRole("button", { name: /Accept|Publish/ })).toHaveCount(0);
+  await expect(run.getByRole("heading").getByText("Ready for review")).toBeVisible({
+    timeout: 12 * 60_000,
+  });
+  await expect(preview.getByText("Passed all checks")).toBeVisible();
   await expect(run.getByText(/Version \d+ passed all checks\./)).toBeVisible();
   await run.locator("summary").filter({ hasText: "Show the steps and the code" }).click();
   await expect(run.getByText("Ran the checks")).toBeVisible();

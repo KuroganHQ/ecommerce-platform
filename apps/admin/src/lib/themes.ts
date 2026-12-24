@@ -211,6 +211,52 @@ export function runTone(status: string): Tone {
   return "neutral";
 }
 
+export type RunPhase = "waiting" | "reading" | "changing" | "building" | "checking";
+
+export function runPhase(
+  run: AiRun,
+  steps: readonly Pick<Schemas["AiThemeStep"], "tool" | "ok" | "at">[],
+  versions: readonly Revision[],
+): RunPhase {
+  if (run.status === "queued") return "waiting";
+  const last = steps.at(-1);
+  if (run.revision_id) {
+    const version = versions.find((v) => v.id === run.revision_id);
+    const reported =
+      version &&
+      !PENDING.has(version.status) &&
+      last &&
+      Date.parse(last.at) > Date.parse(version.status_changed_at);
+    if (!reported) return version?.artifact_id ? "checking" : "building";
+  }
+  if (last?.tool === "run_checks") return last.ok ? "checking" : "changing";
+  return last?.tool === "write_file" || last?.tool === "delete_file" ? "changing" : "reading";
+}
+
+export function builtVersions(
+  run: Pick<Schemas["AiThemeRunSummary"], "created_at" | "revision_number">,
+  versions: readonly Revision[],
+): Revision[] {
+  const last = run.revision_number ?? 0;
+  return versions
+    .filter(
+      (v) =>
+        v.change === "ai" &&
+        v.artifact_id &&
+        v.number <= last &&
+        Date.parse(v.created_at) >= Date.parse(run.created_at),
+    )
+    .sort((a, b) => b.number - a.number);
+}
+
+export function previewMark(
+  versionStatus: string,
+  runStatus: string,
+): "running" | "passed" | "failed" {
+  if (!PENDING.has(versionStatus) && versionStatus !== "failed") return "passed";
+  return RUN_ACTIVE.has(runStatus) ? "running" : "failed";
+}
+
 export type DiffKind = "file" | "hunk" | "add" | "del" | "ctx";
 
 /** A unified diff split into lines tagged for colouring (no HTML is ever built from it). */
