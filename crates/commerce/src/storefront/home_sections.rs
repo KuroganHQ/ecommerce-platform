@@ -71,21 +71,18 @@ pub enum HomeSectionContent {
     },
 }
 
-/// Why a section shows nothing.
+/// Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
+/// are gone. `no_products`: none is sold in the market. `collection_closed`: it is gone, has not
+/// started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmptyReason {
-    /// The shop has no main category, or the chosen ones are gone.
     NoCategories,
-    /// None of its products is sold in the market.
     NoProducts,
-    /// All of its products are sold out.
     SoldOut,
-    /// The collection is gone, has not started or has ended.
     CollectionClosed,
     NoPosts,
-    /// Fewer than two sections stand between the personal picks and the hero.
-    TooHigh,
+    PicksTooHigh,
 }
 
 pub(super) struct Category {
@@ -159,7 +156,7 @@ impl<'a> Resolver<'a> {
             let id = section.id.clone();
             let content = match section.kind {
                 HomeSectionKind::ForYou {} if !picks_fit(&sections[..i], market) => {
-                    Err(EmptyReason::TooHigh)
+                    Err(EmptyReason::PicksTooHigh)
                 }
                 _ => self.content(tx, page, &section.kind).await?,
             };

@@ -9,7 +9,7 @@ export async function missingTexts(page: Page, texts: HomeText[]): Promise<strin
       .filter((a) => a.checkVisibility())
       .map((a) => a.innerText),
   }));
-  const plain = (s: string) => s.replace(/\s+/g, " ").toLowerCase();
+  const plain = (s: string) => s.replace(/\s+/g, "").toLowerCase();
   const all = plain(shown.page);
   const links = shown.links.map(plain);
   return texts

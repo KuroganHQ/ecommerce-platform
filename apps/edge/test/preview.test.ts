@@ -25,7 +25,6 @@ const api = fakeApi();
 const resolveCalls: string[] = [];
 const counters = new Counters();
 
-/** The API's preview resolution: these three tokens are valid for revision 7 of demo, nothing else. */
 const upstream = async (req: Request) => {
   const url = new URL(req.url);
   if (url.pathname === "/internal/v1/previews/resolve") {

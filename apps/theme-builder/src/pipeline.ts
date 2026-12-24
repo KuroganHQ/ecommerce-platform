@@ -36,7 +36,6 @@ export interface CheckSpec {
   artifact_id: string;
   preview_host: string;
   preview_token: string;
-  /** Shows the home page with every section at its limits, measured in place of the shop's own. */
   home_token: string;
   home_texts: HomeText[];
   pages: string[];

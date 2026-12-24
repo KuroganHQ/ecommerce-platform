@@ -429,7 +429,7 @@ describe("pipeline", () => {
     thirdPartyOrigins: [],
     axe: [],
     cspViolations: [],
-    missing: [],
+    missingTexts: [],
     subrequests: 2,
     ...over,
   });
@@ -730,11 +730,11 @@ describe("pipeline", () => {
   });
 
   test("a version that loses a text of a section fails and says on which page", async () => {
-    const missing = ['the section hero does not show its text "01 Léto"'];
+    const missingTexts = ['the section hero does not show its text "01 Léto"'];
     const h = await harness({
       static: passedStatic,
       build: tinyBuild,
-      check: checkOutput({ page: { missing } }),
+      check: checkOutput({ page: { missingTexts } }),
     });
     await h.run();
     const [status, report] = h.statuses.at(-1) ?? [];

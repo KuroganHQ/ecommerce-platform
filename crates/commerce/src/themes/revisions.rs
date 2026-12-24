@@ -711,7 +711,6 @@ pub async fn preview_link(
     })
 }
 
-/// The home page section types the live theme shows. One without section files shows the hero.
 pub(crate) async fn supported_sections(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
     let supported = sqlx::query_scalar!(
         "SELECT a.sections FROM theme_active t
@@ -849,7 +848,12 @@ pub struct FullCheck {
     pub report: Value,
 }
 
-pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result<BuildSpec, Error> {
+pub async fn build_spec(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    keys: &ThemeKeys,
+    id: Uuid,
+) -> Result<BuildSpec, Error> {
     let r = fetch(tx, id, false).await?;
     if r.source_key.is_none() {
         return Err(Error::Conflict {
@@ -859,7 +863,7 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
     }
     let full_check = match (&r.artifact_id, r.check_stage.as_deref()) {
         (Some(artifact), Some("full")) if r.status == "checking" => Some(FullCheck {
-            preview: check_spec(tx, keys, &r, artifact, Utc::now()).await?,
+            preview: check_spec(tx, storage, keys, &r, artifact, Utc::now()).await?,
             report: r.checks.clone(),
         }),
         _ => None,
@@ -981,11 +985,13 @@ pub struct CheckSpec {
 
 async fn check_spec(
     tx: &mut TenantTx,
+    storage: &Storage,
     keys: &ThemeKeys,
     r: &Row,
     artifact_id: &str,
     now: DateTime<Utc>,
 ) -> Result<CheckSpec, Error> {
+    home_limits::store_picture(storage, tx.tenant_id()).await?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
     let supported = sqlx::query_scalar!(
         "SELECT sections FROM platform.theme_artifacts WHERE id = $1",
@@ -999,7 +1005,7 @@ async fn check_spec(
         preview_host: preview_host(r.number, &primary_host(tx).await?),
         preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
         home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
-        home_texts: home_limits::texts(&supported.unwrap_or_default()),
+        home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
         pages: check_pages(tx).await?,
     })
 }
@@ -1038,7 +1044,6 @@ pub async fn attach_artifact(
         files,
     )
     .await?;
-    home_limits::store_picture(storage, tenant).await?;
     let mut tx = tenant_tx(db, tenant).await?;
     let r = fetch(&mut tx, id, true).await?;
     if r.status != "building" {
@@ -1055,7 +1060,7 @@ pub async fn attach_artifact(
     )
     .execute(&mut *tx)
     .await?;
-    let spec = check_spec(&mut tx, keys, &r, artifact_id, now).await?;
+    let spec = check_spec(&mut tx, storage, keys, &r, artifact_id, now).await?;
     tx.commit().await?;
     Ok(spec)
 }

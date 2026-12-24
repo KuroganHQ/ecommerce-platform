@@ -131,7 +131,7 @@ test("the home page of its own token is measured and has to show the texts and b
         .end(
           html(`<h2 style="text-transform:uppercase">01 Na
             <em>léto</em></h2><p hidden>02 Pryč</p>
-          <a href="/x">03 Vybrat</a><p>04 Koupit</p><a href="/y" style="display:none">05 Číst</a>`),
+          <a href="/x"><b style="display:block">03 Vy</b><b style="display:block">brat</b></a><p>04 Koupit</p><a href="/y" style="display:none">05 Číst</a>`),
         );
     },
     [
@@ -148,7 +148,7 @@ test("the home page of its own token is measured and has to show the texts and b
     ],
   );
   expect(code, log).toBe(0);
-  expect(report.results.map((r) => [r.path, r.missing])).toEqual([
+  expect(report.results.map((r) => [r.path, r.missingTexts])).toEqual([
     [
       "/",
       [

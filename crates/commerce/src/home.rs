@@ -134,7 +134,6 @@ impl Content {
 pub enum Shown {
     Live,
     DraftOrLive,
-    /// Every section at its limits, for the check of a theme version.
     Limits,
 }
 
@@ -471,7 +470,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
         detail: "the draft was saved again or dropped; save yours and publish that".into(),
     })?;
     let published = Content::parse(published.sections, published.own_sections)?;
-    sections::check_ready(tx, &published.sections()).await?;
+    sections::check_publishable(tx, &published.sections()).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;

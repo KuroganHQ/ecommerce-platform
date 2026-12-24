@@ -542,7 +542,6 @@ pub async fn home(
     Ok(home_and_gaps(tx, ctx, search, shown).await?.0)
 }
 
-/// The home page, and the ids of the sections it leaves out with the reason.
 pub(crate) async fn home_and_gaps(
     tx: &mut TenantTx,
     ctx: &Context,

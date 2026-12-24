@@ -678,6 +678,8 @@ async fn personal_picks_keep_their_place_in_a_market_added_later(db: PgPool) {
         outline(&c.home(later).await),
         [("hero", ""), ("text_picture", "")]
     );
+    let left_out = json!({"section": "for-you", "market": later, "reason": "picks_too_high"});
+    assert_eq!(c.editor().await["empty_sections"], json!([left_out]));
     let (status, body) = c.admin(Call::post(PUBLISH, saved)).await;
     assert_eq!(
         (status, body["code"].as_str()),
@@ -1156,6 +1158,11 @@ async fn a_theme_is_checked_with_every_section_at_its_limits(db: PgPool) {
     ]
     .map(|kind| of(kind).len());
     assert_eq!((counts, sections.len()), ([1, 2, 3, 1, 1, 4], 12));
+
+    assert!(
+        sections[1..5].iter().all(|s| s["type"] == "text_picture"),
+        "pictures right under the hero compete with it for the network"
+    );
 
     let hero = &sections[0];
     assert_eq!(*hero, {

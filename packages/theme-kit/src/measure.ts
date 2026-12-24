@@ -43,9 +43,7 @@ const { values } = parseArgs({
     explain: { type: "boolean", default: false },
     /** `name=value` sent with every request (the preview token cookie, WP23). */
     cookie: { type: "string" },
-    /** Sent for "/" instead: the preview token of the home page with every section at its limits. */
     "home-cookie": { type: "string" },
-    /** JSON `HomeText[]`: what that home page has to show. */
     "home-texts": { type: "string", default: "[]" },
   },
 });
@@ -264,7 +262,7 @@ for (const { path: p, url, js, rum } of visits) {
     thirdPartyOrigins: js.thirdParty,
     axe: js.axe,
     cspViolations: [...js.csp, ...rum.csp],
-    missing: js.missing,
+    missingTexts: js.missing,
     files: js.files,
     lighthouseRuns: lh,
   });

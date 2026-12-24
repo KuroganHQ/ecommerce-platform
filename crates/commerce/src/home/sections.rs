@@ -377,8 +377,10 @@ async fn check_for_you(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<()
     Ok(())
 }
 
-/// What can change between saving a draft and publishing it, or may stay open in a draft.
-pub(super) async fn check_ready(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<(), Error> {
+pub(super) async fn check_publishable(
+    tx: &mut TenantTx,
+    sections: &[HomeSection],
+) -> Result<(), Error> {
     let undescribed = sections.iter().filter(|s| !s.hidden).find(|s| {
         matches!(&s.kind, HomeSectionKind::TextPicture { image: Some(image), .. }
             if image.alt.is_empty() && !image.decorative)

@@ -1,6 +1,3 @@
-//! The fullest home page a shop can publish. Every new theme version is checked with it, because
-//! publishing a home page runs no check of its own.
-
 use object_store::path::Path;
 use object_store::{Attribute, Attributes, PutOptions, PutPayload};
 use platform::Error;
@@ -22,7 +19,6 @@ use crate::home::sections::{
     MAX_PRODUCTS, MAX_SMALL_CATEGORIES, MAX_TEXT, ProductLayout,
 };
 
-/// Close to [`super::images::MAX_PICTURE_BYTES`].
 const PICTURE: &[u8] = include_bytes!("home_limits.avif");
 const PICTURE_WIDTH: u32 = 1280;
 const PICTURE_HEIGHT: u32 = 960;
@@ -35,7 +31,6 @@ fn picture_path(tenant: Uuid) -> String {
     format!("media/{tenant}/home-limits.avif")
 }
 
-/// The edge serves a shop only files from its own folder, so each shop gets its copy.
 pub(crate) async fn store_picture(storage: &Storage, tenant: Uuid) -> Result<(), Error> {
     let attributes = Attributes::from_iter([(Attribute::ContentType, "image/avif")]);
     storage
@@ -62,7 +57,6 @@ pub struct SectionText {
     pub button: bool,
 }
 
-/// Counts the texts, so none is a part of another, and the pictures, so each one is loaded.
 struct Filler {
     tenant: Uuid,
     texts: usize,
@@ -161,7 +155,6 @@ impl Filler {
         }
     }
 
-    /// Pictures come right after the hero, where they compete with it for the network.
     fn sections(
         &mut self,
         products: &[ProductCard],
@@ -265,8 +258,7 @@ pub(super) async fn fill(
     Ok(())
 }
 
-/// The texts of the fullest page that a theme with files for `supported` sections has to show.
-pub(crate) fn texts(supported: &[String]) -> Vec<SectionText> {
+pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
     let mut found = Vec::new();
     for view in Filler::new(Uuid::nil()).sections(&[], &[], &[]) {
         let (section, texts, button) = match view.content {
@@ -318,7 +310,7 @@ mod tests {
     #[test]
     fn a_lost_text_cannot_hide_behind_another() {
         let all = ["hero", "categories", "products", "blog", "text_picture"].map(str::to_owned);
-        let texts = texts(&all);
+        let texts = required_texts(&all);
         assert_eq!(texts.len(), 3 + 2 + 3 + 1 + 4 * 6);
         assert_eq!(texts.iter().filter(|t| t.button).count(), 5);
         for (i, a) in texts.iter().enumerate() {

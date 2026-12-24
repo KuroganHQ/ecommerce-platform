@@ -65,7 +65,6 @@ impl ThemeKeys {
         self.home_token(tenant, revision, expires, Shown::Live)
     }
 
-    /// A preview token that also names the home page it shows, before the HMAC.
     pub fn home_token(&self, tenant: Uuid, revision: Uuid, expires: i64, home: Shown) -> String {
         let tag = self
             .preview_mac(tenant, revision, expires, home)

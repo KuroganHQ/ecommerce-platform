@@ -102,7 +102,9 @@ async fn build(
     buy: &str,
 ) -> themes::CheckSpec {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
-    let spec = themes::build_spec(&mut tx, &keys(), id).await.unwrap();
+    let spec = themes::build_spec(&mut tx, storage, &keys(), id)
+        .await
+        .unwrap();
     assert_eq!(spec.astro_key_hex.len(), 64);
     themes::builder_status(
         &mut tx,
@@ -507,7 +509,9 @@ async fn uploads_and_limits(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(up.change, "upload");
-    let spec = themes::build_spec(&mut tx, &keys(), up.id).await.unwrap();
+    let spec = themes::build_spec(&mut tx, &storage, &keys(), up.id)
+        .await
+        .unwrap();
     assert!(spec.check_stage.is_none() && spec.full_check.is_none());
 
     // At most 3 builds in flight per tenant.
@@ -579,7 +583,9 @@ async fn a_version_made_with_the_old_colour_form_can_still_go_live(db: PgPool) {
         .execute(&mut *tx)
         .await
         .unwrap();
-    let waiting = themes::build_spec(&mut tx, &keys(), old).await.unwrap();
+    let waiting = themes::build_spec(&mut tx, &storage, &keys(), old)
+        .await
+        .unwrap();
     assert_eq!(waiting.change, "tokens");
     sqlx::query("UPDATE theme_revisions SET status = 'ready', artifact_id = $2 WHERE id = $1")
         .bind(old)
