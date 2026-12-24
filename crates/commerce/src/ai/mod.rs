@@ -117,7 +117,7 @@ impl Ai {
         Self {
             client,
             models: Arc::default(),
-            theme_model: "claude-opus-5-5".into(),
+            theme_model: "claude-opus-5-6".into(),
             prices: Arc::new(PriceTable::default()),
             plan_quotas: Arc::new(BTreeMap::from([("standard".to_owned(), 2_000_000)])),
         }

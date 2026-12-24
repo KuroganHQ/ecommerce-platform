@@ -24,7 +24,7 @@ Spec: §2 D21, §12.1, §12.2, §7.7 (`ai_usage`), §14, A9, A12.
   stay on Sonnet: in a side-by-side check on demo products Haiku made spelling and word-form
   mistakes in Slovak and Czech. `AI_MODELS` overrides single features:
   `alt_text=claude-sonnet-5-6;seo=claude-haiku-5-5`. Keys are the metering names; an unknown
-  key stops the process at start. Theme editing has its own `AI_THEME_MODEL` = `claude-opus-5-5`.
+  key stops the process at start. Theme editing has its own `AI_THEME_MODEL` = `claude-opus-5-6`.
 - Everything slow runs as jobs (`ai.proposal`, `ai.bulk_plan`, `ai.bulk_apply`); the admin
   polls the proposal/plan.
 

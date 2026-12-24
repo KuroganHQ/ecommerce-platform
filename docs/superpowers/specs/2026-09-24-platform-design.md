@@ -48,7 +48,7 @@ Scope of this spec: everything needed to build M1, M2 and M3 **running locally**
 | D18 | Object storage | S3 API. Local **MinIO**. Prod R2 | S3-compatible, zero egress in prod |
 | D19 | Images | Fixed variants generated on upload by the worker (widths 160/320/640/960/1280/1920; AVIF + WebP + original format fallback) | Predictable, cacheable, no runtime transforms locally |
 | D20 | Analytics store | Postgres (monthly partitioned `events`) + daily rollups | Research §7; ClickHouse later |
-| D21 | AI provider | Anthropic Messages API behind an `ai` module; model IDs configurable (defaults: `claude-opus-5-5` for theme code, `claude-sonnet-5` for admin helpers). Deterministic fake provider for tests/local without a key | Latest models, testable without network |
+| D21 | AI provider | Anthropic Messages API behind an `ai` module; model IDs configurable (defaults: `claude-opus-5-6` for theme code, `claude-sonnet-5` for admin helpers). Deterministic fake provider for tests/local without a key | Latest models, testable without network |
 | D22 | Repo | Monorepo: cargo workspace + pnpm workspace; **Biome** for TS lint/format; rustfmt + clippy `-D warnings` | Solo dev, atomic changes |
 | D23 | Local orchestration | Docker Compose + **Caddy** reverse proxy on `*.localhost`; `Makefile` entrypoints | `*.localhost` resolves to loopback in all browsers, so no /etc/hosts edits |
 | D24 | Testing | Rust unit + `#[sqlx::test]` integration; Vitest; **Playwright** e2e on the compose stack; **Lighthouse CI** + **axe** budgets | Completion contract requires real-interface checks |

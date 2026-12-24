@@ -1088,7 +1088,7 @@ pub struct AiConfig {
     /// The model per helper feature: `AI_MODELS` (`feature=model;...`) over the built-in table.
     /// Features neither names use `AI_HELPER_MODEL`, default `claude-sonnet-5-6`.
     pub models: crate::ai::ModelTable,
-    /// `AI_THEME_MODEL`, default `claude-opus-5-5` (AI theme editing, WP24).
+    /// `AI_THEME_MODEL`, default `claude-opus-5-6` (AI theme editing, WP24).
     pub theme_model: String,
     /// `AI_TIMEOUT_SECS` per attempt, default 90.
     pub timeout: std::time::Duration,
@@ -1176,7 +1176,7 @@ impl AiConfig {
             provider,
             base_url,
             models,
-            theme_model: model("AI_THEME_MODEL")?.unwrap_or_else(|| "claude-opus-5-5".into()),
+            theme_model: model("AI_THEME_MODEL")?.unwrap_or_else(|| "claude-opus-5-6".into()),
             timeout: std::time::Duration::from_secs(parsed(lookup, "AI_TIMEOUT_SECS", 90u64)?),
             max_retries: parsed(lookup, "AI_MAX_RETRIES", 2u32)?,
             prices,
@@ -1196,7 +1196,7 @@ mod ai_config_tests {
         assert!(cfg.provider == AiProvider::Fake);
         assert_eq!(cfg.models.get("assistant_chat"), "claude-sonnet-5-6");
         assert_eq!(cfg.models.get("alt_text"), "claude-haiku-5-5");
-        assert_eq!(cfg.theme_model, "claude-opus-5-5");
+        assert_eq!(cfg.theme_model, "claude-opus-5-6");
         assert_eq!(cfg.plan_quotas["standard"], 2_000_000);
         assert_eq!(cfg.base_url.as_str(), "https://api.anthropic.com/");
         // Production without a key never falls back to fixtures.
