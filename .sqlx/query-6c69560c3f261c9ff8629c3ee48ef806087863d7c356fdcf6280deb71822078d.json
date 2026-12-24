@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_settings (tenant_id, logo_asset_id, logo_in_shop) VALUES ($1, $2, true)\n         ON CONFLICT (tenant_id) DO UPDATE SET logo_asset_id = EXCLUDED.logo_asset_id,\n             logo_in_shop = true, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c69560c3f261c9ff8629c3ee48ef806087863d7c356fdcf6280deb71822078d"
+}
