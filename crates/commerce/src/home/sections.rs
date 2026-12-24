@@ -367,7 +367,9 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
         let n = used.entry(name).or_default();
         *n += 1;
         if *n > most {
-            return Err(refuse(format!("at most {most} {name} on a home page")));
+            return Err(
+                refuse(format!("at most {most} {name} on a home page")).in_field(&section.id)
+            );
         }
         section.kind.check().map_err(|e| e.in_field(&section.id))?;
     }

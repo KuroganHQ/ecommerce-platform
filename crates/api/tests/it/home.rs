@@ -765,6 +765,10 @@ async fn a_refusal_names_the_section_and_its_field(db: PgPool) {
             "{body}"
         );
     }
+    let blog = |id: &str| json!({"id": id, "type": "blog"});
+    let two = json!({ "hero": {}, "sections": [blog("s-one"), blog("s-two")] });
+    let (_, body) = c.admin(Call::put(DRAFT, two)).await;
+    assert_eq!(body["field"], "s-two", "one blog too many: {body}");
     let long = json!({ "hero": { "title": { "cs": "x".repeat(81) } } });
     let (_, body) = c.admin(Call::put(DRAFT, long)).await;
     assert_eq!(body["field"], "hero.title.cs", "{body}");

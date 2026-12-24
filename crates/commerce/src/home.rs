@@ -261,8 +261,8 @@ pub struct EmptySection {
 pub struct HomeEditor {
     /// Send it with a save; after the save, `draft` is the id it returned.
     pub revision: HomeRevision,
-    /// The e-mail of who changed the draft or the live page last; null before the first change and
-    /// for people who left the team.
+    /// The e-mail of who saved the draft or published the live page last; null before the first
+    /// change and for people who left the team. A discarded draft leaves no name.
     pub changed_by: Option<String>,
     /// The live hero.
     pub hero: HomeHero,
@@ -384,6 +384,7 @@ pub async fn editor(
     urls: &PublicUrls,
     now: DateTime<Utc>,
 ) -> Result<HomeEditor, Error> {
+    let revision = revision(tx).await?;
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
     let winner_since = experiments::hero_promoted_at(tx).await?;
     let (hero, sections) = page(tx, Shown::Live).await?;
@@ -394,7 +395,7 @@ pub async fn editor(
     let mut whole = vec![HomeSection::hero(edited_hero.clone())];
     whole.extend(edited.iter().cloned());
     Ok(HomeEditor {
-        revision: revision(tx).await?,
+        revision,
         changed_by: changed_by(tx).await?,
         missing_translations: missing_translations(tx, &whole).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
