@@ -5,8 +5,10 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 use commerce::consent::{self, ConsentPurpose, Subject, well_formed_anon};
 use commerce::experiments::{self, Assignment};
+use commerce::home::Shown;
 use commerce::recommendations::engine::{self, Target, Visitor};
 use commerce::redirects::{self, ResolvedRedirect};
 use commerce::storefront::Search;
@@ -15,6 +17,7 @@ use commerce::storefront::pages::{
     self, HomePage, ListingPage, ListingParams, Recommendations, ShopModel,
 };
 use commerce::storefront::product::{self, ProductPage};
+use commerce::themes::PreviewGrant;
 use commerce::{analytics, cart};
 use platform::Error;
 use serde::Deserialize;
@@ -28,6 +31,7 @@ use crate::AppState;
 use crate::admin::query_params;
 
 const EXPERIMENT_HEADER: &str = "x-experiment";
+const PREVIEW_HEADER: &str = "x-preview-token";
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -72,9 +76,10 @@ async fn home(
     State(s): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<HomePage>, Error> {
+    let shown = shown(&s, &shopper, &headers);
     let arm = header_str(&headers, EXPERIMENT_HEADER).and_then(Assignment::parse);
     with_ctx(&s, &shopper, async |tx, ctx| {
-        let mut page = pages::home(tx, ctx).await?;
+        let mut page = pages::home(tx, ctx, shown).await?;
         if let Some(a) = &arm
             && let Some(config) = experiments::arm_config(tx, a).await?
         {
@@ -84,6 +89,22 @@ async fn home(
     })
     .await
     .map(Json)
+}
+
+fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
+    let grant = s
+        .themes
+        .as_ref()
+        .zip(header_str(headers, PREVIEW_HEADER))
+        .and_then(|(keys, token)| {
+            keys.verify_preview(shopper.tenant_id, token, Utc::now().timestamp())
+        });
+    match grant {
+        Some(PreviewGrant {
+            home_draft: true, ..
+        }) => Shown::DraftOrLive,
+        _ => Shown::Live,
+    }
 }
 
 /// Listing query: `sort`, `page`; any other key is a facet filter (`?color=red&size=m`).

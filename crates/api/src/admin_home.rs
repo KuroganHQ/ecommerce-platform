@@ -1,0 +1,206 @@
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
+use commerce::home::{self, HomeEditor, HomeHero, HomeVersion};
+use commerce::themes::{self, PreviewLink};
+use platform::Error;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id};
+use crate::admin_themes::keys;
+use crate::auth::TenantStaff;
+
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(get_home))
+        .routes(routes!(save_home_draft))
+        .routes(routes!(preview_home))
+        .routes(routes!(publish_home))
+        .routes(routes!(list_home_versions))
+        .routes(routes!(restore_home_version))
+}
+
+/// The live hero, the built-in texts behind its empty fields, and the A/B test that locks it.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/home",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = HomeEditor))
+)]
+async fn get_home(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<HomeEditor>, Error> {
+    Ok(Json(in_tx(&s, staff.tenant_id, home::editor).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HomeDraft {
+    pub hero: HomeHero,
+    /// The `winner_since` the editor has read; a draft older than the live winner is refused.
+    pub winner_since: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SavedDraft {
+    /// New at every save.
+    pub id: Uuid,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublishDraft {
+    /// The `id` of the saved draft.
+    pub draft: Uuid,
+}
+
+/// Saves the draft of the home page, which only a preview shows.
+#[utoipa::path(
+    put,
+    path = "/admin/v1/home/draft",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = HomeDraft,
+    responses(
+        (status = 200, body = SavedDraft),
+        (status = 409, description = "hero_test_running, hero_winner_newer", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_home, invalid_home_image", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn save_home_draft(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<SavedDraft>, Error> {
+    let draft: HomeDraft = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let id = in_tx(&s, staff.tenant_id, async |tx| {
+        home::save_draft(tx, actor, &draft.hero, draft.winner_since).await
+    })
+    .await?;
+    Ok(Json(SavedDraft { id }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HomePreview {
+    /// A language of one of the shop's markets.
+    #[schema(example = "sk")]
+    pub locale: String,
+}
+
+/// A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/home/preview",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = HomePreview,
+    responses(
+        (status = 200, body = PreviewLink),
+        (status = 409, description = "no_live_theme | no_domain", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn preview_home(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<PreviewLink>, Error> {
+    let input: HomePreview = parse_json(&body)?;
+    let keys = keys(&s)?;
+    let link = in_tx(&s, staff.tenant_id, async |tx| {
+        themes::home_draft_link(tx, keys, &s.public_urls, &input.locale, Utc::now()).await
+    })
+    .await?;
+    Ok(Json(link))
+}
+
+/// Makes the named draft the live home page, if it is still the shop's draft.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/home/publish",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = PublishDraft,
+    responses(
+        (status = 204),
+        (status = 409, description = "home_draft_changed, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn publish_home(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    let input: PublishDraft = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        home::publish(tx, actor, input.draft).await
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct HomeVersionList {
+    pub items: Vec<HomeVersion>,
+}
+
+/// The newest 50 published versions of the home page; the first is live.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/home/versions",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = HomeVersionList))
+)]
+async fn list_home_versions(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<HomeVersionList>, Error> {
+    let items = in_tx(&s, staff.tenant_id, home::versions).await?;
+    Ok(Json(HomeVersionList { items }))
+}
+
+/// Puts an earlier version live again, as a new version.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/home/versions/{id}/restore",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 204),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn restore_home_version(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, Error> {
+    let id = path_id(id)?;
+    let actor = &staff.user.user_id;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        home::restore(tx, actor, id).await
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}

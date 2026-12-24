@@ -33,6 +33,7 @@ pub const EVENTS: &[&str] = &[
     crate::ai::review_summary::CHANGED_EVENT,
     crate::ai::settings::CHANGED_EVENT,
     crate::experiments::CHANGED_EVENT,
+    crate::home::CHANGED_EVENT,
 ];
 
 pub fn for_event(event_type: &str, payload: &Value) -> Option<Purge> {
@@ -51,6 +52,7 @@ pub fn for_event(event_type: &str, payload: &Value) -> Option<Purge> {
         | "inventory.changed"
         | crate::reviews::CHANGED_EVENT
         | crate::ai::review_summary::CHANGED_EVENT => product(),
+        crate::home::CHANGED_EVENT => Some(Purge::Tags(vec!["home".into()])),
         t if EVENTS.contains(&t) => Some(Purge::Tenant),
         _ => None,
     }
@@ -92,6 +94,10 @@ mod tests {
         assert_eq!(
             for_event("experiment.changed", &json!({})),
             Some(Purge::Tenant)
+        );
+        assert_eq!(
+            for_event("home.changed", &json!({})),
+            Some(Purge::Tags(vec!["home".into()]))
         );
         assert_eq!(for_event("coupon.created", &json!({})), None);
         assert_eq!(for_event("price.changed", &json!({})), None);

@@ -17,7 +17,7 @@ pub mod keys;
 mod revisions;
 
 pub use builder::ThemeBuilder;
-pub use keys::{PREVIEW_TTL_SECS, ThemeKeys};
+pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
 pub use revisions::*;
 
 use chrono::{DateTime, Utc};

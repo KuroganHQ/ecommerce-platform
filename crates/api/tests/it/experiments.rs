@@ -45,13 +45,17 @@ pub(crate) async fn start(runtime: &PgPool, tenant: Uuid) -> Uuid {
     start_with(runtime, tenant, two_empty_arms()).await
 }
 
-async fn start_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
-    publish_cookie_page(runtime, tenant).await;
-    let id = draft_with(runtime, tenant, arms).await;
+pub(crate) async fn start_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
+    let id = ready_with(runtime, tenant, arms).await;
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     experiments::start(&mut tx, "test", id).await.unwrap();
     tx.commit().await.unwrap();
     id
+}
+
+pub(crate) async fn ready_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
+    publish_cookie_page(runtime, tenant).await;
+    draft_with(runtime, tenant, arms).await
 }
 
 async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
@@ -662,12 +666,15 @@ async fn a_language_without_a_home_page_text_of_its_own_has_none_now(db: PgPool)
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
-        .bind(shop.tenant)
-        .bind(json!({"title": {"cs": "Česky", "sk": "Slovensky"}}))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
+         VALUES ($1, 1, jsonb_build_array($2::jsonb), 'boss')",
+    )
+    .bind(shop.tenant)
+    .bind(json!({"id": "hero", "type": "hero", "title": {"cs": "Česky", "sk": "Slovensky"}}))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let texts = json!({"cs": "Nově", "sk": "Nové", "en": "New"});

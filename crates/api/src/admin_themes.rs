@@ -52,7 +52,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(discard_run))
 }
 
-fn keys(s: &AppState) -> Result<&ThemeKeys, Error> {
+pub(crate) fn keys(s: &AppState) -> Result<&ThemeKeys, Error> {
     s.themes
         .as_ref()
         .ok_or_else(|| Error::Unavailable("theme builder is not configured (THEME_SECRET)".into()))

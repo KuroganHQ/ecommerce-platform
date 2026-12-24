@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fb35cc60d558ef790c54082f184e6ad3d5b744fd69ef8451b72a7eb9b4d6d81f"
+}

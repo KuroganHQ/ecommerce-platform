@@ -33,7 +33,7 @@ use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
 use crate::markets::invalid;
-use crate::storefront::PublicUrls;
+use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
 
 /// Worker job: hand a revision to the theme builder (`{revision_id}`, tenant job).
@@ -722,10 +722,14 @@ async fn primary_host(tx: &mut TenantTx) -> Result<String, Error> {
     )
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(Error::Conflict {
+    .ok_or_else(no_domain)
+}
+
+fn no_domain() -> Error {
+    Error::Conflict {
         code: "no_domain",
         detail: "the shop has no verified domain to preview on".into(),
-    })
+    }
 }
 
 /// A signed preview URL (1 h) for a revision that has an artifact.
@@ -748,6 +752,43 @@ pub async fn preview_link(
     let token = keys.preview_token(tx.tenant_id(), id, expires);
     Ok(PreviewLink {
         url: format!("{}/?preview_token={token}", urls.base(&host)),
+        expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
+    })
+}
+
+pub async fn home_draft_link(
+    tx: &mut TenantTx,
+    keys: &ThemeKeys,
+    urls: &PublicUrls,
+    locale: &str,
+    now: DateTime<Utc>,
+) -> Result<PreviewLink, Error> {
+    let live = sqlx::query!(
+        "SELECT r.id, r.number FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::Conflict {
+        code: "no_live_theme",
+        detail: "the shop has no live theme to preview the home page in".into(),
+    })?;
+    let shop = sqlx::query!(
+        "SELECT d.hostname, m.default_locale
+         FROM platform.domains d JOIN markets m ON m.id = d.market_id
+         WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)
+         ORDER BY m.default_locale = $2 DESC, d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+        tx.tenant_id(),
+        locale
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(no_domain)?;
+    let expires = now.timestamp() + PREVIEW_TTL_SECS;
+    let token = keys.draft_token(tx.tenant_id(), live.id, expires);
+    let base = urls.base(&preview_host(live.number, &shop.hostname));
+    let path = locale_path(&shop.default_locale, locale, "/");
+    Ok(PreviewLink {
+        url: format!("{base}{path}?preview_token={token}"),
         expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
     })
 }
@@ -780,7 +821,7 @@ pub async fn resolve_preview(
     else {
         return Ok(None);
     };
-    let Some(revision_id) = keys.verify_preview(site.tenant_id, token, now.timestamp()) else {
+    let Some(grant) = keys.verify_preview(site.tenant_id, token, now.timestamp()) else {
         return Ok(None);
     };
     let expires: i64 = token
@@ -791,7 +832,7 @@ pub async fn resolve_preview(
     let mut tx = tenant_tx(db, site.tenant_id).await?;
     let artifact = sqlx::query_scalar!(
         "SELECT artifact_id FROM theme_revisions WHERE id = $1 AND number = $2",
-        revision_id,
+        grant.revision,
         number
     )
     .fetch_optional(&mut *tx)
@@ -806,7 +847,7 @@ pub async fn resolve_preview(
     site.retained_artifacts = Vec::new();
     Ok(Some(PreviewSite {
         site,
-        revision_id,
+        revision_id: grant.revision,
         revision_number: number,
         expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
     }))

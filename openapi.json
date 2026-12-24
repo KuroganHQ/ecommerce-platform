@@ -6582,6 +6582,319 @@
         ]
       }
     },
+    "/admin/v1/home": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "The live hero, the built-in texts behind its empty fields, and the A/B test that locks it.",
+        "operationId": "get_home",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeEditor"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/home/draft": {
+      "put": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Saves the draft of the home page, which only a preview shows.",
+        "operationId": "save_home_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDraft"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "hero_test_running, hero_winner_newer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_home, invalid_home_image",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/home/preview": {
+      "post": {
+        "tags": [
+          "home"
+        ],
+        "summary": "A preview link (1 hour) that shows the draft in the live theme, in the shop of `locale`.",
+        "operationId": "preview_home",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewLink"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_live_theme | no_domain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/home/publish": {
+      "post": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Makes the named draft the live home page, if it is still the shop's draft.",
+        "operationId": "publish_home",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "409": {
+            "description": "home_draft_changed, hero_test_running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/home/versions": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "The newest 50 published versions of the home page; the first is live.",
+        "operationId": "list_home_versions",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeVersionList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/home/versions/{id}/restore": {
+      "post": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Puts an earlier version live again, as a new version.",
+        "operationId": "restore_home_version",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "hero_test_running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/imports": {
       "get": {
         "tags": [
@@ -27004,6 +27317,7 @@
           "Coupons",
           "PriceLists",
           "Theme",
+          "HomePage",
           "ContentPages",
           "Blog",
           "Menus",
@@ -28455,6 +28769,8 @@
               "page.deleted",
               "menu.saved",
               "menu.deleted",
+              "home.published",
+              "home.restored",
               "redirect.created",
               "redirect.updated",
               "redirect.deleted",
@@ -34934,6 +35250,148 @@
         },
         "additionalProperties": false
       },
+      "HeroTest": {
+        "type": "object",
+        "description": "The running A/B test that changes the hero, which locks it.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "HomeDraft": {
+        "type": "object",
+        "required": [
+          "hero"
+        ],
+        "properties": {
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero"
+          },
+          "winner_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The `winner_since` the editor has read; a draft older than the live winner is refused."
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeEditor": {
+        "type": "object",
+        "description": "What the home page editor starts from.",
+        "required": [
+          "hero",
+          "standard"
+        ],
+        "properties": {
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero",
+            "description": "The live hero."
+          },
+          "hero_test": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeroTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standard": {
+            "$ref": "#/components/schemas/HeroCopy",
+            "description": "The built-in texts in every language of the shop's markets."
+          },
+          "winner_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the winner of an A/B test last became the hero, which dropped the draft of then."
+          }
+        }
+      },
+      "HomeHero": {
+        "type": "object",
+        "description": "The first section of the home page. A field without a text in\nany language shows the built-in one; else a language without one shows another language's.",
+        "properties": {
+          "cta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BTreeMap",
+                "description": "The button text, at most 30 characters per language."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HomeImage",
+                "description": "Without one the page shows the picture of its first recommended product."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subtitle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BTreeMap",
+                "description": "At most 200 characters per language."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BTreeMap",
+                "description": "At most 80 characters per language."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeImage": {
+        "type": "object",
+        "required": [
+          "asset_id"
+        ],
+        "properties": {
+          "alt": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "At most 300 characters per language; empty for a picture that is only decoration."
+          },
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A processed image asset of the shop."
+          }
+        },
+        "additionalProperties": false
+      },
       "HomePage": {
         "type": "object",
         "required": [
@@ -34984,6 +35442,68 @@
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
+          }
+        }
+      },
+      "HomePreview": {
+        "type": "object",
+        "required": [
+          "locale"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string",
+            "description": "A language of one of the shop's markets.",
+            "example": "sk"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeVersion": {
+        "type": "object",
+        "description": "A published version; the newest is live.",
+        "required": [
+          "id",
+          "number",
+          "hero",
+          "published_at"
+        ],
+        "properties": {
+          "author_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for the page before its first change and for people who left the team."
+          },
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeVersionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeVersion"
+            }
           }
         }
       },
@@ -40970,6 +41490,20 @@
           }
         }
       },
+      "PublishDraft": {
+        "type": "object",
+        "required": [
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `id` of the saved draft."
+          }
+        },
+        "additionalProperties": false
+      },
       "Purpose": {
         "type": "string",
         "enum": [
@@ -42759,6 +43293,19 @@
             "items": {
               "$ref": "#/components/schemas/Address"
             }
+          }
+        }
+      },
+      "SavedDraft": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "New at every save."
           }
         }
       },
@@ -46037,6 +46584,10 @@
     {
       "name": "content",
       "description": "Admin API: pages, blog, menus, legal entity and templates, go-live checklist"
+    },
+    {
+      "name": "home",
+      "description": "Admin API: the home page hero (draft, preview, publish, versions)"
     },
     {
       "name": "checkout",

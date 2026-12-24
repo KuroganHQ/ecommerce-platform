@@ -42,7 +42,11 @@ export interface Site {
    * Set on `preview-<n>--<shop>` hosts (WP23, A21): the site carries the previewed revision's
    * artifact; nothing is cached, counted or handed to the checkout.
    */
-  preview?: { revision: number; expiresAt: number };
+  preview?: {
+    revision: number;
+    expiresAt: number;
+    draftToken?: string | undefined;
+  };
   experiment?: RunningExperiment | null;
 }
 
@@ -209,6 +213,8 @@ function toSite(r: Resolved): Site {
 /** `preview-<n>--<shop host>` (WP23). */
 export const PREVIEW_HOST_RE = /^preview-(\d{1,9})--([a-z0-9.-]+)$/;
 
+export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.(draft\.)?[0-9a-f]{64}$/;
+
 export interface PreviewResolver {
   /** The site to serve on a preview host for a token; `null` if not authentic/expired. */
   resolve(host: string, token: string, now?: number): Promise<Site | null>;
@@ -230,8 +236,8 @@ export class ApiPreviewResolver implements PreviewResolver {
     this.#upstream = upstream ?? ((r) => fetch(r));
   }
   async resolve(host: string, token: string, now = Date.now()): Promise<Site | null> {
-    if (!PREVIEW_HOST_RE.test(host) || !/^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/.test(token))
-      return null;
+    const parts = PREVIEW_TOKEN_RE.exec(token);
+    if (!PREVIEW_HOST_RE.test(host) || !parts) return null;
     const key = `${host} ${token}`;
     const hit = this.#cache.get(key);
     if (hit && now < hit.until) return hit.site;
@@ -250,7 +256,8 @@ export class ApiPreviewResolver implements PreviewResolver {
         expires_at: string;
       };
       const expiresAt = Date.parse(r.expires_at);
-      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt } };
+      const draftToken = parts[1] ? token : undefined;
+      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt, draftToken } };
       until = Math.min(until, expiresAt);
     } else if (res.status !== 404) throw new Error(`preview resolve: ${res.status}`);
     this.#cache.delete(key);

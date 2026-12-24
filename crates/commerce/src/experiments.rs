@@ -14,6 +14,7 @@ use crate::audit;
 use crate::catalog::code_valid;
 use crate::consent::{self, Subject};
 use crate::content::legal;
+use crate::home::{self, HeroTest};
 use crate::markets::invalid;
 use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
@@ -494,6 +495,25 @@ async fn snapshot(
     )))
 }
 
+pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTest>, Error> {
+    let Some(id) = sqlx::query_scalar!("SELECT id FROM experiments WHERE status = 'running'")
+        .fetch_optional(&mut **tx)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let e = fetch(tx, id).await?;
+    Ok(matches!(e.change, Change::Hero { .. }).then_some(HeroTest { id, name: e.name }))
+}
+
+pub(crate) async fn hero_promoted_at(tx: &mut TenantTx) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'"
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 pub async fn list(tx: &mut TenantTx) -> Result<Vec<Experiment>, Error> {
     sqlx::query_as!(
         Row,
@@ -616,6 +636,7 @@ pub async fn create(
 }
 
 pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
+    home::lock(tx).await?;
     let status = sqlx::query_scalar!(
         "SELECT status FROM experiments WHERE id = $1 FOR UPDATE",
         id
@@ -675,6 +696,7 @@ pub async fn stop(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error>
 }
 
 pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experiment, Error> {
+    home::lock(tx).await?;
     lock(tx, id).await?;
     let e = fetch(tx, id).await?;
     if e.promoted_at.is_some() {
@@ -698,7 +720,7 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
             ("revision_id", json!(revision_id))
         }
         Change::Hero { hero } => {
-            pages::merge_hero(tx, hero).await?;
+            home::merge_hero(tx, actor, hero).await?;
             ("hero", json!(hero))
         }
     };

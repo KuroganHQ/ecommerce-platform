@@ -156,6 +156,7 @@ const bindingPair = (seen: Request[]) => {
 
 test.each([
   ["STOREFRONT", "x-shop-origin", "https://evil.example"],
+  ["STOREFRONT", "x-preview-token", "stolen-draft-token"],
   ["STOREFRONT", "x-cart-token", "checkouttoken_000000000001"],
   ["CHECKOUT", "x-shop-origin", "https://evil.example"],
   ["CHECKOUT", "x-cart-token", "checkouttoken_000000000001"],

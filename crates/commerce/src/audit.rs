@@ -165,6 +165,8 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "page.deleted",
             "menu.saved",
             "menu.deleted",
+            "home.published",
+            "home.restored",
             "redirect.created",
             "redirect.updated",
             "redirect.deleted",

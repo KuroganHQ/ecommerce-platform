@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()\n         WHERE id = $3 AND number IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac6f073782954633541dd923269b55c01c2a225a4b05962839501af55a6ebcb7"
+}

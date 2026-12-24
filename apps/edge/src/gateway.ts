@@ -95,6 +95,7 @@ import {
   classifyHost,
   normalizeHost,
   PREVIEW_HOST_RE,
+  PREVIEW_TOKEN_RE,
   type PreviewResolver,
   type SameOriginSite,
   type Site,
@@ -371,7 +372,6 @@ export function priceToMinor(input: string): number | null {
 }
 /** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
 const PREVIEW_COOKIE = "__Host-preview";
-const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/;
 const PREVIEW_NOTICE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
 <title>Checkout is disabled in preview</title>
 <main><h1>Checkout is disabled in preview</h1>

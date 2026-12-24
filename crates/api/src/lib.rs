@@ -13,6 +13,7 @@ pub mod admin_experiments;
 pub mod admin_feeds;
 pub mod admin_flows;
 pub mod admin_fulfillment;
+pub mod admin_home;
 pub mod admin_insights;
 pub mod admin_inventory;
 pub mod admin_marketing;
@@ -145,6 +146,7 @@ pub struct MailEvents {
         (name = "themes", description = "Admin API: theme revisions (fork, tokens, upload, reset), previews, publish and rollback"),
         (name = "feeds", description = "Admin API: feed imports (Heureka, Google) and export feeds"),
         (name = "content", description = "Admin API: pages, blog, menus, legal entity and templates, go-live checklist"),
+        (name = "home", description = "Admin API: the home page hero (draft, preview, publish, versions)"),
         (name = "checkout", description = "Admin API: shipping and payment methods, orders, customers"),
         (name = "ai", description = "Admin API: AI helpers (proposals, glossary, bulk edit by prompt, usage)"),
         (name = "payments", description = "Admin API: bank accounts and statements, payment exceptions, Stripe Connect, cash on delivery"),
@@ -234,6 +236,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_reviews::routes())
         .merge(admin_insights::routes())
         .merge(admin_experiments::routes())
+        .merge(admin_home::routes())
         .merge(admin_flows::routes())
         .merge(storefront::routes())
         .merge(storefront_search::routes())
