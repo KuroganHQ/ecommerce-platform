@@ -315,6 +315,7 @@ export const sections: readonly NavSection[] = [
 
 const entries: { area: NavArea; section?: NavSection; page: NavPage }[] = [
   { area: "settings", page: settingsOverview },
+  { area: "shop", page: accountSecurity },
   ...sections.flatMap((section) =>
     section.pages.map((page) => ({ area: section.area, section, page })),
   ),

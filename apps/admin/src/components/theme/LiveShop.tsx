@@ -1,6 +1,6 @@
 import { Card, linkClass } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
-import { Show } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import { shopOfPreview } from "../../lib/themes.ts";
@@ -36,7 +36,11 @@ function ShopPicture(props: { url: string | undefined }) {
   );
 }
 
-export function LiveShop(props: { version: Version; address: string | null | undefined }) {
+export function LiveShop(props: {
+  version: Version;
+  address: string | null | undefined;
+  other?: JSX.Element;
+}) {
   const view = createQuery(() =>
     previewLinkQuery(props.version.artifact_id ? props.version.id : undefined),
   );
@@ -78,6 +82,7 @@ export function LiveShop(props: { version: Version; address: string | null | und
               </span>
             </dd>
           </div>
+          {props.other}
         </dl>
       </div>
     </Card>

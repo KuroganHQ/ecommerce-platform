@@ -80,9 +80,9 @@ describe("readout sentences", () => {
   it("names the first day a result is possible while it is too early", () => {
     const d = running({ state: "collecting", need: "time" });
     expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Collecting data. The first result is possible on Oct 23, 2026.",
-      cs: "Sbírají se data. První výsledek bude k dispozici nejdříve 23. 10. 2026.",
-      sk: "Zbierajú sa údaje. Prvý výsledok bude k dispozícii najskôr 23. 10. 2026.",
+      en: "Look again on Oct 23, 2026. The test is still collecting data, there is no result before that.",
+      cs: "Podívejte se znovu 23. 10. 2026. Data se ještě sbírají, dřív výsledek nebude.",
+      sk: "Pozrite sa znova 23. 10. 2026. Údaje sa ešte zbierajú, skôr výsledok nebude.",
     });
   });
 
@@ -188,9 +188,9 @@ describe("readout sentences of a stopped experiment", () => {
   it("still names the first possible result of an experiment stopped after two weeks", () => {
     const d = stopped("manual", { state: "collecting", need: "time" });
     expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Collecting data. The first result is possible on Oct 23, 2026.",
-      cs: "Sbírají se data. První výsledek bude k dispozici nejdříve 23. 10. 2026.",
-      sk: "Zbierajú sa údaje. Prvý výsledok bude k dispozícii najskôr 23. 10. 2026.",
+      en: "Look again on Oct 23, 2026. The test is still collecting data, there is no result before that.",
+      cs: "Podívejte se znovu 23. 10. 2026. Data se ještě sbírají, dřív výsledek nebude.",
+      sk: "Pozrite sa znova 23. 10. 2026. Údaje sa ešte zbierajú, skôr výsledok nebude.",
     });
   });
 

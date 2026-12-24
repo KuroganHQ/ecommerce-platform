@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   buttonClass,
   Card,
@@ -12,8 +13,8 @@ import {
 } from "@platform/ui";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, Show } from "solid-js";
-import { Jumps } from "../components/Jumps.tsx";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
@@ -29,7 +30,7 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { aiReview, PENDING, waitingVersion } from "../lib/themes.ts";
+import { aiReview, newestOther, PENDING, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -180,6 +181,41 @@ export default function Themes() {
       ? () => setPublishing(r)
       : undefined;
   };
+  const parts = () => [
+    ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changeLook") }] : []),
+    { headingId: "ai-edit-h", label: t("themes.ai.title") },
+  ];
+  const MARKS = { running: "info", passed: "success", failed: "error" } as const;
+  const otherVersion = () => (
+    <Show when={newestOther(items(), aiRuns())}>
+      {(o) => (
+        <div>
+          <dt>{t("themes.newestOther")}</dt>
+          <dd class="flex flex-col items-start gap-1">
+            {t("themes.version", { number: o().version.number })}
+            <Badge tone={MARKS[o().mark]}>{t(`themes.ai.marks.${o().mark}`)}</Badge>
+            <button
+              type="button"
+              class={linkClass}
+              onClick={() => {
+                if (o().next === "checks") setChecksOf(o().version.id);
+                else openPreview.mutate(o().version);
+              }}
+            >
+              {t(
+                o().next === "preview"
+                  ? "themes.preview"
+                  : o().mark === "failed"
+                    ? "themes.seeWhy"
+                    : "themes.showChecks",
+              )}
+              <span class="sr-only">: {t("themes.version", { number: o().version.number })}</span>
+            </button>
+          </dd>
+        </div>
+      )}
+    </Show>
+  );
   const making = () => fork.isPending || reset.isPending || upload.isPending;
   let fileInput: HTMLInputElement | undefined;
 
@@ -190,6 +226,13 @@ export default function Themes() {
         description={t("themes.description")}
         actions={
           <>
+            <Show when={live()}>
+              <span class="hidden @4xl:contents">
+                <For each={parts()}>
+                  {(part) => <Button onClick={() => jumpTo(part.headingId)}>{part.label}</Button>}
+                </For>
+              </span>
+            </Show>
             <Show when={markets.data?.shop_url}>
               {(url) => (
                 <a href={url()} target="_blank" rel="noopener noreferrer" class={buttonClass()}>
@@ -246,13 +289,7 @@ export default function Themes() {
         }
       />
       <Show when={live()}>
-        <Jumps
-          label={t("themes.parts")}
-          to={[
-            ...(can("admin") ? [{ headingId: "tokens-h", label: t("themes.changes.tokens") }] : []),
-            { headingId: "ai-edit-h", label: t("themes.ai.title") },
-          ]}
-        />
+        <Jumps label={t("themes.parts")} to={parts()} />
       </Show>
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
@@ -295,7 +332,9 @@ export default function Themes() {
               )}
             </Show>
             <Show when={live()}>
-              {(r) => <LiveShop version={r()} address={markets.data?.shop_url} />}
+              {(r) => (
+                <LiveShop version={r()} address={markets.data?.shop_url} other={otherVersion()} />
+              )}
             </Show>
             <ThemeAiEditor
               canEdit={can("admin")}

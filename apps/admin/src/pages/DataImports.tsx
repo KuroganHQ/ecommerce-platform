@@ -9,6 +9,7 @@ import {
   FileInput,
   FormGroup,
   labelClass,
+  linkClass,
   PermissionDenied,
   ProgressBar,
   SelectField,
@@ -109,6 +110,16 @@ function outcome({ status, report, progress }: Run): string {
     : t("data.toImportCount", { count: report.records });
 }
 
+const badRows = (run: Run) => (run.status === "applied" ? (run.report?.invalid_rows ?? 0) : 0);
+
+const StatusBadge = (props: { run: Run }) => (
+  <Badge tone={badRows(props.run) ? "warning" : tone[props.run.status]}>
+    {badRows(props.run)
+      ? plural("data.importedBadRows", badRows(props.run))
+      : t(`data.status_${props.run.status}`)}
+  </Badge>
+);
+
 function Counts(props: { counts: Record<string, number> }) {
   return (
     <For each={Object.entries(props.counts).filter(([k]) => isCount(k))}>
@@ -136,7 +147,7 @@ const Fact = (props: { label: string; value: number; bad?: boolean }) => (
   </div>
 );
 
-function Report(props: { report: Schemas["DataImportReport"] }) {
+function Report(props: { kind: ImportKind; report: Schemas["DataImportReport"] }) {
   const r = () => props.report;
   return (
     <div class="flex flex-col gap-4">
@@ -154,7 +165,12 @@ function Report(props: { report: Schemas["DataImportReport"] }) {
           padding="none"
           labelledBy="row-errors"
           title={t("data.rowErrors")}
-          description={r().truncated ? t("data.truncated") : t("data.rowErrorsDesc")}
+          description={[
+            t(props.kind === "orders" ? "data.orderErrorsDesc" : "data.rowErrorsDesc"),
+            r().truncated && t("data.truncated"),
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <div class="max-h-96 overflow-y-auto">
             <table class={tableClass} aria-labelledby="row-errors">
@@ -286,7 +302,7 @@ function RunDetail() {
         {(run: Run) => (
           <div class="flex max-w-5xl flex-col gap-4">
             <div role="status" class="flex flex-wrap items-center gap-2">
-              <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+              <StatusBadge run={run} />
               <span class="figures text-sm text-muted-foreground">
                 {formatDateTime(run.created_at)}
               </span>
@@ -320,9 +336,12 @@ function RunDetail() {
             </Show>
             <Show when={run.report}>
               {(report) => (
-                <Show when={run.status === "applied"} fallback={<Report report={report()} />}>
-                  <Collapse summary={t("content.showReport")}>
-                    <Report report={report()} />
+                <Show
+                  when={run.status === "applied"}
+                  fallback={<Report kind={run.kind} report={report()} />}
+                >
+                  <Collapse open={badRows(run) > 0} summary={t("content.showReport")}>
+                    <Report kind={run.kind} report={report()} />
                   </Collapse>
                 </Show>
               )}
@@ -563,13 +582,23 @@ function ImportList() {
                             {formatDateTime(run.created_at)}
                           </p>
                           <div class="mt-1 @2xl:hidden">
-                            <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+                            <StatusBadge run={run} />
                           </div>
                         </td>
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
-                          <Badge tone={tone[run.status]}>{t(`data.status_${run.status}`)}</Badge>
+                          <StatusBadge run={run} />
                         </td>
-                        <td class={`${tdClass} figures text-right`}>{outcome(run)}</td>
+                        <td class={`${tdClass} figures text-right`}>
+                          {outcome(run)}
+                          <Show when={badRows(run)}>
+                            <A
+                              href={`/data/imports/${run.id}`}
+                              class={`relative z-10 block text-xs ${linkClass}`}
+                            >
+                              {t("data.seeBadRows")}
+                            </A>
+                          </Show>
+                        </td>
                       </tr>
                     )}
                   </For>

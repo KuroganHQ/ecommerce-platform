@@ -46,10 +46,10 @@ async function importCsv(
   });
 }
 
-async function apply(page: Page): Promise<void> {
+async function apply(page: Page, result = "Imported"): Promise<void> {
   await page.getByRole("button", { name: /^Import \d+ / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByRole("status").getByText("Imported", { exact: true })).toBeVisible({
+  await expect(page.getByRole("status").getByText(result, { exact: true })).toBeVisible({
     timeout: 30_000,
   });
 }
@@ -90,7 +90,8 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   const errors = page.getByRole("table", { name: "Rows with errors" });
   await expect(errors.getByRole("row", { name: /3 .*not-an-email/ })).toBeVisible();
   await expectAccessible(page, "import report");
-  await apply(page);
+  await apply(page, "Imported, 1 row with errors");
+  await expect(errors, "what was left out stays open").toBeVisible();
 
   // The imported account is listed and found by name under Customers.
   await openPage(page, "Customers");

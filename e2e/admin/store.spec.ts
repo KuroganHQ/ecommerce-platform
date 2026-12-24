@@ -111,7 +111,7 @@ test("a page says its name and state, opens in the shop and can be scheduled", a
   await save("Save draft");
   await expect(page).toHaveURL(/\/content\/pages\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "O nás" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "View in shop" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View published page" })).toHaveCount(0);
   await expect(page.getByLabel("Publish on")).toHaveCount(0);
 
   const title = page.getByLabel("Title", { exact: true });
@@ -132,7 +132,7 @@ test("a page says its name and state, opens in the shop and can be scheduled", a
   await page.getByLabel("Status", { exact: true }).selectOption("published");
   await save("Publish now");
   await expect(page.getByRole("button", { name: "Update the live page" })).toBeVisible();
-  const link = page.getByRole("link", { name: "View in shop" });
+  const link = page.getByRole("link", { name: "View published page" });
   await expect(link).toHaveAttribute("href", `${shop}/pages/o-nas`);
   await expect
     .poll(async () => (await page.request.get(`${shop}/pages/o-nas`)).status(), {

@@ -177,12 +177,22 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
 
   // The email log shows the test message.
   await openPage(page, "Settings", "Emails", "Email history");
-  await expect(page.getByRole("heading", { name: "Emails", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Email history", level: 1 })).toBeVisible();
   await page.getByLabel("Recipient's address").fill(tester);
   const log = page.getByRole("table", { name: "Email history" });
   const row = log.getByRole("row", { name: new RegExp(`Podzimní novinky ${run}`) });
   await expect(row).toContainText(tester);
   await expectAccessible(page, "email log");
+  sql(`UPDATE email_messages SET accepted_at = created_at + interval '3 hours'
+    WHERE to_email = '${tester}' AND status = 'accepted'`);
+  await page.reload();
+  await page.getByLabel("Recipient's address").fill(tester);
+  await expect(row, "a late email keeps its place in the list").toContainText(/Created .+sent /);
+  sql(`UPDATE email_messages SET status = 'failed', accepted_at = NULL,
+      updated_at = created_at + interval '5 hours' WHERE to_email = '${tester}'`);
+  await page.reload();
+  await page.getByLabel("Recipient's address").fill(tester);
+  await expect(row, "and so does one that was given up").toContainText(/Created .+failed /);
   const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row).toBeVisible();
@@ -418,15 +428,19 @@ test("owners block an address and edit an email text", async ({ page }) => {
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   const subject = texts.getByRole("textbox", { name: "Subject", exact: true });
-  await subject.fill(`Potvrďte odběr {shop} ${run}`);
-  await texts.getByRole("button", { name: "Save texts" }).click();
+  await subject.fill("Potvrďte odběr ");
+  await texts.getByRole("button", { name: /^Insert shop name.*Subject$/ }).click();
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveValue("Potvrďte odběr {shop}");
+  await subject.pressSequentially(` ${run}`);
+  await page.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");
   await texts.getByLabel("Language").selectOption("cs");
   await expect(subject).toHaveValue(`Potvrďte odběr {shop} ${run}`);
   await subject.fill("");
-  await texts.getByRole("button", { name: "Save texts" }).click();
+  await page.getByRole("button", { name: "Save texts" }).click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.reload();
   await texts.getByLabel("Email", { exact: true }).selectOption("newsletter_confirm");

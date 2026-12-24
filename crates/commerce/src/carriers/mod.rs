@@ -180,6 +180,8 @@ pub struct CarrierAccount {
     /// The sender name on labels (Packeta `eshop`).
     pub sender_label: Option<String>,
     pub updated_at: Option<DateTime<Utc>>,
+    /// The newest label the carrier made with these credentials; absent until the first one.
+    pub last_label_at: Option<DateTime<Utc>>,
 }
 
 /// Credentials to store. Packeta: `api_password`; PPL: `client_id` + `client_secret`.
@@ -200,10 +202,15 @@ fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
 }
 
 pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
-    let rows =
-        sqlx::query!("SELECT carrier, public_key, sender_label, updated_at FROM carrier_accounts")
-            .fetch_all(&mut **tx)
-            .await?;
+    let rows = sqlx::query!(
+        "SELECT carrier, public_key, sender_label, updated_at,
+                (SELECT max(s.created_at) FROM shipments s
+                 WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL
+                   AND s.created_at >= a.updated_at) AS last_label_at
+         FROM carrier_accounts a"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     Ok(CarrierKind::ALL
         .into_iter()
         .map(|c| {
@@ -214,6 +221,7 @@ pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
                 public_key: row.and_then(|r| r.public_key.clone()),
                 sender_label: row.map(|r| r.sender_label.clone()),
                 updated_at: row.map(|r| r.updated_at),
+                last_label_at: row.and_then(|r| r.last_label_at),
             }
         })
         .collect())

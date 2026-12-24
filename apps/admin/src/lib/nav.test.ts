@@ -41,8 +41,9 @@ describe("the page a path belongs to", () => {
     expect(at("/settings")).toEqual(["settings", undefined, "/settings"]);
   });
 
-  it("falls back to the shop menu for a page outside the menu", () => {
-    expect(at("/account/security")).toEqual(["shop", undefined, undefined]);
+  it("keeps the shop menu beside the page of the account, which no section lists", () => {
+    expect(at("/account/security")).toEqual(["shop", undefined, "/account/security"]);
+    expect(at("/nowhere")).toEqual(["shop", undefined, undefined]);
   });
 });
 

@@ -7,16 +7,19 @@ import {
   EmptyState,
   linkClass,
   PermissionDenied,
+  SearchBox,
   SelectField,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { DateInput } from "../components/DateInput.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, type TextKey, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { actorName, peopleOptions, sentence } from "../lib/audit.ts";
+import { actorName, dayBounds, peopleOptions, sentence } from "../lib/audit.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useSearchText } from "../lib/search-text.ts";
 import { claims } from "../lib/session.ts";
 
 type Entry = Schemas["AuditEntry"];
@@ -72,7 +75,17 @@ export default function AuditLog() {
   const [open, setOpen] = createSignal<Entry>();
   const who = () => (typeof params.who === "string" ? params.who : "");
   const area = () => [params.area].find(isArea);
-  const filtered = () => who() !== "" || area() !== undefined;
+  const day = (v: unknown) => (typeof v === "string" ? v : "");
+  const from = () => day(params.from);
+  const to = () => day(params.to);
+  const search = useSearchText();
+  const filters = () => ({
+    q: search.q() || undefined,
+    actor: who() || undefined,
+    area: area(),
+    ...dayBounds(from(), to()),
+  });
+  const filtered = () => Object.values(filters()).some(Boolean);
 
   const everyone = createQuery(() => ({
     queryKey: tenantKey("audit-log-people"),
@@ -85,13 +98,13 @@ export default function AuditLog() {
     enabled: can("admin"),
   }));
   const log = createInfiniteQuery(() => ({
-    queryKey: tenantKey("audit-log", who(), area()),
+    queryKey: tenantKey("audit-log", filters()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/audit-log", {
           params: {
             header: tenantHeader(),
-            query: { limit: 50, cursor: pageParam, actor: who() || undefined, area: area() },
+            query: { limit: 50, cursor: pageParam, ...filters() },
           },
         }),
       ),
@@ -119,10 +132,18 @@ export default function AuditLog() {
           />
         }
       >
-        <div class="mb-4 flex flex-wrap items-center gap-2">
+        <div class="mb-4 flex flex-wrap items-end gap-2">
+          <SearchBox
+            class="w-full @4xl:w-auto @4xl:min-w-72 @4xl:flex-1"
+            label={t("audit.search")}
+            placeholder={t("audit.search")}
+            clearLabel={t("common.clearSearch")}
+            value={search.text()}
+            onChange={search.setText}
+          />
           <SelectField
             hideLabel
-            class="min-w-40 flex-1 sm:max-w-72"
+            class="min-w-36 flex-1 sm:max-w-64"
             label={t("audit.actor")}
             value={who()}
             options={people()}
@@ -130,7 +151,7 @@ export default function AuditLog() {
           />
           <SelectField
             hideLabel
-            class="min-w-40 flex-1 sm:max-w-56"
+            class="min-w-36 flex-1 sm:max-w-48"
             label={t("audit.area")}
             value={area() ?? ""}
             options={[
@@ -139,10 +160,35 @@ export default function AuditLog() {
             ]}
             onChange={(v) => setParams({ area: v || undefined })}
           />
+          <div class="flex w-full gap-2 sm:w-auto">
+            <DateInput
+              class="min-w-0 flex-1 sm:w-38"
+              label={t("audit.from")}
+              value={from()}
+              max={to() || undefined}
+              onChange={(v) => setParams({ from: v || undefined })}
+            />
+            <DateInput
+              class="min-w-0 flex-1 sm:w-38"
+              label={t("audit.to")}
+              value={to()}
+              min={from() || undefined}
+              onChange={(v) => setParams({ to: v || undefined })}
+            />
+          </div>
           <Show when={filtered()}>
             <Button
               category="tertiary"
-              onClick={() => setParams({ who: undefined, area: undefined })}
+              onClick={() => {
+                search.setText("");
+                setParams({
+                  q: undefined,
+                  who: undefined,
+                  area: undefined,
+                  from: undefined,
+                  to: undefined,
+                });
+              }}
             >
               {t("audit.clearFilters")}
             </Button>
@@ -156,7 +202,13 @@ export default function AuditLog() {
                 <EmptyState
                   icon={filtered() ? "search" : "list-task"}
                   title={filtered() ? t("audit.noMatches") : t("audit.emptyTitle")}
-                  description={filtered() ? undefined : t("audit.emptyDesc")}
+                  description={
+                    filtered()
+                      ? search.q()
+                        ? t("audit.noMatchesDesc")
+                        : undefined
+                      : t("audit.emptyDesc")
+                  }
                 />
               }
             >
@@ -188,8 +240,9 @@ export default function AuditLog() {
                         <tr class="hover:bg-subtle">
                           <td class={tdClass}>
                             <Sentence entry={e} />
-                            <p class="figures mt-0.5 text-xs text-muted-foreground @2xl:hidden">
-                              <span class="wrap-anywhere">{actor(e)}</span> · {formatDateTime(e.at)}
+                            <p class="figures mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
+                              <span class="wrap-anywhere">{actor(e)}</span>
+                              <span class="whitespace-nowrap">{formatDateTime(e.at)}</span>
                             </p>
                           </td>
                           <td class={`${tdClass} wrap-anywhere ${wide}`}>{actor(e)}</td>

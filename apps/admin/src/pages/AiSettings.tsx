@@ -11,6 +11,7 @@ import {
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Index, Show } from "solid-js";
+import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDate, languageName, locale, plural, t } from "../i18n/index.ts";
 import { requestsLeft, useAiUsage } from "../lib/ai.ts";
@@ -61,11 +62,6 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
   return (
     <Card labelledBy="ai-usage-h" class="max-w-3xl" title={t("ai.usage")}>
       <div class="flex flex-col gap-4">
-        <Show when={props.u.provider === "fake"}>
-          <Alert tone="info">
-            {t("ai.demoHint")} {t("ai.demoReach")}
-          </Alert>
-        </Show>
         <Show
           when={props.u.provider !== "disabled"}
           fallback={<Alert tone="info">{t("ai.notAvailable")}</Alert>}
@@ -280,9 +276,10 @@ function GlossaryEditor() {
   );
 }
 
-function ShopFeatures(props: { available: boolean }) {
+function ShopFeatures(props: { provider: string | undefined }) {
   const { can } = useMembership();
   const qc = useQueryClient();
+  const available = () => props.provider !== "disabled";
   const key = () => tenantKey("ai-settings");
   const query = createQuery(() => ({
     queryKey: key(),
@@ -314,7 +311,11 @@ function ShopFeatures(props: { available: boolean }) {
       labelledBy="ai-shop-h"
       class="max-w-3xl"
       title={t("ai.shopFeatures")}
-      description={props.available ? t("ai.shopFeaturesDesc") : undefined}
+      description={
+        available()
+          ? t(props.provider === "fake" ? "ai.shopFeaturesDemo" : "ai.shopFeaturesDesc")
+          : undefined
+      }
     >
       <QueryState query={query}>
         {(s) => (
@@ -336,7 +337,7 @@ function ShopFeatures(props: { available: boolean }) {
               disabled={!can("admin") || save.isPending}
               onChange={(alt_texts) => save.mutate({ alt_texts })}
             />
-            <Show when={props.available && can("admin") && shown(s, "alt_texts")}>
+            <Show when={available() && can("admin") && shown(s, "alt_texts")}>
               <div class="-mt-2 flex flex-col items-start gap-1 pl-13">
                 <Button
                   disabled={save.isPending}
@@ -369,10 +370,32 @@ export default function AiSettings() {
   const usage = useAiUsage();
   return (
     <>
-      <PageHeader title={t("ai.settingsTitle")} description={t("ai.settingsDesc")} />
+      <PageHeader title={t("nav.aiUsage")} description={t("ai.settingsDesc")} />
+      <Jumps
+        label={t("content.parts")}
+        to={[
+          { headingId: "ai-usage-h", label: t("ai.usage") },
+          { headingId: "ai-shop-h", label: t("ai.shopFeatures") },
+          { headingId: "ai-glossary-h", label: t("ai.glossary") },
+        ]}
+      />
       <div class="flex flex-col gap-6">
+        <Show when={usage.data?.provider === "fake"}>
+          <Alert tone="warning" title={t("ai.demoTitle")} class="max-w-3xl">
+            <p>
+              {t("ai.demoHint")} {t("ai.demoReach")}
+            </p>
+            <p class="mt-2">{t("ai.demoSwitchOn")}</p>
+            <Collapse
+              class="mt-1"
+              summary={<span class="font-normal">{t("ai.demoForServer")}</span>}
+            >
+              <p>{t("ai.demoServerKey")}</p>
+            </Collapse>
+          </Alert>
+        </Show>
         <QueryState query={usage}>{(u) => <Usage u={u} />}</QueryState>
-        <ShopFeatures available={usage.data?.provider !== "disabled"} />
+        <ShopFeatures provider={usage.data?.provider} />
         <GlossaryEditor />
       </div>
     </>

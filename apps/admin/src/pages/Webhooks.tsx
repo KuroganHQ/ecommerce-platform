@@ -25,6 +25,7 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
+import { jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
@@ -105,6 +106,7 @@ export default function Webhooks() {
   const { can } = useMembership();
   const [params, setParams] = useSearchParams();
   const filter = () => str(params.subscription) || undefined;
+  const status = () => DELIVERY_STATUSES.find((s) => s === params.status);
 
   const [editing, setEditing] = createSignal<Subscription | "new" | null>(null);
   const [form, setForm] = createSignal<Form>({
@@ -126,14 +128,29 @@ export default function Webhooks() {
     enabled: can("admin"),
   }));
 
+  const failed = createQuery(() => ({
+    queryKey: tenantKey("webhook-deliveries", "any-failed"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/webhooks/deliveries", {
+          params: { header: tenantHeader(), query: { status: "dead", limit: 1 } },
+        }),
+      ),
+    enabled: can("admin") && list.isSuccess,
+  }));
   const deliveries = createInfiniteQuery(() => ({
-    queryKey: tenantKey("webhook-deliveries", filter() ?? ""),
+    queryKey: tenantKey("webhook-deliveries", filter() ?? "", status() ?? ""),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/webhooks/deliveries", {
           params: {
             header: tenantHeader(),
-            query: { subscription_id: filter(), cursor: pageParam, limit: 50 },
+            query: {
+              subscription_id: filter(),
+              status: status(),
+              cursor: pageParam,
+              limit: 50,
+            },
           },
         }),
       ),
@@ -312,6 +329,24 @@ export default function Webhooks() {
         <QueryState query={list}>
           {(data) => (
             <div class="flex flex-col gap-8">
+              <Show when={failed.data?.items.length && (status() !== "dead" || filter())}>
+                <Alert
+                  tone="warning"
+                  title={t("webhooks.someFailed")}
+                  actions={
+                    <Button
+                      onClick={() => {
+                        setParams({ status: "dead", subscription: undefined });
+                        jumpTo("deliveries");
+                      }}
+                    >
+                      {t("webhooks.showFailed")}
+                    </Button>
+                  }
+                >
+                  {t("webhooks.someFailedText")}
+                </Alert>
+              </Show>
               <Show
                 when={data.items.length > 0}
                 fallback={
@@ -417,7 +452,7 @@ export default function Webhooks() {
                   actions={
                     <>
                       <SelectField
-                        class="min-w-0 flex-1 sm:w-72"
+                        class="w-full sm:w-72"
                         hideLabel
                         label={t("webhooks.subscription")}
                         value={filter() ?? ""}
@@ -427,10 +462,23 @@ export default function Webhooks() {
                         ]}
                         onChange={(v) => setParams({ subscription: v || undefined })}
                       />
+                      <SelectField
+                        hideLabel
+                        label={t("webhooks.status")}
+                        value={status() ?? ""}
+                        options={[
+                          { value: "", label: t("webhooks.allStatuses") },
+                          ...DELIVERY_STATUSES.map((s) => ({
+                            value: s,
+                            label: t(`webhooks.statuses.${s}`),
+                          })),
+                        ]}
+                        onChange={(v) => setParams({ status: v || undefined })}
+                      />
                       <Button
                         icon="retry"
                         loading={deliveries.isRefetching && !deliveries.isFetchingNextPage}
-                        onClick={() => void deliveries.refetch()}
+                        onClick={() => void refreshDeliveries()}
                       >
                         {t("webhooks.refresh")}
                       </Button>
@@ -454,8 +502,12 @@ export default function Webhooks() {
                         fallback={
                           <EmptyState
                             icon="list-task"
-                            title={t("webhooks.noDeliveries")}
-                            description={t("webhooks.noDeliveriesDesc")}
+                            title={t(
+                              filter() || status() ? "webhooks.noMatches" : "webhooks.noDeliveries",
+                            )}
+                            description={
+                              filter() || status() ? undefined : t("webhooks.noDeliveriesDesc")
+                            }
                           />
                         }
                       >

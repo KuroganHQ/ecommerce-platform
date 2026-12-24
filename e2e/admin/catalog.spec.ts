@@ -418,11 +418,12 @@ test("owner sets a password, turns on TOTP and signs in with password + code", a
 }) => {
   const password = `Correct horse ${run} battery`;
   await page.goto("/account/security");
-  await expect(page.getByRole("heading", { name: "Security" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Account security" })).toBeVisible();
+  await expect(page.getByText("Step 1 of 2: set a password")).toBeVisible();
   // Invited by magic link: no password yet, which two-factor needs.
   const since = new Date(Date.now() - 1000);
   await page.getByRole("button", { name: "Email me a link to set a password" }).click();
-  await expect(page.getByText("Check your email for the link.")).toBeVisible();
+  await expect(page.getByText("Check your email for the link to set a password.")).toBeVisible();
   await page.goto(await resetLink(owner, since));
   await expect(page.getByRole("heading", { name: "Set a new password" })).toBeVisible();
   await page.getByLabel("New password").fill(password);
@@ -430,13 +431,11 @@ test("owner sets a password, turns on TOTP and signs in with password + code", a
   await expect(page.getByText("Password saved.")).toBeVisible();
 
   // The reset revoked the sessions: sign in with the new password.
-  await page.goto("/login");
+  await page.getByRole("link", { name: "Sign in and continue" }).click();
   await page.getByLabel("Email").fill(owner);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-
-  await page.goto("/account/security");
+  await expect(page).toHaveURL("/account/security");
   await page.getByLabel("Current password").fill(password);
   await page.getByRole("button", { name: "Turn on two-factor" }).click();
   await expect(page.getByRole("img", { name: "QR code for your authenticator app" })).toBeVisible();

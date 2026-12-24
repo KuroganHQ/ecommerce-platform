@@ -15,6 +15,7 @@ import { createSignal, For, Show } from "solid-js";
 import { ExplainResult } from "../components/ExplainResult.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
+import { SaveBar } from "../components/SaveBar.tsx";
 import { contentLocales, errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -226,11 +227,11 @@ export default function Recommendations() {
                 </Show>
               </FieldGroup>
               <Show when={can("admin")}>
-                <div class="border-t border-border pt-5">
+                <SaveBar>
                   <Button type="submit" variant="confirm" loading={save.isPending}>
                     {t("common.save")}
                   </Button>
-                </div>
+                </SaveBar>
               </Show>
             </form>
           )}

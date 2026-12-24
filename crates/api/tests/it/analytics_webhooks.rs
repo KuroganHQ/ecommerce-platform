@@ -254,6 +254,15 @@ async fn webhook_admin_roles_fresh_auth_and_secret_once(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["items"], json!([]));
+    let (status, body, _) = Call::get("/admin/v1/webhooks/deliveries?status=broken")
+        .token(&c.owner)
+        .tenant(c.shop.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_status"))
+    );
 
     let uri = format!("/admin/v1/webhooks/{id}");
     let (status, _, _) = Call::delete(&uri)

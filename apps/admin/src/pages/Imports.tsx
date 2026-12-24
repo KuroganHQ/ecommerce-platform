@@ -2,6 +2,7 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
   Collapse,
@@ -25,12 +26,18 @@ import { Fact, ImportReport } from "../components/ImportReport.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { StoreFindings } from "../components/StoreFindings.tsx";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { type FeedSource, feedPrefill, productCounts, shopUrl } from "../lib/store-import.ts";
+import {
+  type FeedSource,
+  feedPrefill,
+  productCounts,
+  shopUrl,
+  waitingImport,
+} from "../lib/store-import.ts";
 import { putFile } from "../lib/upload.ts";
 
 const FEED_SOURCES: Record<FeedSource, string> = {
@@ -286,6 +293,7 @@ function ImportList() {
     queryKey: tenantKey("imports"),
     queryFn: () => unwrap(api.GET("/admin/v1/imports", { params: { header: tenantHeader() } })),
   }));
+  const waiting = () => waitingImport(list.data?.items ?? []);
   const prefill = feedPrefill(useLocation().search);
   const [source, setSource] = createSignal<Schemas["Source"]>(prefill?.source ?? "store"),
     [market, setMarket] = createSignal(""),
@@ -340,6 +348,38 @@ function ImportList() {
   return (
     <>
       <PageHeader title={t("nav.shopImport")} description={t("content.importLead")} />
+      <Show when={waiting()}>
+        {(run) => (
+          <Card class="mb-4 max-w-2xl" title={t("content.waitingImport")}>
+            <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm [&_dt]:text-muted-foreground">
+              <dt>{t("content.source")}</dt>
+              <dd>{sourceLabel(run().source)}</dd>
+              <Show when={run().url}>
+                {(address) => (
+                  <>
+                    <dt>{t("content.address")}</dt>
+                    <dd class="wrap-anywhere">{address()}</dd>
+                  </>
+                )}
+              </Show>
+              <Show when={markets.data?.items.find((m) => m.id === run().market_id)}>
+                {(m) => (
+                  <>
+                    <dt>{t("content.market")}</dt>
+                    <dd>{m().name}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{t("content.checkedOn")}</dt>
+              <dd class="figures">{formatDateTime(run().created_at)}</dd>
+            </dl>
+            <p class="mt-3 text-sm">{t("content.waitingImportText")}</p>
+            <A href={`/imports/${run().id}`} class={`mt-4 ${buttonClass({ variant: "confirm" })}`}>
+              {plural("content.reviewProducts", productCounts(run())?.found ?? 0)}
+            </A>
+          </Card>
+        )}
+      </Show>
       <Card class="mb-4 max-w-2xl" title={t("content.newImport")}>
         <fieldset class="mb-5 flex flex-col gap-3">
           <legend class={`${labelClass} mb-2`}>{t("content.whereFrom")}</legend>

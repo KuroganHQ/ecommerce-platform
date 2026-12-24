@@ -24,6 +24,7 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
+import { jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
@@ -288,7 +289,10 @@ export default function AdTracking() {
     ids.map((id) => markets.data?.items.find((m) => m.id === id)?.name ?? id).join(", ") || "—";
 
   const result = (d: Schemas["AdDelivery"], platforms: Config[]) => (
-    <DeliveryResult of={d} badge={<StatusBadge status={d.status} />}>
+    <DeliveryResult
+      of={d.status === "succeeded" ? { ...d, response_code: null } : d}
+      badge={<StatusBadge status={d.status} />}
+    >
       <Show
         when={
           (d.status === "dead" || d.status === "retrying") &&
@@ -370,6 +374,26 @@ export default function AdTracking() {
                                   </p>
                                 )}
                               </Show>
+                            </Show>
+                            <Show
+                              when={rows().some(
+                                (d) => d.platform === c.platform && d.status === "dead",
+                              )}
+                            >
+                              <p class="mt-1 text-xs text-error-700">
+                                {t("adTracking.someFailed")}{" "}
+                                <button
+                                  type="button"
+                                  class={linkClass}
+                                  onClick={() => {
+                                    setParams({ platform: c.platform, status: "dead" });
+                                    jumpTo("ad-deliveries");
+                                  }}
+                                >
+                                  {t("adTracking.showFailed")}
+                                  <span class="sr-only">: {platformName(c.platform)}</span>
+                                </button>
+                              </p>
                             </Show>
                             <div class="mt-1 text-xs text-muted-foreground @2xl:hidden">
                               <StateBadge config={c} />
@@ -502,7 +526,9 @@ export default function AdTracking() {
                                       : {eventName(d.event_name)}
                                     </p>
                                     <p class="figures text-xs text-muted-foreground">
-                                      {formatDateTime(d.occurred_at)}
+                                      {t("adTracking.queuedAt", {
+                                        at: formatDateTime(d.created_at),
+                                      })}
                                     </p>
                                     <div class="mt-1 @2xl:hidden">{result(d, data.items)}</div>
                                   </td>

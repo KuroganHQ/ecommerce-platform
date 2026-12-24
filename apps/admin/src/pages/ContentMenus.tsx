@@ -21,7 +21,8 @@ import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
-import { contentLocales, productName, t } from "../i18n/index.ts";
+import { SaveBar } from "../components/SaveBar.tsx";
+import { contentLocales, languageInText, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
@@ -118,7 +119,7 @@ export default function ContentMenus() {
       }
       case "page": {
         const page = pages.data?.items.find((p) => p.id === link.id);
-        return page ? firstContent(page.title) : pages.data && null;
+        return page ? productName(page.title) : pages.data && null;
       }
       case "product":
         return picked()[link.id] ?? null;
@@ -347,7 +348,7 @@ export default function ContentMenus() {
     );
   };
   const addButton = (variant: "default" | "confirm" = "default") => (
-    <Button icon="plus" variant={variant} onClick={() => add([items().length])}>
+    <Button variant={variant} onClick={() => add([items().length])}>
       {t("content.addEntry")}
     </Button>
   );
@@ -362,30 +363,32 @@ export default function ContentMenus() {
               ? "content.footerLead"
               : "content.otherMenuLead",
         )}
+        <Show when={items().length}>
+          {" "}
+          {t("content.menuLanguage", { language: languageInText(locale()) })}
+        </Show>
       </p>
       <Show when={error()}>
         <Alert tone="error">{error()}</Alert>
       </Show>
       <Show when={items().length} fallback={<Card>{empty()}</Card>}>
-        <Card
-          padding="none"
-          footer={
-            <Show
-              when={!ordering()}
-              fallback={
-                <>
-                  <Button onClick={() => setOrdering(false)}>{t("content.orderDone")}</Button>
-                  <p class="text-sm text-muted-foreground">{t("content.orderHint")}</p>
-                </>
-              }
-            >
-              {addButton()}
-              <Show when={items().length > 1 || (items()[0]?.children?.length ?? 0) > 1}>
-                <Button onClick={() => setOrdering(true)}>{t("content.order")}</Button>
-              </Show>
+        <div class="flex flex-wrap items-center gap-2">
+          <Show
+            when={!ordering()}
+            fallback={
+              <>
+                <Button onClick={() => setOrdering(false)}>{t("content.orderDone")}</Button>
+                <p class="text-sm text-muted-foreground">{t("content.orderHint")}</p>
+              </>
+            }
+          >
+            {addButton()}
+            <Show when={items().length > 1 || (items()[0]?.children?.length ?? 0) > 1}>
+              <Button onClick={() => setOrdering(true)}>{t("content.order")}</Button>
             </Show>
-          }
-        >
+          </Show>
+        </div>
+        <Card padding="none">
           <ol ref={rows} aria-label={menuName(handle())} class="divide-y divide-border">
             <Index each={items()}>
               {(entry, i) => (
@@ -421,7 +424,7 @@ export default function ContentMenus() {
         <AiMarks entityType="menu" entityId={handle()} />
       </Show>
       <Show when={dirty()}>
-        <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3">
+        <SaveBar>
           <Button variant="confirm" loading={save.isPending} onClick={() => save.mutate(items())}>
             {t("common.save")}
           </Button>
@@ -438,7 +441,7 @@ export default function ContentMenus() {
           <p role="status" class="text-sm text-muted-foreground">
             {t("content.menuUnsaved")}
           </p>
-        </div>
+        </SaveBar>
       </Show>
     </div>
   );

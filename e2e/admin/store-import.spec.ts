@@ -99,6 +99,12 @@ test("applies the name and the logo only when asked", async () => {
 
 test("applies the import as drafts with prices and safe descriptions", async () => {
   test.setTimeout(240_000);
+  const preview = page.url();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  const waits = page.getByText("An import waits for you").locator("xpath=ancestor::section[1]");
+  await expect(waits).toContainText("http://mocks:4010/");
+  await waits.getByRole("link", { name: /^Review \d+ products?$/ }).click();
+  await expect(page).toHaveURL(preview);
   await page.getByRole("button", { name: "Import these products", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("New products arrive as drafts");

@@ -16,6 +16,7 @@ import {
   magicLink,
   openPage,
   run,
+  sql,
   useEnglish,
 } from "./support.ts";
 
@@ -29,9 +30,10 @@ const ATTESTATION =
   "I know the full history of this exact web address. It never served a website outside this platform, under me or an earlier owner.";
 const RESTART =
   "Everyone who is just finishing an order has to start the checkout again, on all addresses of the shop. Links to orders in emails keep working.";
-const ROLLBACK = `First make sure checkout.${slug}.localhost works: without its DNS record and certificate, customers of ${origin} cannot finish an order.`;
-const SEPARATE = `The checkout is set to checkout.${slug}.localhost.`;
-const HERE = "The checkout is set to this address.";
+const ROLLBACK = `First make sure checkout.${slug}.localhost works: without its DNS record and certificate, customers of ${slug}.localhost cannot finish an order.`;
+const SHOP = `${slug}.localhost`;
+const SEPARATE = `Customers finish their order at:checkout.${SHOP}`;
+const HERE = `Customers finish their order at:${SHOP}`;
 
 let browser: Browser;
 let context: BrowserContext;
@@ -39,7 +41,11 @@ let page: Page;
 let shop: string;
 let variant: string;
 
-const row = () => page.getByRole("main").getByRole("listitem").filter({ hasText: origin });
+const row = () =>
+  page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: SHOP, exact: true }) });
 const fact = (name: string) => row().locator("dt", { hasText: name }).locator("+ dd");
 const details = () => row().getByText("Show technical details");
 const dialog = () => page.getByRole("dialog");
@@ -116,16 +122,19 @@ async function openCheckout(): Promise<{ status: () => Promise<number> }> {
   return { status };
 }
 
-async function switchMode(to: "Move to this address" | "Move to a separate address") {
+const move = () => row().getByRole("button", { name: /^Move the checkout/ });
+
+async function switchMode(to: string) {
   const generation = fact("Number of the setting");
   const before = Number(await generation.textContent());
-  await row().getByRole("button", { name: to }).click();
+  await move().click();
+  await expect(page.getByRole("dialog", { name: `Move the checkout to ${to}?` })).toBeVisible();
   await expect(dialog()).toContainText(RESTART);
-  if (to === "Move to a separate address") await expect(dialog()).toContainText(ROLLBACK);
+  if (to !== SHOP) await expect(dialog()).toContainText(ROLLBACK);
   else await expect(dialog()).not.toContainText(ROLLBACK);
   const [res] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/admin/v1/checkout-origins/mode")),
-    dialog().getByRole("button", { name: to }).click(),
+    dialog().getByRole("button", { name: "Move the checkout" }).click(),
   ]);
   expect(res.status()).toBe(200);
   await expect(dialog()).toBeHidden();
@@ -150,45 +159,80 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test("owner records the platform history; an attestation on a platform hostname is refused", async () => {
+test("owner confirms a platform address; a statement about it is refused", async ({ request }) => {
   await openPage(page, "Settings", "Shop", "Checkout domains");
   await expect(page.getByRole("heading", { name: "Checkout domains", level: 1 })).toBeVisible();
   await expect(row()).toContainText(SEPARATE);
-  await expect(row().getByRole("button", { name: "Move to this address" })).toHaveCount(0);
+  await expect(row()).toContainText(READY ? "It can move to:" : "Later it can move to:");
+  await expect(row(), "listed as missing, whatever else is not ready").toContainText(
+    `confirm that ${SHOP} never served a website outside this platform`,
+  );
+  await expect(move()).toHaveCount(0);
   await details().click();
   await expect(fact("History of the address")).toHaveText("Unknown");
   await expectAccessible(page, "checkout-origins");
 
-  await row().getByRole("button", { name: "Confirm the history" }).click();
-  const box = dialog().getByRole("checkbox", { name: ATTESTATION });
-  await tabTo(page, box);
-  await page.keyboard.press("Space");
-  await expect(box).toBeChecked();
-  await tabTo(page, dialog().getByRole("button", { name: "Confirm the history" }));
-  await page.keyboard.press("Enter");
-  await expect(dialog().getByRole("alert")).toHaveText(
-    "The platform gave you this address. Confirm it without the statement.",
-  );
-  await expectAccessible(page, "checkout-origins-history-refused");
+  const api = await adminApi(request);
+  const refused = await api.post("/checkout-origins/history", { origin, attestation_version: 1 });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: "platform_hostname" });
 
-  await tabTo(page, box);
-  await page.keyboard.press("Space");
-  await expect(box).not.toBeChecked();
-  await dialog().getByRole("button", { name: "Confirm the history" }).click();
+  await row().getByRole("button", { name: "Confirm the domain's history" }).click();
+  await expect(dialog()).toContainText(`You got ${SHOP} from the platform.`);
+  await expect(dialog()).toContainText(
+    `Confirming does not move the checkout. It stays at checkout.${SHOP} until`,
+  );
+  await expect(dialog().getByRole("checkbox")).toHaveCount(0);
+  await expectAccessible(page, "checkout-origins-confirm");
+  await tabTo(page, dialog().getByRole("button", { name: "Confirm the domain's history" }));
+  await page.keyboard.press("Enter");
   await expect(dialog()).toBeHidden();
   await expect(fact("History of the address")).toHaveText("Address from the platform");
+  await expect(row()).toContainText(
+    `It is confirmed that ${SHOP} never served a website outside this platform.`,
+  );
   await expect(row()).toContainText(SEPARATE);
 });
 
-test("an unready platform refuses the switch to same-origin", async () => {
-  test.skip(READY, "the API runs with SAME_ORIGIN_CHECKOUT_READY=1");
-  await row().getByRole("button", { name: "Move to this address" }).click();
-  await expect(dialog()).toContainText(RESTART);
-  await dialog().getByRole("button", { name: "Move to this address" }).click();
-  await expect(dialog().getByRole("alert")).toHaveText(
-    "The platform cannot run the checkout on the shop's own address yet.",
+test("an own domain needs the statement in full", async ({ request }) => {
+  const own = `shop-${run}.example.cz`;
+  sql(`INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
+    SELECT '${own}', tenant_id, market_id, false, now() FROM platform.domains
+    WHERE hostname = '${SHOP}'`);
+  await page.reload();
+  const mine = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: own, exact: true }) });
+  await mine.getByText("Show technical details").click();
+  await mine.getByRole("button", { name: "Confirm the domain's history" }).click();
+  const box = dialog().getByRole("checkbox", { name: ATTESTATION });
+  await dialog().getByRole("button", { name: "Confirm the domain's history" }).click();
+  await expect(dialog().getByRole("alert")).toContainText("Tick the statement");
+  await tabTo(page, box);
+  await page.keyboard.press("Space");
+  await expect(box).toBeChecked();
+  await dialog().getByRole("button", { name: "Confirm the domain's history" }).click();
+  await expect(dialog()).toBeHidden();
+  await expect(mine.locator("dt", { hasText: "Confirmed" }).locator("+ dd")).toContainText(
+    "statement no. 1",
   );
-  await dialog().getByRole("button", { name: "Cancel" }).click();
+  const list = (await (await (await adminApi(request)).get("/checkout-origins")).json()) as {
+    items: { origin: string; history: string }[];
+  };
+  expect(list.items.find((o) => o.origin === `https://${own}`)?.history).toBe(
+    "merchant_attested_never_served",
+  );
+});
+
+test("an unready platform says so and refuses the switch to same-origin", async ({ request }) => {
+  test.skip(READY, "the API runs with SAME_ORIGIN_CHECKOUT_READY=1");
+  await expect(row()).toContainText("The platform cannot run the checkout there yet.");
+  await expect(move()).toHaveCount(0);
+  const api = await adminApi(request);
+  const refused = await api.post("/checkout-origins/mode", { origin, mode: "same_origin" });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: "checkout_not_ready" });
   await expect(row()).toContainText(SEPARATE);
 });
 
@@ -199,12 +243,12 @@ test("isolated -> same-origin -> isolated, each switch revoking the open checkou
   variant = await sellable(request);
 
   const first = await openCheckout();
-  await switchMode("Move to this address");
+  await switchMode(SHOP);
   await expect(row()).toContainText(HERE);
   expect(await first.status(), "the checkout from before the switch is revoked").toBe(404);
 
   const second = await openCheckout();
-  await switchMode("Move to a separate address");
+  await switchMode(`checkout.${SHOP}`);
   await expect(row()).toContainText(SEPARATE);
   expect(await second.status(), "the checkout from before the rollback is revoked").toBe(404);
 });

@@ -6,24 +6,28 @@ import {
   Dialog,
   EmptyState,
   Icon,
+  linkClass,
   SelectField,
   showToast,
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { SaveBar } from "../components/SaveBar.tsx";
 import { plural, t } from "../i18n/index.ts";
 import { presetRange } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
 import { addWords, searchState, synonymProblem } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useMarkets } from "../lib/queries.ts";
 
 const MAX_GROUPS = 500;
 
 export default function SearchSynonyms() {
   const qc = useQueryClient();
   const { can } = useMembership();
+  const markets = useMarkets();
   const query = createQuery(() => ({
     queryKey: tenantKey("synonyms"),
     queryFn: () =>
@@ -99,13 +103,28 @@ export default function SearchSynonyms() {
     <Show
       when={searchState(word, groups(), saved()) === "new"}
       fallback={
-        <span class="flex max-w-36 items-start gap-1 text-xs text-muted-foreground">
-          <Icon name="check" size={12} class="mt-0.5 shrink-0" />
-          {t(
-            searchState(word, groups(), saved()) === "saved"
-              ? "content.inSavedGroup"
-              : "content.inUnsavedGroup",
-          )}
+        <span class="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted-foreground">
+          <span class="flex items-start gap-1">
+            <Icon name="check" size={12} class="mt-0.5 shrink-0" />
+            {t(
+              searchState(word, groups(), saved()) === "saved"
+                ? "content.inSavedGroup"
+                : "content.inUnsavedGroup",
+            )}
+          </span>
+          <Show when={searchState(word, groups(), saved()) === "saved" && markets.data?.shop_url}>
+            {(shop) => (
+              <a
+                href={`${shop()}/search?q=${encodeURIComponent(word)}`}
+                target="_blank"
+                rel="noreferrer"
+                class={linkClass}
+              >
+                {t("content.trySearch")}
+                <span class="sr-only">: {word}</span>
+              </a>
+            )}
+          </Show>
         </span>
       }
     >
@@ -121,7 +140,7 @@ export default function SearchSynonyms() {
     </Show>
   );
   const addButton = (variant: "default" | "confirm" = "default") => (
-    <Button icon="plus" variant={variant} onClick={() => addGroup()}>
+    <Button variant={variant} onClick={() => addGroup()}>
       {t("content.synonymAddGroup")}
     </Button>
   );
@@ -179,7 +198,7 @@ export default function SearchSynonyms() {
               {groupList()}
             </Show>
             <Show when={dirty()}>
-              <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3">
+              <SaveBar>
                 <Button variant="confirm" loading={save.isPending} onClick={submit}>
                   {t("common.save")}
                 </Button>
@@ -195,7 +214,7 @@ export default function SearchSynonyms() {
                   {t("content.discardChanges")}
                 </Button>
                 <p class="text-sm text-muted-foreground">{t("content.synonymDelay")}</p>
-              </div>
+              </SaveBar>
             </Show>
           </div>
           <Show when={report.data}>

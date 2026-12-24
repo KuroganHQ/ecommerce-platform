@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromMinutes, spacedIban, toMinutes, toPosition } from "./payment-form.ts";
+import { fromMinutes, leftWithout, spacedIban, toMinutes, toPosition } from "./payment-form.ts";
 
 describe("time a customer has to pay", () => {
   it("is shown in the largest whole unit", () => {
@@ -33,4 +33,37 @@ it("a place in the list is a whole number from 0 to 10000, as in the API", () =>
 
 it("an IBAN is read in groups of four", () => {
   expect(spacedIban("CZ6508000000192000145399")).toBe("CZ65 0800 0000 1920 0014 5399");
+});
+
+describe("what customers can still pay with once a method is off", () => {
+  const card = { kind: "stripe", offered: true, test: false, checked: true };
+  const cash = { kind: "cod", offered: true, test: false, checked: true };
+  const trial = { kind: "fake", offered: true, test: true, checked: true };
+
+  it("is nothing when the last offered method goes", () => {
+    expect(leftWithout("stripe", [card])).toBe("nothing");
+    expect(leftWithout("stripe", [card, { ...cash, offered: false }])).toBe("nothing");
+    expect(leftWithout("fake", [trial])).toBe("nothing");
+  });
+
+  it("is only a test when no method that brings money stays", () => {
+    expect(leftWithout("stripe", [card, trial])).toBe("test");
+    expect(leftWithout("cod", [cash, { ...card, test: true }])).toBe("test");
+  });
+
+  it("needs no question when a real method stays or nothing real goes", () => {
+    expect(leftWithout("stripe", [card, cash, trial])).toBeUndefined();
+    expect(leftWithout("fake", [trial, { ...card, test: true }])).toBeUndefined();
+    expect(leftWithout("stripe", [{ ...card, offered: false }])).toBeUndefined();
+  });
+
+  it("is unknown when the only other method could not be checked", () => {
+    const unchecked = { ...cash, checked: false };
+    expect(leftWithout("stripe", [card, unchecked])).toBe("unknown");
+    expect(leftWithout("stripe", [card, unchecked, { ...trial }])).toBe("unknown");
+    expect(leftWithout("fake", [trial, unchecked])).toBe("unknown");
+    expect(
+      leftWithout("fake", [trial, unchecked, { ...card, kind: "bank_transfer" }]),
+    ).toBeUndefined();
+  });
 });

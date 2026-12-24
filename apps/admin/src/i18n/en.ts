@@ -84,8 +84,7 @@ export const en = {
       "Connect your carrier accounts to create shipping labels here and let customers track parcels.",
     about_packeta: "Pickup points and home delivery.",
     about_ppl: "Courier delivery to an address.",
-    savedOn:
-      "Last saved {{date}}. The first label you create shows whether the carrier accepts the keys.",
+    savedOn: "Saved {{date}}. The first label will show whether the carrier accepts the keys.",
     changeCarrier: "Change the connection",
     senderHint: "The name of your shop as the carrier knows it.",
     disconnect: "Disconnect",
@@ -93,6 +92,9 @@ export const en = {
     name_ppl: "PPL",
     pplHint:
       "PPL issues the client ID and the secret for its CPL API on request: ask your contact at PPL.",
+    notChecked: "Not checked yet",
+    accepted: "Keys work",
+    acceptedOn: "The carrier accepted the keys. Last label: shipment of {{date}}.",
     eInvoice: "E-invoice (XML)",
     eInvoiceSend: "Must be sent through your certified provider within 15 days.",
     eInvoiceIncomplete: "The e-invoice file cannot be made. Missing or not valid: {{fields}}.",
@@ -200,7 +202,7 @@ export const en = {
   },
   ai: {
     demo: "Demo AI",
-    demoHint: "No AI key is configured: results are sample texts from the demo provider.",
+    demoHint: "Everything AI writes is a prepared sample, not an answer to your request.",
     generating: "Preparing the texts…",
     translatedOf: "Translated {{done}} of {{total}} languages…",
     proposal: "Proposed changes",
@@ -260,7 +262,6 @@ export const en = {
     sel_statuses: "Status: {{list}}",
     sel_parameter: "{{parameter}} = {{value}}",
     sel_price: "Price in {{market}}: {{min}} to {{max}}",
-    settingsTitle: "AI",
     settingsDesc: "How much AI this shop uses, what AI does in the shop and which words it keeps.",
     usage: "Usage this month",
     tokens: "{{used}} of {{quota}} tokens",
@@ -290,14 +291,14 @@ export const en = {
     shopFeatures: "AI on the shop",
     reviewSummaries: "Review summaries",
     reviewSummariesDesc:
-      "A short summary on the page of products with 5 or more verified reviews, marked as made by AI.",
+      "In the shop: a short summary on the page of products with 5 or more verified reviews, marked as made by AI.",
     insights: "Possible causes of insights",
     insightsDesc:
-      "Each night a possible cause and a suggested change for up to 3 insights, marked as made by AI. They appear after the next nightly run, not right away.",
+      "Only in the admin, on the Insights page: each night a possible cause and a suggested change for up to 3 insights, marked as made by AI. They appear after the next nightly run, not right away.",
     adminOnly: "Only owners and admins can change these settings.",
     altTexts: "Alt texts for new product images",
     altTextsDesc:
-      "Descriptions of new pictures for blind shoppers and search engines, in every language that has none. Your own texts stay.",
+      "In the shop: descriptions of new pictures for blind shoppers and search engines, in every language that has none. Your own texts stay.",
     altTextsBackfill: "Generate missing alt texts",
     altTextsBackfillDesc: "Also fills the missing alt texts of images uploaded earlier.",
     altTextsQueued: "Products queued for alt texts: {{n}}",
@@ -319,10 +320,17 @@ export const en = {
     showDetails: "Show what used it",
     shopFeaturesDesc: "A switch applies at once. Each of them uses up a part of the monthly limit.",
     demoReach:
-      "They can reach shoppers: a text you accept and the summaries of reviews show in the shop.",
+      "Do not publish it: a text you accept and the summaries of reviews would show in the shop.",
     notAvailable:
       "AI is not available in this shop: the platform operator has not connected an AI service. The settings below take effect only after that.",
     fixedBlank: "stays “{{term}}”",
+    demoTitle: "Demo mode: no real AI is connected",
+    demoSwitchOn:
+      "The platform operator switches the real AI on. There is nothing to set on this page.",
+    shopFeaturesDemo:
+      "In demo mode leave review summaries and alt texts off: customers would get made-up samples. A switch applies at once.",
+    demoForServer: "For the person who runs the server",
+    demoServerKey: "Add an Anthropic API key to the server as ANTHROPIC_API_KEY.",
   },
   redirects: {
     title: "Redirects",
@@ -344,6 +352,8 @@ export const en = {
       "Old links take visitors to the new address. Search engines treat the move as permanent (301).",
     temporaryHint:
       "Old links take visitors to the new address. Search engines treat the move as temporary (302).",
+    fromShort: "From",
+    toShort: "To",
   },
   content: {
     pages: "Pages",
@@ -367,7 +377,7 @@ export const en = {
     draft: "Draft",
     published: "Published",
     scheduled: "Scheduled",
-    updated: "Updated",
+    updated: "Last edited",
     cover: "Cover image",
     translations: "Translations",
     excerpt: "Excerpt",
@@ -409,14 +419,14 @@ export const en = {
     category: "Category",
     product: "Product",
     url: "Address",
-    ready: "Ready to launch",
-    notReady: "Not ready to launch",
-    checklist: "Go-live checklist",
+    ready: "Complete",
+    notReady: "Not complete yet",
+    checklist: "Legal checklist",
     ok: "Complete",
     missing: "Missing",
     fix: "Fill in",
     legal_entity: "Company details",
-    tax_profile: "Tax settings",
+    tax_profile: "Tax",
     legal_pages: "Legal pages",
     gpsr: "Product safety (GPSR)",
     company_name: "Company name",
@@ -435,8 +445,8 @@ export const en = {
     withdrawal: "Withdrawal",
     complaints: "Complaints",
     reviews: "Reviews",
-    install: "Create legal pages from templates",
-    installed: "Pages created: {{created}}. Already there: {{skipped}}.",
+    install: "Create draft legal pages",
+    installed: "Drafts created: {{created}}. Already there: {{skipped}}.",
     readOnly: "Only owners and admins can edit these settings.",
     newImport: "New import",
     source: "Source",
@@ -444,7 +454,7 @@ export const en = {
     mode: "How do you have the file?",
     fileMode: "As a file",
     urlMode: "At a web address",
-    file: "XML file",
+    file: "Product feed (XML file)",
     startImport: "Check the file",
     activate: "Publish new products right away",
     activateHint: "Otherwise they are created as drafts you publish after review.",
@@ -522,7 +532,7 @@ export const en = {
     chooseCountry: "Choose a country",
     unfinished: "not finished",
     installDesc:
-      "Terms, privacy, cookies, withdrawal, complaints and reviews as drafts. Pages you already have stay as they are.",
+      "Terms, privacy, cookies, withdrawal, complaints and reviews. They are created as drafts: customers see a page only after you finish and publish it. Pages you already have stay as they are.",
     openPages: "Open the pages, finish and publish them",
     feedsDesc:
       "Lists of your products for Google Merchant, Heureka and Zboží. Copy the address into your account there; the lists refresh by themselves every hour.",
@@ -534,10 +544,12 @@ export const en = {
       "Bring products from the shop you have now. You first see what would come over; nothing changes until you confirm.",
     whereFrom: "Where are the products now?",
     about_store: "The easiest way: we read up to 200 product pages. Without stock and variants.",
-    about_heureka: "The XML file your shop makes for Heureka. With variants and stock.",
-    about_google: "The XML file your shop makes for Google. With variants and stock.",
+    about_heureka:
+      "The product feed your shop makes for Heureka: its address or the XML file. With variants and stock.",
+    about_google:
+      "The product feed your shop makes for Google: its address or the XML file. With variants and stock.",
     importFrom: "Import: {{source}}",
-    feedUrl: "Address of the XML file",
+    feedUrl: "Address of the product feed",
     nothingYet: "Nothing has changed yet. Look at the numbers, then import.",
     emptyImportsDesc: "Each import and what it brought will be listed here.",
     newAndUpdated: "{{created}} new, {{updated}} changed",
@@ -574,7 +586,7 @@ export const en = {
     showReport: "Show what the check found before the import",
     viewPages: "View legal pages",
     allPublished:
-      "The required legal pages are published in the main language of each market. Templates add only the pages you do not have yet.",
+      "The required legal pages are published in the main language of each market. Templates add only the pages you do not have yet, as drafts.",
     returnsEmpty:
       "If you leave it empty, confirmations of returns and new legal pages use the company address: {{address}}. Legal pages you already have keep their text.",
     failed: "Failed",
@@ -605,7 +617,7 @@ export const en = {
       other: "{{count}} articles",
     },
     viewInShop: "View in shop",
-    updatedOn: "Updated {{date}}",
+    updatedOn: "Last edited {{date}}",
     scheduledFor: "for {{date}}",
     publishOn: "Publish on",
     postDate: "Date of the article",
@@ -672,14 +684,13 @@ export const en = {
     },
     synonymTooMany: "There can be at most 500 groups.",
     notFound: "Searches with no results",
-    notFoundDesc:
-      "What customers searched for in the last 30 days without a result. Add a word your products use.",
+    notFoundDesc: "What customers searched for without a result. Add a word your products use.",
     notFoundNone: "No search without a result was recorded in the last 30 days.",
     notFoundAdd: "Add synonym",
     timesSearched: {
-      one: "searched once",
-      few: "searched {{count}} times",
-      other: "searched {{count}} times",
+      one: "searched once in 30 days",
+      few: "searched {{count}} times in 30 days",
+      other: "searched {{count}} times in 30 days",
     },
     pageBody: "Content",
     toCategories: "Create categories",
@@ -712,6 +723,26 @@ export const en = {
     postDateHint: "Shown with the article. Empty means the day you publish it.",
     orderHint: "Arrows move links within their level.",
     noEntries: "No entries yet",
+    beyondLegal: "This list does not check payments. Payment methods are set on the page",
+    installTitle: "Legal pages from templates",
+    publishedOn: "on {{date}}",
+    trySearch: "Try it in the shop",
+    waitingImport: "An import waits for you",
+    viewPublishedPage: "View published page",
+    viewPublishedPost: "View published article",
+    noText: "(no text)",
+    menuLanguage:
+      "The list shows the names in {{language}}, or in another language where that one is missing.",
+    address: "Address",
+    checkedOn: "Checked",
+    waitingImportText:
+      "Look at what would come over and confirm it. Nothing has been imported yet.",
+    reviewProducts: {
+      one: "Review {{count}} product",
+      few: "Review {{count}} products",
+      other: "Review {{count}} products",
+    },
+    createMissing: "Create the missing pages as drafts",
   },
   checkout: {
     market: "Market",
@@ -721,7 +752,7 @@ export const en = {
   },
   shipping: {
     title: "Shipping",
-    new: "Add shipping method",
+    new: "New shipping method",
     empty: "No shipping methods",
     emptyDesc: "Without one, customers of this market cannot finish an order.",
     carrier: "Carrier",
@@ -743,7 +774,7 @@ export const en = {
     lead: "What customers can choose at checkout and what it costs, for each market.",
     adminOnly: "Only owners and admins can change shipping.",
     method: "Method",
-    state: "State",
+    state: "Status",
     offered: "Offered",
     notOffered: "Not offered",
     free: "Free",
@@ -786,8 +817,7 @@ export const en = {
     switchedOn: "{{method}} is on",
     switchedOff: "{{method}} is off",
     shownAs: "Customers see it as “{{name}}”.",
-    about_fake:
-      "For trying out orders, no money moves. While it is on, customers see it at checkout too: turn it off before you start selling.",
+    about_fake: "For trying out orders: an order goes through without any money.",
     about_stripe: "Card, Apple Pay and Google Pay, paid right away.",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
@@ -817,6 +847,20 @@ export const en = {
     show: "Show name and details",
     toShipping: "Open shipping methods",
     about_simulated: "Simulated card payments, no money is charged.",
+    testVisible: "Test, customers see it",
+    simulatedTitle: "Not every payment in {{market}} is real",
+    simulatedCards: "Card payments are only simulated: an order looks paid, but no money comes.",
+    testOffered:
+      "Customers can choose the test payment and order without paying. Switch it off before you start selling.",
+    toStripe: "See the Stripe account",
+    lastTitle: "Switch off {{method}} in {{market}}?",
+    lastNothing:
+      "It is the last way to pay in this market. Without it, customers cannot finish an order.",
+    lastTest:
+      "Only test payments would stay. Customers could still order, but you would not get any money.",
+    switchOff: "Switch off",
+    lastUnknown:
+      "It could not be checked whether customers of this market can still pay in another way. Switch it off only if you are sure.",
   },
   pay: {
     exceptionsTitle: "Payment exceptions",
@@ -869,7 +913,8 @@ export const en = {
     saveAccount: "Save account",
     stripeTitle: "Stripe for cards",
     stripeNotConfigured: "The platform operator has not switched card payments on.",
-    stripeSimulator: "Test mode: payments go through a simulator, no real money moves.",
+    stripeSimulator:
+      "This Stripe account is only simulated: customers can go through a card payment, but no money moves. Real cards need the Stripe keys, which the platform operator adds to the server.",
     stripeNoAccount: "Connect a Stripe account to take cards, Apple Pay and Google Pay.",
     stripeConnect: "Connect Stripe",
     stripeContinue: "Finish at Stripe",
@@ -971,6 +1016,8 @@ export const en = {
         "The order is cancelled and the amount differs. The payment stays in this list: record it for a refund next.",
       paid: "The order is cancelled and its payment has already come in.",
     },
+    stripeTest:
+      "Stripe runs with test keys: customers can go through a card payment, but no money moves. Real cards need the live keys, which the platform operator adds to the server.",
     groups: {
       needs_you: "Needs you",
       waiting: "Waiting for the card processor",
@@ -1617,8 +1664,10 @@ export const en = {
     parts: "Parts of the page",
     pendingShortText:
       "We build it, check its accessibility and the size of its scripts, and take pictures of it. It usually takes about a minute. You can leave this page.",
+    changeLook: "Change the look",
     previewWidth: "Preview width",
     widths: { phone: "Phone", computer: "Computer" },
+    newestOther: "Newest version that is not live",
   },
   nav: {
     themes: "Theme",
@@ -1640,7 +1689,7 @@ export const en = {
     markets: "Markets",
     staff: "Staff",
     auditLog: "Activity log",
-    security: "Security",
+    security: "Account security",
     webhooks: "Webhooks",
     adTracking: "Ad tracking",
     checkoutOrigins: "Checkout domains",
@@ -1658,7 +1707,7 @@ export const en = {
     discounts: "Discounts",
     onlineStore: "Online store",
     analytics: "Analytics",
-    aiUsage: "AI usage and glossary",
+    aiUsage: "AI",
     shippingMethods: "Shipping methods",
     shopImport: "Import from another shop",
     backToShop: "Back to shop",
@@ -1679,7 +1728,6 @@ export const en = {
       assistant: "Assistant",
       assistantDesc: "AI limits, wording and automatic texts",
     },
-    accountSecurity: "Account security",
     shopImportHint: "Products with categories and images, from a web shop or a product feed",
     csvImportHint: "Customers, old orders and newsletter subscribers, from a spreadsheet",
   },
@@ -1886,7 +1934,7 @@ export const en = {
     field_postal_code: "Postal code",
     field_quantity: "Quantity",
     field_sku: "Item code (SKU)",
-    field_status: "State of the order",
+    field_status: "Status of the order",
     field_street: "Street",
     field_total: "Total",
     field_unit_price: "Price of one item",
@@ -1897,12 +1945,20 @@ export const en = {
     field_lines: "Order lines",
     result: "Result",
     importedCount: "{{count}} imported",
-    importedAndSkipped: "{{count}} imported, {{bad}} skipped with errors",
+    importedAndSkipped: "{{count}} imported, rows with errors: {{bad}}",
     toImportCount: "{{count}} to import",
     toImportAndBad: "{{count}} to import, {{bad}} with errors",
     subjectEmailHint: "Enter the person's email to turn on the buttons below.",
     eraseAlso:
       "Also deleted: all exports of shop data listed above and CSV imports that were not run, because they may contain the person.",
+    importedBadRows: {
+      one: "Imported, {{count}} row with errors",
+      few: "Imported, {{count}} rows with errors",
+      other: "Imported, {{count}} rows with errors",
+    },
+    seeBadRows: "See the rows with errors",
+    orderErrorsDesc:
+      "An order with a wrong row is left out as a whole. Correct the rows in the file and upload it again.",
     noItems: "No items in this archive entry",
   },
   errors: {
@@ -2031,7 +2087,7 @@ export const en = {
     checkout_not_ready: "The platform cannot run the checkout on the shop's own address yet.",
     origin_history_unknown: "The platform cannot tell what ran on this address before.",
     platform_hostname: "The platform gave you this address. Confirm it without the statement.",
-    attestation_required: "A custom domain needs the merchant's full-history attestation.",
+    attestation_required: "Tick the statement: your own domain cannot be confirmed without it.",
     unsupported_attestation_version: "The current attestation is version 1.",
     invalid_origin: "Origin must be an exact browser origin such as https://shop.example.",
     insufficient_role: "Your role does not allow this action.",
@@ -2126,7 +2182,6 @@ export const en = {
     invalidCode: "The code is not valid. Enter the current code from your app.",
     tooMany: "Too many attempts. Wait a moment and try again.",
     failed: "Sign-in failed. Try again.",
-    enterEmail: "Enter your email address first.",
     resetTitle: "Set a new password",
     newPassword: "New password",
     passwordHint: "At least 12 characters.",
@@ -2140,10 +2195,15 @@ export const en = {
     reauthSubmit: "Confirm",
     signOut: "Sign out",
     signedInAs: "Signed in as {{email}}",
-    magicHint: "For a sign-in link, enter only your email.",
+    linkTitle: "Sign in with a link",
+    linkLead: "No password needed. We will email you a link that signs you in.",
+    resetLead: "We will email you a link to set a new password.",
+    sendReset: "Email me a link",
+    resetDoneTwoFactor:
+      "Password saved. Sign in with it and you will get back to turning on two-factor authentication.",
+    signInAndContinue: "Sign in and continue",
   },
   security: {
-    title: "Security",
     twoFactor: "Two-factor authentication",
     on: "On",
     off: "Off",
@@ -2161,10 +2221,12 @@ export const en = {
     enabled: "Two-factor authentication is on.",
     disabled: "Two-factor authentication is off.",
     noPassword:
-      "Your account has no password yet (you signed in with an email link). Set a password first; you need it for two-factor authentication.",
+      "You sign in with an email link, so your account has no password yet. Two-factor authentication needs one.",
     sendSetPassword: "Email me a link to set a password",
-    setPasswordSent: "Check your email for the link.",
-    comeBack: "After setting your password, come back here to turn on two-step sign-in.",
+    setPasswordSent: "Check your email for the link to set a password.",
+    comeBack:
+      "Step 2 of 2: turn on two-factor. After you save the password and sign in with it, you come back here.",
+    step1: "Step 1 of 2: set a password",
   },
   home: {
     lead: "What needs you today.",
@@ -2292,6 +2354,7 @@ export const en = {
       "There were no orders in the time before, so there is nothing to compare with.",
     nobodyCameBefore:
       "No opened page was counted in the time before, so there is nothing to compare with.",
+    searchDates: "Searches in {{dates}}",
   },
   roles: {
     owner: "Owner",
@@ -2651,8 +2714,8 @@ export const en = {
     market: "Market",
     sellsTo: "Sells to",
     mainLanguage: "Main language: {{language}}",
-    prices_gross: "with VAT",
-    prices_net: "without VAT",
+    prices_gross: "Prices entered with VAT",
+    prices_net: "Prices entered without VAT",
     nameHint: "Only you see it.",
     country: "Country {{number}}",
     addCountry: "Add another country",
@@ -2701,7 +2764,7 @@ export const en = {
     changes: "Recorded values",
     emptyTitle: "No activity yet",
     emptyDesc: "Changes made in this shop appear here.",
-    noMatches: "Nothing matches the filters",
+    noMatches: "Nothing matches the search and the filters",
     platform: "Platform operator",
     you: "You",
     automatic: "Automatic",
@@ -2713,6 +2776,11 @@ export const en = {
     off: "Off",
     prices: { one: "{{count}} price", few: "{{count}} prices", other: "{{count}} prices" },
     people: { one: "{{count}} person", few: "{{count}} people", other: "{{count}} people" },
+    didArticle: {
+      created: "Created article",
+      updated: "Changed article",
+      deleted: "Deleted article",
+    },
     did: {
       order: {
         address_changed: "Changed the delivery address of order",
@@ -2960,9 +3028,13 @@ export const en = {
     },
     formerUntil: "A former team member (last entry {{at}})",
     scheduledFor: "scheduled for {{at}}",
+    search: "Order number, product, email, code…",
+    from: "From",
+    to: "To",
+    noMatchesDesc:
+      "The search looks at the names, numbers and values that were changed, not at the sentences.",
   },
   taxProfile: {
-    title: "Tax settings",
     lead: "How VAT is charged. You may be asked to sign in again to save.",
     notSet: "Tax settings are not configured yet; prices cannot be calculated until they are.",
     adminOnly: "Only owners and admins can change tax settings.",
@@ -2977,7 +3049,10 @@ export const en = {
     confirmedAt: "Confirmed {{at}}",
     cashRounding: "Include cash rounding in the VAT base",
     originHint:
-      "For sales to consumers in all other EU countries together, without VAT: not more than €10,000 this year and not more than that last year.",
+      "Allowed only while sales to consumers in all other EU countries together, without VAT, are not more than €10,000 this year and were not more than that last year.",
+    example_destination: "Example for a shop in Czechia: a consumer in Slovakia pays Slovak VAT.",
+    example_origin_threshold:
+      "Example for a shop in Czechia: a consumer in Slovakia pays Czech VAT.",
   },
   priceLists: {
     title: "Price lists",
@@ -3264,7 +3339,7 @@ export const en = {
   webhooks: {
     title: "Webhooks",
     lead: "Tell your own systems about changes in the shop: each event is sent to an address you choose.",
-    new: "Add webhook",
+    new: "New webhook",
     edit: "Edit webhook",
     url: "Address",
     urlHint: "The address that receives a POST request for each event.",
@@ -3350,6 +3425,12 @@ export const en = {
     },
     redeliverTitle: "Send “{{event}}” again?",
     redeliverDesc: "It has already arrived once. The receiver may process it twice.",
+    someFailed: "Deliveries that ran out of retries",
+    someFailedText:
+      "The other system did not take them and they are not tried again. You can send them once more.",
+    showFailed: "Show failed deliveries",
+    allStatuses: "All statuses",
+    noMatches: "No delivery matches the filters",
   },
   deliveries: {
     attempts: { one: "{{count}} attempt", few: "{{count}} attempts", other: "{{count}} attempts" },
@@ -3376,7 +3457,7 @@ export const en = {
   },
   checkoutOrigins: {
     title: "Checkout domains",
-    lead: "The address each web address of the shop uses for its checkout. You need this page only to move the checkout to another address.",
+    lead: "Where customers of each web address of your shop finish their order. You need this page only if you want to move the checkout; until then there is nothing to do here.",
     empty: "No web addresses yet",
     emptyDesc:
       "The platform operator adds and verifies the domain of a shop. Once that is done, its address appears here.",
@@ -3392,39 +3473,47 @@ export const en = {
       merchant_attested_never_served: "Confirmed by you",
     },
     attestedAt: "{{at}}, statement no. {{version}}",
-    recordHistory: "Confirm the history",
-    switchTo: {
-      isolated: "Move to a separate address",
-      same_origin: "Move to this address",
-    },
+    recordHistory: "Confirm the domain's history",
     ownerOnly: "Only the shop owner can move the checkout.",
-    historyTitle: "Confirm the history of {{origin}}",
-    historyLead:
-      "If the platform gave you this address, just confirm. If it is your own domain, tick the statement as well:",
+    historyTitle: "Confirm that {{host}} never served a website outside this platform",
     attestationText:
       "I know the full history of this exact web address. It never served a website outside this platform, under me or an earlier owner.",
-    attestationHint: "Only for your own domain.",
-    switchTitle: {
-      isolated: "Move the checkout to {{host}}?",
-      same_origin: "Move the checkout to {{origin}}?",
-    },
+    switchTitle: "Move the checkout to {{host}}?",
     restartImpact:
       "Everyone who is just finishing an order has to start the checkout again, on all addresses of the shop. Links to orders in emails keep working.",
     rollbackDns:
       "First make sure {{host}} works: without its DNS record and certificate, customers of {{origin}} cannot finish an order.",
-    historyRecorded: "The history of {{origin}} is confirmed.",
-    switched: {
-      isolated: "{{origin}}: the checkout is now set to a separate address.",
-      same_origin: "The checkout is now set to {{origin}} itself.",
-    },
-    sentence: {
-      isolated:
-        "The checkout is set to {{host}}. That address needs its own DNS record and certificate.",
-      same_origin: "The checkout is set to this address.",
-    },
+    historyRecorded: "{{host}} is confirmed. The checkout has not moved.",
+    switched: "The checkout has moved to {{host}}.",
     historyNeeded:
-      "The checkout can move here only if no site outside this platform ever ran on this address. If you are not sure, keep the current address.",
+      "Somebody has to confirm that {{host}} never served a website outside this platform. If you are not sure, leave the checkout where it is.",
     showDetails: "Show technical details",
+    usedNow: "Customers finish their order at:",
+    canMove: "It can move to:",
+    canMoveLater: "Later it can move to:",
+    ready: "Ready",
+    needsYou: "Needs your confirmation",
+    notYet: "Not possible yet",
+    checkFirst: "Check it first",
+    done: "Done",
+    missing: "Missing",
+    platformReady: "The platform can run the checkout there.",
+    platformNotReady:
+      "The platform cannot run the checkout there yet. Its operator has to switch this on.",
+    historyKnown: "It is confirmed that {{host}} never served a website outside this platform.",
+    needsDns:
+      "{{host}} needs its own DNS record and certificate. This page cannot check them: open the address yourself before you move the checkout.",
+    move: "Move the checkout",
+    historyWhy:
+      "What a website outside this platform left in customers' browsers could read what they type at the checkout. That is why the checkout may move only to an address where no such website ever ran.",
+    historyPlatform:
+      "You got {{host}} from the platform. When you confirm, the platform checks this in its own records.",
+    historyOwn:
+      "{{host}} is your own domain, so only you can know its history. Tick the statement if it is true:",
+    staysReady:
+      "Confirming does not move the checkout. It stays at {{host}} until the shop owner moves it.",
+    staysLater:
+      "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
   },
   adTracking: {
     title: "Ad tracking",
@@ -3501,7 +3590,7 @@ export const en = {
       "This server has no encryption key for stored credentials (SECRETS_KEY). Ask the platform operator to configure it.",
     deliveries: "What was sent",
     deliveriesDesc:
-      "Newest first, without personal data. If the platform is down for a while, the event is tried again.",
+      "Sorted by the time the event was recorded, newest first, without personal data. If the platform is down for a while, the event is tried again.",
     allPlatforms: "All platforms",
     allStatuses: "All statuses",
     refresh: "Refresh",
@@ -3525,6 +3614,9 @@ export const en = {
     result: "Result",
     openSettings: "Check the settings",
     noKeyNeeded: "No access key needed",
+    queuedAt: "Recorded {{at}}",
+    someFailed: "Some events could not be delivered.",
+    showFailed: "Show the failed ones",
   },
   jobs: {
     title: "Background jobs",
@@ -3907,7 +3999,6 @@ export const en = {
     previewShopLocale: "Products and the footer are in another language: {{language}}.",
   },
   emails: {
-    title: "Emails",
     description:
       "Every email of the shop, also those that wait or could not be sent, and addresses it never mails.",
     log: "Email history",
@@ -3966,15 +4057,15 @@ export const en = {
     template_magic_link: "Sign-in link",
     template_password_changed: "Password changed",
     template_staff_invite: "Staff invitation",
-    placeholders: "Write {shop} where the shop's name should be.",
+    placeholders: "{shop} becomes the name of your shop when the email is sent.",
     placeholdersOrder:
-      "Write {shop} where the shop's name should be and {number} for the order number.",
+      "When the email is sent, {shop} becomes the name of your shop and {number} the order number.",
     intro: "First paragraph",
     saveTexts: "Save texts",
     templateSelect: "Email",
     email: "Email",
     toPerson: "To {{email}}",
-    allStates: "All states",
+    allStates: "All statuses",
     allKinds: "All kinds",
     noMatches: "No email matches the filters",
     blockedSince: "Blocked since",
@@ -4004,6 +4095,16 @@ export const en = {
     unsubscribeHeader: "Unsubscribe header",
     noMailbox: "The recipient's mailbox is not available.",
     serverAnswer: "Answer of the mail server",
+    allMessages: "All emails",
+    sentAt: "Sent {{at}}",
+    waitingSince: "Waiting since {{at}}",
+    createdAt: "Created {{at}}",
+    when: "When",
+    insert_shop: "Insert shop name",
+    insert_number: "Insert order number",
+    sentLater: "sent {{at}}",
+    failedAt: "Failed {{at}}",
+    failedLater: "failed {{at}}",
   },
   reviews: {
     title: "Reviews",
@@ -4271,7 +4372,7 @@ export const en = {
       max_duration: "56-day limit",
     },
     changeTitle: "What the new version changes",
-    startedOn: "Started on {{date}}.",
+    startedOn: "Started on {{date}}",
     promotedOn: "The new version was published on {{date}}.",
     form: {
       title: "New experiment",
@@ -4300,8 +4401,6 @@ export const en = {
       countedHint:
         "A visitor counts 7 days after their first visit, together with what they bought in that time.",
       caption: "Visitors and buyers of each version",
-      lossHint:
-        "No result is fully certain. Averaged over everything that is still possible, publishing the new version would cost you purchases: about {{variant}} per 1,000 visitors.",
       control: "Current version",
       variant: "New version",
       columns: {
@@ -4310,17 +4409,24 @@ export const en = {
         buyers: "Bought something",
         rate: "Conversion rate",
         best: "Chance to be the better one",
-        loss: "Average possible loss of purchases per 1,000 visitors",
       },
       measure: "Number",
-      lossNone:
-        "No result is fully certain, but averaged over everything that is still possible, publishing the new version would cost you almost nothing.",
       draftHint:
         "After you start it, half of the visitors who agreed to experiments will see the new version. The first result is possible after about three weeks.",
+      risk: "Estimated risk if you publish now",
+      riskValue: "about {{loss}} lost purchases per 1,000 visitors",
+      riskNone: "almost none",
+      riskWhy:
+        "It covers only the case that the current version turns out better after all. What the new version could add is not in it.",
+      riskHow: "How the risk is calculated",
+      riskMethod:
+        "We go through every outcome that still fits the numbers above. Where the other version is better, we count the purchases you would lose; where it is not, we count zero. The risk is the average: {{control}} per 1,000 visitors if you keep the current version, {{variant}} if you publish the new one.",
+      preliminary: "Preliminary figures: they still change while the test runs.",
     },
     state: {
       draft: "Not started yet.",
-      tooEarly: "Collecting data. The first result is possible on {{date}}.",
+      tooEarly:
+        "Look again on {{date}}. The test is still collecting data, there is no result before that.",
       fewBuyers:
         "Collecting data. Each version needs at least {{min}} buyers; so far the current version has {{control}} and the new one {{variant}}.",
       unclear: "Collecting data. Neither version is clearly ahead yet.",
@@ -4359,10 +4465,12 @@ export const en = {
       promoted: "New version published",
       endsTest: "Ends the test",
       endsUndecided: "Publishing now ends the test before there is a result.",
+      endEarly: "End the test early",
     },
     cookieLink: "Open legal pages",
     textNow: "Now",
     textNew: "New text",
+    stoppedOn: "Stopped on {{date}}",
   },
 };
 

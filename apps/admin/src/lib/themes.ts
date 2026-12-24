@@ -270,6 +270,27 @@ export function previewMark(
   return RUN_ACTIVE.has(runStatus) ? "running" : "failed";
 }
 
+interface OtherVersion {
+  version: Revision;
+  mark: "running" | "passed" | "failed";
+  next: "checks" | "preview";
+}
+
+export function newestOther(
+  items: readonly Revision[],
+  runs: readonly AiRun[],
+  now = new Date(),
+): OtherVersion | undefined {
+  const [version] = items.filter((r) => !r.active).sort((a, b) => b.number - a.number);
+  if (!version || version.id === waitingVersion(items, runs, now)?.id) return undefined;
+  const run = runs.find((r) => r.revision_id === version.id);
+  return {
+    version,
+    mark: PENDING.has(version.status) ? "running" : previewMark(version.status, run?.status ?? ""),
+    next: version.status !== "failed" && version.artifact_id ? "preview" : "checks",
+  };
+}
+
 export type DiffKind = "file" | "hunk" | "add" | "del" | "ctx";
 
 /** A unified diff split into lines tagged for colouring (no HTML is ever built from it). */

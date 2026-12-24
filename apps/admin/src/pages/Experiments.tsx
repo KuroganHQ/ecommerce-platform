@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
@@ -17,7 +18,7 @@ import {
 } from "@platform/ui";
 import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
@@ -89,7 +90,7 @@ function ExperimentList() {
   }));
   const newButton = () => (
     <Show when={can("admin")}>
-      <Button variant="confirm" icon="plus" onClick={() => setCreating(true)}>
+      <Button variant="confirm" onClick={() => setCreating(true)}>
         {t("experiments.new")}
       </Button>
     </Show>
@@ -135,17 +136,21 @@ function ExperimentList() {
                         <td class={tdClass}>
                           <A
                             href={`/experiments/${e.id}`}
-                            class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                            class="font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline"
                           >
                             {fullName(e)}
                           </A>
                           <span class="block text-xs text-muted-foreground @2xl:hidden">
                             {say(changeMessage(e))}
-                            <Show when={e.started_at}>
+                            <Show when={e.stopped_at ?? e.started_at}>
                               {(at) => (
-                                <span class="figures">
-                                  {" · "}
-                                  {formatDate(at())}
+                                <span class="figures block">
+                                  {t(
+                                    e.stopped_at
+                                      ? "experiments.stoppedOn"
+                                      : "experiments.startedOn",
+                                    { date: formatDate(at()) },
+                                  )}
                                 </span>
                               )}
                             </Show>
@@ -463,6 +468,47 @@ function ExperimentDetail(props: { id: string }) {
           body: t("experiments.actions.promoteHeroBody"),
         };
 
+  const decide = () => (
+    <Show when={can("admin") && experiment()}>
+      {(e) => (
+        <Show when={e().status === "running" || canPromote(e())}>
+          <div class="flex flex-wrap items-center gap-2">
+            <Show when={canPromote(e())}>
+              <Button
+                variant={won() ? "confirm" : "default"}
+                loading={pending("promote")}
+                disabled={action.isPending}
+                onClick={() => setConfirm("promote")}
+              >
+                {promote(e()).label}
+              </Button>
+            </Show>
+            <Show when={e().status === "running"}>
+              <Button
+                variant="danger"
+                category="secondary"
+                loading={pending("stop")}
+                disabled={action.isPending}
+                onClick={() => setConfirm("stop")}
+              >
+                {t("experiments.actions.stop")}
+              </Button>
+            </Show>
+            <Show when={e().status === "running" && canPromote(e())}>
+              <span class="text-sm text-muted-foreground">
+                {t(
+                  detail.data?.readout?.state.state === "collecting"
+                    ? "experiments.actions.endsUndecided"
+                    : "experiments.actions.endsTest",
+                )}
+              </span>
+            </Show>
+          </div>
+        </Show>
+      )}
+    </Show>
+  );
+
   return (
     <>
       <PageHeader
@@ -482,6 +528,13 @@ function ExperimentDetail(props: { id: string }) {
                     </span>
                   )}
                 </Show>
+                <Show when={e().stopped_at}>
+                  {(at) => (
+                    <span class="figures">
+                      {t("experiments.stoppedOn", { date: formatDateTime(at()) })}
+                    </span>
+                  )}
+                </Show>
               </span>
             )}
           </Show>
@@ -489,50 +542,16 @@ function ExperimentDetail(props: { id: string }) {
         actions={
           <Show when={can("admin") && experiment()}>
             {(e) => (
-              <>
-                <Show when={e().status === "running"}>
-                  <Button
-                    variant="danger"
-                    category="secondary"
-                    loading={pending("stop")}
-                    disabled={action.isPending}
-                    onClick={() => setConfirm("stop")}
-                  >
-                    {t("experiments.actions.stop")}
-                  </Button>
-                </Show>
-                <Show when={canPromote(e())}>
-                  <span class="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant={won() ? "confirm" : "default"}
-                      loading={pending("promote")}
-                      disabled={action.isPending}
-                      onClick={() => setConfirm("promote")}
-                    >
-                      {promote(e()).label}
-                    </Button>
-                    <Show when={e().status === "running"}>
-                      <span class="text-sm text-muted-foreground">
-                        {t(
-                          detail.data?.readout?.state.state === "collecting"
-                            ? "experiments.actions.endsUndecided"
-                            : "experiments.actions.endsTest",
-                        )}
-                      </span>
-                    </Show>
-                  </span>
-                </Show>
-                <Show when={e().status === "draft"}>
-                  <Button
-                    variant="confirm"
-                    loading={pending("start")}
-                    disabled={action.isPending}
-                    onClick={() => action.mutate("start")}
-                  >
-                    {t("experiments.actions.start")}
-                  </Button>
-                </Show>
-              </>
+              <Show when={e().status === "draft"}>
+                <Button
+                  variant="confirm"
+                  loading={pending("start")}
+                  disabled={action.isPending}
+                  onClick={() => action.mutate("start")}
+                >
+                  {t("experiments.actions.start")}
+                </Button>
+              </Show>
             )}
           </Show>
         }
@@ -556,7 +575,7 @@ function ExperimentDetail(props: { id: string }) {
                   </Alert>
                 )}
               </Show>
-              <ReadoutCard detail={d()} />
+              <ReadoutCard detail={d()} decide={decide()} />
               <Card labelledBy="experiment-change-h" title={t("experiments.changeTitle")}>
                 <div class="flex flex-col gap-4">
                   <ChangeView
@@ -685,10 +704,14 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
   );
 }
 
-function ReadoutCard(props: { detail: Detail }) {
+function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
   const num = (n: number) => formatNumber(n, locale());
   const rate = (r: number | null | undefined) => (r == null ? "—" : formatPercent(r, locale()));
   type Arm = Schemas["Readout"]["control"];
+  const undecided = () =>
+    props.detail.experiment.status === "running" &&
+    (props.detail.readout?.state.state ?? "collecting") === "collecting";
+  const loss = (a: Arm) => perThousand(a.expected_loss, locale());
   const rows = (r: Schemas["Readout"]) =>
     (
       [
@@ -697,7 +720,6 @@ function ReadoutCard(props: { detail: Detail }) {
         ["buyers", (a: Arm) => num(a.converters)],
         ["rate", (a: Arm) => rate(a.conversion_rate)],
         ["best", (a: Arm) => (a.subjects ? flooredChance(a.p_best, locale()) : "—")],
-        ["loss", (a: Arm) => (a.subjects ? perThousand(a.expected_loss, locale()) : "—")],
       ] as const
     ).map(([key, value]) => ({ key, values: ARMS.map((side) => value(r[side])) }));
   return (
@@ -709,6 +731,7 @@ function ReadoutCard(props: { detail: Detail }) {
         <Show when={props.detail.experiment.status === "draft"}>
           <p class="text-sm text-muted-foreground">{t("experiments.readout.draftHint")}</p>
         </Show>
+        <Show when={!undecided()}>{props.decide}</Show>
         <Show when={props.detail.readout}>
           {(r) => (
             <>
@@ -716,6 +739,11 @@ function ReadoutCard(props: { detail: Detail }) {
                 {t("experiments.readout.asOf", { date: formatDateTime(r().as_of) })}{" "}
                 {t("experiments.readout.countedHint")}
               </p>
+              <Show when={props.detail.experiment.status === "running"}>
+                <p class="text-sm font-semibold text-heading">
+                  {t("experiments.readout.preliminary")}
+                </p>
+              </Show>
               <div class="overflow-hidden rounded-md border border-border">
                 <table class={tableClass}>
                   <caption class="sr-only">{t("experiments.readout.caption")}</caption>
@@ -745,18 +773,44 @@ function ReadoutCard(props: { detail: Detail }) {
                   </tbody>
                 </table>
               </div>
-              <Show when={r().variant.subjects}>
-                <p class="text-sm text-muted-foreground">
-                  {t(
-                    r().variant.expected_loss < SMALLEST_SHOWN_LOSS
-                      ? "experiments.readout.lossNone"
-                      : "experiments.readout.lossHint",
-                    { variant: perThousand(r().variant.expected_loss, locale()) },
-                  )}
-                </p>
+              <Show when={promotable(props.detail.experiment) && r().variant.subjects}>
+                <div class="text-sm">
+                  <p class="font-semibold text-heading">
+                    {t("experiments.readout.risk")}:{" "}
+                    {r().variant.expected_loss < SMALLEST_SHOWN_LOSS
+                      ? t("experiments.readout.riskNone")
+                      : t("experiments.readout.riskValue", { loss: loss(r().variant) })}
+                  </p>
+                  <p class="text-muted-foreground">{t("experiments.readout.riskWhy")}</p>
+                  <Collapse
+                    summary={
+                      <span class="font-normal text-muted-foreground">
+                        {t("experiments.readout.riskHow")}
+                      </span>
+                    }
+                  >
+                    <p class="figures pb-1 text-muted-foreground">
+                      {t("experiments.readout.riskMethod", {
+                        control: loss(r().control),
+                        variant: loss(r().variant),
+                      })}
+                    </p>
+                  </Collapse>
+                </div>
               </Show>
             </>
           )}
+        </Show>
+        <Show when={undecided()}>
+          <section
+            aria-labelledby="end-early-h"
+            class="flex flex-col gap-2 border-t border-border pt-4"
+          >
+            <h3 id="end-early-h" class="text-sm font-semibold text-heading">
+              {t("experiments.actions.endEarly")}
+            </h3>
+            {props.decide}
+          </section>
         </Show>
       </div>
     </Card>

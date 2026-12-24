@@ -57,7 +57,7 @@ describe("the page the assistant is told about", () => {
     expect(locate("/products/42").page?.chatPage).toBe("products");
     expect(locate("/content/blog/42").page?.chatPage).toBe("blog");
     expect(locate("/settings").page?.chatPage).toBeNull();
-    expect(locate("/account/security").page).toBeUndefined();
+    expect(locate("/account/security").page?.chatPage).toBeNull();
   });
 });
 

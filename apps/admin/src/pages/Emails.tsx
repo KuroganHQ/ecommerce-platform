@@ -85,6 +85,29 @@ const Problem = (props: { of: Message }) => (
   </Show>
 );
 
+const Times = (props: { of: Message }) => {
+  const created = () => formatDateTime(props.of.created_at);
+  const end = () => {
+    const at = props.of.accepted_at ?? props.of.failed_at;
+    return at && formatDateTime(at);
+  };
+  const outcome = () => (props.of.accepted_at ? "sent" : "failed");
+  const waits = () => props.of.status === "pending" || props.of.status === "sending";
+  return (
+    <Show
+      when={end() !== created()}
+      fallback={<span>{t(`emails.${outcome()}At`, { at: created() })}</span>}
+    >
+      <span class="block">
+        {t(waits() ? "emails.waitingSince" : "emails.createdAt", { at: created() })}
+      </span>
+      <Show when={end()}>
+        {(at) => <span class="block">{t(`emails.${outcome()}Later`, { at: at() })}</span>}
+      </Show>
+    </Show>
+  );
+};
+
 const wide = "hidden @2xl:table-cell";
 
 export function MessageDetail(props: { id: string }) {
@@ -123,6 +146,14 @@ export function MessageDetail(props: { id: string }) {
                 <>
                   <dt class="text-muted-foreground">{t("emails.accepted")}</dt>
                   <dd class="figures">{formatDateTime(a())}</dd>
+                </>
+              )}
+            </Show>
+            <Show when={m.failed_at}>
+              {(at) => (
+                <>
+                  <dt class="text-muted-foreground">{t("emails.status_failed")}</dt>
+                  <dd class="figures">{formatDateTime(at())}</dd>
                 </>
               )}
             </Show>
@@ -274,7 +305,7 @@ function MessageLog() {
                     <Th>{t("emails.email")}</Th>
                     <Th class="hidden @3xl:table-cell">{t("emails.template")}</Th>
                     <Th class={wide}>{t("emails.status")}</Th>
-                    <Th class={wide}>{t("emails.created")}</Th>
+                    <Th class={wide}>{t("emails.when")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -288,9 +319,14 @@ function MessageLog() {
                               ? t("orders.removedCustomer")
                               : t("emails.toPerson", { email: m.to_email })}
                           </p>
+                          <p class="text-xs text-muted-foreground @3xl:hidden">
+                            {emailName(m.template)}
+                          </p>
                           <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <StatusBadge status={m.status} />
-                            {t("emails.created")} {formatDateTime(m.created_at)}
+                            <span>
+                              <Times of={m} />
+                            </span>
                           </div>
                           <div class="@2xl:hidden">
                             <Problem of={m} />
@@ -306,7 +342,7 @@ function MessageLog() {
                         <td
                           class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
                         >
-                          {formatDateTime(m.created_at)}
+                          <Times of={m} />
                         </td>
                       </tr>
                     )}
@@ -537,7 +573,7 @@ export default function Emails() {
   const [tab, setTab] = createSignal("log");
   return (
     <>
-      <PageHeader title={t("emails.title")} description={t("emails.description")} />
+      <PageHeader title={t("emails.log")} description={t("emails.description")} />
       <Show
         when={can("admin")}
         fallback={
@@ -548,11 +584,11 @@ export default function Emails() {
         }
       >
         <Tabs
-          label={t("emails.title")}
+          label={t("emails.log")}
           value={tab()}
           onChange={setTab}
           items={[
-            { value: "log", label: t("emails.log"), content: () => <MessageLog /> },
+            { value: "log", label: t("emails.allMessages"), content: () => <MessageLog /> },
             {
               value: "suppressions",
               label: t("emails.suppressions"),

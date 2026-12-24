@@ -87,78 +87,97 @@ export default function ExportFeeds() {
                     <Th srOnly>{t("common.actions")}</Th>
                   </tr>
                 </thead>
-                <tbody>
-                  <For each={data.items}>
-                    {(f) => (
+                <For each={[...new Set(data.items.map((f) => f.market_code))]}>
+                  {(code) => (
+                    <tbody>
                       <tr>
-                        <td class={tdClass}>
-                          <p class="font-semibold text-heading">{CHANNELS[f.channel]}</p>
-                          <p class="text-xs text-muted-foreground">{market(f.market_code)}</p>
-                          <div class="figures text-xs text-muted-foreground @2xl:hidden">
-                            <Show when={f.items != null}>
-                              <p>{plural("content.feedItems", f.items ?? 0)}</p>
-                            </Show>
-                            <p>{updated(f)}</p>
-                            <Show when={f.url}>
-                              {(url) => (
-                                <a href={url()} class={linkClass} target="_blank" rel="noreferrer">
-                                  {t("content.openFeed")}
-                                  <span class="sr-only">
-                                    : {CHANNELS[f.channel]}, {market(f.market_code)}
-                                  </span>
-                                </a>
-                              )}
-                            </Show>
-                          </div>
-                        </td>
-                        <td class={`${tdClass} max-w-0 w-1/2 ${wide}`}>
-                          <Show
-                            when={f.url}
-                            fallback={
-                              <span class="text-muted-foreground">{t("content.noDomain")}</span>
-                            }
-                          >
-                            {(url) => (
-                              <a
-                                href={url()}
-                                class={`block truncate ${linkClass}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {url().replace(/^https?:\/\//, "")}
-                              </a>
-                            )}
-                          </Show>
-                        </td>
-                        <td class={`${tdClass} figures text-right ${wide}`}>{f.items ?? "—"}</td>
-                        <td class={`${tdClass} figures text-muted-foreground ${wide}`}>
-                          {updated(f)}
-                        </td>
-                        <td class={`${tdClass} text-right`}>
-                          <Show
-                            when={f.url}
-                            fallback={
-                              <span class="text-xs text-muted-foreground @2xl:hidden">
-                                {t("content.noDomain")}
-                              </span>
-                            }
-                          >
-                            {(url) => (
-                              <Button
-                                size="small"
-                                class="whitespace-nowrap"
-                                aria-label={`${t("content.copy")}: ${CHANNELS[f.channel]}, ${market(f.market_code)}`}
-                                onClick={() => void copy(url())}
-                              >
-                                {t("content.copy")}
-                              </Button>
-                            )}
-                          </Show>
-                        </td>
+                        <th
+                          scope="rowgroup"
+                          colspan="5"
+                          class={`${tdClass} bg-subtle text-left font-semibold text-heading`}
+                        >
+                          {market(code)}
+                        </th>
                       </tr>
-                    )}
-                  </For>
-                </tbody>
+                      <For each={data.items.filter((f) => f.market_code === code)}>
+                        {(f) => (
+                          <tr>
+                            <td class={tdClass}>
+                              <p class="font-semibold text-heading">{CHANNELS[f.channel]}</p>
+                              <div class="figures text-xs text-muted-foreground @2xl:hidden">
+                                <Show when={f.items != null}>
+                                  <p>{plural("content.feedItems", f.items ?? 0)}</p>
+                                </Show>
+                                <p>{updated(f)}</p>
+                                <Show when={f.url}>
+                                  {(url) => (
+                                    <a
+                                      href={url()}
+                                      class={linkClass}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      {t("content.openFeed")}
+                                      <span class="sr-only">
+                                        : {CHANNELS[f.channel]}, {market(f.market_code)}
+                                      </span>
+                                    </a>
+                                  )}
+                                </Show>
+                              </div>
+                            </td>
+                            <td class={`${tdClass} max-w-0 w-1/2 ${wide}`}>
+                              <Show
+                                when={f.url}
+                                fallback={
+                                  <span class="text-muted-foreground">{t("content.noDomain")}</span>
+                                }
+                              >
+                                {(url) => (
+                                  <a
+                                    href={url()}
+                                    class={`block truncate ${linkClass}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {url().replace(/^https?:\/\//, "")}
+                                  </a>
+                                )}
+                              </Show>
+                            </td>
+                            <td class={`${tdClass} figures text-right ${wide}`}>
+                              {f.items ?? "—"}
+                            </td>
+                            <td class={`${tdClass} figures text-muted-foreground ${wide}`}>
+                              {updated(f)}
+                            </td>
+                            <td class={`${tdClass} text-right`}>
+                              <Show
+                                when={f.url}
+                                fallback={
+                                  <span class="text-xs text-muted-foreground @2xl:hidden">
+                                    {t("content.noDomain")}
+                                  </span>
+                                }
+                              >
+                                {(url) => (
+                                  <Button
+                                    size="small"
+                                    class="whitespace-nowrap"
+                                    aria-label={`${t("content.copy")}: ${CHANNELS[f.channel]}, ${market(f.market_code)}`}
+                                    onClick={() => void copy(url())}
+                                  >
+                                    {t("content.copy")}
+                                  </Button>
+                                )}
+                              </Show>
+                            </td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  )}
+                </For>
               </table>
             </Card>
           </Show>

@@ -5,6 +5,7 @@ import {
   Card,
   Checkbox,
   Collapse,
+  ConfirmDialog,
   linkClass,
   SelectField,
   showToast,
@@ -13,7 +14,7 @@ import {
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
-import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, createQuery, useIsMutating, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
@@ -22,6 +23,7 @@ import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts
 import { tenantKey, useMembership } from "../lib/me.ts";
 import {
   fromMinutes,
+  leftWithout,
   spacedIban,
   type TimeToPay,
   toMinutes,
@@ -103,6 +105,9 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
   </Collapse>
 );
 
+const testCards = (mode: Schemas["StripeStatus"]["mode"]) =>
+  mode === "simulator" || mode === "test";
+
 const useStripe = () =>
   createQuery(() => ({
     queryKey: tenantKey("stripe"),
@@ -130,37 +135,74 @@ function Methods(props: { market: Market; editable: boolean }) {
   };
   const kinds = () => query.data?.items.map((m) => m.kind) ?? [];
   const method = (kind: Method["kind"]) => query.data?.items.find((m) => m.kind === kind);
+  const simulated = (kind: Method["kind"]) => kind === "stripe" && testCards(stripe.data?.mode);
+  const loaded = () => !stripe.isPending && !shipping.isPending;
+  const offered = () =>
+    (query.data?.items ?? []).map((m) => ({
+      kind: m.kind,
+      offered: m.enabled && !problem(m),
+      test: m.kind === "fake" || simulated(m.kind),
+      checked: !(m.kind === "stripe" ? stripe : m.kind === "cod" ? shipping : query).isError,
+    }));
+  const offers = (kind: Method["kind"]) => offered().some((m) => m.kind === kind && m.offered);
+  const simulatedCards = () => simulated("stripe") && offers("stripe");
   return (
-    <Card
-      labelledBy="payment-methods"
-      padding="none"
-      title={t("payments.methods")}
-      description={t("payments.methodsDesc")}
-    >
-      <Show
-        when={!query.isError && query.data}
-        fallback={<QueryState query={query}>{() => null}</QueryState>}
-      >
-        <ul class="divide-y divide-border">
-          <For each={kinds()}>
-            {(kind) => (
-              <Show when={method(kind)}>
-                {(m) => (
-                  <MethodRow
-                    method={m()}
-                    editable={props.editable}
-                    problem={problem(m())}
-                    testMode={kind === "stripe" && stripe.data?.mode === "simulator"}
-                  />
-                )}
-              </Show>
-            )}
-          </For>
-        </ul>
+    <>
+      <Show when={simulatedCards() || offers("fake")}>
+        <Alert tone="warning" title={t("payments.simulatedTitle", { market: props.market.name })}>
+          <Show when={simulatedCards()}>
+            <p>
+              {t("payments.simulatedCards")}{" "}
+              <button type="button" class={linkClass} onClick={() => showSection("card-processor")}>
+                {t("payments.toStripe")}
+              </button>
+            </p>
+          </Show>
+          <Show when={offers("fake")}>
+            <p>{t("payments.testOffered")}</p>
+          </Show>
+        </Alert>
       </Show>
-    </Card>
+      <Card
+        labelledBy="payment-methods"
+        padding="none"
+        title={t("payments.methods")}
+        description={t("payments.methodsDesc")}
+      >
+        <Show
+          when={!query.isError && query.data}
+          fallback={<QueryState query={query}>{() => null}</QueryState>}
+        >
+          <ul class="divide-y divide-border">
+            <For each={kinds()}>
+              {(kind) => (
+                <Show when={method(kind)}>
+                  {(m) => (
+                    <MethodRow
+                      method={m()}
+                      editable={props.editable}
+                      problem={problem(m())}
+                      testMode={simulated(kind)}
+                      market={props.market.name}
+                      ready={loaded()}
+                      leaves={leftWithout(kind, offered())}
+                    />
+                  )}
+                </Show>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </Card>
+    </>
   );
 }
+
+const LAST = {
+  nothing: "payments.lastNothing",
+  test: "payments.lastTest",
+  unknown: "payments.lastUnknown",
+} as const;
 
 const FIX = {
   not_configured: undefined,
@@ -196,6 +238,9 @@ function MethodRow(props: {
   editable: boolean;
   problem: string | undefined;
   testMode: boolean;
+  market: string;
+  ready: boolean;
+  leaves: ReturnType<typeof leftWithout>;
 }) {
   const qc = useQueryClient();
   const kind = props.method.kind;
@@ -209,7 +254,10 @@ function MethodRow(props: {
       }),
     );
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) });
+  const switching = () => tenantKey("payment-method-switch", marketId);
+  const saving = useIsMutating(() => ({ mutationKey: switching() }));
   const flip = createMutation(() => ({
+    mutationKey: switching(),
     scope: { id: `payment-method-${marketId}-${kind}` },
     mutationFn: (enabled: boolean) => change({ enabled }),
     onSuccess: (_, on) =>
@@ -226,10 +274,12 @@ function MethodRow(props: {
     onSuccess: saved,
     onSettled: refresh,
   }));
+  const [asking, setAsking] = createSignal<typeof props.leaves>();
   const enabled = () => (flip.isPending ? flip.variables : props.method.enabled);
   const badge = (): { tone: Tone; label: string } => {
     if (!enabled()) return { tone: "neutral", label: t("payments.off") };
     if (props.problem) return { tone: "warning", label: t("payments.notOffered") };
+    if (kind === "fake") return { tone: "warning", label: t("payments.testVisible") };
     return props.testMode
       ? { tone: "warning", label: t("payments.testMode") }
       : { tone: "success", label: t("payments.on") };
@@ -244,8 +294,11 @@ function MethodRow(props: {
           hideLabel
           label={t("payments.offer", { method: name })}
           checked={enabled()}
-          disabled={!props.editable}
-          onChange={(on) => flip.mutate(on)}
+          disabled={!props.editable || !props.ready || (saving() > 0 && !flip.isPending)}
+          onChange={(on) => {
+            if (!on && props.leaves) setAsking(props.leaves);
+            else flip.mutate(on);
+          }}
         />
       }
     >
@@ -265,6 +318,19 @@ function MethodRow(props: {
           onSave={(patch, done) => edit.mutate(patch, { onSuccess: done })}
         />
       </Fold>
+      <ConfirmDialog
+        open={asking() !== undefined}
+        onOpenChange={(open) => !open && setAsking(undefined)}
+        title={t("payments.lastTitle", { method: name, market: props.market })}
+        description={t(LAST[asking() ?? "nothing"])}
+        confirmLabel={t("payments.switchOff")}
+        cancelLabel={t("common.cancel")}
+        danger
+        onConfirm={() => {
+          setAsking(undefined);
+          flip.mutate(false);
+        }}
+      />
     </Row>
   );
 }
@@ -621,13 +687,15 @@ function StripeRow(props: { editable: boolean }) {
     if (!status.data?.mode) return { tone: "neutral", label: t("payments.accountMissing") };
     if (!a) return { tone: "neutral", label: t("pay.stripeNotConnected") };
     if (!a.ready) return { tone: "warning", label: t("pay.stripeNotReady") };
-    return status.data.mode === "simulator"
+    return testCards(status.data.mode)
       ? { tone: "warning", label: t("payments.testMode") }
       : { tone: "success", label: t("pay.stripeReady") };
   };
   const explanation = () => {
     if (!status.data?.mode) return t("pay.stripeNotConfigured");
     if (!account()) return t("pay.stripeNoAccount");
+    if (status.data.mode === "simulator") return t("pay.stripeSimulator");
+    if (account()?.ready && status.data.mode === "test") return t("pay.stripeTest");
     return t(account()?.ready ? "pay.stripeReadyDesc" : "pay.stripeNotReadyDesc");
   };
   const cardState = (state: string) => {
@@ -649,9 +717,6 @@ function StripeRow(props: { editable: boolean }) {
     >
       <Show when={status.isSuccess} fallback={<QueryState query={status}>{() => null}</QueryState>}>
         <p class="text-sm text-muted-foreground">{explanation()}</p>
-        <Show when={status.data?.mode === "simulator"}>
-          <p class="text-sm text-warning-700">{t("pay.stripeSimulator")}</p>
-        </Show>
         <ApiProblem error={onboard.error ?? refresh.error ?? simulate.error} />
         <Show when={account()}>
           {(a) => (

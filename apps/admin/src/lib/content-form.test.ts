@@ -3,6 +3,7 @@ import {
   addWords,
   blankBlock,
   inState,
+  lacksLegalPage,
   legalInput,
   menuFromCategories,
   missingLabel,
@@ -177,6 +178,13 @@ describe("content forms", () => {
     expect(say("terms:cs (unfinished)")).toBe("Terms (Czech): not finished");
     expect(say("company_name")).toBe("Company name");
     expect(say("Blue shirt")).toBe("Blue shirt");
+  });
+  it("offers new drafts only for a kind of legal page the shop does not have at all", () => {
+    const pages = [{ legal_type: "terms" as const }, { legal_type: null }];
+    expect(lacksLegalPage(["terms:cs", "cookies:cs"], pages)).toBe(true);
+    expect(lacksLegalPage(["terms:sk"], pages), "a translation is missing").toBe(false);
+    expect(lacksLegalPage(["terms:cs (unfinished)"], pages)).toBe(false);
+    expect(lacksLegalPage([], [])).toBe(false);
   });
 });
 

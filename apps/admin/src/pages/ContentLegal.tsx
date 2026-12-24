@@ -15,8 +15,8 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { languageInText, languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { contentError } from "../lib/content-api.ts";
-import { legalInput, missingLabel } from "../lib/content-form.ts";
+import { contentError, useContentPages } from "../lib/content-api.ts";
+import { lacksLegalPage, legalInput, missingLabel } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
@@ -52,6 +52,7 @@ export default function ContentLegal() {
     queryFn: () =>
       unwrap(api.GET("/admin/v1/legal-entity", { params: { header: tenantHeader() } })),
   }));
+  const pages = useContentPages();
   const [draft, setDraft] = createSignal<Schemas["LegalEntity"]>({
     company_name: "",
     company_id: "",
@@ -112,6 +113,8 @@ export default function ContentLegal() {
     onError: (e: unknown) => setError(contentError(e)),
   }));
   const published = () => report.data?.checks.find((c) => c.code === "legal_pages")?.ok;
+  const creatable = (check: Schemas["GoLiveCheck"]) =>
+    can("admin") && !!pages.data && lacksLegalPage(check.missing, pages.data.items);
   const companyAddress = () => {
     const place = `${draft().postal_code} ${draft().city}`.trim();
     return [draft().street, place].filter(Boolean).join(", ") || "—";
@@ -129,6 +132,15 @@ export default function ContentLegal() {
               aria-label={t("content.checklist")}
               padding="none"
               title={t("content.checklist")}
+              footer={
+                <p class="text-sm text-muted-foreground">
+                  {t("content.beyondLegal")}{" "}
+                  <A href="/settings/payments" class={linkClass}>
+                    {t("payments.title")}
+                  </A>
+                  .
+                </p>
+              }
               actions={
                 <Badge tone={data.ready ? "success" : "warning"}>
                   {t(data.ready ? "content.ready" : "content.notReady")}
@@ -146,15 +158,18 @@ export default function ContentLegal() {
                         <Badge tone={check.ok ? "success" : "warning"}>
                           {t(check.ok ? "content.ok" : "content.missing")}
                         </Badge>
-                        <Show when={!check.ok}>
+                        <Show when={check.code === "legal_pages"}>
+                          <A
+                            class={`ml-auto text-sm ${linkClass}`}
+                            href={creatable(check) ? FIX.legal_pages : "/content/pages"}
+                          >
+                            {t(creatable(check) ? "content.createMissing" : "content.viewPages")}
+                          </A>
+                        </Show>
+                        <Show when={!check.ok && check.code !== "legal_pages"}>
                           <A class={`ml-auto text-sm ${linkClass}`} href={FIX[check.code]}>
                             {t("content.fix")}
                             <span class="sr-only">: {t(`content.${check.code}`)}</span>
-                          </A>
-                        </Show>
-                        <Show when={check.ok && check.code === "legal_pages"}>
-                          <A class={`ml-auto text-sm ${linkClass}`} href="/content/pages">
-                            {t("content.viewPages")}
                           </A>
                         </Show>
                       </div>
@@ -250,8 +265,8 @@ export default function ContentLegal() {
         </Card>
         <Card
           id="legal-pages"
-          aria-label={t("content.install")}
-          title={t("content.install")}
+          aria-label={t("content.installTitle")}
+          title={t("content.installTitle")}
           description={t(published() ? "content.allPublished" : "content.installDesc")}
           footer={
             published() ? undefined : (

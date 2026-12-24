@@ -4,25 +4,15 @@ import {
   Button,
   Card,
   Collapse,
-  controlClass,
   EmptyState,
-  FormGroup,
   linkClass,
   SelectField,
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  type JSX,
-  on,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
+import { DateInput } from "../components/DateInput.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { NextSteps } from "../components/NextSteps.tsx";
 import { useHashTarget } from "../components/order/shared.tsx";
@@ -204,14 +194,16 @@ function Filters(props: {
           label={t("dashboard.from")}
           value={from()}
           max={to()}
-          invalid={invalid()}
+          required
+          errorId={invalid() ? "range-error" : undefined}
           onChange={(v) => edit(v, to())}
         />
         <DateInput
           label={t("dashboard.to")}
           value={to()}
           min={from()}
-          invalid={invalid()}
+          required
+          errorId={invalid() ? "range-error" : undefined}
           onChange={(v) => edit(from(), v)}
         />
       </Show>
@@ -233,33 +225,6 @@ function Filters(props: {
         </Show>
       </div>
     </fieldset>
-  );
-}
-
-function DateInput(props: {
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  invalid: boolean;
-  onChange: (v: string) => void;
-}) {
-  const id = createUniqueId();
-  return (
-    <FormGroup class="w-40" label={props.label} for={id}>
-      <input
-        id={id}
-        type="date"
-        class={controlClass}
-        value={props.value}
-        min={props.min}
-        max={props.max}
-        required
-        aria-invalid={props.invalid || undefined}
-        aria-describedby={props.invalid ? "range-error" : undefined}
-        onChange={(e) => props.onChange(e.currentTarget.value)}
-      />
-    </FormGroup>
   );
 }
 
@@ -388,6 +353,10 @@ function Overview(props: { data: Dashboard }) {
     if (!visited()) return t("dashboard.noTraffic");
     return t(counted() ? "dashboard.consentHint" : "dashboard.noConsent");
   };
+  const markets = useMarkets();
+  const soldIn = createMemo(() => [...new Set(d().top_products.map((p) => p.currency))].sort());
+  const marketsOf = (currency: string) =>
+    (markets.data?.items ?? []).filter((m) => m.currency === currency).map((m) => m.name);
   const absent = () =>
     [
       !d().top_searches.length && t("dashboard.topSearches"),
@@ -397,7 +366,9 @@ function Overview(props: { data: Dashboard }) {
   const templates = () => [...d().traffic.by_template].sort((a, b) => b.requests - a.requests);
   const parts = () => [
     { headingId: "traffic", label: t("dashboard.traffic") },
+    ...(series().length ? [{ headingId: "over-time", label: t("dashboard.overTime") }] : []),
     { headingId: "top-products", label: t("dashboard.topProducts") },
+    ...(counted() ? [{ headingId: "funnel", label: t("dashboard.funnelTitle") }] : []),
     ...(d().top_searches.length
       ? [{ headingId: "top-searches", label: t("dashboard.topSearches") }]
       : []),
@@ -545,30 +516,45 @@ function Overview(props: { data: Dashboard }) {
                     <Th class="text-right">{t("dashboard.revenue")}</Th>
                   </tr>
                 </thead>
-                <tbody>
-                  <For each={d().top_products}>
-                    {(p) => (
-                      <tr class="hover:bg-subtle">
-                        <td class={tdClass}>
-                          <Show when={p.product_id} fallback={p.name}>
-                            {(id) => (
-                              <A
-                                href={`/products/${id()}`}
-                                class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                              >
-                                {p.name}
-                              </A>
-                            )}
-                          </Show>
-                        </td>
-                        <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
-                        <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                          {money(p.revenue_minor, p.currency)}
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
+                <For each={soldIn()}>
+                  {(currency) => (
+                    <tbody>
+                      <Show when={soldIn().length > 1}>
+                        <tr>
+                          <th
+                            scope="rowgroup"
+                            colspan="3"
+                            class={`${tdClass} bg-subtle text-left font-semibold text-heading`}
+                          >
+                            {[currency, marketsOf(currency).join(", ")].filter(Boolean).join(" · ")}
+                          </th>
+                        </tr>
+                      </Show>
+                      <For each={d().top_products.filter((p) => p.currency === currency)}>
+                        {(p) => (
+                          <tr class="hover:bg-subtle">
+                            <td class={tdClass}>
+                              <Show when={p.product_id} fallback={p.name}>
+                                {(id) => (
+                                  <A
+                                    href={`/products/${id()}`}
+                                    class="font-semibold text-heading hover:text-accent-700 hover:underline"
+                                  >
+                                    {p.name}
+                                  </A>
+                                )}
+                              </Show>
+                            </td>
+                            <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
+                            <td class={`${tdClass} figures text-right whitespace-nowrap`}>
+                              {money(p.revenue_minor, p.currency)}
+                            </td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  )}
+                </For>
               </table>
             </div>
           </Show>
@@ -612,7 +598,12 @@ function Overview(props: { data: Dashboard }) {
 
         <div class="grid items-start gap-4 @4xl:grid-cols-2 empty:hidden">
           <Show when={d().top_searches.length}>
-            <Panel id="top-searches" title={t("dashboard.topSearches")} padding="none">
+            <Panel
+              id="top-searches"
+              title={t("dashboard.topSearches")}
+              description={t("dashboard.searchDates", { dates: dates(d()) })}
+              padding="none"
+            >
               <SearchTable id="top-searches" rows={d().top_searches} />
             </Panel>
           </Show>
@@ -620,6 +611,7 @@ function Overview(props: { data: Dashboard }) {
             <Panel
               id="zero-searches"
               title={t("dashboard.zeroSearches")}
+              description={t("dashboard.searchDates", { dates: dates(d()) })}
               padding="none"
               actions={
                 <A href="/settings/search" class={`text-sm ${linkClass}`}>

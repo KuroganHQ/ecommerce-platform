@@ -101,6 +101,34 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
       ? t("shipping.upTo", { weight })
       : t("shipping.overUpTo", { over: kilograms(over, locale()), weight });
   };
+  const Price = (props: { of: Method }) => (
+    <>
+      <Show
+        when={props.of.weight_tiers.length}
+        fallback={<span class="font-semibold text-heading">{fee(props.of.price_minor)}</span>}
+      >
+        <ul>
+          <For each={props.of.weight_tiers}>
+            {(tier, i) => (
+              <li>
+                <span class="block whitespace-nowrap text-muted-foreground @2xl:inline">
+                  {band(props.of.weight_tiers[i() - 1]?.up_to_g, tier.up_to_g)}
+                </span>{" "}
+                <span class="font-semibold whitespace-nowrap text-heading">
+                  {fee(tier.price_minor)}
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <Show when={props.of.free_over_minor != null}>
+        <p class="text-xs text-muted-foreground">
+          {t("shipping.freeFrom", { amount: money(props.of.free_over_minor ?? 0) })}
+        </p>
+      </Show>
+    </>
+  );
   const wide = "hidden @2xl:table-cell";
   const remove = createMutation(() => ({
     mutationFn: (id: string) =>
@@ -139,7 +167,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                     <Th>{t("shipping.method")}</Th>
                     <Th class={wide}>{t("shipping.state")}</Th>
                     <Th class={`text-right ${wide}`}>{t("shipping.cod")}</Th>
-                    <Th class="text-right">{t("shipping.price")}</Th>
+                    <Th class={`text-right ${wide}`}>{t("shipping.price")}</Th>
                     <Show when={can("admin")}>
                       <Th srOnly>{t("common.actions")}</Th>
                     </Show>
@@ -157,6 +185,9 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                             <RowButton onClick={() => props.onEdit(m)}>{name(m)}</RowButton>
                           </Show>
                           <p class="text-xs text-muted-foreground">{t(`carriers.${m.carrier}`)}</p>
+                          <div class="figures mt-1 @2xl:hidden">
+                            <Price of={m} />
+                          </div>
                           <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
                             <State active={m.active} />
                             <span class="figures">
@@ -170,33 +201,8 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                         <td class={`${tdClass} figures text-right ${wide}`}>
                           {m.cod_allowed ? codFee(m) : t("shipping.noCod")}
                         </td>
-                        <td class={`${tdClass} figures text-right`}>
-                          <Show
-                            when={m.weight_tiers.length}
-                            fallback={
-                              <span class="font-semibold text-heading">{fee(m.price_minor)}</span>
-                            }
-                          >
-                            <ul>
-                              <For each={m.weight_tiers}>
-                                {(tier, i) => (
-                                  <li>
-                                    <span class="block whitespace-nowrap text-muted-foreground @2xl:inline">
-                                      {band(m.weight_tiers[i() - 1]?.up_to_g, tier.up_to_g)}
-                                    </span>{" "}
-                                    <span class="font-semibold whitespace-nowrap text-heading">
-                                      {fee(tier.price_minor)}
-                                    </span>
-                                  </li>
-                                )}
-                              </For>
-                            </ul>
-                          </Show>
-                          <Show when={m.free_over_minor != null}>
-                            <p class="text-xs text-muted-foreground">
-                              {t("shipping.freeFrom", { amount: money(m.free_over_minor ?? 0) })}
-                            </p>
-                          </Show>
+                        <td class={`${tdClass} figures text-right ${wide}`}>
+                          <Price of={m} />
                         </td>
                         <Show when={can("admin")}>
                           <td class={`${tdClass} text-right`}>

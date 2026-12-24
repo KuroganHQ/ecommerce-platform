@@ -26,7 +26,7 @@ function safeNext(raw: string | string[] | undefined): string {
   return next?.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
-type Step = "credentials" | "code" | "magic-sent" | "reset-sent";
+type Step = "credentials" | "code" | "link" | "reset" | "magic-sent" | "reset-sent";
 
 /** GitLab-style sign-in page: app mark and title on the chrome ground, the form in a card. */
 export function AuthLayout(props: { title: string; lead?: string; children: JSX.Element }) {
@@ -102,7 +102,8 @@ export function Login() {
     fn: (e: string) => Promise<SignInResult>,
   ) => {
     if (!email().trim()) {
-      setError(t("auth.enterEmail"));
+      setError(undefined);
+      setStep(kind === "magic" ? "link" : "reset");
       return;
     }
     void run(kind, () => fn(email().trim())).then((r) => r?.kind === "ok" && setStep(next));
@@ -136,6 +137,38 @@ export function Login() {
               {t("auth.backToSignIn")}
             </Button>
           </form>
+        </AuthLayout>
+      </Match>
+      <Match when={step() === "link" || step() === "reset"}>
+        <AuthLayout
+          title={t(step() === "link" ? "auth.linkTitle" : "auth.resetTitle")}
+          lead={t(step() === "link" ? "auth.linkLead" : "auth.resetLead")}
+        >
+          <form
+            class="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (step() === "link") withEmail("magic", "magic-sent", sendMagicLink);
+              else withEmail("reset", "reset-sent", requestPasswordReset);
+            }}
+          >
+            <TextField
+              label={t("auth.email")}
+              type="email"
+              name="email"
+              autocomplete="username"
+              value={email()}
+              onChange={setEmail}
+              required
+            />
+            {errorBox()}
+            <Button type="submit" variant="confirm" block loading={pending() !== null}>
+              {t(step() === "link" ? "auth.magicLink" : "auth.sendReset")}
+            </Button>
+          </form>
+          <Button category="tertiary" onClick={() => setStep("credentials")}>
+            {t("auth.backToSignIn")}
+          </Button>
         </AuthLayout>
       </Match>
       <Match when={step() === "magic-sent" || step() === "reset-sent"}>
@@ -184,15 +217,11 @@ export function Login() {
           <div class="flex flex-col gap-2">
             <Button
               block
-              aria-describedby="magic-hint"
               loading={pending() === "magic"}
               onClick={() => withEmail("magic", "magic-sent", sendMagicLink)}
             >
               {t("auth.magicLink")}
             </Button>
-            <p id="magic-hint" class="text-center text-sm text-muted-foreground">
-              {t("auth.magicHint")}
-            </p>
             <button
               type="button"
               class={`self-center text-sm ${linkClass}`}
