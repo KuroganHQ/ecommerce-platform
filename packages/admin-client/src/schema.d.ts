@@ -1408,10 +1408,28 @@ export interface paths {
         put?: never;
         /**
          * Creates a draft that splits visitors 50/50 between the shop as it is (`control`) and the
-         *     change (`variant`), as the next version of its name (owner/admin). Honors
-         *     `Idempotency-Key`.
+         *     change (`variant`), as the next version of its name (owner/admin). A change of kind `ai_run`
+         *     accepts the AI edit too, and answers with the experiment that tests its version if there is one.
+         *     Honors `Idempotency-Key`.
          */
         post: operations["create_experiment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/experiments/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How long a new experiment would take in this shop (owner/admin). */
+        get: operations["estimate_experiment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6381,7 +6399,7 @@ export interface components {
             /**
              * Format: uuid
              * @description A follow-up: the run to continue, from its last built or checked version, also when it
-             *     failed. Not together with `base_revision_id` or `insight_id`.
+             *     failed. Not together with `base_revision_id`, `insight_id` or `test_goal`.
              */
             continues_run_id?: string | null;
             /**
@@ -6396,6 +6414,7 @@ export interface components {
             pictures?: components["schemas"]["AiThemeRequestPicture"][];
             /** @description What the merchant wants changed (1–4000 characters). */
             prompt: string;
+            test_goal?: components["schemas"]["AiThemeTestGoal"] | null;
         };
         /** @description A picture uploaded for an AI theme request. */
         AiThemePicture: {
@@ -6481,6 +6500,7 @@ export interface components {
             revision_number?: number | null;
             /** @description `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`. */
             status: string;
+            test_goal?: components["schemas"]["AiThemeTestGoal"] | null;
             /** Format: int64 */
             tokens: number;
             /** Format: int32 */
@@ -6501,6 +6521,11 @@ export interface components {
              */
             tool: string;
         };
+        /**
+         * @description What the A/B test that a run builds the new version for should improve.
+         * @enum {string}
+         */
+        AiThemeTestGoal: "add_to_cart" | "reach_checkout" | "find_products" | "other";
         Alternate: {
             href: string;
             /** @description hreflang value (`cs-CZ`, `x-default`). */
@@ -8338,6 +8363,30 @@ export interface components {
             hero_now?: components["schemas"]["HeroCopy"] | null;
             readout?: components["schemas"]["Readout"] | null;
         };
+        /**
+         * @description How long a new experiment would take to its first possible result, from the shop's own
+         *     purchases.
+         */
+        ExperimentEstimate: {
+            /**
+             * Format: int64
+             * @description Different visitors with analytics consent who bought in the last `days` days, without
+             *     cancelled and refunded orders.
+             */
+            buyers: number;
+            /**
+             * Format: int64
+             * @description 56, or the days since the shop's first purchase by such a visitor, at least 14.
+             */
+            days: number;
+            /** @description The result comes by the 56th day, when the limit stops the experiment. */
+            fits: boolean;
+            /**
+             * Format: int64
+             * @description Rounded up; null without buyers.
+             */
+            weeks?: number | null;
+        };
         ExperimentList: {
             items: components["schemas"]["Experiment"][];
         };
@@ -9781,6 +9830,11 @@ export interface components {
             kind: "theme";
             /** Format: uuid */
             revision_id: string;
+        } | {
+            /** @enum {string} */
+            kind: "ai_run";
+            /** Format: uuid */
+            run_id: string;
         };
         NewDataImport: {
             kind: components["schemas"]["DataImportKind"];
@@ -16666,7 +16720,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_exists, idempotency_conflict, idempotency_in_progress */
+            /** @description unknown AI edit */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, idempotency_conflict, idempotency_in_progress */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16677,6 +16740,36 @@ export interface operations {
             };
             /** @description invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    estimate_experiment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentEstimate"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16821,7 +16914,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted */
             409: {
                 headers: {
                     [name: string]: unknown;
