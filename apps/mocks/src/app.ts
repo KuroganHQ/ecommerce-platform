@@ -27,11 +27,14 @@ webhookRoutes(app);
 adRoutes(app);
 
 /**
- * DNS TXT stub for custom-domain verification (spec A29). Tests and operators publish records
- * with `PUT /dns/txt`; `api admin verify-domain` reads them with `GET /dns/txt?name=`.
- * In-memory: records vanish on restart, like a fresh zone.
+ * The internet as custom domains see it (spec A29): DNS records and certificates that tests and
+ * operators publish. `GET /dns/query` answers like a public DNS over HTTPS resolver (JSON), which
+ * is what the platform asks in production. In memory: records vanish on restart.
  */
-const txt = new Map<string, string[]>();
+const TYPES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
+type RecordType = keyof typeof TYPES;
+const records = new Map<string, string[]>();
+const certificates = new Set<string>();
 const MAX_NAMES = 10_000;
 
 function dnsName(raw: unknown): string | null {
@@ -40,25 +43,65 @@ function dnsName(raw: unknown): string | null {
   return name.length > 0 && name.length <= 253 && /^[a-z0-9_.-]+$/.test(name) ? name : null;
 }
 
-app.get("/dns/txt", (c) => {
+const recordsOf = (name: string, type: RecordType) => records.get(`${type} ${name}`) ?? [];
+
+app.get("/dns/query", (c) => {
   const name = dnsName(c.req.query("name"));
-  if (!name) return c.json({ error: "invalid name" }, 400);
-  return c.json({ name, records: txt.get(name) ?? [] });
+  const type = (Object.keys(TYPES) as RecordType[]).find(
+    (t) => t === c.req.query("type") || String(TYPES[t]) === c.req.query("type"),
+  );
+  if (!name || !type) return c.json({ error: "invalid name or type" }, 400);
+  const answer: { name: string; type: number; TTL: number; data: string }[] = [];
+  let at = name;
+  for (let hop = 0; type !== "CNAME" && hop < 8; hop++) {
+    const alias = recordsOf(at, "CNAME")[0];
+    if (!alias) break;
+    answer.push({ name: at, type: TYPES.CNAME, TTL: 60, data: `${alias}.` });
+    at = alias;
+  }
+  for (const value of recordsOf(at, type))
+    answer.push({
+      name: at,
+      type: TYPES[type],
+      TTL: 60,
+      data: type === "TXT" ? JSON.stringify(value) : value,
+    });
+  return c.json({ Status: 0, ...(answer.length ? { Answer: answer } : {}) });
 });
 
-app.put("/dns/txt", async (c) => {
-  const body: unknown = await c.req.json().catch(() => null);
-  const record = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
-  const name = dnsName(record.name);
-  const records = record.records;
+app.put("/dns/records", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    name?: unknown;
+    type?: unknown;
+    records?: unknown;
+  } | null;
+  const name = dnsName(body?.name);
+  const type = body?.type;
+  const values = body?.records;
   const valid =
-    Array.isArray(records) &&
-    records.length <= 20 &&
-    records.every((r) => typeof r === "string" && r.length <= 255);
-  if (!name || !valid) return c.json({ error: "expected { name, records: string[] }" }, 400);
-  if (!txt.has(name) && txt.size >= MAX_NAMES) return c.json({ error: "zone full" }, 507);
-  txt.set(name, records as string[]);
-  return c.json({ name, records });
+    Array.isArray(values) &&
+    values.length <= 20 &&
+    values.every((r) => typeof r === "string" && r.length <= 255);
+  if (!name || typeof type !== "string" || !Object.hasOwn(TYPES, type) || !valid)
+    return c.json({ error: "expected { name, type, records: string[] }" }, 400);
+  const key = `${type} ${name}`;
+  if (!records.has(key) && records.size >= MAX_NAMES) return c.json({ error: "zone full" }, 507);
+  records.set(key, values as string[]);
+  return c.json({ name, type, records: values });
+});
+
+app.get("/certificates", (c) =>
+  certificates.has(dnsName(c.req.query("host")) ?? "") ? c.text("valid") : c.text("none", 404),
+);
+
+app.put("/certificates", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { host?: unknown; valid?: unknown } | null;
+  const host = dnsName(body?.host);
+  if (!host || typeof body?.valid !== "boolean")
+    return c.json({ error: "expected { host, valid: boolean }" }, 400);
+  if (body.valid && certificates.size < MAX_NAMES) certificates.add(host);
+  else certificates.delete(host);
+  return c.json({ host, valid: certificates.has(host) });
 });
 
 /**

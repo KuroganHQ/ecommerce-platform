@@ -111,6 +111,11 @@ pub async fn jwks_server(keys: Value) -> Jwks {
     }
 }
 
+pub fn domains() -> platform::config::DomainConfig {
+    let vars = |name: &str| (name == "DOMAIN_CNAME_TARGET").then(|| "shops.platform.test".into());
+    platform::config::DomainConfig::from_lookup(&vars, platform::config::AppEnv::Prod).unwrap()
+}
+
 /// The SES/SNS bounce endpoint password in tests.
 pub const MAIL_EVENTS_SECRET: &str = "test-mail-events-secret-0123456789abcdef";
 
@@ -192,6 +197,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         )),
         fetch: platform::http::SafeClient::new(["localhost".to_owned()]).unwrap(),
         same_origin_ready: true,
+        domains: domains(),
     }
 }
 

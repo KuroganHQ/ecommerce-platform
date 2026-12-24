@@ -22,6 +22,11 @@ x-runtime-db: &runtime-db
   RUST_LOG: ${RUST_LOG:-info}
   # WP14: key for stored integration secrets (webhook signing secrets, AES-256-GCM).
   SECRETS_KEY: ${SECRETS_KEY:-0000000000000000000000000000000000000000000000000000000000000001}
+  # Shops' own domains: what merchants point at. DNS and certificates come from the mocks here.
+  DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-shops.localhost}
+  DOMAIN_APEX_ADDRESSES: ${DOMAIN_APEX_ADDRESSES:-}
+  DNS_QUERY_URL: http://mocks:4010/dns/query
+  CERTIFICATE_CHECK_URL: http://mocks:4010/certificates
 
 # AI helpers (WP22). Without ANTHROPIC_API_KEY the fake provider answers from fixtures (dev);
 # with APP_ENV=prod and no key the helpers are off.
@@ -322,7 +327,6 @@ services:
       # Superadmin CLI (`make admin args=...`) only.
       AUTH_INTERNAL_URL: http://auth:3000/
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:-local-auth-internal-token-0123456789abcdef}
-      DNS_TXT_URL: http://mocks:4010/dns/txt
       # Checkout (WP10): the fake payment gateway (refused with APP_ENV=prod) and the Packeta
       # pickup-point widget, served by the local mock through Caddy (mocks.localhost).
       PAYMENTS_FAKE: ${PAYMENTS_FAKE:-1}

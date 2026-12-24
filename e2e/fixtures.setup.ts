@@ -39,7 +39,7 @@ function seedSameOrigin(shop: string, https: string, market: string) {
          ON CONFLICT (hostname) DO NOTHING;
        INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
          SELECT '${hostname}', m.tenant_id, m.id, now() FROM markets m WHERE m.id = (${market})
-         ON CONFLICT (hostname) DO NOTHING;
+         ON CONFLICT DO NOTHING;
        INSERT INTO platform.checkout_origins
            (scheme, hostname, port, tenant_id, market_id, history, mode)
          SELECT s.scheme, hostname, s.port, tenant_id, market_id,

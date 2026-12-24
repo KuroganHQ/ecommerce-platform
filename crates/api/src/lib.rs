@@ -8,6 +8,7 @@ pub mod admin_ai;
 pub mod admin_analytics;
 pub mod admin_catalog;
 pub mod admin_content;
+pub mod admin_domains;
 pub mod admin_email;
 pub mod admin_experiments;
 pub mod admin_feeds;
@@ -116,6 +117,8 @@ pub struct AppState {
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,
+    /// What merchants point their own domains at.
+    pub domains: platform::config::DomainConfig,
 }
 
 #[derive(Clone)]
@@ -209,6 +212,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .routes(routes!(healthz))
         .routes(routes!(readyz))
         .merge(admin::routes())
+        .merge(admin_domains::routes())
         .merge(admin_staff::routes())
         .merge(admin_catalog::routes())
         .merge(admin_media::routes())

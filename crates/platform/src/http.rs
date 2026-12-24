@@ -451,6 +451,21 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "asks public hosts on the internet"]
+    async fn only_a_certificate_valid_for_the_name_counts() {
+        let c = SafeClient::new(Vec::<String>::new()).unwrap();
+        assert!(c.has_certificate("example.com").await);
+        for bad in [
+            "wrong.host.badssl.com",
+            "expired.badssl.com",
+            "self-signed.badssl.com",
+            "localhost",
+        ] {
+            assert!(!c.has_certificate(bad).await, "{bad}");
+        }
+    }
+
+    #[tokio::test]
     async fn post_answers_any_status_and_blocks_private_hosts() {
         use axum::Router;
         use axum::http::StatusCode as S;
