@@ -10,6 +10,7 @@ import { buildArtifact, fakeApi, site } from "./fixtures.ts";
 const ADMIN = "http://admin.localhost:8080";
 const PREVIEW = "preview-7--a.localhost";
 const LIVE = "a.localhost";
+const OWN_DOMAIN = "shop.example";
 const SCRIPT = "/_p/look-preview.js";
 const FRAMED = { "sec-fetch-dest": "iframe" };
 const PAGE = "<!doctype html><html><head><title>x</title></head><body></body></html>";
@@ -34,7 +35,7 @@ describe("colours shown while the merchant types", () => {
         : api.fn(req);
     gw = createGateway({
       artifactRoot: root,
-      resolver: new StaticResolver({ [LIVE]: shop }),
+      resolver: new StaticResolver({ [LIVE]: shop, [OWN_DOMAIN]: shop }),
       apiOrigin: "http://api.test",
       mediaOrigin: "http://media.test",
       scheme: "http",
@@ -65,7 +66,9 @@ describe("colours shown while the merchant types", () => {
     expect(await page.text()).toBe(
       PAGE.replace("</head>", `<script src="${SCRIPT}" async></script></head>`),
     );
-    expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
+    const csp = page.headers.get("content-security-policy");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp, "no other site can frame it").toContain(`frame-ancestors ${ADMIN};`);
     const script = await get(PREVIEW, SCRIPT);
     expect(script.status).toBe(200);
     expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
@@ -77,21 +80,24 @@ describe("colours shown while the merchant types", () => {
   });
 
   test("a live shop never has it, framed or not", async () => {
-    for (const headers of [FRAMED, { "sec-fetch-dest": "document" }, {}])
-      expect(await (await get(LIVE, "/", headers)).text()).toBe(PAGE);
-    expect((await get(LIVE, SCRIPT)).status).toBe(404);
+    for (const host of [LIVE, OWN_DOMAIN]) {
+      for (const headers of [FRAMED, { "sec-fetch-dest": "document" }, {}])
+        expect(await (await get(host, "/", headers)).text(), host).toBe(PAGE);
+      expect((await get(host, SCRIPT)).status, host).toBe(404);
+    }
     expect((await get(`checkout.${LIVE}`, SCRIPT)).status).toBe(404);
   });
 
-  test("it asks the admin for the values and shows only allowed ones, from the admin only", async () => {
+  test("it asks the admin for the values and shows only allowed ones, from the admin's own window only", async () => {
     const set: Record<string, string> = {};
     const asked: unknown[] = [];
-    let hear: (e: { origin: string; data: unknown }) => void = () => {};
+    let hear: (e: { origin: string; source: unknown; data: unknown }) => void = () => {};
+    const parent = { postMessage: (...sent: unknown[]) => asked.push(sent) };
     runInNewContext(await (await get(PREVIEW, SCRIPT)).text(), {
       addEventListener: (_: string, f: typeof hear) => {
         hear = f;
       },
-      parent: { postMessage: (...sent: unknown[]) => asked.push(sent) },
+      parent,
       document: {
         documentElement: {
           style: {
@@ -111,13 +117,14 @@ describe("colours shown while the merchant types", () => {
       other: { z: "#000000" },
     };
     const data = { type: "look-preview", tokens };
-    hear({ origin: "https://evil.example", data });
-    hear({ origin: `http://${PREVIEW}`, data });
+    hear({ origin: "https://evil.example", source: parent, data });
+    hear({ origin: `http://${PREVIEW}`, source: parent, data });
+    hear({ origin: ADMIN, source: {}, data });
     for (const odd of [null, "x", {}, { type: "look-preview" }, { tokens }])
-      hear({ origin: ADMIN, data: odd });
+      hear({ origin: ADMIN, source: parent, data: odd });
     expect(set).toEqual({});
 
-    hear({ origin: ADMIN, data });
+    hear({ origin: ADMIN, source: parent, data });
     expect(set).toEqual({
       "--color-buy": "#aa0000",
       "--font-sans": "Arial, Helvetica, sans-serif",

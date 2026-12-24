@@ -11,8 +11,8 @@ const groups = Object.entries(TOKEN_GROUPS).map(
 export const lookPreviewScript = (adminOrigin: string) => `(() => {
   const admin = ${JSON.stringify(adminOrigin)};
   const groups = [${groups.join(", ")}];
-  addEventListener("message", ({ origin, data }) => {
-    if (origin !== admin || data?.type !== "look-preview") return;
+  addEventListener("message", ({ origin, source, data }) => {
+    if (origin !== admin || source !== parent || data?.type !== "look-preview") return;
     for (const [group, prefix, allowed] of groups)
       for (const [key, value] of Object.entries(data.tokens?.[group] ?? {}))
         if (${TOKEN_KEY}.test(key) && typeof value === "string" && allowed.test(value))
