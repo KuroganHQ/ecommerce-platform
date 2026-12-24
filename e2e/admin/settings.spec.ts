@@ -224,6 +224,68 @@ test("shipping prices by weight are entered in kilograms", async () => {
   await fitsPhone();
 });
 
+test("cash at the shop's own counter needs a confirmation that the shop records it", async () => {
+  const mine = `tenant_id = '${tenant}' AND carrier = 'personal_pickup'`;
+  const confirmed = () =>
+    sql(`SELECT counter_recording_confirmed_at IS NOT NULL FROM shipping_methods WHERE ${mine}`);
+  const create = page.getByRole("dialog", { name: "New shipping method" });
+  const own = create.getByRole("checkbox", { name: /^We record these payments ourselves/ });
+  const openCounter = async () => {
+    await openPage(page, "Settings", "Shipping", "Shipping methods");
+    await page.getByRole("button", { name: "New shipping method" }).click();
+    await create.getByLabel("Name (English)").fill("Our shop");
+    await create.getByText("Allow cash on delivery").click();
+    await expect(own, "a carrier collects it").toHaveCount(0);
+    await create.getByLabel("Carrier").selectOption("personal_pickup");
+  };
+  const settleIn = async (country: string) => {
+    await openPage(page, "Settings", "Payments and tax", "Tax");
+    if (country === "SK") await page.getByText("VAT payer", { exact: true }).click();
+    await page.getByLabel("Country of establishment").selectOption(country);
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/tax-profile") && r.request().method() === "PUT",
+    );
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+  };
+  await page.goto("/settings/tax");
+  await openCounter();
+  await expect(own, "the country is not known yet").toHaveCount(0);
+  await create.getByRole("button", { name: "Cancel" }).click();
+  await settleIn("SK");
+  await openCounter();
+  await expect(create).toContainText("eKasa");
+  await create.getByRole("button", { name: "Cancel" }).click();
+  await settleIn("CZ");
+  await openCounter();
+  await expect(create).toContainText("MOJE eet");
+  await create.getByRole("button", { name: "Save" }).click();
+  await expect(create.getByRole("alert").last()).toContainText("First confirm");
+  await own.focus();
+  await page.keyboard.press("Space");
+  await expectAccessible(page, "counter payment confirmation");
+  await create.getByRole("button", { name: "Save" }).click();
+  await expect(create).toBeHidden();
+  const notice = page.getByRole("main").getByText("Record counter payments yourself");
+  await expect(page.getByRole("row", { name: /Our shop/ })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(confirmed()).toBe("t");
+
+  sql(`UPDATE shipping_methods SET counter_recording_confirmed_at = NULL,
+    counter_recording_confirmed_by = NULL WHERE ${mine}`);
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await expectAccessible(page, "counter payment notice");
+  await fitsPhone();
+  await page.getByRole("button", { name: "Confirm: Our shop" }).click();
+  const edit = page.getByRole("dialog", { name: "Our shop" });
+  await edit.getByText(/^We record these payments ourselves/).click();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(notice).toHaveCount(0);
+  expect(confirmed()).toBe("t");
+});
+
 test("a market is made of countries and languages picked by name", async () => {
   await openPage(page, "Settings", "Shop", "Markets");
   await page.getByRole("button", { name: "New market" }).click();
@@ -255,6 +317,7 @@ test("the activity log tells all of it in sentences", async () => {
     "Changed the bank account",
     "Changed payment method Bank transfer · On",
     "Changed payment method Cash on delivery · Off",
+    "Confirmed that the shop itself records counter payments for shipping method Our shop",
   ])
     await expect(log.getByRole("row", { name: sentence }).first()).toContainText("You");
   await expectAccessible(page, "activity log");

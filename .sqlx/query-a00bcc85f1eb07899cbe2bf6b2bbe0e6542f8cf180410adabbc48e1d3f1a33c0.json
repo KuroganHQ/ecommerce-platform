@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,\n                weight_tiers, cod_allowed, cod_fee_minor, active, position, created_at, updated_at\n         FROM shipping_methods\n         WHERE $1::uuid IS NULL OR market_id = $1\n         ORDER BY market_id, position, created_at",
+  "query": "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,\n                weight_tiers, cod_allowed, cod_fee_minor, active, position,\n                counter_recording_confirmed_at, created_at, updated_at\n         FROM shipping_methods\n         WHERE $1::uuid IS NULL OR market_id = $1\n         ORDER BY market_id, position, created_at",
   "describe": {
     "columns": [
       {
@@ -137,6 +137,17 @@
       },
       {
         "ordinal": 12,
+        "name": "counter_recording_confirmed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shipping_methods",
+            "name": "counter_recording_confirmed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -176,9 +187,10 @@
       false,
       false,
       false,
+      true,
       false,
       false
     ]
   },
-  "hash": "909b1dd4729d39694048622c97c077ad612213227688e04894676ae70d9fc92e"
+  "hash": "a00bcc85f1eb07899cbe2bf6b2bbe0e6542f8cf180410adabbc48e1d3f1a33c0"
 }

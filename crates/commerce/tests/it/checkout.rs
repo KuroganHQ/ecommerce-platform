@@ -69,6 +69,7 @@ async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
                 cod_fee_minor: if cod { 3900 } else { 0 },
                 active: true,
                 position: 0,
+                counter_recording_confirmed: false,
             },
         )
         .await

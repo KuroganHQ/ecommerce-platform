@@ -104,6 +104,7 @@ impl Ctx {
                 cod_fee_minor: 0,
                 active: true,
                 position: 0,
+                counter_recording_confirmed: false,
             },
         )
         .await
@@ -708,6 +709,7 @@ impl Ctx {
                 cod_fee_minor: 0,
                 active: true,
                 position: 1,
+                counter_recording_confirmed: false,
             },
         )
         .await

@@ -1329,6 +1329,7 @@ impl Seeder<'_> {
                     cod_fee_minor: cod_fee,
                     active: true,
                     position,
+                    counter_recording_confirmed: false,
                 },
             )
             .await?;

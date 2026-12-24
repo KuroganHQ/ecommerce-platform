@@ -121,6 +121,7 @@ export default function TaxProfile() {
     // stored under another shop or account.
     mutationFn: async () => {
       const key = tenantKey("tax-profile");
+      const shipping = tenantKey("shipping-methods");
       const f = form();
       const profile = await unwrap(
         api.PUT("/admin/v1/tax-profile", {
@@ -135,10 +136,11 @@ export default function TaxProfile() {
           },
         }),
       );
-      return { profile, key };
+      return { profile, key, shipping };
     },
-    onSuccess: ({ profile: p, key }) => {
+    onSuccess: ({ profile: p, key, shipping }) => {
       qc.setQueryData(key, p);
+      void qc.invalidateQueries({ queryKey: shipping });
       if (JSON.stringify(key) !== JSON.stringify(tenantKey("tax-profile"))) return;
       setError(undefined);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });

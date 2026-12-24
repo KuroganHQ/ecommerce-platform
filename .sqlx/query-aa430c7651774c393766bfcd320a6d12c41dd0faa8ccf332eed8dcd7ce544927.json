@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO shipping_methods (id, tenant_id, market_id, carrier, name_i18n, description_i18n,\n             price_minor, free_over_minor, weight_tiers, cod_allowed, cod_fee_minor, active, position)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+  "query": "INSERT INTO shipping_methods (id, tenant_id, market_id, carrier, name_i18n, description_i18n,\n             price_minor, free_over_minor, weight_tiers, cod_allowed, cod_fee_minor, active, position,\n             counter_recording_confirmed_at, counter_recording_confirmed_by)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,\n             CASE WHEN $14 THEN now() END, CASE WHEN $14 THEN $15 END) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -29,12 +29,14 @@
         "Bool",
         "Int8",
         "Bool",
-        "Int4"
+        "Int4",
+        "Bool",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "8c6d981d6a326a5777c7ae20c32c63e7aa5468d80f67b34ffb89f56427411231"
+  "hash": "aa430c7651774c393766bfcd320a6d12c41dd0faa8ccf332eed8dcd7ce544927"
 }

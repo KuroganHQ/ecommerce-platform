@@ -793,6 +793,16 @@ export const sk: Dictionary = {
     noFee: "Bez poplatku",
     overUpTo: "Nad {{over}}, do {{weight}}",
     codUnavailable: "Dobierka nie je možná",
+    recordingTitle: "Platby na výdajnom mieste evidujte sami",
+    recording_eet:
+      "Platby, ktoré prijmete na vlastnom výdajnom mieste v hotovosti alebo kartou, musíte od 1. januára 2027 evidovať v českej EET, ak nemáte výnimku. E-shop to za vás neurobí.",
+    recording_ekasa:
+      "Platby, ktoré prijmete na vlastnom výdajnom mieste v hotovosti alebo kartou, musíte evidovať v eKase. E-shop to za vás neurobí.",
+    recorded_eet:
+      "Tieto platby evidujeme sami v aplikácii „MOJE eet“ alebo vo svojom pokladničnom systéme",
+    recorded_ekasa: "Tieto platby evidujeme sami v eKase",
+    confirmRecording: "Potvrdiť",
+    confirmRecordingFirst: "Najprv potvrďte, že tieto platby evidujete sami.",
   },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdajné miesto",
@@ -2986,6 +2996,8 @@ export const sk: Dictionary = {
         created: "Vytvorený spôsob dopravy",
         updated: "Upravený spôsob dopravy",
         deleted: "Zmazaný spôsob dopravy",
+        counter_recording_confirmed:
+          "Potvrdené, že obchod sám eviduje platby na výdajnom mieste, pri spôsobe dopravy",
       },
       carrier_account: {
         updated: "Upravené prepojenie s dopravcom",

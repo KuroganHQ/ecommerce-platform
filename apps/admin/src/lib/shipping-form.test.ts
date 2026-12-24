@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleanTranslations, kilograms, shippingForm, shippingInput } from "./shipping-form.ts";
+import type { Schemas } from "./api.ts";
+import {
+  cleanTranslations,
+  kilograms,
+  recordingAsk,
+  shippingForm,
+  shippingInput,
+} from "./shipping-form.ts";
 
 describe("shipping form", () => {
   const valid = () => ({ ...shippingForm(), names: { cs: " Doprava ", en: "" } });
@@ -93,5 +100,24 @@ describe("shipping form", () => {
     expect(kilograms(5000, "cs")).toBe("5\u00a0kg");
     expect(kilograms(500, "cs")).toBe("0,5\u00a0kg");
     expect(kilograms(1001, "en")).toBe("1.001\u00a0kg");
+  });
+  it("asks about recording only for a counter payment nobody confirmed", () => {
+    const on = { ...valid(), carrier: "personal_pickup", cod: true, codFee: "0" } as const;
+    const stored = (over: Partial<Schemas["ShippingMethod"]>) =>
+      ({
+        carrier: "personal_pickup",
+        cod_allowed: true,
+        active: true,
+        ...over,
+      }) as Schemas["ShippingMethod"];
+    expect(recordingAsk(on)).toBe("required");
+    expect(recordingAsk(on, stored({ cod_allowed: false }))).toBe("required");
+    expect(recordingAsk(on, stored({}))).toBe("optional");
+    expect(
+      recordingAsk(on, stored({ counter_recording_confirmed_at: "2026-12-24T10:00:00Z" })),
+    ).toBeUndefined();
+    for (const other of [{ cod: false }, { active: false }, { carrier: "ppl" as const }])
+      expect(recordingAsk({ ...on, ...other })).toBeUndefined();
+    expect(shippingInput({ ...on, recorded: true }, "m")?.counter_recording_confirmed).toBe(true);
   });
 });

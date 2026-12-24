@@ -28109,6 +28109,7 @@
               "shipping_method.created",
               "shipping_method.updated",
               "shipping_method.deleted",
+              "shipping_method.counter_recording_confirmed",
               "carrier_account.updated",
               "carrier_account.removed",
               "email_branding.update",
@@ -31274,6 +31275,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "CounterRecording": {
+        "type": "string",
+        "description": "The state system a shop records its own counter payments in.",
+        "enum": [
+          "eet",
+          "ekasa"
+        ]
       },
       "CountersRecorded": {
         "type": "object",
@@ -42760,6 +42769,14 @@
             "format": "int64",
             "description": "Cash-on-delivery fee (gross), charged as the payment fee."
           },
+          "counter_recording_confirmed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When staff confirmed that the shop records its counter payments itself."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -42830,6 +42847,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "counter_recording_confirmed": {
+            "type": "boolean",
+            "description": "Staff confirm that the shop records its counter payments itself. Required to turn on cash\non delivery at personal pickup when the list names a `counter_recording`; the confirmation\nthen holds until that payment is turned off."
+          },
           "description_i18n": {
             "$ref": "#/components/schemas/BTreeMap"
           },
@@ -42870,6 +42891,17 @@
           "items"
         ],
         "properties": {
+          "counter_recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CounterRecording",
+                "description": "Where this shop must record payments it takes at its own counter; null when no such duty is\nknown for its country."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {

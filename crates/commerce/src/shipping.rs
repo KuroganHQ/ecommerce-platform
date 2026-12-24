@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
+use crate::tax;
 
 /// Upper bound for a fee (10^8 minor units).
 const MAX_FEE: i64 = 100_000_000;
@@ -56,6 +57,14 @@ impl Carrier {
     }
 }
 
+/// The state system a shop records its own counter payments in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CounterRecording {
+    Eet,
+    Ekasa,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WeightTier {
@@ -82,6 +91,8 @@ pub struct ShippingMethod {
     pub cod_fee_minor: i64,
     pub active: bool,
     pub position: i32,
+    /// When staff confirmed that the shop records its counter payments itself.
+    pub counter_recording_confirmed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -127,13 +138,26 @@ pub struct ShippingMethodInput {
     pub active: bool,
     #[serde(default)]
     pub position: i32,
+    /// Staff confirm that the shop records its counter payments itself. Required to turn on cash
+    /// on delivery at personal pickup when the list names a `counter_recording`; the confirmation
+    /// then holds until that payment is turned off.
+    #[serde(default)]
+    pub counter_recording_confirmed: bool,
 }
 
 fn yes() -> bool {
     true
 }
 
+fn takes_counter_payment(carrier: Carrier, cod_allowed: bool, active: bool) -> bool {
+    carrier == Carrier::PersonalPickup && cod_allowed && active
+}
+
 impl ShippingMethodInput {
+    fn takes_counter_payment(&self) -> bool {
+        takes_counter_payment(self.carrier, self.cod_allowed, self.active)
+    }
+
     pub fn validate(&self) -> Result<(), Error> {
         const CODE: &str = "invalid_shipping_method";
         check_i18n("name_i18n", CODE, &self.name_i18n, 100, true)?;
@@ -184,6 +208,7 @@ struct Row {
     cod_fee_minor: i64,
     active: bool,
     position: i32,
+    counter_recording_confirmed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -204,6 +229,7 @@ impl Row {
             cod_fee_minor: self.cod_fee_minor,
             active: self.active,
             position: self.position,
+            counter_recording_confirmed_at: self.counter_recording_confirmed_at,
             created_at: self.created_at,
             updated_at: self.updated_at,
         })
@@ -222,7 +248,8 @@ pub async fn list(
     sqlx::query_as!(
         Row,
         "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,
-                weight_tiers, cod_allowed, cod_fee_minor, active, position, created_at, updated_at
+                weight_tiers, cod_allowed, cod_fee_minor, active, position,
+                counter_recording_confirmed_at, created_at, updated_at
          FROM shipping_methods
          WHERE $1::uuid IS NULL OR market_id = $1
          ORDER BY market_id, position, created_at",
@@ -239,7 +266,8 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ShippingMethod, Error> {
     sqlx::query_as!(
         Row,
         "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,
-                weight_tiers, cod_allowed, cod_fee_minor, active, position, created_at, updated_at
+                weight_tiers, cod_allowed, cod_fee_minor, active, position,
+                counter_recording_confirmed_at, created_at, updated_at
          FROM shipping_methods WHERE id = $1",
         id
     )
@@ -272,6 +300,56 @@ pub async fn lowest_free_threshold(
     .await?)
 }
 
+pub async fn counter_recording(tx: &mut TenantTx) -> Result<Option<CounterRecording>, Error> {
+    let profile = tax::get(tx).await?;
+    Ok(
+        match profile.as_ref().map(|p| p.establishment_country.as_str()) {
+            Some("CZ") => Some(CounterRecording::Eet),
+            Some("SK") => Some(CounterRecording::Ekasa),
+            _ => None,
+        },
+    )
+}
+
+async fn confirms_recording(
+    tx: &mut TenantTx,
+    before: Option<&ShippingMethod>,
+    input: &ShippingMethodInput,
+) -> Result<bool, Error> {
+    if !input.takes_counter_payment()
+        || before.is_some_and(|m| m.counter_recording_confirmed_at.is_some())
+        || counter_recording(tx).await?.is_none()
+    {
+        return Ok(false);
+    }
+    let was_on = before.is_some_and(|m| takes_counter_payment(m.carrier, m.cod_allowed, m.active));
+    if !was_on && !input.counter_recording_confirmed {
+        return Err(invalid(
+            "counter_recording_unconfirmed",
+            "confirm that the shop records payments at its own counter itself",
+        ));
+    }
+    Ok(input.counter_recording_confirmed)
+}
+
+async fn record_confirmation(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    input: &ShippingMethodInput,
+) -> Result<(), Error> {
+    audit::record(
+        tx,
+        actor,
+        "shipping_method.counter_recording_confirmed",
+        "shipping_method",
+        Some(&id.to_string()),
+        &json!({ "name_i18n": input.name_i18n }),
+    )
+    .await?;
+    Ok(())
+}
+
 async fn market_exists(tx: &mut TenantTx, market_id: Uuid) -> Result<(), Error> {
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
         .fetch_optional(&mut **tx)
@@ -287,10 +365,13 @@ pub async fn create(
 ) -> Result<ShippingMethod, Error> {
     input.validate()?;
     market_exists(tx, input.market_id).await?;
+    let confirms = confirms_recording(tx, None, input).await?;
     let id = sqlx::query_scalar!(
         "INSERT INTO shipping_methods (id, tenant_id, market_id, carrier, name_i18n, description_i18n,
-             price_minor, free_over_minor, weight_tiers, cod_allowed, cod_fee_minor, active, position)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+             price_minor, free_over_minor, weight_tiers, cod_allowed, cod_fee_minor, active, position,
+             counter_recording_confirmed_at, counter_recording_confirmed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+             CASE WHEN $14 THEN now() END, CASE WHEN $14 THEN $15 END) RETURNING id",
         crate::id::new_id(),
         tx.tenant_id(),
         input.market_id,
@@ -303,7 +384,9 @@ pub async fn create(
         input.cod_allowed,
         input.cod_fee_minor,
         input.active,
-        input.position
+        input.position,
+        confirms,
+        actor
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -316,6 +399,9 @@ pub async fn create(
         &to_json(input)?,
     )
     .await?;
+    if confirms {
+        record_confirmation(tx, actor, id, input).await?;
+    }
     get(tx, id).await
 }
 
@@ -327,6 +413,12 @@ pub async fn update(
     input: &ShippingMethodInput,
 ) -> Result<ShippingMethod, Error> {
     input.validate()?;
+    sqlx::query_scalar!(
+        "SELECT id FROM shipping_methods WHERE id = $1 FOR UPDATE",
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     let before = get(tx, id).await?;
     if before.market_id != input.market_id {
         return Err(invalid(
@@ -334,10 +426,15 @@ pub async fn update(
             "a method cannot move to another market",
         ));
     }
+    let confirms = confirms_recording(tx, Some(&before), input).await?;
     sqlx::query!(
         "UPDATE shipping_methods SET carrier = $2, name_i18n = $3, description_i18n = $4,
              price_minor = $5, free_over_minor = $6, weight_tiers = $7, cod_allowed = $8,
-             cod_fee_minor = $9, active = $10, position = $11, updated_at = now()
+             cod_fee_minor = $9, active = $10, position = $11, updated_at = now(),
+             counter_recording_confirmed_at = CASE WHEN $12 THEN now()
+                 WHEN $13 THEN counter_recording_confirmed_at END,
+             counter_recording_confirmed_by = CASE WHEN $12 THEN $14
+                 WHEN $13 THEN counter_recording_confirmed_by END
          WHERE id = $1",
         id,
         input.carrier.as_str(),
@@ -349,7 +446,10 @@ pub async fn update(
         input.cod_allowed,
         input.cod_fee_minor,
         input.active,
-        input.position
+        input.position,
+        confirms,
+        input.takes_counter_payment(),
+        actor
     )
     .execute(&mut **tx)
     .await?;
@@ -362,6 +462,9 @@ pub async fn update(
         &json!({ "before": before, "after": input }),
     )
     .await?;
+    if confirms {
+        record_confirmation(tx, actor, id, input).await?;
+    }
     get(tx, id).await
 }
 
@@ -401,6 +504,7 @@ mod tests {
             cod_fee_minor: 0,
             active: true,
             position: 0,
+            counter_recording_confirmed_at: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         }
@@ -442,6 +546,7 @@ mod tests {
             cod_fee_minor: 3900,
             active: true,
             position: 0,
+            counter_recording_confirmed: false,
         }
     }
 
