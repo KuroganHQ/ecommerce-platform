@@ -1,17 +1,16 @@
-import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
-import { testContext } from "../rate-client";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import {
   assistant,
   createTenant,
   expectAccessible,
-  magicLink,
   mainMenu,
   newChat,
   openPage,
   resetLink,
   run,
+  signInByMail,
   signInOwner,
-  useEnglish,
+  switchShop,
 } from "./support.ts";
 
 let page: Page;
@@ -54,30 +53,6 @@ async function failHeldSend(of: Page, release: () => void): Promise<void> {
   release();
   await failed;
   await of.unrouteAll();
-}
-
-async function signInByMail(browser: Browser, email: string): Promise<Page> {
-  const own = await (await testContext(browser)).newPage();
-  await useEnglish(own);
-  await own.goto("/login");
-  const since = new Date(Date.now() - 1000);
-  await own.getByLabel("Email").fill(email);
-  await own.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await own.goto(await magicLink(email, since));
-  await expect(mainMenu(own)).toBeVisible();
-  return own;
-}
-
-async function switchShop(of: Page, one: string, another: string): Promise<void> {
-  const shops = mainMenu(of)
-    .locator("xpath=..")
-    .getByRole("button", { name: /^Shop: / });
-  const other = ((await shops.getAttribute("aria-label")) ?? "").includes(one)
-    ? `${another} ${run}`
-    : `${one} ${run}`;
-  await shops.click();
-  await of.getByRole("menuitem", { name: other }).click();
-  await expect(shops).toHaveAccessibleName(`Shop: ${other}`);
 }
 
 async function noSidewaysScroll(): Promise<void> {

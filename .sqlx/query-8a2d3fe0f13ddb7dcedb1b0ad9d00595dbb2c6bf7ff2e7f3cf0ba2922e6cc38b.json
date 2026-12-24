@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM customers c\n           LEFT JOIN LATERAL (\n               SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone\n               FROM orders o\n               LEFT JOIN LATERAL (SELECT a.name, a.phone FROM order_addresses a\n                                  WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1) a ON true\n               WHERE o.customer_id = c.id\n               ORDER BY o.placed_at DESC, o.id DESC LIMIT 1\n           ) last ON true\n           WHERE ($1::text IS NULL OR c.email LIKE $1\n                  OR lower(coalesce(nullif(c.name, ''), last.name)) LIKE $1) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8a2d3fe0f13ddb7dcedb1b0ad9d00595dbb2c6bf7ff2e7f3cf0ba2922e6cc38b"
+}

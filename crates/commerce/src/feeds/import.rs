@@ -1757,7 +1757,7 @@ impl ApplyCtx<'_> {
                     Some(PriceItem {
                         variant_id: *by_sku.get(i.item_id.as_str())?,
                         amount_minor: i.price_minor?,
-                        compare_at_minor: None,
+                        compare_at_minor: Some(None),
                     })
                 })
                 .collect();

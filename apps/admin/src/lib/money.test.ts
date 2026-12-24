@@ -28,6 +28,13 @@ describe("money", () => {
     expect(minorToInput(null)).toBe("");
   });
 
+  it("writes amounts the way the language does, and reads them back", () => {
+    expect(minorToInput(129_950, "cs")).toBe("1299,50");
+    expect(minorToInput(129_950, "sk")).toBe("1299,50");
+    expect(minorToInput(129_950, "en")).toBe("1299.50");
+    expect(parseMoney(minorToInput(129_950, "cs"))).toBe(129_950);
+  });
+
   it("formats per locale", () => {
     expect(formatMoney(12990, "CZK", "cs").replace(/\s/g, " ")).toBe("129,90 Kč");
     expect(formatMoney(12990, "EUR", "en")).toBe("€129.90");

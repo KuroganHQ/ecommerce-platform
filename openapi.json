@@ -4449,6 +4449,61 @@
         ]
       }
     },
+    "/admin/v1/customers/{id}": {
+      "get": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "One customer account: who they are, how to reach them, what they ordered and spent.",
+        "operationId": "get_customer",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/data-exports": {
       "get": {
         "tags": [
@@ -10723,7 +10778,7 @@
         "tags": [
           "pricing"
         ],
-        "summary": "Gross base prices of a list, by variant id.",
+        "summary": "Gross base prices of a list, by variant id; or its products with their prices (`products`).",
         "operationId": "list_prices",
         "parameters": [
           {
@@ -10758,11 +10813,38 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size, 1-1000 (default 100).",
+            "description": "Page size, 1-1000 (default 100); with `products` 1-100 products (default 50).",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "products",
+            "in": "query",
+            "description": "Page through the products that are not archived, newest first, instead of through the\nprices: `products` lists them, `items` has the prices this list gives them.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "With `products`: case-insensitive substring of a product name (any locale) or a SKU.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unpriced",
+            "in": "query",
+            "description": "With `products`: only products with a variant this list has no price for.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -30953,6 +31035,57 @@
           "SEK"
         ]
       },
+      "CustomerDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CustomerSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "addresses"
+            ],
+            "properties": {
+              "addresses": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Address"
+                },
+                "description": "The addresses saved in the account, the default one first."
+              },
+              "last_order_address": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderAddress",
+                    "description": "Where their last order went (its billing address when it has no other)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "newsletter": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Status",
+                    "description": "The newsletter subscription of their address; absent when they never signed up."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "review_invites": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Whether they may be asked for reviews; absent when they were never asked."
+              }
+            }
+          }
+        ]
+      },
       "CustomerPage": {
         "type": "object",
         "required": [
@@ -30989,6 +31122,7 @@
           "has_password",
           "email_verified",
           "orders",
+          "spent",
           "created_at"
         ],
         "properties": {
@@ -31010,6 +31144,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "last_order_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "locale": {
             "type": "string"
           },
@@ -31017,7 +31158,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The name on the account, else the one on their last order."
           },
           "orders": {
             "type": "integer",
@@ -31028,7 +31170,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The phone on the account, else the one on their last order."
+          },
+          "spent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyView"
+            },
+            "description": "What they really paid for these orders minus what was returned to them, one amount per\ncurrency, the largest first; empty before the first payment."
           }
         }
       },
@@ -32959,7 +33109,8 @@
           "id",
           "kind",
           "enabled",
-          "config"
+          "config",
+          "sent_30_days"
         ],
         "properties": {
           "config": {
@@ -32974,21 +33125,34 @@
           },
           "kind": {
             "type": "string"
+          },
+          "sent_30_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its emails the mail server accepted in the last 30 days."
           }
         }
       },
       "FlowDefinitionChange": {
         "type": "object",
-        "required": [
-          "enabled",
-          "config"
-        ],
         "properties": {
           "config": {
-            "$ref": "#/components/schemas/FlowConfig"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FlowConfig",
+                "description": "Left out: stays as it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enabled": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Left out: stays as it is."
           }
         },
         "additionalProperties": false
@@ -33032,9 +33196,30 @@
             "type": "integer",
             "format": "int32"
           },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account it belongs to, by the name the customer list shows; absent for a visitor."
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "due_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whom it writes to; only for owners and admins, like the log of sent emails."
           },
           "exit_reason": {
             "type": [
@@ -33058,6 +33243,14 @@
           "next_step": {
             "type": "integer",
             "format": "int32"
+          },
+          "source_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the cart was left, the order delivered or the alert asked for."
           },
           "source_id": {
             "type": "string",
@@ -38230,7 +38423,7 @@
           "count": {
             "type": "integer",
             "format": "int64",
-            "description": "Subscribed members right now."
+            "description": "Members a campaign would reach right now: subscribed, with consent and not suppressed."
           },
           "sample": {
             "type": "array",
@@ -38372,7 +38565,8 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Left out: the stored one stays; `null`: it is taken away."
           },
           "variant_id": {
             "type": "string",
@@ -38439,6 +38633,41 @@
           }
         }
       },
+      "PriceListProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "variants"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small rendition of the picture."
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "Locale -> name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProductStatus"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceListVariant"
+            }
+          }
+        }
+      },
       "PriceListUpdate": {
         "type": "object",
         "required": [
@@ -38459,6 +38688,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "PriceListVariant": {
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BTreeMap"
+            },
+            "description": "The names of its option values, in option order; empty without options."
+          },
+          "sku": {
+            "type": "string"
+          }
+        }
       },
       "PriceRange": {
         "type": "object",
@@ -40466,6 +40719,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "product_image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small rendition of the product's picture."
+          },
           "product_name": {
             "type": "string"
           },
@@ -41055,7 +41315,8 @@
       "SalePage": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "product_names"
         ],
         "properties": {
           "items": {
@@ -41071,6 +41332,17 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "product_names": {
+            "type": "object",
+            "description": "The names (locale -> text) of the products these sales target, by product id.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BTreeMap"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -43716,6 +43988,24 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; absent on the last page."
+          },
+          "products": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PriceListProduct"
+            },
+            "description": "The page's products with all their variants, priced in this list or not; only when asked\nfor by `products`."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching products; only on the first page of `products`."
           }
         }
       },

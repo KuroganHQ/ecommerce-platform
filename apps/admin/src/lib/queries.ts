@@ -69,6 +69,21 @@ export function useSegments() {
   }));
 }
 
+export function useAudience(rules: () => Schemas["Rules"], enabled: () => boolean = () => true) {
+  return createQuery(() => ({
+    queryKey: tenantKey("audience", rules()),
+    queryFn: () =>
+      unwrap(
+        api.POST("/admin/v1/segments/preview", {
+          params: { header: tenantHeader() },
+          body: rules(),
+        }),
+      ),
+    enabled: enabled(),
+    staleTime: 0,
+  }));
+}
+
 /** Indented options for selecting a category ("Clothing / T-shirts" depth shown with dashes). */
 export function categoryOptions(
   tree: readonly CategoryNode[],

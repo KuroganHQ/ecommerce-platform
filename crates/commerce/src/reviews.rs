@@ -457,6 +457,8 @@ pub struct Review {
     pub id: Uuid,
     pub product_id: Uuid,
     pub product_name: String,
+    /// Public-bucket key of a small rendition of the product's picture.
+    pub product_image: Option<String>,
     /// The order behind a verified review (absent once erased).
     pub order_id: Option<Uuid>,
     pub order_number: Option<i64>,
@@ -486,6 +488,7 @@ struct Row {
     id: Uuid,
     product_id: Uuid,
     product_name: Option<String>,
+    product_picture: Option<Value>,
     order_id: Option<Uuid>,
     order_number: Option<i64>,
     customer_name: String,
@@ -509,6 +512,7 @@ impl From<Row> for Review {
             id: r.id,
             product_id: r.product_id,
             product_name: r.product_name.unwrap_or_default(),
+            product_image: r.product_picture.and_then(crate::media::thumbnail),
             order_id: r.order_id,
             order_number: r.order_number,
             customer_name: r.customer_name,
@@ -555,6 +559,10 @@ pub async fn list(
         r#"SELECT r.id, r.product_id,
                   (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id
                    ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,
+                  (SELECT a.variants FROM product_media pm
+                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+                   WHERE pm.product_id = r.product_id
+                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,
                   o.id AS "order_id?", o.number AS "order_number?",
                   r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,
                   r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,
@@ -586,6 +594,10 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Review, Error> {
         r#"SELECT r.id, r.product_id,
                   (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id
                    ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,
+                  (SELECT a.variants FROM product_media pm
+                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+                   WHERE pm.product_id = r.product_id
+                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,
                   o.id AS "order_id?", o.number AS "order_number?",
                   r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,
                   r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,

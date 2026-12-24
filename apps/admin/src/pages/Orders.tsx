@@ -193,12 +193,17 @@ export default function Orders() {
     <>
       <PageHeader title={t("orders.title")} />
       <Show when={customer()}>
-        <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span>{t("customers.filtered")}</span>
-          <A class={linkClass} href="/orders">
-            {t("customers.allOrders")}
-          </A>
-        </p>
+        {(id) => (
+          <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span>{t("customers.filtered")}</span>
+            <A class={linkClass} href={`/customers/${id()}`}>
+              {t("customers.open")}
+            </A>
+            <A class={linkClass} href="/orders">
+              {t("customers.allOrders")}
+            </A>
+          </p>
+        )}
       </Show>
       <Tabs
         label={t("orders.views.label")}
