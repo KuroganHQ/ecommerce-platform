@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM platform.hostname_claims\n                          WHERE hostname = $1 AND tenant_id <> $2) AS \"taken!\",\n                  (SELECT count(*) FROM platform.domains WHERE tenant_id = $2) AS \"count!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM platform.hostname_claims\n                          WHERE hostname = $1 AND tenant_id <> $2) AS \"unavailable!\",\n                  (SELECT count(*) FROM platform.domains WHERE tenant_id = $2) AS \"count!\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "taken!",
+        "name": "unavailable!",
         "type_info": "Bool",
         "origin": "Expression"
       },
@@ -27,5 +27,5 @@
       null
     ]
   },
-  "hash": "88c5d4ec96674f1b6782d12d14ac8d2da1a1997ddb3c18893007cba079af13e6"
+  "hash": "350c69311e73e280a6621f1af3701fecff5d4c48b71365f7a281de62298b7fab"
 }

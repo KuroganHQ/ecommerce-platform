@@ -138,12 +138,12 @@ async fn another_shops_domain_is_out_of_reach(owner: PgPool) {
     tx.commit().await.unwrap();
     let (_, list) = send(&s, &claims("owner-b"), b, Call::get(LIST)).await;
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
-    assert_eq!(list["items"][0]["taken"], true);
+    assert_eq!(list["items"][0]["unavailable"], true);
     assert_eq!(refusal(&s, "owner-b", b, Call::delete(HOST)).await.0, 204);
     let (status, refused) = send(&s, &claims("owner-b"), b, Call::post(LIST, add(market_b))).await;
     assert_eq!(
         (status, refused["code"].as_str()),
-        (409, Some("domain_taken"))
+        (409, Some("domain_unavailable"))
     );
     for told in [list.to_string(), refused.to_string()] {
         assert!(!told.contains(&a.to_string()), "{told}");

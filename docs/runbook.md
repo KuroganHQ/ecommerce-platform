@@ -359,6 +359,13 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
 - [ ] **Regulatory status**: EET 2.0 (CZ) and SK e-invoicing (from Jan 2027) checked for the
       launch date.
 - [ ] **Domain + TLS**: real domain on Cloudflare for SaaS, certificates issued, HSTS.
+      Merchants connect their own domains in the admin; set for the API and the worker:
+      `DOMAIN_CNAME_TARGET`, the host they point `<host>` and `checkout.<host>` at (without it the
+      admin answers 503 and nobody can add a domain); `DOMAIN_APEX_ADDRESSES`, the addresses for a
+      domain without `www` (without them such a domain is refused with the advice to connect
+      `www`); `DNS_QUERY_URL`, a DNS over HTTPS resolver with JSON answers (without it
+      `https://cloudflare-dns.com/dns-query`). Both hosts need a certificate: a domain works, and
+      can become the main one, only after the worker saw a valid one on each.
 - [ ] **Secrets**: `SECRETS_KEY`, `BETTER_AUTH_SECRET`, service tokens freshly generated, none
       from `.env.example`; stored in the secret manager.
 - [ ] **Prod mode**: `APP_ENV=prod` refuses the fake payment gateway (boot fails) and ignores

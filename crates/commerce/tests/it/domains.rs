@@ -28,6 +28,7 @@ struct Internet {
     dns: HashMap<(String, u16), Vec<(u16, String)>>,
     certificates: Vec<String>,
     down: bool,
+    servfail: bool,
 }
 
 #[derive(Clone, Default)]
@@ -64,6 +65,9 @@ async fn dns(
         .flatten()
         .map(|(kind, data)| json!({ "name": q["name"], "type": kind, "TTL": 60, "data": data }))
         .collect();
+    if net.servfail {
+        return Ok(Json(json!({ "Status": 2 })));
+    }
     Ok(Json(json!({ "Status": 0, "Answer": answers })))
 }
 
@@ -308,12 +312,14 @@ async fn a_failed_lookup_changes_nothing(owner: PgPool) {
     shop.working(HOST).await;
     shop.a_minute_later().await;
     shop.check_now(HOST).await.unwrap();
-    shop.net.0.lock().unwrap().down = true;
-    assert_eq!(
-        shop.check().await.unwrap_err().code(),
-        "service_unavailable"
-    );
-    assert_eq!(shop.get(HOST).await.state, DomainState::Working);
+    for no_answer in [(|net| net.down = true) as fn(&mut Internet), |net| {
+        (net.down, net.servfail) = (false, true)
+    }] {
+        no_answer(&mut shop.net.0.lock().unwrap());
+        let checked = shop.check().await.map_err(|e| e.code());
+        assert_eq!(checked, Err("service_unavailable"));
+        assert_eq!(shop.get(HOST).await.state, DomainState::Working);
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -436,19 +442,32 @@ async fn the_migration_frees_names_nobody_proved(db: PgPool) {
     sqlx::query(
         "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
          VALUES ('demo.localhost', $1, $2, true, now()), ('own.example.cz', $1, $2, false, now()),
-                ('typed-in.example.cz', $1, $2, false, NULL)",
+                ('typed-in.example.cz', $1, $2, false, NULL),
+                ('issued.example.cz', $1, $2, false, NULL)",
     )
     .bind(tenant)
     .bind(market)
     .execute(&db)
     .await
     .unwrap();
+    sqlx::query(
+        "UPDATE platform.hostname_claims SET platform_issued = true
+         WHERE hostname = 'issued.example.cz'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     migrator.run(&db).await.unwrap();
-    for query in [
-        "SELECT hostname FROM platform.hostname_claims ORDER BY hostname",
-        "SELECT hostname FROM platform.checkout_origins ORDER BY hostname",
-    ] {
-        let kept: Vec<String> = sqlx::query_scalar(query).fetch_all(&db).await.unwrap();
-        assert_eq!(kept, ["demo.localhost", "own.example.cz"], "{query}");
-    }
+    let kept = async |query: &'static str| -> Vec<String> {
+        sqlx::query_scalar(query).fetch_all(&db).await.unwrap()
+    };
+    assert_eq!(
+        kept("SELECT hostname FROM platform.hostname_claims ORDER BY hostname").await,
+        ["demo.localhost", "issued.example.cz", "own.example.cz"]
+    );
+    assert_eq!(
+        kept("SELECT hostname FROM platform.checkout_origins ORDER BY hostname").await,
+        ["demo.localhost", "own.example.cz"]
+    );
+    assert_eq!(kept("SELECT hostname FROM platform.domains").await.len(), 4);
 }

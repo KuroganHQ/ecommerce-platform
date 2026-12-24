@@ -264,8 +264,8 @@ pub struct ShopDomain {
     /// Given by the platform: nothing to set up, and it cannot be removed.
     pub is_platform: bool,
     pub state: DomainState,
-    /// Another shop proved this name, so this shop cannot use it.
-    pub taken: bool,
+    /// The name cannot be connected to this shop, whatever its records say.
+    pub unavailable: bool,
     pub records: Vec<DomainRecord>,
     pub checked_at: Option<DateTime<Utc>>,
     /// When it is checked again by itself; absent when the checks ended.
@@ -280,7 +280,7 @@ pub async fn domains(tx: &mut TenantTx, cfg: &DomainConfig) -> Result<Vec<ShopDo
                   d.certificate_at IS NOT NULL AS "certificate!",
                   platform.is_platform_hostname(d.hostname) AS "platform!",
                   EXISTS (SELECT 1 FROM platform.hostname_claims c
-                          WHERE c.hostname = d.hostname AND c.tenant_id <> d.tenant_id) AS "taken!"
+                          WHERE c.hostname = d.hostname AND c.tenant_id <> d.tenant_id) AS "unavailable!"
            FROM platform.domains d WHERE d.tenant_id = $1
            ORDER BY d.is_primary DESC, d.created_at, d.hostname"#,
         tx.tenant_id()
@@ -313,7 +313,7 @@ pub async fn domains(tx: &mut TenantTx, cfg: &DomainConfig) -> Result<Vec<ShopDo
                 is_main: r.is_primary,
                 is_platform: r.platform,
                 state,
-                taken: r.taken,
+                unavailable: r.unavailable,
                 checked_at: r.checked_at,
                 next_check_at: r.next_check_at,
             })
@@ -393,15 +393,15 @@ pub async fn add_market_domain(
         .ok_or(Error::NotFound)?;
     let seen = sqlx::query!(
         r#"SELECT EXISTS (SELECT 1 FROM platform.hostname_claims
-                          WHERE hostname = $1 AND tenant_id <> $2) AS "taken!",
+                          WHERE hostname = $1 AND tenant_id <> $2) AS "unavailable!",
                   (SELECT count(*) FROM platform.domains WHERE tenant_id = $2) AS "count!""#,
         host,
         tenant_id
     )
     .fetch_one(&mut **tx)
     .await?;
-    if seen.taken {
-        return Err(taken(&host));
+    if seen.unavailable {
+        return Err(unavailable(&host));
     }
     if seen.count >= MAX_DOMAINS {
         return Err(Error::Conflict {
@@ -473,10 +473,11 @@ async fn domain_changed(tx: &mut TenantTx, host: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn taken(host: &str) -> Error {
+/// The same answer whether another shop uses the name or gave it up.
+fn unavailable(host: &str) -> Error {
     Error::Conflict {
-        code: "domain_taken",
-        detail: format!("{host} is used by another shop"),
+        code: "domain_unavailable",
+        detail: format!("{host} cannot be connected; contact support"),
     }
 }
 
@@ -493,7 +494,7 @@ fn domain_error(e: sqlx::Error, host: &str) -> Error {
             code: "already_exists",
             detail: format!("{host} is already one of the shop's domains"),
         },
-        Some("domains_one_holder" | "hostname_claims_pkey") => taken(host),
+        Some("domains_one_holder" | "hostname_claims_pkey") => unavailable(host),
         Some("account_domain") => invalid(
             "reserved_hostname",
             "the hostname is reserved for customer accounts",
@@ -503,7 +504,7 @@ fn domain_error(e: sqlx::Error, host: &str) -> Error {
 }
 
 /// Gives `host` to the shop whose token is among its TXT records. `false` when no shop's is and
-/// nobody holds the name yet. A name another shop proved stays there (`409 domain_taken`).
+/// nobody holds the name yet. A name another shop proved stays there (`409 domain_unavailable`).
 pub async fn verify_domain(db: &PgPool, host: &str, txt_records: &[String]) -> Result<bool, Error> {
     let host = normalize_host(host)?;
     let added = sqlx::query!(

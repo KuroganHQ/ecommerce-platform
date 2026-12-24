@@ -655,7 +655,7 @@ async fn add_domain_after_create_tenant_of_the_hostname_gets_already_exists(db: 
     .await;
     created.unwrap();
     let err = added.unwrap_err();
-    assert_eq!(err.code(), "domain_taken", "{err:?}");
+    assert_eq!(err.code(), "domain_unavailable", "{err:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -726,15 +726,24 @@ async fn an_unproven_domain_does_not_block_the_shop_that_proves_it(db: PgPool) {
 
     // Proven: the other shop can neither prove it later nor add it again.
     let late = tenancy::verify_domain(&runtime, host, &[typed_in.txt_value()]).await;
-    assert_eq!(late.unwrap_err().code(), "domain_taken");
+    assert_eq!(late.unwrap_err().code(), "domain_unavailable");
     tenancy::create_tenant(&runtime, &owner("gamma"))
         .await
         .unwrap();
-    let err = tenancy::add_domain(&runtime, "gamma", host, None, false)
+    let refused = async || {
+        let err = tenancy::add_domain(&runtime, "gamma", host, None, false)
+            .await
+            .unwrap_err();
+        (err.code(), err.to_string())
+    };
+    let in_use = refused().await;
+    assert_eq!(in_use.0, "domain_unavailable");
+    let mut tx = tenant_tx(&runtime, resolved.tenant_id).await.unwrap();
+    tenancy::remove_domain(&mut tx, "user-owner", host)
         .await
-        .unwrap_err();
-    assert_eq!(err.code(), "domain_taken");
-    assert!(!err.to_string().contains("beta"), "{err}");
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(refused().await, in_use, "given up reads like in use");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -766,7 +775,7 @@ async fn retired_platform_hostname_not_reassigned(db: PgPool) {
             .await
             .unwrap_err()
             .code(),
-        "domain_taken"
+        "domain_unavailable"
     );
     let err = sqlx::query(
         "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)

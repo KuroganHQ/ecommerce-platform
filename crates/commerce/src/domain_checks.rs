@@ -184,6 +184,8 @@ pub struct Checker {
 
 #[derive(Deserialize)]
 struct Answers {
+    #[serde(rename = "Status")]
+    status: u16,
     #[serde(rename = "Answer", default)]
     answer: Vec<Answer>,
 }
@@ -194,6 +196,9 @@ struct Answer {
     kind: u16,
     data: String,
 }
+
+const NO_ERROR: u16 = 0;
+const NO_SUCH_NAME: u16 = 3;
 
 const A: u16 = 1;
 const CNAME: u16 = 5;
@@ -249,7 +254,11 @@ impl Checker {
             .json()
             .await
             .map_err(unavailable)?;
-        Ok(answers.answer)
+        // Any other status is the resolver failing, not the name lacking a record.
+        match answers.status {
+            NO_ERROR | NO_SUCH_NAME => Ok(answers.answer),
+            status => Err(Error::Unavailable(format!("DNS lookup: status {status}"))),
+        }
     }
 
     /// The TXT values of `name`.
@@ -422,7 +431,7 @@ pub async fn run(
     let txt = checker.txt(&tenancy::txt_name(host)).await?;
     match tenancy::verify_domain(db, host, &txt).await {
         Ok(_) => {}
-        Err(e) if e.code() == "domain_taken" || e.code() == "reserved_hostname" => {}
+        Err(e) if e.code() == "domain_unavailable" || e.code() == "reserved_hostname" => {}
         Err(Error::NotFound) => return Ok(()),
         Err(e) => return Err(e),
     }
