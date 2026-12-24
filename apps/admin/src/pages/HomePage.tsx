@@ -55,6 +55,7 @@ import {
   type SectionForm,
   type SectionType,
   sameHero,
+  sameRevision,
   sectionInput,
   TEXT_LIMITS,
   type Texts,
@@ -113,7 +114,8 @@ function Editor(props: { start: Home }) {
 
   const [server, setServer] = createSignal(start);
   const [form, setForm] = createSignal(pageForm(start));
-  const [revision, setRevision] = createSignal(start.revision ?? null);
+  const [revision, setRevision] = createSignal(start.revision);
+  const [oldDraft, setOldDraft] = createSignal(start.draft?.live_changed === true);
   const [unpublished, setUnpublished] = createSignal(Boolean(start.draft));
   const [state, setState] = createSignal<SaveState>({ at: "saved" });
   const [refused, setRefused] = createSignal<unknown>();
@@ -125,7 +127,8 @@ function Editor(props: { start: Home }) {
   const load = (home: Home) => {
     setServer(home);
     setForm(pageForm(home));
-    setRevision(home.revision ?? null);
+    setRevision(home.revision);
+    setOldDraft(home.draft?.live_changed === true);
     setUnpublished(Boolean(home.draft));
     setTheirs(undefined);
     winnerSince = home.winner_since;
@@ -143,7 +146,7 @@ function Editor(props: { start: Home }) {
         },
       }),
     );
-    setRevision(id);
+    setRevision({ ...revision(), draft: id });
     setUnpublished(true);
   };
   const save = async (page: PageForm) => {
@@ -160,10 +163,10 @@ function Editor(props: { start: Home }) {
   const look = async () => {
     const asked = revision();
     const now = await read(header).catch(() => undefined);
-    if (!now || saver.dirty() || revision() !== asked) return;
+    if (!now || saver.dirty() || !sameRevision(revision(), asked)) return;
     const waited = heroUnsaved();
     setServer(now);
-    if ((now.revision ?? null) !== asked) setTheirs(now);
+    if (!sameRevision(now.revision, asked)) setTheirs(now);
     else if (waited && !now.hero_test) saver.change(form());
   };
   const failed = (error: unknown) => {
@@ -241,15 +244,14 @@ function Editor(props: { start: Home }) {
   };
   const nameOf = (s: SectionForm) => [typeName(s.type), detailOf(s)].filter(Boolean).join(": ");
 
-  const inList = (selector: string) =>
-    document.querySelector<HTMLElement>(`#home-list ${selector}`);
+  const focus = (selector: string | undefined) =>
+    selector ? document.querySelector<HTMLElement>(selector) : undefined;
   let focusNext: string | undefined;
-  const returnFocus = () => {
-    const to = focusNext;
-    focusNext = undefined;
-    return to ? inList(to) : undefined;
-  };
+  const returnFocus = () => focus(focusNext);
   const row = (id: string) => `[data-section="${id}"]`;
+  const PUBLISH = "#home-save button[type=submit]";
+  const DISCARD = "#home-save [data-discard]";
+  const HISTORY = "#home-history summary";
   const CONTROL = ":is(input, textarea, select):not(:disabled)";
 
   const move = (id: string, by: -1 | 1) => {
@@ -262,7 +264,7 @@ function Editor(props: { start: Home }) {
         t("homePage.moved", { name: nameOf(name), position: at + 2, count: ids().length + 1 }),
       );
     const stuck = by < 0 ? at === 0 : at === ids().length - 1;
-    inList(`${row(id)} [data-move="${stuck ? -by : by}"]`)?.focus();
+    focus(`${row(id)} [data-move="${stuck ? -by : by}"]`)?.focus();
   };
   const add = (type: SectionType) => {
     const section = blankSection(type);
@@ -336,7 +338,7 @@ function Editor(props: { start: Home }) {
     const { section = "", field, locale } = place() ?? {};
     setOpened(section);
     if (locale) speak(locale);
-    inList(
+    focus(
       field
         ? `${row(section)} [data-field="${field}"] ${CONTROL}`
         : `${row(section)} button[aria-expanded]`,
@@ -353,12 +355,14 @@ function Editor(props: { start: Home }) {
     mutationFn: async () => {
       if (heroUnsaved()) saver.change(form());
       const live = await saver.afterSaving(async () => {
-        const draft = revision();
+        const { draft } = revision();
         if (draft)
           await unwrap(api.POST("/admin/v1/home/publish", { params: { header }, body: { draft } }));
+        setRevision({ live: draft, draft: null });
         return true;
       });
       if (!live) return;
+      setOldDraft(false);
       setUnpublished(false);
       if (open) showToast({ title: t("homePage.published"), closeLabel: t("common.close") });
       void look();
@@ -370,7 +374,7 @@ function Editor(props: { start: Home }) {
     mutationFn: async () => {
       await saver.discardingUnsaved(async () => {
         const now = await read(header);
-        if ((now.revision ?? null) !== revision()) throw new ApiError(409, "home_draft_changed");
+        if (!sameRevision(now.revision, revision())) throw new ApiError(409, "home_draft_changed");
         await unwrap(api.DELETE("/admin/v1/home/draft", { params: { header } }));
         load(await read(header));
       });
@@ -388,8 +392,11 @@ function Editor(props: { start: Home }) {
         );
         const now = await read(header);
         if (!now.draft) load(now);
-        else if (now.revision === revision()) setServer(now);
-        else setTheirs(now);
+        else if (now.draft.id === revision().draft) {
+          setServer(now);
+          setRevision(now.revision);
+          setOldDraft(true);
+        } else setTheirs(now);
         return true;
       });
       if (!done) return;
@@ -399,6 +406,8 @@ function Editor(props: { start: Home }) {
     onError: failed,
   }));
   const [asking, setAsking] = createSignal(false);
+  const [askingOld, setAskingOld] = createSignal(false);
+  const [lookingBack, setLookingBack] = createSignal(false);
   const busy = () => publish.isPending || discard.isPending || restore.isPending;
   const mine = () => state().at !== "saved";
   const changed = () => unpublished() || mine();
@@ -412,7 +421,7 @@ function Editor(props: { start: Home }) {
     if (winnerIsLive(home)) setForm({ ...form(), hero: pageForm(home).hero });
     winnerSince = home.winner_since;
     setServer(home);
-    setRevision(home.revision ?? null);
+    setRevision(home.revision);
     setTheirs(undefined);
     saver.change(form());
     saver.goOn();
@@ -438,7 +447,7 @@ function Editor(props: { start: Home }) {
     if (speaks) setView({ market: speaks.id, locale: l });
   };
   const preview = createQuery(() => {
-    const [at, in_, l] = [revision(), market()?.id, locale()];
+    const [at, in_, l] = [revision().draft ?? revision().live, market()?.id, locale()];
     return {
       queryKey: [...previewKey, at, in_, l],
       enabled: Boolean(in_ && l),
@@ -545,7 +554,10 @@ function Editor(props: { start: Home }) {
           class="flex min-w-0 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (changed() && !busy() && !theirs()) publish.mutate();
+            if (!changed() || busy() || theirs()) return;
+            focusNext = PUBLISH;
+            if (oldDraft()) setAskingOld(true);
+            else publish.mutate();
           }}
         >
           <Show when={theirs()}>
@@ -569,6 +581,11 @@ function Editor(props: { start: Home }) {
                 </Show>
               </Alert>
             )}
+          </Show>
+          <Show when={oldDraft() && !theirs()}>
+            <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
+              {t("homePage.oldDraft")}
+            </Alert>
           </Show>
           <Show when={server().hero_test}>
             {(test) => (
@@ -659,7 +676,10 @@ function Editor(props: { start: Home }) {
                                 {
                                   label: t("common.remove"),
                                   danger: true,
-                                  onSelect: () => setRemoving(id),
+                                  onSelect: () => {
+                                    focusNext = `${row(id)} button[aria-haspopup]`;
+                                    setRemoving(id);
+                                  },
                                 },
                               ]}
                             />
@@ -704,28 +724,42 @@ function Editor(props: { start: Home }) {
               </div>
             </Show>
           </Card>
-          <SaveBar>
-            <ActionButton
-              submit
-              pending={publish.isPending}
-              off={!changed() || busy() || Boolean(theirs())}
-            >
-              {t("homePage.publish")}
-            </ActionButton>
-            <Show when={changed()}>
-              <Button category="tertiary" disabled={busy()} onClick={() => setAsking(true)}>
-                {t("homePage.discard")}
-              </Button>
-            </Show>
-            <p role="status" data-testid="save-state" class="min-w-0 text-sm text-muted-foreground">
-              {status()}
-            </p>
-            <Show when={refused() && (place() || unsaved()) && !theirs() && !pictureOnItsWay()}>
-              <Button size="small" onClick={() => (place() ? goToPlace() : saver.goOn())}>
-                {t(place() ? "homePage.goToField" : "common.retry")}
-              </Button>
-            </Show>
-          </SaveBar>
+          <div id="home-save" class="contents">
+            <SaveBar>
+              <ActionButton
+                submit
+                pending={publish.isPending}
+                off={!changed() || busy() || Boolean(theirs())}
+              >
+                {t("homePage.publish")}
+              </ActionButton>
+              <Show when={changed()}>
+                <Button
+                  category="tertiary"
+                  data-discard
+                  disabled={busy()}
+                  onClick={() => {
+                    focusNext = DISCARD;
+                    setAsking(true);
+                  }}
+                >
+                  {t("homePage.discard")}
+                </Button>
+              </Show>
+              <p
+                role="status"
+                data-testid="save-state"
+                class="min-w-0 text-sm text-muted-foreground"
+              >
+                {status()}
+              </p>
+              <Show when={refused() && (place() || unsaved()) && !theirs() && !pictureOnItsWay()}>
+                <Button size="small" onClick={() => (place() ? goToPlace() : saver.goOn())}>
+                  {t(place() ? "homePage.goToField" : "common.retry")}
+                </Button>
+              </Show>
+            </SaveBar>
+          </div>
         </form>
         <Card
           labelledBy="home-preview"
@@ -763,10 +797,11 @@ function Editor(props: { start: Home }) {
           </Show>
         </Card>
         <section
+          id="home-history"
           aria-label={t("homePage.history")}
           class="min-w-0 rounded-lg border border-border px-4 py-2"
         >
-          <Collapse summary={t("homePage.history")}>
+          <Collapse summary={t("homePage.history")} open={lookingBack()} onToggle={setLookingBack}>
             <QueryState query={versions}>{() => null}</QueryState>
             <Show when={versions.data?.items}>
               {(items) => (
@@ -793,17 +828,36 @@ function Editor(props: { start: Home }) {
         onConfirm={() => remove(removing() ?? "")}
       />
       <ConfirmDialog
+        open={askingOld()}
+        onOpenChange={(now) => {
+          setAskingOld(now);
+          if (now) return;
+          focusNext = HISTORY;
+          setLookingBack(true);
+        }}
+        title={t("homePage.oldDraftTitle")}
+        description={t("homePage.oldDraft")}
+        confirmLabel={t("homePage.publishAnyway")}
+        cancelLabel={t("homePage.lookFirst")}
+        returnFocus={returnFocus}
+        onConfirm={() => {
+          setAskingOld(false);
+          publish.mutate();
+        }}
+      />
+      <ConfirmDialog
         open={asking()}
         onOpenChange={setAsking}
+        returnFocus={returnFocus}
         title={t("homePage.discardTitle")}
         description={t("homePage.discardText")}
         confirmLabel={t("homePage.discard")}
         cancelLabel={t("common.cancel")}
         danger
         onConfirm={() => {
+          focusNext = `${row("hero")} button[aria-expanded]`;
           setAsking(false);
           discard.mutate();
-          jumpTo("home-sections");
         }}
       />
     </>

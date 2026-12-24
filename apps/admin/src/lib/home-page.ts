@@ -8,6 +8,10 @@ export type Home = Schemas["HomeEditor"];
 type Section = Schemas["HomeSection"];
 type Image = Schemas["HomeImage"];
 type Source = Schemas["ProductSource"];
+export type Revision = Schemas["HomeRevision"];
+export const sameRevision = (a: Revision, b: Revision) =>
+  (a.live ?? null) === (b.live ?? null) && (a.draft ?? null) === (b.draft ?? null);
+
 export type SectionType = Exclude<Section["type"], "hero">;
 
 export interface PictureForm {

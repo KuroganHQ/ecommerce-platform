@@ -10,16 +10,21 @@ interface Content {
   hero: { title?: Record<string, string> };
   sections: Section[];
 }
+interface Revision {
+  live: string | null;
+  draft: string | null;
+}
 interface Shop {
   name: string;
   live: Content;
   draft?: Content;
-  revision: string | null;
+  revision: Revision;
+  liveChanged?: boolean;
   changedBy?: string;
   supported: string[];
   test?: { id: string; name: string };
   picture?: "processing" | "ready";
-  saves: (Content & { revision: string | null })[];
+  saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
 }
@@ -36,7 +41,7 @@ const standard = (title: string): Content => ({
 const shop = (name: string): Shop => ({
   name,
   live: standard(name),
-  revision: null,
+  revision: { live: null, draft: null },
   supported: TYPES,
   saves: [],
 });
@@ -100,7 +105,9 @@ async function open(page: Page, shops: Shop[]) {
         await s.hold;
         return json({
           ...s.live,
-          draft: s.draft ? { id: s.revision, ...s.draft } : null,
+          draft: s.draft
+            ? { id: s.revision.draft, live_changed: s.liveChanged ?? false, ...s.draft }
+            : null,
           revision: s.revision,
           changed_by: s.changedBy ?? null,
           supported_sections: s.supported,
@@ -120,21 +127,24 @@ async function open(page: Page, shops: Shop[]) {
         await s.hold;
         const no = s.refuse?.({ hero, sections });
         if (no) return refuse(route, no.status, no.code, no.field);
-        if (revision !== s.revision) return refuse(route, 409, "home_draft_changed");
+        if (JSON.stringify(revision) !== JSON.stringify(s.revision))
+          return refuse(route, 409, "home_draft_changed");
         if (s.test && JSON.stringify(hero) !== JSON.stringify(s.live.hero))
           return refuse(route, 409, "hero_test_running");
         s.draft = { hero, sections };
-        s.revision = nextId();
-        return json({ id: s.revision });
+        s.revision = { ...s.revision, draft: nextId() };
+        s.liveChanged = false;
+        return json({ id: s.revision.draft });
       }
       case "DELETE /home/draft":
         s.draft = undefined;
-        s.revision = null;
+        s.revision = { ...s.revision, draft: null };
         return route.fulfill({ headers: cors, status: 204 });
       case "POST /home/publish":
-        if (request.postDataJSON().draft !== s.revision || !s.draft)
+        if (request.postDataJSON().draft !== s.revision.draft || !s.draft)
           return refuse(route, 409, "home_draft_changed");
         s.live = s.draft;
+        s.revision = { live: s.revision.draft, draft: null };
         s.draft = undefined;
         return route.fulfill({ headers: cors, status: 204 });
       case "POST /home/preview": {
@@ -234,6 +244,10 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
   await button(page, "More actions: Products: Chosen by the shop").focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(button(page, "More actions: Products: Chosen by the shop")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).press("Enter");
   await expect(rows(page)).toHaveCount(5);
   await expect(
@@ -298,7 +312,7 @@ test("a late answer and the last change stay with the shop they belong to", asyn
   await expect
     .poll(() => first.saves.map((x) => x.hero.title?.cs))
     .toEqual(["Alpha one", "Alpha two"]);
-  expect(first.saves[1]?.revision, "knows its own save").toBe(
+  expect(first.saves[1]?.revision.draft, "knows its own save").toBe(
     `0193d1f0-0000-7000-8000-${String(count - 1).padStart(12, "0")}`,
   );
   await page.waitForTimeout(1000);
@@ -311,7 +325,7 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   await open(page, [s]);
   const colleague = (title: string) => {
     s.draft = { ...s.live, hero: { title: { cs: title } } };
-    s.revision = nextId();
+    s.revision = { ...s.revision, draft: nextId() };
     s.changedBy = "jana@lnen.example";
   };
   const notice = page.getByText("Somebody else changed the home page", { exact: true });
@@ -345,9 +359,49 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   await button(page, "Load the saved version").click();
   await expect(heading).toHaveValue("Jejich 3");
   await button(page, "Discard draft").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(button(page, "Discard draft")).toBeFocused();
+  await button(page, "Discard draft").click();
   await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
   await expect(heading).toHaveValue("Demo");
   await expect(saved(page)).toHaveText("Shoppers see all your changes.");
+});
+
+test("a draft older than the live page is published only after a question", async ({ page }) => {
+  const s = shop("Demo");
+  s.live = standard("Restored");
+  s.draft = standard("Old draft");
+  s.revision = { live: nextId(), draft: nextId() };
+  s.liveChanged = true;
+  await open(page, [s]);
+  const title = "The live page was changed after this draft was saved";
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await button(page, "Move down: Categories: Large cards").click();
+  await expect(saved(page)).toHaveText(SAVED);
+  await expect(page.getByText(title, { exact: true }), "a save does not hide it").toBeVisible();
+
+  const question = page.getByRole("dialog", { name: title });
+  await button(page, "Publish").press("Enter");
+  await question.getByRole("button", { name: "Look first" }).press("Enter");
+  await expect(question).toBeHidden();
+  await expect(page.locator("summary", { hasText: "Earlier versions" })).toBeFocused();
+  await expect(page.getByText("Nothing has been published yet.")).toBeVisible();
+  expect(s.live.hero.title?.cs).toBe("Restored");
+
+  await button(page, "Publish").press("Enter");
+  await expectAccessible(page, "question before an old draft goes live");
+  await question.getByRole("button", { name: "Publish anyway" }).press("Enter");
+  await expect(page.getByText("The home page is live.")).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toBeHidden();
+  await expect(button(page, "Publish")).toBeFocused();
+  expect(s.live.hero.title?.cs).toBe("Old draft");
+
+  await button(page, "Move up: Categories: Large cards").click();
+  await expect(saved(page)).toHaveText(SAVED);
+  await button(page, "Publish").click();
+  await expect(saved(page), "no question for a new draft").toHaveText(
+    "Shoppers see all your changes.",
+  );
 });
 
 test("a refusal stands at its field, and the next change is saved", async ({ page }) => {
