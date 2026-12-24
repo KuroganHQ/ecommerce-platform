@@ -47,14 +47,18 @@ impl Ctx {
         (status, body)
     }
 
-    async fn hero(&self, market: Uuid) -> Value {
+    async fn home(&self, market: Uuid) -> Value {
         let (status, body, _) = Call::get("/storefront/v1/pages/home")
             .header("x-storefront-token", self.shop.token.clone())
             .header("x-market", market.to_string())
             .send(&self.s)
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        body["hero"].clone()
+        body
+    }
+
+    async fn hero(&self, market: Uuid) -> Value {
+        self.home(market).await["hero"].clone()
     }
 
     async fn save(&self, draft: &Value) -> Value {
@@ -132,6 +136,53 @@ async fn shoppers_see_the_hero_once_staff_publish_the_draft(db: PgPool) {
 
 fn title(text: &str) -> Value {
     json!({ "hero": { "title": { "cs": text } } })
+}
+
+fn outline(home: &Value) -> Vec<(&str, &str)> {
+    home["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            (
+                s["type"].as_str().unwrap(),
+                s["layout"].as_str().unwrap_or(""),
+            )
+        })
+        .collect()
+}
+
+const STANDARD: [(&str, &str); 6] = [
+    ("hero", ""),
+    ("categories", "large"),
+    ("categories", "small"),
+    ("products", "row"),
+    ("for_you", ""),
+    ("products", "grid"),
+];
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shop_that_never_chose_its_sections_keeps_the_standard_ones(db: PgPool) {
+    let c = setup(&db, "home-standard").await;
+    let before = c.home(c.shop.cz).await;
+    assert_eq!(outline(&before), STANDARD);
+
+    let s = &before["sections"];
+    assert_eq!(s[0]["title"], before["hero"]["title"]);
+    assert_eq!(s[1]["tiles"], before["categories"]);
+    assert_eq!(s[1]["product_count"], 1);
+    assert_eq!(s[2]["tiles"], before["categories"]);
+    assert_eq!(s[2]["title"], "Nakupujte podle kategorie");
+    assert_eq!(s[3]["products"], before["featured"]);
+    assert_eq!(s[3]["title"], "Novinky");
+    assert_eq!(s[5]["title"], "To nejlepší: trika");
+    assert_eq!(s[5]["more"]["href"], "/c/trika");
+    assert_eq!(s[5]["products"][0]["id"], c.shop.product.to_string());
+
+    c.publish(&title("Jaro")).await;
+    let after = c.home(c.shop.cz).await;
+    assert_eq!(outline(&after), STANDARD, "a shop with only a hero");
+    assert_eq!(after["sections"][0]["title"], "Jaro");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
