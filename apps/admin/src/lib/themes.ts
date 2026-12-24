@@ -16,7 +16,7 @@ export interface PageBudget {
   path: string;
   kind: string;
   lcpMs: number | null;
-  lcpTargetMs: number | null;
+  missedLcpTargetMs: number | null;
   tbtMs: number | null;
   cls: number | null;
   jsKb: number | null;
@@ -59,7 +59,7 @@ export function parseReport(checks: unknown): ReportView {
       path: str(o.path),
       kind: str(o.kind),
       lcpMs: num(o.lcp_ms),
-      lcpTargetMs: num(o.lcp_target_ms),
+      missedLcpTargetMs: num(o.missed_lcp_target_ms),
       tbtMs: num(o.tbt_ms),
       cls: num(o.cls),
       jsKb: kb(o.js_gzip),
@@ -78,9 +78,9 @@ export function parseReport(checks: unknown): ReportView {
 }
 
 export const slowPages = (report: ReportView) =>
-  report.pages.flatMap(({ kind, lcpMs, lcpTargetMs }) =>
-    lcpMs !== null && lcpTargetMs !== null
-      ? [{ kind, seconds: lcpMs / 1000, target: lcpTargetMs / 1000 }]
+  report.pages.flatMap(({ kind, lcpMs, missedLcpTargetMs }) =>
+    lcpMs !== null && missedLcpTargetMs !== null
+      ? [{ kind, seconds: lcpMs / 1000, target: missedLcpTargetMs / 1000 }]
       : [],
   );
 

@@ -357,7 +357,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         path: r.path,
         kind: r.kind,
         lcp_ms: tokensOnly ? null : Math.round(r.lcpMs),
-        ...(!tokensOnly && advise(r).length ? { lcp_target_ms: BUDGET.lcpTargetMs } : {}),
+        ...(!tokensOnly && advise(r).length ? { missed_lcp_target_ms: BUDGET.lcpTargetMs } : {}),
         tbt_ms: tokensOnly ? null : Math.round(r.tbtMs),
         cls: tokensOnly ? null : r.cls,
         js_gzip: r.jsGzip,

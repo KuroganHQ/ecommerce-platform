@@ -1,5 +1,3 @@
-//! What the theme SDK's page methods return, rendered from the page models' own schemas.
-
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -45,13 +43,11 @@ fn page_data() -> PageData {
         .returns::<BlogPost>("blogPost")
 }
 
-/// `{ methods: { home: "HomePage" }, types: { HomePage: "{ hero: Hero; … }" } }`.
 pub fn describe() -> Value {
     let PageData { methods, types } = page_data();
     json!({ "methods": methods, "types": types })
 }
 
-/// An OpenAPI schema as a TypeScript-like type.
 fn type_text(schema: &Value) -> String {
     let join = |parts: &Value, by: &str| {
         let parts: Vec<String> = parts
@@ -117,7 +113,6 @@ mod tests {
     const SDK: &str = include_str!("../../../../../packages/storefront-sdk/src/server.ts");
     const SDK_TYPES: &str = include_str!("../../../../../packages/storefront-sdk/src/types.ts");
 
-    /// `export type SearchSuggest = S["Suggestions"];`: the schema behind an SDK type name.
     fn schema_of(sdk_type: &str) -> &'static str {
         let (_, rest) = SDK_TYPES
             .split_once(&format!("export type {sdk_type} = S[\""))
@@ -125,7 +120,6 @@ mod tests {
         rest.split_once('"').unwrap().0
     }
 
-    /// `home: () => required<HomePage>("/pages/home"),` → `("home", "HomePage")`.
     fn sdk_methods() -> BTreeMap<&'static str, String> {
         let (_, body) = SDK.rsplit_once("\n  return {\n").unwrap();
         let (body, _) = body.split_once("\n  };\n").unwrap();

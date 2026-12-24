@@ -332,7 +332,7 @@ for (const [locale, [unchanged, why, slow]] of Object.entries(words)) {
     await page.setViewportSize({ width: 390, height: 844 });
     const pages = [
       { path: "/", kind: "home", lcp_ms: 1400 },
-      { path: "/p/x", kind: "product", lcp_ms: 1720, lcp_target_ms: 1500 },
+      { path: "/p/x", kind: "product", lcp_ms: 1720, missed_lcp_target_ms: 1500 },
     ];
     const latest = built(12, "ready");
     const report = { failures: [], steps: [{ name: "budget", status: "passed", pages }] };

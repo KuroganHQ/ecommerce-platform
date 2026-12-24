@@ -58,7 +58,7 @@ test("parses the builder report defensively", () => {
 test("a page over the speed target is named with its time and the target", () => {
   const pages = [
     { path: "/", kind: "home", lcp_ms: 1400 },
-    { path: "/p/x", kind: "product", lcp_ms: 1720, lcp_target_ms: 1500 },
+    { path: "/p/x", kind: "product", lcp_ms: 1720, missed_lcp_target_ms: 1500 },
   ];
   expect(slowPages(parseReport({ steps: [{ name: "budget", pages }] }))).toEqual([
     { kind: "product", seconds: 1.72, target: 1.5 },

@@ -489,8 +489,8 @@ describe("pipeline", () => {
       expect(status).toBe("ready");
       expect(report?.failures).toEqual([]);
       const budget = report?.steps.find((s) => s.name === "budget");
-      const pages = budget?.pages as { lcp_ms: number; lcp_target_ms?: number }[];
-      expect(pages.map((p) => [p.lcp_ms, p.lcp_target_ms])).toEqual([[lcpMs, target]]);
+      const pages = budget?.pages as { lcp_ms: number; missed_lcp_target_ms?: number }[];
+      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([[lcpMs, target]]);
     }
   });
 

@@ -152,7 +152,7 @@ fn spawn_builder(
                             "ready",
                             json!({ "failures": [], "steps": [{ "name": "budget", "pages": [
                                 { "path": "/", "lcp_ms": 1400 },
-                                { "path": "/p/x", "lcp_ms": 1700, "lcp_target_ms": 1500 },
+                                { "path": "/p/x", "lcp_ms": 1700, "missed_lcp_target_ms": 1500 },
                             ]}]}),
                         ),
                     )
@@ -615,7 +615,10 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
     let first = seen.clone();
     let ai = scripted(move |messages| {
         first.lock().unwrap().push(messages[0].clone());
-        end_turn("The free shipping bar is already on every page.")
+        match messages.len() {
+            1 => tool_turn(&[("run_checks", json!({}))]),
+            _ => end_turn("The free shipping bar is already on every page."),
+        }
     });
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
     ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())

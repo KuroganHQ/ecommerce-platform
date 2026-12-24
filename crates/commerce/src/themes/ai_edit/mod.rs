@@ -681,7 +681,6 @@ fn failure_code(e: &AiError) -> &'static str {
     }
 }
 
-/// Pages over the speed target but within the limit: worth telling, never a failure.
 fn speed_notes(checks: &Value) -> Vec<String> {
     checks["steps"]
         .as_array()
@@ -694,7 +693,7 @@ fn speed_notes(checks: &Value) -> Vec<String> {
                 "{}: LCP {} ms is over the target of {} ms, within the limit",
                 page["path"].as_str()?,
                 page["lcp_ms"].as_i64()?,
-                page["lcp_target_ms"].as_i64()?
+                page["missed_lcp_target_ms"].as_i64()?
             ))
         })
         .collect()
@@ -1078,9 +1077,12 @@ impl Agent<'_> {
     }
 
     fn failed_to_change(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| !s.ok && !matches!(s.tool.as_str(), "list_files" | "read_file"))
+        let edits = ["write_file", "replace_in_file", "delete_file"];
+        self.checks_run > 0
+            || self
+                .steps
+                .iter()
+                .any(|s| !s.ok && edits.contains(&s.tool.as_str()))
     }
 
     fn checked(&self) -> bool {

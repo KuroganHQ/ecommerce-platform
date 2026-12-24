@@ -93,11 +93,11 @@ left; otherwise the run fails as `unverified`. A run succeeds only if the last c
 **final** source passed.
 
 `unchanged` is a result, not a failure: the model stopped by itself with a reason, the source equals
-the base and no attempt to change or check something failed. Such a run has nothing to accept or
+the base, no edit was refused and no check ran. Such a run has nothing to accept or
 discard. A run that stops without a change in any other way is `failed: no_changes`.
 
 A page over the LCP target (1.5 s) but within the limit (2 s) passes. The builder marks it with
-`lcp_target_ms` in the report; the model gets it as `notes` in the check result and the panel names
+`missed_lcp_target_ms` in the report; the model gets it as `notes` in the check result and the panel names
 the page.
 
 The model never fills in facts about the shop (sizes, delivery times, cards, guarantees, addresses):
