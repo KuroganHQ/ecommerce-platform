@@ -365,7 +365,8 @@ async fn list_runs(staff: TenantStaff, State(s): State<AppState>) -> Result<Json
 
 /// Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision
 /// (default: the active one), writes a functional check and runs the builder's gates, with at
-/// most 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll `GET /themes/ai-runs/{id}`.
+/// most 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll
+/// `GET /themes/ai-runs/{id}`.
 #[utoipa::path(
     post,
     path = "/admin/v1/themes/ai-runs",
