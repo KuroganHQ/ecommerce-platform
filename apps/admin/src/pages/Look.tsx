@@ -32,6 +32,10 @@ type Edits = { changes: Changes; start: Editor };
 
 const sameLook = (a: Editor, b: Editor) =>
   a.revision_id === b.revision_id && (a.version ?? null) === (b.version ?? null);
+const draft = (changes: Changes, start: Editor): Edits | undefined => {
+  const real = realChanges(changes, tokenGroups(start.tokens));
+  return Object.keys(real).length > 0 ? { changes: real, start } : undefined;
+};
 const shownRatio = (ratio: number) => String(Math.floor(ratio * 100) / 100);
 
 export default function Look() {
@@ -73,16 +77,14 @@ export default function Look() {
     await Promise.all(stale.map((queryKey) => qc.invalidateQueries({ queryKey })));
     if (tenantId() !== header["X-Tenant-Id"]) return;
     const now = qc.getQueryData<Editor>(editorKey);
-    setEdits((typed) => {
-      const changes = after(typed?.changes ?? {}, sent);
-      return now && Object.keys(changes).length > 0 ? { changes, start: now } : undefined;
-    });
+    setEdits((typed) => now && draft(after(typed?.changes ?? {}, sent), now));
     showToast({ title: message, closeLabel: t("common.close") });
   };
   const failed = (e: unknown) => {
     const values = ["unreadable_look", "invalid_look"];
     if (e instanceof ApiError && values.includes(e.code)) setRefused(e);
     setError(refusal(e));
+    setEdits((typed) => typed && draft(typed.changes, typed.start));
     void qc.invalidateQueries({ queryKey: tenantKey("look") });
   };
   const publish = createMutation(() => ({
@@ -116,12 +118,7 @@ export default function Look() {
 
   const page = (data: Accessor<Editor>) => {
     const saved = createMemo(() => tokenGroups(data().tokens));
-    const changes = () => {
-      const now = edits();
-      if (!now) return {};
-      return busy() ? now.changes : realChanges(now.changes, tokenGroups(now.start.tokens));
-    };
-    const editing = () => Object.keys(changes()).length > 0;
+    const changes = () => edits()?.changes ?? {};
     const typed = createMemo(() => withChanges(saved(), changes()));
     const shown = createMemo(() => withChanges(saved(), trimmed(changes())));
     const changed = createMemo(() => changedKeys(saved(), shown()));
@@ -153,7 +150,7 @@ export default function Look() {
     });
     const overtaken = () => {
       const start = edits()?.start;
-      return !!start && editing() && !busy() && !sameLook(start, data());
+      return !!start && !busy() && !sameLook(start, data());
     };
     const locked = () => !can("admin") || !!data().theme_test;
     const ready = () =>
@@ -168,8 +165,9 @@ export default function Look() {
     const change = (value: string, to: string) => {
       if (locked()) return;
       setRefused(undefined);
-      const start = (editing() && edits()?.start) || data();
-      setEdits({ changes: { ...changes(), [value]: to }, start });
+      const start = edits()?.start ?? data();
+      const now = { ...changes(), [value]: to };
+      setEdits(busy() ? { changes: now, start } : draft(now, start));
     };
     return (
       <>
@@ -202,7 +200,7 @@ export default function Look() {
                 <Button
                   onClick={() => {
                     setError(undefined);
-                    setEdits({ changes: changes(), start: data() });
+                    setEdits(draft(changes(), data()));
                     document.getElementById("look-publish")?.querySelector("button")?.focus();
                   }}
                 >

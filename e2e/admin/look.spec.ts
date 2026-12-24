@@ -139,12 +139,18 @@ test("an earlier look goes live again from the history", async () => {
   await expect(looks.first()).toContainText("Live now");
   await expect(looks.first()).toContainText(owner);
   await expect(looks.last()).not.toContainText("@");
+  const corner = page.getByLabel("Products and boxes");
+  await corner.fill("4px");
+  await buy().fill("#101010");
+  await buy().fill("#7a1f1f");
   await button("Put back look 1").press("Enter");
   await expect(page.getByText("The earlier look is live again.")).toBeVisible();
   await expect(looks).toHaveCount(4);
   await expect(buy()).toHaveValue("#2448c9");
   await previews("#2448c9");
   await inShop("#2448c9");
+  await expect(corner, "an unpublished change survives the restore").toHaveValue("4px");
+  await button("Discard changes").click();
 });
 
 test("a look somebody else published is not overwritten unseen", async () => {
