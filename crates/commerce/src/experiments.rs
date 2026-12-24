@@ -554,7 +554,6 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Experiment>, Error> {
     .collect()
 }
 
-/// The newest experiment that tests the revision.
 pub(crate) async fn testing(
     tx: &mut TenantTx,
     revision_id: Uuid,

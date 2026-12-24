@@ -493,7 +493,6 @@ pub async fn accept(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<RunSumma
     Ok(fetch(tx, id, false).await?.summary)
 }
 
-/// The final revision of a run, which is accepted unless somebody already did.
 pub(crate) async fn accepted_revision(
     tx: &mut TenantTx,
     actor: &str,

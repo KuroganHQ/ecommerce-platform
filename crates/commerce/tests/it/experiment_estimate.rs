@@ -7,8 +7,7 @@ use uuid::Uuid;
 
 use crate::experiment_readout::{buy, day, order};
 
-// `events` has partitions from last month to two months ahead.
-fn later() -> DateTime<Utc> {
+fn a_day_whose_last_80_days_have_event_partitions() -> DateTime<Utc> {
     Utc::now() + day(56.0)
 }
 
@@ -35,7 +34,7 @@ async fn estimate(runtime: &PgPool, shop: &Shop, now: DateTime<Utc>) -> Estimate
 async fn the_weeks_follow_the_buyers_of_the_last_56_days(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "est-weeks").await;
-    let now = later();
+    let now = a_day_whose_last_80_days_have_event_partitions();
     assert_eq!(
         estimate(&runtime, &shop, now).await,
         Estimate {
@@ -76,7 +75,7 @@ async fn the_weeks_follow_the_buyers_of_the_last_56_days(db: PgPool) {
 async fn only_visitors_the_readout_would_count_are_buyers(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "est-buyers").await;
-    let now = later();
+    let now = a_day_whose_last_80_days_have_event_partitions();
     let paid = order(&runtime, &shop, "confirmed", "paid").await;
     let cancelled = order(&runtime, &shop, "cancelled", "unpaid").await;
     let refunded = order(&runtime, &shop, "returned", "refunded").await;
@@ -90,7 +89,7 @@ async fn only_visitors_the_readout_would_count_are_buyers(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_young_shop_is_measured_from_its_first_purchase(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
-    let now = later();
+    let now = a_day_whose_last_80_days_have_event_partitions();
     for (slug, age, days, weeks) in [
         ("est-day", 1.0, 14, 5),
         ("est-month", 28.5, 28, 9),
