@@ -6009,7 +6009,10 @@ export interface components {
             detail: string;
             ok: boolean;
             path?: string | null;
-            /** @description `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`. */
+            /**
+             * @description `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,
+             *     `run_checks`, or `full_check` (started by the platform).
+             */
             tool: string;
         };
         Alternate: {
@@ -6473,6 +6476,9 @@ export interface components {
             /** @description The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds. */
             astro_key_hex: string;
             change: string;
+            /** @description `fast` or `full` for an AI version (every gate but Lighthouse, then Lighthouse). */
+            check_stage?: string | null;
+            full_check?: components["schemas"]["FullCheck"] | null;
             /** Format: int32 */
             number: number;
             /** Format: uuid */
@@ -8007,6 +8013,12 @@ export interface components {
         };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
+        /** @description What is left to do for a version that passed the fast check. */
+        FullCheck: {
+            preview: components["schemas"]["CheckSpec"];
+            /** @description The report of the fast check, which the full one completes for the same pages. */
+            report: Record<string, never>;
+        };
         FunnelStep: {
             /**
              * Format: int64
@@ -11072,7 +11084,10 @@ export interface components {
         StatusUpdate: {
             /** @description The gate report (JSON object, at most 256 kB). */
             checks: Record<string, never>;
-            /** @description `building`, `ready` or `failed`. */
+            /**
+             * @description `building`, `ready`, `failed`, or `fast_passed` for an AI version that passed every gate
+             *     but Lighthouse.
+             */
             status: string;
         };
         /** @enum {string} */
