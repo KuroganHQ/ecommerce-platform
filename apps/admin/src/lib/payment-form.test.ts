@@ -36,9 +36,9 @@ it("an IBAN is read in groups of four", () => {
 });
 
 describe("what customers can still pay with once a method is off", () => {
-  const card = { kind: "stripe", offered: true, test: false, sure: true };
-  const cash = { kind: "cod", offered: true, test: false, sure: true };
-  const trial = { kind: "fake", offered: true, test: true, sure: true };
+  const card = { kind: "stripe", offered: true, test: false, checked: true };
+  const cash = { kind: "cod", offered: true, test: false, checked: true };
+  const trial = { kind: "fake", offered: true, test: true, checked: true };
 
   it("is nothing when the last offered method goes", () => {
     expect(leftWithout("stripe", [card])).toBe("nothing");
@@ -58,7 +58,7 @@ describe("what customers can still pay with once a method is off", () => {
   });
 
   it("is unknown when the only other method could not be checked", () => {
-    const unchecked = { ...cash, sure: false };
+    const unchecked = { ...cash, checked: false };
     expect(leftWithout("stripe", [card, unchecked])).toBe("unknown");
     expect(leftWithout("stripe", [card, unchecked, { ...trial }])).toBe("unknown");
     expect(leftWithout("fake", [trial, unchecked])).toBe("unknown");

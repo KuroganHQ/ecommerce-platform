@@ -31,8 +31,7 @@ interface OfferedMethod {
   kind: string;
   offered: boolean;
   test: boolean;
-  /** False when what decides `offered` or `test` could not be loaded. */
-  sure: boolean;
+  checked: boolean;
 }
 
 export function leftWithout(
@@ -41,8 +40,8 @@ export function leftWithout(
 ): "nothing" | "test" | "unknown" | undefined {
   const going = methods.find((m) => m.kind === kind);
   const left = methods.filter((m) => m.kind !== kind && m.offered);
-  if (!going?.offered || left.some((m) => m.sure && !m.test)) return undefined;
-  if (left.some((m) => !m.sure)) return "unknown";
+  if (!going?.offered || left.some((m) => m.checked && !m.test)) return undefined;
+  if (left.some((m) => !m.checked)) return "unknown";
   if (left.length === 0) return "nothing";
   return going.test ? undefined : "test";
 }

@@ -136,13 +136,13 @@ function Methods(props: { market: Market; editable: boolean }) {
   const kinds = () => query.data?.items.map((m) => m.kind) ?? [];
   const method = (kind: Method["kind"]) => query.data?.items.find((m) => m.kind === kind);
   const simulated = (kind: Method["kind"]) => kind === "stripe" && testCards(stripe.data?.mode);
-  const checked = () => !stripe.isPending && !shipping.isPending;
+  const loaded = () => !stripe.isPending && !shipping.isPending;
   const offered = () =>
     (query.data?.items ?? []).map((m) => ({
       kind: m.kind,
       offered: m.enabled && !problem(m),
       test: m.kind === "fake" || simulated(m.kind),
-      sure: !(m.kind === "stripe" ? stripe : m.kind === "cod" ? shipping : query).isError,
+      checked: !(m.kind === "stripe" ? stripe : m.kind === "cod" ? shipping : query).isError,
     }));
   const offers = (kind: Method["kind"]) => offered().some((m) => m.kind === kind && m.offered);
   const simulatedCards = () => simulated("stripe") && offers("stripe");
@@ -184,7 +184,7 @@ function Methods(props: { market: Market; editable: boolean }) {
                       problem={problem(m())}
                       testMode={simulated(kind)}
                       market={props.market.name}
-                      ready={checked()}
+                      ready={loaded()}
                       leaves={leftWithout(kind, offered())}
                     />
                   )}
