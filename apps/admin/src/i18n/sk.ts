@@ -4992,4 +4992,70 @@ export const sk: Dictionary = {
     },
     termsSent: "Obchodné podmienky a poučenie o odstúpení sme zákazníkovi poslali, nepotvrdil ich.",
   },
+  orderItems: {
+    title: "Zmeniť položky",
+    locked: "Položky sa nedajú zmeniť. {{reason}}",
+    unknown: "Nepodarilo sa zistiť, či sa položky dajú zmeniť.",
+    removed: "Bude odobraté",
+    before: "Teraz v objednávke: {{count}}",
+    new: "Pridané za dnešnú cenu",
+    putBack: "Vrátiť do objednávky: {{name}}",
+    quantityInvalid: "Zadajte 0 až 999. 0 položku odoberie.",
+    ibanHint: "Peniaze pošlite zo svojej banky sami. Obchod ich len zaznamená.",
+    result: "Po zmene",
+    nothing: "Zmeňte množstvo alebo pridajte položku a uvidíte novú cenu.",
+    checkQuantities: "Skontrolujte množstvo a uvidíte novú cenu.",
+    oldTotal: "Spolu teraz",
+    newTotal: "Po novom spolu",
+    difference: "Rozdiel",
+    goesBack: "Zákazníkovi sa vráti",
+    backToCard: "Vráti sa na kartu",
+    backByBank: "Vráti sa prevodom",
+    none: "nič",
+    documents: "Vystavené doklady",
+    creditNote: "Dobropis k faktúre {{number}}",
+    invoice: "Faktúra za pridané položky",
+    email: "Zákazník dostane e-mail s novými položkami a cenou.",
+    forAdmin:
+      "Zákazníkovi sa vracajú peniaze, preto môže zmenu potvrdiť len správca alebo majiteľ.",
+    confirm: "Potvrdiť zmenu",
+    sending: "Mením položky…",
+    done: "Položky sú zmenené",
+    unanswered:
+      "Odpoveď neprišla, zmena už teda môže byť hotová. Skúste to znova, dvakrát sa neurobí.",
+    refused: {
+      out_of_stock: "Pridaná položka je vypredaná.",
+      insufficient_stock: "Pridanej položky nie je na sklade dosť.",
+      unknown_variant: "Pridaná položka sa teraz v tomto obchode nepredáva.",
+      total_higher:
+        "Objednávka je už zaplatená, jej cena preto nemôže byť vyššia. Na pridané položky vytvorte novú objednávku.",
+      last_item:
+        "V objednávke musí zostať aspoň jedna položka. Ak chcete odobrať všetko, zatvorte toto okno a v ponuke Ďalšie akcie zvoľte Zrušiť objednávku.",
+      already_refunded:
+        "Za niektoré z týchto kusov sa už peniaze vrátili, nedajú sa preto odobrať.",
+      order_changed:
+        "Objednávka alebo cena sa medzitým zmenila. Vaša zmena sa zatiaľ neurobila. Skontrolujte nový výsledok a potvrďte ho znova.",
+      order_cancelled: "Objednávka je zrušená.",
+      order_shipped: "Zásielka už odišla.",
+      order_refunded: "Peniaze sa už zákazníkovi vrátili.",
+      cash_collected:
+        "Dobierka je už vybraná. Namiesto toho vráťte peniaze alebo objednávku zrušte.",
+      label_exists: "Objednávka má štítok zásielky. Najprv štítok zrušte.",
+      invoice_pending: "Faktúra k objednávke sa práve vystavuje. Skúste to o chvíľu.",
+      refund_pending:
+        "Peniaze z poslednej zmeny sú ešte na ceste späť. Pozrite sa na tejto stránke do časti Vrátenia platieb.",
+      payment_exception: "Pri objednávke sú peniaze, ktoré k nej nepatria. Najprv to vyriešte.",
+      payment_window_closed: "Čas na zaplatenie objednávky uplynul.",
+      payment_in_progress: "Zákazník práve platí. Skúste to o pár minút.",
+      shipping_unavailable: "Spôsob dopravy tejto objednávky nové položky neunesie.",
+      currency_changed: "Obchod teraz predáva v inej mene, do objednávky sa preto nedá nič pridať.",
+      charge_not_supported:
+        "Objednávka je zaokrúhlená kvôli hotovosti, jej položky sa preto nedajú zmeniť.",
+      too_many_lines: "Pridali ste príliš veľa rôznych položiek.",
+      iban_required: "Zadajte účet, na ktorý sa peniaze vrátia.",
+      invalid_iban: "Toto číslo účtu nie je platné. Skontrolujte ho.",
+      insufficient_role:
+        "Zákazníkovi sa vracajú peniaze, preto môže zmenu potvrdiť len správca alebo majiteľ.",
+    },
+  },
 };

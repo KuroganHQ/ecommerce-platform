@@ -5002,6 +5002,70 @@ export const en = {
     termsSent:
       "The terms and the withdrawal information were sent to the customer, not accepted by them.",
   },
+  orderItems: {
+    title: "Change items",
+    locked: "Items cannot be changed. {{reason}}",
+    unknown: "We could not find out whether the items can be changed.",
+    removed: "Will be removed",
+    before: "Now in the order: {{count}}",
+    new: "Added at today's price",
+    putBack: "Put back {{name}}",
+    quantityInvalid: "Enter 0 to 999. 0 removes the item.",
+    ibanHint: "Send the money from your bank yourself. The shop only records it.",
+    result: "After the change",
+    nothing: "Change a quantity or add an item to see the new total.",
+    checkQuantities: "Check the quantities to see the new total.",
+    oldTotal: "Total now",
+    newTotal: "New total",
+    difference: "Difference",
+    goesBack: "Goes back to the customer",
+    backToCard: "Goes back to the card",
+    backByBank: "Goes back by bank transfer",
+    none: "nothing",
+    documents: "Documents issued",
+    creditNote: "Credit note for invoice {{number}}",
+    invoice: "Invoice for the added items",
+    email: "The customer gets an email with the new items and total.",
+    forAdmin:
+      "Money goes back to the customer, so only an admin or the owner can confirm this change.",
+    confirm: "Confirm change",
+    sending: "Changing the items…",
+    done: "Items changed",
+    unanswered:
+      "No answer came, so the change may already be made. Try again: it is never made twice.",
+    refused: {
+      out_of_stock: "An added item is sold out.",
+      insufficient_stock: "There are not enough pieces of an added item in stock.",
+      unknown_variant: "An added item is not sold in this shop now.",
+      total_higher:
+        "The order is already paid, so its total cannot go up. Take a new order for the added items.",
+      last_item:
+        "An order needs at least one item. To remove everything, close this window and choose Cancel order under More actions.",
+      already_refunded: "Some of these pieces were already refunded, so they cannot be removed.",
+      order_changed:
+        "The order or a price changed meanwhile. Nothing was changed by you yet. Check the new result and confirm again.",
+      order_cancelled: "The order is cancelled.",
+      order_shipped: "The parcel has already left.",
+      order_refunded: "The money already went back to the customer.",
+      cash_collected: "The cash was already collected. Refund or cancel the order instead.",
+      label_exists: "The order has a parcel label. Cancel the label first.",
+      invoice_pending: "An invoice of this order is just being issued. Try again in a moment.",
+      refund_pending:
+        "The money of the last change is still on its way back. See Refunds on this page.",
+      payment_exception: "The order holds money it should not have. Settle that first.",
+      payment_window_closed: "The time to pay for this order ran out.",
+      payment_in_progress: "The customer is just paying. Try again in a few minutes.",
+      shipping_unavailable: "The shipping method of this order cannot carry the new items.",
+      currency_changed:
+        "The shop now sells in another currency, so nothing can be added to this order.",
+      charge_not_supported: "The order was rounded for cash, so its items cannot be changed.",
+      too_many_lines: "Too many different items were added.",
+      iban_required: "Enter the account the money goes back to.",
+      invalid_iban: "This account number is not valid. Check it.",
+      insufficient_role:
+        "Money goes back to the customer, so only an admin or the owner can confirm this change.",
+    },
+  },
 };
 
 type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
