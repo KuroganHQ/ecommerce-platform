@@ -41,12 +41,12 @@ fn request(messages: &[Value]) -> String {
         .unwrap_or_default()
 }
 
-/// The first tool result of the last user message.
+/// The last tool result of the last user message.
 fn last_result(messages: &[Value]) -> (String, bool) {
     let block = messages
         .last()
         .and_then(|m| m["content"].as_array())
-        .and_then(|c| c.iter().find(|b| b["type"] == "tool_result"));
+        .and_then(|c| c.iter().rfind(|b| b["type"] == "tool_result"));
     (
         block
             .and_then(|b| b["content"].as_str())
@@ -95,7 +95,18 @@ pub fn check_spec(note: &str) -> String {
     )
 }
 
-/// The scripted agent: one step per assistant turn so far.
+/// The note without the merchant's words: what the demo agent falls back to after a failed check.
+const PLAIN_NOTE: &str = "AI edit";
+
+/// Whether the platform's last word on the version was a failed check.
+fn check_failed(messages: &[Value]) -> bool {
+    match messages.last().and_then(|m| m["content"].as_str()) {
+        Some(told) => data_block(told).is_some_and(|d| d["failures"].is_array()),
+        None => last_result(messages).1,
+    }
+}
+
+/// The scripted agent: one step per assistant turn so far, with one repair of a failed check.
 pub fn agent(messages: &[Value]) -> Value {
     let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
     match turn {
@@ -125,18 +136,38 @@ pub fn agent(messages: &[Value]) -> Value {
                 ),
             }
         }
-        2 => tools(turn, vec![("run_checks", json!({}))]),
+        2 => tools(turn, vec![("quick_check", json!({}))]),
+        3 => tools(turn, vec![("run_checks", json!({}))]),
+        _ if !check_failed(messages) => done(
+            "Added a note with your request to the home page and a functional check that finds it. All checks passed.",
+        ),
         _ => {
-            let (report, _) = last_result(messages);
-            let ready =
-                serde_json::from_str::<Value>(&report).is_ok_and(|r| r["status"] == "ready");
-            if ready {
-                done(
-                    "Added a note with your request to the home page and a functional check that finds it. All checks passed.",
-                )
-            } else {
-                done("The checks failed; the demo agent does not repair changes.")
+            let shown = |note: &str| format!("{MARKER}>{{{}}}</p>", js_string(note));
+            let plain = shown(PLAIN_NOTE);
+            let repaired = messages.iter().any(|m| {
+                m["content"].as_array().is_some_and(|c| {
+                    c.iter()
+                        .any(|b| b["input"]["new_text"].as_str() == Some(&plain))
+                })
+            });
+            if repaired {
+                return done("The checks failed; the demo agent repairs a change only once.");
             }
+            let note = note_text(&request(messages));
+            tools(
+                turn,
+                vec![
+                    (
+                        "replace_in_file",
+                        json!({ "path": PAGE, "old_text": shown(&note), "new_text": plain }),
+                    ),
+                    (
+                        "write_file",
+                        json!({ "path": CHECK, "content": check_spec(PLAIN_NOTE) }),
+                    ),
+                    ("run_checks", json!({})),
+                ],
+            )
         }
     }
 }

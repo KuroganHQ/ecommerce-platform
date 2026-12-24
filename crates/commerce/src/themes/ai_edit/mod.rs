@@ -17,6 +17,7 @@ mod page_data;
 pub mod tools;
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -33,9 +34,11 @@ use uuid::Uuid;
 
 pub use fake::agent as fake_agent;
 
-use super::archive::Source;
+use super::ThemeBuilder;
+use super::archive::{self, Source};
 use super::revisions::{
-    Change, active_id, check_pages, create, ensure_validated_base, revision_source,
+    Change, active_id, check_pages, create, ensure_validated_base, fail_unfinished,
+    revision_source, start_full_check,
 };
 use crate::ai::{self, Ai};
 use crate::audit;
@@ -55,6 +58,12 @@ const TASK: &str = "Implement the merchant's request (`request` below) in this s
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
 functional check; `files` are the theme files you can edit (path and size in bytes); `page_data` \
 is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
+const FULL_CHECK_FAILED: &str = "The full check of your final version did not pass. The reasons \
+are in `failures`. Fix the cause, call `run_checks`, and stop again when it passes.";
+const SPEED_NOTE: &str = "Your version passed every check. `notes` names pages that are over the \
+speed target. If a small edit to your own change makes them faster, make it and call `run_checks`; \
+otherwise change nothing. Then reply with the closing message for the merchant and mention the \
+page. You are told this only once, and if the new version does not pass, this one stands.";
 const MAX_PROMPT_CHARS: usize = 4_000;
 const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
@@ -141,7 +150,8 @@ pub struct RunSummary {
 #[schema(as = AiThemeStep)]
 pub struct Step {
     pub at: DateTime<Utc>,
-    /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`.
+    /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,
+    /// `run_checks`, or `full_check` (started by the platform).
     pub tool: String,
     pub path: Option<String>,
     pub ok: bool,
@@ -547,9 +557,20 @@ enum End {
     Cancelled,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Failed,
+    /// Every gate but Lighthouse.
+    Fast,
+    Full,
+}
+
+#[derive(Clone)]
 struct Checked {
     files: BTreeMap<String, Vec<u8>>,
-    ready: bool,
+    revision: Uuid,
+    number: i32,
+    verdict: Verdict,
     report: Value,
     outcome: tools::Outcome,
 }
@@ -558,6 +579,7 @@ struct Agent<'a> {
     db: &'a PgPool,
     storage: &'a Storage,
     ai: &'a Ai,
+    builder: Option<&'a ThemeBuilder>,
     tenant: Uuid,
     id: Uuid,
     actor: String,
@@ -575,6 +597,8 @@ struct Agent<'a> {
     cost: i64,
     model: Option<String>,
     last_check: Option<Checked>,
+    /// The version that passed the full check, and the closing message that came with it.
+    passed: Option<(Checked, String)>,
 }
 
 /// Runs the agent loop of a run (the `themes.ai_edit` job). Errors are infrastructure trouble
@@ -583,6 +607,7 @@ pub async fn run(
     db: &PgPool,
     storage: &Storage,
     ai: &Ai,
+    builder: Option<&ThemeBuilder>,
     tenant: Uuid,
     id: Uuid,
     limits: Limits,
@@ -635,6 +660,7 @@ pub async fn run(
         db,
         storage,
         ai,
+        builder,
         tenant,
         id,
         actor: r.summary.created_by,
@@ -652,6 +678,7 @@ pub async fn run(
         cost: 0,
         model: None,
         last_check: None,
+        passed: None,
     };
     let end = match ai.client.clone() {
         Some(client) => agent.run_loop(&client).await?,
@@ -669,7 +696,30 @@ async fn finish_failed(tx: &mut TenantTx, id: Uuid, error: &str) -> Result<(), E
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    fail_unfinished(tx, id).await
+}
+
+fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome {
+    let failures: Vec<String> = report["failures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .take(MAX_FAILURES)
+        .map(|f| cap(f, MAX_FAILURE_CHARS))
+        .collect();
+    let content = json!({
+        "status": if passed { "passed" } else { "failed" },
+        "revision": revision,
+        "failures": failures,
+        "notes": speed_notes(report),
+    })
+    .to_string();
+    if passed {
+        tools::Outcome::ok(content)
+    } else {
+        tools::Outcome::err(content)
+    }
 }
 
 fn failure_code(e: &AiError) -> &'static str {
@@ -809,7 +859,15 @@ impl Agent<'_> {
             }
             let calls: Vec<Value> = turn.tool_uses().cloned().collect();
             if turn.stop_reason != "tool_use" || calls.is_empty() {
-                return Ok(End::Stopped(turn.text()));
+                match self.stopped(turn.text()).await? {
+                    ControlFlow::Break(end) => return Ok(end),
+                    ControlFlow::Continue(message) => {
+                        self.messages
+                            .push(json!({ "role": "user", "content": message }));
+                        self.save().await?;
+                        continue;
+                    }
+                }
             }
             // Every tool_use gets its result, all in one user message.
             let mut results = Vec::with_capacity(calls.len());
@@ -819,8 +877,13 @@ impl Agent<'_> {
                 let input = &call["input"];
                 let out = if ended.is_some() {
                     tools::Outcome::err("not run: the run is stopping")
-                } else if name == "run_checks" {
-                    match self.run_checks().await? {
+                } else if name == "run_checks" || name == "quick_check" {
+                    let checked = if name == "run_checks" {
+                        self.run_checks().await?
+                    } else {
+                        self.quick_check().await?
+                    };
+                    match checked {
                         Ok(out) => out,
                         Err(end) => {
                             ended = Some(end);
@@ -830,20 +893,7 @@ impl Agent<'_> {
                 } else {
                     tools::run(&mut self.files, name, input)
                 };
-                self.steps.push(Step {
-                    at: Utc::now(),
-                    tool: cap(name, 40),
-                    path: input["path"].as_str().map(|p| cap(p, 240)),
-                    ok: !out.is_error,
-                    detail: cap(
-                        if name == "read_file" && !out.is_error {
-                            "read"
-                        } else {
-                            &out.content
-                        },
-                        300,
-                    ),
-                });
+                self.step(name, input["path"].as_str(), &out);
                 results.push(json!({
                     "type": "tool_result",
                     "tool_use_id": call["id"],
@@ -858,17 +908,90 @@ impl Agent<'_> {
                 return Ok(end);
             }
             if self.checks_run >= self.limits.max_checks
-                && self.last_check.as_ref().is_some_and(|c| !c.ready)
+                && self
+                    .last_check
+                    .as_ref()
+                    .is_some_and(|c| c.verdict == Verdict::Failed)
             {
-                return Ok(End::Failed(
-                    "repair_limit",
-                    format!(
-                        "the checks still failed after {} runs",
-                        self.limits.max_checks
-                    ),
-                ));
+                return Ok(self.repair_limit());
             }
         }
+    }
+
+    fn repair_limit(&self) -> End {
+        End::Failed(
+            "repair_limit",
+            format!(
+                "the checks still failed after {} runs",
+                self.limits.max_checks
+            ),
+        )
+    }
+
+    fn step(&mut self, tool: &str, path: Option<&str>, out: &tools::Outcome) {
+        let detail = if tool == "read_file" && !out.is_error {
+            "read"
+        } else {
+            &out.content
+        };
+        self.steps.push(Step {
+            at: Utc::now(),
+            tool: cap(tool, 40),
+            path: path.map(|p| cap(p, 240)),
+            ok: !out.is_error,
+            detail: cap(detail, 300),
+        });
+    }
+
+    /// The model stopped: checks what it left unchecked and runs the full check on exactly that
+    /// version. `Continue`: what the model has to hear before the run can end.
+    async fn stopped(&mut self, text: String) -> Result<ControlFlow<End, String>, Error> {
+        use ControlFlow::{Break, Continue};
+        if self.files == self.base {
+            return Ok(Break(End::Stopped(text)));
+        }
+        if !self.checked() {
+            match self.run_checks().await? {
+                Ok(out) if !self.checked() => {
+                    return Ok(Break(End::Failed("unverified", out.content)));
+                }
+                Ok(_) => {}
+                Err(end) => return Ok(Break(end)),
+            }
+        }
+        let Some(fast) = self
+            .last_check
+            .clone()
+            .filter(|c| c.verdict == Verdict::Fast)
+        else {
+            return Ok(Break(End::Stopped(text)));
+        };
+        let full = match self.full_check(fast).await? {
+            Ok(full) => full,
+            Err(end) => return Ok(Break(end)),
+        };
+        self.step("full_check", None, &full.outcome);
+        self.last_check = Some(full.clone());
+        let runs_left = self.checks_run < self.limits.max_checks;
+        let first = self.passed.is_none();
+        if full.verdict == Verdict::Full {
+            let notes = speed_notes(&full.report);
+            self.passed = Some((full, text.clone()));
+            if first && runs_left && !notes.is_empty() {
+                let data = json!({ "notes": notes });
+                return Ok(Continue(platform::ai::user_content(SPEED_NOTE, &data)));
+            }
+        } else if first {
+            if !runs_left {
+                return Ok(Break(self.repair_limit()));
+            }
+            let data = serde_json::from_str(&full.outcome.content).unwrap_or_default();
+            return Ok(Continue(platform::ai::user_content(
+                FULL_CHECK_FAILED,
+                &data,
+            )));
+        }
+        Ok(Break(End::Stopped(text)))
     }
 
     /// Resolves once the run is cancelled or out of time (polled every `limits.poll`).
@@ -931,7 +1054,39 @@ impl Agent<'_> {
         Ok(cancel.then_some(End::Cancelled))
     }
 
-    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
+    /// `quick_check`: contract lint and types of the workspace, without a revision or a check run.
+    async fn quick_check(&self) -> Result<Result<tools::Outcome, End>, Error> {
+        let Some(builder) = self.builder else {
+            return Ok(Ok(tools::Outcome::err(
+                "the quick check is not available; go on with run_checks",
+            )));
+        };
+        let source = archive::write(&Source {
+            files: self.files.clone(),
+        });
+        let answer = tokio::select! {
+            r = builder.quick_check(source) => r,
+            end = self.watch() => return Ok(Err(end?)),
+        };
+        Ok(Ok(match answer {
+            Ok(failures) if failures.is_empty() => tools::Outcome::ok("passed"),
+            Ok(failures) => tools::Outcome::err(
+                failures
+                    .iter()
+                    .take(MAX_FAILURES)
+                    .map(|f| cap(f, MAX_FAILURE_CHARS))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Err(e) => {
+                tracing::warn!(run = %self.id, error = %e, "quick theme check did not run");
+                tools::Outcome::err("the quick check did not run; go on with run_checks")
+            }
+        }))
+    }
+
+    /// `run_checks`: the workspace becomes an AI revision, built and put through every gate but
+    /// Lighthouse by the WP23 builder.
     /// `Err(end)`: the run was cancelled or timed out while waiting.
     async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
         if self.files == self.base {
@@ -998,6 +1153,42 @@ impl Agent<'_> {
             }
         };
         self.checks_run += 1;
+        let (verdict, report) = match self.verdict_of(revision.id).await? {
+            Ok(v) => v,
+            Err(end) => return Ok(Err(end)),
+        };
+        let outcome = check_outcome(verdict != Verdict::Failed, revision.number, &report);
+        self.last_check = Some(Checked {
+            files: self.files.clone(),
+            revision: revision.id,
+            number: revision.number,
+            verdict,
+            report,
+            outcome: outcome.clone(),
+        });
+        Ok(Ok(outcome))
+    }
+
+    /// Lighthouse on the version that passed everything else.
+    async fn full_check(&self, fast: Checked) -> Result<Result<Checked, End>, Error> {
+        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        start_full_check(&mut tx, fast.revision).await?;
+        tx.commit().await?;
+        let (verdict, report) = match self.verdict_of(fast.revision).await? {
+            Ok(v) => v,
+            Err(end) => return Ok(Err(end)),
+        };
+        Ok(Ok(Checked {
+            verdict,
+            outcome: check_outcome(verdict == Verdict::Full, fast.number, &report),
+            report,
+            ..fast
+        }))
+    }
+
+    /// Waits for the builder's verdict on a version and stores the evidence at once (a crash later
+    /// keeps it).
+    async fn verdict_of(&self, revision: Uuid) -> Result<Result<(Verdict, Value), End>, Error> {
         loop {
             tokio::time::sleep(self.limits.poll).await;
             if let Some(end) = self.interrupted().await? {
@@ -1005,55 +1196,30 @@ impl Agent<'_> {
             }
             let mut tx = tenant_tx(self.db, self.tenant).await?;
             let r = sqlx::query!(
-                "SELECT status, checks FROM theme_revisions WHERE id = $1",
-                revision.id
+                "SELECT status, check_stage, checks FROM theme_revisions WHERE id = $1",
+                revision
             )
             .fetch_one(&mut *tx)
             .await?;
-            tx.commit().await?;
-            if !matches!(r.status.as_str(), "ready" | "failed") {
-                continue;
-            }
-            let ready = r.status == "ready";
-            let failures: Vec<String> = r.checks["failures"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .take(MAX_FAILURES)
-                .map(|f| cap(f, MAX_FAILURE_CHARS))
-                .collect();
-            let content = json!({
-                "status": r.status,
-                "revision": revision.number,
-                "failures": failures,
-                "notes": speed_notes(&r.checks),
-            })
-            .to_string();
-            let outcome = if ready {
-                tools::Outcome::ok(content)
-            } else {
-                tools::Outcome::err(content)
+            let verdict = match (r.status.as_str(), r.check_stage.as_deref()) {
+                ("failed", _) => Verdict::Failed,
+                ("ready", _) => Verdict::Full,
+                ("checking", Some("fast_passed")) => Verdict::Fast,
+                _ => {
+                    tx.commit().await?;
+                    continue;
+                }
             };
-            // The evidence of this check is stored at once (a crash later keeps it).
-            let snapshot = diff(&self.base, &self.files);
-            let mut tx = tenant_tx(self.db, self.tenant).await?;
             sqlx::query!(
                 "UPDATE ai_theme_runs SET report = $2, diff = $3, updated_at = now() WHERE id = $1",
                 self.id,
                 r.checks,
-                snapshot
+                diff(&self.base, &self.files)
             )
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            self.last_check = Some(Checked {
-                files: self.files.clone(),
-                ready,
-                report: r.checks,
-                outcome: outcome.clone(),
-            });
-            return Ok(Ok(outcome));
+            return Ok(Ok((verdict, r.checks)));
         }
     }
 
@@ -1091,21 +1257,30 @@ impl Agent<'_> {
             .is_some_and(|c| c.files == self.files)
     }
 
-    /// Final status, diff, report and summary. Changes the model left unchecked get one last
-    /// check if a check run is left.
+    fn ready(&self) -> bool {
+        self.checked()
+            && self
+                .last_check
+                .as_ref()
+                .is_some_and(|c| c.verdict == Verdict::Full)
+    }
+
+    /// Final status, diff, report and summary. A version that passed the full check stands when
+    /// what came after it did not pass.
     async fn finish(mut self, mut end: End) -> Result<(), Error> {
+        if !matches!(end, End::Cancelled)
+            && !self.ready()
+            && let Some((checked, summary)) = self.passed.take()
+        {
+            self.files = checked.files.clone();
+            self.last_check = Some(checked);
+            end = End::Stopped(summary);
+        }
         let summary = match &end {
             End::Stopped(text) => Some(text.clone()),
             _ => None,
         };
-        if matches!(end, End::Stopped(_)) && self.files != self.base && !self.checked() {
-            match self.run_checks().await? {
-                Ok(out) if !self.checked() => end = End::Failed("unverified", out.content),
-                Ok(_) => {}
-                Err(stopped) => end = stopped,
-            }
-        }
-        let ready = self.checked() && self.last_check.as_ref().is_some_and(|c| c.ready);
+        let ready = self.ready();
         let (status, error) = match end {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
@@ -1128,12 +1303,14 @@ impl Agent<'_> {
         };
         let diff = diff(&self.base, &self.files);
         let report = self.last_check.as_ref().map(|c| c.report.clone());
+        let revision = self.last_check.as_ref().map(|c| c.revision);
         self.save().await?;
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
             "UPDATE ai_theme_runs
              SET status = CASE WHEN cancel_requested AND $2 IN ('succeeded', 'unchanged') THEN 'cancelled' ELSE $2 END,
                  summary = $3, error = $4, diff = $5, report = $6,
+                 revision_id = CASE WHEN $2 = 'succeeded' THEN $7 ELSE revision_id END,
                  finished_at = now(), updated_at = now()
              WHERE id = $1",
             self.id,
@@ -1141,10 +1318,12 @@ impl Agent<'_> {
             summary.map(|s| cap(&s, 4_000)),
             error.map(|e| cap(&e, 1_000)),
             (!diff.is_empty()).then_some(diff),
-            report
+            report,
+            revision
         )
         .execute(&mut *tx)
         .await?;
+        fail_unfinished(&mut tx, self.id).await?;
         tx.commit().await?;
         tracing::info!(
             tenant = %self.tenant, run = %self.id, status, turns = self.turns,

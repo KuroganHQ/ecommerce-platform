@@ -2,7 +2,8 @@
 /**
  * Theme builder service (WP23, spec §3, §12.3): takes build requests from the worker
  * (`POST /builds`, THEME_BUILDER_TOKEN), runs them one at a time through the sandboxed
- * pipeline and reports back to the API. It holds no Docker socket (only the sandbox proxy's
+ * pipeline and reports back to the API. `POST /quick-checks` answers in the same request, from a
+ * lane of its own beside the build queue. It holds no Docker socket (only the sandbox proxy's
  * address) and no database or storage credentials.
  *
  * Env: API_ORIGIN, THEME_BUILDER_TOKEN, DOCKER_PROXY_URL, SANDBOX_IMAGE, SANDBOX_LABEL,
@@ -14,7 +15,14 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { serve } from "@hono/node-server";
 import { Docker } from "./docker.ts";
-import { type Api, type BuildSpec, type CheckSpec, type Report, runPipeline } from "./pipeline.ts";
+import {
+  type Api,
+  type BuildSpec,
+  type CheckSpec,
+  quickCheck,
+  type Report,
+  runPipeline,
+} from "./pipeline.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -64,9 +72,12 @@ function bearerOk(header: string | null, expected: string) {
   return expected.length >= 32 && got.length === want.length && timingSafeEqual(got, want);
 }
 
-/** One build at a time (machine limits); a revision already queued or running is not re-added. */
+/**
+ * One build at a time (machine limits); a revision already queued or running for the same `stage`
+ * is not re-added.
+ */
 export function createQueue(run: (tenant: string, revision: string) => Promise<void>) {
-  const pending: { tenant: string; revision: string }[] = [];
+  const pending: { tenant: string; revision: string; key: string }[] = [];
   const known = new Set<string>();
   let busy = false;
   const next = async () => {
@@ -86,16 +97,17 @@ export function createQueue(run: (tenant: string, revision: string) => Promise<v
         }),
       );
     } finally {
-      known.delete(item.revision);
+      known.delete(item.key);
       busy = false;
       void next();
     }
   };
   return {
-    add(tenant: string, revision: string) {
-      if (known.has(revision)) return false;
-      known.add(revision);
-      pending.push({ tenant, revision });
+    add(tenant: string, revision: string, stage = "") {
+      const key = `${revision}:${stage}`;
+      if (known.has(key)) return false;
+      known.add(key);
+      pending.push({ tenant, revision, key });
       void next();
       return true;
     },
@@ -109,7 +121,9 @@ export function createServer(opts: {
   token: string;
   queue: ReturnType<typeof createQueue>;
   ready: () => Promise<boolean>;
+  quickCheck: (source: Buffer) => Promise<string[]>;
 }) {
+  let lane: Promise<unknown> = Promise.resolve();
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
     if (url.pathname === "/healthz") return Response.json({ status: "ok" });
@@ -120,19 +134,34 @@ export function createServer(opts: {
         { status: ok ? 200 : 503 },
       );
     }
-    if (url.pathname !== "/builds") return new Response("not found", { status: 404 });
+    if (url.pathname !== "/builds" && url.pathname !== "/quick-checks")
+      return new Response("not found", { status: 404 });
     if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
     if (!bearerOk(req.headers.get("authorization"), opts.token))
       return new Response("unauthorized", { status: 401 });
+    if (url.pathname === "/quick-checks") {
+      const source = Buffer.from(await req.arrayBuffer());
+      const turn = lane.then(() => opts.quickCheck(source));
+      lane = turn.catch(() => {});
+      try {
+        return Response.json({ failures: await turn });
+      } catch (err) {
+        console.log(
+          JSON.stringify({ level: "error", msg: "quick check failed", err: String(err) }),
+        );
+        return new Response("the quick check did not run", { status: 500 });
+      }
+    }
     const body = (await req.json().catch(() => null)) as {
       tenant_id?: unknown;
       revision_id?: unknown;
+      stage?: unknown;
     } | null;
     const tenant = typeof body?.tenant_id === "string" ? body.tenant_id : "";
     const revision = typeof body?.revision_id === "string" ? body.revision_id : "";
     if (!UUID.test(tenant) || !UUID.test(revision))
       return Response.json({ message: "tenant_id and revision_id must be UUIDs" }, { status: 400 });
-    const queued = opts.queue.add(tenant, revision);
+    const queued = opts.queue.add(tenant, revision, body?.stage === "full" ? "full" : "");
     return Response.json({ queued, position: opts.queue.size }, { status: 202 });
   };
 }
@@ -185,6 +214,7 @@ if (import.meta.main) {
       token: required("THEME_BUILDER_TOKEN"),
       queue,
       ready: () => docker.ping(),
+      quickCheck: (source) => quickCheck({ docker, workDir }, source),
     }),
     port,
   });

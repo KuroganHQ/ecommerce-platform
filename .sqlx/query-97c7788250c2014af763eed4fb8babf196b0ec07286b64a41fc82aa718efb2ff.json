@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions\n             SET status = 'failed', status_changed_at = now(),\n                 checks = checks || jsonb_build_object('failures', $2::jsonb)\n             WHERE status IN ('draft', 'building', 'checking')\n               AND status_changed_at < now() - make_interval(mins => $1)\n               AND NOT (check_stage IS NOT DISTINCT FROM 'fast_passed'\n                        AND EXISTS (SELECT 1 FROM ai_theme_runs a\n                                    WHERE a.id = ai_run_id AND a.status = 'running'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97c7788250c2014af763eed4fb8babf196b0ec07286b64a41fc82aa718efb2ff"
+}

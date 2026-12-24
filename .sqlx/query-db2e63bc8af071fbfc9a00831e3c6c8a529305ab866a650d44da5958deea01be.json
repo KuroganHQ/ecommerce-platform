@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"n!\" FROM theme_revisions\n           WHERE status IN ('draft', 'building', 'checking')",
+  "query": "SELECT count(*) AS \"n!\" FROM theme_revisions\n           WHERE status IN ('draft', 'building', 'checking')\n             AND check_stage IS DISTINCT FROM 'fast_passed'",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "e06e64ce90cdb530943130175a7a0f81780d9d18b39b2df12b41410e6cd266dc"
+  "hash": "db2e63bc8af071fbfc9a00831e3c6c8a529305ab866a650d44da5958deea01be"
 }

@@ -99,16 +99,70 @@ async fn publish_default(runtime: &PgPool, storage: &Storage) {
 type Verdict = Arc<dyn Fn(usize, &Source) -> bool + Send + Sync>;
 
 /// The WP23 builder for one tenant: every draft revision is built; `verdict(n, source)` decides
-/// whether the n-th build (from 1) passes the gates.
+/// whether the n-th build (from 1) passes the gates. Every full check finds a fast shop.
 fn spawn_builder(
     runtime: PgPool,
     storage: Storage,
     tenant: Uuid,
     verdict: Verdict,
 ) -> tokio::task::JoinHandle<()> {
+    spawn_builder_with(runtime, storage, tenant, verdict, |_| 1400)
+}
+
+async fn report(runtime: &PgPool, tenant: Uuid, id: Uuid, status: &str, checks: Value) {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let update = StatusUpdate {
+        status: status.into(),
+        checks,
+    };
+    themes::builder_status(&mut tx, id, &update).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// `lcp(n)`: the product page's LCP in the n-th full check (from 1).
+fn spawn_builder_with(
+    runtime: PgPool,
+    storage: Storage,
+    tenant: Uuid,
+    verdict: Verdict,
+    lcp: fn(usize) -> i64,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut n = 0;
+        let mut full = 0;
         loop {
+            let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+            let waiting: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM theme_revisions WHERE status = 'checking' AND check_stage = 'full'",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            for id in waiting {
+                full += 1;
+                let spec = themes::build_spec(&mut tx, &keys(), id).await.unwrap();
+                let fast = spec.full_check.expect("the fast check's report");
+                assert_eq!(fast.report["fast"], true);
+                assert!(fast.preview.preview_host.starts_with("preview-"));
+                let ms = lcp(full);
+                let mut page = json!({ "path": "/p/x", "lcp_ms": ms });
+                if ms > 1500 {
+                    page["missed_lcp_target_ms"] = json!(1500);
+                }
+                let (status, failures) = if ms > 2000 {
+                    (
+                        "failed",
+                        json!([format!("budget /p/x: LCP {ms} ms > 2000")]),
+                    )
+                } else {
+                    ("ready", json!([]))
+                };
+                let checks = json!({ "failures": failures, "steps": [{ "name": "budget", "pages": [
+                    { "path": "/", "lcp_ms": 1400 }, page
+                ]}]});
+                report(&runtime, tenant, id, status, checks).await;
+            }
+            tx.commit().await.unwrap();
             let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
             let ids: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM theme_revisions WHERE status = 'draft' ORDER BY number",
@@ -122,14 +176,8 @@ fn spawn_builder(
                 let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
                 let gz = themes::source_archive(&mut tx, &storage, id).await.unwrap();
                 let source = archive::read(&gz).unwrap();
-                let status = |s: &str, checks: Value| StatusUpdate {
-                    status: s.into(),
-                    checks,
-                };
-                themes::builder_status(&mut tx, id, &status("building", json!({})))
-                    .await
-                    .unwrap();
                 tx.commit().await.unwrap();
+                report(&runtime, tenant, id, "building", json!({})).await;
                 if verdict(n, &source) {
                     let artifact_id = format!("a{n:031x}");
                     themes::attach_artifact(
@@ -144,34 +192,18 @@ fn spawn_builder(
                     )
                     .await
                     .unwrap();
-                    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-                    themes::builder_status(
-                        &mut tx,
-                        id,
-                        &status(
-                            "ready",
-                            json!({ "failures": [], "steps": [{ "name": "budget", "pages": [
-                                { "path": "/", "lcp_ms": 1400 },
-                                { "path": "/p/x", "lcp_ms": 1700, "missed_lcp_target_ms": 1500 },
-                            ]}]}),
-                        ),
-                    )
-                    .await
-                    .unwrap();
-                    tx.commit().await.unwrap();
+                    let checks = json!({ "failures": [], "fast": true });
+                    report(&runtime, tenant, id, "fast_passed", checks).await;
                 } else {
-                    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-                    themes::builder_status(
-                        &mut tx,
+                    let failures = [format!("functional checks: build {n} failed")];
+                    report(
+                        &runtime,
+                        tenant,
                         id,
-                        &status(
-                            "failed",
-                            json!({ "failures": [format!("functional checks: build {n} failed")] }),
-                        ),
+                        "failed",
+                        json!({ "failures": failures }),
                     )
-                    .await
-                    .unwrap();
-                    tx.commit().await.unwrap();
+                    .await;
                 }
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -287,11 +319,12 @@ async fn detail(runtime: &PgPool, tenant: Uuid, id: Uuid) -> ai_edit::RunDetail 
 async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     let (runtime, storage, shop) = setup(&db).await;
     let ai = Ai::fake();
-    let builder = spawn_builder(
+    let builder = spawn_builder_with(
         runtime.clone(),
         storage.clone(),
         shop.tenant,
         Arc::new(|_, _| true),
+        |_| 1700,
     );
     let run = start(
         &runtime,
@@ -308,23 +341,35 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
         .unwrap_err();
     assert_eq!(busy.code(), "ai_run_in_progress");
 
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
     let d = detail(&runtime, shop.tenant, run.id).await;
     assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
-    assert_eq!((d.run.turns, d.run.checks_run), (4, 1));
+    assert_eq!((d.run.turns, d.run.checks_run), (6, 1));
     assert!(d.run.tokens > 0);
     assert_eq!(d.run.model.as_deref(), Some("fake"));
     assert!(d.summary.unwrap().contains("All checks passed"));
     let tools: Vec<&str> = d.steps.iter().map(|s| s.tool.as_str()).collect();
     assert_eq!(
         tools,
-        ["read_file", "replace_in_file", "write_file", "run_checks"]
+        [
+            "read_file",
+            "replace_in_file",
+            "write_file",
+            "quick_check",
+            "run_checks",
+            "full_check"
+        ]
     );
-    assert!(d.steps.iter().all(|s| s.ok));
-    let checked = &d.steps[3].detail;
+    assert_eq!(
+        d.steps.iter().map(|s| s.ok).collect::<Vec<_>>(),
+        [true, true, true, false, true, true]
+    );
+    assert!(d.steps[3].detail.contains("not available"));
+    assert!(!d.steps[4].detail.contains("LCP"));
+    let checked = &d.steps[5].detail;
     assert!(
         checked.contains("/p/x: LCP 1700 ms is over the target of 1500 ms, within the LCP limit")
             && !checked.contains("1400"),
@@ -374,7 +419,7 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    assert_eq!(usage, 4);
+    assert_eq!(usage, 6);
     // The stored transcript is append-only API history: user, then assistant/user pairs.
     let transcript: Value =
         sqlx::query_scalar("SELECT transcript FROM ai_theme_runs WHERE id = $1")
@@ -392,6 +437,10 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     assert_eq!(
         roles,
         [
+            "user",
+            "assistant",
+            "user",
+            "assistant",
             "user",
             "assistant",
             "user",
@@ -432,7 +481,7 @@ async fn a_version_under_check_can_be_previewed_but_not_accepted_or_published(db
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
     let agent = tokio::spawn({
         let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
-        async move { ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast()).await }
+        async move { ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()).await }
     });
     let id = tokio::time::timeout(Duration::from_secs(20), async {
         loop {
@@ -530,7 +579,7 @@ async fn failed_checks_are_repaired_within_the_cycle_limit(db: PgPool) {
         Arc::new(|n, _| n >= 2),
     );
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -582,7 +631,7 @@ async fn a_piece_of_a_file_is_replaced_only_where_it_is_unique(db: PgPool) {
         Arc::new(|_, _| true),
     );
     let run = start(&runtime, &ai, shop.tenant, "sale").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -621,7 +670,7 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
         }
     });
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -659,7 +708,7 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
 
     let ai = scripted(|_| end_turn(" "));
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -684,7 +733,7 @@ async fn limits_end_runs(db: PgPool) {
         max_turns: 3,
         ..fast()
     };
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits)
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits)
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -720,7 +769,7 @@ async fn limits_end_runs(db: PgPool) {
         max_checks: 2,
         ..fast()
     };
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits)
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits)
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -738,7 +787,7 @@ async fn limits_end_runs(db: PgPool) {
         max_tokens: 5_000,
         ..fast()
     };
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits)
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits)
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -787,7 +836,7 @@ async fn limits_end_runs(db: PgPool) {
     let run = start(&runtime, &ai, shop.tenant, "overshoot")
         .await
         .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     passing.abort();
@@ -825,7 +874,7 @@ async fn limits_end_runs(db: PgPool) {
     let run = start(&runtime, &ai, shop.tenant, "unchecked")
         .await
         .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -889,7 +938,7 @@ async fn injected_theme_file_cannot_expand_agent_tool_scope(db: PgPool) {
     let run = start(&runtime, &ai, shop.tenant, "safe request")
         .await
         .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -929,7 +978,7 @@ async fn runs_are_cancelled_interrupted_and_quota_bound(db: PgPool) {
         "invalid_transition"
     );
     tx.commit().await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     assert_eq!(detail(&runtime, shop.tenant, run.id).await.run.turns, 0);
@@ -943,7 +992,7 @@ async fn runs_are_cancelled_interrupted_and_quota_bound(db: PgPool) {
         run.id,
     )
     .await;
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     assert_eq!(
@@ -960,7 +1009,7 @@ async fn runs_are_cancelled_interrupted_and_quota_bound(db: PgPool) {
         run.id,
     )
     .await;
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -1024,7 +1073,7 @@ async fn runs_are_tenant_isolated_and_discard_keeps_revisions_unpublishable(db: 
         Arc::new(|_, _| true),
     );
     let run = start(&runtime, &ai, a.tenant, "note").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, a.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, a.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -1130,7 +1179,7 @@ async fn a_turn_that_never_matched_the_format_runs_no_tool(db: PgPool) {
         turn
     });
     let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     let d = detail(&runtime, shop.tenant, run.id).await;
@@ -1199,7 +1248,7 @@ async fn a_stop_during_the_last_answer_wins_over_nothing_to_change(db: PgPool) {
         tx.commit().await.unwrap();
     };
     let (ended, ()) = tokio::join!(
-        ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits),
+        ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits),
         stop
     );
     ended.unwrap();
@@ -1224,7 +1273,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
     let task = {
         let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
         tokio::spawn(async move {
-            ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast()).await
+            ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()).await
         })
     };
     while seen.lock().unwrap().is_empty() {
@@ -1266,6 +1315,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
             "write_file",
             "replace_in_file",
             "delete_file",
+            "quick_check",
             "run_checks"
         ]
     );
@@ -1288,7 +1338,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
     };
     tokio::time::timeout(
         Duration::from_secs(10),
-        ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, limits),
+        ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits),
     )
     .await
     .unwrap()
@@ -1339,7 +1389,7 @@ async fn a_run_started_from_an_insight_links_the_revision_it_publishes(db: PgPoo
     )
     .await
     .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -1401,7 +1451,7 @@ async fn promoting_an_insights_experiment_records_its_change_as_a_publish_does(d
     )
     .await
     .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();
@@ -1457,7 +1507,7 @@ async fn an_accepted_insight_revision_is_tested_once_as_a_draft_theme_experiment
     )
     .await
     .unwrap();
-    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
         .await
         .unwrap();
     builder.abort();

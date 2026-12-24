@@ -9,6 +9,7 @@
  *               into /out/artifacts. Theme code may run (prerendered pages).  --network none
  *   check       budgets + axe (`theme-kit measure`), smoke + screenshots against the preview
  *               (PREVIEW_BASE + PREVIEW_COOKIE, PAGES). Platform code only.   internal network
+ *               LIGHTHOUSE: `run`, `skip`, or `only` (nothing but Lighthouse).
  *   functional  the revision's own `checks/*.spec.ts` (Playwright) against the preview.
  *
  * The source arrives read-only at /in/source.tar.gz; /work and /tmp are tmpfs; node_modules are
@@ -174,6 +175,7 @@ async function checkStep() {
   const cookie = required("PREVIEW_COOKIE");
   const pages = required("PAGES");
   const tokensOnly = process.env.TOKENS_ONLY === "1";
+  const lighthouse = process.env.LIGHTHOUSE;
   const measure = await run(
     "node",
     [
@@ -189,10 +191,16 @@ async function checkStep() {
       "--out",
       "/out/report.json",
       "--no-fail",
-      ...(tokensOnly ? ["--skip-lighthouse"] : []),
+      ...(lighthouse === "skip" ? ["--skip-lighthouse"] : []),
+      ...(lighthouse === "only" ? ["--only-lighthouse"] : []),
     ],
     { cwd: "/work" },
   );
+  const measured = { ok: measure.code === 0, ms: measure.ms, log: measure.tail.slice(-2000) };
+  if (lighthouse === "only") {
+    await writeFile("/out/result.json", JSON.stringify({ measure: measured }));
+    return;
+  }
   const smoke = await run(
     "node",
     [
@@ -211,7 +219,7 @@ async function checkStep() {
     { cwd: "/work" },
   );
   const summary = {
-    measure: { ok: measure.code === 0, ms: measure.ms, log: measure.tail.slice(-2000) },
+    measure: measured,
     smoke: {
       ok: smoke.code === 0,
       skipped: tokensOnly,

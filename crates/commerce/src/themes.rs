@@ -12,9 +12,11 @@
 
 pub mod ai_edit;
 pub mod archive;
+mod builder;
 pub mod keys;
 mod revisions;
 
+pub use builder::ThemeBuilder;
 pub use keys::{PREVIEW_TTL_SECS, ThemeKeys};
 pub use revisions::*;
 

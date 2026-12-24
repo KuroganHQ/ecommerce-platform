@@ -67,14 +67,6 @@ pub struct Extra {
     pub fulfillment: Option<Fulfillment>,
 }
 
-/// Hands revisions to the theme builder (WP23). Not `Debug`: it holds the service token.
-#[derive(Clone)]
-pub struct ThemeBuilder {
-    pub url: reqwest::Url,
-    pub token: String,
-    pub http: reqwest::Client,
-}
-
 /// Carrier tracking, ČNB rates, PDF rendering and refund payouts (WP12).
 #[derive(Clone)]
 pub struct Fulfillment {
@@ -125,6 +117,7 @@ pub use commerce::adtracking::{DELIVER_JOB as AD_DELIVER_JOB, REFUND_JOB as AD_R
 pub use commerce::analytics::{PARTITIONS_JOB, ROLLUP_JOB};
 pub use commerce::ops::SWEEP_JOB;
 pub use commerce::recommendations::ROLLUP_JOB as RECOMMENDATIONS_ROLLUP;
+pub use commerce::themes::ThemeBuilder;
 pub use commerce::webhooks::{DELIVER_JOB, FANOUT_JOB};
 
 pub fn all(
@@ -155,6 +148,7 @@ pub fn all(
         extra.ai.clone(),
     );
     let theme_builder = extra.theme_builder.clone();
+    let ai_builder = extra.theme_builder.clone();
     let (theme_storage, ai_storage, alt_storage) =
         (storage.clone(), storage.clone(), storage.clone());
     let (e1, e2, e3, e4) = (extra.clone(), extra.clone(), extra.clone(), extra);
@@ -294,7 +288,13 @@ pub fn all(
             theme_maintenance(ctx, job, theme_storage.clone())
         })
         .register(themes::ai_edit::JOB, move |ctx, job| {
-            theme_ai_edit(ctx, job, ai_storage.clone(), ai3.clone())
+            theme_ai_edit(
+                ctx,
+                job,
+                ai_storage.clone(),
+                ai3.clone(),
+                ai_builder.clone(),
+            )
         })
 }
 
@@ -322,7 +322,11 @@ async fn theme_build(job: Job, builder: Option<ThemeBuilder>) -> Result<(), JobE
         .http
         .post(url)
         .bearer_auth(&b.token)
-        .json(&serde_json::json!({ "tenant_id": tenant, "revision_id": revision }))
+        .json(&serde_json::json!({
+            "tenant_id": tenant,
+            "revision_id": revision,
+            "stage": job.payload.get("stage"),
+        }))
         .send()
         .await
         .map_err(|e| JobError::Retry(format!("theme builder unreachable: {e}")))?;
@@ -343,9 +347,26 @@ async fn theme_build(job: Job, builder: Option<ThemeBuilder>) -> Result<(), JobE
 /// heartbeats the lease meanwhile). A retry of a started run only marks it interrupted.
 /// ponytail: one job loop is busy for the whole run (one active run per tenant); move the loop
 /// to a dedicated queue if many shops edit at once.
-async fn theme_ai_edit(ctx: Ctx, job: Job, storage: Storage, ai: Ai) -> Result<(), JobError> {
+async fn theme_ai_edit(
+    ctx: Ctx,
+    job: Job,
+    storage: Storage,
+    ai: Ai,
+    builder: Option<ThemeBuilder>,
+) -> Result<(), JobError> {
     let (tenant, run) = tenant_and(&job, "run_id")?;
-    match themes::ai_edit::run(&ctx.db, &storage, &ai, tenant, run, Default::default()).await {
+    let limits = Default::default();
+    match themes::ai_edit::run(
+        &ctx.db,
+        &storage,
+        &ai,
+        builder.as_ref(),
+        tenant,
+        run,
+        limits,
+    )
+    .await
+    {
         Ok(()) => Ok(()),
         Err(platform::Error::NotFound) => Err(JobError::Permanent("AI run not found".into())),
         Err(e) => Err(JobError::Retry(e.to_string())),

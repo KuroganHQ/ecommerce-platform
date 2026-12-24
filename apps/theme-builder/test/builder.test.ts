@@ -15,6 +15,7 @@ import {
   type CheckSpec,
   errorSummary,
   parseResult,
+  quickCheck,
   type Report,
   runPipeline,
   safeRead,
@@ -88,6 +89,47 @@ test("the queue runs one build at a time and ignores duplicates", async () => {
   expect(order).toEqual(["start a", "end a", "start b", "end b"]);
 });
 
+test("the full check of a version queued while its fast check ends is not lost", async () => {
+  const runs: string[] = [];
+  const q = createQueue(async (_t, rev) => {
+    runs.push(rev);
+    if (runs.length === 1) {
+      expect(q.add("t", rev, "full")).toBe(true);
+      expect(q.add("t", rev, "full")).toBe(false);
+    }
+  });
+  q.add("t", "a");
+  await new Promise((r) => setTimeout(r, 10));
+  expect(runs).toEqual(["a", "a"]);
+});
+
+test("quick checks run one at a time, beside the build queue", async () => {
+  const lane: string[] = [];
+  const fetch = createServer({
+    token: TOKEN,
+    queue: createQueue(() => new Promise(() => {})),
+    ready: async () => true,
+    quickCheck: async (source) => {
+      lane.push(`start ${source}`);
+      await new Promise((r) => setTimeout(r, 5));
+      lane.push(`end ${source}`);
+      if (`${source}` === "b") throw new Error("docker is down");
+      return [`lint: ${source}`];
+    },
+  });
+  const post = (path: string, body: string, auth = `Bearer ${TOKEN}`) =>
+    fetch(
+      new Request(`http://b${path}`, { method: "POST", headers: { authorization: auth }, body }),
+    );
+  const ids = { tenant_id: crypto.randomUUID(), revision_id: crypto.randomUUID() };
+  expect((await post("/builds", JSON.stringify(ids))).status).toBe(202);
+  expect((await post("/quick-checks", "a", "Bearer wrong")).status).toBe(401);
+  const answers = await Promise.all(["a", "b", "c"].map((s) => post("/quick-checks", s)));
+  expect(answers.map((a) => a.status)).toEqual([200, 500, 200]);
+  expect(await answers[2]?.json()).toEqual({ failures: ["lint: c"] });
+  expect(lane).toEqual(["start a", "end a", "start b", "end b", "start c", "end c"]);
+});
+
 test("POST /builds needs the builder token and UUIDs", async () => {
   const added: string[] = [];
   const fetch = createServer({
@@ -96,6 +138,7 @@ test("POST /builds needs the builder token and UUIDs", async () => {
       typeof createQueue
     >,
     ready: async () => false,
+    quickCheck: async () => [],
   });
   const body = JSON.stringify({
     tenant_id: "0192f000-0000-7000-8000-000000000001",
@@ -424,6 +467,106 @@ describe("pipeline", () => {
       lighthouse: false,
       pages: [{ path: "/", lcp_ms: null }],
     });
+  });
+
+  /** A version that passed the fast check, as the API hands it over for the full one. */
+  const fullCheck = (): Partial<BuildSpec> => ({
+    change: "ai",
+    status: "checking",
+    check_stage: "full",
+    full_check: {
+      preview: {
+        artifact_id: "x",
+        preview_host: "preview-2--demo.localhost",
+        preview_token: "tok",
+        pages: ["/"],
+      },
+      report: {
+        pipeline: "full",
+        started_at: "2026-12-24T00:00:00.000Z",
+        sandbox: {},
+        steps: [
+          { name: "lint", status: "passed" },
+          {
+            name: "budget",
+            status: "passed",
+            ms: 10,
+            lighthouse: false,
+            pages: [{ path: "/", kind: "home", lcp_ms: null, js_gzip: 20_000, failures: [] }],
+          },
+        ],
+        failures: [],
+        screenshots: ["home-mobile", "home-desktop"],
+      },
+    },
+  });
+  const speed = (over: Record<string, unknown>) => ({
+    jsGzip: null,
+    jsGzipWithRum: null,
+    subrequests: null,
+    ...over,
+  });
+
+  test("the full check runs only Lighthouse and completes the fast check's report", async () => {
+    const h = await harness({ check: checkOutput({ page: speed({ lcpMs: 1720 }) }) }, fullCheck());
+    await h.run();
+    expect(h.specs.map((s) => [s.step, s.env.LIGHTHOUSE])).toEqual([["check", "only"]]);
+    expect(h.uploads).toEqual([]);
+    expect(h.statuses.map(([s]) => s)).toEqual(["ready"]);
+    const report = h.statuses[0]?.[1];
+    expect(report?.failures).toEqual([]);
+    expect(report?.screenshots).toEqual(["home-mobile", "home-desktop"]);
+    expect(report?.steps.map((s) => s.name)).toEqual(["lint", "budget"]);
+    expect(report?.steps[1]).toMatchObject({
+      lighthouse: true,
+      pages: [{ path: "/", lcp_ms: 1720, missed_lcp_target_ms: 1500, js_gzip: 20_000 }],
+    });
+  });
+
+  test("a full check that is too slow, incomplete or crashed never yields ready", async () => {
+    for (const [check, reason] of [
+      [checkOutput({ page: speed({ lcpMs: 2400 }) }), "budget /: LCP 2400 ms > 2000"],
+      [checkOutput({ page: speed({ lcpMs: null }) }), "budget /: LCP not measured"],
+      [checkOutput({ page: speed({ path: "/x" }) }), "budget: / was not measured"],
+      [checkOutput({ page: speed({}), exitCode: 1 }), "checks did not complete"],
+    ] as const) {
+      const h = await harness({ check }, fullCheck());
+      await h.run();
+      expect(h.statuses[0]?.[0], reason).toBe("failed");
+      expect(h.statuses[0]?.[1].failures.join("\n")).toContain(reason);
+    }
+  });
+
+  test("the quick check runs the static step alone, under the same rules", async () => {
+    const violation = { file: "src/x.astro", line: 2, rule: "foreign-fetch", message: "no" };
+    const h = await harness({
+      static: async () => ({
+        stdout: `@@result ${JSON.stringify({ violations: [violation], typecheck: null, checks: [] })}`,
+      }),
+    });
+    await h.run();
+    const specs: SandboxSpec[] = [];
+    let source = "";
+    const failures = await quickCheck(
+      {
+        workDir: h.workDir,
+        docker: {
+          run: async (s) => {
+            specs.push(s);
+            source = await readFile(path.join(h.workDir, s.job, "in/source.tar.gz"), "utf8");
+            return { ...(await passedStatic()), exitCode: 0, timedOut: false, stderr: "", ms: 1 };
+          },
+        },
+      },
+      Buffer.from("gz"),
+    );
+    expect([failures, source]).toEqual([[], "gz"]);
+    const rules = ({ job, mounts, ...rest }: SandboxSpec) => rest;
+    expect(specs.map(rules)).toEqual(h.specs.filter((s) => s.step === "static").map(rules));
+    expect(specs[0]?.mounts).toEqual([{ target: "/in", subpath: `${specs[0]?.job}/in` }]);
+    await expect(readFile(path.join(h.workDir, specs[0]?.job ?? "", "in"))).rejects.toThrow(
+      "ENOENT",
+    );
   });
 
   test("static checks and the build run at the same time", async () => {
