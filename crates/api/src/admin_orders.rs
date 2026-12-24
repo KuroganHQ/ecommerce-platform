@@ -52,8 +52,8 @@ pub struct MarketQuery {
 #[derive(Serialize, ToSchema)]
 pub struct ShippingMethodList {
     pub items: Vec<ShippingMethod>,
-    /// Where this shop must record payments it takes at its own counter; absent when its country
-    /// asks for nothing here.
+    /// Where this shop must record payments it takes at its own counter; null when no such duty is
+    /// known for its country.
     pub counter_recording: Option<CounterRecording>,
 }
 

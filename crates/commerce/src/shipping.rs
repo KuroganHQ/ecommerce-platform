@@ -57,7 +57,7 @@ impl Carrier {
     }
 }
 
-/// Where the law makes a shop record payments it takes at its own counter.
+/// The state system a shop records its own counter payments in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CounterRecording {

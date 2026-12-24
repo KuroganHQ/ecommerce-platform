@@ -7176,7 +7176,7 @@ export interface components {
             counters?: components["schemas"]["PageCounter"][];
         };
         /**
-         * @description Where the law makes a shop record payments it takes at its own counter.
+         * @description The state system a shop records its own counter payments in.
          * @enum {string}
          */
         CounterRecording: "eet" | "ekasa";

@@ -31278,7 +31278,7 @@
       },
       "CounterRecording": {
         "type": "string",
-        "description": "Where the law makes a shop record payments it takes at its own counter.",
+        "description": "The state system a shop records its own counter payments in.",
         "enum": [
           "eet",
           "ekasa"
@@ -42895,7 +42895,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CounterRecording",
-                "description": "Where this shop must record payments it takes at its own counter; absent when its country\nasks for nothing here."
+                "description": "Where this shop must record payments it takes at its own counter; null when no such duty is\nknown for its country."
               },
               {
                 "type": "null"
