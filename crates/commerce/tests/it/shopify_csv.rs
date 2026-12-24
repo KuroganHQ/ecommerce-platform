@@ -5,9 +5,10 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use commerce::catalog::products::{Product, ProductStatus};
+use commerce::catalog::products::{self, Product, ProductStatus};
 use commerce::portability::imports::{self, DataImportStatus};
 use commerce::portability::product_file::CsvFormat;
+use platform::db::tenant_tx;
 use sqlx::PgPool;
 use tokio::sync::Notify;
 
@@ -306,9 +307,7 @@ async fn a_job_that_died_does_not_ask_for_its_pictures_again(db: PgPool) {
         ],
     );
     let run = c.analyzed(&file).await;
-    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
-        .await
-        .unwrap();
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     imports::apply(&mut tx, "boss", run.id).await.unwrap();
     tx.commit().await.unwrap();
     tokio::select! {
@@ -558,4 +557,47 @@ async fn pictures_over_the_limit_are_listed(db: PgPool) {
     assert_eq!(codes(&run), expected);
     assert_eq!(c.product_with("mug").await.media.len(), 100);
     assert_eq!(web.asked().len(), 100);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_file_wins_over_later_changes_in_the_shop(db: PgPool) {
+    let c = setup(db).await;
+    let web = Pictures::serve().await;
+    let url = web.url("a.jpg");
+    let row = [
+        ("Handle", "mug"),
+        ("Title", "Hrnek"),
+        ("Variant Price", "199"),
+        ("Image Src", url.as_str()),
+    ];
+    let file = csv(OLD_HEADER, &[&row]);
+    c.import(&file).await;
+    let mug = c.product_with("mug").await;
+
+    let mut input = products::product_input(&mug);
+    input.media.clear();
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    products::replace(&mut tx, "boss", mug.id, &input)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let dearer = "sku,price_cz\nmug,250\n";
+    c.import(dearer).await;
+    c.import(&file).await;
+    let again = c.product_with("mug").await;
+    assert_eq!(again.media[0].asset_id, mug.media[0].asset_id);
+    assert_eq!(web.asked().len(), 1, "taken off the product: no download");
+    let price = c.price(c.shop.czk, mug.variants[0].id).await;
+    assert_eq!(price, Some(19_900));
+
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    products::replace(&mut tx, "boss", mug.id, &input)
+        .await
+        .unwrap();
+    commerce::media::delete(&mut tx, &c.storage, "boss", mug.media[0].asset_id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    c.import(&file).await;
+    assert_eq!(web.asked().len(), 2, "gone from the shop: downloaded again");
 }
