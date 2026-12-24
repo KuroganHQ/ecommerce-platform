@@ -112,20 +112,23 @@ function SidebarNav(props: { onPick: () => void }) {
         <For each={menu()}>
           {(section) => {
             const open = () => here().section?.id === section.id;
-            const single = section.pages[0].label === section.label;
+            const [first, ...rest] = section.pages;
+            const named = first.label === section.label;
+            const below = named ? rest : section.pages;
+            const current = () => named && here().page === first;
             return (
               <li class="flex flex-col gap-0.5">
                 <NavLink
-                  href={section.pages[0].href}
+                  href={first.href}
                   label={section.label}
                   icon={section.icon}
-                  current={single && open()}
-                  expanded={single ? undefined : open()}
-                  onClick={single ? props.onPick : undefined}
+                  current={current()}
+                  expanded={below.length > 0 ? open() : undefined}
+                  onClick={() => (below.length === 0 || current()) && props.onPick()}
                 />
-                <Show when={!single && open()}>
+                <Show when={below.length > 0 && open()}>
                   <ul class="flex flex-col gap-0.5">
-                    <For each={section.pages}>
+                    <For each={below}>
                       {(page) => (
                         <li>
                           <NavLink
