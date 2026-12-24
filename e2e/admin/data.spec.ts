@@ -89,6 +89,7 @@ test("a product file goes out, comes back with a new price, and then changes not
   await importCsv(page, "Products", `title,sku,price_cz\n${wrong.join("\n")}\n`);
   const mistakes = page.getByRole("table", { name: "Rows with errors" });
   await expect(mistakes.getByRole("row", { name: /^16 / })).toContainText("not a price");
+  await expect(page.getByText("There is nothing to change.")).toHaveCount(0);
   await expectAccessible(page, "a long list of mistakes");
 });
 

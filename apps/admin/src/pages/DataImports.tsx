@@ -342,7 +342,7 @@ function RunDetail() {
             </div>
             <Show when={run.status === "analyzed"}>
               <Show
-                when={run.kind === "products" && !run.report?.records}
+                when={run.kind === "products" && !run.report?.records && !run.report?.invalid_rows}
                 fallback={<p class="text-sm">{t("data.nothingYet")}</p>}
               >
                 <Alert tone="info">{t("data.products.nothing")}</Alert>
