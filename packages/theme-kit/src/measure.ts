@@ -152,6 +152,7 @@ async function measureLighthouse(url: string) {
       output: "json",
       logLevel: "error",
       onlyCategories: ["performance"],
+      disableFullPageScreenshot: true,
       ...(cookie ? { extraHeaders: { cookie: `${cookie.name}=${cookie.value}` } } : {}),
     });
     const audits = result?.lhr.audits ?? {};
@@ -188,8 +189,10 @@ const browser = await chromium.launch({ args: extraArgs });
 const visits = await Promise.all(
   pages.map(async (p) => {
     const url = new URL(p, base).href;
-    const js = await measureJs(browser, url, { withRum: false });
-    const rum = await measureJs(browser, url, { withRum: true });
+    const [js, rum] = await Promise.all([
+      measureJs(browser, url, { withRum: false }),
+      measureJs(browser, url, { withRum: true }),
+    ]);
     return { path: p, url, js, rum };
   }),
 );
@@ -269,4 +272,4 @@ await writeFile(
 console.log(
   `\nbrowser visits ${(timings.browser_ms / 1000).toFixed(1)} s, Lighthouse ${(timings.lighthouse_ms / 1000).toFixed(1)} s\nreport: ${values.out}`,
 );
-if (failed && !values["no-fail"]) process.exit(1);
+process.exit(failed && !values["no-fail"] ? 1 : 0);
