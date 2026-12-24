@@ -513,6 +513,28 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_category_of_another_language_is_not_taken_for_the_one_in_the_file(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO category_translations (tenant_id, category_id, locale, name, slug)
+         VALUES ($1, $2, 'en', 'T-shirts', 't-shirts')",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.category)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let csv = "sku,categories\nTEE-1,T-shirts > Trika\n";
+    c.import(csv).await;
+    let again = c.import(csv).await.report.unwrap();
+    assert_eq!((again.records, again.invalid_rows), (0, 0), "{again:?}");
+    let product = c.product_with("TEE-1").await;
+    assert_eq!(product.category_ids.len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn markets_with_one_price_list_take_the_column_that_changed(db: PgPool) {
     let c = setup(db).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();

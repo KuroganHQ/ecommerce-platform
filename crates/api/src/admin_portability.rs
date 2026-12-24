@@ -196,6 +196,7 @@ async fn apply_data_import(
 #[into_params(parameter_in = Query)]
 struct ProductExportQuery {
     /// How the merchant's spreadsheet reads a CSV.
+    #[param(inline)]
     format: CsvFormat,
 }
 

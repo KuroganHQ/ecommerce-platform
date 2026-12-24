@@ -1004,10 +1004,12 @@ async fn category(
             "SELECT c.id FROM categories c
              WHERE c.parent_id IS NOT DISTINCT FROM $1
                AND EXISTS (SELECT 1 FROM category_translations t
-                           WHERE t.category_id = c.id AND lower(t.name) = lower($2))
+                           WHERE t.category_id = c.id AND t.locale = $3
+                             AND lower(t.name) = lower($2))
              ORDER BY c.position LIMIT 1",
             parent,
-            name
+            name,
+            locale
         )
         .fetch_optional(&mut **tx)
         .await?;

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id FROM categories c\n             WHERE c.parent_id IS NOT DISTINCT FROM $1\n               AND EXISTS (SELECT 1 FROM category_translations t\n                           WHERE t.category_id = c.id AND t.locale = $3\n                             AND lower(t.name) = lower($2))\n             ORDER BY c.position LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e8b296d3f9f9ec4f19a876d62ff6a8f8dbdefe0f83966a8e9d4dc01d3ebccdf8"
+}
