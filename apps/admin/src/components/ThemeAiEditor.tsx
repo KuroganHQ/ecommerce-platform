@@ -147,7 +147,11 @@ function RequestForm(props: {
       unwrap(
         api.POST("/admin/v1/themes/ai-runs", {
           params: { header: tenantHeader() },
-          body: { ...props.draft, prompt: props.draft.prompt.trim(), ...props.origin },
+          body: {
+            prompt: props.draft.prompt.trim(),
+            pictures: pictures().length ? pictures() : undefined,
+            ...props.origin,
+          },
         }),
       ),
     onMutate: () => setError(undefined),
