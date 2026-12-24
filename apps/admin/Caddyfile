@@ -12,8 +12,7 @@
 	# CSP for the admin origin (spec §14). No inline scripts; the API and the public media
 	# bucket are the only other origins. Inline style attributes come from positioning code in
 	# Kobalte overlays. API_ORIGIN / MEDIA_ORIGIN are set per deployment; PREVIEW_FRAME_SRC is
-	# where theme previews live (WP23; the iframe itself is sandboxed, A21). Only "New order" may
-	# frame the Packeta map, and nothing else.
+	# where theme previews live (WP23; the iframe itself is sandboxed, A21).
 	map {path} {frames} {
 		/orders/new {$PACKETA_FRAME_SRC:https://widget.packeta.com}
 		/orders/new/ {$PACKETA_FRAME_SRC:https://widget.packeta.com}
