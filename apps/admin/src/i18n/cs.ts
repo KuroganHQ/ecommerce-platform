@@ -1217,7 +1217,7 @@ export const cs: Dictionary = {
       domestic_delivery: "DPH se účtovala, protože zboží zůstává v zemi vašeho obchodu.",
       personal_pickup: "DPH se účtovala, protože si zákazník zboží vyzvedne osobně.",
       delivery_country_unconfirmed:
-        "DPH se účtovala, protože dopravce nepotvrdil zemi výdejního místa.",
+        "DPH se účtovala, protože dopravce nepotvrdil, že výdejní místo je v zemi doručení.",
       vat_number_invalid:
         "DPH se účtovala, protože číslo plátce DPH není podle evropského registru VIES platné.",
       vies_unavailable:

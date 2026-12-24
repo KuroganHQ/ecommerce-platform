@@ -583,4 +583,13 @@ describe("company order", () => {
       expect(Object.fromEntries(said)).toEqual(charged);
     }
   });
+
+  it("does not say that the country of a pickup point is unknown when it is another one", () => {
+    const key = vatReasonKey("delivery_country_unconfirmed");
+    expect([en, cs, sk].map((dictionary) => key && flatten(dictionary)[key])).toEqual([
+      "VAT was charged because the carrier did not confirm that the pickup point is in the country of delivery.",
+      "DPH se účtovala, protože dopravce nepotvrdil, že výdejní místo je v zemi doručení.",
+      "DPH sa účtovala, pretože dopravca nepotvrdil, že výdajné miesto je v krajine doručenia.",
+    ]);
+  });
 });

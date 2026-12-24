@@ -1227,7 +1227,7 @@ export const en = {
       domestic_delivery: "VAT was charged because the goods stay in the country of your shop.",
       personal_pickup: "VAT was charged because the customer picks up the goods in person.",
       delivery_country_unconfirmed:
-        "VAT was charged because the carrier did not confirm the country of the pickup point.",
+        "VAT was charged because the carrier did not confirm that the pickup point is in the country of delivery.",
       vat_number_invalid:
         "VAT was charged because the EU register VIES says that the VAT number is not valid.",
       vies_unavailable:
