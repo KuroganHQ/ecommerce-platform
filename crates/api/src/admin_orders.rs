@@ -11,7 +11,7 @@ use axum::response::Response;
 use commerce::customers;
 use commerce::orders::{self, AdminOrder, AdminOrderPage, status::OrderStatus};
 use commerce::payments::{self, MethodKind, PaymentMethod, PaymentMethodInput};
-use commerce::shipping::{self, ShippingMethod, ShippingMethodInput};
+use commerce::shipping::{self, CounterRecording, ShippingMethod, ShippingMethodInput};
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,9 @@ pub struct MarketQuery {
 #[derive(Serialize, ToSchema)]
 pub struct ShippingMethodList {
     pub items: Vec<ShippingMethod>,
+    /// Where this shop must record payments it takes at its own counter; absent when its country
+    /// asks for nothing here.
+    pub counter_recording: Option<CounterRecording>,
 }
 
 #[utoipa::path(
@@ -68,11 +71,14 @@ async fn list_shipping(
     query: Result<Query<MarketQuery>, QueryRejection>,
 ) -> Result<Json<ShippingMethodList>, Error> {
     let q = query_params(query)?;
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
-        shipping::list(tx, q.market_id).await
+    let list = in_tx(&s, staff.tenant_id, async |tx| {
+        Ok(ShippingMethodList {
+            items: shipping::list(tx, q.market_id).await?,
+            counter_recording: shipping::counter_recording(tx).await?,
+        })
     })
     .await?;
-    Ok(Json(ShippingMethodList { items }))
+    Ok(Json(list))
 }
 
 /// Creates a shipping method (admin). Honors `Idempotency-Key`.
