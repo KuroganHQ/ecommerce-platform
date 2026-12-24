@@ -2178,7 +2178,7 @@ export const sk: Dictionary = {
     noPrice: "Bez ceny",
     cleared: "vymazaná ({{currency}})",
     typedCompareAt: "pôvodná cena {{price}}",
-    withTaxOptional: "S DPH. Ak zostane prázdna, za {{currency}} sa nepredáva.",
+    withTaxOptional: "S DPH. Ak zostane prázdna, nepredáva sa na trhoch: {{markets}}.",
   },
   sales: {
     title: "Akciové ceny",

@@ -303,8 +303,8 @@ export function VariantsEditor(props: {
     return named.slice(0, 4).join(", ") + (named.length > 4 ? ", …" : "");
   };
 
-  const mixed = () =>
-    props.variants.some((v) => isNew(v.key)) && props.variants.some((v) => !isNew(v.key));
+  const unsaved = (v: VariantDraft) => isNew(v.key) || Object.values(v.values).some(isNew);
+  const mixed = () => props.variants.some(unsaved) && props.variants.some((v) => !isNew(v.key));
   const setVariant = (i: number, patch: Partial<VariantDraft>) =>
     props.onVariants(props.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)));
 

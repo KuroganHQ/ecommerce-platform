@@ -1,5 +1,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { adminApi, expectAccessible, hold, newShop, pngFixture, run, sql } from "./support.ts";
+import {
+  adminApi,
+  expectAccessible,
+  hold,
+  newShop,
+  pngFixture,
+  run,
+  sql,
+  typeAt,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -401,12 +410,16 @@ test("a price typed before the first size is named on the row that gets it", asy
   });
   await page.goto(`/products/${product.id}`);
   await price("Whole product").fill("320");
-  await addOption(0, "Size", ["S", "M"]);
+  const group = await addOption(0, "Size", ["S"]);
   await update().click();
   const row = (size: string) =>
     page
       .getByRole("table", { name: "Options and variants" })
       .getByRole("row", { name: new RegExp(`^${size}\\b`) });
+  await expect(row("S"), "a single first size").toContainText("After saving 320 CZK");
+  await group.getByRole("button", { name: "Add value" }).click();
+  await group.getByLabel("Size: Values 2 (en)").fill("M");
+  await update().click();
   await expect(row("S")).toContainText("CZK 299.00");
   await expect(row("S")).toContainText("After saving 320 CZK");
   await expect(row("M")).not.toContainText("After saving");
@@ -430,15 +443,6 @@ test("removing the last option asks which variant stays", async () => {
   expect((await stored(before.id)).variants.map((v) => v.id)).toEqual([before.variants[1]?.id]);
 });
 
-/** Clicks where `field` is and types, the way a person would, whatever the page allows. */
-async function typeAt(field: Locator, text: string): Promise<void> {
-  await field.scrollIntoViewIfNeeded();
-  const box = await field.boundingBox();
-  if (!box) throw new Error("the field is not on the page");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.keyboard.type(text);
-}
-
 test("the form is locked while a save runs and keeps what was typed, refused or accepted", async () => {
   await twoSizes("Ponozky");
   const brand = page.getByLabel("Brand", { exact: true });
@@ -450,7 +454,7 @@ test("the form is locked while a save runs and keeps what was typed, refused or 
   await price("S").fill("510");
   await saveButton.click();
   await putPrices.asked();
-  await typeAt(brand, "XYZ");
+  await typeAt(page, brand, "XYZ");
   await expect(brand).toHaveValue("Lnen");
   await expect(saving).toBeDisabled();
   putPrices.answer({ refuse: true });
@@ -463,7 +467,7 @@ test("the form is locked while a save runs and keeps what was typed, refused or 
   await brand.fill("Lnen Praha");
   await brand.press("Enter");
   await putPrices.asked();
-  await typeAt(brand, "XYZ");
+  await typeAt(page, brand, "XYZ");
   putPrices.answer();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(brand, "the save began in this field").toBeFocused();
@@ -525,7 +529,7 @@ test("a category a bulk change adds during a save stays after the next save", as
   await get.asked();
   sql(`INSERT INTO product_categories (tenant_id, product_id, category_id)
        SELECT tenant_id, id, '${bulk}' FROM products WHERE id = '${id}'`);
-  await typeAt(page.locator("label").filter({ hasText: /^Knitted$/ }), "");
+  await typeAt(page, page.locator("label").filter({ hasText: /^Knitted$/ }), "");
   get.answer();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await page.unrouteAll();

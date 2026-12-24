@@ -54,6 +54,11 @@ export default function NewProduct() {
       .filter((l) => l.market_ids.length > 0)
       .sort((a, b) => Number(b.market_ids.includes(main)) - Number(a.market_ids.includes(main)));
   };
+  const marketsOf = (list: Schemas["PriceList"]) =>
+    (markets.data?.items ?? [])
+      .filter((m) => list.market_ids.includes(m.id))
+      .map((m) => m.name)
+      .join(", ");
   const price = (list: Schemas["PriceList"]) => prices[list.id]?.trim() ?? "";
   const priceError = (list: Schemas["PriceList"]) =>
     checked() && price(list) !== "" && parseMoney(price(list)) === null
@@ -206,9 +211,7 @@ export default function NewProduct() {
                         description={
                           i() === 0
                             ? t("prices.withTax")
-                            : t("prices.withTaxOptional", {
-                                currency: priceListLabel(list, lists()),
-                              })
+                            : t("prices.withTaxOptional", { markets: marketsOf(list) })
                         }
                         value={prices[list.id] ?? ""}
                         onChange={(v) => setPrices(list.id, v)}

@@ -2181,7 +2181,7 @@ export const en = {
     noPrice: "No price",
     cleared: "cleared ({{currency}})",
     typedCompareAt: "compare-at {{price}}",
-    withTaxOptional: "With tax. Left empty, it is not sold for {{currency}}.",
+    withTaxOptional: "With tax. Left empty, it is not sold in: {{markets}}.",
   },
   sales: {
     title: "Sale prices",

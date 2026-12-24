@@ -294,26 +294,29 @@ function Editor(props: { id: string }) {
   });
 
   const [uploading, setUploading] = createSignal(false);
+  const [reloading, setReloading] = createSignal(false);
+  const locked = () => save.isPending || reloading();
   let reloadWaits = false;
-  const waitForSave = () => {
-    if (save.isPending) reloadWaits = true;
-    return save.isPending;
-  };
   const reloadProduct = async (keepPrices = false) => {
-    if (waitForSave()) return;
+    if (save.isPending) {
+      reloadWaits = true;
+      return;
+    }
+    setReloading(true);
     const seen = endedPlans();
     void qc.invalidateQueries({ queryKey: tenantKey("price-history", props.id) });
     const r = await product.refetch();
-    if (!alive || waitForSave()) return;
-    if (!r.isSuccess) {
+    if (!alive) return;
+    if (r.isSuccess) {
+      load(r.data);
+      setSeenPlans(seen);
+      if (!keepPrices) {
+        setTypedPrices(reconcile({}));
+        setRefusedPrices([]);
+      }
+    } else
       showToast({ title: errorMessage(r.error), tone: "error", closeLabel: t("common.close") });
-      return;
-    }
-    load(r.data);
-    setSeenPlans(seen);
-    if (keepPrices) return;
-    setTypedPrices(reconcile({}));
-    setRefusedPrices([]);
+    setReloading(false);
   };
   useOpenRecord(() => {
     const p = product.data;
@@ -471,9 +474,14 @@ function Editor(props: { id: string }) {
   let focusBack: HTMLElement | null = null;
   createEffect(
     on(
-      () => save.isPending,
+      locked,
       (running) => {
         if (running) return;
+        if (reloadWaits) {
+          reloadWaits = false;
+          if (save.isSuccess) return void reloadProduct(true);
+          setSeenPlans(-1);
+        }
         const [refused] = refusedPrices();
         const next = save.isError
           ? document.getElementById("save-error")
@@ -481,10 +489,9 @@ function Editor(props: { id: string }) {
             ? priceField(refused)
             : focusBack;
         const at = document.activeElement;
-        if (!at || at.contains(formElement) || formElement.contains(at)) next?.focus();
-        if (reloadWaits && save.isSuccess) void reloadProduct(true);
-        else if (reloadWaits) setSeenPlans(-1);
-        reloadWaits = false;
+        const here = !at || at.contains(formElement) || formElement.contains(at);
+        if (focusBack && here) next?.focus();
+        focusBack = null;
       },
       { defer: true },
     ),
@@ -770,7 +777,7 @@ function Editor(props: { id: string }) {
       </For>
 
       <div
-        inert={save.isPending}
+        inert={locked()}
         class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:grid-rows-[auto_1fr]"
       >
         <div class="flex min-w-0 flex-col gap-4">
@@ -1086,7 +1093,7 @@ function Editor(props: { id: string }) {
             actions={
               <Button
                 onClick={() => void reloadProduct()}
-                loading={product.isFetching}
+                loading={reloading()}
                 disabled={save.isPending}
               >
                 {t("editor.loadSaved")}
@@ -1096,7 +1103,7 @@ function Editor(props: { id: string }) {
             {t("editor.outdated")}
           </Alert>
         </Show>
-        <Button type="submit" variant="confirm" loading={save.isPending} disabled={uploading()}>
+        <Button type="submit" variant="confirm" loading={locked()} disabled={uploading()}>
           {t(save.isPending ? "editor.saving" : "editor.save")}
         </Button>
         <Show when={uploading()}>

@@ -366,3 +366,24 @@ test("a product is created only after its picture is uploaded", async () => {
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("listitem", { name: "Image 1" })).toBeVisible();
 });
+
+test("the hint of a second price names the markets it is for, not its currency", async () => {
+  const market = await adminApi(page, "POST", "/markets", {
+    code: "pl",
+    name: "Polsko",
+    country_codes: ["PL"],
+    currency: "CZK",
+    default_locale: "cs",
+    locales: ["cs"],
+  });
+  await adminApi(page, "POST", "/price-lists", {
+    code: "second",
+    name: "Second",
+    currency: "CZK",
+    market_ids: [market.id],
+  });
+  await page.goto("/products/new");
+  await expect(page.getByLabel("Price (Second)")).toHaveAccessibleDescription(
+    "With tax. Left empty, it is not sold in: Polsko.",
+  );
+});

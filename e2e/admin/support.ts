@@ -370,3 +370,12 @@ export async function hold(page: Page, url: string, method: string) {
     answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
   };
 }
+
+/** Clicks where `field` is and types, the way a person would, whatever the page allows. */
+export async function typeAt(page: Page, field: Locator, text: string): Promise<void> {
+  await field.scrollIntoViewIfNeeded();
+  const box = await field.boundingBox();
+  if (!box) throw new Error("the field is not on the page");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.type(text);
+}
