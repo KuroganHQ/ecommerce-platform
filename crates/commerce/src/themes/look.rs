@@ -153,6 +153,21 @@ fn fit(file: &Value, saved: &Value) -> Value {
     json!({ "colors": group("colors"), "fonts": group("fonts"), "radius": group("radius") })
 }
 
+fn without_control_characters(mut tokens: Value) -> Value {
+    for group in GROUPS {
+        for (_, value) in tokens[group].as_object_mut().into_iter().flatten() {
+            if let Some(text) = value.as_str() {
+                let parts: Vec<&str> = text
+                    .split(char::is_control)
+                    .filter(|part| !part.is_empty())
+                    .collect();
+                *value = json!(parts.join(" "));
+            }
+        }
+    }
+    tokens
+}
+
 struct Stored {
     artifact: Option<String>,
     file: Option<Value>,
@@ -176,7 +191,7 @@ impl Stored {
         Ok(Self {
             artifact: row.artifact,
             saved: row.id.zip(row.saved),
-            file: row.file,
+            file: row.file.map(without_control_characters),
         })
     }
 
@@ -386,6 +401,13 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
             return Err(bad(format!(
                 "{group}: send exactly the values of the live look"
             )));
+        }
+    }
+    for group in GROUPS {
+        for (key, value) in tokens[group].as_object().into_iter().flatten() {
+            if value.as_str().is_some_and(|v| v.contains(char::is_control)) {
+                return Err(bad(format!("{group}.{key}: no line breaks or tabs")));
+            }
         }
     }
     for (key, value) in tokens["colors"].as_object().into_iter().flatten() {
