@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.domains\n         SET dns_check = $4, checked_at = now(),\n             certificate_at = CASE WHEN $5 THEN coalesce(certificate_at, now()) END,\n             next_check_at = CASE WHEN NOT $5 AND now() < check_until\n                                  THEN now() + make_interval(secs => $6) END\n         WHERE tenant_id = $1 AND hostname = $2 AND next_check_at = $3\n         RETURNING next_check_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "next_check_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "next_check_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Jsonb",
+        "Bool",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "bfc805d5872df43151bf0639ab9ca07ac6380f5518c1d7b9aba491320b4d8841"
+}

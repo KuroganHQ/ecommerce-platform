@@ -4,7 +4,7 @@
 //! Every section has `from_env()` and `from_lookup()`; tests use the latter instead of mutating
 //! the process environment.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
 
 use reqwest::Url;
@@ -431,6 +431,63 @@ impl ThemeConfig {
             secret: long("THEME_SECRET")?,
             builder_token: long("THEME_BUILDER_TOKEN")?,
             builder_url,
+        })
+    }
+}
+
+/// Custom shop domains: what merchants point their DNS at and how the worker checks it.
+#[derive(Debug, Clone)]
+pub struct DomainConfig {
+    /// `DOMAIN_CNAME_TARGET`: unset = merchants cannot add domains.
+    pub cname_target: Option<String>,
+    /// `DOMAIN_APEX_ADDRESSES` (comma-separated): for bare domains (`example.cz`), which take no
+    /// CNAME. Unset = they are refused with the advice to connect `www`.
+    pub apex_addresses: Vec<IpAddr>,
+    /// `DNS_QUERY_URL`: a DNS over HTTPS endpoint with JSON answers.
+    pub dns_query_url: Url,
+    /// `CERTIFICATE_CHECK_URL`: answers `?host=` instead of a TLS connection; `APP_ENV=dev` only.
+    pub certificate_check_url: Option<Url>,
+    /// Merchants may add `*.localhost` names (`APP_ENV=dev`).
+    pub local_names: bool,
+}
+
+impl DomainConfig {
+    pub fn from_env(env: AppEnv) -> Result<Self, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Self, ConfigError> {
+        let dev = env == AppEnv::Dev;
+        let apex_addresses = get(lookup, "DOMAIN_APEX_ADDRESSES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(|a| {
+                a.parse().map_err(|_| ConfigError::Invalid {
+                    name: "DOMAIN_APEX_ADDRESSES",
+                    reason: format!("{a:?} is not an IP address"),
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            cname_target: get(lookup, "DOMAIN_CNAME_TARGET")
+                .map(|t| t.trim().trim_end_matches('.').to_ascii_lowercase()),
+            apex_addresses,
+            dns_query_url: match get(lookup, "DNS_QUERY_URL") {
+                Some(_) => url(lookup, "DNS_QUERY_URL")?,
+                None => Url::parse("https://cloudflare-dns.com/dns-query").map_err(|e| {
+                    ConfigError::Invalid {
+                        name: "DNS_QUERY_URL",
+                        reason: e.to_string(),
+                    }
+                })?,
+            },
+            certificate_check_url: match get(lookup, "CERTIFICATE_CHECK_URL") {
+                Some(_) if dev => Some(url(lookup, "CERTIFICATE_CHECK_URL")?),
+                _ => None,
+            },
+            local_names: dev,
         })
     }
 }

@@ -13,6 +13,9 @@ pub enum Purge {
     Tags(Vec<String>),
 }
 
+/// A domain was proven, removed, made the main one, or started or stopped working.
+pub const DOMAIN_CHANGED_EVENT: &str = "domain.changed";
+
 /// Event types that change what the storefront renders.
 pub const EVENTS: &[&str] = &[
     "product.created",
@@ -26,6 +29,7 @@ pub const EVENTS: &[&str] = &[
     "category.deleted",
     "market.created",
     "market.updated",
+    DOMAIN_CHANGED_EVENT,
     "price_list.updated",
     crate::content::PAGE_CHANGED_EVENT,
     crate::content::MENU_CHANGED_EVENT,
@@ -99,6 +103,7 @@ mod tests {
             for_event("home.changed", &json!({})),
             Some(Purge::Tags(vec!["home".into()]))
         );
+        assert_eq!(for_event("domain.changed", &json!({})), Some(Purge::Tenant));
         assert_eq!(for_event("coupon.created", &json!({})), None);
         assert_eq!(for_event("price.changed", &json!({})), None);
     }

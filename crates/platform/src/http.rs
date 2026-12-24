@@ -256,6 +256,20 @@ impl SafeClient {
         Ok((res.status().as_u16(), bytes))
     }
 
+    /// Whether `https://<host>/` answers over TLS with a certificate that is valid for `host`.
+    /// The status does not matter; a redirect is an answer and is not followed.
+    pub async fn has_certificate(&self, host: &str) -> bool {
+        let Ok(url) = self.check(&format!("https://{host}/")) else {
+            return false;
+        };
+        self.http_no_redirect
+            .head(url)
+            .timeout(Limits::IMAGE.timeout)
+            .send()
+            .await
+            .is_ok()
+    }
+
     /// GETs `url` within `limits`. Non-2xx answers are errors.
     pub async fn get(&self, url: &str, limits: Limits) -> Result<Fetched, FetchError> {
         let url = Url::parse(url).map_err(|_| FetchError::InvalidUrl)?;

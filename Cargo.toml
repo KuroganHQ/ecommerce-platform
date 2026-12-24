@@ -63,6 +63,7 @@ metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 mrml = { version = "6.0.1", default-features = false, features = ["parse", "render"] }
 # WP11 bank-transfer QR codes: QR matrix + SVG, CRC32 (already in the tree through png).
+psl = "2.1.284"
 qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 crc32fast = "1.5.0"
 # WP23 theme source archives (A6): tar.gz read/write; flate2 and regex are already in the tree.

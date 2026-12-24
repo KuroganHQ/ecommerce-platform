@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT hostname, verification_token, verified_at IS NOT NULL AS \"verified!\"\n           FROM platform.domains WHERE hostname = $1",
+  "query": "SELECT tenant_id, verification_token, verified_at IS NOT NULL AS \"verified!\"\n           FROM platform.domains WHERE hostname = $1 ORDER BY created_at, tenant_id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "hostname",
-        "type_info": "Text",
+        "name": "tenant_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "platform.domains",
-            "name": "hostname"
+            "name": "tenant_id"
           }
         }
       },
@@ -43,5 +43,5 @@
       null
     ]
   },
-  "hash": "c435b767e31ba81c43fd8d704d14bf3dc3b4b868f12a38783e69731627eb92d5"
+  "hash": "84fddb1cadd893406959c8fe319ca24c29f3091eb1130cf02b475d87442e0085"
 }

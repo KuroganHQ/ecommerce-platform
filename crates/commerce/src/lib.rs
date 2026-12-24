@@ -21,6 +21,7 @@ pub mod consent;
 pub mod content;
 pub mod customers;
 pub mod documents;
+pub mod domain_checks;
 pub mod experiments;
 pub mod feeds;
 pub mod flows;
