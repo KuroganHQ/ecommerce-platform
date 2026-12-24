@@ -640,6 +640,94 @@ async fn a_theme_change_needs_a_ready_revision_of_the_shop(db: PgPool) {
     assert_eq!(arm.as_deref(), Some("variant"));
 }
 
+async fn ai_version(runtime: &PgPool, tenant: Uuid, artifact: &str, status: &str) -> (Uuid, Uuid) {
+    let base = revision(runtime, tenant, 1, "ready", Some(artifact)).await;
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO ai_theme_runs (tenant_id, base_revision_id, prompt, status, created_by)
+         VALUES ($1, $2, 'Tmavší hlavička', $3, 'o') RETURNING id",
+    )
+    .bind(tenant)
+    .bind(base)
+    .bind(status)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let version: Uuid = sqlx::query_scalar(
+        "INSERT INTO theme_revisions (tenant_id, number, artifact_id, origin, change, source_key,
+                                      status, created_by, ai_run_id)
+         VALUES ($1, 2, $2, 'custom', 'ai', 'theme-sources/ai.tar.gz', 'ready', 'o', $3)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(artifact)
+    .bind(run)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE ai_theme_runs SET revision_id = $2 WHERE id = $1")
+        .bind(run)
+        .bind(version)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    (run, version)
+}
+
+async fn theme_draft(runtime: &PgPool, tenant: Uuid, version: Uuid) -> Uuid {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let id = sqlx::query_scalar(
+        "INSERT INTO experiments (tenant_id, name, version, arms, theme_arm, theme_revision_id)
+         VALUES ($1, 'older-draft', 1, $2, 'variant', $3) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(json!([
+        { "key": "control", "weight": 50, "config": {} },
+        { "key": "variant", "weight": 50, "config": {} },
+    ]))
+    .bind(version)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_ai_version_nobody_accepted_is_neither_prepared_nor_started(db: PgPool) {
+    let (runtime, tenant) = setup(&db, "life-ai").await;
+    let built = "f5000000000000000000000000000001";
+    artifact(&db, built).await;
+    let (run, version) = ai_version(&runtime, tenant, built, "succeeded").await;
+    published_cookie_page(&runtime, tenant).await;
+    let older = theme_draft(&runtime, tenant, version).await;
+
+    assert_eq!(
+        code(create(&runtime, tenant, theme_change(version)).await),
+        "ai_run_not_accepted"
+    );
+    assert_eq!(
+        code(start(&runtime, tenant, older).await),
+        "ai_run_not_accepted"
+    );
+    assert_eq!(
+        status_of(&runtime, tenant, older).await.status,
+        Status::Draft
+    );
+
+    in_tx(&runtime, tenant, async |tx| {
+        themes::ai_edit::accept(tx, ACTOR, run).await
+    })
+    .await
+    .unwrap();
+    start(&runtime, tenant, older).await.unwrap();
+    assert_eq!(
+        status_of(&runtime, tenant, older).await.status,
+        Status::Running
+    );
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_theme_draft_whose_revision_lost_its_artifact_does_not_start(db: PgPool) {
     let (runtime, tenant) = setup(&db, "life-gc").await;
