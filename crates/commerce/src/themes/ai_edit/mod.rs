@@ -16,13 +16,15 @@ pub mod fake;
 mod page_data;
 pub mod tools;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use object_store::ObjectStoreExt;
+use object_store::path::Path;
 use platform::Error;
-use platform::ai::{AiError, Client, Conversation, Failure};
+use platform::ai::{AiError, Client, Conversation, Failure, Picture, Pictures};
 use platform::db::{TenantTx, tenant_tx};
 use platform::queue::{self, NewJob};
 use platform::storage::Storage;
@@ -38,11 +40,12 @@ use super::ThemeBuilder;
 use super::archive::{self, Source};
 use super::revisions::{
     Change, active_id, check_pages, create, ensure_validated_base, fail_unfinished,
-    revision_source, start_full_check,
+    revision_source, screenshot_names, shot_key, start_full_check,
 };
 use crate::ai::{self, Ai};
 use crate::audit;
 use crate::markets::invalid;
+use crate::media::encode;
 
 /// Worker job: run the agent loop of `{run_id}` (tenant job).
 pub const JOB: &str = "themes.ai_edit";
@@ -597,6 +600,10 @@ struct Agent<'a> {
     base: BTreeMap<String, Vec<u8>>,
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
+    /// Keys of the pictures `messages` refers to.
+    shown: BTreeSet<String>,
+    /// Each is read once: the API refuses a history that changed since the last turn.
+    pictures: Pictures,
     steps: Vec<Step>,
     turns: i32,
     checks_run: i32,
@@ -677,6 +684,8 @@ pub async fn run(
         base: source.files.clone(),
         files: source.files,
         messages: vec![first],
+        shown: BTreeSet::new(),
+        pictures: Pictures::new(),
         steps: Vec::new(),
         turns: 0,
         checks_run: 0,
@@ -726,6 +735,21 @@ fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome 
     } else {
         tools::Outcome::err(content)
     }
+}
+
+async fn read_picture(storage: &Storage, key: &str) -> Result<Picture, String> {
+    let stored = storage.private.get(&Path::from(key)).await;
+    let data = match stored {
+        Ok(found) => found.bytes().await.map_err(|e| e.to_string())?,
+        Err(e) => return Err(e.to_string()),
+    };
+    let image = encode::verify(&data).map_err(|e| e.detail())?;
+    Ok(Picture {
+        media_type: image.mime,
+        width: image.width,
+        height: image.height,
+        data: data.to_vec(),
+    })
 }
 
 fn failure_code(e: &AiError) -> &'static str {
@@ -798,6 +822,7 @@ impl Agent<'_> {
                     ));
                 }
             }
+            self.read_pictures().await;
             // Reserve the worst case of this call (estimated input + the output allowance) within
             // the remaining token and cost budget; shrink the allowance to fit.
             let Some(max_tokens) = self.output_allowance(&tool_defs) else {
@@ -812,6 +837,7 @@ impl Agent<'_> {
                 system: SYSTEM,
                 tools: &tool_defs,
                 messages: &self.messages,
+                pictures: &self.pictures,
                 max_tokens,
                 effort: "high",
             };
@@ -900,12 +926,7 @@ impl Agent<'_> {
                     tools::run(&mut self.files, name, input)
                 };
                 self.step(name, input["path"].as_str(), &out);
-                results.push(json!({
-                    "type": "tool_result",
-                    "tool_use_id": call["id"],
-                    "content": out.content,
-                    "is_error": out.is_error,
-                }));
+                results.push(self.tool_result(&call["id"], out));
             }
             self.messages
                 .push(json!({ "role": "user", "content": results }));
@@ -921,6 +942,59 @@ impl Agent<'_> {
             {
                 return Ok(self.repair_limit());
             }
+        }
+    }
+
+    fn tool_result(&mut self, id: &Value, out: tools::Outcome) -> Value {
+        let new: Vec<Value> = out
+            .pictures
+            .iter()
+            .filter(|key| self.shown.insert((*key).clone()))
+            .map(|key| platform::ai::picture_ref(key))
+            .collect();
+        let is_error = out.is_error && new.is_empty();
+        let content = if out.pictures.is_empty() {
+            json!(out.content)
+        } else {
+            let names: Vec<&str> = out
+                .pictures
+                .iter()
+                .filter_map(|key| key.rsplit('/').next()?.strip_suffix(".png"))
+                .collect();
+            let names = names.join(", ");
+            let told = if new.is_empty() {
+                format!("You already have the pictures of this version: {names}.")
+            } else {
+                format!("Pictures of this version, in this order: {names}.")
+            };
+            let mut blocks = vec![
+                json!({ "type": "text", "text": out.content }),
+                json!({ "type": "text", "text": told }),
+            ];
+            blocks.extend(new);
+            json!(blocks)
+        };
+        json!({
+            "type": "tool_result",
+            "tool_use_id": id,
+            "content": content,
+            "is_error": is_error,
+        })
+    }
+
+    async fn read_pictures(&mut self) {
+        for key in &self.shown {
+            if self.pictures.contains_key(key) {
+                continue;
+            }
+            let picture = match read_picture(self.storage, key).await {
+                Ok(picture) => Some(picture),
+                Err(error) => {
+                    tracing::warn!(run = %self.id, key, error, "theme picture not available");
+                    None
+                }
+            };
+            self.pictures.insert(key.clone(), picture);
         }
     }
 
@@ -1028,7 +1102,8 @@ impl Agent<'_> {
                 .iter()
                 .map(|m| m.to_string().len())
                 .sum::<usize>();
-        let input = i64::try_from(chars / 3).unwrap_or(i64::MAX);
+        let pictures = platform::ai::picture_tokens(&self.pictures);
+        let input = i64::try_from(chars as u64 / 3 + pictures).unwrap_or(i64::MAX);
         let mut allowance = i64::from(self.limits.max_output_tokens)
             .min(self.limits.max_tokens - self.tokens - input);
         if let Some(price) = self.ai.price(&self.ai.theme_model) {
@@ -1167,7 +1242,12 @@ impl Agent<'_> {
             Ok(v) => v,
             Err(end) => return Ok(Err(end)),
         };
-        let outcome = check_outcome(verdict != Verdict::Failed, revision.number, &report);
+        let outcome = tools::Outcome {
+            pictures: screenshot_names(&report)
+                .map(|name| shot_key(self.tenant, revision.id, name).to_string())
+                .collect(),
+            ..check_outcome(verdict != Verdict::Failed, revision.number, &report)
+        };
         self.last_check = Some(Checked {
             files: self.files.clone(),
             revision: revision.id,
@@ -1189,7 +1269,10 @@ impl Agent<'_> {
         };
         Ok(Ok(Checked {
             verdict,
-            outcome: check_outcome(verdict == Verdict::Full, fast.number, &report),
+            outcome: tools::Outcome {
+                pictures: fast.outcome.pictures,
+                ..check_outcome(verdict == Verdict::Full, fast.number, &report)
+            },
             report,
             ..fast
         }))

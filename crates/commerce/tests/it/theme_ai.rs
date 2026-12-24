@@ -2368,3 +2368,117 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
     }
     assert!(!stored.contains("iVBOR") && !stored.contains("base64"));
 }
+
+/// One run with one passed check on the real client: its first two requests.
+async fn one_check(
+    (runtime, storage, shop): &(PgPool, Storage, Shop),
+    limits: Limits,
+    pictures: Pictures,
+) -> (String, Vec<Value>) {
+    let (ai, seen) = real_client(|messages| match messages.len() {
+        1 => checked_version(1),
+        _ => end_turn("Done."),
+    })
+    .await;
+    let builder = spawn_builder_taking(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+        |_| 1400,
+        pictures,
+    );
+    let run = start(runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(runtime, storage, &ai, None, shop.tenant, run.id, limits)
+        .await
+        .unwrap();
+    builder.abort();
+    let status = detail(runtime, shop.tenant, run.id).await.run.status;
+    let bodies = seen.lock().unwrap().clone();
+    (status, bodies)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_that_cannot_be_read_is_named_and_the_run_goes_on(db: PgPool) {
+    let pictures: Pictures = Arc::new(|n, name| match name {
+        "home-desktop" => None,
+        "category-mobile" => Some(b"\x89PNG\r\n\x1a\ncut".to_vec()),
+        _ => Some(taken(n, name)),
+    });
+    let (status, bodies) = one_check(&setup(&db).await, fast(), pictures).await;
+    assert_eq!(status, "succeeded");
+    let (content, _) = blocks(&bodies[1]["messages"][2]);
+    let kinds: Vec<&str> = content
+        .iter()
+        .map(|b| b["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "text", "text", "image", "text", "text", "image", "image", "image"
+        ]
+    );
+    for missing in [&content[3], &content[4]] {
+        assert_eq!(missing["text"], "(this picture is not available)");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_budget_of_an_edit_counts_its_pictures(db: PgPool) {
+    let limits = Limits {
+        max_tokens: 30_000,
+        ..fast()
+    };
+    let shop = setup(&db).await;
+    let taken: Pictures = Arc::new(|n, name| Some(taken(n, name)));
+    let mut allowed = Vec::new();
+    for pictures in [taken, Arc::new(|_, _| None)] {
+        let (_, bodies) = one_check(&shop, limits, pictures).await;
+        allowed.push(bodies[1]["max_tokens"].as_i64().unwrap());
+    }
+    let (phone, desktop) = (495, 1_426);
+    assert_eq!(
+        allowed[1] - allowed[0],
+        3 * phone + 3 * desktop,
+        "{allowed:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_pictures_of_the_runs_own_version_are_sent(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let foreign = format!("theme-shots/{}/{}", Uuid::now_v7(), Uuid::now_v7());
+    storage
+        .private
+        .put(
+            &Path::from(format!("{foreign}/home-mobile.png")),
+            PutPayload::from(taken(99, "home-mobile")),
+        )
+        .await
+        .unwrap();
+    let (ai, seen) = real_client(|messages| match messages.len() {
+        1 => checked_version(1),
+        _ => end_turn("Done."),
+    })
+    .await;
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    let builder = async {
+        let id = stage(&runtime, shop.tenant, run.id, "fast").await;
+        report(&runtime, shop.tenant, id, "building", json!({})).await;
+        let named = [
+            format!("../../../{foreign}/home-mobile"),
+            format!("{foreign}/home-mobile"),
+        ];
+        let checks = json!({ "failures": ["axe"], "screenshots": named });
+        report(&runtime, shop.tenant, id, "failed", checks).await;
+    };
+    let (ended, ()) = tokio::join!(
+        ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()),
+        builder
+    );
+    ended.unwrap();
+    let bodies = seen.lock().unwrap().clone();
+    let (content, is_error) = blocks(&bodies[1]["messages"][2]);
+    assert!(sent(&content).is_empty() && is_error);
+    assert!(!bodies[1].to_string().contains(&foreign));
+}

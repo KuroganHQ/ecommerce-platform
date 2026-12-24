@@ -97,7 +97,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "run_checks",
-            "description": "Builds the current files in the platform sandbox and runs every gate except Lighthouse: contract lint, astro check, build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. Takes about a minute and uses up one check run. Returns passed or failed with the reasons. Requires at least one functional check you wrote for this change.",
+            "description": "Builds the current files in the platform sandbox and runs every gate except Lighthouse: contract lint, astro check, build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. Takes about a minute and uses up one check run. Returns passed or failed with the reasons, and pictures of the home, category and product page on a phone and a computer. Requires at least one functional check you wrote for this change.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -114,6 +114,8 @@ pub fn definitions() -> Value {
 pub struct Outcome {
     pub content: String,
     pub is_error: bool,
+    /// Storage keys of the pictures the check took.
+    pub pictures: Vec<String>,
 }
 
 impl Outcome {
@@ -121,6 +123,7 @@ impl Outcome {
         Self {
             content: content.into(),
             is_error: false,
+            pictures: Vec::new(),
         }
     }
 
@@ -128,6 +131,7 @@ impl Outcome {
         Self {
             content: content.into(),
             is_error: true,
+            pictures: Vec::new(),
         }
     }
 }
