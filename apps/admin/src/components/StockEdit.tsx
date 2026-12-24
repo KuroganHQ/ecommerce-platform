@@ -137,7 +137,10 @@ export function StockChangeRow(props: {
   level: StockLevel;
   name: string;
   columns: number;
+  stacked?: boolean;
 }) {
+  const row = () => `bg-subtle ${props.stacked ? "block @lg:table-row" : ""}`;
+  const cell = () => `${tdClass} text-left ${props.stacked ? "block @lg:table-cell" : ""}`;
   const entry = () => props.stock.typed[props.level.variant_id];
   const change = () => stockChange(entry()?.count ?? "", props.level.on_hand);
   return (
@@ -145,8 +148,8 @@ export function StockChangeRow(props: {
       when={entry()}
       fallback={
         <Show when={props.stock.saved(props.level.variant_id)}>
-          <tr class="bg-subtle">
-            <td colspan={props.columns} class={`${tdClass} text-left`}>
+          <tr class={row()}>
+            <td colspan={props.columns} class={cell()}>
               <p class="figures flex items-center gap-2 text-sm">
                 <Icon name="check-circle" class="shrink-0 text-success-600" />
                 {props.level.track
@@ -162,8 +165,8 @@ export function StockChangeRow(props: {
       }
     >
       {(typed) => (
-        <tr class="bg-subtle">
-          <td colspan={props.columns} class={`${tdClass} text-left`}>
+        <tr class={row()}>
+          <td colspan={props.columns} class={cell()}>
             <div class="flex flex-wrap items-end gap-2">
               <p class="figures basis-full text-sm text-muted-foreground" aria-live="polite">
                 <Show when={change()} fallback={t("inventory.typeHint")}>

@@ -241,7 +241,20 @@ test("on a phone the page jumps to price and visibility", async () => {
   for (const part of ["Price and stock", "Options and variants", "Visibility"])
     await expect(jumps.getByRole("button", { name: part })).toBeVisible();
   await jumps.getByRole("button", { name: "Price and stock" }).click();
-  await expect(prices().getByRole("columnheader", { name: "In stock" })).toBeInViewport();
+  const priced = prices().getByRole("button", { name: /^M \/ Red/ });
+  await expect(prices().getByRole("button").first()).toBeInViewport();
+  await expect(priced).toContainText("CZK 520.00");
+  await expect(priced).toContainText(/In stock: \d+/);
+  await expect(price("M / Red")).toBeHidden();
+  await priced.click();
+  await price("M / Red").fill("521");
+  await priced.click();
+  await expect(price("M / Red"), "a typed price is never folded away").toBeVisible();
+  await price("M / Red").fill("520.00");
+  await expect(price("M / Red")).toBeVisible();
+  await priced.click();
+  await expect(price("M / Red")).toBeHidden();
+  await expectAccessible(page, "prices on a phone");
   const variant = page
     .getByRole("table", { name: "Options and variants" })
     .getByRole("row", { name: /^M \/ Red/ });
@@ -630,6 +643,7 @@ test("two price lists in one currency fit on a phone", async () => {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/products/${id}`);
+  await prices().getByRole("button", { name: /^M/ }).click();
   await expect(prices().getByLabel("Regular price (Velkoobchodní odběratelé): M")).toBeVisible();
   await page.getByText("Compare-at prices and price history").click();
   const over = await prices()

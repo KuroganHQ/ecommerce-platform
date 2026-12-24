@@ -4,6 +4,7 @@ import {
   Collapse,
   controlClass,
   FormGroup,
+  Icon,
   linkClass,
   showToast,
   TextField,
@@ -15,7 +16,13 @@ import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney, fromLocalInput, minorToInput, toLocalInput } from "../lib/money.ts";
-import { type PriceFields, type PriceRefusal, priceKey, type TypedPrices } from "../lib/prices.ts";
+import {
+  type PriceFields,
+  type PriceRefusal,
+  priceKey,
+  type TypedPrices,
+  typedFields,
+} from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
 import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
 import { StockChangeRow, type StockEdit, StockInput } from "./StockEdit.tsx";
@@ -237,6 +244,33 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
   );
   const lowest = (list: PriceList, h: History | undefined) =>
     h?.omnibus.reference_minor != null ? money(list, h.omnibus.reference_minor) : "—";
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
+  const unsaved = (id: string) =>
+    props.stock.typed[id] !== undefined ||
+    props.refused.some((r) => r.variant === id) ||
+    props.lists.some(
+      (l) =>
+        typedFields(props.typed[priceKey(l.id, id)], entry(l, id)?.price ?? undefined).length > 0,
+    );
+  const open = (id: string) => props.variants.length === 1 || opened().has(id) || unsaved(id);
+  const toggle = (id: string) => {
+    const next = new Set(opened());
+    if (unsaved(id) || !next.delete(id)) next.add(id);
+    setOpened(next);
+  };
+  const summary = (id: string) => {
+    const l = level(id);
+    return [
+      ...props.lists.flatMap((list) => {
+        const h = entry(list, id);
+        if (!h?.price) return [];
+        const regular = money(list, h.price.amount_minor);
+        const now = h.omnibus.on_sale ? money(list, h.omnibus.current_minor ?? 0) : undefined;
+        return [now ? `${regular} · ${t("prices.priceNow", { price: now })}` : regular];
+      }),
+      ...(l ? [`${t("inventory.onHand")}: ${l.on_hand}`] : []),
+    ];
+  };
   const current = (list: PriceList, h: History | undefined) =>
     h?.omnibus.current_minor != null ? money(list, h.omnibus.current_minor) : t("prices.notSold");
 
@@ -244,26 +278,51 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
     <Show when={today.data} fallback={<QueryState query={today}>{() => null}</QueryState>}>
       <div class="@container flex flex-col gap-4">
         <div class="overflow-x-auto rounded-md border border-border">
-          <table class={tableClass}>
-            <thead>
+          <table class={`${tableClass} block @lg:table`}>
+            <thead class="hidden @lg:table-header-group">
               <tr>
-                <Th class="@max-lg:px-2">{t("editor.variant")}</Th>
+                <Th>{t("editor.variant")}</Th>
                 <Show when={props.lists.length > 0}>
-                  <Th class="@max-lg:px-2">{t("prices.priceWithTax")}</Th>
+                  <Th>{t("prices.priceWithTax")}</Th>
                 </Show>
-                <Th class="text-right @max-lg:px-2">{t("inventory.onHand")}</Th>
+                <Th class="text-right">{t("inventory.onHand")}</Th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class="block @lg:table-row-group">
               <For each={props.variants}>
                 {(v) => (
                   <>
-                    <tr>
+                    <tr class="block border-t border-border first:border-t-0 @lg:table-row @lg:border-0">
                       <th
                         scope="row"
-                        class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2`}
+                        class={`${tdClass} block text-left font-semibold text-heading @lg:table-cell`}
                       >
-                        <VariantName variant={v} />
+                        <Show when={props.variants.length > 1}>
+                          <button
+                            type="button"
+                            class="flex w-full items-start gap-1.5 rounded-sm text-left @lg:hidden"
+                            aria-expanded={open(v.id)}
+                            onClick={() => toggle(v.id)}
+                          >
+                            <Icon
+                              name={open(v.id) ? "chevron-down" : "chevron-right"}
+                              class="mt-0.5 shrink-0 text-muted-foreground"
+                            />
+                            <span class="min-w-0">
+                              {v.label}
+                              <For each={summary(v.id)}>
+                                {(line) => (
+                                  <span class="figures block text-xs font-normal text-muted-foreground">
+                                    {line}
+                                  </span>
+                                )}
+                              </For>
+                            </span>
+                          </button>
+                        </Show>
+                        <div classList={{ "hidden @lg:block": props.variants.length > 1 }}>
+                          <VariantName variant={v} />
+                        </div>
                         <Show when={v.removed}>
                           <span class="block text-xs font-normal text-error-700">
                             {t("editor.goesOnSave")}
@@ -271,7 +330,10 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                         </Show>
                       </th>
                       <Show when={props.lists.length > 0}>
-                        <td class={`${tdClass} @max-lg:px-2`}>
+                        <td class={`${tdClass} @lg:table-cell ${open(v.id) ? "block" : "hidden"}`}>
+                          <p class="mb-1 text-sm font-semibold text-heading @lg:hidden">
+                            {t("prices.priceWithTax")}
+                          </p>
                           <div class="flex flex-wrap gap-x-6 gap-y-2">
                             <For each={props.lists}>
                               {(list) => (
@@ -292,10 +354,18 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                           </div>
                         </td>
                       </Show>
-                      <td class={`${tdClass} text-right @max-lg:px-2`}>
+                      <td
+                        class={`${tdClass} items-center justify-between gap-3 text-right @lg:table-cell ${open(v.id) ? "flex" : "hidden"}`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          class="text-sm font-semibold text-heading @lg:hidden"
+                        >
+                          {t("inventory.onHand")}
+                        </span>
                         <Show when={level(v.id)} fallback="…">
                           {(l) => (
-                            <>
+                            <div>
                               <Show when={!v.removed} fallback={l().on_hand}>
                                 <StockInput stock={props.stock} level={l()} name={v.label} />
                               </Show>
@@ -304,7 +374,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                   {t("inventory.reservedShort", { n: String(l().reserved) })}
                                 </span>
                               </Show>
-                            </>
+                            </div>
                           )}
                         </Show>
                       </td>
@@ -312,6 +382,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                     <Show when={!v.removed && level(v.id)}>
                       {(l) => (
                         <StockChangeRow
+                          stacked
                           stock={props.stock}
                           level={l()}
                           name={v.label}
@@ -353,8 +424,10 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                       <table class={tableClass}>
                         <thead>
                           <tr>
-                            <Th>{t("editor.variant")}</Th>
-                            <Th>{t("prices.compareAt", { currency: label(list) })}</Th>
+                            <Th class="@max-lg:px-2">{t("editor.variant")}</Th>
+                            <Th class="@max-lg:px-2">
+                              {t("prices.compareAt", { currency: label(list) })}
+                            </Th>
                             <Th class="hidden text-right @xl:table-cell">{t("prices.current")}</Th>
                             <Th class="hidden text-right @xl:table-cell">{t("prices.omnibus")}</Th>
                             <Th srOnly>{t("common.actions")}</Th>
@@ -368,7 +441,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                 <tr>
                                   <th
                                     scope="row"
-                                    class={`${tdClass} text-left font-semibold text-heading`}
+                                    class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2`}
                                   >
                                     {v.label}
                                     <span class="figures block text-xs font-normal text-muted-foreground @xl:hidden">
@@ -377,14 +450,16 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                       {t("prices.omnibus")}: {lowest(list, h())}
                                     </span>
                                   </th>
-                                  <td class={`${tdClass} w-28`}>{field(list, v, "compareAt")}</td>
+                                  <td class={`${tdClass} w-28 @max-lg:px-2`}>
+                                    {field(list, v, "compareAt")}
+                                  </td>
                                   <td class={`${tdClass} figures hidden text-right @xl:table-cell`}>
                                     {current(list, h())}
                                   </td>
                                   <td class={`${tdClass} figures hidden text-right @xl:table-cell`}>
                                     {lowest(list, h())}
                                   </td>
-                                  <td class={`${tdClass} text-right`}>
+                                  <td class={`${tdClass} text-right @max-lg:px-2`}>
                                     <Show when={!v.removed && entry(list, v.id)?.price}>
                                       <Button
                                         category="tertiary"
