@@ -1606,6 +1606,8 @@ export const en = {
       },
       chain: "Steps of this design",
       chainHint: "Choose a step to see it. You can accept it or go on from it.",
+      versionOfStep:
+        "This step has no version of its own. You see the one from step {{ number }}, where it started.",
       fromStep: "Continues from step {{ number }}",
       next: "What should change next?",
       nextHint: "AI goes on from this version. Earlier steps stay as they are.",

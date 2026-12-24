@@ -280,6 +280,21 @@ export function builtVersions(
     .sort((a, b) => b.number - a.number);
 }
 
+type Step = ReturnType<
+  typeof chainSteps<Chained & Pick<Schemas["AiThemeRunSummary"], "created_at" | "revision_number">>
+>[number];
+
+export function startedFrom(
+  run: Pick<Chained, "continues_run_id"> | undefined,
+  steps: readonly Step[],
+  versions: readonly Revision[],
+): { version: Revision; number: number } | undefined {
+  const before = steps.find((s) => s.run.id === run?.continues_run_id);
+  if (!before) return undefined;
+  const [version] = builtVersions(before.run, versions);
+  return version ? { version, number: before.number } : startedFrom(before.run, steps, versions);
+}
+
 export function previewMark(
   versionStatus: string,
   runStatus: string,

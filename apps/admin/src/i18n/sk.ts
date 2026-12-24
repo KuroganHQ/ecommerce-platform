@@ -1606,6 +1606,8 @@ export const sk: Dictionary = {
       },
       chain: "Kroky tohto návrhu",
       chainHint: "Vyberte krok a pozrite si ho. Môžete ho prijať, alebo od neho pokračovať.",
+      versionOfStep:
+        "Tento krok nemá vlastnú verziu. Vidíte verziu z kroku {{ number }}, od ktorého začal.",
       fromStep: "Pokračuje od kroku {{ number }}",
       next: "Čo sa má zmeniť ďalej?",
       nextHint: "AI nadviaže na túto verziu. Skoršie kroky zostanú, ako sú.",

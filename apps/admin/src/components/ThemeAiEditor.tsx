@@ -40,6 +40,7 @@ import {
   runPhase,
   runTone,
   slowPages,
+  startedFrom,
 } from "../lib/themes.ts";
 import { ACCEPTED_TYPES, checkFile } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
@@ -498,6 +499,7 @@ export function ThemeAiEditor(props: {
                   canEdit={props.canEdit}
                   pending={act.isPending}
                   onAction={(action) => act.mutate({ id: d().run.id, action })}
+                  steps={steps()}
                   versions={props.versions}
                   publish={props.publish}
                   testing={test.isPending}
@@ -532,6 +534,7 @@ function RunView(props: {
   canEdit: boolean;
   pending: boolean;
   onAction: (a: "cancel" | "accept" | "discard") => void;
+  steps: ReturnType<typeof chainSteps<Run>>;
   versions: readonly Version[];
   publish: (id: string) => (() => void) | undefined;
   testing: boolean;
@@ -553,7 +556,13 @@ function RunView(props: {
       ? t(`themes.ai.phases.${runPhase(run(), props.detail.steps, props.versions)}`)
       : t(`themes.ai.statuses.${run().status as "queued"}`),
   );
-  const built = () => (run().status === "discarded" ? [] : builtVersions(run(), props.versions));
+  const own = () => builtVersions(run(), props.versions);
+  const borrowed = () =>
+    active() || own().length ? undefined : startedFrom(run(), props.steps, props.versions);
+  const built = () => {
+    const from = borrowed();
+    return from ? [from.version] : own();
+  };
   const link = createQuery(() => ({
     ...previewLinkQuery(built()[0]?.id),
     placeholderData: (previous: { id: string | undefined; url: string } | undefined) => previous,
@@ -728,7 +737,7 @@ function RunView(props: {
               </div>
             </div>
           </Show>
-          <Show when={props.canContinue && !active() && run().status !== "discarded"}>
+          <Show when={props.canContinue && !active()}>
             <div class="border-t border-border pt-4">
               <RequestForm
                 label={t("themes.ai.next")}
@@ -752,6 +761,7 @@ function RunView(props: {
               version={s().version}
               url={s().url}
               mark={previewMark(s().version.status, run().status)}
+              step={borrowed()?.number}
             />
           )}
         </Show>
@@ -811,6 +821,7 @@ function RunPreview(props: {
   version: Version;
   url: string;
   mark: ReturnType<typeof previewMark>;
+  step: number | undefined;
 }) {
   const title = () => t("themes.previewOf", { number: props.version.number });
   return (
@@ -832,6 +843,9 @@ function RunPreview(props: {
           <Icon name="external-link" />
         </a>
       </div>
+      <Show when={props.step}>
+        {(number) => <p class="text-sm">{t("themes.ai.versionOfStep", { number: number() })}</p>}
+      </Show>
       <PreviewFrame title={title()} url={props.url} />
       <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
     </section>
