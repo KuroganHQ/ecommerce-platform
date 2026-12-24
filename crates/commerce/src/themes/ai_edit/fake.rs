@@ -1,8 +1,8 @@
 //! The deterministic theme-editing agent of the fake provider (tests, local stacks without
-//! `ANTHROPIC_API_KEY`, spec §16 M3 "the fake provider returns a scripted patch"): it lists the
-//! pages, reads the home page, adds a note quoting the request plus a functional check for it,
-//! runs the checks and reports. Answers are raw Messages API responses, so they travel through
-//! the same parser and loop as the real model's.
+//! `ANTHROPIC_API_KEY`, spec §16 M3 "the fake provider returns a scripted patch"): it reads the
+//! home page, puts a note quoting the request on it plus a functional check for it, runs the
+//! checks and reports. A note that is already there is "nothing to change". Answers are raw
+//! Messages API responses, so they travel through the same parser and loop as the real model's.
 
 use serde_json::{Value, json};
 
@@ -78,21 +78,17 @@ fn js_string(s: &str) -> String {
         .replace('}', "\\u007d")
 }
 
-/// Inserts the note after the `<Base …>` line; `None` when the page has no such line.
-pub fn patch_page(page: &str, note: &str) -> Option<String> {
-    let mut out = String::with_capacity(page.len() + 200);
-    let mut done = false;
-    for line in page.split_inclusive('\n') {
-        out.push_str(line);
-        if !done && line.trim_start().starts_with("<Base ") && line.trim_end().ends_with('>') {
-            out.push_str(&format!(
-                "  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
-                js_string(note)
-            ));
-            done = true;
-        }
-    }
-    done.then_some(out)
+/// The page's `<Base …>` line and the same line with the note under it; `None` when the page has
+/// no such line.
+pub fn note_edit(page: &str, note: &str) -> Option<(String, String)> {
+    let anchor = page
+        .split_inclusive('\n')
+        .find(|l| l.trim_start().starts_with("<Base ") && l.trim_end().ends_with('>'))?;
+    let noted = format!(
+        "{anchor}  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
+        js_string(note)
+    );
+    Some((anchor.to_owned(), noted))
 }
 
 pub fn check_spec(note: &str) -> String {
@@ -110,19 +106,21 @@ pub fn check_spec(note: &str) -> String {
 pub fn agent(messages: &[Value]) -> Value {
     let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
     match turn {
-        0 => tools(
-            turn,
-            vec![("list_files", json!({ "prefix": "src/pages/" }))],
-        ),
-        1 => tools(turn, vec![("read_file", json!({ "path": PAGE }))]),
-        2 => {
+        0 => tools(turn, vec![("read_file", json!({ "path": PAGE }))]),
+        1 => {
             let (page, failed) = last_result(messages);
             let note = note_text(&request(messages));
-            match patch_page(&page, &note).filter(|_| !failed) {
-                Some(patched) => tools(
+            match note_edit(&page, &note).filter(|_| !failed) {
+                Some((_, noted)) if page.contains(&noted) => {
+                    done("The home page already shows this note, so there is nothing to change.")
+                }
+                Some((anchor, noted)) => tools(
                     turn,
                     vec![
-                        ("write_file", json!({ "path": PAGE, "content": patched })),
+                        (
+                            "replace_in_file",
+                            json!({ "path": PAGE, "old_text": anchor, "new_text": noted }),
+                        ),
                         (
                             "write_file",
                             json!({ "path": CHECK, "content": check_spec(&note) }),
@@ -134,7 +132,7 @@ pub fn agent(messages: &[Value]) -> Value {
                 ),
             }
         }
-        3 => tools(turn, vec![("run_checks", json!({}))]),
+        2 => tools(turn, vec![("run_checks", json!({}))]),
         _ => {
             let (report, _) = last_result(messages);
             let ready =
@@ -163,15 +161,16 @@ mod tests {
         );
         let page =
             "---\nconst a = 1;\n---\n\n<Base shop={shop} seo={home.seo}>\n  <h1>x</h1>\n</Base>\n";
-        let patched = patch_page(page, &note).unwrap();
-        let line = patched.lines().nth(5).unwrap();
+        let (anchor, noted) = note_edit(page, &note).unwrap();
+        assert_eq!(anchor, "<Base shop={shop} seo={home.seo}>\n");
+        let line = noted.lines().nth(1).unwrap();
         assert!(
             line.starts_with("  <p class=") && line.ends_with("</p>"),
             "{line}"
         );
         assert!(!line.contains("<script") && !line.contains("{evil}"));
         assert_eq!(line.matches('{').count(), 1);
-        assert!(patch_page("<h1>no layout</h1>\n", &note).is_none());
+        assert!(note_edit("<h1>no layout</h1>\n", &note).is_none());
         let spec = check_spec(&note);
         assert!(spec.contains("toHaveText(\"AI edit: Add \\u007bevil\\u007d"));
     }

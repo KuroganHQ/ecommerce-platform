@@ -13,6 +13,7 @@
 //! See `docs/decisions/ai-theme-editing.md`.
 
 pub mod fake;
+mod page_data;
 pub mod tools;
 
 use std::collections::BTreeMap;
@@ -52,7 +53,8 @@ pub const FEATURE: &str = "theme_edit";
 const SYSTEM: &str = include_str!("system.md");
 const TASK: &str = "Implement the merchant's request (`request` below) in this shop's theme. \
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
-functional check.";
+functional check; `files` are the theme files you can edit (path and size in bytes); `page_data` \
+is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
 const MAX_PROMPT_CHARS: usize = 4_000;
 const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
@@ -620,7 +622,13 @@ pub async fn run(
         "role": "user",
         "content": platform::ai::user_content(
             TASK,
-            &json!({ "request": r.summary.prompt, "locale": locale, "pages": pages }),
+            &json!({
+                "request": r.summary.prompt,
+                "locale": locale,
+                "pages": pages,
+                "files": tools::list(&source.files, "").content,
+                "page_data": page_data::describe(),
+            }),
         ),
     });
     let mut agent = Agent {
@@ -671,6 +679,25 @@ fn failure_code(e: &AiError) -> &'static str {
         AiError::Truncated => "ai_truncated",
         AiError::InvalidOutput(_) => "ai_invalid_output",
     }
+}
+
+/// Pages over the speed target but within the limit: worth telling, never a failure.
+fn speed_notes(checks: &Value) -> Vec<String> {
+    checks["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["pages"].as_array())
+        .flatten()
+        .filter_map(|page| {
+            Some(format!(
+                "{}: LCP {} ms is over the target of {} ms, within the limit",
+                page["path"].as_str()?,
+                page["lcp_ms"].as_i64()?,
+                page["lcp_target_ms"].as_i64()?
+            ))
+        })
+        .collect()
 }
 
 pub(crate) fn cap(s: &str, chars: usize) -> String {
@@ -1001,6 +1028,7 @@ impl Agent<'_> {
                 "status": r.status,
                 "revision": revision.number,
                 "failures": failures,
+                "notes": speed_notes(&r.checks),
             })
             .to_string();
             let outcome = if ready {
@@ -1049,6 +1077,12 @@ impl Agent<'_> {
         Ok(())
     }
 
+    fn failed_to_change(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|s| !s.ok && !matches!(s.tool.as_str(), "list_files" | "read_file"))
+    }
+
     fn checked(&self) -> bool {
         self.last_check
             .as_ref()
@@ -1073,6 +1107,13 @@ impl Agent<'_> {
         let (status, error) = match end {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
+            End::Stopped(reason)
+                if self.files == self.base
+                    && !reason.trim().is_empty()
+                    && !self.failed_to_change() =>
+            {
+                ("unchanged", None)
+            }
             End::Stopped(_) if self.files == self.base => (
                 "failed",
                 Some("no_changes: the agent changed nothing".to_owned()),

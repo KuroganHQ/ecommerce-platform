@@ -28,10 +28,11 @@ admin: progress + preview of the newest built version (poll), diff, check report
   the growing history, `output_config.effort = high`, no forced `tool_choice` and no thinking
   parameter, both of which Opus 5.5 rejects when set). `refusal`, `max_tokens` and
   `schema_enforcement_failed` stops end the run (a cut `tool_use` input is never executed).
-  Model: `AI_THEME_MODEL` (default `claude-opus-5-5`). Each turn may take minutes: a 10-minute per-attempt timeout.
+  Model: `AI_THEME_MODEL` (default `claude-opus-5-6`). Each turn may take minutes: a 10-minute per-attempt timeout.
 - **Fake provider:** a scripted agent (`ai_edit/fake.rs`) answering raw API-shaped responses,
-  so the same parser and loop run in tests, local stacks and e2e: list → read the home page →
-  write a note quoting the request + `checks/ai-edit.spec.ts` → `run_checks` → summary. The
+  so the same parser and loop run in tests, local stacks and e2e: read the home page → replace a
+  line with itself plus a note quoting the request, write `checks/ai-edit.spec.ts` → `run_checks` →
+  summary. A note that is already there ends as `unchanged`. The
   admin shows the "Demo AI" badge.
 
 ## 2. Tools and trust boundary
@@ -44,6 +45,7 @@ Everything the model sends is untrusted input.
 | (all file tools) | binary or oversized existing files are opaque: they cannot be read, replaced or deleted |
 | `read_file {path}` | path rules below; UTF-8 text without NUL only (fonts/images refused), ≤ 256 kB |
 | `write_file {path, content}` | path rules; ≤ 256 kB, no NUL; `theme.tokens.json` must pass the token schema (A6); no file/directory clashes; the whole source stays within A6 limits (50 MB, 5000 files) |
+| `replace_in_file {path, old_text, new_text}` | `old_text` must occur exactly once (overlaps count), else an error with the number of matches; the result goes through `write_file`'s rules |
 | `delete_file {path}` | path rules |
 | `run_checks {}` | refused unless the source changed and a `checks/*.spec.ts` was added or changed in this run; an unchanged source reuses the last result; otherwise builds a revision and waits for the gates |
 
@@ -53,6 +55,11 @@ Path rules: the archive validator's syntax (`archive::path_problem`: no absolute
 (`package.json`, `astro.config.mjs`, `tsconfig.json`), `README.md` and anything else are out of
 reach. Symlinks cannot exist: the workspace is a path → bytes map and the archive writer emits
 regular files only; the builder re-validates the unpacked tree anyway (WP23).
+
+The first message carries the request, the shop's locale and real paths, the editable file list
+(what `list_files` answers) and `page_data`: the type every SDK page method returns and the fields of
+all types these reach. The fields are rendered from the page models' own schemas
+(`ai_edit/page_data.rs`); a test compares the methods with `packages/storefront-sdk/src/server.ts`.
 
 Unknown tools and malformed inputs (`deny_unknown_fields`) become `is_error` tool results the
 model can react to. Every `tool_use` of a turn gets its result in one user message.
@@ -85,6 +92,17 @@ When the model stops with changes it never checked, one final check runs if a ch
 left; otherwise the run fails as `unverified`. A run succeeds only if the last check of the
 **final** source passed.
 
+`unchanged` is a result, not a failure: the model stopped by itself with a reason, the source equals
+the base and no attempt to change or check something failed. Such a run has nothing to accept or
+discard. A run that stops without a change in any other way is `failed: no_changes`.
+
+A page over the LCP target (1.5 s) but within the limit (2 s) passes. The builder marks it with
+`lcp_target_ms` in the report; the model gets it as `notes` in the check result and the panel names
+the page.
+
+The model never fills in facts about the shop (sizes, delivery times, cards, guarantees, addresses):
+it leaves them out and asks for them in its closing message (a rule in `system.md`).
+
 ## 4. Review, accept, publish
 
 A run keeps: the transcript (the API history, append-only, thinking blocks included), the
@@ -110,7 +128,7 @@ revisions unpublishable.
 
 | Threat | Control |
 |---|---|
-| Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the five tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
+| Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the six tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
 | Model writes hostile theme code (exfiltration, crypto-mining, XSS) | Same as a hostile upload (WP23 threat model): lint, sandboxed build without network, browser checks on an internal network, CSP at the edge, restricted binding (A7). Functional checks written by the model run as untrusted code in the sandbox (exit code only). |
 | Model forges a passing check | The gate result comes from the builder, not from the model; a check the model writes can only make its own change fail. |
 | Budget abuse (a tenant or an injected prompt burning tokens) | Per-run limits (§3), monthly quota, one active run per tenant, Admin role. |

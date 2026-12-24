@@ -148,7 +148,13 @@ fn spawn_builder(
                     themes::builder_status(
                         &mut tx,
                         id,
-                        &status("ready", json!({ "failures": [], "steps": [] })),
+                        &status(
+                            "ready",
+                            json!({ "failures": [], "steps": [{ "name": "budget", "pages": [
+                                { "path": "/", "lcp_ms": 1400 },
+                                { "path": "/p/x", "lcp_ms": 1700, "lcp_target_ms": 1500 },
+                            ]}]}),
+                        ),
                     )
                     .await
                     .unwrap();
@@ -308,22 +314,22 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     builder.abort();
     let d = detail(&runtime, shop.tenant, run.id).await;
     assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
-    assert_eq!((d.run.turns, d.run.checks_run), (5, 1));
+    assert_eq!((d.run.turns, d.run.checks_run), (4, 1));
     assert!(d.run.tokens > 0);
     assert_eq!(d.run.model.as_deref(), Some("fake"));
     assert!(d.summary.unwrap().contains("All checks passed"));
     let tools: Vec<&str> = d.steps.iter().map(|s| s.tool.as_str()).collect();
     assert_eq!(
         tools,
-        [
-            "list_files",
-            "read_file",
-            "write_file",
-            "write_file",
-            "run_checks"
-        ]
+        ["read_file", "replace_in_file", "write_file", "run_checks"]
     );
     assert!(d.steps.iter().all(|s| s.ok));
+    let checked = &d.steps[3].detail;
+    assert!(
+        checked.contains("/p/x: LCP 1700 ms is over the target of 1500 ms")
+            && !checked.contains("1400"),
+        "{checked}"
+    );
     let diff = d.diff.unwrap();
     assert!(
         diff.contains("+++ b/src/pages/index.astro") && diff.contains("data-ai-edit"),
@@ -368,7 +374,7 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    assert_eq!(usage, 5);
+    assert_eq!(usage, 4);
     // The stored transcript is append-only API history: user, then assistant/user pairs.
     let transcript: Value =
         sqlx::query_scalar("SELECT transcript FROM ai_theme_runs WHERE id = $1")
@@ -386,8 +392,6 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
     assert_eq!(
         roles,
         [
-            "user",
-            "assistant",
             "user",
             "assistant",
             "user",
@@ -602,6 +606,61 @@ async fn a_piece_of_a_file_is_replaced_only_where_it_is_unique(db: PgPool) {
         diff.contains("-  <h1>Default</h1>\n+  <h1>Sale</h1>") && diff.contains(" <Base shop"),
         "{diff}"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let first = seen.clone();
+    let ai = scripted(move |messages| {
+        first.lock().unwrap().push(messages[0].clone());
+        end_turn("The free shipping bar is already on every page.")
+    });
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!((d.run.status.as_str(), d.run.error), ("unchanged", None));
+    assert_eq!(
+        d.summary.as_deref(),
+        Some("The free shipping bar is already on every page.")
+    );
+    assert_eq!((d.run.checks_run, d.run.revision_id), (0, None));
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    for refused in [
+        ai_edit::accept(&mut tx, "owner", run.id).await,
+        ai_edit::discard(&mut tx, "owner", run.id).await,
+    ] {
+        assert_eq!(refused.unwrap_err().code(), "invalid_transition");
+    }
+    tx.commit().await.unwrap();
+
+    // The agent knew the theme's files and the pages' data from its first message.
+    let first = seen.lock().unwrap()[0]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, data) = first.split_once("<data>\n").unwrap();
+    let data: Value = serde_json::from_str(data.strip_suffix("\n</data>").unwrap()).unwrap();
+    assert_eq!(
+        data["files"].as_str().unwrap().lines().collect::<Vec<_>>()[0],
+        "src/pages/index.astro\t72"
+    );
+    assert!(!data["files"].as_str().unwrap().contains("package.json"));
+    assert_eq!(data["page_data"]["methods"]["product"], "ProductPage");
+    assert!(data["page_data"]["types"]["ProductPage"].is_string());
+
+    // Without a reason there is nothing to tell the merchant: that stays a failure.
+    let ai = scripted(|_| end_turn(" "));
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "failed");
+    assert!(d.run.error.unwrap().starts_with("no_changes"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1097,7 +1156,7 @@ async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<
                 log.lock().unwrap().push(body);
                 tokio::time::sleep(delay).await;
                 axum::Json(json!({
-                    "model": "claude-opus-5-5", "stop_reason": "tool_use",
+                    "model": "claude-opus-5-6", "stop_reason": "tool_use",
                     "content": [{"type": "tool_use", "id": "t1", "name": "list_files", "input": {"prefix": ""}}],
                     "usage": {"input_tokens": 100, "output_tokens": 10}
                 }))
@@ -1148,7 +1207,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
 
     // The request: cached system prompt and history, tools, effort, no forced tool choice.
     let body = seen.lock().unwrap()[0].clone();
-    assert_eq!(body["model"], "claude-opus-5-5");
+    assert_eq!(body["model"], "claude-opus-5-6");
     assert_eq!(body["cache_control"]["type"], "ephemeral");
     assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
     let names: Vec<&str> = body["tools"]
@@ -1163,6 +1222,7 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
             "list_files",
             "read_file",
             "write_file",
+            "replace_in_file",
             "delete_file",
             "run_checks"
         ]
