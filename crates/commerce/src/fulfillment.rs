@@ -699,7 +699,7 @@ pub async fn returned_to_sender(
     if unpaid {
         let kept = invoicing::order_source(tx, order_id).await?.emptied();
         let reason = Some("returned_to_sender");
-        invoicing::issue_credit_notes(tx, order_id, &kept, reason, actor, now).await?;
+        invoicing::issue_credit_notes(tx, order_id, &kept, None, reason, actor, now).await?;
     }
     orders::event(
         tx,

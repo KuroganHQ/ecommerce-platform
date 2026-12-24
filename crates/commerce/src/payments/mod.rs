@@ -1088,6 +1088,8 @@ pub struct RefundDetails {
     pub lines: Option<serde_json::Value>,
     pub withdrawal_id: Option<Uuid>,
     pub iban: Option<String>,
+    pub credit_note_id: Option<Uuid>,
+    pub edit_id: Option<Uuid>,
 }
 
 /// Records a refund of `amount_minor` of a successful attempt under the (locked) order: the
@@ -1142,8 +1144,8 @@ pub(crate) async fn record_refund(
     };
     sqlx::query!(
         "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency, reason,
-             status, created_by, lines, withdrawal_id, iban)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             status, created_by, lines, withdrawal_id, iban, credit_note_id, edit_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         id,
         tenant_id,
         order_id,
@@ -1155,7 +1157,9 @@ pub(crate) async fn record_refund(
         actor,
         details.lines,
         details.withdrawal_id,
-        details.iban
+        details.iban,
+        details.credit_note_id,
+        details.edit_id
     )
     .execute(&mut **tx)
     .await?;

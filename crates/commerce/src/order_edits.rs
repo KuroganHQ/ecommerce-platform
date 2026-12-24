@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use platform::mail::Stream;
@@ -14,18 +14,23 @@ use crate::cart::{self, CartRef, NewLine, VatRow};
 use crate::checkout::{STAFF_ORDER_PAYMENT_DAYS, bank_vars, due, order_vars};
 use crate::company::VatDecision;
 use crate::inventory::{self, MovementRef};
-use crate::invoicing::document::{Reversed, reverse_units};
+use crate::invoicing::document::{DocumentKind, OrderSource, Reversed, SourceLine, reverse_units};
+use crate::invoicing::{self, prague};
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::{self, Brand, Email, Template};
-use crate::orders::{self, OrderRow, status::PaymentCommand};
-use crate::payments::{self, MethodKind, Payments, bank, stripe};
+use crate::orders::{
+    self, OrderRow,
+    status::{PaymentCommand, PaymentStatus},
+};
+use crate::payments::{self, MethodKind, Payments, RefundDetails, bank, stripe};
 use crate::pricing::cart::{
-    CartInput, ChargeKind, Fees, PricedCart, PricedLine, ShippingFee, price_cart, price_fees,
+    CartInput, ChargeKind, Fees, PricedCart, PricedCharge, PricedLine, ShippingFee, add_up,
+    price_cart, price_fees,
 };
 use crate::storefront::{self, Context, PlatformLink, PublicUrls};
 use crate::tax::TaxRate;
-use crate::{audit, idempotency, shipping};
+use crate::{audit, idempotency, refunds, shipping};
 
 /// How many pieces of an order line the order should have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -52,6 +57,9 @@ pub struct OrderEditInput {
     pub changes: ItemChanges,
     /// `confirmation` of the preview staff confirmed.
     pub confirmation: String,
+    /// Where the money of a paid bank transfer order goes back to, shown to the person paying it.
+    #[serde(default)]
+    pub iban: Option<String>,
 }
 
 /// Pieces a change adds or removes, with what the customer pays or paid for them.
@@ -64,6 +72,16 @@ pub struct ChangedItem {
     pub total: MoneyView,
 }
 
+/// An invoice or credit note the change will issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct EditDocument {
+    pub kind: DocumentKind,
+    /// Negative for a credit note.
+    pub total: MoneyView,
+    /// Number of the invoice a credit note corrects.
+    pub corrects: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OrderEditPreview {
     pub added: Vec<ChangedItem>,
@@ -74,6 +92,10 @@ pub struct OrderEditPreview {
     pub new_total: MoneyView,
     /// Negative when the order gets cheaper.
     pub difference: MoneyView,
+    /// What the customer of a paid order gets back; only an admin can confirm such a change.
+    pub refund: Option<MoneyView>,
+    /// The documents of a change of an invoiced order.
+    pub documents: Vec<EditDocument>,
     /// Send it back to apply exactly this change. Another change of the order or of a price makes
     /// it invalid.
     pub confirmation: String,
@@ -81,7 +103,7 @@ pub struct OrderEditPreview {
 
 pub enum Answer {
     Applied(Value),
-    Outdated(OrderEditPreview),
+    Outdated(Box<OrderEditPreview>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -110,11 +132,21 @@ fn conflict(code: &'static str, detail: &str) -> Error {
     }
 }
 
+enum Charges {
+    Anew(Fees),
+    AsPaid {
+        currency: Currency,
+        vat_payer: bool,
+        charges: Vec<PricedCharge>,
+    },
+}
+
 fn price_edit(
     old: &[Item],
     removed: &BTreeMap<Uuid, i32>,
+    refunded: &HashMap<Uuid, Reversed>,
     added: Vec<Item>,
-    fees: Fees,
+    charges: Charges,
 ) -> Result<Edit, Error> {
     let mut items = Vec::new();
     let mut gone = Vec::new();
@@ -124,7 +156,8 @@ fn price_edit(
             items.push(item.clone());
             continue;
         }
-        let (back, rest) = split(item, k);
+        let done = refunded.get(&item.price.id).copied().unwrap_or_default();
+        let (back, rest) = split(item, done, k);
         gone.push(back);
         items.extend(rest);
     }
@@ -133,7 +166,15 @@ fn price_edit(
         item.position = position;
         items.push(item);
     }
-    let priced = price_fees(items.iter().map(|i| i.price.clone()).collect(), fees)?;
+    let lines = items.iter().map(|i| i.price.clone()).collect();
+    let priced = match charges {
+        Charges::Anew(fees) => price_fees(lines, fees)?,
+        Charges::AsPaid {
+            currency,
+            vat_payer,
+            charges,
+        } => add_up(currency, vat_payer, lines, charges),
+    };
     Ok(Edit {
         items,
         priced,
@@ -142,11 +183,17 @@ fn price_edit(
     })
 }
 
-fn split(item: &Item, k: i32) -> (Item, Option<Item>) {
+fn split(item: &Item, done: Reversed, k: i32) -> (Item, Option<Item>) {
     let p = &item.price;
     let q = i32::try_from(p.quantity).unwrap_or(i32::MAX);
-    let (gross, vat) = reverse_units(q, p.gross_minor, p.vat_minor, Reversed::default(), k);
-    let (base, _) = reverse_units(q, p.base_minor, 0, Reversed::default(), k);
+    let (gross, vat) = reverse_units(q, p.gross_minor, p.vat_minor, done, k);
+    let none = Reversed::default();
+    let done = Reversed {
+        gross_minor: reverse_units(q, p.base_minor, 0, none, done.quantity).0,
+        ..done
+    };
+    let (base, _) = reverse_units(q, p.base_minor, 0, done, k);
+    let base = base.clamp(gross, gross + p.discount_minor);
     let part = |quantity: i32, base: i64, gross: i64, vat: i64| Item {
         price: PricedLine {
             quantity: quantity.unsigned_abs(),
@@ -170,16 +217,33 @@ fn split(item: &Item, k: i32) -> (Item, Option<Item>) {
     (part(k, base, gross, vat), rest)
 }
 
+struct Settlement {
+    attempt: Uuid,
+    refund_minor: i64,
+    kept: OrderSource,
+    documents: Vec<EditDocument>,
+    own_invoice: bool,
+}
+
 struct Prepared {
     order: OrderRow,
     ctx: Context,
     old: Vec<Item>,
     edit: Edit,
+    settlement: Option<Settlement>,
 }
 
 impl Prepared {
     fn new_total(&self) -> i64 {
         self.edit.priced.total_minor
+    }
+
+    fn refund_minor(&self) -> i64 {
+        self.settlement.as_ref().map_or(0, |s| s.refund_minor)
+    }
+
+    fn documents(&self) -> &[EditDocument] {
+        self.settlement.as_ref().map_or(&[], |s| &s.documents)
     }
 
     fn confirmation(&self) -> String {
@@ -202,7 +266,9 @@ impl Prepared {
             seen(&self.old),
             self.order.total_minor,
             seen(&self.edit.items),
-            self.new_total()
+            self.new_total(),
+            self.refund_minor(),
+            self.documents()
         ]);
         idempotency::request_hash(shown.to_string().as_bytes())
     }
@@ -240,9 +306,15 @@ impl Prepared {
             old_total: money(self.order.total_minor),
             new_total: money(self.new_total()),
             difference: money(self.new_total() - self.order.total_minor),
+            refund: Some(self.refund_minor()).filter(|m| *m > 0).map(money),
+            documents: self.documents().to_vec(),
             confirmation: self.confirmation(),
         }
     }
+}
+
+fn is_paid(o: &OrderRow) -> bool {
+    matches!(o.payment_status.as_str(), "paid" | "partially_refunded")
 }
 
 impl Item {
@@ -281,8 +353,15 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Res
         }
         _ => {}
     }
-    if !matches!(o.payment_status.as_str(), "unpaid" | "failed") {
-        return Err(conflict("order_paid", "the order is already paid"));
+    let paid = is_paid(o);
+    if !paid && !matches!(o.payment_status.as_str(), "unpaid" | "failed") {
+        return Err(conflict("order_refunded", "the money already went back"));
+    }
+    if paid && MethodKind::parse(&o.payment_method)?.is_cod() {
+        return Err(conflict(
+            "cash_collected",
+            "the cash was already collected; refund or cancel the order instead",
+        ));
     }
     if agreed.open_exception {
         return Err(conflict(
@@ -290,7 +369,7 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Res
             "the order holds money it cannot keep; settle that first",
         ));
     }
-    if o.payment_expires_at.is_some_and(|e| e <= Utc::now()) {
+    if !paid && o.payment_expires_at.is_some_and(|e| e <= Utc::now()) {
         return Err(conflict(
             "payment_window_closed",
             "the time to pay this order ran out",
@@ -301,6 +380,15 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Res
             "label_exists",
             "the order has a parcel label; cancel the label first",
         ));
+    }
+    if paid {
+        invoicing::ensure_no_invoice_pending(tx, o.id).await?;
+        if refunds::edit_refund_pending(tx, o.id).await? {
+            return Err(conflict(
+                "refund_pending",
+                "the refund of the last change is still on its way; wait until it is done",
+            ));
+        }
     }
     Ok(())
 }
@@ -452,6 +540,99 @@ async fn fees(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Fe
     Ok(fees)
 }
 
+async fn charges(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Charges, Error> {
+    let fees = fees(tx, order, vat_payer).await?;
+    if !is_paid(order) {
+        return Ok(Charges::Anew(fees));
+    }
+    let bad = |e: serde_json::Error| Error::Internal(format!("stored charge: {e}"));
+    let charges = sqlx::query!(
+        "SELECT kind, base_minor, discount_minor, total_minor, tax_minor, net_minor, portions
+         FROM order_charges WHERE order_id = $1 ORDER BY kind DESC",
+        order.id
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|c| {
+        Ok(PricedCharge {
+            kind: serde_json::from_value(json!(c.kind)).map_err(bad)?,
+            base_minor: c.base_minor,
+            discount_minor: c.discount_minor,
+            gross_minor: c.total_minor,
+            vat_minor: c.tax_minor,
+            net_minor: c.net_minor,
+            portions: serde_json::from_value(c.portions).map_err(bad)?,
+        })
+    })
+    .collect::<Result<_, Error>>()?;
+    Ok(Charges::AsPaid {
+        currency: fees.currency,
+        vat_payer,
+        charges,
+    })
+}
+
+async fn settle(tx: &mut TenantTx, order: &OrderRow, edit: &Edit) -> Result<Settlement, Error> {
+    let less = order.total_minor - edit.priced.total_minor;
+    if less < 0 {
+        return Err(conflict(
+            "total_higher",
+            "the order is paid and the change makes it more expensive; make a second order for \
+             the added items",
+        ));
+    }
+    let payment = payments::refundable(tx, &[order.id])
+        .await?
+        .into_iter()
+        .find(|p| p.retained)
+        .ok_or_else(|| Error::Internal(format!("paid order {} without payment", order.id)))?;
+    let mut kept = invoicing::order_source(tx, order.id).await?;
+    kept.lines = edit
+        .items
+        .iter()
+        .map(|i| SourceLine {
+            id: i.price.id,
+            name: i.name.clone(),
+            options_label: i.options_label.clone(),
+            sku: i.sku.clone(),
+            quantity: i.quantity(),
+            unit_gross_minor: i.price.unit_price_minor,
+            total_minor: i.price.gross_minor,
+            tax_rate: i.price.tax_rate,
+            tax_minor: i.price.vat_minor,
+        })
+        .collect();
+    refunds::leave_out_refunded(tx, order.id, &mut kept, None).await?;
+    let locale = Locale::from_tag(&kept.locale);
+    let money = |minor| Money::new(minor, edit.priced.currency).view(locale);
+    let mut documents: Vec<EditDocument> = invoicing::credits(tx, order.id, &kept)
+        .await?
+        .into_iter()
+        .map(|c| EditDocument {
+            kind: DocumentKind::CreditNote,
+            total: money(-c.lines.iter().map(|l| l.gross_minor).sum::<i64>()),
+            corrects: Some(c.original.number),
+        })
+        .collect();
+    let invoiced = invoicing::invoice_of(tx, order.id).await?.is_some();
+    let own_invoice = invoiced && !edit.added.is_empty();
+    if own_invoice {
+        documents.push(EditDocument {
+            kind: DocumentKind::Invoice,
+            total: money(edit.added.iter().map(|i| i.price.gross_minor).sum()),
+            corrects: None,
+        });
+    }
+    Ok(Settlement {
+        attempt: payment.attempt_id,
+        refund_minor: less.min(payment.left()),
+        kept,
+        documents,
+        own_invoice,
+    })
+}
+
 async fn check_weight(tx: &mut TenantTx, method: Option<Uuid>, edit: &Edit) -> Result<(), Error> {
     let Some(method) = method.filter(|_| !edit.added.is_empty()) else {
         return Ok(());
@@ -495,8 +676,12 @@ async fn prepare(
     let agreed = agreed(tx, order_id).await?;
     check_editable(tx, &order, &agreed).await?;
     let old = items(tx, order_id).await?;
+    let (refunded, _) = refunds::reversed(tx, order_id).await?;
     let mut removed = BTreeMap::new();
-    let mut add = changes.add.clone();
+    let mut add = Vec::new();
+    for line in &changes.add {
+        add_pieces(&mut add, line)?;
+    }
     let mut seen = HashSet::new();
     for c in &changes.lines {
         if c.quantity < 0 || !seen.insert(c.order_line_id) {
@@ -511,14 +696,22 @@ async fn prepare(
             .ok_or_else(|| conflict("order_changed", "an item is no longer in the order"))?;
         let more = c.quantity - item.quantity();
         if more < 0 {
+            let refunded = refunded.get(&c.order_line_id).map_or(0, |r| r.quantity);
+            if c.quantity < refunded {
+                return Err(conflict(
+                    "already_refunded",
+                    "some of these pieces were already refunded and cannot be removed",
+                ));
+            }
             removed.insert(c.order_line_id, -more);
         } else if more > 0 {
-            add.push(NewLine {
+            let line = NewLine {
                 variant_id: item
                     .variant_id
                     .ok_or_else(|| invalid("unknown_variant", "this variant is not for sale"))?,
                 quantity: more,
-            });
+            };
+            add_pieces(&mut add, &line)?;
         }
     }
     if removed.is_empty() && add.is_empty() {
@@ -537,12 +730,8 @@ async fn prepare(
         ));
     }
     let added = todays_items(tx, &ctx, &agreed, &add).await?;
-    let edit = price_edit(
-        &old,
-        &removed,
-        added,
-        fees(tx, &order, agreed.vat_payer).await?,
-    )?;
+    let charges = charges(tx, &order, agreed.vat_payer).await?;
+    let edit = price_edit(&old, &removed, &refunded, added, charges)?;
     if edit.items.is_empty() {
         return Err(conflict(
             "last_item",
@@ -550,12 +739,31 @@ async fn prepare(
         ));
     }
     check_weight(tx, agreed.shipping_method_id, &edit).await?;
+    let settlement = if is_paid(&order) {
+        Some(settle(tx, &order, &edit).await?)
+    } else {
+        None
+    };
     Ok(Prepared {
         order,
         ctx,
         old,
         edit,
+        settlement,
     })
+}
+
+fn add_pieces(add: &mut Vec<NewLine>, line: &NewLine) -> Result<(), Error> {
+    cart::check_quantity(line.quantity, false)?;
+    if let Some(same) = add.iter_mut().find(|l| l.variant_id == line.variant_id) {
+        same.quantity = same.quantity.saturating_add(line.quantity);
+        return Ok(());
+    }
+    if add.len() >= usize::try_from(cart::MAX_LINES).unwrap_or(usize::MAX) {
+        return Err(cart::too_many_lines());
+    }
+    add.push(line.clone());
+    Ok(())
 }
 
 pub async fn preview(
@@ -578,6 +786,7 @@ pub async fn apply(
     urls: &PublicUrls,
     tenant_id: Uuid,
     actor: &str,
+    may_refund: bool,
     order_id: Uuid,
     key: &str,
     input: &OrderEditInput,
@@ -585,23 +794,30 @@ pub async fn apply(
     let request = Request {
         urls,
         actor,
+        may_refund,
         order_id,
         key,
         input,
     };
-    let (account, payable) = match price_and_write(db, tenant_id, &request, &[]).await? {
-        Step::Answered(answer) => return Ok(answer),
-        Step::CancelFirst { account, intents } => (account, intents),
-    };
-    let stripe = cfg
-        .stripe
-        .as_ref()
-        .ok_or_else(|| Error::Unavailable("stripe is not configured".into()))?;
-    for intent in &payable {
-        stripe.ensure_intent_cancelled(&account, intent).await?;
+    let mut step = price_and_write(db, tenant_id, &request, &[]).await?;
+    if let Step::CancelFirst { account, intents } = &step {
+        let stripe = cfg
+            .stripe
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable("stripe is not configured".into()))?;
+        for intent in intents {
+            stripe.ensure_intent_cancelled(account, intent).await?;
+        }
+        step = price_and_write(db, tenant_id, &request, intents).await?;
     }
-    match price_and_write(db, tenant_id, &request, &payable).await? {
+    match step {
         Step::Answered(answer) => Ok(answer),
+        Step::PayOut { answer, refund } => {
+            if let Err(e) = refunds::resume(db, cfg, urls, tenant_id, refund).await {
+                tracing::warn!(%refund, error = %e, "refund of an order change not final yet");
+            }
+            Ok(answer)
+        }
         Step::CancelFirst { .. } => Err(payments::in_progress()),
     }
 }
@@ -609,6 +825,7 @@ pub async fn apply(
 struct Request<'a> {
     urls: &'a PublicUrls,
     actor: &'a str,
+    may_refund: bool,
     order_id: Uuid,
     key: &'a str,
     input: &'a OrderEditInput,
@@ -616,6 +833,10 @@ struct Request<'a> {
 
 enum Step {
     Answered(Answer),
+    PayOut {
+        answer: Answer,
+        refund: Uuid,
+    },
     CancelFirst {
         account: String,
         intents: Vec<String>,
@@ -638,8 +859,14 @@ async fn price_and_write(
     let mut p = prepare(&mut tx, r.urls, r.order_id, &r.input.changes).await?;
     if p.confirmation() != r.input.confirmation {
         tx.rollback().await?;
-        return Ok(Step::Answered(Answer::Outdated(p.preview())));
+        return Ok(Step::Answered(Answer::Outdated(Box::new(p.preview()))));
     }
+    if p.refund_minor() > 0 && !r.may_refund {
+        return Err(Error::Forbidden {
+            code: "insufficient_role",
+        });
+    }
+    let iban = refunds::clean_iban(r.input.iban.as_deref())?;
     let intents = payable_intents(&mut tx, &p).await?;
     if intents.iter().any(|i| !cancelled.contains(i)) {
         let account = stripe::account(&mut tx).await?.ok_or(Error::NotFound)?;
@@ -649,15 +876,20 @@ async fn price_and_write(
             intents,
         });
     }
-    write(&mut tx, &mut p, r.actor).await?;
-    let body = serde_json::to_value(p.preview()).map_err(bad)?;
+    let shown = p.preview();
+    let refund = write(&mut tx, &mut p, &shown, r.actor, iban).await?;
+    let body = serde_json::to_value(shown).map_err(bad)?;
     idempotency::finish(&mut tx, &op, r.key, 200, &body).await?;
     tx.commit().await?;
-    Ok(Step::Answered(Answer::Applied(body)))
+    let answer = Answer::Applied(body);
+    Ok(match refund {
+        Some(refund) => Step::PayOut { answer, refund },
+        None => Step::Answered(answer),
+    })
 }
 
 async fn payable_intents(tx: &mut TenantTx, p: &Prepared) -> Result<Vec<String>, Error> {
-    if p.new_total() == p.order.total_minor {
+    if p.settlement.is_some() || p.new_total() == p.order.total_minor {
         return Ok(Vec::new());
     }
     Ok(sqlx::query_scalar!(
@@ -670,30 +902,45 @@ async fn payable_intents(tx: &mut TenantTx, p: &Prepared) -> Result<Vec<String>,
     .await?)
 }
 
-async fn write(tx: &mut TenantTx, p: &mut Prepared, actor: &str) -> Result<(), Error> {
+async fn write(
+    tx: &mut TenantTx,
+    p: &mut Prepared,
+    shown: &OrderEditPreview,
+    actor: &str,
+    iban: Option<String>,
+) -> Result<Option<Uuid>, Error> {
     let id = crate::id::new_id();
     move_stock(tx, id, &p.old, &p.edit.items).await?;
     write_items(tx, p).await?;
     write_totals(tx, p).await?;
-    ask_for_payment(tx, p, actor).await?;
     let json = |v: &[Item], total: i64| json!({ "lines": v, "total_minor": total });
     let (old_total, new_total) = (p.order.total_minor, p.new_total());
+    let now = Utc::now();
+    let own_invoice = p.settlement.as_ref().is_some_and(|s| s.own_invoice);
     sqlx::query!(
-        "INSERT INTO order_edits (id, tenant_id, order_id, before, after, actor)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO order_edits (id, tenant_id, order_id, before, after, actor, taxed_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         id,
         tx.tenant_id(),
         p.order.id,
         json(&p.old, old_total),
         json(&p.edit.items, new_total),
-        actor
+        actor,
+        own_invoice.then(|| prague::date(now))
     )
     .execute(&mut **tx)
     .await?;
-    let shown = p.preview();
+    let refund = match p.settlement.take() {
+        Some(s) => settle_paid(tx, p, s, id, actor, iban.clone(), now).await?,
+        None => {
+            ask_for_payment(tx, p, actor).await?;
+            None
+        }
+    };
     let data = json!({ "edit_id": id, "added": shown.added, "removed": shown.removed,
                        "old_total_minor": old_total, "new_total_minor": new_total,
-                       "currency": p.order.currency });
+                       "currency": p.order.currency, "refund": shown.refund,
+                       "documents": shown.documents });
     orders::event(tx, p.order.id, "items_changed", &data, actor).await?;
     audit::record(
         tx,
@@ -704,14 +951,70 @@ async fn write(tx: &mut TenantTx, p: &mut Prepared, actor: &str) -> Result<(), E
         &data,
     )
     .await?;
-    tell_customer(tx, p, id).await
+    tell_customer(tx, p, id, shown, iban).await?;
+    Ok(refund)
 }
 
-async fn tell_customer(tx: &mut TenantTx, p: &Prepared, edit_id: Uuid) -> Result<(), Error> {
+async fn settle_paid(
+    tx: &mut TenantTx,
+    p: &mut Prepared,
+    s: Settlement,
+    edit_id: Uuid,
+    actor: &str,
+    iban: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<Option<Uuid>, Error> {
+    let order_id = p.order.id;
+    let reason = match Locale::from_tag(&p.ctx.locale) {
+        Locale::Cs => "změna objednávky",
+        Locale::Sk => "zmena objednávky",
+        Locale::En => "order changed",
+    };
+    let (edit, why) = (Some(edit_id), Some(reason));
+    let notes = invoicing::issue_credit_notes(tx, order_id, &s.kept, edit, why, actor, now).await?;
+    if s.own_invoice {
+        invoicing::queue_edit_invoice(tx, order_id, edit_id).await?;
+    }
+    if s.refund_minor == 0 {
+        return Ok(None);
+    }
+    p.order.total_minor = p.new_total();
+    let details = RefundDetails {
+        iban,
+        credit_note_id: notes.first().copied(),
+        edit_id: Some(edit_id),
+        ..RefundDetails::default()
+    };
+    let (attempt, amount) = (s.attempt, s.refund_minor);
+    refunds::record_edit_refund(tx, &mut p.order, attempt, amount, reason, actor, &details)
+        .await
+        .map(Some)
+}
+
+async fn tell_customer(
+    tx: &mut TenantTx,
+    p: &Prepared,
+    edit_id: Uuid,
+    shown: &OrderEditPreview,
+    iban: Option<String>,
+) -> Result<(), Error> {
     let (ctx, order_id) = (&p.ctx, p.order.id);
     let o = orders::view(tx, order_id).await?;
     let method = o.payment.method;
-    let token = if method.is_online() {
+    let unpaid = matches!(
+        o.payment.status,
+        PaymentStatus::Unpaid | PaymentStatus::Failed
+    );
+    let refund = shown.refund.as_ref().map(|amount| {
+        json!({ "amount": amount.formatted, "iban": iban.as_deref().unwrap_or_default(),
+                "method": match (method, &iban) {
+                    (MethodKind::Stripe, _) => "card",
+                    (_, Some(_)) => "bank",
+                    _ => "other",
+                } })
+    });
+    let pays_online = unpaid && method.is_online();
+    let token = if pays_online {
         orders::issue_payment_token(tx, order_id).await?
     } else {
         orders::issue_token(tx, order_id).await?
@@ -728,10 +1031,11 @@ async fn tell_customer(tx: &mut TenantTx, p: &Prepared, edit_id: Uuid) -> Result
             locale: &o.locale,
             vars: json!({
                 "order": order_vars(&o, links.href(PlatformLink::Order(&token))),
-                "bank": bank_vars(&o),
+                "bank": if unpaid { bank_vars(&o) } else { Value::Null },
                 "cod": method.is_cod(),
-                "pay_until": due(&o).filter(|_| method.is_online()),
-                "replaced": !method.is_cod() && p.new_total() != p.order.total_minor,
+                "pay_until": due(&o).filter(|_| pays_online),
+                "replaced": unpaid && !method.is_cod() && shown.difference.amount_minor != 0,
+                "refund": refund,
             }),
             idempotency_key: format!("order_changed:{edit_id}"),
             sensitive: true,
@@ -967,8 +1271,9 @@ mod tests {
         let edit = price_edit(
             &[item(0, line.clone())],
             &[(line.id, 1)].into(),
+            &HashMap::new(),
             vec![today(11_200, 1200)],
-            fees(9_900),
+            Charges::Anew(fees(9_900)),
         )
         .unwrap();
         let removed = &edit.removed[0].price;
@@ -997,6 +1302,47 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_refunded_before_and_the_invoiced_shipping_stay_as_they_were() {
+        let line = PricedLine {
+            id: Uuid::from_u128(1),
+            quantity: 3,
+            unit_price_minor: 4_000,
+            tax_rate: TaxRate(2100),
+            base_minor: 12_000,
+            discount_minor: 2_000,
+            gross_minor: 10_000,
+            vat_minor: 1_736,
+            net_minor: 8_264,
+        };
+        let refunded = Reversed {
+            quantity: 1,
+            gross_minor: 3_333,
+            vat_minor: 579,
+        };
+        let shipping = price_fees(vec![line.clone()], fees(9_900)).unwrap().charges;
+        let edit = price_edit(
+            &[item(0, line.clone())],
+            &[(line.id, 1)].into(),
+            &[(line.id, refunded)].into(),
+            vec![today(11_200, 1200)],
+            Charges::AsPaid {
+                currency: Currency::Czk,
+                vat_payer: true,
+                charges: shipping.clone(),
+            },
+        )
+        .unwrap();
+        let (gone, kept) = (&edit.removed[0].price, &edit.priced.lines[0]);
+        assert_eq!((gone.gross_minor, gone.vat_minor), (3_333, 578));
+        assert_eq!((gone.base_minor, gone.discount_minor), (4_000, 667));
+        assert_eq!((kept.quantity, kept.gross_minor), (2, 6_667));
+        assert_eq!(kept.gross_minor - refunded.gross_minor, 3_334);
+        assert_eq!(kept.vat_minor - refunded.vat_minor, 579);
+        assert_eq!(edit.priced.charges, shipping);
+        assert_eq!(edit.priced.total_minor, 6_667 + 11_200 + 9_900);
+    }
+
+    #[test]
     fn an_order_without_vat_gives_back_exactly_what_was_paid() {
         let line = PricedLine {
             id: Uuid::from_u128(1),
@@ -1012,8 +1358,9 @@ mod tests {
         let edit = price_edit(
             &[item(0, line.clone())],
             &[(line.id, 1)].into(),
+            &HashMap::new(),
             vec![],
-            fees(100),
+            Charges::Anew(fees(100)),
         )
         .unwrap();
         let (gone, kept) = (&edit.removed[0].price, &edit.priced.lines[0]);

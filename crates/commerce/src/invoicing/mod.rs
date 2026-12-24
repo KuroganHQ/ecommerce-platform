@@ -262,6 +262,7 @@ async fn insert(
     tx: &mut TenantTx,
     series_id: Uuid,
     order_id: Uuid,
+    edit_id: Option<Uuid>,
     doc: &Document,
     actor: &str,
 ) -> Result<Uuid, Error> {
@@ -270,8 +271,8 @@ async fn insert(
     sqlx::query!(
         "INSERT INTO invoices (id, tenant_id, series_id, kind, number, order_id, original_id,
              issued_on, taxable_supply_date, due_on, currency, vat_payer, document, total_minor,
-             created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+             created_by, edit_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         id,
         tx.tenant_id(),
         series_id,
@@ -286,7 +287,8 @@ async fn insert(
         doc.vat_payer,
         body,
         doc.totals.gross_minor,
-        actor
+        actor,
+        edit_id
     )
     .execute(&mut **tx)
     .await?;
@@ -373,10 +375,10 @@ pub async fn due(tx: &mut TenantTx, order_id: Uuid) -> Result<Due, Error> {
     })
 }
 
-/// The order's invoice, if issued.
+/// The order's own invoice, if issued (pieces added after it have invoices of their own).
 pub async fn invoice_of(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Uuid>, Error> {
     Ok(sqlx::query_scalar!(
-        "SELECT id FROM invoices WHERE order_id = $1 AND kind = 'invoice'",
+        "SELECT id FROM invoices WHERE order_id = $1 AND kind = 'invoice' AND edit_id IS NULL",
         order_id
     )
     .fetch_optional(&mut **tx)
@@ -385,6 +387,7 @@ pub async fn invoice_of(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Uuid
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Missing {
+    edit: Option<Uuid>,
     duzp: NaiveDate,
     paid: bool,
 }
@@ -392,11 +395,28 @@ struct Missing {
 async fn missing(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Missing>, Error> {
     if invoice_of(tx, order_id).await?.is_none() {
         return Ok(match due(tx, order_id).await? {
-            Due::On { duzp, paid } => Some(Missing { duzp, paid }),
+            Due::On { duzp, paid } => Some(Missing {
+                edit: None,
+                duzp,
+                paid,
+            }),
             Due::No => None,
         });
     }
-    Ok(None)
+    Ok(sqlx::query!(
+        r#"SELECT id, taxed_on AS "taxed_on!" FROM order_edits e
+           WHERE order_id = $1 AND taxed_on IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.edit_id = e.id AND i.kind = 'invoice')
+           ORDER BY created_at, id LIMIT 1"#,
+        order_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .map(|e| Missing {
+        edit: Some(e.id),
+        duzp: e.taxed_on,
+        paid: true,
+    }))
 }
 
 pub async fn ensure_no_invoice_pending(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
@@ -409,6 +429,19 @@ pub async fn ensure_no_invoice_pending(tx: &mut TenantTx, order_id: Uuid) -> Res
     })
 }
 
+async fn keep_added(tx: &mut TenantTx, edit: Uuid, src: &mut OrderSource) -> Result<(), Error> {
+    let before = sqlx::query_scalar!(
+        r#"SELECT (l->>'id')::uuid AS "id!"
+           FROM order_edits, jsonb_array_elements(before->'lines') l WHERE order_edits.id = $1"#,
+        edit
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    src.lines.retain(|l| !before.contains(&l.id));
+    src.charges.clear();
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Issued {
     New(Uuid),
@@ -418,8 +451,8 @@ pub enum Issued {
     RateUnavailable,
 }
 
-/// Issues the order's invoice if its scenario is due (idempotent). Runs its own transactions:
-/// the ČNB fixing is fetched between them.
+/// Issues the invoice that is due for the order, or for the pieces a change added (idempotent).
+/// Runs its own transactions: the ČNB fixing is fetched between them.
 pub async fn issue(
     db: &PgPool,
     rates: &Rates,
@@ -432,7 +465,7 @@ pub async fn issue(
         let issued = invoice_of(&mut tx, order_id).await?;
         return Ok(issued.map_or(Issued::NotDue, Issued::Existing));
     };
-    let Missing { duzp, paid } = next;
+    let Missing { edit, duzp, paid } = next;
     let (supplier, _, _) = supplier(&mut tx).await?;
     let src = order_source(&mut tx, order_id).await?;
     tx.commit().await?;
@@ -480,7 +513,10 @@ pub async fn issue(
         return Ok(issued.map_or(Issued::NotDue, Issued::Existing));
     }
     let mut src = order_source(&mut tx, order_id).await?;
-    crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src, None).await?;
+    match edit {
+        Some(edit) => keep_added(&mut tx, edit, &mut src).await?,
+        None => crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src, None).await?,
+    }
     if src.lines.is_empty() && src.charges.is_empty() {
         return Ok(Issued::NotDue);
     }
@@ -499,7 +535,7 @@ pub async fn issue(
             rate,
         },
     );
-    let id = insert(&mut tx, series, order_id, &doc, "system").await?;
+    let id = insert(&mut tx, series, order_id, edit, &doc, "system").await?;
     tx.commit().await?;
     Ok(Issued::New(id))
 }
@@ -532,6 +568,18 @@ async fn warn_delayed(
         .await?;
     }
     tx.commit().await?;
+    Ok(())
+}
+
+pub(crate) async fn queue_edit_invoice(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Uuid,
+) -> Result<(), Error> {
+    let mut job = NewJob::new(ISSUE_JOB, json!({ "payload": { "order_id": order_id } }));
+    job.tenant_id = Some(tx.tenant_id());
+    job.idempotency_key = Some(format!("invoice_issue_edit:{edit_id}"));
+    queue::enqueue(&mut **tx, &job).await?;
     Ok(())
 }
 
@@ -606,6 +654,7 @@ pub async fn issue_credit_notes(
     tx: &mut TenantTx,
     order_id: Uuid,
     kept: &OrderSource,
+    edit_id: Option<Uuid>,
     reason: Option<&str>,
     actor: &str,
     now: DateTime<Utc>,
@@ -635,7 +684,7 @@ pub async fn issue_credit_notes(
         if let (Some(orig), Some(this)) = (&c.invoice.czk_recap, doc.czk_recap.as_mut()) {
             document::settle_czk_residual(&c.invoice, orig, &c.prior, &doc.vat_recap, this);
         }
-        issued.push(insert(tx, series, order_id, &doc, actor).await?);
+        issued.push(insert(tx, series, order_id, edit_id, &doc, actor).await?);
     }
     Ok(issued)
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT attempt_id, amount_minor, status, credit_note_id, iban, reason, retry_of\n         FROM refunds WHERE id = $1",
+  "query": "SELECT attempt_id, amount_minor, status, credit_note_id, iban, reason, retry_of, edit_id\n         FROM refunds WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,17 @@
             "name": "retry_of"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "edit_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "edit_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -93,8 +104,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "05478c8e2d39c0778b849da7ebb23fe631bfa9e4fe5b85095285b34c047bf6dc"
+  "hash": "df4edfe09e76aeee13979a573f9927417e5e801f759428e56b6b7b4c0d72dbb2"
 }

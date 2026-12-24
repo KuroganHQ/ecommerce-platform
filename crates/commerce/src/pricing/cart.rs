@@ -494,7 +494,6 @@ pub(crate) fn price_fees(lines: Vec<PricedLine>, fees: Fees) -> Result<PricedCar
     for l in &lines {
         *goods_by_rate.entry(l.tax_rate).or_default() += l.gross_minor;
     }
-    let goods_discount: i64 = lines.iter().map(|l| l.discount_minor).sum();
     let goods: i64 = lines.iter().map(|l| l.gross_minor).sum();
     let fallback = fees.fallback_rate;
 
@@ -528,10 +527,18 @@ pub(crate) fn price_fees(lines: Vec<PricedLine>, fees: Fees) -> Result<PricedCar
     {
         charges.push(c);
     }
+    Ok(add_up(fees.currency, fees.vat_payer, lines, charges))
+}
 
+pub(crate) fn add_up(
+    currency: Currency,
+    vat_payer: bool,
+    lines: Vec<PricedLine>,
+    charges: Vec<PricedCharge>,
+) -> PricedCart {
     // A non-payer shows no recap; a payer's recap covers goods and taxed charge portions.
     let mut recap: BTreeMap<TaxRate, VatRecapRow> = BTreeMap::new();
-    if fees.vat_payer {
+    if vat_payer {
         let rows = lines
             .iter()
             .map(|l| (l.tax_rate, l.gross_minor, l.vat_minor))
@@ -554,19 +561,22 @@ pub(crate) fn price_fees(lines: Vec<PricedLine>, fees: Fees) -> Result<PricedCar
         }
     }
 
-    let total = goods + charges.iter().map(|c| c.gross_minor).sum::<i64>();
-    Ok(PricedCart {
-        currency: fees.currency,
+    let goods: i64 = lines.iter().map(|l| l.gross_minor).sum();
+    let discounts = lines.iter().map(|l| l.discount_minor);
+    PricedCart {
+        currency,
         vat_minor: lines.iter().map(|l| l.vat_minor).sum::<i64>()
             + charges.iter().map(|c| c.vat_minor).sum::<i64>(),
-        discount_minor: goods_discount + charges.iter().map(|c| c.discount_minor).sum::<i64>(),
+        discount_minor: discounts
+            .chain(charges.iter().map(|c| c.discount_minor))
+            .sum(),
         coupon_code: None,
         goods_minor: goods,
-        total_minor: total,
+        total_minor: goods + charges.iter().map(|c| c.gross_minor).sum::<i64>(),
         lines,
         charges,
         vat_recap: recap.into_values().collect(),
-    })
+    }
 }
 
 /// Amounts reversed for returned units of an order line.

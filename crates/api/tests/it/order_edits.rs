@@ -19,9 +19,7 @@ use crate::payments;
 
 #[derive(Clone, Default)]
 pub(crate) struct StripeStub {
-    /// What Stripe answers to a refund; empty while Stripe is down.
     pub(crate) refunds_are: Arc<Mutex<&'static str>>,
-    /// Amount per refund id.
     pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
@@ -287,7 +285,7 @@ impl Ctx {
         assert_eq!((got, &body["code"]), (status, &json!(code)), "{changes}");
     }
 
-    async fn open_form(&self, placed: &Placed, attempt: Uuid) -> (StatusCode, Value) {
+    pub(crate) async fn open_form(&self, placed: &Placed, attempt: Uuid) -> (StatusCode, Value) {
         let url = format!("{}/payment-attempts/{attempt}/init", placed.page);
         let call = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
         let (status, body, _) = self.pay.sf(call).await;
@@ -468,7 +466,8 @@ async fn a_card_order_is_paid_once_with_the_new_total(db: PgPool) {
     assert_eq!(paid["order"]["payment"]["status"], "paid");
     assert_eq!(paid["attempts"][1]["amount_minor"], 35_700);
     assert_eq!(c.invoice_total(id).await, (3, 35_700));
-    c.refused(id, &c.one_more(), conflict, "order_paid").await;
+    c.refused(id, &c.one_more(), conflict, "payment_exception")
+        .await;
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -631,7 +630,7 @@ async fn cash_on_delivery_collects_the_new_total_until_a_label_exists(db: PgPool
         ),
         (
             "UPDATE orders SET status = 'confirmed', payment_status = 'paid' WHERE id = $1",
-            "order_paid",
+            "cash_collected",
         ),
     ] {
         c.sql(sql, id).await;

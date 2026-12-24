@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM invoices WHERE order_id = $1 AND kind = 'invoice'",
+  "query": "SELECT id FROM invoices WHERE order_id = $1 AND kind = 'invoice' AND edit_id IS NULL",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "4a98455332fb99d998aa042034fb3f3a52c35276d95bfec14c25aa31896e6088"
+  "hash": "2c8a7c8eb1c04e6a128aef18e148a8ec7312b1df59fb4ccea8d3b290a2490ad7"
 }

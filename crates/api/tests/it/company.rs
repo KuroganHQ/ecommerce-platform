@@ -1117,6 +1117,104 @@ async fn a_refund_stripe_accepted_answers_success_when_the_parcel_leaves_meanwhi
     sold.assert_documents_match_the_money().await;
 }
 
+impl Sold<'_> {
+    async fn owner_sends(&self, path: &str, body: Value) -> Value {
+        let call = Call::post(path, body).key("k").tenant(self.c.shop.tenant);
+        let (status, body, _) = call.token(&sign(&claims("owner"))).send(&self.c.s).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn owner_changes(&self, changes: Value) -> Value {
+        let url = format!("/admin/v1/orders/{}/edits", self.order);
+        let shown = self
+            .owner_sends(&format!("{url}/preview"), changes.clone())
+            .await;
+        let confirmed = json!({"changes": changes, "confirmation": shown["confirmation"]});
+        assert_eq!(self.owner_sends(&url, confirmed).await, shown);
+        shown
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_in_euros_credits_at_the_old_rate_and_invoices_at_todays(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(None).await;
+    sold.paid_by_card().await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE payment_attempts SET completed_at = now() - interval '3 days'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let paid_on = commerce::invoicing::prague::date(chrono::Utc::now() - chrono::Duration::days(3));
+    let fixing = commerce::invoicing::cnb::Fixing {
+        date: paid_on,
+        rates: vec![("EUR".into(), 1, 25_000)],
+    };
+    commerce::invoicing::cnb::store(&c.runtime, &fixing)
+        .await
+        .unwrap();
+    let commerce::invoicing::Issued::New(first) = sold.issue().await else {
+        panic!("no invoice on payment");
+    };
+    let issued = sold.document(first).await;
+    assert_eq!(issued.czk_recap.as_ref().unwrap().rate.rate_milli, 25_000);
+
+    card.answers("succeeded");
+    sold.owner_changes(
+        json!({"lines": [{"order_line_id": sold.line, "quantity": 1}],
+                               "add": [{"variant_id": c.shop.variants[1]}]}),
+    )
+    .await;
+    let commerce::invoicing::Issued::New(added) = sold.issue().await else {
+        panic!("no invoice for the added item");
+    };
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let note: Uuid = sqlx::query_scalar("SELECT id FROM invoices WHERE kind = 'credit_note'")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let (note, added) = (sold.document(note).await, sold.document(added).await);
+    let rate =
+        |d: &commerce::invoicing::document::Document| d.czk_recap.as_ref().unwrap().rate.rate_milli;
+    assert_eq!((rate(&note), rate(&added)), (25_000, 24_305));
+    assert_eq!(note.totals.gross_minor, -1_040);
+    assert_eq!(added.totals.gross_minor, 600);
+    assert_eq!(sold.document(first).await, issued);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_exempt_paid_order_loses_an_item_and_is_invoiced_for_the_rest(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("failed");
+    let shown = sold
+        .owner_changes(json!({"lines": [{"order_line_id": sold.line, "quantity": 2}]}))
+        .await;
+    assert_eq!(shown["refund"]["amount_minor"], 422);
+    assert_eq!(shown["documents"], json!([]));
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let refund: Uuid = sqlx::query_scalar("SELECT id FROM refunds WHERE status = 'failed'")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    card.answers("succeeded");
+    let retry = format!("/admin/v1/refunds/{refund}/retry");
+    let again = sold.owner_sends(&retry, json!({})).await;
+    assert_eq!(again["amount_minor"], 422);
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT - 422);
+    assert_eq!(sold.credit_notes().await, 0);
+}
+
 impl Ctx {
     async fn revoke_capability_while_vies_answers(&self, asked: usize) {
         while self.vies.asked().len() < asked {
