@@ -17,7 +17,7 @@ worker: agent loop ── converse (Anthropic tool use | fake agent) ──► m
           │ run_checks ─► revision (change = 'ai', ai_run_id) ─► themes.build ─► builder (WP23)
           │               ◄── poll status ready | failed + failures
           └─► ai_theme_runs: transcript, steps, counters, diff, report, summary, status
-admin: progress (poll), diff, check report ─► accept ─► normal preview / publish (A9) ─► rollback
+admin: progress + preview of the newest built version (poll), diff, check report ─► accept ─► normal preview / publish (A9) ─► rollback
 ```
 
 - **The loop runs in the worker, outside the sandbox (A6).** The model only ever sees file
@@ -91,6 +91,12 @@ A run keeps: the transcript (the API history, append-only, thinking blocks inclu
 steps (tool, path, ok, short detail) the admin shows as progress, the diff from the base
 revision's source (unified, `similar`, ≤ 1 MB), the last check report, the model's summary,
 counters and usage (`ai_usage.feature = 'theme_edit'`).
+
+The admin shows the newest built version of a run while its checks still run, and keeps the last one
+when the run fails or is stopped. The mark says passed once the version on screen has passed, else
+that checks are still running while the run goes on, else that it did not pass. Accept needs a
+finished run whose final version is the one on screen. Only a new build reloads the frame, on the
+home page: every version has its own preview host, so the admin cannot see which page was open.
 
 Every `run_checks` is a normal revision (`change = 'ai'`, `ai_run_id`, the prompt) so the
 gates, previews and screenshots of WP23 apply unchanged. **An AI revision that was never

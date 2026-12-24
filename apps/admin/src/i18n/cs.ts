@@ -1452,6 +1452,19 @@ export const cs: Dictionary = {
       details: "Zobrazit kroky a kód",
       acceptHint:
         "Nejdřív se podívejte na náhled. Přijetím se obchod ještě nezmění: verzi zveřejníte v dalším kroku.",
+      phases: {
+        waiting: "Čeká, až na ni přijde řada.",
+        reading: "AI si čte váš vzhled.",
+        changing: "AI mění vzhled.",
+        building: "Sestavujeme novou verzi.",
+        checking: "Kontrolujeme novou verzi: rychlost, přístupnost a nákup.",
+      },
+      marks: {
+        running: "Kontroly ještě běží",
+        passed: "Prošla všemi kontrolami",
+        failed: "Neprošla kontrolami",
+      },
+      stopped: "Úprava byla zastavena, proto ji nejde přijmout.",
     },
     viewShop: "Zobrazit obchod",
     now: "Váš obchod teď",
@@ -1549,6 +1562,8 @@ export const cs: Dictionary = {
     parts: "Části stránky",
     pendingShortText:
       "Sestavíme ji, zkontrolujeme přístupnost a velikost skriptů a pořídíme obrázky. Obvykle to trvá asi minutu. Stránku můžete opustit.",
+    previewWidth: "Šířka náhledu",
+    widths: { phone: "Telefon", computer: "Počítač" },
   },
   nav: {
     themes: "Vzhled obchodu",
