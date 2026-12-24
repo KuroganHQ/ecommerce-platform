@@ -658,14 +658,8 @@ pub async fn returned_to_sender(
         "paid" | "partially_refunded" | "refunded"
     );
     // The correction needs the dispatch invoice (A17): refuse before anything changes.
-    if unpaid
-        && invoicing::invoice_of(tx, order_id).await?.is_none()
-        && invoicing::expects_invoice(tx, order_id).await?
-    {
-        return Err(Error::Conflict {
-            code: "invoice_pending",
-            detail: "the order's invoice is being issued; retry in a moment".into(),
-        });
+    if unpaid {
+        invoicing::ensure_no_invoice_pending(tx, order_id).await?;
     }
     apply_fulfillment(tx, order_id, FulfillmentCommand::ReturnToSender, actor).await?;
     // Withdrawals may have made the order `returned` already (e.g. refunded on proof).
@@ -702,33 +696,10 @@ pub async fn returned_to_sender(
     // Withdrawn goods came back with the parcel (restocked just above): their withdrawals
     // count as received, so they can be refunded.
     crate::withdrawals::received_with_parcel(tx, order_id).await?;
-    if unpaid && invoicing::invoice_of(tx, order_id).await?.is_some() {
-        let src = invoicing::order_source(tx, order_id).await?;
-        let mut doc_lines = Vec::new();
-        for l in &src.lines {
-            doc_lines.push(invoicing::document::refunded_goods_line(
-                l,
-                l.quantity,
-                l.total_minor,
-                l.tax_minor,
-            ));
-        }
-        for c in &src.charges {
-            doc_lines.extend(invoicing::document::refunded_charge_lines(
-                c,
-                &src.locale,
-                src.vat_payer,
-            ));
-        }
-        invoicing::issue_credit_note(
-            tx,
-            order_id,
-            doc_lines,
-            Some("returned_to_sender".into()),
-            actor,
-            now,
-        )
-        .await?;
+    if unpaid {
+        let kept = invoicing::order_source(tx, order_id).await?.emptied();
+        let reason = Some("returned_to_sender");
+        invoicing::issue_credit_notes(tx, order_id, &kept, reason, actor, now).await?;
     }
     orders::event(
         tx,

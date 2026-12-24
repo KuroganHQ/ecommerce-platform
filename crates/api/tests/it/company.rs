@@ -839,6 +839,7 @@ struct Card {
     /// What Stripe answers to a payout; empty while Stripe is down.
     answer: Arc<Mutex<String>>,
     payouts: Arc<Mutex<usize>>,
+    held: Arc<tokio::sync::RwLock<()>>,
 }
 
 impl Card {
@@ -856,10 +857,14 @@ impl Card {
                     if status.is_empty() {
                         return Err(StatusCode::INTERNAL_SERVER_ERROR);
                     }
-                    let mut payouts = card.payouts.lock().unwrap();
-                    *payouts += 1;
+                    let n = {
+                        let mut payouts = card.payouts.lock().unwrap();
+                        *payouts += 1;
+                        *payouts
+                    };
+                    drop(card.held.read().await);
                     Ok(axum::Json(
-                        json!({"id": format!("re_{payouts}"), "status": status}),
+                        json!({"id": format!("re_{n}"), "status": status}),
                     ))
                 },
             ),
@@ -1048,6 +1053,66 @@ async fn a_refund_that_failed_before_dispatch_stays_on_the_invoice(db: PgPool) {
     assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
     sold.stripe_settles("failed").await;
     assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT);
+    assert_eq!(sold.credit_notes().await, 0);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_that_fails_after_dispatch_is_made_again_without_a_credit_note(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("pending");
+    assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT - 422);
+    sold.stripe_settles("failed").await;
+    card.answers("succeeded");
+    assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
+    assert_eq!(sold.credit_notes().await, 0);
+    sold.assert_documents_match_the_money().await;
+    assert_eq!(sold.staff_refunds_one().await.0, StatusCode::CREATED);
+    assert_eq!(sold.credit_notes().await, 1);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_accepted_while_the_invoice_waits_for_a_rate_is_left_out_of_it(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    let (status, _) = sold.staff_refunds_one().await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    sold.dispatch().await;
+    card.answers("succeeded");
+    sold.refund_job_runs().await;
+    let commerce::invoicing::Issued::New(id) = sold.issue().await else {
+        panic!("no invoice once the rate is there");
+    };
+    assert_eq!(sold.document(id).await.totals.gross_minor, EXEMPT - 422);
+    assert_eq!(sold.credit_notes().await, 0);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_stripe_accepted_answers_success_when_the_parcel_leaves_meanwhile(db: PgPool) {
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    card.answers("succeeded");
+    let answering = card.held.write().await;
+    let ((status, body), ()) = tokio::join!(sold.staff_refunds_one(), async {
+        while *card.payouts.lock().unwrap() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        sold.dispatch().await;
+        drop(answering);
+    });
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["refund"]["status"], "succeeded");
+    assert!(matches!(
+        sold.issue().await,
+        commerce::invoicing::Issued::New(_)
+    ));
     assert_eq!(sold.credit_notes().await, 0);
     sold.assert_documents_match_the_money().await;
 }

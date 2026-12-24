@@ -384,6 +384,32 @@ pub async fn invoice_of(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Uuid
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Missing {
+    duzp: NaiveDate,
+    paid: bool,
+}
+
+async fn missing(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Missing>, Error> {
+    if invoice_of(tx, order_id).await?.is_none() {
+        return Ok(match due(tx, order_id).await? {
+            Due::On { duzp, paid } => Some(Missing { duzp, paid }),
+            Due::No => None,
+        });
+    }
+    Ok(None)
+}
+
+pub async fn ensure_no_invoice_pending(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
+    if missing(tx, order_id).await?.is_none() {
+        return Ok(());
+    }
+    Err(Error::Conflict {
+        code: "invoice_pending",
+        detail: "the order's invoice is being issued; retry in a moment".into(),
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Issued {
     New(Uuid),
     Existing(Uuid),
@@ -402,14 +428,13 @@ pub async fn issue(
     now: DateTime<Utc>,
 ) -> Result<Issued, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    if let Some(id) = invoice_of(&mut tx, order_id).await? {
-        return Ok(Issued::Existing(id));
-    }
-    let Due::On { duzp, paid } = due(&mut tx, order_id).await? else {
-        return Ok(Issued::NotDue);
+    let Some(next) = missing(&mut tx, order_id).await? else {
+        let issued = invoice_of(&mut tx, order_id).await?;
+        return Ok(issued.map_or(Issued::NotDue, Issued::Existing));
     };
+    let Missing { duzp, paid } = next;
     let (supplier, _, _) = supplier(&mut tx).await?;
-    let mut src = order_source(&mut tx, order_id).await?;
+    let src = order_source(&mut tx, order_id).await?;
     tx.commit().await?;
 
     let rate = if document::needs_czk_recap(src.vat_payer, &supplier.country, src.currency) {
@@ -450,14 +475,14 @@ pub async fn issue(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     // Serializes with a concurrent issue of the same order (the unique index backs it up).
     orders::lock(&mut tx, order_id).await?;
-    if let Some(id) = invoice_of(&mut tx, order_id).await? {
-        return Ok(Issued::Existing(id));
+    if missing(&mut tx, order_id).await? != Some(next) {
+        let issued = invoice_of(&mut tx, order_id).await?;
+        return Ok(issued.map_or(Issued::NotDue, Issued::Existing));
     }
-    if src.vat_treatment == VatTreatment::IntraEuExempt {
-        crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src).await?;
-        if src.lines.is_empty() && src.charges.is_empty() {
-            return Ok(Issued::NotDue);
-        }
+    let mut src = order_source(&mut tx, order_id).await?;
+    crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src, None).await?;
+    if src.lines.is_empty() && src.charges.is_empty() {
+        return Ok(Issued::NotDue);
     }
     let today = prague::date(now);
     let (series, number) = next_number(&mut tx, DocumentKind::Invoice, today.year()).await?;
@@ -521,78 +546,98 @@ pub fn delayed_issue_job(tenant_id: Uuid, order_id: Uuid, now: DateTime<Utc>) ->
     job
 }
 
-/// Whether the order has (or will get) an invoice, so a refund must come with a credit note.
-pub async fn expects_invoice(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
-    Ok(matches!(due(tx, order_id).await?, Due::On { .. }))
+#[derive(Debug, Clone)]
+pub struct Credit {
+    pub original: OriginalRef,
+    pub lines: Vec<DocLine>,
+    invoice: Document,
+    prior: Vec<Document>,
 }
 
-/// Issues a credit note for refunded allocations (`lines` positive) in the caller's
-/// transaction. The CZK recap uses the original invoice's rate. `409 invoice_pending` when the
-/// order should have an invoice that is not issued yet.
-pub async fn issue_credit_note(
+pub async fn credits(
     tx: &mut TenantTx,
     order_id: Uuid,
-    lines: Vec<DocLine>,
-    reason: Option<String>,
+    kept: &OrderSource,
+) -> Result<Vec<Credit>, Error> {
+    let mut invoices = Vec::new();
+    let mut notes = Vec::new();
+    for r in sqlx::query!(
+        "SELECT id, number, issued_on, original_id, document FROM invoices WHERE order_id = $1
+         ORDER BY created_at, id",
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        let doc: Document = serde_json::from_value(r.document)
+            .map_err(|e| Error::Internal(format!("stored invoice {}: {e}", r.id)))?;
+        match r.original_id {
+            Some(original) => notes.push((original, doc)),
+            None => invoices.push((
+                OriginalRef {
+                    id: r.id,
+                    number: r.number,
+                    issued_on: r.issued_on,
+                },
+                doc,
+            )),
+        }
+    }
+    Ok(invoices
+        .into_iter()
+        .map(|(original, invoice)| {
+            let of_invoice = notes.iter().filter(|(id, _)| *id == original.id);
+            let prior: Vec<Document> = of_invoice.map(|(_, note)| note.clone()).collect();
+            Credit {
+                lines: document::to_credit(&invoice, &prior, kept),
+                original,
+                invoice,
+                prior,
+            }
+        })
+        .filter(|c| !c.lines.is_empty())
+        .collect())
+}
+
+/// Issues the [`credits`] of an order in the caller's transaction, under the order lock. The CZK
+/// recap uses the original invoice's rate. None when no invoice exists yet: the one issued later
+/// leaves out what went back.
+pub async fn issue_credit_notes(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    kept: &OrderSource,
+    reason: Option<&str>,
     actor: &str,
     now: DateTime<Utc>,
-) -> Result<Option<Uuid>, Error> {
-    let Some(original_id) = invoice_of(tx, order_id).await? else {
-        if expects_invoice(tx, order_id).await? {
-            return Err(Error::Conflict {
-                code: "invoice_pending",
-                detail: "the order's invoice is being issued; retry in a moment".into(),
-            });
-        }
-        return Ok(None);
-    };
-    let original = sqlx::query!(
-        "SELECT number, issued_on, document FROM invoices WHERE id = $1",
-        original_id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    let orig_doc: Document = serde_json::from_value(original.document)
-        .map_err(|e| Error::Internal(format!("stored invoice {original_id}: {e}")))?;
-    let src = order_source(tx, order_id).await?;
+) -> Result<Vec<Uuid>, Error> {
+    let mut issued = Vec::new();
     let today = prague::date(now);
-    let (series, number) = next_number(tx, DocumentKind::CreditNote, today.year()).await?;
-    let payment = PaymentInfo {
-        paid: true,
-        ..orig_doc.payment.clone()
-    };
-    let mut doc = document::credit_note(
-        &src,
-        Issue {
-            number,
-            issued_on: today,
-            taxable_supply_date: today,
-            due_on: today,
-            supplier: orig_doc.supplier.clone(),
-            payment,
-            rate: orig_doc.czk_recap.as_ref().map(|r| r.rate),
-        },
-        lines,
-        OriginalRef {
-            id: original_id,
-            number: original.number,
-            issued_on: original.issued_on,
-        },
-        reason,
-    );
-    if let (Some(orig), Some(this)) = (&orig_doc.czk_recap, doc.czk_recap.as_mut()) {
-        let prior = sqlx::query_scalar!(
-            "SELECT document FROM invoices WHERE original_id = $1",
-            original_id
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .filter_map(|d| serde_json::from_value::<Document>(d).ok())
-        .collect::<Vec<_>>();
-        document::settle_czk_residual(&orig_doc, orig, &prior, &doc.vat_recap, this);
+    for c in credits(tx, order_id, kept).await? {
+        let (series, number) = next_number(tx, DocumentKind::CreditNote, today.year()).await?;
+        let mut doc = document::credit_note(
+            kept,
+            Issue {
+                number,
+                issued_on: today,
+                taxable_supply_date: today,
+                due_on: today,
+                supplier: c.invoice.supplier.clone(),
+                payment: PaymentInfo {
+                    paid: true,
+                    ..c.invoice.payment.clone()
+                },
+                rate: c.invoice.czk_recap.as_ref().map(|r| r.rate),
+            },
+            c.lines,
+            c.original,
+            reason.map(str::to_owned),
+        );
+        if let (Some(orig), Some(this)) = (&c.invoice.czk_recap, doc.czk_recap.as_mut()) {
+            document::settle_czk_residual(&c.invoice, orig, &c.prior, &doc.vat_recap, this);
+        }
+        issued.push(insert(tx, series, order_id, &doc, actor).await?);
     }
-    Ok(Some(insert(tx, series, order_id, &doc, actor).await?))
+    Ok(issued)
 }
 
 // ---------------------------------------------------------------------------------------

@@ -249,6 +249,17 @@ pub struct OrderSource {
     pub customer: Customer,
 }
 
+impl OrderSource {
+    #[must_use]
+    pub fn emptied(self) -> Self {
+        Self {
+            lines: Vec::new(),
+            charges: Vec::new(),
+            ..self
+        }
+    }
+}
+
 /// Issue data decided by the caller (scenario, numbering, rate).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
@@ -298,7 +309,7 @@ fn line_name(l: &SourceLine) -> String {
 
 /// Doc lines of a charge: one per VAT portion (A15 step 5); a charge without VAT (rounding
 /// outside the base, non-VAT payers) is one line outside the VAT base.
-fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> Vec<DocLine> {
+fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool) -> Vec<DocLine> {
     let name = charge_name(c.kind, locale, &c.name);
     let taxed: Vec<&ChargePortion> = c
         .portions
@@ -312,11 +323,11 @@ fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> V
             name,
             sku: None,
             quantity: 1,
-            unit_gross_minor: sign * c.total_minor,
-            gross_minor: sign * c.total_minor,
+            unit_gross_minor: c.total_minor,
+            gross_minor: c.total_minor,
             vat_rate: None,
             vat_minor: 0,
-            net_minor: sign * c.total_minor,
+            net_minor: c.total_minor,
         }];
     }
     taxed
@@ -327,11 +338,11 @@ fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> V
             name: name.clone(),
             sku: None,
             quantity: 1,
-            unit_gross_minor: sign * p.gross_minor,
-            gross_minor: sign * p.gross_minor,
+            unit_gross_minor: p.gross_minor,
+            gross_minor: p.gross_minor,
             vat_rate: Some(p.tax_rate),
-            vat_minor: sign * p.vat_minor,
-            net_minor: sign * p.net_minor,
+            vat_minor: p.vat_minor,
+            net_minor: p.net_minor,
         })
         .collect()
 }
@@ -453,7 +464,7 @@ pub fn invoice(src: &OrderSource, issue: Issue) -> Document {
         })
         .collect();
     for c in &src.charges {
-        lines.extend(charge_lines(c, &src.locale, src.vat_payer, 1));
+        lines.extend(charge_lines(c, &src.locale, src.vat_payer));
     }
     assemble(DocumentKind::Invoice, src, issue, lines, None, None)
 }
@@ -578,29 +589,45 @@ pub fn settle_czk_residual(
     this_czk.vat_minor = this_czk.rows.iter().map(|r| r.vat_minor).sum();
 }
 
-/// A refunded goods line as a (positive) document line.
-pub fn refunded_goods_line(l: &SourceLine, quantity: i32, gross: i64, vat: i64) -> DocLine {
-    DocLine {
-        kind: LineKind::Goods,
-        order_line_id: Some(l.id),
-        name: line_name(l),
-        sku: Some(l.sku.clone()),
-        quantity,
-        unit_gross_minor: if quantity > 0 {
-            gross / i64::from(quantity)
-        } else {
-            gross
-        },
-        gross_minor: gross,
-        vat_rate: Some(l.tax_rate),
-        vat_minor: vat,
-        net_minor: gross - vat,
-    }
-}
-
-/// A refunded charge as (positive) document lines, whole.
-pub fn refunded_charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool) -> Vec<DocLine> {
-    charge_lines(c, locale, vat_payer, 1)
+pub fn to_credit(invoice: &Document, credited: &[Document], kept: &OrderSource) -> Vec<DocLine> {
+    let credited: Vec<&DocLine> = credited.iter().flat_map(|d| &d.lines).collect();
+    let goods = |l: &DocLine, id: Uuid| {
+        let (mut quantity, mut gross, mut vat) = (l.quantity, l.gross_minor, l.vat_minor);
+        for c in credited.iter().filter(|c| c.order_line_id == Some(id)) {
+            quantity -= c.quantity;
+            gross += c.gross_minor;
+            vat += c.vat_minor;
+        }
+        if let Some(k) = kept.lines.iter().find(|k| k.id == id) {
+            quantity -= k.quantity;
+            gross -= k.total_minor;
+            vat -= k.tax_minor;
+        }
+        (quantity > 0).then(|| DocLine {
+            quantity,
+            unit_gross_minor: gross / i64::from(quantity),
+            gross_minor: gross,
+            vat_minor: vat,
+            net_minor: gross - vat,
+            ..l.clone()
+        })
+    };
+    let charge = |l: &DocLine| {
+        let kept = kept
+            .charges
+            .iter()
+            .any(|c| LineKind::from(c.kind) == l.kind);
+        let done = credited.iter().any(|c| c.kind == l.kind);
+        (!kept && !done).then(|| l.clone())
+    };
+    invoice
+        .lines
+        .iter()
+        .filter_map(|l| match l.order_line_id {
+            Some(id) => goods(l, id),
+            None => charge(l),
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------
