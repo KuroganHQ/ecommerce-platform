@@ -12,7 +12,6 @@ use crate::{capability, orders};
 pub enum Access {
     Read,
     Pay,
-    /// Pays with nothing but the emailed link.
     PayByLink,
 }
 
@@ -44,7 +43,6 @@ pub async fn authorize(
     by_link(tx, order, link.as_deref().unwrap_or_default()).await
 }
 
-/// What the emailed order link `token` allows by itself.
 pub async fn link(tx: &mut TenantTx, order: Uuid, token: &str) -> Result<Access, Error> {
     by_link(tx, order, &capability::hash(token)).await
 }

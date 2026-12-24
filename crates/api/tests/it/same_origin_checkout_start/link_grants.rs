@@ -639,6 +639,8 @@ async fn a_payment_link_pays_only_its_own_order_and_only_while_it_is_unpaid(db: 
 
     for ended in [
         "UPDATE orders SET payment_expires_at = now() - interval '1 second' WHERE id = $1",
+        "UPDATE orders SET payment_expires_at = now() + interval '1 day', status = 'cancelled'
+         WHERE id = $1",
         "UPDATE orders SET payment_expires_at = now() + interval '1 day', status = 'confirmed',
              payment_status = 'paid' WHERE id = $1",
     ] {
@@ -648,6 +650,12 @@ async fn a_payment_link_pays_only_its_own_order_and_only_while_it_is_unpaid(db: 
             let (status, view) = c.on_order(Call::get(&order), None, grant).await;
             assert_eq!(status, StatusCode::OK, "the link still reads: {view}");
             assert_eq!(view["payment"]["can_pay"], false, "{ended}");
+            let init = format!(
+                "{order}/payment-attempts/{}/init",
+                placed["payment"]["attempt_id"].as_str().unwrap()
+            );
+            let (status, _) = c.on_order(Call::post(&init, json!({})), None, grant).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{ended}");
         }
     }
 }

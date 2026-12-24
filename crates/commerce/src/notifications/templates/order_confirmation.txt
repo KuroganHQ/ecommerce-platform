@@ -9,5 +9,9 @@
 {{ t("order_confirmation.pickup_point") }}: {{ shipping.pickup_point }}{% endif %}{% if shipping.address %}
 {{ shipping.address }}{% endif %}
 {{ t("order_confirmation.payment") }}: {{ payment.method }}
-{% if payment.bank_transfer and bank %}{% include "bank_transfer.txt" %}{% elif payment.bank_transfer %}{{ t("order_confirmation.bank_transfer") }}{% elif payment.cod %}{{ t("order_confirmation.cod") }}{% else %}{{ t("order_confirmation.prepaid") }}{% endif %}
-{% endblock %}
+{% if payment.bank_transfer and bank %}{% include "bank_transfer.txt" %}{% elif payment.bank_transfer %}{{ t("order_confirmation.bank_transfer") }}{% elif payment.cod %}{{ t("order_confirmation.cod") }}{% elif pay_until %}{{ t("order_confirmation.pay_until", date=pay_until) }}{% else %}{{ t("order_confirmation.prepaid") }}{% endif %}
+{% if legal %}
+{{ t("order_confirmation.terms") }}: {{ legal.terms_url }}
+{{ t("order_confirmation.withdrawal") }}: {{ legal.withdrawal_url }}
+{% endif %}{% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}

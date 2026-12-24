@@ -1234,3 +1234,164 @@ async fn a_private_buyers_invoice_has_no_e_invoice(db: PgPool) {
     let (status, _, _) = sold.e_invoice(&documents[0]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_taken_by_staff_equals_the_same_order_from_checkout(db: PgPool) {
+    let c = setup(db).await;
+    testkit::staff(&c.runtime, c.shop.tenant, "employee", "staff").await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let account =
+        serde_json::from_value(json!({"iban": "SK3112000000198742637541", "account_name": "Vzor"}))
+            .unwrap();
+    commerce::payments::bank::configure_account(&mut tx, "t", None, c.shop.sk, &account)
+        .await
+        .unwrap();
+    commerce::payments::configure(
+        &mut tx,
+        "t",
+        &c.s.checkout.payments,
+        c.shop.sk,
+        MethodKind::BankTransfer,
+        &PaymentMethodInput {
+            enabled: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let billing = json!({"name": "Eva Kováčová", "company": "Vzor s.r.o.", "street": "Hlavná 1",
+                         "city": "Bratislava", "postal_code": "811 01", "country": "SK"});
+    for (answer, treatment) in [
+        (json!({"valid": true}), "intra_eu_exempt"),
+        (down(), "standard"),
+    ] {
+        c.vies.answers(answer);
+        let cart = c.checkout_cart(2).await;
+        c.fill(&cart, Some(slovak_company())).await;
+        let (_, view) = c
+            .step(&cart, "payment", json!({"method": "bank_transfer"}))
+            .await;
+        let (status, body) = c.place(&cart, &view, "checkout").await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let body = json!({
+            "order": {
+                "market_id": c.shop.sk,
+                "lines": [{"variant_id": c.shop.variants[0], "quantity": 2}],
+                "contact": {"email": "eva@example.test"},
+                "addresses": {"billing": billing, "company": slovak_company()},
+                "shipping": {"method_id": c.home},
+                "payment": {"method": "bank_transfer"},
+            },
+            "total_minor": view["totals"]["total"]["amount_minor"],
+            "currency": "EUR",
+        });
+        let (status, body, _) = Call::post("/admin/v1/orders", body)
+            .key(treatment)
+            .token(&sign(&claims("employee")))
+            .tenant(c.shop.tenant)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let orders: Vec<Value> = sqlx::query_scalar(
+            "SELECT jsonb_build_object(
+                 'order', (to_jsonb(o)
+                     - '{id,number,cart_id,placed_at,updated_at,payment_expires_at}'::text[])
+                     #- '{vat_decision,vies,checked_at}'::text[],
+                 'lines', (SELECT jsonb_agg(to_jsonb(l) - '{id,order_id}'::text[] ORDER BY position)
+                           FROM order_lines l WHERE l.order_id = o.id),
+                 'charges', (SELECT jsonb_agg(to_jsonb(h) - 'order_id' ORDER BY kind)
+                             FROM order_charges h WHERE h.order_id = o.id),
+                 'addresses', (SELECT jsonb_agg(to_jsonb(a) - 'order_id' ORDER BY kind)
+                               FROM order_addresses a WHERE a.order_id = o.id),
+                 'stock', (SELECT jsonb_agg(jsonb_build_array(m.kind, m.variant_id, m.quantity))
+                           FROM stock_movements m WHERE m.ref_id = o.id::text))
+             FROM orders o ORDER BY number DESC LIMIT 2",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(orders[0], orders[1]);
+        assert_eq!(orders[0]["order"]["vat_decision"]["treatment"], treatment);
+        assert_ne!(orders[0]["stock"], Value::Null);
+    }
+}
+
+async fn services_that_count_open_transactions(db: PgPool) -> (String, Arc<Mutex<Vec<i64>>>) {
+    let open: Arc<Mutex<Vec<i64>>> = Arc::default();
+    let answer = |body: Value| {
+        let (db, open) = (db.clone(), open.clone());
+        axum::routing::post(move || async move {
+            let held = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND xact_start IS NOT NULL
+                   AND pid <> pg_backend_pid()",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap();
+            open.lock().unwrap().push(held);
+            axum::Json(body)
+        })
+    };
+    let router = axum::Router::new()
+        .route(
+            "/validate",
+            answer(json!({"isValid": true, "point": {"address": {"country": "sk"}}})),
+        )
+        .route("/check-vat-number", answer(json!({"valid": true})));
+    (serve(router).await, open)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn no_transaction_waits_for_packeta_or_vies_while_staff_take_an_order(db: PgPool) {
+    let (mut c, pickup) = setup(db.clone()).await.with_packeta(Value::Null).await;
+    let (url, open) = services_that_count_open_transactions(db).await;
+    c.s.vies = commerce::vies::Vies::new(&url.parse().unwrap()).unwrap();
+    c.s.carriers = Some(
+        commerce::carriers::Carriers::new(
+            "http://127.0.0.1:1".into(),
+            format!("{url}/validate"),
+            "http://127.0.0.1:1".into(),
+            None,
+        )
+        .unwrap(),
+    );
+    let held = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    c.s.vies.check("SK2120123456").await;
+    held.rollback().await.unwrap();
+    assert_eq!(*open.lock().unwrap(), [1], "an open transaction is noticed");
+    testkit::staff(&c.runtime, c.shop.tenant, "employee", "staff").await;
+    let order = json!({
+        "market_id": c.shop.sk,
+        "lines": [{"variant_id": c.shop.variants[0], "quantity": 2}],
+        "contact": {"email": "eva@example.test"},
+        "addresses": {"billing": {"name": "Eva", "company": "Vzor s.r.o.", "street": "Hlavná 1",
+            "city": "Bratislava", "postal_code": "811 01", "country": "SK"},
+            "company": slovak_company()},
+        "shipping": {"method_id": pickup, "pickup_point": {"id": "4101", "name": "Z-BOX",
+            "street": "Obchodná 1", "city": "Bratislava", "zip": "811 06", "country": "SK"}},
+    });
+    let staff = sign(&claims("employee"));
+    let send = async |uri: &str, body: Value| {
+        let call = Call::post(uri, body).key("k").token(&staff);
+        call.tenant(c.shop.tenant).send(&c.s).await
+    };
+    let (status, preview, _) = send("/admin/v1/orders/preview", order.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let checkout = &preview["checkout"];
+    assert_eq!(checkout["vat_decision"]["treatment"], "intra_eu_exempt");
+    let new = json!({"order": order, "total_minor": 0, "currency": "EUR"});
+    let (status, refused, _) = send("/admin/v1/orders", new).await;
+    assert_eq!(refused["code"], "checkout_incomplete", "{status} {refused}");
+    assert_eq!(*open.lock().unwrap(), [1, 0, 0, 0, 0]);
+}

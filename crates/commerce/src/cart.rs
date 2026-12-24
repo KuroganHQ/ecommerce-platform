@@ -282,7 +282,7 @@ pub(crate) async fn touch(tx: &mut TenantTx, cart_id: Uuid) -> Result<(), Error>
 }
 
 /// Stock available for sale, `None` when unlimited (untracked or backorder allowed).
-async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Option<i32>, Error> {
+pub(crate) async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Option<i32>, Error> {
     let l = sqlx::query!(
         "SELECT on_hand, reserved, track, allow_backorder FROM inventory_levels WHERE variant_id = $1",
         variant_id

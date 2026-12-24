@@ -23,6 +23,8 @@
 //!
 //! Provider init runs after the commit (`payments::init`).
 
+pub mod manual;
+
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
@@ -63,6 +65,7 @@ const VIES_OUTAGE_HOLDS: chrono::Duration = chrono::Duration::minutes(5);
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
 const MAX_NOTE: usize = 1000;
+const STAFF_ORDER_PAYMENT_DAYS: i64 = 7;
 
 /// The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -990,9 +993,10 @@ pub async fn place_order(
         &cart_ref,
         &st,
         Placing {
-            total_minor: input.total_minor,
+            agreed_total_minor: input.total_minor,
             notes,
             customer_id: placer.customer_id,
+            by: PlacedBy::Shopper,
         },
     )
     .await?;
@@ -1011,23 +1015,32 @@ pub async fn place_order(
     })
 }
 
-/// What an order needs besides its cart and checkout state.
-struct Placing {
-    /// The total (minor units) the buyer agreed to.
-    total_minor: i64,
+struct Placing<'a> {
+    agreed_total_minor: i64,
     notes: Option<String>,
     customer_id: Option<Uuid>,
+    by: PlacedBy<'a>,
 }
 
-/// Turns a reviewed cart into an order (steps 3-9 of the module docs), the one way every order
-/// is placed. The caller converts the cart. Also returns the order's emailed capability.
+#[derive(Clone, Copy)]
+enum PlacedBy<'a> {
+    Shopper,
+    Staff(&'a str),
+}
+
+impl PlacedBy<'_> {
+    fn is_staff(self) -> bool {
+        matches!(self, Self::Staff(_))
+    }
+}
+
 async fn place(
     tx: &mut TenantTx,
     ctx: &Context,
     settings: &Settings,
     cart: &cart::CartRef,
     st: &State,
-    placing: Placing,
+    placing: Placing<'_>,
 ) -> Result<(StoredPlacement, String), Error> {
     hold_market(tx, ctx, cart.id).await?;
 
@@ -1098,7 +1111,7 @@ async fn place(
         ));
     }
     let full = &c.full;
-    if full.total_minor != placing.total_minor {
+    if full.total_minor != placing.agreed_total_minor {
         return Err(conflict(
             "price_changed",
             "the total changed; review the order again",
@@ -1152,6 +1165,8 @@ async fn place(
     let (status, _) = order_on_placement(payment_kind);
     let expires_at: Option<DateTime<Utc>> = if kind.is_cod() {
         None
+    } else if placing.by.is_staff() {
+        Some(now + chrono::Duration::days(STAFF_ORDER_PAYMENT_DAYS))
     } else {
         pay.timeout().map(|t| now + t)
     };
@@ -1319,24 +1334,22 @@ async fn place(
     .await?;
 
     // Timeline, consents, outbox, email.
+    let (actor, terms_event) = match placing.by {
+        PlacedBy::Shopper => ("customer", "legal_accepted"),
+        PlacedBy::Staff(id) => (id, "terms_sent"),
+    };
     orders::event(
         tx,
         order_id,
         "placed",
         &json!({ "number": number.to_string(), "total_minor": full.total_minor,
                  "payment_method": kind, "attempt_id": attempt_id, "status": status }),
-        "customer",
+        actor,
     )
     .await?;
-    orders::event(
-        tx,
-        order_id,
-        "legal_accepted",
-        &json!({ "terms": true, "withdrawal_information": true,
-                 "text_version": consent::TEXT_VERSION }),
-        "customer",
-    )
-    .await?;
+    let terms = json!({ "terms": true, "withdrawal_information": true,
+                        "text_version": consent::TEXT_VERSION });
+    orders::event(tx, order_id, terms_event, &terms, actor).await?;
     platform::queue::publish(
         &mut **tx,
         orders::CREATED_EVENT,
@@ -1344,9 +1357,13 @@ async fn place(
                  "total_minor": full.total_minor, "currency": ctx.market.currency.code() }),
     )
     .await?;
-    let token = orders::issue_token(tx, order_id).await?;
+    let token = if placing.by.is_staff() && kind.is_online() {
+        orders::issue_payment_token(tx, order_id).await?
+    } else {
+        orders::issue_token(tx, order_id).await?
+    };
     let view = orders::view(tx, order_id).await?;
-    send_confirmation(tx, ctx, &view, &token).await?;
+    send_confirmation(tx, ctx, &view, &token, placing.by).await?;
     Ok((
         StoredPlacement {
             order_id,
@@ -1425,19 +1442,22 @@ pub(crate) fn order_vars(o: &OrderView, url: String) -> Value {
     })
 }
 
+fn due(o: &OrderView) -> Option<String> {
+    o.payment.expires_at.map(|d| match o.locale.as_str() {
+        "en" => d.format("%Y-%m-%d").to_string(),
+        _ => d.format("%-d. %-m. %Y").to_string(),
+    })
+}
+
 /// Bank-transfer instructions for `bank_transfer.mjml` (null for other methods).
 fn bank_vars(o: &OrderView) -> Value {
     let Some(b) = &o.payment.bank_transfer else {
         return Value::Null;
     };
-    let due = o.payment.expires_at.map(|d| match o.locale.as_str() {
-        "en" => d.format("%Y-%m-%d").to_string(),
-        _ => d.format("%-d. %-m. %Y").to_string(),
-    });
     json!({
         "iban": b.iban, "bic": b.bic, "account_name": b.account_name,
         "variable_symbol": b.variable_symbol, "amount": b.amount.formatted,
-        "message": b.message, "qr_svg": b.qr_svg, "due": due,
+        "message": b.message, "qr_svg": b.qr_svg, "due": due(o),
     })
 }
 
@@ -1449,6 +1469,7 @@ async fn send_confirmation(
     ctx: &Context,
     o: &OrderView,
     token: &str,
+    by: PlacedBy<'_>,
 ) -> Result<(), Error> {
     let l = o.locale.as_str();
     let point = o
@@ -1484,6 +1505,8 @@ async fn send_confirmation(
             "cod": o.payment.method == MethodKind::Cod,
         },
         "bank": bank_vars(o),
+        "pay_until": due(o).filter(|_| by.is_staff() && o.payment.method.is_online()),
+        "legal": by.is_staff().then(|| legal(ctx)),
     });
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
     notifications::enqueue(

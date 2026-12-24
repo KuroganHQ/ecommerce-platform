@@ -89,8 +89,6 @@ pub async fn issue_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Er
     mint_token(tx, order_id, false).await
 }
 
-/// As [`issue_token`], for an email that asks for an online payment: whoever holds the link may
-/// also pay this order while it is unpaid ([`link_pays`]).
 pub async fn issue_payment_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Error> {
     mint_token(tx, order_id, true).await
 }
@@ -111,7 +109,6 @@ async fn mint_token(tx: &mut TenantTx, order_id: Uuid, can_pay: bool) -> Result<
     Ok(minted.token)
 }
 
-/// Whether the emailed link with this hash may pay `order_id` now.
 pub(crate) async fn link_pays(
     tx: &mut TenantTx,
     order_id: Uuid,

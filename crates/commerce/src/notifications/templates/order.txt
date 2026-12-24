@@ -9,4 +9,4 @@
 {%- endfor %}
 {{ t("order.total") }}: {{ order.total }}
 {% block after_summary %}{% endblock %}
-{{ t("order.button") }}: {{ order.url }}{% endblock %}
+{% block button %}{{ t("order.button") }}{% endblock %}: {{ order.url }}{% endblock %}

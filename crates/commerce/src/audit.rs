@@ -73,6 +73,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "order.cod_collected",
             "order.cod_delivered",
             "order.cod_remitted",
+            "order.created",
             "order.exception_resolved",
             "refund.created",
             "withdrawal.goods_received",

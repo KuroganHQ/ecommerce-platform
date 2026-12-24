@@ -21,7 +21,13 @@
         <mj-text>{{ t("order_confirmation.bank_transfer") }}</mj-text>
 {%- elif payment.cod %}
         <mj-text>{{ t("order_confirmation.cod") }}</mj-text>
+{%- elif pay_until %}
+        <mj-text>{{ t("order_confirmation.pay_until", date=pay_until) }}</mj-text>
 {%- else %}
         <mj-text>{{ t("order_confirmation.prepaid") }}</mj-text>
 {%- endif %}
+{%- if legal %}
+        <mj-text><a href="{{ legal.terms_url }}">{{ t("order_confirmation.terms") }}</a><br /><a href="{{ legal.withdrawal_url }}">{{ t("order_confirmation.withdrawal") }}</a></mj-text>
+{%- endif %}
 {% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}
