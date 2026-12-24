@@ -10079,7 +10079,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Changes the items of an order without an invoice: an unpaid card or bank transfer order, or\ncash on delivery without a parcel label. The payment request follows the new total. Any staff\nmember; needs an `Idempotency-Key`.",
+        "summary": "Changes the items of an order without a parcel label. The payment request of an unpaid order\nfollows the new total. A paid order cannot get more expensive; the difference goes back\nthrough its payment, with a credit note and an invoice for added items. Any staff member, an\nadmin when money goes back; needs an `Idempotency-Key`.",
         "operationId": "edit_order",
         "parameters": [
           {
@@ -10134,6 +10134,16 @@
               }
             }
           },
+          "403": {
+            "description": "insufficient_role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview",
             "content": {
@@ -10145,7 +10155,7 @@
             }
           },
           "422": {
-            "description": "unknown_variant | invalid_quantity | nothing_to_change",
+            "description": "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change | iban_required | invalid_iban",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10211,7 +10221,7 @@
             }
           },
           "409": {
-            "description": "order_paid | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
+            "description": "total_higher | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10221,7 +10231,7 @@
             }
           },
           "422": {
-            "description": "unknown_variant | invalid_quantity | nothing_to_change",
+            "description": "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34941,6 +34951,30 @@
           }
         }
       },
+      "EditDocument": {
+        "type": "object",
+        "description": "An invoice or credit note the change will issue.",
+        "required": [
+          "kind",
+          "total"
+        ],
+        "properties": {
+          "corrects": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Number of the invoice a credit note corrects."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKind"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "Negative for a credit note."
+          }
+        }
+      },
       "EmailBlock": {
         "oneOf": [
           {
@@ -41235,6 +41269,13 @@
           "confirmation": {
             "type": "string",
             "description": "`confirmation` of the preview staff confirmed."
+          },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the money of a paid bank transfer order goes back to, shown to the person paying it."
           }
         },
         "additionalProperties": false
@@ -41248,6 +41289,8 @@
           "old_total",
           "new_total",
           "difference",
+          "needs_iban",
+          "documents",
           "confirmation"
         ],
         "properties": {
@@ -41265,11 +41308,33 @@
             "$ref": "#/components/schemas/MoneyView",
             "description": "Negative when the order gets cheaper."
           },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditDocument"
+            },
+            "description": "The documents of a change of an invoiced order."
+          },
+          "needs_iban": {
+            "type": "boolean",
+            "description": "The refund is a bank transfer: confirming needs `iban`."
+          },
           "new_total": {
             "$ref": "#/components/schemas/MoneyView"
           },
           "old_total": {
             "$ref": "#/components/schemas/MoneyView"
+          },
+          "refund": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What the customer of a paid order gets back; only an admin can confirm such a change."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "removed": {
             "type": "array",
@@ -44961,6 +45026,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "edit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The change of the order's items that gave the money back."
           },
           "iban": {
             "type": [

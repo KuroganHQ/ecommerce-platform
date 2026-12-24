@@ -2387,9 +2387,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Changes the items of an order without an invoice: an unpaid card or bank transfer order, or
-         *     cash on delivery without a parcel label. The payment request follows the new total. Any staff
-         *     member; needs an `Idempotency-Key`.
+         * Changes the items of an order without a parcel label. The payment request of an unpaid order
+         *     follows the new total. A paid order cannot get more expensive; the difference goes back
+         *     through its payment, with a credit note and an invoice for added items. Any staff member, an
+         *     admin when money goes back; needs an `Idempotency-Key`.
          */
         post: operations["edit_order"];
         delete?: never;
@@ -8228,6 +8229,14 @@ export interface components {
             /** @description What the document lacks for the file; empty when it can be downloaded. */
             missing: components["schemas"]["Missing"][];
         };
+        /** @description An invoice or credit note the change will issue. */
+        EditDocument: {
+            /** @description Number of the invoice a credit note corrects. */
+            corrects?: string | null;
+            kind: components["schemas"]["DocumentKind"];
+            /** @description Negative for a credit note. */
+            total: components["schemas"]["MoneyView"];
+        };
         /** @description One block of a campaign; `type` selects it. */
         EmailBlock: {
             text: string;
@@ -10215,6 +10224,8 @@ export interface components {
             changes: components["schemas"]["ItemChanges"];
             /** @description `confirmation` of the preview staff confirmed. */
             confirmation: string;
+            /** @description Where the money of a paid bank transfer order goes back to, shown to the person paying it. */
+            iban?: string | null;
         };
         OrderEditPreview: {
             added: components["schemas"]["ChangedItem"][];
@@ -10225,8 +10236,13 @@ export interface components {
             confirmation: string;
             /** @description Negative when the order gets cheaper. */
             difference: components["schemas"]["MoneyView"];
+            /** @description The documents of a change of an invoiced order. */
+            documents: components["schemas"]["EditDocument"][];
+            /** @description The refund is a bank transfer: confirming needs `iban`. */
+            needs_iban: boolean;
             new_total: components["schemas"]["MoneyView"];
             old_total: components["schemas"]["MoneyView"];
+            refund?: components["schemas"]["MoneyView"] | null;
             removed: components["schemas"]["ChangedItem"][];
             /** @description VAT of the changed order per rate. */
             vat: components["schemas"]["VatRow"][];
@@ -11381,6 +11397,11 @@ export interface components {
             created_by: string;
             /** Format: uuid */
             credit_note_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The change of the order's items that gave the money back.
+             */
+            edit_id?: string | null;
             /** @description Bank refunds: the account to pay. */
             iban?: string | null;
             /** Format: uuid */
@@ -19142,6 +19163,15 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
+            /** @description insufficient_role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview */
             409: {
                 headers: {
@@ -19151,7 +19181,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["OutdatedOrderEdit"];
                 };
             };
-            /** @description unknown_variant | invalid_quantity | nothing_to_change */
+            /** @description unknown_variant | invalid_quantity | too_many_lines | nothing_to_change | iban_required | invalid_iban */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -19188,7 +19218,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
-            /** @description order_paid | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
+            /** @description total_higher | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19197,7 +19227,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description unknown_variant | invalid_quantity | nothing_to_change */
+            /** @description unknown_variant | invalid_quantity | too_many_lines | nothing_to_change */
             422: {
                 headers: {
                     [name: string]: unknown;
