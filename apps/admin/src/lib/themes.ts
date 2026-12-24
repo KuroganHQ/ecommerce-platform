@@ -80,7 +80,7 @@ export function parseReport(checks: unknown): ReportView {
 export const slowPages = (report: ReportView) =>
   report.pages.flatMap(({ kind, lcpMs, missedLcpTargetMs }) =>
     lcpMs !== null && missedLcpTargetMs !== null
-      ? [{ kind, seconds: lcpMs / 1000, target: missedLcpTargetMs / 1000 }]
+      ? [{ kind, seconds: Math.ceil(lcpMs / 10) / 100, target: missedLcpTargetMs / 1000 }]
       : [],
   );
 
