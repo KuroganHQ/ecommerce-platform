@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()\n         WHERE id = $3 AND number IS NULL RETURNING sections, own_sections",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sections",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "sections"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "own_sections",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "own_sections"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ed99878e2d0e1fbdac01a8a973caad98aeada774ae90ad285aa0efca329dc5af"
+}

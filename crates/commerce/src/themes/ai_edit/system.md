@@ -76,7 +76,7 @@ test("size guide opens from the product page", async ({ page }) => {
 # Theme map (default theme; a merchant's copy may differ)
 
 - `src/layouts/Base.astro`: `<head>` (SEO, LCP preload, font preload if the theme has one), skip link, header, main, footer, consent banner, RUM.
-- `src/pages/`: `index.astro` (home: hero, category tiles, featured grid), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
+- `src/pages/`: `index.astro` (home: loops over the sections of the page data, each rendered by `src/sections/<type>.astro`), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
 - `src/components/`: server-rendered parts (Header, Footer, ProductCard, ProductGrid, Listing, Facets, ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon).
 - `src/islands/`: SearchBox, MiniCart/CartDrawer, BuyBox, Gallery, FacetForm, RecentlyViewed, ForYou, Sheets, Rum.
 - `src/lib/`: `storefront.ts`, `i18n.ts`, `images.ts`, `icons.ts`, `cart-store.ts`, `product-store.ts`.

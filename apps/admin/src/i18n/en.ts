@@ -2310,7 +2310,7 @@ export const en = {
     invalid_experiment_name:
       "Use lowercase letters, digits, - and _ (at most 64 characters, starting with a letter or digit).",
     invalid_experiment_config:
-      "Fill in at least one text, each at most 200 characters, in your markets' languages.",
+      "Fill in at least one text in your markets' languages. The headline has at most 80 characters, the text under it 200 and the button 30.",
     unknown_theme_revision: "That theme revision does not exist.",
     theme_revision_not_ready: "That theme revision has not passed its checks or was cleaned up.",
     https_required: "The shop's address must start with https://.",

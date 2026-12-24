@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
+use super::home_sections::{self, Category, HomeSectionContent, HomeSectionView, Resolver};
 use super::images::Image;
 use super::listing::{self, Facet, FacetKind, ListingQuery, PER_PAGE, Sort};
 use super::product::{breadcrumb_ld, category_trail, home_link};
@@ -21,7 +22,7 @@ use super::{
 use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
-use crate::home::{self, Shown};
+use crate::home::{self, HeroLimits, Shown};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
@@ -165,8 +166,12 @@ struct CategoryRow {
     image: Option<Value>,
 }
 
-/// Top two levels of the category tree in the request locale.
-async fn category_tree(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<CategoryRow>, Error> {
+/// Top two levels of the category tree, and the categories `also`, in the request locale.
+async fn category_tree(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    also: &[Uuid],
+) -> Result<Vec<CategoryRow>, Error> {
     Ok(sqlx::query_as!(
         CategoryRow,
         r#"SELECT c.id, c.parent_id, t.name AS "name!", t.slug AS "slug!", a.variants AS "image?"
@@ -178,9 +183,11 @@ async fn category_tree(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<CategoryR
            LEFT JOIN assets a ON a.id = c.image_asset_id AND a.status = 'ready'
            WHERE c.parent_id IS NULL
               OR c.parent_id IN (SELECT id FROM categories WHERE parent_id IS NULL)
+              OR c.id = ANY($3)
            ORDER BY c.position, c.id"#,
         ctx.locale,
-        ctx.market.default_locale
+        ctx.market.default_locale,
+        also
     )
     .fetch_all(&mut **tx)
     .await?)
@@ -207,7 +214,7 @@ pub async fn shop(
     let main = match menus::entries(tx, "main").await? {
         Some(entries) => super::content::resolve_menu(tx, ctx, &entries).await?,
         None => {
-            let tree = category_tree(tx, ctx).await?;
+            let tree = category_tree(tx, ctx, &[]).await?;
             tree.iter()
                 .filter(|c| c.parent_id.is_none())
                 .map(|c| MenuItem {
@@ -348,8 +355,11 @@ pub struct CategoryTile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct HomePage {
-    /// Placeholder built from the catalog until CMS blocks exist (WP13).
+    /// What the page shows, in this order.
+    pub sections: Vec<HomeSectionView>,
+    /// The hero of `sections`, for themes written before them; so are the next four fields.
     pub hero: Hero,
+    /// Every main category of the shop.
     pub categories: Vec<CategoryTile>,
     /// Public home recommendations: an open seasonal collection, else the market's best
     /// sellers (newest products in a shop without sales). Personal picks ("for you") are a
@@ -377,21 +387,21 @@ pub struct HeroCopy {
 }
 
 impl HeroCopy {
-    pub(crate) fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self, limits: HeroLimits) -> Result<(), Error> {
         let fields = [
-            ("hero title", &self.title),
-            ("hero subtitle", &self.subtitle),
-            ("hero cta", &self.cta),
+            ("hero title", &self.title, limits.title),
+            ("hero subtitle", &self.subtitle, limits.subtitle),
+            ("hero cta", &self.cta, limits.cta),
         ];
-        if fields.iter().all(|(_, texts)| texts.is_none()) {
+        if fields.iter().all(|(_, texts, _)| texts.is_none()) {
             return Err(invalid(
                 experiments::CONFIG,
                 "the hero copy needs a title, a subtitle or a call to action",
             ));
         }
-        for (field, texts) in fields {
+        for (field, texts, max) in fields {
             if let Some(texts) = texts {
-                check_i18n(field, experiments::CONFIG, texts, 200, true)?;
+                check_i18n(field, experiments::CONFIG, texts, max, true)?;
             }
         }
         Ok(())
@@ -407,6 +417,11 @@ impl HeroCopy {
         }
         if let Some(t) = text(&self.cta) {
             home.hero.cta.label = t;
+        }
+        if let Some(HomeSectionContent::Hero(hero)) =
+            home.sections.first_mut().map(|s| &mut s.content)
+        {
+            hero.clone_from(&home.hero);
         }
     }
 }
@@ -432,7 +447,7 @@ pub(crate) async fn standard_hero(
 }
 
 pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
-    let own = home::hero(tx, Shown::Live).await?.unwrap_or_default();
+    let own = home::hero(tx, Shown::Live).await?;
     let locales = [&asked.title, &asked.subtitle, &asked.cta]
         .into_iter()
         .flatten()
@@ -485,7 +500,11 @@ async fn category_image(
     Ok(variants.and_then(|v| image_from(&v, alt)))
 }
 
-async fn asset_image(tx: &mut TenantTx, id: Uuid, alt: &str) -> Result<Option<Image>, Error> {
+pub(super) async fn asset_image(
+    tx: &mut TenantTx,
+    id: Uuid,
+    alt: &str,
+) -> Result<Option<Image>, Error> {
     let variants = sqlx::query_scalar!(
         "SELECT variants FROM assets WHERE id = $1 AND status = 'ready'",
         id
@@ -495,20 +514,39 @@ async fn asset_image(tx: &mut TenantTx, id: Uuid, alt: &str) -> Result<Option<Im
     Ok(variants.and_then(|v| image_from(&v, alt)))
 }
 
-pub async fn home(tx: &mut TenantTx, ctx: &Context, shown: Shown) -> Result<HomePage, Error> {
-    let tree = category_tree(tx, ctx).await?;
-    let mut categories = Vec::new();
-    for c in tree.iter().filter(|c| c.parent_id.is_none()) {
+pub async fn home(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+) -> Result<HomePage, Error> {
+    let (hero, sections) = home::page(tx, shown).await?;
+    let picked = home_sections::picked_categories(&sections);
+    let mut found = Vec::new();
+    for c in category_tree(tx, ctx, &picked).await? {
+        let main = c.parent_id.is_none();
+        if !main && !picked.contains(&c.id) {
+            continue;
+        }
         let image = match &c.image {
             Some(v) => image_from(v, &c.name),
             None => category_image(tx, c.id, &c.name).await?,
         };
-        categories.push(CategoryTile {
-            label: c.name.clone(),
-            href: ctx.path(&format!("/c/{}", c.slug)),
-            image,
+        found.push(Category {
+            id: c.id,
+            main,
+            tile: CategoryTile {
+                href: ctx.path(&format!("/c/{}", c.slug)),
+                label: c.name,
+                image,
+            },
         });
     }
+    let categories: Vec<CategoryTile> = found
+        .iter()
+        .filter(|c| c.main)
+        .map(|c| c.tile.clone())
+        .collect();
     let recommended =
         recommendations(tx, ctx, &Target::Home, &Visitor::default(), 8, false).await?;
     let featured = recommended.products;
@@ -523,6 +561,7 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context, shown: Shown) -> Result<Home
         .chain(featured.iter().map(|c| format!("product:{}", c.id)))
         .collect();
     let mut page = HomePage {
+        sections: Vec::new(),
         hero: Hero {
             title: t(ctx, "home.hero_title"),
             subtitle: ctx.shop_name.clone(),
@@ -556,15 +595,16 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context, shown: Shown) -> Result<Home
             Shown::DraftOrLive => CacheHints::private(),
         },
     };
-    if let Some(hero) = home::hero(tx, shown).await? {
-        hero.copy().apply(ctx, &mut page);
-        if let Some(own) = &hero.image {
-            let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
-            if let Some(image) = asset_image(tx, own.asset_id, &alt).await? {
-                page.hero.image = Some(image);
-            }
+    hero.copy().apply(ctx, &mut page);
+    if let Some(own) = &hero.image {
+        let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
+        if let Some(image) = asset_image(tx, own.asset_id, &alt).await? {
+            page.hero.image = Some(image);
         }
     }
+    Resolver::new(ctx, search, &found)
+        .fill(tx, &mut page, &sections)
+        .await?;
     Ok(page)
 }
 

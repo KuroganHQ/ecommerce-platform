@@ -47,14 +47,18 @@ impl Ctx {
         (status, body)
     }
 
-    async fn hero(&self, market: Uuid) -> Value {
+    async fn home(&self, market: Uuid) -> Value {
         let (status, body, _) = Call::get("/storefront/v1/pages/home")
             .header("x-storefront-token", self.shop.token.clone())
             .header("x-market", market.to_string())
             .send(&self.s)
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        body["hero"].clone()
+        body
+    }
+
+    async fn hero(&self, market: Uuid) -> Value {
+        self.home(market).await["hero"].clone()
     }
 
     async fn save(&self, draft: &Value) -> Value {
@@ -132,6 +136,436 @@ async fn shoppers_see_the_hero_once_staff_publish_the_draft(db: PgPool) {
 
 fn title(text: &str) -> Value {
     json!({ "hero": { "title": { "cs": text } } })
+}
+
+fn outline(home: &Value) -> Vec<(&str, &str)> {
+    home["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            (
+                s["type"].as_str().unwrap(),
+                s["layout"].as_str().unwrap_or(""),
+            )
+        })
+        .collect()
+}
+
+const STANDARD: [(&str, &str); 6] = [
+    ("hero", ""),
+    ("categories", "large"),
+    ("categories", "small"),
+    ("products", "row"),
+    ("for_you", ""),
+    ("products", "grid"),
+];
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shop_that_never_chose_its_sections_keeps_the_standard_ones(db: PgPool) {
+    let c = setup(&db, "home-standard").await;
+    let before = c.home(c.shop.cz).await;
+    assert_eq!(outline(&before), STANDARD);
+
+    let s = &before["sections"];
+    assert_eq!(s[0]["title"], before["hero"]["title"]);
+    assert_eq!(s[1]["tiles"], before["categories"]);
+    assert_eq!(s[1]["product_count"], 1);
+    assert_eq!(s[2]["tiles"], before["categories"]);
+    assert_eq!(s[2]["title"], "Nakupujte podle kategorie");
+    assert_eq!(s[3]["products"], before["featured"]);
+    assert_eq!(s[3]["title"], "Novinky");
+    assert_eq!(s[5]["title"], "To nejlepší: trika");
+    assert_eq!(s[5]["more"]["href"], "/c/trika");
+    assert_eq!(s[5]["products"][0]["id"], c.shop.product.to_string());
+    c.post().await;
+    let with_blog = c.home(c.shop.cz).await;
+    let ids: Vec<_> = with_blog["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "hero",
+            "categories",
+            "by-category",
+            "featured",
+            "for-you",
+            "spotlight",
+            "home-blog"
+        ],
+        "the addresses that links to the page use"
+    );
+
+    c.publish(&title("Jaro")).await;
+    let after = c.home(c.shop.cz).await;
+    assert_eq!(
+        outline(&after),
+        outline(&with_blog),
+        "a shop with only a hero"
+    );
+    assert_eq!(after["sections"][0]["title"], "Jaro");
+}
+
+impl Ctx {
+    async fn insert(&self, sql: &'static str) -> Uuid {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let id = sqlx::query_scalar(sql)
+            .bind(self.shop.tenant)
+            .bind(self.shop.product)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn collection(&self) -> Uuid {
+        self.insert(
+            r#"INSERT INTO collections (tenant_id, name, title_i18n, kind, product_ids)
+               VALUES ($1, 'x', '{"cs": "Na léto"}', 'manual', ARRAY[$2]) RETURNING id"#,
+        )
+        .await
+    }
+
+    async fn post(&self) -> Uuid {
+        self.insert(
+            "WITH p AS (INSERT INTO pages (tenant_id, kind, status, published_at)
+                        VALUES ($1, 'blog_post', 'published', now() - interval '1 day')
+                        RETURNING id)
+             INSERT INTO page_translations (tenant_id, page_id, locale, title, slug)
+             SELECT $1, id, 'cs', 'Jak vybrat mikinu', 'jak-vybrat-mikinu' FROM p
+             WHERE $2 IS NOT NULL RETURNING page_id",
+        )
+        .await
+    }
+
+    async fn put_live(&self) {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query(
+            "UPDATE home_versions
+             SET number = (SELECT coalesce(max(number), 0) + 1 FROM home_versions)
+             WHERE number IS NULL",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn refused_draft(&self, sections: Value, code: &str, why: &str) {
+        let draft = json!({ "hero": {}, "sections": sections });
+        let (status, body) = self.admin(Call::put(DRAFT, draft)).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some(code)),
+            "{why}: {body}"
+        );
+    }
+}
+
+fn story(id: &str) -> Value {
+    json!({
+        "id": id,
+        "type": "text_picture",
+        "heading": {"cs": "Náš příběh", "sk": "Náš príbeh"},
+        "text": {"cs": "Šijeme doma.\n\nOd roku 1990.", "sk": "Šijeme doma."},
+    })
+}
+
+fn in_market(mut section: Value, market: Uuid) -> Value {
+    section["markets"] = json!([market]);
+    section
+}
+
+fn picked(products: &[Uuid]) -> Value {
+    json!([{
+        "id": "s-picked", "type": "products", "layout": "grid",
+        "source": {"kind": "picked", "product_ids": products},
+    }])
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_section_type_shows_what_the_shop_stored(db: PgPool) {
+    let c = setup(&db, "home-sections").await;
+    c.post().await;
+    let collection = c.collection().await;
+    let child = testkit::catalog::category(
+        &c.runtime,
+        c.shop.tenant,
+        "s-potiskem",
+        Some(c.shop.category),
+    )
+    .await;
+    let mut story = story("s-story");
+    story["image"] = json!({
+        "asset_id": c.asset(c.shop.tenant, "ready").await,
+        "alt": {"cs": "Dílna", "sk": "Dielňa"},
+    });
+    story["image_side"] = json!("left");
+    story["button"] = json!({"label": {"cs": "O nás", "sk": "O nás"}, "href": "/pages/o-nas"});
+    let mut czech_only = picked(&[c.shop.product])[0].clone();
+    czech_only["markets"] = json!([c.shop.cz]);
+    let mut hidden = czech_only.clone();
+    hidden["id"] = json!("s-hidden");
+    hidden["hidden"] = json!(true);
+    c.save(&json!({ "hero": {"title": {"cs": "Léto"}}, "sections": [
+        story,
+        {"id": "s-small", "type": "categories", "layout": "small", "heading": {"cs": "Oddělení"},
+         "category_ids": [child.id, c.shop.category]},
+        {"id": "s-summer", "type": "products", "layout": "row",
+         "source": {"kind": "collection", "id": collection}},
+        hidden,
+        {"id": "for-you", "type": "for_you"},
+        czech_only,
+        {"id": "s-news", "type": "blog", "heading": {"cs": "Čtení", "sk": "Čítanie"}},
+    ]}))
+    .await;
+    c.put_live().await;
+
+    let cz = c.home(c.shop.cz).await;
+    let s = &cz["sections"];
+    assert_eq!(
+        outline(&cz),
+        [
+            ("hero", ""),
+            ("text_picture", ""),
+            ("categories", "small"),
+            ("products", "row"),
+            ("for_you", ""),
+            ("products", "grid"),
+            ("blog", ""),
+        ]
+    );
+    assert_eq!(s[0]["title"], "Léto");
+    assert_eq!(s[1]["title"], "Náš příběh");
+    assert_eq!(s[1]["paragraphs"], json!(["Šijeme doma.", "Od roku 1990."]));
+    assert_eq!(s[1]["image"]["alt"], "Dílna");
+    assert_eq!(s[1]["image_side"], "left");
+    assert_eq!(
+        s[1]["button"],
+        json!({"label": "O nás", "href": "/pages/o-nas"})
+    );
+    assert_eq!(s[2]["title"], "Oddělení");
+    assert_eq!(s[2]["tiles"][0]["href"], "/c/s-potiskem");
+    assert_eq!(s[2]["tiles"][1]["href"], "/c/trika");
+    assert_eq!(s[3]["title"], "Na léto");
+    assert_eq!(s[3]["products"][0]["id"], c.shop.product.to_string());
+    assert_eq!(s[6]["title"], "Čtení");
+    assert_eq!(s[6]["posts"][0]["title"], "Jak vybrat mikinu");
+    assert_eq!(
+        cz["categories"].as_array().unwrap().len(),
+        1,
+        "an older theme still gets the main categories only"
+    );
+    let tags = cz["cache"]["tags"].as_array().unwrap();
+    assert!(tags.contains(&json!("home")) && tags.contains(&json!("blog")));
+
+    let sk = c.home(c.shop.sk).await;
+    assert_eq!(sk["sections"][1]["title"], "Náš príbeh");
+    assert_eq!(sk["sections"][1]["paragraphs"], json!(["Šijeme doma."]));
+    assert_eq!(sk["sections"][2]["title"], "Oddělení", "no Slovak text");
+    assert!(!outline(&sk).contains(&("products", "grid")), "Czech only");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_section_over_a_limit_is_refused(db: PgPool) {
+    let c = setup(&db, "home-section-limits").await;
+    let many = |n: usize, one: &dyn Fn(usize) -> Value| Value::from_iter((0..n).map(one));
+    let ids = |n: usize| (0..n).map(|_| Uuid::now_v7()).collect::<Vec<_>>();
+    let with = |field: &str, value: Value| {
+        let mut section = story("s-story");
+        section[field] = value;
+        json!([section])
+    };
+    let categories = |layout: &str, n: usize| json!([{"id": "s-c", "type": "categories", "layout": layout, "category_ids": ids(n)}]);
+    let standard =
+        |i: usize| json!({"id": format!("s-c{i}"), "type": "categories", "layout": "small"});
+    let row = |i: usize| json!({"id": format!("s-p{i}"), "type": "products", "layout": "row", "source": {"kind": "automatic"}});
+    let blog = |i: usize| json!({"id": format!("s-b{i}"), "type": "blog"});
+    let label = |n: usize| json!({"cs": "x".repeat(n), "sk": "x"});
+
+    c.save(&json!({"hero": {}, "sections": with("heading", label(60))}))
+        .await;
+    let picks_in_czechia = json!([
+        in_market(row(0), c.shop.cz),
+        row(1),
+        {"id": "s-f", "type": "for_you", "markets": [c.shop.cz]},
+    ]);
+    c.save(&json!({"hero": {}, "sections": picks_in_czechia}))
+        .await;
+    c.save(&json!({"hero": {}, "sections": with("text", label(600))}))
+        .await;
+    for (sections, why) in [
+        (many(4, &row), "4 product sections"),
+        (many(3, &standard), "3 category sections"),
+        (many(2, &blog), "2 blogs"),
+        (
+            many(5, &|i| story(&format!("s-s{i}"))),
+            "5 texts with a picture",
+        ),
+        (json!([row(0), row(0)]), "the same id twice"),
+        (json!([{"id": "s-h", "type": "hero"}]), "a second hero"),
+        (
+            json!([row(0), {"id": "s-f", "type": "for_you"}]),
+            "personal picks right under the hero",
+        ),
+        (
+            json!([in_market(row(0), c.shop.cz), row(1), {"id": "s-f", "type": "for_you"}]),
+            "personal picks after one section in Slovakia",
+        ),
+        (with("heading", label(61)), "a long heading"),
+        (with("text", label(601)), "a long text"),
+        (
+            with("text", json!({"cs": "a\nb\nc\nd\ne", "sk": "a"})),
+            "5 paragraphs",
+        ),
+        (
+            with("text", json!({"cs": "a"})),
+            "a language with half its texts",
+        ),
+        (
+            with("button", json!({"label": label(31), "href": "/"})),
+            "a long button",
+        ),
+        (
+            with(
+                "button",
+                json!({"label": label(1), "href": "javascript:alert(1)"}),
+            ),
+            "a script as a link",
+        ),
+        (categories("large", 4), "4 large categories"),
+        (categories("small", 13), "13 small categories"),
+        (picked(&ids(9)), "9 picked products"),
+        (picked(&[]), "no picked product"),
+    ] {
+        c.refused_draft(sections, "invalid_home", why).await;
+    }
+    c.refused_draft(
+        with("html", json!("<b>")),
+        "invalid_body",
+        "an unknown field",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_section_id_cannot_meet_an_id_of_the_page(db: PgPool) {
+    let c = setup(&db, "home-section-ids").await;
+    let longest = format!("s-{}", "a1".repeat(31));
+    let mut featured = picked(&[c.shop.product])[0].clone();
+    featured["id"] = json!("featured");
+    c.save(&json!({"hero": {}, "sections": [featured, story("s-9f"), story(&longest)]}))
+        .await;
+    for (id, why) in [
+        ("nl-email", "the newsletter field"),
+        ("main", "the target of the skip link"),
+        ("s-9f-title", "the heading of another section"),
+        ("featured", "a standard id of another type"),
+        ("s-", "nothing after the prefix"),
+        ("s-A", "a capital letter"),
+        (&format!("{longest}a"), "65 characters"),
+    ] {
+        c.refused_draft(json!([story(id)]), "invalid_home", why)
+            .await;
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_section_names_only_what_the_shop_has(db: PgPool) {
+    let c = setup(&db, "home-refs").await;
+    let rival = testkit::storefront::shop(&c.runtime, "home-refs-rival").await;
+    let products = |source: Value| json!([{"id": "s-p", "type": "products", "layout": "row", "source": source}]);
+    let mut foreign_market = story("s-story");
+    foreign_market["markets"] = json!([rival.cz]);
+    for (sections, why) in [
+        (picked(&[rival.product]), "a product"),
+        (
+            products(json!({"kind": "category", "id": rival.category})),
+            "a category",
+        ),
+        (
+            products(json!({"kind": "collection", "id": Uuid::now_v7()})),
+            "a collection",
+        ),
+        (json!([foreign_market]), "a market"),
+    ] {
+        c.refused_draft(sections, "unknown_reference", why).await;
+    }
+    let mut picture = story("s-story");
+    picture["image"] = json!({ "asset_id": c.asset(rival.tenant, "ready").await });
+    c.refused_draft(json!([picture]), "invalid_home_image", "a picture")
+        .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_the_hero_can_be_published(db: PgPool) {
+    let c = setup(&db, "home-gate").await;
+    let before = c.home(c.shop.cz).await;
+    let saved = c
+        .save(&json!({ "hero": {}, "sections": [story("s-story")] }))
+        .await;
+    c.refused(Call::post(PUBLISH, saved), "home_sections_not_open")
+        .await;
+    assert_eq!(c.home(c.shop.cz).await["sections"], before["sections"]);
+
+    c.put_live().await;
+    c.publish(&title("Jaro")).await;
+    let after = c.home(c.shop.cz).await;
+    assert_eq!(after["hero"]["title"], "Jaro");
+    assert_eq!(
+        outline(&after),
+        [("hero", ""), ("text_picture", "")],
+        "a new hero keeps the sections under it"
+    );
+
+    let versions = c.versions().await;
+    c.restore(&versions[1]).await;
+    assert_eq!(outline(&c.home(c.shop.cz).await).len(), 2, "a restored one");
+
+    c.save(&json!({ "hero": {}, "sections": [] })).await;
+    c.put_live().await;
+    assert_eq!(
+        outline(&c.home(c.shop.cz).await),
+        [("hero", "")],
+        "a shop may want only its hero"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_of_any_counted_product_reaches_the_cached_page(db: PgPool) {
+    let c = setup(&db, "home-tags").await;
+    let mut listed = vec![c.shop.product];
+    for i in 0..10 {
+        let mut input = testkit::catalog::product_input(&format!("TAG{i}"), 1);
+        input.category_ids = vec![c.shop.category];
+        let product = testkit::catalog::create(&c.runtime, c.shop.tenant, &input).await;
+        let prices = [(product.variants[0].id, 9_900)];
+        testkit::pricing::set_prices(&c.runtime, c.shop.tenant, c.shop.czk, &prices).await;
+        listed.push(product.id);
+    }
+    let home = c.home(c.shop.cz).await;
+    assert_eq!(home["sections"][1]["product_count"], 11);
+    let tags = home["cache"]["tags"].as_array().unwrap();
+    for id in listed {
+        assert!(tags.contains(&json!(format!("product:{id}"))), "{id}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn small_tiles_stop_at_twelve_categories(db: PgPool) {
+    let c = setup(&db, "home-many").await;
+    for i in 0..13 {
+        testkit::catalog::category(&c.runtime, c.shop.tenant, &format!("k{i}"), None).await;
+    }
+    let home = c.home(c.shop.cz).await;
+    let tiles = |i: usize| home["sections"][i]["tiles"].as_array().unwrap().len();
+    assert_eq!((tiles(1), tiles(2)), (3, 12));
+    assert_eq!(home["categories"].as_array().unwrap().len(), 14);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -450,7 +884,7 @@ async fn a_hero_test_waits_for_a_write_before_it_starts(db: PgPool) {
     let id = ready_with(&c.runtime, c.shop.tenant, hero_arms()).await;
     let mut write = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let hero = commerce::home::HomeHero::default();
-    commerce::home::save_draft(&mut write, "clerk", &hero, None)
+    commerce::home::save_draft(&mut write, "clerk", hero, None, None)
         .await
         .unwrap();
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id, v.number AS \"number!\", v.sections, v.updated_at, s.email AS \"email?\"\n           FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by\n           WHERE v.number IS NOT NULL ORDER BY v.number DESC LIMIT 50",
+  "query": "SELECT v.id, v.number AS \"number!\", v.sections, v.own_sections, v.updated_at,\n                  s.email AS \"email?\"\n           FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by\n           WHERE v.number IS NOT NULL ORDER BY v.number DESC LIMIT 50",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "own_sections",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "own_sections"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "email?",
         "type_info": "Text",
         "origin": {
@@ -67,8 +78,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "0a742b5d5e9edebadb9d351abe13fdd91538c62d1c090497ffad00793588e6ba"
+  "hash": "d1323cf84a4487fc67d8e7e13f91350adda43ebe4fa49c6f2ed43f77e4f28265"
 }

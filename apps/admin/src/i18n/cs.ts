@@ -2296,7 +2296,7 @@ export const cs: Dictionary = {
     invalid_experiment_name:
       "Použijte malá písmena, číslice, - a _ (nejvýše 64 znaků, na začátku písmeno nebo číslice).",
     invalid_experiment_config:
-      "Vyplňte alespoň jeden text, každý nejvýše 200 znaků, v jazycích vašich trhů.",
+      "Vyplňte alespoň jeden text v jazycích vašich trhů. Nadpis má nejvýše 80 znaků, text pod nadpisem 200 a tlačítko 30.",
     unknown_theme_revision: "Tato revize vzhledu neexistuje.",
     theme_revision_not_ready: "Tato revize vzhledu neprošla kontrolami nebo už byla odstraněna.",
     https_required: "Adresa e-shopu musí začínat https://.",

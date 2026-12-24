@@ -19,6 +19,15 @@ export const REQUIRED_ROUTES = [
   "src/pages/404.astro",
 ];
 
+export const BASELINE_SECTIONS = [
+  "blog",
+  "categories",
+  "for_you",
+  "hero",
+  "products",
+  "text_picture",
+].map((type) => `src/sections/${type}.astro`);
+
 const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
   {
     id: "foreign-fetch",
@@ -132,6 +141,17 @@ export async function lintTheme(
         rule: "required-route",
         message: "required route is missing",
       });
+  }
+  if ([...files].some((f) => f.startsWith("src/sections/"))) {
+    for (const section of BASELINE_SECTIONS) {
+      if (!files.has(section))
+        v.push({
+          file: section,
+          line: 0,
+          rule: "required-section",
+          message: "a theme with src/sections/ needs a file for this home page section",
+        });
+    }
   }
   for (const f of files) {
     const lines = (await readFile(path.join(themeDir, f), "utf8")).split("\n");

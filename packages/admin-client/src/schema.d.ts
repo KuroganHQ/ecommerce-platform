@@ -7205,6 +7205,8 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @enum {string} */
+        CategoryLayout: "large" | "small";
         CategoryMove: {
             /**
              * Format: uuid
@@ -8692,8 +8694,16 @@ export interface components {
             id: string;
             name: string;
         };
+        HomeButton: {
+            /** @description A shop path (`/c/tricka`) or an `https:`, `mailto:` or `tel:` URL. */
+            href: string;
+            /** @description At most 30 characters per language. */
+            label: components["schemas"]["BTreeMap"];
+        };
         HomeDraft: {
             hero: components["schemas"]["HomeHero"];
+            /** @description The sections under the hero, in their order: at most 11. Left out = the live ones. */
+            sections?: components["schemas"]["HomeSection"][] | null;
             /**
              * Format: date-time
              * @description The `winner_since` the editor has read; a draft older than the live winner is refused.
@@ -8734,6 +8744,7 @@ export interface components {
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
+            /** @description Every main category of the shop. */
             categories: components["schemas"]["CategoryTile"][];
             /**
              * @description Public home recommendations: an open seasonal collection, else the market's best
@@ -8744,8 +8755,10 @@ export interface components {
             featured_strategy?: components["schemas"]["Strategy"] | null;
             /** @description The seasonal collection's heading, if `featured` is one. */
             featured_title?: string | null;
-            /** @description Placeholder built from the catalog until CMS blocks exist (WP13). */
+            /** @description The hero of `sections`, for themes written before them; so are the next four fields. */
             hero: components["schemas"]["Hero"];
+            /** @description What the page shows, in this order. */
+            sections: components["schemas"]["HomeSectionView"][];
             seo: components["schemas"]["Seo"];
         };
         HomePreview: {
@@ -8754,6 +8767,97 @@ export interface components {
              * @example sk
              */
             locale: string;
+        };
+        /** @description One section of the home page. The hero is always the first one. */
+        HomeSection: components["schemas"]["HomeSectionKind"] & {
+            hidden?: boolean;
+            /**
+             * @description Names the section across edits and is its address on the page: the id of the standard
+             *     section of the same type (`featured`), or `s-` and 1 to 62 of a-z and 0-9.
+             */
+            id: string;
+            /** @description The markets that show it; empty = every market. */
+            markets?: string[];
+        };
+        HomeSectionContent: (components["schemas"]["Hero"] & {
+            /** @enum {string} */
+            type: "hero";
+        }) | {
+            layout: components["schemas"]["CategoryLayout"];
+            /**
+             * Format: int32
+             * @description Products in the first category; only with large cards.
+             */
+            product_count?: number | null;
+            tiles: components["schemas"]["CategoryTile"][];
+            /** @description `None` for large cards without a heading of their own. */
+            title?: string | null;
+            /** @enum {string} */
+            type: "categories";
+        } | {
+            layout: components["schemas"]["ProductLayout"];
+            more?: components["schemas"]["Link"] | null;
+            products: components["schemas"]["ProductCard"][];
+            title: string;
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "for_you";
+        } | {
+            more: components["schemas"]["Link"];
+            posts: components["schemas"]["BlogPostSummary"][];
+            title: string;
+            /** @enum {string} */
+            type: "blog";
+        } | {
+            button?: components["schemas"]["Link"] | null;
+            image?: components["schemas"]["Image"] | null;
+            image_side: components["schemas"]["ImageSide"];
+            /** @description Plain text. */
+            paragraphs: string[];
+            title: string;
+            /** @enum {string} */
+            type: "text_picture";
+        };
+        /** @description A heading that is left out is the built-in one. At most 60 characters per language. */
+        HomeSectionKind: (components["schemas"]["HomeHero"] & {
+            /** @enum {string} */
+            type: "hero";
+        }) | {
+            /** @description At most 3 large or 12 small ones; empty = the shop's first main categories. */
+            category_ids?: string[];
+            heading?: components["schemas"]["BTreeMap"] | null;
+            layout: components["schemas"]["CategoryLayout"];
+            /** @enum {string} */
+            type: "categories";
+        } | {
+            heading?: components["schemas"]["BTreeMap"] | null;
+            layout: components["schemas"]["ProductLayout"];
+            source: components["schemas"]["ProductSource"];
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "for_you";
+        } | {
+            heading?: components["schemas"]["BTreeMap"] | null;
+            /** @enum {string} */
+            type: "blog";
+        } | {
+            button?: components["schemas"]["HomeButton"] | null;
+            heading: components["schemas"]["BTreeMap"];
+            image?: components["schemas"]["HomeImage"] | null;
+            image_side?: components["schemas"]["ImageSide"];
+            /** @description Plain text, at most 600 characters per language; each line is a paragraph, at most 4. */
+            text: components["schemas"]["BTreeMap"];
+            /** @enum {string} */
+            type: "text_picture";
+        };
+        /** @description One section of the home page, ready to render. Sections without content are left out. */
+        HomeSectionView: components["schemas"]["HomeSectionContent"] & {
+            /** @description Unique on the page; stays the same when the section moves. */
+            id: string;
         };
         /** @description A published version; the newest is live. */
         HomeVersion: {
@@ -8815,6 +8919,8 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        /** @enum {string} */
+        ImageSide: "left" | "right";
         /** @description Dry-run report, completed by the apply step. */
         ImportReport: {
             /** Format: int32 */
@@ -10670,6 +10776,8 @@ export interface components {
             unit_quantity?: number | null;
             variants?: components["schemas"]["VariantInput"][];
         };
+        /** @enum {string} */
+        ProductLayout: "row" | "grid";
         ProductMedia: {
             alt_i18n?: components["schemas"]["BTreeMap"];
             /** Format: uuid */
@@ -10701,6 +10809,28 @@ export interface components {
             summary?: components["schemas"]["RatingSummary"] | null;
             /** @description The shop's published "how we verify reviews" page (Omnibus disclosure). */
             verification_url?: string | null;
+        };
+        ProductSource: {
+            /** @enum {string} */
+            kind: "automatic";
+        } | {
+            /** @enum {string} */
+            kind: "first_category";
+        } | {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "category";
+        } | {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "collection";
+        } | {
+            /** @enum {string} */
+            kind: "picked";
+            /** @description 1 to 8 products. */
+            product_ids: string[];
         };
         /** @enum {string} */
         ProductStatus: "draft" | "active" | "archived";
@@ -16967,7 +17097,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_body, invalid_home, invalid_home_image */
+            /** @description invalid_body, invalid_home, invalid_home_image, unknown_reference */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17043,7 +17173,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description home_draft_changed, hero_test_running */
+            /** @description home_draft_changed, home_sections_not_open, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;

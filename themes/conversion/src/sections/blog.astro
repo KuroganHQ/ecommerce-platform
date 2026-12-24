@@ -1,0 +1,46 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import SectionHeading from "../components/SectionHeading.astro";
+import { BLOG_SIZES } from "../lib/images";
+import type { SectionProps } from "../lib/sections";
+
+const { section, shop } = Astro.props as SectionProps<"blog">;
+const { title, posts, more } = section;
+const headingId = `${section.id}-title`;
+const date = (d: string) =>
+  new Date(d).toLocaleDateString(shop.locale, { dateStyle: "long", timeZone: "UTC" });
+---
+
+<section id={section.id} aria-labelledby={headingId} class="container-shop mt-12 mb-16 md:mt-20 md:mb-24">
+  <SectionHeading id={headingId} title={title} link={more} />
+  <ul class="grid gap-8 md:grid-cols-3">
+    {posts.slice(0, 2).map((post) => (
+      <li>
+        <article class="group relative grid gap-3">
+          <span class="block aspect-[4/3] overflow-hidden rounded-lg bg-muted">
+            {post.image && <img {...imageAttrs(post.image, { sizes: BLOG_SIZES, width: 480 })} class="size-full object-cover" />}
+          </span>
+          <time datetime={post.published_at} class="text-[0.8125rem] text-muted-foreground">{date(post.published_at)}</time>
+          <h3 class="text-lg leading-snug font-bold"><a href={post.href} class="after:absolute after:inset-0 group-hover:underline">{post.title}</a></h3>
+          <p class="text-[0.9375rem] text-muted-foreground">{post.excerpt}</p>
+        </article>
+      </li>
+    ))}
+    {posts.length > 2 && (
+      <li>
+        <ul class="grid">
+          {posts.slice(2).map((post) => (
+            <li class="border-b border-border py-4 first:pt-0 last:border-0">
+              <article class="group relative flex items-center gap-4">
+                <span class="block size-16 shrink-0 overflow-hidden rounded-md bg-muted">
+                  {post.image && <img {...imageAttrs(post.image, { sizes: "4rem", width: 64 })} class="size-full object-cover" />}
+                </span>
+                <h3 class="text-[0.9375rem] leading-snug font-semibold"><a href={post.href} class="after:absolute after:inset-0 group-hover:underline">{post.title}</a></h3>
+              </article>
+            </li>
+          ))}
+        </ul>
+      </li>
+    )}
+  </ul>
+</section>

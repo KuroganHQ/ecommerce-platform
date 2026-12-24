@@ -31,7 +31,7 @@ use object_store::{ObjectStoreExt, PutPayload};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use platform::storage::Storage;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -162,6 +162,19 @@ pub fn check_artifact(
     Ok(tokens)
 }
 
+fn section_types(files: &[(String, Vec<u8>)]) -> Result<Option<Vec<String>>, Error> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        sections: Option<Vec<String>>,
+    }
+    let Some((_, manifest)) = files.iter().find(|(p, _)| p == "manifest.json") else {
+        return Ok(None);
+    };
+    serde_json::from_slice::<Manifest>(manifest)
+        .map(|m| m.sections)
+        .map_err(|e| invalid("invalid_artifact", format!("manifest.json: {e}")))
+}
+
 /// Uploads an unpacked artifact (`(relative path, bytes)` pairs, incl. `manifest.json`) to the
 /// private bucket and registers it. Idempotent: the id is a content address.
 pub async fn register_artifact(
@@ -187,6 +200,7 @@ pub async fn register_artifact(
             format!("unexpected artifact file {path:?}"),
         ));
     }
+    let sections = section_types(&files)?;
     let total: usize = files.iter().map(|(_, b)| b.len()).sum();
     if total > MAX_ARTIFACT_BYTES {
         return Err(invalid("invalid_artifact", "artifact is larger than 50 MB"));
@@ -232,10 +246,12 @@ pub async fn register_artifact(
     }
     // Registered only after every file is stored, so a registered artifact is complete.
     sqlx::query!(
-        "INSERT INTO platform.theme_artifacts (id, kind, tokens) VALUES ($1, $2, $3)",
+        "INSERT INTO platform.theme_artifacts (id, kind, tokens, sections)
+         VALUES ($1, $2, $3, $4)",
         id,
         kind.as_str(),
-        tokens
+        tokens,
+        sections.as_deref()
     )
     .execute(&mut *lock)
     .await?;

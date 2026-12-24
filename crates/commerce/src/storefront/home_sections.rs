@@ -1,0 +1,412 @@
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use platform::Error;
+use platform::db::TenantTx;
+use serde::Serialize;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::cards::{self, ProductCard};
+use super::content::{self, BlogPostSummary};
+use super::images::Image;
+use super::listing::{self, ListingQuery};
+use super::pages::{self, CategoryTile, Hero, HomePage};
+use super::{Context, Link, Search, messages};
+use crate::catalog::I18n;
+use crate::checkout::i18n_text;
+use crate::home::HomeSection;
+use crate::home::sections::{
+    CategoryLayout, HomeSectionKind, ImageSide, ProductLayout, ProductSource, paragraphs,
+};
+use crate::recommendations::Strategy;
+
+const LARGE_CATEGORIES: usize = 3;
+const SMALL_CATEGORIES: usize = 12;
+const ROW_PRODUCTS: usize = 8;
+const GRID_PRODUCTS: usize = 5;
+const BLOG_POSTS: i64 = 6;
+
+/// One section of the home page, ready to render. Sections without content are left out.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct HomeSectionView {
+    /// Unique on the page; stays the same when the section moves.
+    pub id: String,
+    #[serde(flatten)]
+    pub content: HomeSectionContent,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HomeSectionContent {
+    /// Always the first section; the page's only h1.
+    Hero(Hero),
+    Categories {
+        layout: CategoryLayout,
+        /// `None` for large cards without a heading of their own.
+        title: Option<String>,
+        tiles: Vec<CategoryTile>,
+        /// Products in the first category; only with large cards.
+        product_count: Option<u32>,
+    },
+    Products {
+        layout: ProductLayout,
+        title: String,
+        products: Vec<ProductCard>,
+        /// Where "view all" leads.
+        more: Option<Link>,
+    },
+    /// The place of the personal picks (`/_p/recommendations?context=home`).
+    ForYou {},
+    Blog {
+        title: String,
+        posts: Vec<BlogPostSummary>,
+        more: Link,
+    },
+    TextPicture {
+        title: String,
+        /// Plain text.
+        paragraphs: Vec<String>,
+        image: Option<Image>,
+        image_side: ImageSide,
+        button: Option<Link>,
+    },
+}
+
+pub(super) struct Category {
+    pub id: Uuid,
+    pub main: bool,
+    pub tile: CategoryTile,
+}
+
+struct Offer {
+    title: String,
+    products: Vec<ProductCard>,
+    more: Option<String>,
+}
+
+struct Shelf {
+    products: Vec<ProductCard>,
+    total: u32,
+}
+
+pub(super) struct Resolver<'a> {
+    pub ctx: &'a Context,
+    pub search: Option<Search<'a>>,
+    pub categories: &'a [Category],
+    shelves: HashMap<Uuid, Shelf>,
+    tags: Vec<String>,
+}
+
+pub(super) fn picked_categories(sections: &[HomeSection]) -> Vec<Uuid> {
+    sections
+        .iter()
+        .flat_map(|s| match &s.kind {
+            HomeSectionKind::Categories { category_ids, .. } => category_ids.clone(),
+            HomeSectionKind::Products {
+                source: ProductSource::Category { id },
+                ..
+            } => vec![*id],
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+impl<'a> Resolver<'a> {
+    pub fn new(ctx: &'a Context, search: Option<Search<'a>>, categories: &'a [Category]) -> Self {
+        Self {
+            ctx,
+            search,
+            categories,
+            shelves: HashMap::new(),
+            tags: Vec::new(),
+        }
+    }
+
+    pub async fn fill(
+        mut self,
+        tx: &mut TenantTx,
+        page: &mut HomePage,
+        sections: &[HomeSection],
+    ) -> Result<(), Error> {
+        let mut views = vec![HomeSectionView {
+            id: "hero".into(),
+            content: HomeSectionContent::Hero(page.hero.clone()),
+        }];
+        for section in sections {
+            if !section.shows_in(self.ctx.market.id) {
+                continue;
+            }
+            if let Some(content) = self.content(tx, page, &section.kind).await? {
+                views.push(HomeSectionView {
+                    id: section.id.clone(),
+                    content,
+                });
+            }
+        }
+        page.sections = views;
+        for tag in self.tags {
+            if !page.cache.tags.contains(&tag) {
+                page.cache.tags.push(tag);
+            }
+        }
+        Ok(())
+    }
+
+    fn t(&self, key: &str) -> String {
+        messages::text(&self.ctx.locale, key).to_owned()
+    }
+
+    fn view_all(&self, href: String) -> Link {
+        Link {
+            label: self.t("home.view_all"),
+            href,
+        }
+    }
+
+    fn own(&self, texts: Option<&I18n>) -> Option<String> {
+        texts.and_then(|texts| i18n_text(self.ctx, texts))
+    }
+
+    fn category(&self, id: Uuid) -> Option<&'a Category> {
+        self.categories.iter().find(|c| c.id == id)
+    }
+
+    async fn content(
+        &mut self,
+        tx: &mut TenantTx,
+        page: &HomePage,
+        kind: &HomeSectionKind,
+    ) -> Result<Option<HomeSectionContent>, Error> {
+        match kind {
+            HomeSectionKind::Hero(_) => Ok(None),
+            HomeSectionKind::Categories {
+                layout,
+                heading,
+                category_ids,
+            } => {
+                self.category_tiles(tx, *layout, self.own(heading.as_ref()), category_ids)
+                    .await
+            }
+            HomeSectionKind::Products {
+                layout,
+                heading,
+                source,
+            } => {
+                let Some(offer) = self.products(tx, page, *layout, source).await? else {
+                    return Ok(None);
+                };
+                if offer.products.is_empty() {
+                    return Ok(None);
+                }
+                self.tags
+                    .extend(offer.products.iter().map(|p| format!("product:{}", p.id)));
+                Ok(Some(HomeSectionContent::Products {
+                    layout: *layout,
+                    title: self.own(heading.as_ref()).unwrap_or(offer.title),
+                    products: offer.products,
+                    more: offer.more.map(|href| self.view_all(href)),
+                }))
+            }
+            HomeSectionKind::ForYou {} => Ok(Some(HomeSectionContent::ForYou {})),
+            HomeSectionKind::Blog { heading } => {
+                self.tags.push("blog".into());
+                let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS).await?;
+                Ok((!posts.is_empty()).then(|| HomeSectionContent::Blog {
+                    title: self
+                        .own(heading.as_ref())
+                        .unwrap_or_else(|| self.t("home.blog")),
+                    posts,
+                    more: self.view_all(self.ctx.path("/blog")),
+                }))
+            }
+            HomeSectionKind::TextPicture {
+                heading,
+                text,
+                image,
+                image_side,
+                button,
+            } => {
+                let image = match image {
+                    Some(own) => {
+                        let alt = self.own(Some(&own.alt)).unwrap_or_default();
+                        pages::asset_image(tx, own.asset_id, &alt).await?
+                    }
+                    None => None,
+                };
+                let text = self.own(Some(text)).unwrap_or_default();
+                Ok(Some(HomeSectionContent::TextPicture {
+                    title: self.own(Some(heading)).unwrap_or_default(),
+                    paragraphs: paragraphs(&text).map(str::to_owned).collect(),
+                    image,
+                    image_side: *image_side,
+                    button: button.as_ref().and_then(|b| {
+                        Some(Link {
+                            label: self.own(Some(&b.label))?,
+                            href: if b.href.starts_with('/') {
+                                self.ctx.path(&b.href)
+                            } else {
+                                b.href.clone()
+                            },
+                        })
+                    }),
+                }))
+            }
+        }
+    }
+
+    async fn category_tiles(
+        &mut self,
+        tx: &mut TenantTx,
+        layout: CategoryLayout,
+        heading: Option<String>,
+        picked: &[Uuid],
+    ) -> Result<Option<HomeSectionContent>, Error> {
+        let most = match layout {
+            CategoryLayout::Large => LARGE_CATEGORIES,
+            CategoryLayout::Small => SMALL_CATEGORIES,
+        };
+        let shown: Vec<&Category> = if picked.is_empty() {
+            self.categories
+                .iter()
+                .filter(|c| c.main)
+                .take(most)
+                .collect()
+        } else {
+            picked.iter().filter_map(|id| self.category(*id)).collect()
+        };
+        let Some(first) = shown.first() else {
+            return Ok(None);
+        };
+        let (title, product_count) = match layout {
+            CategoryLayout::Large => (heading, Some(self.shelf(tx, first.id).await?.total)),
+            CategoryLayout::Small => (
+                Some(heading.unwrap_or_else(|| self.t("home.shop_by_category"))),
+                None,
+            ),
+        };
+        Ok(Some(HomeSectionContent::Categories {
+            layout,
+            title,
+            tiles: shown.into_iter().map(|c| c.tile.clone()).collect(),
+            product_count,
+        }))
+    }
+
+    async fn products(
+        &mut self,
+        tx: &mut TenantTx,
+        page: &HomePage,
+        layout: ProductLayout,
+        source: &ProductSource,
+    ) -> Result<Option<Offer>, Error> {
+        let most = match layout {
+            ProductLayout::Row => ROW_PRODUCTS,
+            ProductLayout::Grid => GRID_PRODUCTS,
+        };
+        let category = match source {
+            ProductSource::Automatic {} => {
+                let title = page.featured_title.clone().unwrap_or_else(|| {
+                    self.t(match page.featured_strategy {
+                        Some(Strategy::Bestsellers) => "home.bestsellers",
+                        Some(Strategy::Seasonal) => "home.seasonal",
+                        Some(Strategy::Newest) => "home.newest",
+                        _ => "home.featured",
+                    })
+                });
+                let products = page.featured.iter().take(most).cloned().collect();
+                return Ok(Some(Offer {
+                    title,
+                    products,
+                    more: Some(page.hero.cta.href.clone()),
+                }));
+            }
+            ProductSource::Picked { product_ids } => {
+                let products = sold(tx, self.ctx, product_ids, ROW_PRODUCTS).await?;
+                let title = self.t("home.featured");
+                return Ok(Some(Offer {
+                    title,
+                    products,
+                    more: None,
+                }));
+            }
+            ProductSource::Collection { id } => {
+                let Some(row) = sqlx::query!(
+                    "SELECT name, title_i18n, product_ids FROM collections
+                     WHERE id = $1 AND (starts_at IS NULL OR starts_at <= $2)
+                       AND (ends_at IS NULL OR ends_at > $2)",
+                    id,
+                    self.ctx.now
+                )
+                .fetch_optional(&mut **tx)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let title = self.ctx.text(&row.title_i18n).unwrap_or(row.name);
+                let products = sold(tx, self.ctx, &row.product_ids, most).await?;
+                return Ok(Some(Offer {
+                    title,
+                    products,
+                    more: None,
+                }));
+            }
+            ProductSource::FirstCategory {} => self.categories.iter().find(|c| c.main),
+            ProductSource::Category { id } => self.category(*id),
+        };
+        let Some(category) = category else {
+            return Ok(None);
+        };
+        let title = messages::format(
+            &self.ctx.locale,
+            "home.spotlight",
+            &[("category", &category.tile.label)],
+        );
+        let shelf = self.shelf(tx, category.id).await?;
+        let products = shelf.products.iter().take(most).cloned().collect();
+        Ok(Some(Offer {
+            title,
+            products,
+            more: Some(category.tile.href.clone()),
+        }))
+    }
+
+    async fn shelf(&mut self, tx: &mut TenantTx, category: Uuid) -> Result<&Shelf, Error> {
+        let slot = match self.shelves.entry(category) {
+            Entry::Occupied(known) => return Ok(known.into_mut()),
+            Entry::Vacant(slot) => slot,
+        };
+        let query = ListingQuery {
+            category_id: Some(category),
+            search: None,
+            filters: Default::default(),
+            sort: Default::default(),
+            page: 1,
+            per_page: listing::PER_PAGE,
+        };
+        let mut found = listing::find(tx, self.ctx, self.search, &query).await?;
+        self.tags
+            .extend(found.product_ids.iter().map(|id| format!("product:{id}")));
+        found.product_ids.truncate(ROW_PRODUCTS);
+        let products = cards::cards(tx, self.ctx, &found.product_ids).await?;
+        self.tags.push(format!("category:{category}"));
+        Ok(slot.insert(Shelf {
+            products,
+            total: found.total,
+        }))
+    }
+}
+
+async fn sold(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    ids: &[Uuid],
+    most: usize,
+) -> Result<Vec<ProductCard>, Error> {
+    Ok(cards::cards(tx, ctx, ids)
+        .await?
+        .into_iter()
+        .filter(|c| c.stock.purchasable())
+        .take(most)
+        .collect())
+}
