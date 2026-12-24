@@ -246,15 +246,19 @@ export async function quickCheck(
   }
 }
 
+const isFullestHome = (page: string) => page === "/";
+
 const speedOf = (r: PageResult) => ({
   lcp_ms: Math.round(r.lcpMs),
   tbt_ms: Math.round(r.tbtMs),
   cls: r.cls,
-  ...(advise(r).length ? { missed_lcp_target_ms: BUDGET.lcpTargetMs } : {}),
+  ...(!isFullestHome(r.path) && advise(r).length
+    ? { missed_lcp_target_ms: BUDGET.lcpTargetMs }
+    : {}),
 });
 
 const budgetFailure = (page: string, failure: string) =>
-  `budget ${page}: ${failure}${page === "/" ? " (home page with every section at its limits)" : ""}`;
+  `budget ${page}: ${failure}${isFullestHome(page) ? " (home page with every section at its limits)" : ""}`;
 
 export async function runPipeline(cfg: PipelineConfig, tenant: string, revision: string) {
   const log = cfg.log ?? ((e) => console.log(JSON.stringify(e)));

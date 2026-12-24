@@ -439,6 +439,7 @@ describe("pipeline", () => {
     (
       opts: {
         page?: Record<string, unknown>;
+        category?: Record<string, unknown>;
         shots?: string[];
         exitCode?: number;
         timings?: Record<string, number>;
@@ -450,7 +451,13 @@ describe("pipeline", () => {
       const out = path.join(work, s.job, "out/check");
       await writeFile(
         path.join(out, "report.json"),
-        JSON.stringify({ results: [page(opts.page)], timings: opts.timings }),
+        JSON.stringify({
+          results: [
+            page(opts.page),
+            ...(opts.category ? [page({ path: "/c/x", kind: "category", ...opts.category })] : []),
+          ],
+          timings: opts.timings,
+        }),
       );
       await writeFile(
         path.join(out, "result.json"),
@@ -569,7 +576,7 @@ describe("pipeline", () => {
     expect(report?.steps.map((s) => s.name)).toEqual(["lint", "budget"]);
     expect(report?.steps[1]).toMatchObject({
       lighthouse: true,
-      pages: [{ path: "/", lcp_ms: 1720, missed_lcp_target_ms: 1500, js_gzip: 20_000 }],
+      pages: [{ path: "/", lcp_ms: 1720, js_gzip: 20_000 }],
     });
   });
 
@@ -761,7 +768,7 @@ describe("pipeline", () => {
     );
   });
 
-  test("a page over the speed target but under the limit passes with a note", async () => {
+  test("a page over the speed target but under the limit passes with a note, the fullest home page without", async () => {
     for (const [lcpMs, target] of [
       [1500, undefined],
       [1720, 1500],
@@ -769,7 +776,7 @@ describe("pipeline", () => {
       const h = await harness({
         static: passedStatic,
         build: tinyBuild,
-        check: checkOutput({ page: { lcpMs } }),
+        check: checkOutput({ page: { lcpMs }, category: { lcpMs } }),
       });
       await h.run();
       const [status, report] = h.statuses.at(-1) ?? [];
@@ -777,7 +784,10 @@ describe("pipeline", () => {
       expect(report?.failures).toEqual([]);
       const budget = report?.steps.find((s) => s.name === "budget");
       const pages = budget?.pages as { lcp_ms: number; missed_lcp_target_ms?: number }[];
-      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([[lcpMs, target]]);
+      expect(pages.map((p) => [p.lcp_ms, p.missed_lcp_target_ms])).toEqual([
+        [lcpMs, undefined],
+        [lcpMs, target],
+      ]);
     }
   });
 

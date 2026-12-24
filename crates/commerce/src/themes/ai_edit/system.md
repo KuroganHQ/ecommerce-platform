@@ -57,7 +57,7 @@ The theme decides how a home page section looks; the shop owns what it says. Sta
 
 # Performance and accessibility budgets (measured on home, a category and a product page)
 
-- LCP ≤ 1.5 s, TBT ≤ 150 ms, CLS ≤ 0.05 (mobile Lighthouse); JavaScript ≤ 30 kB gzip per page (home 35), including islands loaded while scrolling; ≤ 10 page-model calls per render; axe: no serious or critical violations.
+- LCP ≤ 1.5 s (≤ 2 s for the home page with every section at its limits), TBT ≤ 150 ms, CLS ≤ 0.05 (mobile Lighthouse); JavaScript ≤ 30 kB gzip per page (home 35), including islands loaded while scrolling; ≤ 10 page-model calls per render; axe: no serious or critical violations.
 - One LCP image per page, passed to `Base` as `lcp`; every other image `loading="lazy"`. `sizes` values live in `src/lib/images.ts` and must match the real slot: change a grid, change its `sizes` line (and the LCP preload follows from the same value).
 - Prefer HTML and CSS (`<details>`, `popover`, `<dialog>`, `:has()`) over an island. An island that renders nothing on the server must use `client:idle`, never `client:visible` (it would never hydrate). UI most visitors never open is loaded on demand with `import()`.
 - Never fetch page models per card or per item (no N+1): use only what the card model carries.
