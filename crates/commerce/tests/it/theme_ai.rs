@@ -928,6 +928,35 @@ async fn maintenance_fails_runs_whose_worker_died(db: PgPool) {
     start(&runtime, &ai, shop.tenant, "next").await.unwrap();
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_turn_that_never_matched_the_format_runs_no_tool(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = scripted(|_| {
+        let mut turn = tool_turn(&[(
+            "write_file",
+            json!({ "path": "src/pages/index.astro", "content": "cut" }),
+        )]);
+        turn["stop_reason"] = json!("schema_enforcement_failed");
+        turn
+    });
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "failed");
+    let error = d.run.error.unwrap();
+    assert!(error.starts_with("ai_invalid_output"), "{error}");
+    assert!(d.steps.is_empty());
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let metered: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ai_usage WHERE feature = 'theme_edit'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(metered, 1);
+}
+
 /// A stub Messages API that answers after a delay and records the request bodies.
 async fn slow_anthropic(delay: Duration) -> (reqwest::Url, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::routing::post;

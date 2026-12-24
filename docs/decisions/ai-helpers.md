@@ -11,13 +11,20 @@ Spec: §2 D21, §12.1, §12.2, §7.7 (`ai_usage`), §14, A9, A12.
   helper prompt, one plan prompt), so repeated calls read it from the prompt cache.
   Retries: 408/429/5xx/529 and network errors, exponential backoff (0.5 s … 8 s, +25 %
   jitter), `retry-after` honored up to 30 s, `AI_MAX_RETRIES` (default 2) per call, each
-  attempt bounded by `AI_TIMEOUT_SECS` (90). Other 4xx are not retried. `refusal` and
-  `max_tokens` stops are errors. Logs: feature, model, status, request id, tokens, latency;
+  attempt bounded by `AI_TIMEOUT_SECS` (90). Other 4xx are not retried. `refusal`,
+  `max_tokens` and `schema_enforcement_failed` stops are errors: the call is metered, nothing
+  from the reply is run or saved. Logs: feature, model, status, request id, tokens, latency;
   never prompt or output text, never the provider's error message (it may echo input).
 - `commerce::ai`: quota + metering (`ai_usage`, cost in USD micros from `AI_PRICES` over the
-  built-in list prices: Sonnet 5 $2/$10, Opus 5.5 $4/$20 per MTok; cache writes 1.25x, reads
-  0.1x input), glossary, AI markers, proposals, bulk plans. Model ids from config
-  (`AI_HELPER_MODEL` = `claude-sonnet-5`, `AI_THEME_MODEL` = `claude-opus-5-5` for WP24).
+  built-in list prices, input/output/cache read per MTok: Haiku 5.5 $0.10/$0.50/$0.01 for
+  prompts up to 100k tokens, Sonnet 5.6 $2/$10/$0.10, Opus 5.6 and 5.5 $4/$20/$0.20; cache
+  writes 1.25x input), glossary, AI markers, proposals, bulk plans.
+- **Model per feature** (`platform::ai::ModelTable`). Alt texts and review summaries run on
+  `claude-haiku-5-5`, everything else on `AI_HELPER_MODEL` = `claude-sonnet-5-6`. Translations
+  stay on Sonnet: in a side-by-side check on demo products Haiku made spelling and word-form
+  mistakes in Slovak and Czech. `AI_MODELS` overrides single features:
+  `alt_text=claude-sonnet-5-6;seo=claude-haiku-5-5`. Keys are the metering names; an unknown
+  key stops the process at start. Theme editing has its own `AI_THEME_MODEL` = `claude-opus-5-5`.
 - Everything slow runs as jobs (`ai.proposal`, `ai.bulk_plan`, `ai.bulk_apply`); the admin
   polls the proposal/plan.
 
@@ -234,7 +241,7 @@ they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, 
   pending after 15 minutes lost its job and fails when the conversation is next read or written.
 - **Failures** are replies, not HTTP errors: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
   `ai_truncated`, `ai_invalid_output`, `ai_limit_reached`, `not_a_member`, `internal_error`.
-- **Model.** `AI_HELPER_MODEL` at effort `low`, metered as `assistant_chat`. The fake provider has a
+- **Model.** `AI_HELPER_MODEL` (or `assistant_chat` in `AI_MODELS`) at effort `low`, metered as `assistant_chat`. The fake provider has a
   scripted agent (`chat/fake.rs`) for orders to ship, the open product's description, SEO texts and
   translation, a bulk price change in percent, a theme link and a plain answer.
 

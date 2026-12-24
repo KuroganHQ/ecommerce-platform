@@ -1079,15 +1079,17 @@ pub struct AiConfig {
     pub provider: AiProvider,
     /// `ANTHROPIC_BASE_URL`, default `https://api.anthropic.com/`.
     pub base_url: Url,
-    /// `AI_HELPER_MODEL`, default `claude-sonnet-5` (admin helpers, bulk plans).
-    pub helper_model: String,
+    /// The model per helper feature: `AI_MODELS` (`feature=model;...`) over the built-in table.
+    /// Features neither names use `AI_HELPER_MODEL`, default `claude-sonnet-5-6`.
+    pub models: crate::ai::ModelTable,
     /// `AI_THEME_MODEL`, default `claude-opus-5-5` (AI theme editing, WP24).
     pub theme_model: String,
     /// `AI_TIMEOUT_SECS` per attempt, default 90.
     pub timeout: std::time::Duration,
     /// `AI_MAX_RETRIES` on 408/429/5xx/529 and network errors, default 2.
     pub max_retries: u32,
-    /// `AI_PRICES`: `model=input:output;...` USD per MTok over the built-in list prices.
+    /// `AI_PRICES`: `model=input:output[:cache_read];...` USD per MTok over the built-in list
+    /// prices.
     pub prices: crate::ai::PriceTable,
     /// `AI_PLAN_QUOTAS`: `plan=tokens;...` monthly tokens per tenant plan, default
     /// `standard=2000000`. Plans not listed get the `standard` quota.
@@ -1149,21 +1151,26 @@ impl AiConfig {
             }
             plan_quotas.insert(plan.trim().to_owned(), tokens);
         }
-        let model = |name: &'static str, default: &str| {
-            let m = get(lookup, name).unwrap_or_else(|| default.into());
-            let ok = (1..=100).contains(&m.len())
-                && m.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b':'));
-            ok.then_some(m).ok_or(ConfigError::Invalid {
+        let model = |name: &'static str| match get(lookup, name) {
+            Some(m) if !crate::ai::is_model_id(&m) => Err(ConfigError::Invalid {
                 name,
                 reason: "expected a model id".into(),
-            })
+            }),
+            m => Ok(m),
         };
+        let models = model("AI_HELPER_MODEL")?
+            .map(crate::ai::ModelTable::new)
+            .unwrap_or_default()
+            .merge(&get(lookup, "AI_MODELS").unwrap_or_default())
+            .map_err(|reason| ConfigError::Invalid {
+                name: "AI_MODELS",
+                reason,
+            })?;
         Ok(Self {
             provider,
             base_url,
-            helper_model: model("AI_HELPER_MODEL", "claude-sonnet-5")?,
-            theme_model: model("AI_THEME_MODEL", "claude-opus-5-5")?,
+            models,
+            theme_model: model("AI_THEME_MODEL")?.unwrap_or_else(|| "claude-opus-5-5".into()),
             timeout: std::time::Duration::from_secs(parsed(lookup, "AI_TIMEOUT_SECS", 90u64)?),
             max_retries: parsed(lookup, "AI_MAX_RETRIES", 2u32)?,
             prices,
@@ -1181,7 +1188,8 @@ mod ai_config_tests {
         let dev = |k: &str| (k == "APP_ENV").then(|| "dev".to_owned());
         let cfg = AiConfig::from_lookup(&dev).unwrap();
         assert!(cfg.provider == AiProvider::Fake);
-        assert_eq!(cfg.helper_model, "claude-sonnet-5");
+        assert_eq!(cfg.models.get("assistant_chat"), "claude-sonnet-5-6");
+        assert_eq!(cfg.models.get("alt_text"), "claude-haiku-5-5");
         assert_eq!(cfg.theme_model, "claude-opus-5-5");
         assert_eq!(cfg.plan_quotas["standard"], 2_000_000);
         assert_eq!(cfg.base_url.as_str(), "https://api.anthropic.com/");
@@ -1202,5 +1210,29 @@ mod ai_config_tests {
         assert!(AiConfig::from_lookup(&bad).is_err());
         let bad_model = |k: &str| (k == "AI_HELPER_MODEL").then(|| "a b".to_owned());
         assert!(AiConfig::from_lookup(&bad_model).is_err());
+    }
+
+    #[test]
+    fn ai_models_overrides_single_features() {
+        let with = |helper: &'static str, models: &'static str| {
+            AiConfig::from_lookup(&move |k: &str| match k {
+                "AI_HELPER_MODEL" => Some(helper.into()),
+                "AI_MODELS" => Some(models.into()),
+                _ => None,
+            })
+        };
+        let cfg = with("claude-sonnet-5", "alt_text=claude-sonnet-5-6; seo=custom").unwrap();
+        for (feature, model) in [
+            ("alt_text", "claude-sonnet-5-6"),
+            ("seo", "custom"),
+            ("review_summary", "claude-haiku-5-5"),
+            ("translate", "claude-sonnet-5"),
+            ("bulk_plan", "claude-sonnet-5"),
+        ] {
+            assert_eq!(cfg.models.get(feature), model, "{feature}");
+        }
+        for bad in ["alt_texts=claude-sonnet-5-6", "alt_text", "alt_text=a b"] {
+            assert!(with("claude-sonnet-5", bad).is_err(), "{bad}");
+        }
     }
 }
