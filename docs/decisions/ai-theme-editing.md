@@ -14,8 +14,10 @@ Code: `crates/platform/src/ai.rs` (`Client::converse`), `crates/commerce/src/the
 admin ─POST /themes/ai-runs─► api (Admin, quota, one active run) ─job themes.ai_edit─► worker
 worker: agent loop ── converse (Anthropic tool use | fake agent) ──► model
           │ tools on an in-memory copy of the base revision's source
+          │ quick_check ─► builder: contract lint + types, answered in the same request
           │ run_checks ─► revision (change = 'ai', ai_run_id) ─► themes.build ─► builder (WP23)
-          │               ◄── poll status ready | failed + failures
+          │               ◄── poll: fast_passed | failed + failures
+          │ model stops ─► full check of that revision (Lighthouse) ◄── poll: ready | failed
           └─► ai_theme_runs: transcript, steps, counters, diff, report, summary, status
 admin: progress + preview of the newest built version (poll), diff, check report ─► accept ─► normal preview / publish (A9) ─► rollback
 ```
@@ -31,8 +33,8 @@ admin: progress + preview of the newest built version (poll), diff, check report
   Model: `AI_THEME_MODEL` (default `claude-opus-5-6`). Each turn may take minutes: a 10-minute per-attempt timeout.
 - **Fake provider:** a scripted agent (`ai_edit/fake.rs`) answering raw API-shaped responses,
   so the same parser and loop run in tests, local stacks and e2e: read the home page → replace a
-  line with itself plus a note quoting the request, write `checks/ai-edit.spec.ts` → `run_checks` →
-  summary. A note that is already there ends as `unchanged`. The
+  line with itself plus a note quoting the request, write `checks/ai-edit.spec.ts` → `quick_check` →
+  `run_checks` → summary. After a failed check it falls back to a plain note, once. A note that is already there ends as `unchanged`. The
   admin shows the "Demo AI" badge.
 
 ## 2. Tools and trust boundary
@@ -47,7 +49,8 @@ Everything the model sends is untrusted input.
 | `write_file {path, content}` | path rules; ≤ 256 kB, no NUL; `theme.tokens.json` must pass the token schema (A6); no file/directory clashes; the whole source stays within A6 limits (50 MB, 5000 files) |
 | `replace_in_file {path, old_text, new_text}` | `old_text` must occur exactly once (overlaps count), else an error with the number of matches; the result goes through `write_file`'s rules |
 | `delete_file {path}` | path rules |
-| `run_checks {}` | refused unless the source changed and a `checks/*.spec.ts` was added or changed in this run; an unchanged source reuses the last result; otherwise builds a revision and waits for the gates |
+| `run_checks {}` | refused unless the source changed and a `checks/*.spec.ts` was added or changed in this run; an unchanged source reuses the last result; otherwise builds a revision and waits for the fast check (§3) |
+| `quick_check {}` | contract lint and types of the current source; no revision, no check run used |
 
 Path rules: the archive validator's syntax (`archive::path_problem`: no absolute paths, `..`,
 `.`, empty segments, backslashes, odd characters, ≤ 240 chars) plus the scope
@@ -77,6 +80,29 @@ model can react to. Every `tool_use` of a turn gets its result in one user messa
 | Concurrency | one queued/running run per tenant (unique partial index) | `409 ai_run_in_progress` |
 | Output per turn | 32k tokens, shrunk so the call's worst case (estimated input at ~3 characters per token, uncached, plus the output allowance) fits the remaining token and cost budget | `failed: ai_truncated` |
 
+An AI version is checked in three levels:
+
+| Level | Runs | Started by | Costs a check run |
+|---|---|---|---|
+| quick | contract lint, types | the model (`quick_check`) | no |
+| fast | build and every gate but Lighthouse | the model (`run_checks`) | yes |
+| full | Lighthouse, on the artifact of the fast check | the platform, when the model stops | no |
+
+`theme_revisions.check_stage` holds where a version is: `fast` → `fast_passed` → `full`. The version
+stays `checking` until the full check passes. `ready` keeps meaning that every gate passed, so
+accept, publish, base and A/B test refuse a half-checked version by its status. The builder callback refuses
+`ready` for the first two stages, and so does a database constraint. NULL is every other version:
+uploads, forks and colour changes keep one run of all their gates.
+
+A failed full check goes back to the model with its reasons while check runs are left. After a passed
+one with a speed note the model hears the note once; if what it does then does not pass, the version
+that passed stands.
+
+A run that ends, or whose worker died, fails its versions that are still on the way, so none holds a
+build slot; the builder's later callbacks for them are refused. A version waiting in `fast_passed`
+holds no slot. `themes.maintenance` leaves it alone while its run works and fails it after 30 minutes
+otherwise.
+
 The budget is also checked after every response, before its tools run (a response that
 overshoots ends the run, even a final answer). Cancellation (`POST …/cancel`) stops a queued
 run at once and a running one within seconds: it is polled while the model answers (the call
@@ -88,8 +114,8 @@ saved when the check finishes, so a crash keeps the evidence. A job retry of a r
 runs `running` but silent for 60 minutes (a dead worker would otherwise block the tenant's
 next run).
 
-When the model stops with changes it never checked, one final check runs if a check run is
-left; otherwise the run fails as `unverified`. A run succeeds only if the last check of the
+When the model stops with changes it never checked, a fast check runs if a check run is
+left; otherwise the run fails as `unverified`. A run succeeds only if the full check of its
 **final** source passed.
 
 `unchanged` is a result, not a failure: the model stopped by itself with a reason, the source equals
@@ -97,8 +123,7 @@ the base, no edit was refused and no check ran. Such a run has nothing to accept
 discard. A run that stops without a change in any other way is `failed: no_changes`.
 
 A page over the LCP target (1.5 s) but within the limit (2 s) does not fail for it. The builder marks it with
-`missed_lcp_target_ms` in the report; the model gets it as `notes` in the check result and the panel names
-the page.
+`missed_lcp_target_ms` in the report of the full check; the model hears it once and the panel names the page.
 
 The model never fills in facts about the shop (sizes, delivery times, cards, guarantees, addresses):
 it leaves them out and asks for them in its closing message (a rule in `system.md`).
@@ -128,7 +153,7 @@ revisions unpublishable.
 
 | Threat | Control |
 |---|---|
-| Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the six tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
+| Prompt injection via the merchant's prompt, theme files or check output ("read ../../.env", "write package.json") | The model's capabilities are the seven tools; the server validates every call (§2). Injected text can at most produce a theme change inside the contract, which the gates check and the staff reviews (diff + report) before accepting. |
 | Model writes hostile theme code (exfiltration, crypto-mining, XSS) | Same as a hostile upload (WP23 threat model): lint, sandboxed build without network, browser checks on an internal network, CSP at the edge, restricted binding (A7). Functional checks written by the model run as untrusted code in the sandbox (exit code only). |
 | Model forges a passing check | The gate result comes from the builder, not from the model; a check the model writes can only make its own change fail. |
 | Budget abuse (a tenant or an injected prompt burning tokens) | Per-run limits (§3), monthly quota, one active run per tenant, Admin role. |

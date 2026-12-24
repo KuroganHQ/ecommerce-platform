@@ -27421,7 +27421,7 @@
           },
           "tool": {
             "type": "string",
-            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file` or `run_checks`."
+            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, or `full_check` (started by the platform)."
           }
         }
       },
@@ -29074,6 +29074,24 @@
           },
           "change": {
             "type": "string"
+          },
+          "check_stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fast` or `full` for an AI version (every gate but Lighthouse, then Lighthouse)."
+          },
+          "full_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FullCheck",
+                "description": "Set for a `full` check: the version is built and passed the fast one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "number": {
             "type": "integer",
@@ -33982,6 +34000,23 @@
           "delivered",
           "returned"
         ]
+      },
+      "FullCheck": {
+        "type": "object",
+        "description": "What is left to do for a version that passed the fast check.",
+        "required": [
+          "preview",
+          "report"
+        ],
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/CheckSpec"
+          },
+          "report": {
+            "type": "object",
+            "description": "The report of the fast check, which the full one completes for the same pages."
+          }
+        }
       },
       "FunnelStep": {
         "type": "object",
@@ -43438,7 +43473,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`building`, `ready` or `failed`."
+            "description": "`building`, `ready`, `failed`, or `fast_passed` for an AI version that passed every gate\nbut Lighthouse."
           }
         },
         "additionalProperties": false

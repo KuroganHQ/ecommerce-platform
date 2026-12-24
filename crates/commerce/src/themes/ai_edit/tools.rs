@@ -85,8 +85,19 @@ pub fn definitions() -> Value {
             }
         },
         {
+            "name": "quick_check",
+            "description": "Runs only the contract lint and the type check (astro check) on the current files. Takes a few seconds and does not use up a check run. Returns passed, or every problem found.",
+            "strict": true,
+            "input_schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+            }
+        },
+        {
             "name": "run_checks",
-            "description": "Builds the current files in the platform sandbox and runs every gate: contract lint, astro check, build, performance budgets (Lighthouse, JS size, page-model calls), axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. Takes a few minutes. Returns ready or failed with the reasons. Requires at least one functional check you wrote for this change.",
+            "description": "Builds the current files in the platform sandbox and runs every gate except Lighthouse: contract lint, astro check, build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. Takes about a minute and uses up one check run. Returns passed or failed with the reasons. Requires at least one functional check you wrote for this change.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -173,7 +184,7 @@ fn parse<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Outcome> {
     serde_json::from_value(input.clone()).map_err(|e| Outcome::err(format!("invalid input: {e}")))
 }
 
-/// Runs a file tool on `files`. `run_checks` is not a file tool (the loop runs it).
+/// Runs a file tool on `files`. The checks are not file tools (the loop runs them).
 pub fn run(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: &Value) -> Outcome {
     let result = match name {
         "list_files" => parse::<ListInput>(input).map(|i| list(files, &i.prefix)),

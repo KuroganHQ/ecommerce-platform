@@ -241,6 +241,35 @@ test.each([
     [aiVersion(2, "ready", "02:30")],
     "checking",
   ],
+  ["running", undefined, [wrote, step("quick_check", "00:55", false)], [], "changing"],
+  [
+    "running",
+    "v2",
+    [step("run_checks", "02:33"), step("replace_in_file", "02:50")],
+    [aiVersion(2, "checking", "02:30")],
+    "changing",
+  ],
+  [
+    "running",
+    "v2",
+    [wrote, step("run_checks", "02:33")],
+    [aiVersion(2, "checking", "02:40")],
+    "checking",
+  ],
+  [
+    "running",
+    "v2",
+    [step("run_checks", "02:33"), step("full_check", "03:03", false)],
+    [aiVersion(2, "failed", "03:00")],
+    "changing",
+  ],
+  [
+    "running",
+    "v2",
+    [step("run_checks", "02:33"), step("full_check", "03:03")],
+    [aiVersion(2, "ready", "03:00")],
+    "checking",
+  ],
 ] as const)("an AI edit that is %s with version %s: %#", (status, id, steps, versions, phase) => {
   expect(runPhase({ status, revision_id: id }, steps, versions)).toBe(phase);
 });

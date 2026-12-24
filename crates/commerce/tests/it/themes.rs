@@ -399,6 +399,7 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
     assert_eq!(edit.change, "tokens");
     let spec = themes::build_spec(&mut tx, &keys(), edit.id).await.unwrap();
     assert!(spec.tokens_only);
+    assert!(spec.check_stage.is_none() && spec.full_check.is_none());
     // Only theme.tokens.json differs from the default source.
     let src = archive::read(
         &themes::source_archive(&mut tx, &storage, edit.id)
@@ -437,6 +438,8 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(up.change, "upload");
+    let spec = themes::build_spec(&mut tx, &keys(), up.id).await.unwrap();
+    assert!(spec.check_stage.is_none() && spec.full_check.is_none());
 
     // At most 3 builds in flight per tenant.
     let _third = themes::fork(&mut tx, &storage, "o").await.unwrap();

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions SET check_stage = 'full', status_changed_at = now()\n         WHERE id = $1 AND status = 'checking' AND check_stage = 'fast_passed'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ef32250b6356d6c5399d73a6dbe5b96808af25a1bdb06452546f434f758ddeb"
+}

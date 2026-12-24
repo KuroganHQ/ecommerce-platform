@@ -1560,6 +1560,8 @@ export const cs: Dictionary = {
         delete_file: "Smazala",
         run_checks: "Spustila kontroly",
         replace_in_file: "Nahradila část",
+        quick_check: "Zkontrolovala kód",
+        full_check: "Zkontrolovali jsme rychlost",
       },
       waitForRun: "AI ještě pracuje na posledním zadání. Počkejte, až skončí, nebo ji zastavte.",
       earlier: "Zobrazit dřívější zadání ({{ count }})",

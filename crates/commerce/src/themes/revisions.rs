@@ -163,6 +163,7 @@ struct Row {
     active: bool,
     source_key: Option<String>,
     checks: Value,
+    check_stage: Option<String>,
 }
 
 impl Row {
@@ -202,7 +203,7 @@ macro_rules! select {
         concat!(
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
-                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks
+                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -226,6 +227,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         active: r.try_get("active")?,
         source_key: r.try_get("source_key")?,
         checks: r.try_get("checks")?,
+        check_stage: r.try_get("check_stage")?,
     })
 }
 
@@ -377,9 +379,13 @@ pub(crate) async fn create(
     ai_run: Option<(Uuid, &str)>,
 ) -> Result<RevisionSummary, Error> {
     lock_numbering(tx).await?;
+    if let Some((run, _)) = ai_run {
+        fail_unfinished(tx, run).await?;
+    }
     let pending = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM theme_revisions
-           WHERE status IN ('draft', 'building', 'checking')"#
+           WHERE status IN ('draft', 'building', 'checking')
+             AND check_stage IS DISTINCT FROM 'fast_passed'"#
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -399,8 +405,8 @@ pub(crate) async fn create(
         .await?;
     sqlx::query!(
         "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
-                                      source_key, created_by, prompt, ai_run_id)
-         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'custom', $4, 'draft', $5, $6, $7, $8
+                                      source_key, created_by, prompt, ai_run_id, check_stage)
+         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'custom', $4, 'draft', $5, $6, $7, $8, $9
          FROM theme_revisions",
         id,
         tx.tenant_id(),
@@ -409,7 +415,8 @@ pub(crate) async fn create(
         key.as_ref(),
         actor,
         ai_run.map(|(_, p)| p),
-        ai_run.map(|(r, _)| r)
+        ai_run.map(|(r, _)| r),
+        ai_run.map(|_| "fast")
     )
     .execute(&mut **tx)
     .await?;
@@ -429,6 +436,40 @@ pub(crate) async fn create(
     )
     .await?;
     Ok(r.summary())
+}
+
+pub(crate) async fn start_full_check(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let started = sqlx::query!(
+        "UPDATE theme_revisions SET check_stage = 'full', status_changed_at = now()
+         WHERE id = $1 AND status = 'checking' AND check_stage = 'fast_passed'",
+        id
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        == 1;
+    if started {
+        let mut job = NewJob::new(BUILD_JOB, json!({ "revision_id": id, "stage": "full" }));
+        job.tenant_id = Some(tx.tenant_id());
+        job.max_attempts = 8;
+        job.idempotency_key = Some(format!("theme-build:{id}:full"));
+        queue::enqueue(&mut **tx, &job).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn fail_unfinished(tx: &mut TenantTx, run: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE theme_revisions
+         SET status = 'failed', status_changed_at = now(),
+             checks = checks || jsonb_build_object('failures', $2::jsonb)
+         WHERE ai_run_id = $1 AND status IN ('draft', 'building', 'checking')",
+        run,
+        json!(["the AI edit moved on before this version passed every check"])
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// A tenant-owned copy of the default theme (the tenant then stops following the default
@@ -775,8 +816,21 @@ pub struct BuildSpec {
     pub status: String,
     /// Token-only change: the heavy gates (types, Lighthouse, smoke) are skipped.
     pub tokens_only: bool,
+    /// `fast` or `full` for an AI version (every gate but Lighthouse, then Lighthouse).
+    pub check_stage: Option<String>,
+    /// Set for a `full` check: the version is built and passed the fast one.
+    pub full_check: Option<FullCheck>,
     /// The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds.
     pub astro_key_hex: String,
+}
+
+/// What is left to do for a version that passed the fast check.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FullCheck {
+    pub preview: CheckSpec,
+    /// The report of the fast check, which the full one completes for the same pages.
+    #[schema(value_type = Object)]
+    pub report: Value,
 }
 
 pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result<BuildSpec, Error> {
@@ -787,6 +841,13 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
             detail: "revision has no source".into(),
         });
     }
+    let full_check = match (&r.artifact_id, r.check_stage.as_deref()) {
+        (Some(artifact), Some("full")) if r.status == "checking" => Some(FullCheck {
+            preview: check_spec(tx, keys, &r, artifact, Utc::now()).await?,
+            report: r.checks.clone(),
+        }),
+        _ => None,
+    };
     Ok(BuildSpec {
         tenant_id: tx.tenant_id(),
         revision_id: id,
@@ -794,6 +855,8 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
         tokens_only: r.change == Change::Tokens.as_str(),
         change: r.change,
         status: r.status,
+        check_stage: r.check_stage,
+        full_check,
         astro_key_hex: hex::encode(keys.astro_key(tx.tenant_id())),
     })
 }
@@ -820,7 +883,8 @@ pub async fn source_archive(
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatusUpdate {
-    /// `building`, `ready` or `failed`.
+    /// `building`, `ready`, `failed`, or `fast_passed` for an AI version that passed every gate
+    /// but Lighthouse.
     pub status: String,
     /// The gate report (JSON object, at most 256 kB).
     #[schema(value_type = Object)]
@@ -837,7 +901,8 @@ fn transition_allowed(from: &str, to: &str) -> bool {
     )
 }
 
-/// Builder callback: `draft → building`, `building|checking → failed`, `checking → ready`.
+/// Builder callback: `draft → building`, `building|checking → failed`, `checking → ready`. An AI
+/// version whose `fast` check passed stays `checking`; only its `full` check makes it `ready`.
 pub async fn builder_status(
     tx: &mut TenantTx,
     id: Uuid,
@@ -852,7 +917,13 @@ pub async fn builder_status(
         ));
     }
     let r = fetch(tx, id, true).await?;
-    if !transition_allowed(&r.status, &update.status) {
+    let fast_passed = update.status == "fast_passed";
+    let allowed = match r.check_stage.as_deref() {
+        Some("fast") if fast_passed => r.status == "checking",
+        Some("fast" | "fast_passed") if update.status == "ready" => false,
+        _ => transition_allowed(&r.status, &update.status),
+    };
+    if !allowed {
         return Err(Error::Conflict {
             code: "invalid_transition",
             detail: format!(
@@ -862,11 +933,15 @@ pub async fn builder_status(
         });
     }
     sqlx::query!(
-        "UPDATE theme_revisions SET status = $2, checks = $3, status_changed_at = now()
+        "UPDATE theme_revisions
+         SET status = CASE WHEN $4 THEN status ELSE $2 END,
+             check_stage = CASE WHEN $4 THEN $2 ELSE check_stage END,
+             checks = $3, status_changed_at = now()
          WHERE id = $1",
         id,
         update.status,
-        update.checks
+        update.checks,
+        fast_passed
     )
     .execute(&mut **tx)
     .await?;
@@ -882,6 +957,21 @@ pub struct CheckSpec {
     pub preview_token: String,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
+}
+
+async fn check_spec(
+    tx: &mut TenantTx,
+    keys: &ThemeKeys,
+    r: &Row,
+    artifact_id: &str,
+    now: DateTime<Utc>,
+) -> Result<CheckSpec, Error> {
+    Ok(CheckSpec {
+        artifact_id: artifact_id.to_owned(),
+        preview_host: preview_host(r.number, &primary_host(tx).await?),
+        preview_token: keys.preview_token(tx.tenant_id(), r.id, now.timestamp() + PREVIEW_TTL_SECS),
+        pages: check_pages(tx).await?,
+    })
 }
 
 /// Registers the built artifact (content-addressed, A22), moves the revision to `checking`
@@ -934,15 +1024,9 @@ pub async fn attach_artifact(
     )
     .execute(&mut *tx)
     .await?;
-    let host = preview_host(r.number, &primary_host(&mut tx).await?);
-    let pages = check_pages(&mut tx).await?;
+    let spec = check_spec(&mut tx, keys, &r, artifact_id, now).await?;
     tx.commit().await?;
-    Ok(CheckSpec {
-        artifact_id: artifact_id.to_owned(),
-        preview_host: host,
-        preview_token: keys.preview_token(tenant, id, now.timestamp() + PREVIEW_TTL_SECS),
-        pages,
-    })
+    Ok(spec)
 }
 
 /// Home, the category with the most active products (a real listing page) and its first
@@ -1022,7 +1106,8 @@ pub struct Maintenance {
     pub deleted_artifacts: Vec<String>,
 }
 
-/// Fails builds that have not moved for [`STUCK_AFTER_MINUTES`] and AI runs whose worker died
+/// Fails builds that have not moved for [`STUCK_AFTER_MINUTES`] (not a version that waits for its
+/// working AI run to finish) and AI runs whose worker died
 /// (no progress for [`AI_RUN_STUCK_AFTER_MINUTES`]; they would block new runs), releases artifacts of failed
 /// and surplus ready revisions after [`GC_AFTER_DAYS`] (except the theme arm of a running
 /// experiment, SHOP-100), then deletes theme artifacts no
@@ -1042,18 +1127,6 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
     let mut referenced: Vec<String> = Vec::new();
     for tenant in tenants {
         let mut tx = tenant_tx(db, tenant).await?;
-        out.expired_builds += sqlx::query!(
-            "UPDATE theme_revisions
-             SET status = 'failed', status_changed_at = now(),
-                 checks = checks || jsonb_build_object('failures', $2::jsonb)
-             WHERE status IN ('draft', 'building', 'checking')
-               AND status_changed_at < now() - make_interval(mins => $1)",
-            STUCK_AFTER_MINUTES,
-            stuck
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
         out.expired_ai_runs += sqlx::query!(
             "UPDATE ai_theme_runs
              SET status = 'failed', finished_at = now(), updated_at = now(),
@@ -1061,6 +1134,21 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
              WHERE status = 'running'
                AND updated_at < now() - make_interval(mins => $1)",
             AI_RUN_STUCK_AFTER_MINUTES
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        out.expired_builds += sqlx::query!(
+            "UPDATE theme_revisions
+             SET status = 'failed', status_changed_at = now(),
+                 checks = checks || jsonb_build_object('failures', $2::jsonb)
+             WHERE status IN ('draft', 'building', 'checking')
+               AND status_changed_at < now() - make_interval(mins => $1)
+               AND NOT (check_stage IS NOT DISTINCT FROM 'fast_passed'
+                        AND EXISTS (SELECT 1 FROM ai_theme_runs a
+                                    WHERE a.id = ai_run_id AND a.status = 'running'))",
+            STUCK_AFTER_MINUTES,
+            stuck
         )
         .execute(&mut *tx)
         .await?

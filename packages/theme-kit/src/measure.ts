@@ -30,6 +30,7 @@ const { values } = parseArgs({
     out: { type: "string", default: ".perf/report.json" },
     "no-fail": { type: "boolean", default: false },
     "skip-lighthouse": { type: "boolean", default: false },
+    "only-lighthouse": { type: "boolean", default: false },
     explain: { type: "boolean", default: false },
     /** `name=value` sent with every request (the preview token cookie, WP23). */
     cookie: { type: "string" },
@@ -186,11 +187,23 @@ async function measureLighthouse(url: string) {
   }
 }
 
+const NOT_VISITED: Awaited<ReturnType<typeof measureJs>> = {
+  files: [],
+  inlineGzip: 0,
+  gzip: Number.NaN,
+  transfer: Number.NaN,
+  thirdParty: [],
+  axe: [],
+  subrequests: Number.NaN,
+  csp: [],
+};
+
 const started = Date.now();
-const browser = await chromium.launch({ args: extraArgs });
+const browser = values["only-lighthouse"] ? null : await chromium.launch({ args: extraArgs });
 const visits = await Promise.all(
   pages.map(async (p) => {
     const url = new URL(p, base).href;
+    if (!browser) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
     const [js, rum] = await Promise.all([
       measureJs(browser, url, { withRum: false }),
       measureJs(browser, url, { withRum: true }),
@@ -198,7 +211,7 @@ const visits = await Promise.all(
     return { path: p, url, js, rum };
   }),
 );
-await browser.close();
+await browser?.close();
 const visited = Date.now();
 
 const results: (PageResult & {

@@ -172,7 +172,7 @@ test("the preview opens with the first build, follows the next one and leaves th
   await page.waitForTimeout(5000);
   expect(loads).toEqual(["12 /"]);
 
-  edit.steps = [wrote, { tool: "run_checks", ok: false, at: at(200), detail: "" }];
+  edit.steps = [wrote, { tool: "run_checks", ok: false, at: at(12.5), detail: "" }];
   edit.latest = version(13);
   edit.versions = [edit.latest, built(12, "failed")];
   await expect(progress).toHaveText("We are building the new version.");
