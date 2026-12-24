@@ -2,6 +2,7 @@ import { Badge, Collapse } from "@platform/ui";
 import { For, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
+import { viewMoney } from "./order/shared.tsx";
 import { Th, tableClass, tdClass } from "./Page.tsx";
 
 type Explain = Schemas["RecommendationExplain"];
@@ -51,11 +52,11 @@ export function ExplainResult(props: { data: Explain }) {
                     <td class={tdClass}>
                       <span class="font-semibold text-heading">{i.product.name}</span>
                       <span class="figures block text-xs text-muted-foreground sm:hidden">
-                        {i.product.price.formatted}
+                        {viewMoney(i.product.price)}
                       </span>
                     </td>
                     <td class={`${tdClass} ${wide} figures text-right`}>
-                      {i.product.price.formatted}
+                      {viewMoney(i.product.price)}
                     </td>
                     <td class={tdClass}>
                       <Badge tone="info">{t(`recommendations.strategy_${i.strategy}`)}</Badge>
