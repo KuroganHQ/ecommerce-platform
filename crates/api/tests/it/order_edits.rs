@@ -24,7 +24,7 @@ pub(crate) struct StripeStub {
     pub(crate) refunds_of_intent_are: Arc<Mutex<Option<(&'static str, &'static str)>>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
-    held: Arc<tokio::sync::RwLock<()>>,
+    pub(crate) held: Arc<tokio::sync::RwLock<()>>,
     trouble: Arc<Mutex<Option<Trouble>>>,
 }
 
@@ -87,6 +87,7 @@ impl StripeStub {
                         return (StatusCode::BAD_REQUEST, Json(code));
                     }
                     cancel.becomes(&id, "canceled");
+                    drop(cancel.held.read().await);
                     intent(&id, "canceled")
                 }),
             );

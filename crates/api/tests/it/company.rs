@@ -500,7 +500,10 @@ struct Sold<'a> {
 
 impl Ctx {
     async fn sell(&self, company: Option<Value>) -> Sold<'_> {
-        let cart = self.checkout_cart(3).await;
+        self.sell_cart(self.checkout_cart(3).await, company).await
+    }
+
+    async fn sell_cart(&self, cart: String, company: Option<Value>) -> Sold<'_> {
         let view = self.fill(&cart, company).await;
         let (status, placed) = self.place(&cart, &view, "k").await;
         assert_eq!(status, StatusCode::CREATED, "{placed}");
@@ -1590,4 +1593,118 @@ async fn no_transaction_waits_for_packeta_or_vies_while_staff_take_an_order(db: 
     let (status, refused, _) = send("/admin/v1/orders", new).await;
     assert_eq!(refused["code"], "checkout_incomplete", "{status} {refused}");
     assert_eq!(*open.lock().unwrap(), [1, 0, 0, 0, 0]);
+}
+
+impl Sold<'_> {
+    async fn buys_more(&self, changes: Value, difference: i64) -> Value {
+        let shown = self.owner_changes(changes).await;
+        assert_eq!(shown["due"]["amount_minor"], difference);
+        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+            .await
+            .unwrap();
+        let attempt: Uuid = sqlx::query_scalar(
+            "SELECT id FROM payment_attempts WHERE status = 'pending' AND amount_minor = $1",
+        )
+        .bind(difference)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let paid = commerce::payments::Outcome::Succeeded;
+        commerce::payments::apply_outcome(&mut tx, attempt, paid, "t")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let url = format!("/admin/v1/orders/{}", self.order);
+        let call = Call::get(&url).tenant(self.c.shop.tenant);
+        let (_, order, _) = call.token(&sign(&claims("owner"))).send(&self.c.s).await;
+        assert_eq!(order["order"]["exception"], Value::Null);
+        assert_eq!(order["order"]["total"], shown["new_total"]);
+        order["order"].clone()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_paid_change_in_euros_takes_effect_before_the_rate_of_the_day_is_known(db: PgPool) {
+    use commerce::invoicing::Issued;
+    let (c, _card) = setup(db.clone()).await.with_card_payouts().await;
+    let sold = c.sell(None).await;
+    sold.paid_by_card().await;
+    let Issued::New(first) = sold.issue().await else {
+        panic!("no invoice on payment");
+    };
+    let issued = sold.document(first).await;
+    sqlx::query("DELETE FROM platform.exchange_rates")
+        .execute(&db)
+        .await
+        .unwrap();
+    let more = json!({"add": [{"variant_id": c.shop.variants[1], "quantity": 2}]});
+    sold.buys_more(more, 1_200).await;
+    assert_eq!(sold.issue().await, Issued::RateUnavailable);
+    let today = commerce::invoicing::prague::date(chrono::Utc::now());
+    let fixing = commerce::invoicing::cnb::Fixing {
+        date: today,
+        rates: vec![("EUR".into(), 1, 26_000)],
+    };
+    commerce::invoicing::cnb::store(&c.runtime, &fixing)
+        .await
+        .unwrap();
+    let Issued::New(added) = sold.issue().await else {
+        panic!("no invoice once the rate is there");
+    };
+    let added = sold.document(added).await;
+    assert_eq!(added.totals.gross_minor, 1_200);
+    assert_eq!(added.taxable_supply_date, today);
+    assert_eq!(added.czk_recap.unwrap().rate.rate_milli, 26_000);
+    assert_eq!(sold.document(first).await, issued);
+    sold.assert_documents_match_the_money().await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_exempt_company_pays_the_difference_without_vat_and_gets_one_invoice(db: PgPool) {
+    let (c, _card) = setup(db).await.with_card_payouts().await;
+    let sold = c.sell(Some(slovak_company())).await;
+    sold.paid_by_card().await;
+    let more = json!({"add": [{"variant_id": c.shop.variants[1]}]});
+    let order = sold.buys_more(more, 488).await;
+    assert_eq!(order["vat_total"]["amount_minor"], 0);
+    assert_eq!(sold.issue().await, commerce::invoicing::Issued::NotDue);
+    assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT + 488);
+    assert_eq!(sold.credit_notes().await, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_coupon_stays_on_the_items_it_was_given_for_when_the_order_gets_dearer(db: PgPool) {
+    let (c, _card) = setup(db).await.with_card_payouts().await;
+    let cart = c.checkout_cart(3).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let coupon = json!({"code": "TENOFF", "published": true,
+                        "discount": {"type": "percent", "basis_points": 1_000}});
+    let coupon = serde_json::from_value(coupon).unwrap();
+    commerce::promotions::coupons::create(&mut tx, "t", &coupon)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO cart_coupons (tenant_id, cart_id, coupon_id)
+         SELECT c.tenant_id, c.id, p.id FROM carts c, coupons p",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let sold = c.sell_cart(cart, None).await;
+    sold.paid_by_card().await;
+    sold.issue().await;
+    let swap = json!({"lines": [{"order_line_id": sold.line, "quantity": 2}],
+                      "add": [{"variant_id": c.shop.variants[1], "quantity": 2}]});
+    let order = sold.buys_more(swap, 1_200 - 468).await;
+    let sums = |n: usize| {
+        let line = &order["lines"][n];
+        [&line["discount"], &line["total"]].map(|m| m["amount_minor"].as_i64().unwrap())
+    };
+    assert_eq!([sums(0), sums(1)], [[104, 936], [0, 1_200]]);
+    sold.issue().await;
+    assert_eq!(sold.credit_notes().await, 1);
+    sold.assert_documents_match_the_money().await;
 }

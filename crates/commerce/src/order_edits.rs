@@ -709,18 +709,10 @@ async fn fees(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Fe
 }
 
 async fn charges(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Charges, Error> {
-    if !is_paid(order) {
-        return Ok(Charges::Anew(fees(tx, order, vat_payer).await?));
-    }
-    charges_as_paid(tx, order, vat_payer).await
-}
-
-async fn charges_as_paid(
-    tx: &mut TenantTx,
-    order: &OrderRow,
-    vat_payer: bool,
-) -> Result<Charges, Error> {
     let fees = fees(tx, order, vat_payer).await?;
+    if !is_paid(order) {
+        return Ok(Charges::Anew(fees));
+    }
     let bad = |e: serde_json::Error| Error::Internal(format!("stored charge: {e}"));
     let charges = sqlx::query!(
         "SELECT kind, base_minor, discount_minor, total_minor, tax_minor, net_minor, portions
@@ -1208,7 +1200,7 @@ async fn settle_paid(
         invoicing::queue_edit_invoice(tx, order_id, edit_id).await?;
     }
     p.order.total_minor = p.new_total();
-    let details = RefundDetails {
+    let mut details = RefundDetails {
         iban,
         credit_note_id: notes.first().copied(),
         edit_id: Some(edit_id),
@@ -1217,10 +1209,10 @@ async fn settle_paid(
     let mut refunds = Vec::new();
     for (attempt, amount) in s.refunds {
         let order = &mut p.order;
-        refunds.push(
-            refunds::record_edit_refund(tx, order, attempt, amount, reason, actor, &details)
-                .await?,
-        );
+        let id = refunds::record_edit_refund(tx, order, attempt, amount, reason, actor, &details)
+            .await?;
+        details.part_of.get_or_insert(id);
+        refunds.push(id);
     }
     Ok(refunds)
 }
@@ -1308,7 +1300,7 @@ async fn apply_waiting(
     let agreed = agreed(tx, order.id).await?;
     let (added, removed) = (w.added(), w.removed());
     let lines = w.after.lines.iter().map(|i| i.price.clone()).collect();
-    let priced = match charges_as_paid(tx, order, agreed.vat_payer).await? {
+    let priced = match charges(tx, order, agreed.vat_payer).await? {
         Charges::AsPaid {
             currency,
             vat_payer,
@@ -1410,12 +1402,14 @@ pub(crate) async fn drop_waiting(
     tenant_id: Uuid,
     actor: &str,
     order_id: Uuid,
+    only: Option<Uuid>,
 ) -> Result<(), Error> {
     let mut cancelled = Vec::new();
     loop {
         let mut tx = tenant_tx(db, tenant_id).await?;
         orders::lock(&mut tx, order_id).await?;
-        let Some(w) = waiting(&mut tx, order_id).await? else {
+        let change = waiting(&mut tx, order_id).await?;
+        let Some(w) = change.filter(|w| only.is_none_or(|id| id == w.id)) else {
             return Ok(());
         };
         let intents = payable_intents(&mut tx, order_id, Some(w.id)).await?;
@@ -1443,27 +1437,23 @@ pub async fn discard(
     order_id: Uuid,
     edit_id: Uuid,
 ) -> Result<(), Error> {
-    let status = async || {
-        let mut tx = tenant_tx(db, tenant_id).await?;
-        sqlx::query_scalar!(
-            "SELECT status FROM order_edits WHERE id = $1 AND order_id = $2",
-            edit_id,
-            order_id
-        )
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Error::NotFound)
-    };
-    if status().await? == "waiting" {
-        drop_waiting(db, cfg, tenant_id, actor, order_id).await?;
-    }
-    match status().await?.as_str() {
-        "cancelled" => Ok(()),
-        _ => Err(conflict(
+    drop_waiting(db, cfg, tenant_id, actor, order_id, Some(edit_id)).await?;
+    let mut tx = tenant_tx(db, tenant_id).await?;
+    let status = sqlx::query_scalar!(
+        "SELECT status FROM order_edits WHERE id = $1 AND order_id = $2",
+        edit_id,
+        order_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if status != "cancelled" {
+        return Err(conflict(
             "change_ended",
             "the change was already paid, or its time to pay ran out",
-        )),
+        ));
     }
+    Ok(())
 }
 
 async fn tell_customer_to_pay(

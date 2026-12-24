@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND ($2::text IS NULL OR status = $2)\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6\n                OR EXISTS (SELECT FROM order_addresses a\n                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))\n           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')\n                           AND status NOT IN ('cancelled', 'returned')\n                           AND (payment_method <> 'cod' OR status = 'delivered'))) AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
+  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND ($2::text IS NULL OR status = $2)\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'\n                           AND NOT EXISTS (SELECT FROM order_edits e\n                               WHERE e.order_id = orders.id AND e.status = 'waiting')))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6\n                OR EXISTS (SELECT FROM order_addresses a\n                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))\n           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')\n                           AND status NOT IN ('cancelled', 'returned')\n                           AND (payment_method <> 'cod' OR status = 'delivered'))) AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
   "describe": {
     "columns": [
       {
@@ -164,5 +164,5 @@
       false
     ]
   },
-  "hash": "05a334728a433baf5fcaab82165156f66e608ad9b21c9fc648142467a8479310"
+  "hash": "7acee271b19b365cffce8707beb85640e47641a496055e8b832db7bbb94722a0"
 }

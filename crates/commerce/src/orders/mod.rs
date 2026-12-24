@@ -811,7 +811,9 @@ macro_rules! matching_orders {
          WHERE ($1::uuid IS NULL OR customer_id = $1)
            AND ($2::text IS NULL OR status = $2)
            AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
-           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'))
+           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'
+                           AND NOT EXISTS (SELECT FROM order_edits e
+                               WHERE e.order_id = orders.id AND e.status = 'waiting')))
            AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6
                 OR EXISTS (SELECT FROM order_addresses a
                            WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))

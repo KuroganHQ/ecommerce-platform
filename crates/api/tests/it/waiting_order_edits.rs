@@ -113,12 +113,10 @@ impl Ctx {
         self.pay.admin(call, &self.pay.employee).await
     }
 
-    async fn job_resumes(&self, refund: Uuid) {
+    async fn job(&self, refund: Uuid) -> Result<(), platform::Error> {
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         let (payments, urls) = (&self.pay.s.checkout.payments, &self.pay.s.public_urls);
-        commerce::refunds::resume(db, payments, urls, tenant, refund)
-            .await
-            .unwrap();
+        commerce::refunds::resume(db, payments, urls, tenant, refund).await
     }
 
     async fn stripe_says(&self, kind: &str, object: Value) {
@@ -688,7 +686,7 @@ async fn a_withdrawal_after_a_paid_change_returns_both_payments(db: PgPool) {
     *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
     let silent = order["refunds"].as_array().unwrap().last().unwrap()["id"].clone();
     let silent: Uuid = silent.as_str().unwrap().parse().unwrap();
-    c.job_resumes(silent).await;
+    c.job(silent).await.unwrap();
     assert_eq!(c.paid_back(id).await, [35_700, 14_900]);
     let order = c.order(id).await;
     assert_eq!(order["order"]["payment"]["status"], "refunded");
@@ -833,4 +831,140 @@ async fn transfers_for_an_order_without_a_change_match_as_before(db: PgPool) {
     let order = c.order(id).await;
     assert_eq!(order["order"]["payment"]["status"], "paid");
     assert_eq!(order["order"]["exception"], Value::Null);
+}
+
+impl Ctx {
+    /// A paid order whose second item was swapped for `pieces` dearer ones, paid by card.
+    async fn dearer_swap(&self, price: i64, pieces: i32) -> (Uuid, Value) {
+        let id = self.sell("stripe").await;
+        self.price(0, price).await;
+        let mut swap = self.swap(&self.order(id).await, 1, 0);
+        swap["add"][0]["quantity"] = json!(pieces);
+        self.ask_for_more(id, &swap).await;
+        let order = self.pay_difference(id).await;
+        self.issue(id).await;
+        (id, order)
+    }
+
+    async fn refund_ids(&self, id: Uuid) -> Vec<Uuid> {
+        let order = self.order(id).await;
+        let refunds = order["refunds"].as_array().unwrap().iter();
+        refunds
+            .map(|r| r["id"].as_str().unwrap().parse().unwrap())
+            .collect()
+    }
+
+    async fn retry(&self, refund: Uuid) -> (StatusCode, Value) {
+        self.as_owner(&format!("/admin/v1/refunds/{refund}/retry"), json!({}))
+            .await
+    }
+
+    async fn to_ship(&self) -> usize {
+        let call = Call::get("/admin/v1/orders?to_ship=true");
+        let (_, page) = self.pay.admin(call, &self.pay.employee).await;
+        page["items"].as_array().unwrap().len()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_part_of_a_refund_is_paid_before_another_refund_takes_its_money(db: PgPool) {
+    let c = setup(db).await;
+    let (id, order) = c.dearer_swap(20_000, 2).await;
+    let one = json!([{"order_line_id": line_id(&order, 1), "quantity": 1}]);
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some(("pi_3", "failed"));
+    let (status, body) = c.refund(id, json!({"lines": one, "shipping": true})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [7_900, 0]);
+    let failed = body["refund"]["id"].as_str().unwrap().parse().unwrap();
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+    let owed = (CONFLICT, json!("refund_part_failed"));
+    let (status, body) = c.refund(id, json!({"lines": one})).await;
+    assert_eq!((status, body["code"].clone()), owed);
+    let (status, body) = c.preview(id, &without(&order, 0)).await;
+    assert_eq!((status, body["code"].clone()), owed);
+
+    assert_eq!(c.retry(failed).await.0, StatusCode::OK);
+    assert_eq!(c.paid_back(id).await, [7_900, 20_000]);
+    let (status, body) = c.refund(id, json!({"lines": one})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [22_800, 25_100]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cheaper_change_sends_its_second_payout_only_after_the_first_is_accepted(db: PgPool) {
+    let c = setup(db).await;
+    for answer in ["failed", ""] {
+        let (id, order) = c.dearer_swap(40_000, 1).await;
+        let first = order["attempts"][1]["provider_ref"].as_str().unwrap();
+        let first: &'static str = Box::leak(first.to_owned().into_boxed_str());
+        *c.stripe.refunds_of_intent_are.lock().unwrap() = Some((first, answer));
+        c.change_paid(id, without(&order, 1)).await;
+        assert_eq!(c.paid_back(id).await, [0, 0]);
+        let refunds = c.refund_ids(id).await;
+        assert_eq!(refunds.len(), 2);
+        let _ = c.job(refunds[1]).await;
+        assert_eq!(c.paid_back(id).await, [0, 0]);
+        *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+        for refund in refunds {
+            let (status, body) = c.retry(refund).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+        assert_eq!(c.documents(id).await.len(), 4);
+        c.documents_add_up(id).await;
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn dropping_a_change_that_ended_meanwhile_leaves_the_next_one_alone(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    let asked = c.ask_for_more(id, &c.one_more()).await;
+    let old = change_of(&asked)["id"].clone();
+    let opened = c.open_from_email(last_attempt(&asked)).await;
+    assert_eq!(opened.0, StatusCode::OK);
+    let answering = c.stripe.held.write().await;
+    let ((status, body), next) = tokio::join!(c.drop_change(id, &old), async {
+        while c.stripe.status("pi_3") != "canceled" {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(c.drop_change(id, &old).await.0, StatusCode::NO_CONTENT);
+        let next = c.ask_for_more(id, &c.one_more()).await;
+        drop(answering);
+        change_of(&next)["id"].clone()
+    });
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(change_of(&c.order(id).await)["id"], next);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cash_order_rounded_down_and_never_changed_is_refunded_in_full(db: PgPool) {
+    let c = setup(db).await;
+    c.price(0, 12_945).await;
+    let id = c.place("cod").await.id;
+    let cod = |action: &str| format!("/admin/v1/orders/{id}/cod/{action}");
+    let (status, body) = c.as_owner(&cod("deliver"), json!({})).await;
+    assert!(status.is_success(), "{body}");
+    let cash = json!({"tender": "cash", "collector": "carrier"});
+    let (status, body) = c.as_owner(&cod("collect"), cash).await;
+    assert!(status.is_success(), "{body}");
+    let order = c.order(id).await;
+    assert_eq!(order["order"]["rounding"]["amount_minor"], -45);
+    let all = json!({"lines": [{"order_line_id": line_id(&order, 0), "quantity": 1}],
+                     "shipping": true, "payment_fee": true});
+    let (status, body) = c.refund(id, all).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(c.paid_back(id).await, [24_700]);
+    assert_eq!(c.order(id).await["order"]["payment"]["status"], "refunded");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_whose_change_waits_is_not_in_the_list_to_ship(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    assert_eq!(c.to_ship().await, 1);
+    let asked = c.ask_for_more(id, &c.one_more()).await;
+    assert_eq!(c.to_ship().await, 0);
+    c.drop_change(id, &change_of(&asked)["id"]).await;
+    assert_eq!(c.to_ship().await, 1);
 }

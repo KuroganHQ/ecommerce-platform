@@ -338,29 +338,49 @@ pub(crate) async fn per_payment(
     .into_iter()
     .map(|r| (r.line, r.attempt))
     .collect();
-    let first = payments.first().map(|p| p.attempt_id);
-    let mut newest_first: Vec<(Uuid, i64, i64)> = payments
-        .iter()
-        .rev()
-        .map(|p| (p.attempt_id, p.left(), 0))
-        .collect();
-    for (line, amount) in parts {
-        let own = line.and_then(|l| bought_later.get(&l).copied()).or(first);
-        let mut amount = *amount;
-        let (own, others): (Vec<_>, Vec<_>) =
-            newest_first.iter_mut().partition(|p| Some(p.0) == own);
-        for (_, left, back) in own.into_iter().chain(others) {
-            let part = amount.min(*left);
-            *left -= part;
-            *back += part;
-            amount -= part;
-        }
+    if payments.len() > 1 && parts.iter().any(|(_, amount)| *amount > 0) {
+        ensure_no_part_owed(tx, order_id).await?;
     }
-    let back = newest_first
-        .into_iter()
-        .rev()
-        .map(|(attempt, _, back)| (attempt, back));
-    Ok(back.filter(|(_, back)| *back > 0).collect())
+    let first = payments.first().map(|p| p.attempt_id);
+    let bought = |line: &Option<Uuid>| line.and_then(|l| bought_later.get(&l).copied()).or(first);
+    let mut shares = Vec::new();
+    let mut elsewhere = 0;
+    for p in &payments {
+        let own = parts
+            .iter()
+            .filter(|(line, _)| bought(line) == Some(p.attempt_id));
+        let wanted: i64 = own.map(|(_, amount)| amount).sum();
+        let share = wanted.min(p.left());
+        elsewhere += wanted - share;
+        shares.push((p.attempt_id, share));
+    }
+    for (p, (_, share)) in payments.iter().zip(&mut shares).rev() {
+        let extra = elsewhere.min(p.left() - *share);
+        *share += extra;
+        elsewhere -= extra;
+    }
+    shares.retain(|(_, share)| *share > 0);
+    Ok(shares)
+}
+
+async fn ensure_no_part_owed(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
+    let owed = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM refunds r
+               WHERE r.order_id = $1 AND r.status = 'failed' AND r.retry_of IS NULL
+                 AND (r.credit_note_id IS NOT NULL OR r.edit_id IS NOT NULL)
+                 AND NOT EXISTS (SELECT FROM refunds again
+                     WHERE again.retry_of = r.id AND again.status <> 'failed')) AS "owed!""#,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if owed {
+        return Err(Error::Conflict {
+            code: "refund_part_failed",
+            detail: "a part of an earlier refund failed; try that part again first".into(),
+        });
+    }
+    Ok(())
 }
 
 /// A recorded refund, not yet paid out and finalized.
@@ -530,7 +550,7 @@ pub async fn finalize(
         .execute(&mut **tx)
         .await?;
         sqlx::query!(
-            "UPDATE refunds p SET credit_note_id = $2,
+            "UPDATE refunds p SET credit_note_id = coalesce(p.credit_note_id, $2),
                  status = CASE WHEN r.status = 'failed' THEN 'failed' ELSE p.status END,
                  finalized_at = CASE WHEN r.status = 'failed' THEN now() ELSE p.finalized_at END
              FROM refunds r WHERE r.id = $1 AND p.part_of = r.id",
@@ -1048,7 +1068,7 @@ pub async fn cancel(
         ));
     }
     let iban = clean_iban(input.iban.as_deref())?;
-    order_edits::drop_waiting(db, payments_cfg, tenant_id, actor, order_id).await?;
+    order_edits::drop_waiting(db, payments_cfg, tenant_id, actor, order_id, None).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut o = orders::lock(&mut tx, order_id).await?;
     order_edits::ensure_none_waiting(&mut tx, order_id).await?;

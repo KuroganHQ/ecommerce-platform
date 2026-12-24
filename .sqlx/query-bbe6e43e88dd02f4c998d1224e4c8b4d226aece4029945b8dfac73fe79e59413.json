@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE refunds p SET credit_note_id = coalesce(p.credit_note_id, $2),\n                 status = CASE WHEN r.status = 'failed' THEN 'failed' ELSE p.status END,\n                 finalized_at = CASE WHEN r.status = 'failed' THEN now() ELSE p.finalized_at END\n             FROM refunds r WHERE r.id = $1 AND p.part_of = r.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bbe6e43e88dd02f4c998d1224e4c8b4d226aece4029945b8dfac73fe79e59413"
+}

@@ -382,7 +382,7 @@ async fn returned_to_sender(
     responses(
         (status = 200, body = CancelOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_order(
@@ -488,7 +488,7 @@ async fn update_address(
     request_body = ItemChanges,
     responses(
         (status = 200, body = OrderEditPreview),
-        (status = 409, description = "change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -652,7 +652,7 @@ async fn preview_refund(
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "nothing_to_refund | invoice_pending | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_refund | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -1045,7 +1045,7 @@ async fn withdrawal_proof(
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "goods_not_back | already_refunded | nothing_to_refund | invoice_pending", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "goods_not_back | already_refunded | nothing_to_refund | invoice_pending | refund_part_failed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn refund_withdrawal(
