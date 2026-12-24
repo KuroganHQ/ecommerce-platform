@@ -318,7 +318,7 @@ test("phone and computer widths switch by keyboard without loading the page agai
 });
 
 const nothingToDecide =
-  /^(Accept|Discard|Publish|Přijmout|Zahodit|Zveřejnit|Prijať|Zahodiť|Zverejniť)$/;
+  /^(Accept|Discard|Publish|Test it on some visitors|Přijmout|Zahodit|Zveřejnit|Vyzkoušet na části návštěvníků|Prijať|Zahodiť|Zverejniť|Vyskúšať na časti návštevníkov)$/;
 
 const words = {
   en: [
@@ -496,6 +496,7 @@ const chain = {
     file: "Pictures (up to 3)",
     remove: "Remove shop.png",
     wrongType: "Only JPEG, PNG, WebP and GIF images are supported.",
+    borrowed: "This step has no version of its own. You see the one from step 2, where it started.",
   },
   cs: {
     steps: "Kroky tohoto návrhu",
@@ -505,6 +506,7 @@ const chain = {
     file: "Obrázky (nejvýše 3)",
     remove: "Odebrat shop.png",
     wrongType: "Podporované jsou jen obrázky JPEG, PNG, WebP a GIF.",
+    borrowed: "Tento krok nemá vlastní verzi. Vidíte verzi z kroku 2, od kterého začal.",
   },
   sk: {
     steps: "Kroky tohto návrhu",
@@ -514,6 +516,7 @@ const chain = {
     file: "Obrázky (najviac 3)",
     remove: "Odstrániť shop.png",
     wrongType: "Podporované sú len obrázky JPEG, PNG, WebP a GIF.",
+    borrowed: "Tento krok nemá vlastnú verziu. Vidíte verziu z kroku 2, od ktorého začal.",
   },
 } as const;
 
@@ -523,21 +526,58 @@ const picture = (name: string, mimeType = "image/png") => ({
   buffer: Buffer.from("x"),
 });
 
+const id = (n: number) => `0193d1f0-0000-7000-8000-0000000000b${n}`;
+const step = (n: number, from: number | undefined) => ({
+  id: id(n),
+  prompt: `Request ${n}`,
+  chain_id: id(1),
+  continues_run_id: from ? id(from) : null,
+  revision_id: version(11 + n).id,
+  revision_number: 11 + n,
+  created_at: at(10.5 + n),
+});
+
 for (const [locale, say] of Object.entries(chain)) {
+  test(`a discarded step and one without a version are shown and continued (${locale})`, async ({
+    page,
+  }) => {
+    const edit: Edit = {
+      status: "succeeded",
+      versions: [built(13, "ready"), built(12, "ready")],
+      steps: [],
+      runs: [
+        { ...step(3, 2), status: "unchanged", revision_id: null, revision_number: null },
+        { ...step(2, 1), status: "discarded", insight_id: id(9) },
+        step(1, undefined),
+      ],
+    };
+    await open(page, edit, locale);
+    const run = panel(page);
+    const shows13 = async () => {
+      await expect(run.locator("iframe").contentFrame().getByRole("heading")).toHaveText(
+        "Version 13",
+      );
+      await expect(run.getByRole("textbox", { name: say.next })).toBeVisible();
+      await expect(run.getByRole("button", { name: nothingToDecide })).toHaveCount(0);
+    };
+    await expect(run.getByRole("heading", { level: 3 })).toContainText("Request 3");
+    await shows13();
+    await expect(run.getByText(say.borrowed)).toBeVisible();
+    await expectAccessible(page, `a step without a version, ${locale}`);
+
+    await page
+      .getByRole("region", { name: say.steps })
+      .getByRole("button", { name: "2. Request 2" })
+      .click();
+    await expect(run.getByRole("heading", { level: 3 })).toContainText("Request 2");
+    await shows13();
+    await expect(run.getByText(say.borrowed)).toHaveCount(0);
+  });
+
   test(`an earlier step is shown again and continued with pictures (${locale})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const id = (n: number) => `0193d1f0-0000-7000-8000-0000000000b${n}`;
-    const step = (n: number, from: number | undefined) => ({
-      id: id(n),
-      prompt: `Request ${n}`,
-      chain_id: id(1),
-      continues_run_id: from ? id(from) : null,
-      revision_id: version(11 + n).id,
-      revision_number: 11 + n,
-      created_at: at(10.5 + n),
-    });
     const sent: unknown[] = [];
     const edit: Edit = {
       status: "succeeded",

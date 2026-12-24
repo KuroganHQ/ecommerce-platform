@@ -15,6 +15,7 @@ import {
   runTone,
   shopOfPreview,
   slowPages,
+  startedFrom,
   statusTone,
   tokenErrors,
   tokenGroups,
@@ -373,4 +374,27 @@ test("other designs are listed once, by their newest step", () => {
   const runs = [runOf("d", "c", "c"), runOf("c", "c"), runOf("b", "a", "a"), runOf("a", "a")];
   expect(otherDesigns(runs, undefined).map((r) => r.id)).toEqual(["d", "b"]);
   expect(otherDesigns(runs, "c").map((r) => r.id)).toEqual(["b"]);
+});
+
+test("a step without a version of its own shows the one it started from", () => {
+  const made = (id: string, from: string | undefined, revision_number: number | null) => ({
+    ...runOf(id, "a", from),
+    created_at: "2026-01-01T00:00:00Z",
+    revision_number,
+  });
+  const ai = (number: number) => version(number, "failed", { change: "ai", artifact_id: "x" });
+  const runs = [
+    made("e", "d", null),
+    made("d", "b", null),
+    made("c", "a", 3),
+    made("b", "a", 2),
+    made("a", undefined, null),
+  ];
+  const steps = chainSteps(runs, "a");
+  const versions = [ai(3), ai(2)];
+  const from = (n: number) => startedFrom(steps[n - 1]?.run, steps, versions);
+  expect(from(5)).toEqual({ version: ai(2), number: 2 });
+  expect(from(4)).toEqual({ version: ai(2), number: 2 });
+  expect(from(2), "the first step had no version either").toBeUndefined();
+  expect(from(1)).toBeUndefined();
 });
