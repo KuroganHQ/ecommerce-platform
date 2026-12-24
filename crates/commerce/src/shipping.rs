@@ -413,6 +413,12 @@ pub async fn update(
     input: &ShippingMethodInput,
 ) -> Result<ShippingMethod, Error> {
     input.validate()?;
+    sqlx::query_scalar!(
+        "SELECT id FROM shipping_methods WHERE id = $1 FOR UPDATE",
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     let before = get(tx, id).await?;
     if before.market_id != input.market_id {
         return Err(invalid(

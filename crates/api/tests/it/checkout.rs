@@ -1791,3 +1791,49 @@ async fn only_czech_and_slovak_counter_payments_ask(db: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert!(c.confirmations().await.is_empty());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn overlapping_saves_of_a_counter_payment_take_turns(db: PgPool) {
+    let c = setup(db).await;
+    let confirmed = json!({"counter_recording_confirmed": true});
+    let (status, method) = c
+        .owner(Call::post(METHODS, c.counter(confirmed.clone())))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{method}");
+    let id: Uuid = method["id"].as_str().unwrap().parse().unwrap();
+    let path = format!("{METHODS}/{id}");
+    let overlap = async |first: Value, second: Value| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let first: ShippingMethodInput = serde_json::from_value(c.counter(first)).unwrap();
+        commerce::shipping::update(&mut tx, "owner", id, &first)
+            .await
+            .unwrap();
+        let commit = async move {
+            for _ in 0..500 {
+                let waits: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT FROM pg_locks
+                     WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                )
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+                if waits {
+                    return tx.commit().await.unwrap();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("the second save never waited for the first");
+        };
+        tokio::join!(c.owner(Call::put(&path, c.counter(second))), commit).0
+    };
+
+    let (status, body) = overlap(json!({"active": false}), json!({"price_minor": 500})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "counter_recording_unconfirmed");
+
+    let (status, body) = overlap(confirmed.clone(), confirmed.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.confirmations().await.len(), 2);
+}
