@@ -569,6 +569,7 @@ test("a draft experiment shows today's text beside the new one", async () => {
   await dialog.getByRole("button", { name: "Prepare the experiment" }).click();
   const row = page.getByRole("table", { name: "Czech" }).getByRole("row", { name: /^Headline/ });
   await expect(row.getByRole("cell")).toHaveText(["Nová kolekce", "Teplo na celou zimu"]);
+  await expect(page.getByText(/^No estimate is possible yet/)).toBeVisible();
   await expectAccessible(page, "a draft experiment");
 });
 

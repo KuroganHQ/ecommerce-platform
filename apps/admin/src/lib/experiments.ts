@@ -2,6 +2,7 @@ import type { Tone } from "@platform/ui";
 import type { en } from "../i18n/en.ts";
 import { formatNumber, formatPercent } from "./analytics.ts";
 import type { Schemas } from "./api.ts";
+import { type AiRun, aiReview } from "./themes.ts";
 
 type Copy = (typeof en)["experiments"];
 type StateKey = keyof Copy["state"] & string;
@@ -12,6 +13,7 @@ export interface Message {
     | `experiments.state.${StateKey}`
     | StopKey
     | `experiments.change.${keyof Copy["change"] & string}`
+    | `experiments.estimate.${"none" | "fits" | "tooLong"}`
     | "experiments.form.heroMissing";
   params: Record<string, string>;
 }
@@ -79,6 +81,14 @@ export function readoutMessage(detail: Schemas["ExperimentDetail"], locale: stri
   }
 }
 
+export function estimateMessage(e: Schemas["ExperimentEstimate"], locale: string): Message {
+  if (!e.weeks) return { key: "experiments.estimate.none", params: {} };
+  return {
+    key: e.fits ? "experiments.estimate.fits" : "experiments.estimate.tooLong",
+    params: { weeks: formatNumber(e.weeks, locale) },
+  };
+}
+
 const STOP_KEYS: Record<Schemas["StopReason"], StopKey> = {
   manual: "experiments.stopReason.manual",
   promoted: "experiments.stopReason.promoted",
@@ -120,4 +130,17 @@ export function heroCopy(fields: Record<string, HeroFields>, locales: string[]):
   }
   if (Object.keys(missing).length > 0) return { missing };
   return { copy: Object.keys(copy).length > 0 ? copy : undefined };
+}
+
+const USABLE_STATUSES = ["ready", "published", "superseded"] as const;
+type Usable = Schemas["RevisionSummary"] & { status: (typeof USABLE_STATUSES)[number] };
+const usable = (r: Schemas["RevisionSummary"]): r is Usable =>
+  Boolean(r.artifact_id) && (USABLE_STATUSES as readonly string[]).includes(r.status);
+
+export function testableVersions(
+  revisions: readonly Schemas["RevisionSummary"][] | undefined,
+  runs: readonly AiRun[] | undefined,
+): Usable[] | undefined {
+  if (!revisions || !runs) return undefined;
+  return revisions.filter(usable).filter((r) => !aiReview(r, runs));
 }

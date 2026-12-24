@@ -25,6 +25,7 @@ import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import {
   changeMessage,
+  estimateMessage,
   flooredChance,
   HERO_FIELDS,
   type HeroFields,
@@ -33,6 +34,7 @@ import {
   readoutMessage,
   STATUS_TONE,
   stopMessage,
+  testableVersions,
 } from "../lib/experiments.ts";
 import { HERO_LIMITS } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -52,8 +54,6 @@ const DONE = {
   stop: "experiments.actions.stopped",
   promote: "experiments.actions.promoted",
 } as const;
-const USABLE_STATUSES = ["ready", "published", "superseded"] as const;
-type Usable = Schemas["RevisionSummary"] & { status: (typeof USABLE_STATUSES)[number] };
 const SMALLEST_SHOWN_LOSS = 0.0001;
 const ARMS = ["control", "variant"] as const;
 
@@ -65,10 +65,7 @@ const localeName = (code: string) => {
 };
 const fullName = (e: Experiment) =>
   e.version > 1 ? t("experiments.name", { name: e.name, version: String(e.version) }) : e.name;
-const usable = (r: Schemas["RevisionSummary"]): r is Usable =>
-  Boolean(r.artifact_id) && (USABLE_STATUSES as readonly string[]).includes(r.status);
-const cookiePolicyOutdated = (e: unknown) =>
-  e instanceof ApiError && e.code === "cookie_policy_outdated";
+const isError = (e: unknown, code: string) => e instanceof ApiError && e.code === code;
 const heroOf = (c: Schemas["ExperimentChange"]) => (c.kind === "hero" ? c.hero : undefined);
 const promotable = (e: Experiment) =>
   e.status === "running" || (e.status === "stopped" && !e.promoted_at);
@@ -201,6 +198,12 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
       unwrap(api.GET("/admin/v1/themes/revisions", { params: { header: tenantHeader() } })),
     enabled: props.open,
   }));
+  const runs = createQuery(() => ({
+    queryKey: tenantKey("theme-ai-runs"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() } })),
+    enabled: props.open,
+  }));
   const [name, setName] = createSignal("");
   const [kind, setKind] = createSignal<"hero" | "theme">("hero");
   const [hero, setHero] = createSignal<Record<string, HeroFields>>({});
@@ -208,8 +211,8 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
   const locales = () => [...new Set((markets.data?.items ?? []).flatMap((m) => m.locales))];
   const [language, setLanguage] = createSignal("");
   const shownLanguage = () => language() || locales()[0] || "";
-  const ready = () => (revisions.data?.items ?? []).filter(usable);
-  const revisionId = () => revision() || ready()[0]?.id || "";
+  const versions = () => testableVersions(revisions.data?.items, runs.data?.items);
+  const revisionId = () => (versions() && revision()) || versions()?.[0]?.id || "";
   const [checked, setChecked] = createSignal(false);
   const heroInput = () => heroCopy(hero(), locales());
   const missing = (l: string, f: keyof HeroFields) => {
@@ -340,37 +343,39 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
           when={kind() === "hero"}
           fallback={
             <Show
-              when={!revisions.isPending}
-              fallback={<LoadingState label={t("common.loading")} />}
+              when={versions()}
+              fallback={
+                <Show
+                  when={revisions.error ?? runs.error}
+                  fallback={<LoadingState label={t("common.loading")} />}
+                >
+                  {(error) => <Alert tone="error">{errorMessage(error())}</Alert>}
+                </Show>
+              }
             >
-              <Show
-                when={ready().length > 0}
-                fallback={
-                  <Show
-                    when={revisions.isError}
-                    fallback={
-                      <Alert tone="info">
-                        {t("experiments.form.noRevisions")}{" "}
-                        <A href="/themes" class={linkClass}>
-                          {t("experiments.form.themesLink")}
-                        </A>
-                      </Alert>
-                    }
-                  >
-                    <Alert tone="error">{errorMessage(revisions.error)}</Alert>
-                  </Show>
-                }
-              >
-                <SelectField
-                  label={t("experiments.form.revision")}
-                  value={revisionId()}
-                  onChange={setRevision}
-                  options={ready().map((r) => ({
-                    value: r.id,
-                    label: `${t("themes.version", { number: r.number })} · ${t(`themes.changes.${r.change as "fork"}`)} · ${t(`themes.statuses.${r.status}`)}`,
-                  }))}
-                />
-              </Show>
+              {(items) => (
+                <Show
+                  when={items().length > 0}
+                  fallback={
+                    <Alert tone="info">
+                      {t("experiments.form.noRevisions")}{" "}
+                      <A href="/themes" class={linkClass}>
+                        {t("experiments.form.themesLink")}
+                      </A>
+                    </Alert>
+                  }
+                >
+                  <SelectField
+                    label={t("experiments.form.revision")}
+                    value={revisionId()}
+                    onChange={setRevision}
+                    options={items().map((r) => ({
+                      value: r.id,
+                      label: `${t("themes.version", { number: r.number })} · ${t(`themes.changes.${r.change as "fork"}`)} · ${t(`themes.statuses.${r.status}`)}`,
+                    }))}
+                  />
+                </Show>
+              )}
             </Show>
           }
         >
@@ -567,10 +572,16 @@ function ExperimentDetail(props: { id: string }) {
                 {(err) => (
                   <Alert tone="error">
                     {errorMessage(err())}
-                    <Show when={cookiePolicyOutdated(err())}>
+                    <Show when={isError(err(), "cookie_policy_outdated")}>
                       {" "}
                       <A href="/content/legal" class={linkClass}>
                         {t("experiments.cookieLink")}
+                      </A>
+                    </Show>
+                    <Show when={isError(err(), "ai_run_not_accepted")}>
+                      {" "}
+                      <A href="/themes" class={linkClass}>
+                        {t("experiments.form.themesLink")}
                       </A>
                     </Show>
                   </Alert>
@@ -705,6 +716,28 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
   );
 }
 
+function EstimateNote() {
+  const estimate = createQuery(() => ({
+    queryKey: tenantKey("experiment-estimate"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/experiments/estimate", { params: { header: tenantHeader() } })),
+  }));
+  return (
+    <QueryState query={estimate}>
+      {(e) => (
+        <>
+          <Alert tone={e.weeks && !e.fits ? "warning" : "info"}>
+            {say(estimateMessage(e, locale()))}
+          </Alert>
+          <Show when={e.weeks}>
+            <p class="text-sm text-muted-foreground">{t("experiments.estimate.how")}</p>
+          </Show>
+        </>
+      )}
+    </QueryState>
+  );
+}
+
 function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
   const num = (n: number) => formatNumber(n, locale());
   const rate = (r: number | null | undefined) => (r == null ? "—" : formatPercent(r, locale()));
@@ -731,6 +764,7 @@ function ReadoutCard(props: { detail: Detail; decide: JSX.Element }) {
         </p>
         <Show when={props.detail.experiment.status === "draft"}>
           <p class="text-sm text-muted-foreground">{t("experiments.readout.draftHint")}</p>
+          <EstimateNote />
         </Show>
         <Show when={!undecided()}>{props.decide}</Show>
         <Show when={props.detail.readout}>
