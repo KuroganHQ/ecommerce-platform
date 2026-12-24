@@ -172,6 +172,7 @@ test("it reads well on a phone and in Czech and Slovak", async () => {
 test("removing the last own domain gives the platform's address back", async ({ request }) => {
   await tabTo(page, page.getByRole("button", { name: `More actions: ${HOST}` }));
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog()).toContainText(`The main address will be ${PLATFORM} again.`);
   await tabTo(page, dialog().getByRole("button", { name: "Remove", exact: true }));
