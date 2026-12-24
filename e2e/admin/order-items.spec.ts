@@ -38,18 +38,48 @@ function newOrder(id: string, number: string) {
 }
 type Order = ReturnType<typeof newOrder>;
 
+function newOrderPreview(order: { lines: { variant_id: string; quantity: number }[] }) {
+  const total = money(order.lines.reduce((sum, l) => sum + l.quantity * CAP.unit, 0));
+  return {
+    short: [],
+    checkout: {
+      cart: { lines: [] },
+      missing: [],
+      ship_to_countries: ["CZ"],
+      shipping_methods: [],
+      payment_methods: [],
+      vat_decision: { treatment: "standard", reason: "private_buyer" },
+      totals: { total, shipping: money(0), payment_fee: money(0), vat: [] },
+    },
+  };
+}
+
+/** A promise the test settles when it wants the answer to arrive. */
+function held() {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { until, release };
+}
+
 /** The admin in front of a server that answers from memory: no shop, no stack, any origin. */
-async function open(page: Page, { role = "owner", lang = "en" } = {}) {
+async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1" } = {}) {
   const orders = [newOrder("o1", "1001"), newOrder("o2", "1002")];
   const state = {
     orders,
     order: orders[0] as Order,
-    prices: { [CAP.variant_id]: CAP.unit, [SCARF.variant_id]: SCARF.unit } as Record<string, number>,
+    prices: { [CAP.variant_id]: CAP.unit, [SCARF.variant_id]: SCARF.unit } as Record<
+      string,
+      number
+    >,
     soldOut: new Set<string>(),
     previews: [] as Change[],
     posts: [] as { key?: string; shop?: string; body: Record<string, unknown> }[],
     made: new Map<string, unknown>(),
     refuse: undefined as Answer | undefined,
+    details: undefined as Promise<void> | undefined,
+    check: undefined as (() => Promise<void>) | undefined,
     before: undefined as ((route: Route) => Promise<boolean>) | undefined,
   };
   const total = (items: Item[]) => items.reduce((sum, i) => sum + i.quantity * i.unit, 0);
@@ -136,6 +166,14 @@ async function open(page: Page, { role = "owner", lang = "en" } = {}) {
       id: o.id,
       number: o.number,
       email: "jana@example.test",
+      phone: "+420777123456",
+      billing_address: {
+        name: "Jana Nováková",
+        street: "Dlouhá 12",
+        city: "Praha",
+        postal_code: "110 00",
+        country: "CZ",
+      },
       currency: "CZK",
       locale: "cs",
       status: o.paid ? "confirmed" : "pending",
@@ -219,8 +257,41 @@ async function open(page: Page, { role = "owner", lang = "en" } = {}) {
       });
     const [, id, action] = /^\/orders\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     const order = orders.find((o) => o.id === id);
+    if (path === "/markets")
+      return ok({
+        items: [
+          {
+            id: "m1",
+            name: "Czechia",
+            currency: "CZK",
+            country_codes: ["CZ"],
+            default_locale: "cs",
+            is_default: true,
+          },
+        ],
+      });
+    if (path === "/orders/preview") {
+      await state.check?.();
+      return ok(newOrderPreview(request.postDataJSON()));
+    }
+    if (path === "/orders" && request.method() === "POST") {
+      state.posts.push({
+        key: request.headers()["idempotency-key"],
+        body: request.postDataJSON() as Record<string, unknown>,
+      });
+      if (await state.before?.(route)) return;
+      return ok({ order_id: "o1" });
+    }
+    if (path === "/orders")
+      return ok({
+        next_cursor: null,
+        items: orders.map((o) => ({ ...view(o).order, customer_name: "Jana Nováková" })),
+      });
     if (!order) return ok({ items: [], next_cursor: null });
-    if (!action) return ok(view(order));
+    if (!action) {
+      await state.details;
+      return ok(view(order));
+    }
     if (action === "edits/preview") {
       const change = request.postDataJSON() as Change;
       const probe = !change.lines?.length && !change.add?.length;
@@ -249,7 +320,7 @@ async function open(page: Page, { role = "owner", lang = "en" } = {}) {
     if (await state.before?.(route)) return;
     return send(result);
   });
-  await page.goto("/orders/o1");
+  await page.goto(at);
   return state;
 }
 
@@ -279,7 +350,7 @@ test("a lower quantity shows the totals, the refund and the documents, and is ma
   await quantity(page, "Shirt").fill("1");
   await expect(result(page)).toContainText(kc(700));
   await expect(result(page)).toContainText(kc(600));
-  await expect(result(page)).toContainText("goes back to the card");
+  await expect(result(page)).toContainText("Goes back to the card");
   await expect(result(page)).toContainText("Credit note for invoice F-77");
   await expectAccessible(page, "change items");
   await confirm(page).dblclick();
@@ -291,3 +362,343 @@ test("a lower quantity shows the totals, the refund and the documents, and is ma
   });
   await expect(page.getByRole("main")).toContainText(kc(600));
 });
+
+/** Follows a link inside the app, as the browser's back button does behind an open dialog. */
+const follow = (page: Page, href: string) =>
+  page.evaluate((to) => {
+    const link = document.createElement("a");
+    link.href = to;
+    document.querySelector("main")?.append(link);
+    link.click();
+    link.remove();
+  }, href);
+
+const alert = (page: Page) => result(page).getByRole("alert");
+
+test("an item is swapped: removed, put back, removed again, another one added", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await dialog(page).getByRole("button", { name: "Remove Hoodie" }).click();
+  await expect(quantity(page, "Hoodie")).toHaveValue("0");
+  await expect(dialog(page).getByRole("button", { name: "Put back Hoodie" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(quantity(page, "Hoodie")).toHaveValue("1");
+  await expect(result(page)).toContainText("Change a quantity or add an item");
+  await page.keyboard.press("Enter");
+  await add(page, "Cap");
+  await quantity(page, "Cap").fill("2");
+  await expect(result(page)).toContainText("+ 2 × Cap");
+  await expect(result(page)).toContainText("− 1 × Hoodie");
+  await expect(result(page)).toContainText("Invoice for the added items");
+  await expect(result(page)).toContainText(kc(500));
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.order.items.map((i) => [i.name, i.quantity])).toEqual([
+    ["Shirt", 2],
+    ["Cap", 2],
+  ]);
+});
+
+test("the last item cannot be removed: staff are pointed to cancelling", async ({ page }) => {
+  const server = await open(page);
+  await change(page);
+  for (const name of ["Shirt", "Hoodie"])
+    await dialog(page)
+      .getByRole("button", { name: `Remove ${name}` })
+      .click();
+  await expect(alert(page)).toContainText("choose Cancel order under More actions");
+  await confirm(page).click({ force: true });
+  expect(server.posts).toHaveLength(0);
+  await expect(quantity(page, "Shirt")).toHaveValue("0");
+});
+
+test("an unpaid order may get more expensive and issues no document", async ({ page }) => {
+  const server = await open(page);
+  server.order.paid = false;
+  await page.reload();
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText(kc(850));
+  await expect(result(page).locator("dt", { hasText: "Documents issued" })).toBeVisible();
+  await expect(result(page).locator("dd", { hasText: "nothing" })).toHaveCount(2);
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.order.items).toHaveLength(3);
+});
+
+test("a paid order that would get more expensive says so in plain words", async ({ page }) => {
+  await open(page);
+  await change(page);
+  await add(page, "Cap");
+  await expect(alert(page)).toContainText("already paid, so its total cannot go up");
+  await expect(quantity(page, "Cap")).toHaveValue("1");
+});
+
+test("a bank transfer asks for the account, and a refused one is named there", async ({ page }) => {
+  const server = await open(page);
+  server.order.method = "bank_transfer";
+  await page.reload();
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  const iban = dialog(page).getByLabel("Refund IBAN");
+  await expect(result(page)).toContainText("Goes back by bank transfer");
+  await confirm(page).click();
+  await expect(iban).toBeFocused();
+  await expect(iban).toHaveAccessibleDescription(/Enter the account the money goes back to/);
+  await iban.fill("cz65 0800 0000 1920 0014 5398");
+  server.refuse = problem(422, "invalid_iban");
+  await confirm(page).click();
+  await expect(iban).toHaveAccessibleDescription(/not valid/);
+  await expect(iban).toHaveValue("cz65 0800 0000 1920 0014 5398");
+  await expect(quantity(page, "Shirt")).toHaveValue("1");
+  server.refuse = undefined;
+  await iban.fill("CZ65 0800 0000 1920 0014 5399");
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.posts.at(-1)?.body.iban).toBe("CZ6508000000192000145399");
+});
+
+test("staff who may not send money back see why, and may still swap for the same money", async ({
+  page,
+}) => {
+  const server = await open(page, { role: "staff" });
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await expect(alert(page)).toContainText("only an admin or the owner can confirm");
+  await confirm(page).click({ force: true });
+  expect(server.posts).toHaveLength(0);
+  server.prices[CAP.variant_id] = 10_000;
+  await add(page, "Cap");
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  await expect(alert(page)).toHaveCount(0);
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.posts).toHaveLength(1);
+});
+
+test("a price that changed meanwhile is shown first and needs a new confirmation", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await quantity(page, "Hoodie").fill("0");
+  await add(page, "Cap");
+  await expect(result(page)).toContainText(kc(350));
+  server.prices[CAP.variant_id] = 20_000;
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("Check the new result and confirm again");
+  await expect(result(page)).toContainText(kc(400));
+  expect(server.order.version).toBe(1);
+  await page.waitForTimeout(300);
+  expect(server.posts).toHaveLength(1);
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.order.version).toBe(2);
+});
+
+test("an item somebody else removed meanwhile leaves the dialog, the rest stays", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await quantity(page, "Hoodie").fill("0");
+  await expect(alert(page)).toHaveCount(0);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  server.order.items = server.order.items.filter((i) => i.name !== "Hoodie");
+  server.order.version += 1;
+  await confirm(page).click();
+  await expect(quantity(page, "Hoodie")).toHaveCount(0);
+  await expect(quantity(page, "Shirt")).toHaveValue("1");
+  await expect(quantity(page, "Cap")).toHaveValue("1");
+  expect(server.order.version).toBe(2);
+});
+
+test("a lost answer locks the form, and trying again makes the one change", async ({ page }) => {
+  const server = await open(page);
+  server.order.paid = false;
+  await page.reload();
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  const asked = server.previews.length;
+  server.before = async (route) => {
+    server.before = undefined;
+    await route.abort();
+    return true;
+  };
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("the change may already be made");
+  await expect(quantity(page, "Cap")).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(300);
+  await expect(result(page)).toContainText("+ 1 × Cap");
+  expect(server.previews).toHaveLength(asked);
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(server.posts).toHaveLength(2);
+  expect(server.posts[1]).toEqual(server.posts[0]);
+  expect(server.order.items.map((i) => i.name)).toEqual(["Shirt", "Hoodie", "Cap"]);
+});
+
+test("what is sold out is named at its item, and what staff entered stays", async ({ page }) => {
+  const server = await open(page);
+  server.soldOut.add(SCARF.variant_id);
+  await change(page);
+  await quantity(page, "Hoodie").fill("0");
+  await add(page, "Cap");
+  await add(page, "Scarf");
+  await expect(quantity(page, "Scarf")).toHaveAccessibleDescription(/not enough pieces/);
+  await expect(quantity(page, "Cap")).not.toHaveAccessibleDescription(/not enough pieces/);
+  await expect(alert(page)).toContainText("not enough pieces");
+  await expect(quantity(page, "Hoodie")).toHaveValue("0");
+  await dialog(page).getByRole("button", { name: "Remove Scarf" }).click();
+  await expect(dialog(page).getByRole("searchbox")).toBeFocused();
+  await expect(result(page)).toContainText(kc(350));
+});
+
+test("an order that cannot be changed gives the reason instead of the button", async ({ page }) => {
+  const server = await open(page);
+  await expect(page.getByRole("button", { name: "Change items" })).toBeVisible();
+  server.order.locked = "label_exists";
+  await page.reload();
+  await expect(page.getByRole("main")).toContainText(
+    "Items cannot be changed. The order has a parcel label. Cancel the label first.",
+  );
+  await expect(page.getByRole("button", { name: "Change items" })).toHaveCount(0);
+});
+
+test("a label made meanwhile is a refusal in the dialog, not a lost form", async ({ page }) => {
+  const server = await open(page);
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await expect(result(page)).toContainText(kc(600));
+  server.order.locked = "label_exists";
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("Cancel the label first");
+  await expect(quantity(page, "Shirt")).toHaveValue("1");
+});
+
+test("only the answer to the last quantity counts", async ({ page }) => {
+  const server = await open(page);
+  await change(page);
+  const slow = held();
+  server.before = async () => {
+    server.before = undefined;
+    await slow.until;
+    return false;
+  };
+  await quantity(page, "Shirt").fill("0");
+  await expect.poll(() => server.previews.length).toBe(1);
+  await quantity(page, "Shirt").fill("1");
+  await expect(result(page)).toContainText(kc(600));
+  slow.release();
+  await page.waitForTimeout(300);
+  await expect(result(page)).toContainText(kc(600));
+  await expect(result(page)).toContainText("− 1 × Shirt");
+});
+
+test("a late answer does not reach another order in another shop", async ({ page }) => {
+  const server = await open(page);
+  await change(page);
+  await quantity(page, "Shirt").fill("1");
+  await expect(result(page)).toContainText(kc(600));
+  const slow = held();
+  server.before = async () => {
+    server.before = undefined;
+    await slow.until;
+    return false;
+  };
+  await confirm(page).click();
+  await expect(quantity(page, "Shirt")).toBeDisabled();
+  await follow(page, "/orders");
+  await page.getByRole("button", { name: /^Shop: / }).click();
+  await page.getByRole("menuitem", { name: "Shop B" }).click();
+  await expect(page.getByRole("button", { name: "Shop: Shop B" })).toBeVisible();
+  await follow(page, "/orders/o2");
+  await change(page);
+  await quantity(page, "Hoodie").fill("0");
+  await expect(result(page)).toContainText(kc(200));
+  slow.release();
+  await page.waitForTimeout(400);
+  await expect(quantity(page, "Hoodie")).toHaveValue("0");
+  await expect(page.getByText("Items changed", { exact: true })).toHaveCount(0);
+  expect(server.posts.map((post) => post.shop)).toEqual(["a"]);
+});
+
+for (const [lang, title, field, note] of [
+  ["en", "Change items", "Quantity: Shirt", "Goes back to the card"],
+  ["cs", "Změnit položky", "Počet kusů: Shirt", "Vrátí se na kartu"],
+  ["sk", "Zmeniť položky", "Počet kusov: Shirt", "Vráti sa na kartu"],
+] as const)
+  test(`on a phone, by keyboard alone, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const server = await open(page, { lang });
+    const box = page.getByRole("dialog", { name: title });
+    await page.getByRole("button", { name: title }).focus();
+    await page.keyboard.press("Enter");
+    await expect(box).toBeVisible();
+    const shirt = box.getByLabel(field, { exact: true });
+    for (let i = 0; i < 10 && !(await shirt.evaluate((el) => el === document.activeElement)); i++)
+      await page.keyboard.press("Tab");
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("1");
+    await expect(box).toContainText(note);
+    await expectAccessible(page, `change items ${lang}`);
+    const wide = await box.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath(`phone-${lang}.png`) });
+    for (let i = 0; i < 20 && server.posts.length === 0; i++) {
+      await page.keyboard.press("Tab");
+      const last = await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll("[role=dialog] button"));
+        return document.activeElement === buttons.at(-1);
+      });
+      if (last) {
+        await page.keyboard.press("Enter");
+        break;
+      }
+    }
+    await expect(box).toHaveCount(0);
+    expect(server.posts).toHaveLength(1);
+    await expect(page.getByRole("button", { name: title })).toBeFocused();
+  });
+
+for (const moment of ["checked", "sent"] as const)
+  test(`New order: customer details that arrive while it is ${moment} make no second order`, async ({
+    page,
+  }) => {
+    const server = await open(page, { at: "/orders/new" });
+    await page.getByRole("searchbox", { name: "Find a product by name or SKU" }).fill("Cap");
+    await page.getByRole("button", { name: /^Cap/ }).click();
+    const details = held();
+    server.details = details.until;
+    await page
+      .getByRole("searchbox", { name: "Find a customer who already ordered" })
+      .fill("jana@example.test");
+    await page
+      .getByRole("button", { name: /Jana Nováková/ })
+      .first()
+      .click();
+    await page.getByLabel("Email", { exact: true }).fill("typed@example.test");
+    const arrive = async () => {
+      details.release();
+      await page.waitForTimeout(500);
+    };
+    if (moment === "checked") server.check = arrive;
+    server.before = async (route) => {
+      if (moment === "sent") await arrive();
+      server.before = undefined;
+      await route.abort();
+      return true;
+    };
+    const create = page.getByRole("button", { name: "Create order" });
+    await create.click();
+    await expect(page.getByRole("alert")).toContainText("the order may already exist");
+    await create.click();
+    await expect.poll(() => server.posts.length).toBe(2);
+    expect(server.posts[1]).toEqual(server.posts[0]);
+  });

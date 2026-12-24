@@ -1,13 +1,4 @@
-import {
-  Alert,
-  Button,
-  Card,
-  EmptyState,
-  LoadingState,
-  Radio,
-  SelectField,
-  TextField,
-} from "@platform/ui";
+import { Alert, Button, Card, EmptyState, LoadingState, Radio, SelectField } from "@platform/ui";
 import { useBeforeLeave } from "@solidjs/router";
 import { createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
@@ -21,12 +12,12 @@ import {
   Show,
 } from "solid-js";
 import { createStore, unwrap as plain, reconcile } from "solid-js/store";
+import { ItemRow } from "../components/order/ItemRow.tsx";
 import { CustomerCards } from "../components/order/NewOrderCustomer.tsx";
 import { ItemSearch } from "../components/order/OrderSearch.tsx";
 import { PickupMap } from "../components/order/PickupMap.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { ProductThumb } from "../components/ProductThumb.tsx";
 import { errorMessage, languageInText, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -253,6 +244,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   };
 
   let picks = 0;
+  let fillLater: (() => void) | undefined;
   const notFilled = () => {
     const person = loading();
     if (!person) return;
@@ -269,10 +261,14 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     setNotice(undefined);
     try {
       const known = await details(person);
-      if (!alive || pick !== picks) return;
-      setDraft(reconcile(fillCustomer(plain(draft), before, known), { key: "variant_id" }));
-      settle();
-      setLoading(undefined);
+      const fill = () => {
+        if (!alive || pick !== picks) return;
+        setDraft(reconcile(fillCustomer(plain(draft), before, known), { key: "variant_id" }));
+        settle();
+        setLoading(undefined);
+      };
+      if (creating()) fillLater = fill;
+      else fill();
     } catch {
       if (alive && pick === picks) notFilled();
     }
@@ -327,6 +323,8 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       if (!same(total)) return stop("warning", newTotal(total));
       const body = { order, total_minor: total.amount_minor, currency: total.currency };
       posted = true;
+      picks += 1;
+      setLoading(undefined);
       const answer = await api.POST("/admin/v1/orders", {
         params: { header: sending.header(body) },
         body,
@@ -353,6 +351,8 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       askAgain = answered;
       if (answered) qc.removeQueries({ queryKey: tenantKey("order-preview"), type: "inactive" });
       if (!done) setCreating(false);
+      fillLater?.();
+      fillLater = undefined;
     }
   };
 
@@ -402,40 +402,22 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
               <For each={draft.lines}>
                 {(line, i) => {
                   const name = () => [line.name, line.variant].filter(Boolean).join(", ");
+                  const unit = () => priced(line.variant_id)?.unit_price;
                   return (
-                    <li class="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
-                      <ProductThumb image={line.image} />
-                      <div class="min-w-40 flex-1 text-sm">
-                        <p class="wrap-anywhere font-semibold text-heading">{name()}</p>
-                        <p class="text-xs text-muted-foreground">
-                          <span class="font-mono">{line.sku}</span>
-                          <Show when={priced(line.variant_id)}>
-                            {(l) => <span>{` · ${viewMoney(l().unit_price)}`}</span>}
-                          </Show>
-                        </p>
-                      </div>
-                      <TextField
-                        class="w-32"
-                        hideLabel
-                        label={t("newOrder.quantityOf", { name: name() })}
-                        inputMode="numeric"
-                        inputClass="figures text-right"
-                        autocomplete="off"
-                        value={line.quantity}
-                        onChange={(value) => {
-                          setDraft("lines", i(), "quantity", value);
-                          if (validQuantity(value)) settle();
-                        }}
-                        error={quantityError(line)}
-                      />
-                      <Button
-                        iconOnly
-                        category="tertiary"
-                        icon="remove"
-                        aria-label={t("newOrder.removeItem", { name: name() })}
-                        onClick={() => choose({ lines: draft.lines.filter((l) => l !== line) })}
-                      />
-                    </li>
+                    <ItemRow
+                      name={name()}
+                      sku={line.sku}
+                      image={line.image}
+                      price={unit()}
+                      quantity={line.quantity}
+                      onQuantity={(value) => {
+                        setDraft("lines", i(), "quantity", value);
+                        if (validQuantity(value)) settle();
+                      }}
+                      error={quantityError(line)}
+                      action={t("newOrder.removeItem", { name: name() })}
+                      onAction={() => choose({ lines: draft.lines.filter((l) => l !== line) })}
+                    />
                   );
                 }}
               </For>
