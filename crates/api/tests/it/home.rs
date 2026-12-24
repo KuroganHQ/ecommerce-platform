@@ -502,38 +502,58 @@ async fn a_section_names_only_what_the_shop_has(db: PgPool) {
         .await;
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn only_the_hero_can_be_published(db: PgPool) {
-    let c = setup(&db, "home-gate").await;
-    let before = c.home(c.shop.cz).await;
-    let saved = c
-        .save(&json!({ "hero": {}, "sections": [story("s-story")] }))
-        .await;
-    c.refused(Call::post(PUBLISH, saved), "home_sections_not_open")
-        .await;
-    assert_eq!(c.home(c.shop.cz).await["sections"], before["sections"]);
+fn every_type(c: &Ctx, picture: Uuid) -> Value {
+    let mut story = story("s-story");
+    story["image"] = json!({"asset_id": picture, "alt": {"cs": "Dílna", "sk": "Dielňa"}});
+    json!([
+        story,
+        {"id": "s-small", "type": "categories", "layout": "small"},
+        picked(&[c.shop.product])[0],
+        {"id": "for-you", "type": "for_you"},
+        {"id": "home-blog", "type": "blog"},
+    ])
+}
 
-    c.put_live().await;
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_publish_and_put_back_a_page_with_any_sections(db: PgPool) {
+    let c = setup(&db, "home-any").await;
+    c.post().await;
+    let picture = c.asset(c.shop.tenant, "ready").await;
+    let before = c.home(c.shop.cz).await;
+    let shown = [
+        ("hero", ""),
+        ("text_picture", ""),
+        ("categories", "small"),
+        ("products", "grid"),
+        ("for_you", ""),
+        ("blog", ""),
+    ];
+
+    c.publish(&json!({ "hero": {}, "sections": every_type(&c, picture) }))
+        .await;
+    assert_eq!(outline(&c.home(c.shop.cz).await), shown);
+
     c.publish(&title("Jaro")).await;
-    let after = c.home(c.shop.cz).await;
-    assert_eq!(after["hero"]["title"], "Jaro");
+    let hero_only = c.home(c.shop.cz).await;
+    assert_eq!(hero_only["hero"]["title"], "Jaro");
     assert_eq!(
-        outline(&after),
-        [("hero", ""), ("text_picture", "")],
+        outline(&hero_only),
+        shown,
         "a new hero keeps the sections under it"
     );
 
-    let versions = c.versions().await;
-    c.restore(&versions[1]).await;
-    assert_eq!(outline(&c.home(c.shop.cz).await).len(), 2, "a restored one");
-
-    c.save(&json!({ "hero": {}, "sections": [] })).await;
-    c.put_live().await;
+    c.publish(&json!({ "hero": {}, "sections": [] })).await;
     assert_eq!(
         outline(&c.home(c.shop.cz).await),
         [("hero", "")],
         "a shop may want only its hero"
     );
+
+    let versions = c.versions().await;
+    c.restore(&versions[2]).await;
+    assert_eq!(outline(&c.home(c.shop.cz).await), shown);
+    c.restore(&versions[3]).await;
+    assert_eq!(c.home(c.shop.cz).await["sections"], before["sections"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
