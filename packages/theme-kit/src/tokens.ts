@@ -8,10 +8,16 @@ export interface ThemeTokens {
   radius: Record<string, string>;
 }
 
-const KEY = /^[a-z][a-z0-9-]{0,31}$/;
+export const TOKEN_KEY = /^[a-z][a-z0-9-]{0,31}$/;
 const COLOR = /^(#[0-9a-fA-F]{6}|oklch\(\s*[0-9.]+%?\s+[0-9.]+\s+[0-9.]+\s*\))$/;
 const FONT = /^[A-Za-z0-9 ,'"-]{1,120}$/;
 const LENGTH = /^(0|[0-9]{1,3}(\.[0-9]{1,3})?(rem|px))$/;
+
+export const TOKEN_GROUPS = {
+  colors: { variable: "color", value: COLOR },
+  fonts: { variable: "font", value: FONT },
+  radius: { variable: "radius", value: LENGTH },
+};
 
 function group(input: unknown, name: string, value: RegExp): Record<string, string> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
@@ -19,7 +25,7 @@ function group(input: unknown, name: string, value: RegExp): Record<string, stri
   }
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(input)) {
-    if (!KEY.test(k)) throw new Error(`tokens.${name}: invalid key ${JSON.stringify(k)}`);
+    if (!TOKEN_KEY.test(k)) throw new Error(`tokens.${name}: invalid key ${JSON.stringify(k)}`);
     if (typeof v !== "string" || !value.test(v)) {
       throw new Error(`tokens.${name}.${k}: invalid value ${JSON.stringify(v)}`);
     }
