@@ -710,18 +710,14 @@ async fn write(tx: &mut TenantTx, p: &mut Prepared, actor: &str) -> Result<(), E
 async fn tell_customer(tx: &mut TenantTx, p: &Prepared, edit_id: Uuid) -> Result<(), Error> {
     let (ctx, order_id) = (&p.ctx, p.order.id);
     let o = orders::view(tx, order_id).await?;
-    let token = if o.payment.method.is_online() {
+    let method = o.payment.method;
+    let token = if method.is_online() {
         orders::issue_payment_token(tx, order_id).await?
     } else {
         orders::issue_token(tx, order_id).await?
     };
     let links = storefront::links(tx, ctx).await?;
     let brand = Brand::load(tx, ctx.base_url.clone()).await?;
-    let pay = match o.payment.method {
-        MethodKind::Cod => "cod",
-        MethodKind::BankTransfer => "transfer",
-        MethodKind::Stripe | MethodKind::Fake => "online",
-    };
     notifications::enqueue(
         tx,
         &brand,
@@ -733,9 +729,9 @@ async fn tell_customer(tx: &mut TenantTx, p: &Prepared, edit_id: Uuid) -> Result
             vars: json!({
                 "order": order_vars(&o, links.href(PlatformLink::Order(&token))),
                 "bank": bank_vars(&o),
-                "pay": pay,
-                "due": due(&o),
-                "replaced": pay != "cod" && p.new_total() != p.order.total_minor,
+                "cod": method.is_cod(),
+                "pay_until": due(&o).filter(|_| method.is_online()),
+                "replaced": !method.is_cod() && p.new_total() != p.order.total_minor,
             }),
             idempotency_key: format!("order_changed:{edit_id}"),
             sensitive: true,

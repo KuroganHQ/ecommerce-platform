@@ -7,6 +7,13 @@
 {%- if bank %}
 {% include "bank_transfer.mjml" %}
 {%- endif %}
-        <mj-text>{{ t("order_confirmation.pay_until", date=due) if pay == "online" else t("order_changed.pay_" ~ pay, due=due) }}{% if replaced %} {{ t("order_changed.replaced") }}{% endif %}</mj-text>
+{%- if pay_until %}
+        <mj-text>{{ t("order_confirmation.pay_until", date=pay_until) }}</mj-text>
+{%- elif cod %}
+        <mj-text>{{ t("order_confirmation.cod") }}</mj-text>
+{%- endif %}
+{%- if replaced %}
+        <mj-text>{{ t("order_changed.replaced") }}</mj-text>
+{%- endif %}
 {% endblock %}
-{% block button %}{{ t("order_confirmation.pay_button") if pay == "online" else t("order.button") }}{% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}

@@ -51,8 +51,6 @@
   "order_cancelled.subject": "Order {number} was cancelled",
   "order_changed.heading": "Order {number} was changed",
   "order_changed.intro": "As agreed with you, {shop} changed the items of your order. Here is the new version.",
-  "order_changed.pay_cod": "You pay the new amount when you collect the parcel.",
-  "order_changed.pay_transfer": "Please pay by bank transfer by {due}.",
   "order_changed.replaced": "The earlier payment request is no longer valid.",
   "order_changed.subject": "Order {number} was changed",
   "order_confirmation.bank_transfer": "You will find the payment details on the order page.",

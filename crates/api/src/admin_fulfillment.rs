@@ -509,7 +509,7 @@ async fn preview_edit(
 pub struct OutdatedOrderEdit {
     #[serde(flatten)]
     pub problem: platform::Problem,
-    /// Only with `order_changed`.
+    /// Only with `order_changed`, and only while the change can still be priced.
     pub preview: Option<OrderEditPreview>,
 }
 
@@ -525,7 +525,7 @@ pub struct OutdatedOrderEdit {
     request_body = OrderEditInput,
     responses(
         (status = 200, body = OrderEditPreview),
-        (status = 409, description = "order_changed (with the new preview) | payment_in_progress | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
+        (status = 409, description = "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]

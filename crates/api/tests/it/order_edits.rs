@@ -865,7 +865,7 @@ async fn the_customer_gets_one_email_that_can_pay_from_any_device(db: PgPool) {
             "bank_transfer",
             "sk",
             "bola zmenená",
-            "zaplaťte prevodom do",
+            "Predchádzajúca výzva na platbu už neplatí",
         ),
         ("cod", "en", "was changed", "when you collect the parcel"),
     ]

@@ -51,8 +51,6 @@
   "order_cancelled.subject": "Objednávka {number} byla zrušena",
   "order_changed.heading": "Objednávka {number} byla změněna",
   "order_changed.intro": "Po domluvě s vámi jsme v obchodě {shop} změnili položky vaší objednávky. Tady je její nové znění.",
-  "order_changed.pay_cod": "Novou částku zaplatíte při převzetí zásilky.",
-  "order_changed.pay_transfer": "Objednávku prosím zaplaťte převodem do {due}.",
   "order_changed.replaced": "Dřívější výzva k platbě už neplatí.",
   "order_changed.subject": "Objednávka {number} byla změněna",
   "order_confirmation.bank_transfer": "Platební údaje najdete na stránce objednávky.",

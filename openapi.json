@@ -10042,7 +10042,7 @@
             }
           },
           "409": {
-            "description": "order_changed (with the new preview) | payment_in_progress | the reasons of the preview",
+            "description": "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41415,7 +41415,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/OrderEditPreview",
-                    "description": "Only with `order_changed`."
+                    "description": "Only with `order_changed`, and only while the change can still be priced."
                   },
                   {
                     "type": "null"

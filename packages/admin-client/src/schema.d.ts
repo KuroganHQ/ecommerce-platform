@@ -18951,7 +18951,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
-            /** @description order_changed (with the new preview) | payment_in_progress | the reasons of the preview */
+            /** @description order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview */
             409: {
                 headers: {
                     [name: string]: unknown;
