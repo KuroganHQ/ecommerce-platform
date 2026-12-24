@@ -42,6 +42,7 @@ const LIST_PAGES: Record<string, string> = {
   ai_settings: "/settings/ai",
   ai_theme_run: "/themes",
   bank_account: "/settings/payments",
+  brand: "/settings/brand",
   bank_transaction: "/payments/bank",
   carrier_account: "/settings/carriers",
   category: "/categories",

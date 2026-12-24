@@ -56,9 +56,9 @@ export function nameAction(
 
 export function logoAction(
   asset: Pick<Schemas["Asset"], "id" | "status">,
-  emailLogo: string | null | undefined,
+  brand: Pick<Schemas["Brand"], "logo_asset_id" | "logo_in_shop"> | undefined,
 ): BrandAction | "processing" | "failed" {
-  if (asset.id === emailLogo) return "in_use";
+  if (brand?.logo_in_shop && asset.id === brand.logo_asset_id) return "in_use";
   if (asset.status === "ready") return "apply";
   return asset.status === "failed" ? "failed" : "processing";
 }
