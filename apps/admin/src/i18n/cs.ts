@@ -4871,7 +4871,9 @@ export const cs: Dictionary = {
     findCustomer: "Najít zákazníka, který už objednal",
     noCustomer: "Nikoho jsme nenašli. Vyplňte níže nového zákazníka.",
     notFilled:
-      "Údaje zákazníka {{name}} se nedoplnily, formulář proto pořád ukazuje to, co v něm bylo. Vyberte zákazníka znovu, nebo pole zkontrolujte.",
+      "Údaje zákazníka {{name}} se nepodařilo doplnit. Vyberte zákazníka znovu, nebo je vyplňte.",
+    unanswered:
+      "Server neodpověděl, objednávka už proto může existovat. Zkuste to znovu beze změn, nebo se nejdřív podívejte do seznamu objednávek.",
     pointDropped: "Země doručení se změnila, proto výdejní místo už neplatí. Vyberte nové.",
     hasAccount: "má účet",
     toAccount: "Zákazník uvidí objednávku ve svém účtu.",

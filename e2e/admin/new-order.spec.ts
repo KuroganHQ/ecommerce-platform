@@ -199,25 +199,47 @@ const pickKnown = async () => {
   await page.getByRole("button", { name: /Jana Nováková/ }).click();
 };
 
-test("an order created while the picked customer loads goes to that customer", async () => {
-  const before = `before-${run}@example.test`;
-  const already = placed(known);
+async function readyFor(email: string) {
   await start();
   await addItem();
-  await person(before);
+  await person(email);
   await page.getByRole("radio", { name: /PPL/ }).check();
   await page.getByRole("radio", { name: /převod/ }).check();
   await settled();
+}
+
+test("once another customer is picked, the order never goes to the one before", async () => {
+  const before = `before-${run}@example.test`;
+  const already = placed(known);
+  await readyFor(before);
   const details = await holdDetails();
   await pickKnown();
   await details.asked();
+  await expect(label("Email")).toHaveValue("");
   await create().click();
-  await expect(summary().getByRole("button", { name: "Creating the order…" })).toBeVisible();
+  await expect(summary().getByRole("alert")).toHaveText("Still missing: email, address.");
   details.release();
+  await expect(label("Email")).toHaveValue(known);
+  await create().click();
   await expect(page.getByRole("main")).toContainText(`We emailed ${known}`);
   await details.done();
   expect(placed(before)).toBe(0);
   expect(placed(known)).toBe(already + 1);
+});
+
+test("a customer whose details cannot be loaded leaves empty fields, not the one before", async () => {
+  const before = `failed-${run}@example.test`;
+  await readyFor(before);
+  const details = /\/admin\/v1\/orders\/[0-9a-f-]{36}$/;
+  await page.route(details, (route) => route.abort());
+  await pickKnown();
+  await expect(summary().getByRole("alert")).toContainText("could not be filled in");
+  for (const field of ["Email", "Phone", "Name", "Street", "City"])
+    await expect(label(field)).toHaveValue("");
+  await create().click();
+  await expect(summary().getByRole("alert")).toHaveText("Still missing: email, address.");
+  expect(placed(before)).toBe(0);
+  await page.unroute(details);
 });
 
 test("details that arrive after a change of the market are not filled in", async () => {
@@ -226,7 +248,7 @@ test("details that arrive after a change of the market are not filled in", async
   await pickKnown();
   await details.asked();
   await page.getByLabel("Market").first().selectOption({ label: "Slovensko (EUR)" });
-  await expect(summary().getByRole("alert")).toContainText("were not filled in");
+  await expect(summary().getByRole("alert")).toContainText("could not be filled in");
   details.release();
   await page.waitForTimeout(500);
   await expect(label("Email")).toHaveValue("");
@@ -378,7 +400,7 @@ test("a new price is shown before anything is created, and a lost answer makes o
       await route.abort();
     });
     await create().click();
-    await expect(summary().getByRole("alert")).toContainText("could not be reached");
+    await expect(summary().getByRole("alert")).toContainText("the order may already exist");
     expect(placed(email)).toBe(1);
     await create().click();
     await expect(page.getByRole("main")).toContainText("QR code for the payment");

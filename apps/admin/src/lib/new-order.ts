@@ -57,9 +57,7 @@ const blank = (country = ""): Place => ({
   country,
 });
 
-export const emptyDraft = (market: Pick<Schemas["Market"], "id" | "country_codes">): Draft => ({
-  market_id: market.id,
-  lines: [],
+export const noCustomer = (market: Pick<Schemas["Market"], "country_codes">): Known => ({
   customer_id: null,
   email: "",
   phone: "",
@@ -70,6 +68,12 @@ export const emptyDraft = (market: Pick<Schemas["Market"], "id" | "country_codes
   vat: "",
   elsewhere: false,
   delivery: blank(market.country_codes[0]),
+});
+
+export const emptyDraft = (market: Pick<Schemas["Market"], "id" | "country_codes">): Draft => ({
+  market_id: market.id,
+  lines: [],
+  ...noCustomer(market),
   method_id: null,
   needs_point: false,
   point: null,

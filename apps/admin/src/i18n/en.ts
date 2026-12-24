@@ -4902,7 +4902,9 @@ export const en = {
     findCustomer: "Find a customer who already ordered",
     noCustomer: "Nobody found. Fill in a new customer below.",
     notFilled:
-      "The details of {{name}} were not filled in, so the form still shows what was there before. Pick the customer again, or check the fields.",
+      "The details of {{name}} could not be filled in. Pick the customer again, or type them.",
+    unanswered:
+      "No answer came, so the order may already exist. Try again without changing anything, or look at the order list first.",
     pointDropped:
       "The country of delivery changed, so the pickup point no longer applies. Choose a new one.",
     hasAccount: "has an account",

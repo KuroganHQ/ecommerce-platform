@@ -36,6 +36,7 @@ import {
   fillCustomer,
   knownFromAccount,
   knownFromOrder,
+  noCustomer,
   orderInput,
   type Person,
   stillMissing,
@@ -252,17 +253,18 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   };
 
   let picks = 0;
-  let filling: Promise<void> | undefined;
   const notFilled = () => {
     const person = loading();
     if (!person) return;
     picks += 1;
     setLoading(undefined);
+    settle();
     stop("error", t("newOrder.notFilled", { name: person.name || person.email }));
   };
   const pickCustomer = async (person: Person) => {
     const pick = ++picks;
     setLoading(person);
+    setDraft(noCustomer(market()));
     const before = structuredClone(plain(draft));
     setNotice(undefined);
     try {
@@ -310,11 +312,8 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     setTried(true);
     let done = false;
     let answered = true;
+    let posted = false;
     try {
-      if (loading()) {
-        await filling;
-        if (!alive || notice()) return;
-      }
       const order = input();
       setAsked(order);
       const staleTime = askAgain ? 0 : Number.POSITIVE_INFINITY;
@@ -327,6 +326,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
         return stop("error", t("newOrder.incomplete", { parts: missing().join(", ") }));
       if (!same(total)) return stop("warning", newTotal(total));
       const body = { order, total_minor: total.amount_minor, currency: total.currency };
+      posted = true;
       const answer = await api.POST("/admin/v1/orders", {
         params: { header: sending.header(body) },
         body,
@@ -347,7 +347,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     } catch (e) {
       answered = e instanceof ApiError && e.status < 500;
       if (!alive) return;
-      stop("error", problemText(e));
+      stop("error", posted && !answered ? t("newOrder.unanswered") : problemText(e));
       if (answered) void preview.refetch();
     } finally {
       askAgain = answered;
@@ -449,9 +449,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           tried={tried()}
           refused={refused}
           loading={loading() !== undefined}
-          onPick={(person) => {
-            filling = pickCustomer(person);
-          }}
+          onPick={(person) => void pickCustomer(person)}
           onType={setDraft}
           onChoose={choose}
           onAddress={(group, change) => {
