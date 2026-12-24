@@ -17,6 +17,7 @@ describe("headerRow", () => {
       "Telefon",
     ]);
     expect(headerRow('a,"say ""hi""",c')).toEqual(["a", 'say "hi"', "c"]);
+    expect(headerRow("sku\ttitle, long\tstock\n1\t2\t3")).toEqual(["sku", "title, long", "stock"]);
     expect(headerRow("")).toEqual([]);
   });
 });

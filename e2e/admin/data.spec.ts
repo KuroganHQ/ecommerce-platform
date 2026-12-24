@@ -1,6 +1,6 @@
 /**
- * WP13b acceptance (admin): CSV imports of customers, historical orders and newsletter
- * subscribers (column mapping, dry-run report, apply), the order archive, the full data
+ * WP13b acceptance (admin): CSV imports of customers, historical orders, newsletter
+ * subscribers and products (column mapping, dry-run report, apply), the order archive, the full data
  * export with its download, and a GDPR access + erasure request, on the seeded demo shop
  * (`make seed`). Every address is unique to the run and erased again at the end.
  */
@@ -53,6 +53,38 @@ async function apply(page: Page, result = "Imported"): Promise<void> {
     timeout: 30_000,
   });
 }
+
+test("a product file goes out, comes back with a new price, and then changes nothing", async ({
+  page,
+}) => {
+  const sku = `CSV-${run}`.slice(0, 64);
+  await signIn(page, "owner@lnen.example");
+  await importCsv(page, "Products", `title,sku,price_cz,stock\nHrnek ${run},${sku},199,4\n`);
+  await expect(page.getByText("The import creates 1 new product")).toBeVisible();
+  await apply(page);
+
+  await openPage(page, "Settings", "Import", "CSV import");
+  await page.getByLabel("What to import").selectOption({ label: "Products" });
+  await expectAccessible(page, "product import form");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download products" }).click(),
+  ]);
+  const lines = readFileSync(await file.path(), "utf8").split("\r\n");
+  const row = lines.find((line) => line.includes(sku)) ?? "";
+  expect(row).toContain(",199.00,");
+  const edited = `${lines[0]}\r\n${row.replace(",199.00,", ",249.50,")}\r\n`;
+
+  await importCsv(page, "Products", edited);
+  const changes = page.getByRole("table", { name: "What will change" });
+  await expect(changes.getByRole("row", { name: new RegExp(sku) })).toContainText("now CZK 249.50");
+  await expectAccessible(page, "product import report");
+  await apply(page);
+
+  await importCsv(page, "Products", edited);
+  await expect(page.getByText("There is nothing to change.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Import \d+ / })).toHaveCount(0);
+});
 
 test("the sample files pass the check as they are", async ({ page }) => {
   await signIn(page, "owner@lnen.example");
