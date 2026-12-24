@@ -292,7 +292,6 @@ describe("pipeline", () => {
         number: 2,
         change: "fork",
         status: "draft",
-        tokens_only: false,
         astro_key_hex: "00".repeat(32),
         ...spec,
       }),
@@ -645,22 +644,18 @@ describe("pipeline", () => {
     );
   });
 
-  test("uploads, forks and colour changes keep one run of all their gates", async () => {
-    for (const [change, lighthouse, smoke] of [
-      ["upload", "run", "passed"],
-      ["fork", "run", "passed"],
-      ["tokens", "skip", "skipped"],
-    ] as const) {
+  test("uploads, forks and versions from the old colour form get one run of every gate", async () => {
+    for (const change of ["upload", "fork", "tokens"]) {
       const h = await harness(
         { static: passedStatic, build: tinyBuild, check: checkOutput() },
-        { change, tokens_only: change === "tokens", check_stage: null, full_check: null },
+        { change, check_stage: null, full_check: null },
       );
       await h.run();
       const [status, report] = h.statuses.at(-1) ?? [];
       expect([change, status]).toEqual([change, "ready"]);
       expect(h.specs.map((s) => s.step)).toEqual(["static", "build", "check", "functional"]);
-      expect(h.specs[2]?.env.LIGHTHOUSE).toBe(lighthouse);
-      expect(report?.steps.find((s) => s.name === "smoke")?.status).toBe(smoke);
+      expect(h.specs[2]?.env.LIGHTHOUSE).toBe("run");
+      expect(report?.steps.find((s) => s.name === "smoke")?.status).toBe("passed");
     }
   });
 
