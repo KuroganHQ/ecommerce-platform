@@ -956,7 +956,9 @@ pub async fn cancel(
     Ok(CancelOutcome { refund })
 }
 
-/// Credits what no refund covered, without a payout: all the money already went back.
+/// Credits what no refund covered, without a payout: all the money of a bank payment that came
+/// in short already went back. A card refund can still fail and be made again, with its own
+/// credit note.
 async fn credit_rest(
     tx: &mut TenantTx,
     order_id: Uuid,
@@ -967,10 +969,11 @@ async fn credit_rest(
     if rest == RefundInput::default() {
         return Ok(());
     }
-    let lines = plan(tx, order_id, &rest).await?.doc_lines;
-    if lines.iter().any(|l| l.gross_minor != 0) {
+    let plan = plan(tx, order_id, &rest).await?;
+    if plan.limited_from.is_some() {
         let reason = Some(reason.unwrap_or("order cancelled").to_owned());
-        invoicing::issue_credit_note(tx, order_id, lines, reason, actor, Utc::now()).await?;
+        invoicing::issue_credit_note(tx, order_id, plan.doc_lines, reason, actor, Utc::now())
+            .await?;
     }
     Ok(())
 }
