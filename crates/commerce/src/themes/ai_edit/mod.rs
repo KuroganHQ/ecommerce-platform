@@ -70,6 +70,10 @@ first, with how each ended; `last_check` is the last check report among them. Ke
 asked for unless the new request changes it.";
 const REFERENCES: &str = " The merchant attached the reference pictures named in `pictures`, shown \
 below in that order.";
+const FOR_TEST: &str = " The result is the new version in an A/B test against the theme the shop \
+serves. `test_goal` is what it should improve; the test counts the visitors who buy. Make one clear \
+change that serves the goal and does what the request describes, and leave everything else as it \
+is, so that a difference in the result can come only from that change.";
 const FULL_CHECK_FAILED: &str = "The full check of your final version did not pass. The reasons \
 are in `failures`. Fix the cause, call `run_checks`, and stop again when it passes.";
 const CHECK_FAILED: &str = "The check failed.";
@@ -122,6 +126,30 @@ impl Default for Limits {
 // ---------------------------------------------------------------------------------------
 // Runs (API side)
 
+/// What the A/B test that a run builds the new version for should improve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = AiThemeTestGoal)]
+pub enum TestGoal {
+    AddToCart,
+    ReachCheckout,
+    FindProducts,
+    /// Only the request says it.
+    Other,
+}
+
+impl TestGoal {
+    fn for_model(self) -> &'static str {
+        match self {
+            Self::AddToCart => "more visitors put a product in the cart",
+            Self::ReachCheckout => "more visitors go on from the cart to the checkout",
+            Self::FindProducts => "visitors find the right product faster",
+            Self::Other => "what the request says",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 #[schema(as = AiThemeNewRun)]
@@ -132,8 +160,10 @@ pub struct NewRun {
     pub base_revision_id: Option<Uuid>,
     /// The insight whose draft the run starts from; unknown or another shop's: 404.
     pub insight_id: Option<Uuid>,
+    /// The run builds the new version of an A/B test with this goal.
+    pub test_goal: Option<TestGoal>,
     /// A follow-up: the run to continue, from its last built or checked version, also when it
-    /// failed. Not together with `base_revision_id` or `insight_id`.
+    /// failed. Not together with `base_revision_id`, `insight_id` or `test_goal`.
     pub continues_run_id: Option<Uuid>,
     /// Reference pictures, at most 3; one that expired, is unknown or another shop's:
     /// `ai_picture_missing`.
@@ -173,6 +203,8 @@ pub struct RunSummary {
     pub finished_at: Option<DateTime<Utc>>,
     /// The insight whose draft the run, or the first run of its chain, started from.
     pub insight_id: Option<Uuid>,
+    /// The goal of the A/B test the run, or the first run of its chain, builds a version for.
+    pub test_goal: Option<TestGoal>,
 }
 
 /// One tool call of the agent, as shown in the admin.
@@ -228,7 +260,7 @@ macro_rules! select_run {
                     r.tokens, r.cost_micros, r.error, r.created_by, r.created_at, r.updated_at,
                     r.finished_at, r.insight_id, r.summary, r.steps, r.diff, r.report,
                     r.continues_run_id, coalesce(r.chain_id, r.id) AS chain_id,
-                    r.start_revision_id, r.pictures
+                    r.start_revision_id, r.pictures, r.test_goal
              FROM ai_theme_runs r LEFT JOIN theme_revisions v ON v.id = r.revision_id ",
             $tail
         )
@@ -261,6 +293,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             updated_at: r.try_get("updated_at")?,
             finished_at: r.try_get("finished_at")?,
             insight_id: r.try_get("insight_id")?,
+            test_goal: r.try_get("test_goal")?,
         },
         summary_text: r.try_get("summary")?,
         steps: r.try_get("steps")?,
@@ -310,8 +343,8 @@ pub async fn start(
     let inserted = sqlx::query!(
         "INSERT INTO ai_theme_runs (id, tenant_id, base_revision_id, prompt, created_by,
                                     insight_id, continues_run_id, chain_id, start_revision_id,
-                                    pictures)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                    pictures, test_goal)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (tenant_id) WHERE status IN ('queued', 'running') DO NOTHING",
         id,
         tx.tenant_id(),
@@ -322,7 +355,8 @@ pub async fn start(
         follows.map(|f| f.run),
         follows.map(|f| f.chain),
         follows.map(|f| f.start),
-        serde_json::to_value(&input.pictures).unwrap_or_default()
+        serde_json::to_value(&input.pictures).unwrap_or_default(),
+        origin.test_goal as Option<TestGoal>
     )
     .execute(&mut **tx)
     .await?
@@ -457,6 +491,22 @@ pub async fn accept(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<RunSumma
     )
     .await?;
     Ok(fetch(tx, id, false).await?.summary)
+}
+
+/// The final revision of a run, which is accepted unless somebody already did.
+pub(crate) async fn accepted_revision(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+) -> Result<Uuid, Error> {
+    let run = fetch(tx, id, true).await?.summary;
+    let run = if run.status == "accepted" {
+        run
+    } else {
+        accept(tx, actor, id).await?
+    };
+    run.revision_id
+        .ok_or_else(|| Error::Internal("accepted AI run without a revision".into()))
 }
 
 /// The staff does not want the change: its revisions stay unpublishable.
@@ -701,6 +751,10 @@ pub async fn run(
         task.push_str(FOLLOW_UP);
         data["earlier"] = earlier;
         data["last_check"] = last_check;
+    }
+    if let Some(goal) = r.summary.test_goal {
+        task.push_str(FOR_TEST);
+        data["test_goal"] = json!(goal.for_model());
     }
     let references: Vec<String> = serde_json::from_value::<Vec<RequestPicture>>(r.pictures)
         .unwrap_or_default()

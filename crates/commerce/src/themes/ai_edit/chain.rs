@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::pictures::RequestPicture;
-use super::{NewRun, cap, failures, speed_notes};
+use super::{NewRun, TestGoal, cap, failures, speed_notes};
 use crate::markets::invalid;
 use crate::themes::revisions::{active_id, ensure_validated_base};
 
@@ -21,15 +21,19 @@ pub(super) struct Follows {
 pub(super) struct Origin {
     pub base: Uuid,
     pub insight: Option<Uuid>,
+    pub test_goal: Option<TestGoal>,
     pub follows: Option<Follows>,
 }
 
 pub(super) async fn origin(tx: &mut TenantTx, input: &NewRun) -> Result<Origin, Error> {
     if let Some(run) = input.continues_run_id {
-        if input.base_revision_id.is_some() || input.insight_id.is_some() {
+        if input.base_revision_id.is_some()
+            || input.insight_id.is_some()
+            || input.test_goal.is_some()
+        {
             return Err(invalid(
                 "invalid_follow_up",
-                "a follow-up takes its version and its insight from the run it continues",
+                "a follow-up takes its version, insight and test goal from the run it continues",
             ));
         }
         return continued(tx, run).await;
@@ -56,13 +60,15 @@ pub(super) async fn origin(tx: &mut TenantTx, input: &NewRun) -> Result<Origin, 
     Ok(Origin {
         base,
         insight: input.insight_id,
+        test_goal: input.test_goal,
         follows: None,
     })
 }
 
 async fn continued(tx: &mut TenantTx, run: Uuid) -> Result<Origin, Error> {
     let r = sqlx::query!(
-        r#"SELECT r.base_revision_id, r.insight_id, coalesce(r.chain_id, r.id) AS "chain!",
+        r#"SELECT r.base_revision_id, r.insight_id, r.test_goal AS "test_goal: TestGoal",
+                  coalesce(r.chain_id, r.id) AS "chain!",
                   coalesce(
                       (SELECT v.id FROM theme_revisions v
                        WHERE v.ai_run_id = r.id
@@ -81,6 +87,7 @@ async fn continued(tx: &mut TenantTx, run: Uuid) -> Result<Origin, Error> {
     Ok(Origin {
         base: r.base_revision_id,
         insight: r.insight_id,
+        test_goal: r.test_goal,
         follows: Some(Follows {
             run,
             chain: r.chain,

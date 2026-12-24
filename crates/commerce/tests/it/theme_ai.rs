@@ -11,7 +11,7 @@ use chrono::{Days, Utc};
 use commerce::ai::Ai;
 use commerce::experiments::{self, Change};
 use commerce::insights::{self, Measure, ThemeChange, Window};
-use commerce::themes::ai_edit::{self, Limits, NewRun, RequestPicture, pictures};
+use commerce::themes::ai_edit::{self, Limits, NewRun, RequestPicture, TestGoal, pictures};
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, StatusUpdate, ThemeKeys};
 use object_store::path::Path;
@@ -2688,6 +2688,39 @@ async fn a_follow_up_keeps_the_insight_of_its_chain(db: PgPool) {
     .await;
     builder.abort();
     assert_eq!(two.run.insight_id, Some(from));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_goal_of_a_test_reaches_the_model_and_every_follow_up(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let t = shop.tenant;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let ai = editor(seen.clone());
+    let builder = spawn_builder(runtime.clone(), storage.clone(), t, Arc::new(|_, _| true));
+    let for_test = |prompt, continues| NewRun {
+        test_goal: Some(TestGoal::AddToCart),
+        ..request(prompt, continues)
+    };
+    let plain = step(&runtime, &storage, &ai, t, &request("A bar", None)).await;
+    let one = step(&runtime, &storage, &ai, t, &for_test("A bar", None)).await;
+    let two = step(&runtime, &storage, &ai, t, &request("Bigger", Some(&one))).await;
+    builder.abort();
+    assert_eq!(plain.run.test_goal, None);
+    for d in [&one, &two] {
+        assert_eq!(d.run.test_goal, Some(TestGoal::AddToCart));
+    }
+    let seen = seen.lock().unwrap();
+    assert!(!seen[0].to_string().contains("A/B test"));
+    assert!(told(&seen[0]).get("test_goal").is_none());
+    for message in &seen[1..] {
+        assert!(message.to_string().contains("A/B test"));
+        assert_eq!(
+            told(message)["test_goal"],
+            "more visitors put a product in the cart"
+        );
+    }
+    let refused = ask(&runtime, &storage, &ai, t, &for_test("More", Some(&two))).await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_follow_up");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

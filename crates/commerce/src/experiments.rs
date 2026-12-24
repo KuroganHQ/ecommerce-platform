@@ -20,9 +20,11 @@ use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
 use crate::themes;
 
+mod estimate;
 mod readout;
 mod stats;
 
+pub use estimate::{Estimate, estimate};
 pub use stats::{Basis, Need, ReadoutState, Side};
 use stats::{Guardrail, Pair, Snapshot};
 
@@ -231,6 +233,10 @@ pub enum NewChange {
     /// A ready, published or superseded revision of the shop's theme that has its artifact.
     Theme {
         revision_id: Uuid,
+    },
+    /// The final version of a succeeded AI theme edit, which this accepts.
+    AiRun {
+        run_id: Uuid,
     },
 }
 
@@ -548,6 +554,24 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Experiment>, Error> {
     .collect()
 }
 
+/// The newest experiment that tests the revision.
+pub(crate) async fn testing(
+    tx: &mut TenantTx,
+    revision_id: Uuid,
+) -> Result<Option<Experiment>, Error> {
+    let id = sqlx::query_scalar!(
+        "SELECT id FROM experiments WHERE theme_revision_id = $1
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+        revision_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    match id {
+        Some(id) => fetch(tx, id).await.map(Some),
+        None => Ok(None),
+    }
+}
+
 pub async fn create(
     tx: &mut TenantTx,
     actor: &str,
@@ -588,30 +612,16 @@ pub async fn create(
             ("hero", json!({ "hero": hero }), None)
         }
         NewChange::Theme { revision_id } => {
-            let r = sqlx::query!(
-                "SELECT number, status, artifact_id FROM theme_revisions WHERE id = $1",
-                revision_id
-            )
-            .fetch_optional(&mut **tx)
-            .await?
-            .ok_or_else(|| {
-                invalid(
-                    "unknown_theme_revision",
-                    "the shop has no theme revision with that id",
-                )
-            })?;
-            if r.artifact_id.is_none()
-                || !matches!(r.status.as_str(), "ready" | "published" | "superseded")
-            {
-                return Err(invalid(
-                    "theme_revision_not_ready",
-                    format!(
-                        "revision #{} is {}; test a revision that passed its checks",
-                        r.number, r.status
-                    ),
-                ));
-            }
+            theme_variant(tx, *revision_id).await?;
             ("theme", json!({}), Some(*revision_id))
+        }
+        NewChange::AiRun { run_id } => {
+            let revision_id = themes::ai_edit::accepted_revision(tx, actor, *run_id).await?;
+            if let Some(tested) = testing(tx, revision_id).await? {
+                return Ok(tested);
+            }
+            theme_variant(tx, revision_id).await?;
+            ("theme", json!({}), Some(revision_id))
         }
     };
     let arms = json!([
@@ -653,19 +663,45 @@ pub async fn create(
     fetch(tx, created.id).await
 }
 
+async fn theme_variant(tx: &mut TenantTx, revision_id: Uuid) -> Result<(), Error> {
+    let r = sqlx::query!(
+        "SELECT number, status, artifact_id FROM theme_revisions WHERE id = $1",
+        revision_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| {
+        invalid(
+            "unknown_theme_revision",
+            "the shop has no theme revision with that id",
+        )
+    })?;
+    if r.artifact_id.is_none() || !matches!(r.status.as_str(), "ready" | "published" | "superseded")
+    {
+        return Err(invalid(
+            "theme_revision_not_ready",
+            format!(
+                "revision #{} is {}; test a revision that passed its checks",
+                r.number, r.status
+            ),
+        ));
+    }
+    themes::ensure_validated_base(tx, revision_id).await
+}
+
 pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     home::lock(tx).await?;
-    let status = sqlx::query_scalar!(
-        "SELECT status FROM experiments WHERE id = $1 FOR UPDATE",
+    let draft = sqlx::query!(
+        "SELECT status, theme_revision_id FROM experiments WHERE id = $1 FOR UPDATE",
         id
     )
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
-    if status != "draft" {
+    if draft.status != "draft" {
         return Err(Error::Conflict {
             code: "experiment_not_draft",
-            detail: format!("the experiment is {status}; only a draft can start"),
+            detail: format!("the experiment is {}; only a draft can start", draft.status),
         });
     }
     if !legal::cookie_policy_covers_experiments(tx).await? {
@@ -696,6 +732,9 @@ pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error
             _ => e.into(),
         },
     )?;
+    if let Some(revision) = draft.theme_revision_id {
+        themes::ensure_validated_base(tx, revision).await?;
+    }
     audit::record(
         tx,
         actor,
