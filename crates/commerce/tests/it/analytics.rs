@@ -2,12 +2,13 @@
 //! dashboard numbers and tenant isolation.
 
 use chrono::{Duration, Utc};
-use commerce::analytics::{self, CounterBatch, DashboardQuery, PageCounter};
+use commerce::analytics::{self, CounterBatch, DashboardQuery, PageCounter, SalesTotals};
 use commerce::consent::{self, ConsentChoice, Purposes, Source, Subject, new_anon_id};
 use platform::db::tenant_tx;
 use serde_json::json;
 use sqlx::PgPool;
 use testkit::storefront::{Shop, raw_order, shop};
+use uuid::Uuid;
 
 async fn consent(runtime: &PgPool, shop: &Shop, subject: &str, analytics: bool) {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
@@ -528,4 +529,68 @@ async fn the_dashboard_carries_the_period_before_by_the_same_rules(db: PgPool) {
     assert!(empty.sales.is_empty());
     assert_eq!((empty.page_requests, empty.consented_sessions), (0, 0));
     assert_eq!(empty.conversion_rate, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_fully_refunded_short_paid_order_brought_nothing_in_either_period(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = shop(&runtime, "an").await;
+    let today = Utc::now().date_naive();
+    let ago = |days: u64| today - chrono::Days::new(days);
+
+    for days in [0, 7] {
+        let kept = raw_order(&runtime, &shop, shop.cz, "CZK", 5_000, 1, "delivered").await;
+        let order = raw_order(&runtime, &shop, shop.cz, "CZK", 10_000, 1, "delivered").await;
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let attempt: Uuid = sqlx::query_scalar(
+            "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency)
+             VALUES ($1, $2, 'fake', 'succeeded', 9000, 'CZK') RETURNING id",
+        )
+        .bind(shop.tenant)
+        .bind(order)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status, created_by)
+             VALUES ($1, $2, $3, 9000, 'CZK', 'succeeded', 'test')",
+        )
+        .bind(shop.tenant)
+        .bind(order)
+        .bind(attempt)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE orders SET payment_status = 'refunded', paid_attempt_id = $2 WHERE id = $1",
+        )
+        .bind(order)
+        .bind(attempt)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE orders SET placed_at = $1 WHERE id = ANY($2)")
+            .bind(ago(days).and_hms_opt(0, 0, 0).unwrap().and_utc())
+            .bind([kept, order])
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let week = analytics::dashboard(
+        &mut tx,
+        &DashboardQuery {
+            from: ago(6),
+            to: today,
+            market_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    let money = |sales: &[SalesTotals]| (sales[0].revenue_minor, sales[0].orders);
+    assert_eq!(money(&week.sales), (5_000, 2), "this period");
+    assert_eq!(money(&week.previous.sales), (5_000, 2), "the period before");
+    assert_eq!(week.daily_sales[0].revenue_minor, 5_000, "by day");
 }

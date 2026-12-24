@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL\n                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id)\n                 AND a.amount_minor > (SELECT coalesce(sum(r.amount_minor), 0) FROM refunds r\n                                       WHERE r.attempt_id = a.id AND r.status <> 'failed'))\n                    AS \"to_return?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE t.id = $1",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL\n                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id))\n                    AS \"extra?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE t.id = $1",
   "describe": {
     "columns": [
       {
@@ -258,7 +258,7 @@
       },
       {
         "ordinal": 23,
-        "name": "to_return?",
+        "name": "extra?",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -295,5 +295,5 @@
       null
     ]
   },
-  "hash": "9a6ee14d251a461d049545b1e4792a4babad83037cc87d412b03fb8496edc5a5"
+  "hash": "931b856f0d934678e5fe056b9b8a3717b5de502879b75efa3aed58e5debb0535"
 }

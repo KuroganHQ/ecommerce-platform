@@ -13,6 +13,8 @@ export const cs: Dictionary = {
     preview: "Náhled vrácení platby",
     previewHint: "Pro náhled vyberte množství nebo poplatky.",
     fullRefund: "Úplné vrácení platby",
+    limitedRefund:
+      "Vybrané položky stojí {{chosen}}, ale převodem přišlo méně: vrátit lze už jen {{amount}}.",
     refundResult: "Vrácení platby zadáno: {{amount}}",
     creditNote: "Dobropis",
     missingLineIds: "Vrácení položek není dostupné: v odpovědi objednávky chybí ID položek.",
@@ -35,7 +37,8 @@ export const cs: Dictionary = {
     generating: "Připravuje se dokument…",
     documentReady: "Dokument je připraven",
     refundException: "Vrátit {{amount}}",
-    refundExceptionConfirm: "{{amount}} se vrátí zákazníkovi stejnou cestou, jakou přišlo.",
+    refundExceptionConfirm:
+      "{{amount}} se vrátí zákazníkovi stejnou cestou, jakou přišlo. Pokud přišlo bankovním převodem, pošlete peníze ze své banky sami: obchod vrácení jen zaznamená.",
     receive: "Potvrdit převzetí zboží",
     proof: "Zaznamenat doklad o odeslání",
     refundDue: "Vrátit platbu do",
@@ -756,7 +759,7 @@ export const cs: Dictionary = {
       dismiss:
         "Platba zmizí z tohoto seznamu a nezaplatí žádnou objednávku. Obchod žádné peníze nevrací.",
       short:
-        "Objednávka se bude považovat za celou zaplacenou ({{total}}). Chybějících {{difference}} se nikde neeviduje: vyberte je sami, nebo je odpusťte.",
+        "Objednávka se bude považovat za celou zaplacenou ({{total}}). Chybějících {{difference}} se odepíše, v objednávce to uvidíte. Vrátit půjde nejvýš to, co opravdu přišlo.",
       over: "Objednávka se bude považovat za zaplacenou ({{total}}). Přebytek {{difference}} zůstane na vašem účtu: obchod ho nevrátí, pošlete ho zpět sami.",
       full: "S dříve přijatými {{received}} je objednávka zaplacená celá ({{total}}).",
       to_return:
@@ -1115,6 +1118,7 @@ export const cs: Dictionary = {
       refundTo: "Peníze pošlete na účet zákazníka {{iban}}.",
     },
     alreadyRefunded: "Za toto zboží už byly peníze vráceny jinak.",
+    nothingLeft: "Z peněz za objednávku už není co vracet.",
     seeRefunds: "Zobrazit vrácené platby",
     partlyRefunded: "Za {{done}} z {{total}} kusů už byly peníze vráceny.",
     refundRest: "Zbytek vraťte v objednávce",
