@@ -1,0 +1,466 @@
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Utc};
+use platform::Error;
+use platform::db::TenantTx;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::archive;
+use crate::audit;
+use crate::experiments;
+use crate::markets::invalid;
+use crate::notifications::brand::{in_srgb, oklch_lightness, to_hex, wcag_contrast};
+
+const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
+const SYSTEM: &str = "system";
+
+const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
+    "Figtree, \"Figtree Fallback\", system-ui, sans-serif",
+    "Arial, Helvetica, sans-serif",
+    "Verdana, Geneva, sans-serif",
+    "Georgia, \"Times New Roman\", serif",
+    "system-ui, sans-serif",
+];
+
+const BUY_LABEL: &str = "buy-label";
+const BUY_LABEL_TURNS: f64 = 0.6;
+
+const WCAG_TEXT: f64 = 4.5;
+const WCAG_NON_TEXT: f64 = 3.0;
+const FOOTER_TEXT_BEFORE_ITS_OPACITY: f64 = 7.5;
+
+const PAIRS: &[(f64, &str, &[&str])] = &[
+    (
+        WCAG_TEXT,
+        "foreground",
+        &[
+            "background",
+            "card",
+            "muted",
+            "identity-wash",
+            "review-wash",
+            "guarantee-wash",
+            "panel-foreground",
+        ],
+    ),
+    (
+        WCAG_TEXT,
+        "muted-foreground",
+        &[
+            "background",
+            "card",
+            "muted",
+            "identity-wash",
+            "review-wash",
+        ],
+    ),
+    (WCAG_TEXT, "subtle", &["background", "card", "muted"]),
+    (
+        WCAG_TEXT,
+        "identity-ink",
+        &["background", "card", "muted", "identity-wash"],
+    ),
+    (
+        WCAG_TEXT,
+        "card",
+        &[
+            "foreground",
+            "identity",
+            "panel",
+            "panel-raised",
+            "sale",
+            "stock-in",
+        ],
+    ),
+    (WCAG_TEXT, "sale", &["background"]),
+    (WCAG_TEXT, "stock-in", &["background", "review-wash"]),
+    (WCAG_TEXT, "stock-low", &["background", "card"]),
+    (WCAG_TEXT, BUY_LABEL, &["buy", "buy-hover"]),
+    (
+        FOOTER_TEXT_BEFORE_ITS_OPACITY,
+        "panel-foreground",
+        &["panel", "panel-raised", "panel-deep"],
+    ),
+    (WCAG_NON_TEXT, "input", &["background", "card"]),
+    (WCAG_NON_TEXT, "identity", &["background"]),
+    (
+        WCAG_NON_TEXT,
+        "rating",
+        &["background", "card", "muted", "review-wash"],
+    ),
+];
+
+/// Two colours that meet on a page.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct ContrastPair {
+    /// A colour of the look, or `buy-label`: the button's own, `oklch(from <buy> clamp(0, (0.6 - l)
+    /// * 1000, 1) 0 0)`, which is black, white or, where it turns, a grey.
+    pub text: &'static str,
+    /// The colour behind it.
+    pub on: &'static str,
+    /// The least contrast ratio.
+    pub min: f64,
+}
+
+fn pairs() -> impl Iterator<Item = ContrastPair> {
+    PAIRS
+        .iter()
+        .flat_map(|(min, text, grounds)| grounds.iter().map(move |on| (*min, *text, *on)))
+        .map(|(min, text, on)| ContrastPair { text, on, min })
+}
+
+fn color(tokens: &Value, key: &str) -> Option<String> {
+    let value = |key: &str| tokens["colors"][key].as_str();
+    if key == BUY_LABEL {
+        let label = ((BUY_LABEL_TURNS - oklch_lightness(value("buy")?)?) * 1000.0).clamp(0.0, 1.0);
+        return to_hex(&format!("oklch({label} 0 0)"));
+    }
+    value(key).and_then(to_hex)
+}
+
+fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
+    pairs()
+        .filter_map(|pair| {
+            let (text, on) = (color(tokens, pair.text)?, color(tokens, pair.on)?);
+            let ratio = wcag_contrast(&text, &on);
+            (ratio < pair.min).then(|| {
+                let ContrastPair { text, on, min } = pair;
+                (
+                    pair,
+                    format!("{text} on {on} is {ratio:.2}:1, below {min}:1"),
+                )
+            })
+        })
+        .collect()
+}
+
+fn fit(file: &Value, saved: &Value) -> Value {
+    let group = |g: &str| -> Map<String, Value> {
+        file[g]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| (k.clone(), saved[g].get(k).unwrap_or(v).clone()))
+            .collect()
+    };
+    json!({ "colors": group("colors"), "fonts": group("fonts"), "radius": group("radius") })
+}
+
+struct Stored {
+    file: Option<Value>,
+    saved: Option<(Uuid, Value)>,
+}
+
+impl Stored {
+    async fn load(tx: &mut TenantTx, revision: Uuid) -> Result<Self, Error> {
+        let row = sqlx::query!(
+            r#"SELECT t.tokens AS "file?", l.id AS "id?", l.tokens AS "saved?"
+               FROM theme_revisions r
+               LEFT JOIN platform.theme_artifacts t ON t.id = r.artifact_id
+               LEFT JOIN LATERAL (SELECT id, tokens FROM theme_looks
+                                  WHERE revision_id = r.id ORDER BY number DESC LIMIT 1) l ON true
+               WHERE r.id = $1"#,
+            revision
+        )
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+        Ok(Self {
+            saved: row.id.zip(row.saved),
+            file: row.file,
+        })
+    }
+
+    fn saved(&self) -> Option<Value> {
+        let (_, saved) = self.saved.as_ref()?;
+        Some(fit(self.file.as_ref()?, saved))
+    }
+
+    fn look(&self) -> Option<Value> {
+        self.saved().or_else(|| self.file.clone())
+    }
+}
+
+pub(crate) async fn saved(tx: &mut TenantTx, revision: Uuid) -> Result<Option<Value>, Error> {
+    Ok(Stored::load(tx, revision).await?.saved())
+}
+
+pub(crate) async fn of(tx: &mut TenantTx, revision: Uuid) -> Result<Option<Value>, Error> {
+    Ok(Stored::load(tx, revision).await?.look())
+}
+
+pub(crate) async fn carry_over(
+    tx: &mut TenantTx,
+    actor: &str,
+    from: Uuid,
+    to: Uuid,
+) -> Result<(), Error> {
+    if let Some((_, tokens)) = Stored::load(tx, from).await?.saved {
+        insert(tx, actor, to, &tokens).await?;
+    }
+    Ok(())
+}
+
+async fn insert(
+    tx: &mut TenantTx,
+    actor: &str,
+    revision: Uuid,
+    tokens: &Value,
+) -> Result<i32, Error> {
+    Ok(sqlx::query_scalar!(
+        "INSERT INTO theme_looks (tenant_id, number, revision_id, tokens, created_by)
+         SELECT $1, coalesce(max(number), 0) + 1, $2, $3, $4 FROM theme_looks
+         RETURNING number",
+        tx.tenant_id(),
+        revision,
+        tokens,
+        actor
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+/// The running A/B test of a whole theme, which locks the look.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ThemeTest {
+    pub id: Uuid,
+    pub name: String,
+}
+
+async fn running_theme_test(tx: &mut TenantTx) -> Result<Option<ThemeTest>, Error> {
+    Ok(experiments::running(tx)
+        .await?
+        .filter(|e| e.theme_arm.is_some())
+        .map(|e| ThemeTest {
+            id: e.id,
+            name: e.name,
+        }))
+}
+
+/// What an editor of the live look starts from.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct LookEditor {
+    /// The live theme revision.
+    pub revision_id: Uuid,
+    /// The saved look that is live; absent while the theme's own values are.
+    pub version: Option<Uuid>,
+    /// The live `colors`, `fonts` and `radius`.
+    #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
+    pub tokens: Value,
+    /// Font lists that can be chosen besides the live ones.
+    pub fonts: Vec<&'static str>,
+    /// Pairs with a colour the look does not have are not checked.
+    pub contrast: Vec<ContrastPair>,
+    pub theme_test: Option<ThemeTest>,
+}
+
+struct Live {
+    revision: Uuid,
+    stored: Stored,
+    look: Value,
+}
+
+async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> {
+    let no_look = || Error::Conflict {
+        code: "no_look",
+        detail: "the shop has no live theme whose colours can be changed".into(),
+    };
+    let revision = revision.ok_or_else(no_look)?;
+    let stored = Stored::load(tx, revision).await?;
+    Ok(Live {
+        revision,
+        look: stored.look().ok_or_else(no_look)?,
+        stored,
+    })
+}
+
+pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
+    let revision = super::active_id(tx).await?;
+    let live = live(tx, revision).await?;
+    Ok(LookEditor {
+        revision_id: live.revision,
+        version: live.stored.saved.map(|(id, _)| id),
+        tokens: live.look,
+        fonts: SHIPPED_OR_SYSTEM_FONTS.to_vec(),
+        contrast: pairs().collect(),
+        theme_test: running_theme_test(tx).await?,
+    })
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewLook {
+    /// `revision_id` and `version` the editor started from; a look published since is not lost.
+    pub revision_id: Uuid,
+    pub version: Option<Uuid>,
+    /// Every value of `colors`, `fonts` and `radius`, changed or not.
+    #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
+    pub tokens: Value,
+}
+
+fn check(live: &Value, input: &Value) -> Result<Value, Error> {
+    let bad = |detail: String| invalid("invalid_look", detail);
+    let tokens = archive::validate_tokens(input).map_err(bad)?;
+    for group in GROUPS {
+        let keys = |t: &Value| -> BTreeSet<String> {
+            t[group]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| k.clone())
+                .collect()
+        };
+        if keys(&tokens) != keys(live) {
+            return Err(bad(format!(
+                "{group}: send exactly the values of the live look"
+            )));
+        }
+    }
+    for (key, value) in tokens["colors"].as_object().into_iter().flatten() {
+        if *value != live["colors"][key] && !value.as_str().is_some_and(in_srgb) {
+            return Err(bad(format!("colors.{key}: {value} is not an sRGB colour")));
+        }
+    }
+    let in_use: Vec<&Value> = live["fonts"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(_, v)| v)
+        .collect();
+    for (key, value) in tokens["fonts"].as_object().into_iter().flatten() {
+        if !in_use.contains(&value) && !SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| value == f) {
+            return Err(bad(format!("fonts.{key}: choose one of the listed fonts")));
+        }
+    }
+    let changed = |key: &str| {
+        let key = if key == BUY_LABEL { "buy" } else { key };
+        tokens["colors"][key] != live["colors"][key]
+    };
+    let refused: Vec<String> = unreadable(&tokens)
+        .into_iter()
+        .filter(|(pair, _)| changed(pair.text) || changed(pair.on))
+        .map(|(_, why)| why)
+        .collect();
+    if refused.is_empty() {
+        Ok(tokens)
+    } else {
+        Err(invalid("unreadable_look", refused.join("; ")))
+    }
+}
+
+async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
+    let tenant = tx.tenant_id();
+    sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
+        .execute(&mut **tx)
+        .await?;
+    let revision = sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
+        .fetch_optional(&mut **tx)
+        .await?;
+    if let Some(test) = running_theme_test(tx).await? {
+        return Err(Error::Conflict {
+            code: "theme_test_running",
+            detail: format!("the A/B test {} is running; stop it first", test.name),
+        });
+    }
+    live(tx, revision).await
+}
+
+async fn go_live(
+    tx: &mut TenantTx,
+    actor: &str,
+    live: &Live,
+    tokens: &Value,
+) -> Result<i32, Error> {
+    if live.stored.saved.is_none() {
+        insert(tx, SYSTEM, live.revision, &live.look).await?;
+    }
+    insert(tx, actor, live.revision, tokens).await
+}
+
+pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Result<(), Error> {
+    let live = lock_live(tx).await?;
+    let version = live.stored.saved.as_ref().map(|(id, _)| *id);
+    if (input.revision_id, input.version) != (live.revision, version) {
+        return Err(Error::Conflict {
+            code: "look_changed",
+            detail: "the look or the theme changed after the editor read it".into(),
+        });
+    }
+    let tokens = check(&live.look, &input.tokens)?;
+    let number = go_live(tx, actor, &live, &tokens).await?;
+    let diff = json!({ "number": number });
+    audit::record(tx, actor, "look.published", "look", None, &diff).await?;
+    Ok(())
+}
+
+pub async fn restore_look(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
+    let live = lock_live(tx).await?;
+    let from = sqlx::query!("SELECT number, tokens FROM theme_looks WHERE id = $1", id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let number = go_live(tx, actor, &live, &fit(&live.look, &from.tokens)).await?;
+    let diff = json!({ "number": number, "restored": from.number });
+    audit::record(tx, actor, "look.restored", "look", None, &diff).await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct LookVersion {
+    pub id: Uuid,
+    pub number: i32,
+    #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
+    pub tokens: Value,
+    /// Absent for a look the platform saved and for people who left the team.
+    pub author_email: Option<String>,
+    pub published_at: DateTime<Utc>,
+    pub live: bool,
+}
+
+pub async fn look_versions(tx: &mut TenantTx) -> Result<Vec<LookVersion>, Error> {
+    Ok(sqlx::query_as!(
+        LookVersion,
+        r#"SELECT l.id, l.number, l.tokens, l.created_at AS published_at,
+                  s.email AS "author_email?",
+                  l.number IS NOT DISTINCT FROM
+                      (SELECT max(n.number) FROM theme_looks n
+                       JOIN theme_active a ON a.revision_id = n.revision_id) AS "live!"
+           FROM theme_looks l LEFT JOIN staff_members s ON s.user_id = l.created_by
+           ORDER BY l.number DESC LIMIT 50"#
+    )
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_theme_is_readable_and_has_every_colour_of_the_pairs() {
+        let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
+        let tokens = archive::parse_tokens(file).unwrap();
+        assert_eq!(unreadable(&tokens), []);
+        for pair in pairs() {
+            assert!(color(&tokens, pair.text).is_some(), "{}", pair.text);
+            assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);
+        }
+        for (_, font) in tokens["fonts"].as_object().unwrap() {
+            assert!(SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| font == f), "{font}");
+        }
+    }
+
+    #[test]
+    fn the_buy_button_turns_its_label_where_the_style_sheets_do() {
+        let rule = format!("clamp(0, ({BUY_LABEL_TURNS} - l) * 1000, 1)");
+        for css in [
+            include_str!("../../../../themes/conversion/src/styles/global.css"),
+            include_str!("../../../../apps/checkout/src/styles/global.css"),
+        ] {
+            assert!(css.contains(&rule), "{rule}");
+        }
+    }
+}

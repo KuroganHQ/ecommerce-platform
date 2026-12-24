@@ -162,6 +162,7 @@ async fn resolve_names_the_running_experiment_and_its_theme_arm(db: PgPool) {
             theme_arm: Some(ThemeArm {
                 arm: "next".into(),
                 artifact: new_theme.into(),
+                look: None,
             }),
         })
     );

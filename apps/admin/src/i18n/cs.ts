@@ -3231,6 +3231,10 @@ export const cs: Dictionary = {
         published: "Zveřejněna úvodní stránka",
         restored: "Vrácena starší úvodní stránka",
       },
+      look: {
+        published: "Zveřejněny barvy, písma a zaoblení",
+        restored: "Vráceny starší barvy, písma a zaoblení",
+      },
     },
     formerUntil: "Bývalý člen týmu (poslední záznam {{at}})",
     scheduledFor: "naplánováno na {{at}}",

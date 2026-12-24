@@ -194,7 +194,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `<shop>/_astro/*`, public files | artifact assets (§2) |
 | `<shop>` anything else (GET/HEAD only, else 405) | theme worker |
 | `checkout.<shop>/start?h=` | handoff exchange |
-| `checkout.<shop>/_p/tokens.css` | tenant tokens as CSS (A6) |
+| `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag |
 | `<account origin>` (`<label>.<ACCOUNT_DOMAIN>`) | customer accounts: pages, `/_p/account/*` → `/storefront/v1/customer/*`, A2 `/identify` and `/placement` (§13) |
 | `checkout.<shop>` assets / everything else | checkout artifact / checkout worker (always `no-store`) |
 | `preview-<n>--<shop>` | the previewed revision (WP23, §14): token → cookie, `no-store`, `noindex` |

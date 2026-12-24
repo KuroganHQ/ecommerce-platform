@@ -30,6 +30,7 @@ use uuid::Uuid;
 use super::ai_edit::pictures;
 use super::archive::{self, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
+use super::look;
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
 use crate::markets::invalid;
@@ -130,7 +131,7 @@ pub struct RevisionDetail {
     /// The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`.
     #[schema(value_type = Object)]
     pub checks: Value,
-    /// Design tokens of the built artifact (`colors`, `fonts`, `radius`), if built.
+    /// The version's look (`colors`, `fonts`, `radius`), if built.
     #[schema(value_type = Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>)]
     pub tokens: Option<Value>,
     pub screenshots: Vec<Screenshot>,
@@ -265,16 +266,7 @@ pub async fn detail(
     id: Uuid,
 ) -> Result<RevisionDetail, Error> {
     let r = fetch(tx, id, false).await?;
-    let tokens = match &r.artifact_id {
-        Some(a) => sqlx::query_scalar!(
-            "SELECT tokens FROM platform.theme_artifacts WHERE id = $1",
-            a
-        )
-        .fetch_optional(&mut **tx)
-        .await?
-        .flatten(),
-        None => None,
-    };
+    let tokens = look::of(tx, id).await?;
     let mut screenshots = Vec::new();
     for name in screenshot_names(&r.checks) {
         let url = storage
@@ -363,10 +355,20 @@ pub(crate) async fn revision_source(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
-    match r.source_key.or(r.artifact_source) {
-        Some(key) => load_source(storage, &key).await,
-        None => default_source(tx, storage).await,
+    let mut source = match r.source_key.or(r.artifact_source) {
+        Some(key) => load_source(storage, &key).await?,
+        None => default_source(tx, storage).await?,
+    };
+    if let Some(saved) = look::saved(tx, id).await? {
+        set_tokens(&mut source, &saved);
     }
+    Ok(source)
+}
+
+fn set_tokens(source: &mut Source, tokens: &Value) {
+    source
+        .files
+        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(tokens));
 }
 
 pub(crate) async fn active_id(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
@@ -487,8 +489,13 @@ pub async fn fork(
     storage: &Storage,
     actor: &str,
 ) -> Result<RevisionSummary, Error> {
-    let source = default_source(tx, storage).await?;
+    let mut source = default_source(tx, storage).await?;
     let parent = active_id(tx).await?;
+    if let Some(live) = parent
+        && let Some(saved) = look::saved(tx, live).await?
+    {
+        set_tokens(&mut source, &saved);
+    }
     create(tx, storage, actor, Change::Fork, parent, &source, None).await
 }
 
@@ -500,17 +507,9 @@ pub async fn reset(
 ) -> Result<RevisionSummary, Error> {
     let mut source = default_source(tx, storage).await?;
     let parent = active_id(tx).await?;
-    let tokens = sqlx::query_scalar!(
-        "SELECT t.tokens FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id
-         JOIN platform.theme_artifacts t ON t.id = r.artifact_id"
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
+    let tokens = super::active_tokens(tx).await?;
     if let Some(t) = tokens.and_then(|t| archive::validate_tokens(&t).ok()) {
-        source
-            .files
-            .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&t));
+        set_tokens(&mut source, &t);
     }
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
@@ -552,9 +551,7 @@ pub async fn edit_tokens(
         Some(id) => revision_source(tx, storage, id).await?,
         None => default_source(tx, storage).await?,
     };
-    source
-        .files
-        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&tokens));
+    set_tokens(&mut source, &tokens);
     create(tx, storage, actor, Change::Tokens, base, &source, None).await
 }
 
@@ -839,10 +836,11 @@ pub async fn resolve_preview(
     .fetch_optional(&mut *tx)
     .await?
     .flatten();
-    tx.commit().await?;
     let Some(artifact) = artifact else {
         return Ok(None);
     };
+    site.look = look::saved(&mut tx, grant.revision).await?;
+    tx.commit().await?;
     site.hostname = host.to_owned();
     site.theme_artifact = Some(artifact);
     site.retained_artifacts = Vec::new();

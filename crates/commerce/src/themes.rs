@@ -14,10 +14,15 @@ pub mod ai_edit;
 pub mod archive;
 mod builder;
 pub mod keys;
+pub(crate) mod look;
 mod revisions;
 
 pub use builder::ThemeBuilder;
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
+pub use look::{
+    ContrastPair, LookEditor, LookVersion, NewLook, ThemeTest, look_editor, look_versions,
+    publish_look, restore_look,
+};
 pub use revisions::*;
 
 use chrono::{DateTime, Utc};
@@ -353,6 +358,7 @@ pub async fn activate_default(
         )
         .execute(&mut **tx)
         .await?;
+        look::carry_over(tx, actor, p, rev.id).await?;
     }
     sqlx::query!(
         "INSERT INTO theme_active (tenant_id, revision_id) VALUES ($1, $2)
@@ -430,11 +436,13 @@ pub async fn publish_default(
 pub struct ActiveTheme {
     pub artifact_id: Option<String>,
     pub retained: Vec<String>,
+    #[schema(value_type = Option<Object>)]
+    pub look: Option<Value>,
 }
 
 pub async fn active(tx: &mut TenantTx) -> Result<ActiveTheme, Error> {
     let Some(current) = sqlx::query!(
-        r#"SELECT r.artifact_id AS "artifact_id!", r.number FROM theme_active a
+        r#"SELECT r.id, r.artifact_id AS "artifact_id!", r.number FROM theme_active a
          JOIN theme_revisions r ON r.id = a.revision_id"#
     )
     .fetch_optional(&mut **tx)
@@ -458,19 +466,15 @@ pub async fn active(tx: &mut TenantTx) -> Result<ActiveTheme, Error> {
     Ok(ActiveTheme {
         artifact_id: Some(current.artifact_id),
         retained,
+        look: look::saved(tx, current.id).await?,
     })
 }
 
-/// Design tokens of the tenant's active artifact (for `GET /shop`).
 pub async fn active_tokens(tx: &mut TenantTx) -> Result<Option<Value>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT t.tokens FROM theme_active a
-         JOIN theme_revisions r ON r.id = a.revision_id
-         JOIN platform.theme_artifacts t ON t.id = r.artifact_id"
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten())
+    match active_id(tx).await? {
+        Some(id) => look::of(tx, id).await,
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]

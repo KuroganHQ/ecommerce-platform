@@ -734,6 +734,9 @@ pub struct Resolved {
     pub theme_artifact: Option<String>,
     /// Earlier artifacts whose `/_astro/*` assets stay served (A22).
     pub retained_artifacts: Vec<String>,
+    /// Colours, fonts and corners saved for `theme_artifact`; absent while its own values count.
+    #[schema(value_type = Option<Object>)]
+    pub look: Option<serde_json::Value>,
     /// The platform checkout artifact (same for every tenant, §9.4).
     pub checkout_artifact: Option<String>,
     /// Checkout policy of each exact origin of this hostname. An origin without one is isolated.
@@ -1099,6 +1102,7 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
         storefront_token: token,
         theme_artifact: theme.artifact_id,
         retained_artifacts: theme.retained,
+        look: theme.look,
         checkout_artifact,
         checkout_origins,
         experiment,

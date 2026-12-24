@@ -69,7 +69,7 @@ pub(crate) async fn default_theme(s: &api::AppState, runtime: &PgPool) {
         &s.storage,
         DEFAULT,
         ArtifactKind::Theme,
-        None,
+        Some(&tokens("#123456")),
         artifact_files(DEFAULT),
     )
     .await

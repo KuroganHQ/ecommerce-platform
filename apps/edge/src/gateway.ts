@@ -8,6 +8,7 @@ import {
   platformSegment,
   readManifest,
   tokensToCss,
+  validateTokens,
 } from "@platform/theme-kit";
 import type { ArtifactFetcher } from "./artifacts.ts";
 import {
@@ -507,14 +508,32 @@ export function createGateway(opts: GatewayOptions) {
     return asset ?? text(404, "Not found");
   }
 
-  async function tokensCss(site: Site): Promise<Response> {
+  const looks = new WeakMap<object, Look | null>();
+  function lookOf(tokens: unknown, tenant: string): Look | null {
+    if (typeof tokens !== "object" || tokens === null) return null;
+    let look = looks.get(tokens);
+    if (look === undefined) {
+      try {
+        look = styleOf(tokensToCss(validateTokens(tokens)));
+      } catch (err) {
+        look = null;
+        log({ level: "error", msg: "saved look ignored", tenant, err: String(err) });
+      }
+      looks.set(tokens, look);
+    }
+    return look;
+  }
+
+  async function tokensCss(site: Site, req: Request): Promise<Response> {
     if (!site.theme_artifact) return text(404, "Not found");
     const m = await manifest(site.theme_artifact);
-    return new Response(m.tokens ? tokensToCss(m.tokens) : "", {
-      headers: {
-        "content-type": "text/css; charset=utf-8",
-        "cache-control": "public, max-age=300",
-      },
+    const css = lookOf(site.look, site.tenant_id)?.css ?? (m.tokens ? tokensToCss(m.tokens) : "");
+    const etag = `"${sha256(css)}"`;
+    const headers = { "cache-control": "no-cache", etag };
+    if (req.headers.get("if-none-match") === etag)
+      return new Response(null, { status: 304, headers });
+    return new Response(css, {
+      headers: { ...headers, "content-type": "text/css; charset=utf-8" },
     });
   }
 
@@ -623,15 +642,20 @@ export function createGateway(opts: GatewayOptions) {
     return undefined;
   }
 
-  function armArtifact(site: Site, assignment: Assignment | undefined): string | undefined {
+  function themeArm(site: Site, assignment: Assignment | undefined) {
     const arm = site.experiment?.theme_arm;
-    return arm && assignment?.arm === arm.arm ? arm.artifact : undefined;
+    return arm && assignment?.arm === arm.arm ? arm : undefined;
   }
 
-  function themeHeaders(m: ArtifactManifest, site: Site, port: string): Record<string, string> {
+  function themeHeaders(
+    m: ArtifactManifest,
+    look: Look | null,
+    site: Site,
+    port: string,
+  ): Record<string, string> {
     const csp = contentSecurityPolicy("theme", {
       scriptHashes: m.csp.script_hashes,
-      styleHashes: m.csp.style_hashes,
+      styleHashes: look ? [...m.csp.style_hashes, look.cspSource] : m.csp.style_hashes,
       checkoutOrigin: `${scheme}://checkout.${site.shop_host}${port}`,
       // A21: only the admin may frame a preview; shops are never framed.
       frameAncestors: site.preview && opts.adminOrigin ? opts.adminOrigin : undefined,
@@ -670,7 +694,9 @@ export function createGateway(opts: GatewayOptions) {
       headers: req.headers,
     });
     const assignment = await enrolment(site, req.headers);
-    const artifact = armArtifact(site, assignment) ?? site.theme_artifact;
+    const arm = themeArm(site, assignment);
+    const artifact = arm?.artifact ?? site.theme_artifact;
+    const look = lookOf(arm ? arm.look : site.look, site.tenant_id);
     const m = await manifest(artifact);
     // Theme workers get the theme bindings only; a checkout artifact never runs as a theme.
     if (m.kind !== "theme") throw new Error(`artifact ${artifact} is not a theme`);
@@ -679,6 +705,7 @@ export function createGateway(opts: GatewayOptions) {
       site.market_id,
       site.locale,
       artifact,
+      ...(look ? [look.cspSource] : []),
       ...(assignment
         ? [`exp:${assignment.experiment_id}:${assignment.version}:${assignment.arm}`]
         : []),
@@ -695,7 +722,7 @@ export function createGateway(opts: GatewayOptions) {
       subrequests?: number,
     ) => {
       const h = new Headers(headers);
-      for (const [k, v] of Object.entries(themeHeaders(m, site, port))) h.set(k, v);
+      for (const [k, v] of Object.entries(themeHeaders(m, look, site, port))) h.set(k, v);
       // The edge holds the shared copy; browsers always revalidate so a purge takes effect at once.
       h.set(
         "cache-control",
@@ -709,10 +736,11 @@ export function createGateway(opts: GatewayOptions) {
 
     const store = async () => {
       const gen = cache.generation;
-      const r = await render(artifact, normalized, site, {
+      const rendered = await render(artifact, normalized, site, {
         scope: site.tenant_id,
         experiment: assignment,
       });
+      const r = look ? { ...rendered, body: withLook(rendered.body, look) } : rendered;
       const rv = responseVerdict({
         status: r.status,
         headers: r.rawHeaders,
@@ -2383,7 +2411,7 @@ ${
       if (p.startsWith(ONE_CLICK_PREFIX))
         return oneClickUnsubscribe(site, req, p.slice(ONE_CLICK_PREFIX.length));
       if (p.startsWith("/_checkout/")) return checkoutAsset(site, req, p);
-      if (p === "/_p/tokens.css") return tokensCss(site);
+      if (p === "/_p/tokens.css") return tokensCss(site, req);
       if (p === "/_p/checkout" || (p.startsWith("/_p/checkout/") && p !== "/_p/checkout/start"))
         return sameOriginCheckoutApi(
           site,
@@ -2473,7 +2501,7 @@ ${
       );
     }
     const assignment = arm ? await enrolment(site, req.headers) : undefined;
-    const visitorArtifact = armArtifact(site, assignment) ?? site.theme_artifact;
+    const visitorArtifact = themeArm(site, assignment)?.artifact ?? site.theme_artifact;
     const pub = visitorArtifact ? await serveAsset([visitorArtifact], p, false) : null;
     if (!pub) return renderTheme(site, url, req, port);
     if (arm) pub.headers.set("cache-control", "private, no-cache");
@@ -2607,7 +2635,7 @@ ${
       if (clearBinding) headers.append("set-cookie", clearBinding);
       return new Response(null, { status: 303, headers });
     }
-    if (p === "/_p/tokens.css") return tokensCss(site);
+    if (p === "/_p/tokens.css") return tokensCss(site, req);
     if (p.startsWith("/_p/") || p.startsWith("/_edge/"))
       return problem(404, "not_found", "unknown platform route");
     if (isSameOriginCheckoutPath(p) || platformSegment(p) === "account")
@@ -2707,7 +2735,7 @@ ${
     const p = url.pathname;
     if (p.startsWith("/_p/account/"))
       return accountProxy(site, req, p.slice("/_p/account".length), host, port, clientIp);
-    if (p === "/_p/tokens.css") return tokensCss(site);
+    if (p === "/_p/tokens.css") return tokensCss(site, req);
     if (p.startsWith("/_checkout/")) return checkoutAsset(site, req, p);
     if (p === "/")
       return new Response(null, {
@@ -2883,6 +2911,7 @@ ${
     if (!tenantId && !tags && !all)
       return problem(400, "bad_request", "tenant_id, tags or all required");
     resolver.purge(all ? undefined : tenantId);
+    opts.previews?.purge(all ? undefined : tenantId);
     const purged = cache.purge({ tenantId, tags, all });
     log({ level: "info", msg: "purge", tenant: tenantId, tags: tags?.length ?? 0, all, purged });
     return Response.json({ purged });
@@ -2947,6 +2976,29 @@ function bearerMatches(header: string | null, expected: string) {
 class TimeoutError extends Error {}
 
 const MAX_RENDER_BYTES = 5 * 1024 * 1024;
+
+interface Look {
+  css: string;
+  style: Buffer;
+  cspSource: string;
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("base64");
+
+function styleOf(css: string): Look {
+  const beatsThemeRoot = `:root${css.trim()}`;
+  return {
+    css,
+    style: Buffer.from(`<style>${beatsThemeRoot}</style>`),
+    cspSource: `sha256-${sha256(beatsThemeRoot)}`,
+  };
+}
+
+function withLook(body: Uint8Array<ArrayBuffer>, look: Look): Uint8Array<ArrayBuffer> {
+  const html = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  const at = html.indexOf("</head>");
+  return at < 0 ? body : Buffer.concat([html.subarray(0, at), look.style, html.subarray(at)]);
+}
 
 const ASSET_CSP =
   "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; sandbox";
