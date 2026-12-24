@@ -8,6 +8,7 @@ import {
   changeMessage,
   estimateMessage,
   heroCopy,
+  inPreparation,
   type Message,
   perThousand,
   readoutMessage,
@@ -400,5 +401,48 @@ describe("testableVersions", () => {
       testableVersions(versions, [{ revision_id: "ai", status }])?.map((v) => v.id);
     expect(offered("succeeded")).toEqual(["upload"]);
     expect(offered("accepted")).toEqual(["ai", "upload"]);
+  });
+});
+
+describe("tests in preparation", () => {
+  const NOW = new Date("2026-12-24T12:00:00Z");
+  const run = (n: number, status: string, more: Partial<Schemas["AiThemeRunSummary"]> = {}) =>
+    ({
+      id: `run-${n}`,
+      chain_id: "run-1",
+      status,
+      test_goal: "add_to_cart",
+      revision_id: `version-${n}`,
+      updated_at: "2026-12-24T10:00:00Z",
+      ...more,
+    }) as Schemas["AiThemeRunSummary"];
+  const testOf = (revision_id: string) =>
+    ({ change: { kind: "theme", revision_id, revision_number: 1 } }) as Schemas["Experiment"];
+  const old = { updated_at: "2026-12-17T11:59:00Z" };
+  const listed = (
+    runs: Schemas["AiThemeRunSummary"][],
+    experiments: Schemas["Experiment"][] = [],
+  ) => inPreparation(runs, experiments, NOW).map((r) => r.id);
+
+  it.each([
+    ["AI is working on it", [run(1, "running")], ["run-1"]],
+    ["it waits for the merchant, however long", [run(1, "succeeded", old)], ["run-1"]],
+    ["only its newest step is shown", [run(2, "running"), run(1, "succeeded")], ["run-2"]],
+    ["it failed this week", [run(1, "failed")], ["run-1"]],
+    ["it failed more than 7 days ago", [run(1, "failed", old)], []],
+    ["it was discarded", [run(1, "discarded")], []],
+    ["an earlier step is left", [run(2, "discarded"), run(1, "succeeded")], ["run-1"]],
+    ["an old failure hides no step", [run(2, "failed", old), run(1, "succeeded")], ["run-1"]],
+    ["it is a normal edit", [run(1, "succeeded", { test_goal: null })], []],
+  ])("%s", (_, runs, expected) => {
+    expect(listed(runs)).toEqual(expected);
+  });
+
+  it("a used version leaves the list, a later change of it comes back", () => {
+    const used = [testOf("version-2")];
+    expect(listed([run(2, "accepted"), run(1, "succeeded")], used)).toEqual([]);
+    expect(listed([run(3, "succeeded"), run(2, "accepted"), run(1, "succeeded")], used)).toEqual([
+      "run-3",
+    ]);
   });
 });

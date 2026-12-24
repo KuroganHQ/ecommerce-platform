@@ -71,6 +71,7 @@ const Themes = lazy(() => import("./pages/Themes.tsx"));
 const Look = lazy(() => import("./pages/Look.tsx"));
 const HomePage = lazy(() => import("./pages/HomePage.tsx"));
 const Experiments = lazy(() => import("./pages/Experiments.tsx"));
+const NewTest = lazy(() => import("./pages/NewTest.tsx"));
 const Insights = lazy(() => import("./pages/Insights.tsx"));
 const Settings = lazy(() => import("./pages/Settings.tsx"));
 const Customers = lazy(() => import("./pages/Customers.tsx"));
@@ -147,6 +148,8 @@ export function App() {
           <Route path="/themes/look" component={Look} />
           <Route path="/home-page" component={HomePage} />
           <Route path="/experiments" component={Experiments} />
+          <Route path="/experiments/new" component={NewTest} />
+          <Route path="/experiments/new/:chain" component={NewTest} />
           <Route path="/experiments/:id" component={Experiments} />
           <Route path="/imports" component={Imports} />
           <Route path="/imports/:id" component={Imports} />

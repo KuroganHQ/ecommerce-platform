@@ -9,7 +9,9 @@ import {
   FormGroup,
   Icon,
   linkClass,
+  SegmentedControl,
   Spinner,
+  Tabs,
   TextField,
 } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
@@ -21,22 +23,36 @@ import {
   createUniqueId,
   For,
   Index,
+  type JSX,
   on,
+  onCleanup,
   type Setter,
   Show,
 } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
-import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import {
+  ApiError,
+  api,
+  type Schemas,
+  submission,
+  tenantHeader,
+  tenantId,
+  unwrap,
+} from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
+import { useThemeAiRuns } from "../lib/queries.ts";
 import {
+  atPath,
   builtVersions,
   chainSteps,
   diffLines,
   otherDesigns,
   parseReport,
   previewMark,
+  previewPages,
+  type ReportView,
   RUN_ACTIVE,
   runPhase,
   runTone,
@@ -45,19 +61,34 @@ import {
 } from "../lib/themes.ts";
 import { ACCEPTED_TYPES, checkFile } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
-import { PreviewFrame, previewLinkQuery } from "./theme/Preview.tsx";
+import {
+  fittingScreen,
+  PreviewFrame,
+  previewLinkQuery,
+  type Screen,
+  ScreenSwitch,
+  useWidth,
+} from "./theme/Preview.tsx";
 
 type Run = Schemas["AiThemeRunSummary"];
 type Version = Schemas["RevisionSummary"];
 type NewRun = Schemas["AiThemeNewRun"];
 type Picture = Schemas["AiThemeRequestPicture"];
+type CreateTest = () => Promise<Schemas["Experiment"]>;
+export interface TestMode {
+  chain: string;
+  run: string | undefined;
+  live: Version | undefined;
+  shopChanged: boolean;
+  testOf: (versionId: string) => Schemas["Experiment"] | undefined;
+}
 interface Draft {
   prompt: string;
   pictures: Picture[];
 }
 
 const MAX_PICTURES = 3;
-const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
+export const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
 const DAY_MS = 86_400_000;
 
 const unsettled = (r: Run) =>
@@ -65,6 +96,17 @@ const unsettled = (r: Run) =>
   r.status === "succeeded" ||
   ((r.status === "failed" || r.status === "unchanged") &&
     Date.now() - Date.parse(r.updated_at) < DAY_MS);
+
+function usePresence() {
+  let open = true;
+  onCleanup(() => {
+    open = false;
+  });
+  return () => {
+    const shop = tenantId();
+    return () => open && shop === tenantId();
+  };
+}
 
 const lineClass = {
   file: "font-semibold text-heading",
@@ -126,15 +168,17 @@ export function VersionChanges(props: { id: string }) {
   );
 }
 
-function RequestForm(props: {
+export function RequestForm(props: {
+  children?: JSX.Element;
   label: string;
   hint: string;
   submit: string;
   main?: boolean;
   draft: Draft;
   setDraft: Setter<Draft>;
-  origin: Pick<NewRun, "insight_id" | "continues_run_id">;
+  origin: Pick<NewRun, "insight_id" | "continues_run_id" | "test_goal">;
   busy: boolean;
+  locked?: boolean;
   onStarted: (run: Run) => void;
   ref?: (el: HTMLFormElement) => void;
 }) {
@@ -146,6 +190,8 @@ function RequestForm(props: {
     props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }));
   const [error, setError] = createSignal<unknown>();
   const [refused, setRefused] = createSignal<string>();
+  const qc = useQueryClient();
+  const presence = usePresence();
   const start = createMutation(() => ({
     mutationFn: () =>
       unwrap(
@@ -158,13 +204,22 @@ function RequestForm(props: {
           },
         }),
       ),
-    onMutate: () => setError(undefined),
-    onSuccess: (r: Run) => {
+    onMutate: () => {
+      setError(undefined);
+      return { here: presence(), runs: tenantKey("theme-ai-runs") };
+    },
+    onSuccess: (r: Run, _: unknown, { here, runs }) => {
+      void qc.invalidateQueries({ queryKey: runs });
+      if (!here()) return;
       props.setDraft(emptyDraft());
       props.onStarted(r);
     },
-    onError: (e: unknown) => setError(e),
+    onError: (e: unknown) => {
+      setError(e);
+      void qc.invalidateQueries({ queryKey: tenantKey("theme-ai-runs") });
+    },
   }));
+  const off = () => start.isPending || props.locked;
   const upload = createMutation(() => ({
     mutationFn: async (file: File) => {
       const { id } = await unwrap(
@@ -195,7 +250,8 @@ function RequestForm(props: {
     const e = error();
     return e instanceof ApiError && e.code === "ai_quota_exceeded";
   };
-  const ready = () => Boolean(props.draft.prompt.trim()) && !props.busy && !upload.isPending;
+  const ready = () =>
+    Boolean(props.draft.prompt.trim()) && !props.busy && !props.locked && !upload.isPending;
   return (
     <form
       class="flex flex-col gap-4"
@@ -205,6 +261,9 @@ function RequestForm(props: {
         if (ready() && !start.isPending) start.mutate();
       }}
     >
+      <fieldset disabled={off()} class="contents">
+        {props.children}
+      </fieldset>
       <TextField
         label={props.label}
         description={props.hint}
@@ -213,7 +272,7 @@ function RequestForm(props: {
         maxLength={4000}
         value={props.draft.prompt}
         onChange={(prompt) => props.setDraft((d) => ({ ...d, prompt }))}
-        disabled={start.isPending}
+        disabled={off()}
       />
       <FormGroup
         for={fileId}
@@ -239,7 +298,7 @@ function RequestForm(props: {
                       iconOnly
                       icon="close"
                       aria-label={t("themes.ai.removePicture", { name: p.name })}
-                      disabled={start.isPending}
+                      disabled={off()}
                       onClick={() => {
                         setPictures((all) => all.filter((o) => o.id !== p.id));
                         picker()?.focus();
@@ -257,7 +316,7 @@ function RequestForm(props: {
               accept={ACCEPTED_TYPES.join(",")}
               chooseLabel={t("themes.ai.addPicture")}
               emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
-              disabled={start.isPending}
+              disabled={off()}
               aria-disabled={upload.isPending}
               onClick={(e) => {
                 if (upload.isPending) e.preventDefault();
@@ -342,12 +401,15 @@ function RunRow(props: {
 export function ThemeAiEditor(props: {
   canEdit: boolean;
   versions: readonly Version[];
-  publish: (id: string) => (() => void) | undefined;
+  publish?: (id: string) => (() => void) | undefined;
   initialPrompt?: string;
   insightId?: string;
-  onStarted: () => void;
+  onStarted?: () => void;
+  test?: TestMode;
 }) {
   const qc = useQueryClient();
+  const presence = usePresence();
+  const preparation = submission();
   const navigate = useNavigate();
   const initialPrompt = props.initialPrompt ?? "";
   const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
@@ -366,15 +428,18 @@ export function ThemeAiEditor(props: {
     focusPrompt();
   });
 
-  const runs = createQuery(() => ({
-    queryKey: tenantKey("theme-ai-runs"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() } })),
-    refetchInterval: (q: { state: { data?: { items: Run[] } } }) =>
-      q.state.data?.items.some((r) => RUN_ACTIVE.has(r.status)) ? 3000 : false,
-  }));
-  const items = () => runs.data?.items ?? [];
-  const current = () => selected() ?? items().slice(0, 1).find(unsettled)?.id;
+  const runs = useThemeAiRuns();
+  const all = () => runs.data?.items ?? [];
+  const items = createMemo(() =>
+    all().filter((r) => (props.test ? r.chain_id === props.test.chain : !r.test_goal)),
+  );
+  const newest = () =>
+    props.test
+      ? (items().find((r) => r.id === props.test?.run) ??
+        items().find((r) => r.status !== "discarded") ??
+        items()[0])
+      : items().slice(0, 1).find(unsettled);
+  const current = () => selected() ?? newest()?.id;
   const chain = () => items().find((r) => r.id === current())?.chain_id;
   const steps = createMemo(() => chainSteps(items(), chain()));
   const earlier = () => otherDesigns(items(), chain());
@@ -391,7 +456,12 @@ export function ThemeAiEditor(props: {
     refetchInterval: (q: { state: { data?: Schemas["AiThemeRunDetail"] } }) =>
       RUN_ACTIVE.has(q.state.data?.run.status ?? "") ? 2000 : false,
   }));
-  const busy = () => items().some((r) => RUN_ACTIVE.has(r.status));
+  const working = () => all().find((r) => RUN_ACTIVE.has(r.status));
+  const busy = () => Boolean(working());
+  const elsewhere = () => {
+    const run = working();
+    return run && !items().includes(run) ? run : undefined;
+  };
   const runProgress = () => [detail.data?.run.checks_run, detail.data?.run.status];
   const reloadVersions = () =>
     void qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
@@ -423,42 +493,60 @@ export function ThemeAiEditor(props: {
     onError: (e: unknown) => setError(e),
   }));
   const test = createMutation(() => ({
-    mutationFn: (v: { insight: string; revision: string }) =>
-      unwrap(
-        api.POST("/admin/v1/insights/{id}/experiments", {
-          params: { header: tenantHeader(), path: { id: v.insight } },
-          body: { revision_id: v.revision },
-        }),
-      ),
-    onMutate: () => setError(undefined),
-    onSuccess: async (e: Schemas["Experiment"]) => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: tenantKey("insights") }),
-        qc.invalidateQueries({ queryKey: tenantKey("experiments") }),
-      ]);
-      navigate(`/experiments/${e.id}`);
+    mutationFn: (create: CreateTest) => create(),
+    onMutate: () => {
+      setError(undefined);
+      const stale = ["insights", "experiments", "theme-ai-runs", "theme-ai-run"].map((key) =>
+        tenantKey(key),
+      );
+      return { here: presence(), stale };
+    },
+    onSuccess: async (e: Schemas["Experiment"], _: CreateTest, { here, stale }) => {
+      await Promise.all(stale.map((queryKey) => qc.invalidateQueries({ queryKey })));
+      if (here()) navigate(`/experiments/${e.id}`);
     },
     onError: (e: unknown) => setError(e),
   }));
+  const testInsight = (insight: string, revision_id: string) =>
+    test.mutate(() =>
+      unwrap(
+        api.POST("/admin/v1/insights/{id}/experiments", {
+          params: { header: tenantHeader(), path: { id: insight } },
+          body: { revision_id },
+        }),
+      ),
+    );
+  const prepare = (run: Run) => {
+    const body: Schemas["NewExperiment"] = {
+      name: `${(run.test_goal ?? "other").replaceAll("_", "-")}-r${run.revision_number}`,
+      change: { kind: "ai_run", run_id: run.id },
+    };
+    test.mutate(() =>
+      unwrap(
+        api.POST("/admin/v1/experiments", { params: { header: preparation.header(body) }, body }),
+      ),
+    );
+  };
   return (
     <Card
       labelledBy="ai-edit-h"
       title={
         <span class="flex flex-wrap items-center gap-2">
-          {t("themes.ai.title")}
+          {t(props.test ? "experiments.compare.card" : "themes.ai.title")}
           <Show when={runs.data?.provider === "fake"}>
             <Badge tone="info">{t("ai.demo")}</Badge>
           </Show>
         </span>
       }
-      description={t("themes.ai.hint")}
+      description={t(props.test ? "experiments.compare.hint" : "themes.ai.hint")}
     >
       <div class="flex flex-col gap-4">
-        <Show when={props.canEdit && runs.data?.provider !== "disabled"}>
+        <Show when={props.canEdit && elsewhere()}>{(run) => <WorkingNote run={run()} />}</Show>
+        <Show when={!props.test && props.canEdit && runs.data?.provider !== "disabled"}>
           <RequestForm
             main
             label={t("themes.ai.prompt")}
-            hint={t(busy() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
+            hint={t(busy() && !elsewhere() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
             submit={t("themes.ai.start")}
             draft={draft()}
             setDraft={setDraft}
@@ -466,7 +554,7 @@ export function ThemeAiEditor(props: {
             busy={busy()}
             onStarted={(r) => {
               setInsightId(undefined);
-              props.onStarted();
+              props.onStarted?.();
               void show(r);
             }}
             ref={(el) => {
@@ -525,7 +613,9 @@ export function ThemeAiEditor(props: {
                   versions={props.versions}
                   publish={props.publish}
                   testing={test.isPending}
-                  onTest={(insight, revision) => test.mutate({ insight, revision })}
+                  onTest={testInsight}
+                  test={props.test}
+                  onPrepare={() => prepare(d().run)}
                   canContinue={props.canEdit && runs.data?.provider !== "disabled" && !busy()}
                   next={next()}
                   setNext={setNext}
@@ -537,7 +627,7 @@ export function ThemeAiEditor(props: {
             </Show>
           </div>
         </Show>
-        <Show when={earlier().length}>
+        <Show when={!props.test && earlier().length}>
           <Collapse summary={t("themes.ai.earlier", { count: earlier().length })}>
             <ul class="-ml-5 divide-y divide-border rounded-md border border-border">
               <For each={earlier()}>
@@ -551,6 +641,20 @@ export function ThemeAiEditor(props: {
   );
 }
 
+export function WorkingNote(props: { run: Run }) {
+  return (
+    <Alert tone="info">
+      {t("themes.ai.waitForRun")}{" "}
+      <A
+        href={props.run.test_goal ? `/experiments/new/${props.run.chain_id}` : "/themes"}
+        class={linkClass}
+      >
+        {t("experiments.goal.seeRun")}
+      </A>
+    </Alert>
+  );
+}
+
 function RunView(props: {
   detail: Schemas["AiThemeRunDetail"];
   canEdit: boolean;
@@ -558,9 +662,11 @@ function RunView(props: {
   onAction: (a: "cancel" | "accept" | "discard") => void;
   steps: ReturnType<typeof chainSteps<Run>>;
   versions: readonly Version[];
-  publish: (id: string) => (() => void) | undefined;
+  publish?: (id: string) => (() => void) | undefined;
   testing: boolean;
   onTest: (insightId: string, versionId: string) => void;
+  test: TestMode | undefined;
+  onPrepare: () => void;
   canContinue: boolean;
   next: Draft;
   setNext: Setter<Draft>;
@@ -601,6 +707,32 @@ function RunView(props: {
       previewMark(version.status, run().status) === "passed"
     );
   };
+  const usedIn = () => props.test?.testOf(run().revision_id ?? "");
+  const waits = () =>
+    !usedIn() &&
+    (run().status === "succeeded" || (Boolean(props.test) && run().status === "accepted"));
+  const beside = () => {
+    const live = props.test?.live;
+    const variant = shown();
+    return live && variant ? { live, variant } : undefined;
+  };
+  const followUp = () => (
+    <Show when={props.canContinue && !active()}>
+      <div class="border-t border-border pt-4">
+        <RequestForm
+          label={t("themes.ai.next")}
+          hint={t("themes.ai.nextHint")}
+          submit={t("themes.ai.continue")}
+          draft={props.next}
+          setDraft={props.setNext}
+          origin={{ continues_run_id: run().id }}
+          busy={false}
+          locked={props.testing}
+          onStarted={props.onContinued}
+        />
+      </div>
+    </Show>
+  );
   return (
     <article aria-labelledby="ai-run-h" class="flex flex-col gap-4">
       <h3
@@ -614,7 +746,10 @@ function RunView(props: {
       </h3>
       <div
         class="grid gap-4"
-        classList={{ "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6": Boolean(shown()) }}
+        classList={{
+          "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6":
+            !props.test && Boolean(shown()),
+        }}
       >
         <div class="flex min-w-0 flex-col gap-4">
           <div class="text-sm">
@@ -689,7 +824,21 @@ function RunView(props: {
               </ul>
             </div>
           </Show>
-          <Show when={run().status === "accepted" && version()}>
+          <Show when={usedIn() ? version() : undefined}>
+            {(v) => (
+              <Alert
+                tone="success"
+                actions={
+                  <A href={`/experiments/${usedIn()?.id}`} class={linkClass}>
+                    {t("experiments.compare.openTest")}
+                  </A>
+                }
+              >
+                {t("experiments.compare.used", { number: String(v().number) })}
+              </Alert>
+            )}
+          </Show>
+          <Show when={!props.test && run().status === "accepted" && version()}>
             {(v) => (
               <Alert
                 live
@@ -706,7 +855,7 @@ function RunView(props: {
                         </Button>
                       )}
                     </Show>
-                    <Show when={props.publish(v().id)}>
+                    <Show when={props.publish?.(v().id)}>
                       {(publish) => (
                         <Button variant="confirm" onClick={() => publish()()}>
                           {t("themes.publish")}
@@ -721,10 +870,14 @@ function RunView(props: {
             )}
           </Show>
           <Show when={run().status === "cancelled"}>
-            <p class="text-sm text-muted-foreground">{t("themes.ai.stopped")}</p>
+            <p class="text-sm text-muted-foreground">
+              {t(props.test ? "experiments.compare.stopped" : "themes.ai.stopped")}
+            </p>
           </Show>
           <Show when={run().status === "discarded"}>
-            <p class="text-sm text-muted-foreground">{t("themes.ai.discarded")}</p>
+            <p class="text-sm text-muted-foreground">
+              {t(props.test ? "experiments.compare.discarded" : "themes.ai.discarded")}
+            </p>
           </Show>
           <Show when={props.canEdit && active() && !run().cancel_requested}>
             <div>
@@ -733,60 +886,66 @@ function RunView(props: {
               </Button>
             </div>
           </Show>
-          <Show when={props.canEdit && run().status === "succeeded"}>
+          <Show when={props.test?.shopChanged && (waits() || usedIn()?.status === "draft")}>
+            <Alert tone="warning">{t("experiments.compare.changed")}</Alert>
+          </Show>
+          <Show when={props.canEdit && waits()}>
             <div class="flex flex-col gap-3 border-t border-border pt-4">
               <p class="text-sm text-muted-foreground">
-                {t("themes.ai.acceptHint")}
+                {t(props.test ? "experiments.compare.useHint" : "themes.ai.acceptHint")}
                 <Show when={run().continues_run_id}> {t("themes.ai.acceptChain")}</Show>
               </p>
               <div class="flex flex-wrap gap-2">
                 <Show when={acceptable()}>
                   <Button
                     variant="confirm"
-                    loading={props.pending}
-                    onClick={() => props.onAction("accept")}
+                    loading={props.test ? props.testing : props.pending}
+                    disabled={props.pending}
+                    onClick={() => (props.test ? props.onPrepare() : props.onAction("accept"))}
                   >
-                    {t("themes.ai.accept")}
+                    {t(props.test ? "experiments.compare.use" : "themes.ai.accept")}
                   </Button>
                 </Show>
-                <Button
-                  category="tertiary"
-                  disabled={props.pending}
-                  onClick={() => props.onAction("discard")}
-                >
-                  {t("themes.ai.discard")}
-                </Button>
+                <Show when={run().status === "succeeded"}>
+                  <Button
+                    category="tertiary"
+                    disabled={props.pending || props.testing}
+                    onClick={() => props.onAction("discard")}
+                  >
+                    {t("themes.ai.discard")}
+                  </Button>
+                </Show>
               </div>
             </div>
           </Show>
-          <Show when={props.canContinue && !active()}>
-            <div class="border-t border-border pt-4">
-              <RequestForm
-                label={t("themes.ai.next")}
-                hint={t("themes.ai.nextHint")}
-                submit={t("themes.ai.continue")}
-                draft={props.next}
-                setDraft={props.setNext}
-                origin={{ continues_run_id: run().id }}
-                busy={false}
-                onStarted={props.onContinued}
-              />
-            </div>
-          </Show>
+          <Show when={!props.test}>{followUp()}</Show>
         </div>
         <Show when={link.isError}>
           <Alert tone="error">{errorMessage(link.error)}</Alert>
         </Show>
-        <Show when={shown()}>
+        <Show when={!props.test && shown()}>
           {(s) => (
             <RunPreview
-              version={s().version}
+              number={s().version.number}
               url={s().url}
               mark={previewMark(s().version.status, run().status)}
               step={borrowed()?.number}
             />
           )}
         </Show>
+        <Show when={beside()}>
+          {(b) => (
+            <Comparison
+              live={b().live}
+              number={b().variant.version.number}
+              url={b().variant.url}
+              mark={previewMark(b().variant.version.status, run().status)}
+              step={borrowed()?.number}
+              report={report()}
+            />
+          )}
+        </Show>
+        <Show when={props.test}>{followUp()}</Show>
       </div>
       <Collapse summary={t("themes.ai.details")}>
         <div class="-ml-5 flex flex-col gap-4">
@@ -839,21 +998,28 @@ function RunView(props: {
 
 const markTone = { running: "info", passed: "success", failed: "error" } as const;
 
+type Mark = ReturnType<typeof previewMark>;
+
 function RunPreview(props: {
-  version: Version;
+  heading?: string;
+  number: number;
   url: string;
-  mark: ReturnType<typeof previewMark>;
-  step: number | undefined;
+  mark?: Mark;
+  step?: number;
+  screen?: Screen;
 }) {
-  const title = () => t("themes.previewOf", { number: props.version.number });
+  const headingId = createUniqueId();
+  const title = () => t("themes.previewOf", { number: props.number });
   return (
-    <section aria-labelledby="ai-preview-h" class="flex min-w-0 flex-col gap-3">
+    <section aria-labelledby={headingId} class="flex min-w-0 flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div class="flex flex-wrap items-center gap-2">
-          <h4 id="ai-preview-h" class="font-semibold text-heading">
-            {title()}
+          <h4 id={headingId} class="font-semibold text-heading">
+            {props.heading ?? title()}
           </h4>
-          <Badge tone={markTone[props.mark]}>{t(`themes.ai.marks.${props.mark}`)}</Badge>
+          <Show when={props.mark}>
+            {(mark) => <Badge tone={markTone[mark()]}>{t(`themes.ai.marks.${mark()}`)}</Badge>}
+          </Show>
         </div>
         <a
           class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
@@ -868,8 +1034,97 @@ function RunPreview(props: {
       <Show when={props.step}>
         {(number) => <p class="text-sm">{t("themes.ai.versionOfStep", { number: number() })}</p>}
       </Show>
-      <PreviewFrame title={title()} url={props.url} />
-      <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
+      <PreviewFrame title={title()} url={props.url} screen={props.screen} />
+      <Show when={!props.screen}>
+        <p class="text-sm text-muted-foreground">{t("themes.previewHint")}</p>
+      </Show>
+    </section>
+  );
+}
+
+const TWO_COLUMNS_FROM = 760;
+
+function Comparison(props: {
+  live: Version;
+  number: number;
+  url: string;
+  mark: Mark;
+  step: number | undefined;
+  report: ReportView;
+}) {
+  const live = createQuery(() => previewLinkQuery(props.live.id));
+  const { width, measure } = useWidth();
+  const wide = () => width() >= TWO_COLUMNS_FROM;
+  const [chosen, setChosen] = createSignal<Screen>();
+  const screen = () => chosen() ?? fittingScreen(width() / (wide() ? 2 : 1));
+  const [page, setPage] = createSignal("home");
+  const pages = createMemo(() => previewPages(props.report));
+  const address = (url: string) => {
+    const path = pages().find((p) => p.kind === page())?.path;
+    return path ? atPath(url, path) : url;
+  };
+  const current = () => (
+    <Show when={live.data} fallback={<QueryState query={live}>{() => null}</QueryState>}>
+      {(l) => (
+        <RunPreview
+          heading={t("experiments.readout.control")}
+          number={props.live.number}
+          url={address(l().url)}
+          screen={screen()}
+        />
+      )}
+    </Show>
+  );
+  const variant = () => (
+    <RunPreview
+      heading={t("experiments.readout.variant")}
+      number={props.number}
+      url={address(props.url)}
+      mark={props.mark}
+      step={props.step}
+      screen={screen()}
+    />
+  );
+  return (
+    <section
+      ref={measure}
+      aria-label={t("experiments.compare.both")}
+      class="flex min-w-0 flex-col gap-4"
+    >
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <ScreenSwitch value={screen()} onChange={setChosen} />
+        <Show when={pages().length > 1}>
+          <SegmentedControl
+            label={t("experiments.compare.page")}
+            hideLabel
+            value={page()}
+            options={pages().map(({ kind }) => ({
+              value: kind,
+              label: t(`experiments.compare.pages.${kind}`),
+            }))}
+            onChange={setPage}
+          />
+        </Show>
+      </div>
+      <Show when={width()}>
+        <Show
+          when={wide()}
+          fallback={
+            <Tabs
+              label={t("experiments.compare.both")}
+              items={[
+                { value: "control", label: t("experiments.readout.control"), content: current },
+                { value: "variant", label: t("experiments.readout.variant"), content: variant },
+              ]}
+            />
+          }
+        >
+          <div class="grid grid-cols-2 gap-4">
+            {current()}
+            {variant()}
+          </div>
+        </Show>
+      </Show>
     </section>
   );
 }

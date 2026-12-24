@@ -4701,6 +4701,45 @@ export const cs: Dictionary = {
         "Odhad: první výsledek by byl možný asi po {{weeks}} týdnech, každý test se ale po 56 dnech zastaví. Nejspíš by skončil bez výsledku. Spustit ho můžete i tak.",
       how: "Počítáme z vašich nedávných objednávek od návštěvníků, kteří souhlasili se statistikami. Každá verze potřebuje alespoň 100 kupujících. Malý rozdíl může i potom zůstat nejasný.",
     },
+    goal: {
+      start: "Začít od cíle",
+      intro:
+        "Řekněte, co se má zlepšit. AI připraví novou verzi vzhledu a vy ji porovnáte se svým obchodem dřív, než ji uvidí kdokoli jiný.",
+      question: "Co má test zlepšit?",
+      goals: {
+        add_to_cart: "Víc lidí vloží zboží do košíku",
+        reach_checkout: "Víc lidí přejde z košíku k pokladně",
+        find_products: "Lidé rychleji najdou zboží",
+        other: "Něco jiného",
+      },
+      counted: "Ať vyberete cokoli, každý test počítá, kolik návštěvníků něco koupí.",
+      prompt: "Co má být jinak?",
+      promptHint:
+        "Například: „Na stránce produktu zvětši tlačítko nákupu a ukaž pod ním dobu doručení.“",
+      submit: "Připravit novou verzi",
+      seeRun: "Ukázat, na čem AI pracuje",
+      aiOff:
+        "AI je v tomto obchodě vypnutá. Pořád můžete vyzkoušet text na úvodní stránce nebo verzi vzhledu.",
+    },
+    compare: {
+      title: "Připravovaný test",
+      card: "Nová verze pro test",
+      hint: "Porovnejte ji se svým obchodem. Nikdo jiný ji neuvidí, dokud test nespustíte.",
+      use: "Použít tuto verzi v testu",
+      useHint:
+        "Nejdřív si prohlédněte obě verze. Test se tím jen připraví: zákazníci neuvidí nic, dokud ho nespustíte.",
+      used: "Verze {{number}} je v testu.",
+      openTest: "Otevřít test",
+      changed: "Váš obchod se od vytvoření této verze změnil. Test by porovnával i tyto změny.",
+      discarded: "Zahozeno. Tuto verzi už nelze použít v testu.",
+      stopped: "Tato úprava byla zastavena, proto ji nelze použít v testu.",
+      both: "Obě verze",
+      back: "Porovnat obě verze",
+      page: "Stránka v náhledu",
+      pages: { home: "Úvod", category: "Kategorie", product: "Produkt" },
+      missing: "Tento test tu není",
+      missingBody: "Patří jinému obchodu, nebo je mezi staršími.",
+    },
   },
   homePage: {
     pageTitle: "Úvodní stránka",

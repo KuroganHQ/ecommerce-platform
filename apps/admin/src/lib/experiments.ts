@@ -2,7 +2,7 @@ import type { Tone } from "@platform/ui";
 import type { en } from "../i18n/en.ts";
 import { formatNumber, formatPercent } from "./analytics.ts";
 import type { Schemas } from "./api.ts";
-import { type AiRun, aiReview } from "./themes.ts";
+import { type AiRun, aiReview, RUN_ACTIVE } from "./themes.ts";
 
 type Copy = (typeof en)["experiments"];
 type StateKey = keyof Copy["state"] & string;
@@ -143,4 +143,41 @@ export function testableVersions(
 ): Usable[] | undefined {
   if (!revisions || !runs) return undefined;
   return revisions.filter(usable).filter((r) => !aiReview(r, runs));
+}
+
+type Run = Schemas["AiThemeRunSummary"];
+export type TestGoal = Schemas["AiThemeTestGoal"];
+
+export const TEST_GOALS = [
+  "add_to_cart",
+  "reach_checkout",
+  "find_products",
+  "other",
+] as const satisfies readonly TestGoal[];
+
+const FAILURE_SHOWN_MS = 7 * 86_400_000;
+const USABLE_RUNS = new Set(["succeeded", "accepted"]);
+
+const testedVersions = (experiments: readonly Schemas["Experiment"][]) =>
+  new Set(
+    experiments.flatMap(({ change }) => (change.kind === "theme" ? [change.revision_id] : [])),
+  );
+
+export function inPreparation(
+  runs: readonly Run[],
+  experiments: readonly Schemas["Experiment"][],
+  now = new Date(),
+): Run[] {
+  const tested = testedVersions(experiments);
+  const open = (r: Run) =>
+    RUN_ACTIVE.has(r.status) ||
+    USABLE_RUNS.has(r.status) ||
+    (r.status !== "discarded" && now.getTime() - Date.parse(r.updated_at) < FAILURE_SHOWN_MS);
+  const settled = new Set<string>();
+  return runs.filter((r) => {
+    if (!r.test_goal || settled.has(r.chain_id)) return false;
+    const used = Boolean(r.revision_id && tested.has(r.revision_id));
+    if (used || open(r)) settled.add(r.chain_id);
+    return !used && open(r);
+  });
 }

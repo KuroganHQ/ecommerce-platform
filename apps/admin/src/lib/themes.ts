@@ -84,6 +84,20 @@ export const slowPages = (report: ReportView) =>
       : [],
   );
 
+const PREVIEW_PAGES = ["home", "category", "product"] as const;
+
+export const previewPages = (report: ReportView) =>
+  PREVIEW_PAGES.flatMap((kind) => {
+    const page = report.pages.find((p) => p.kind === kind);
+    return page ? [{ kind, path: page.path }] : [];
+  });
+
+export function atPath(address: string, path: string): string {
+  const url = new URL(address);
+  url.pathname = path;
+  return url.href;
+}
+
 /** Statuses that are still moving (the list polls while one exists). */
 export const PENDING = new Set(["draft", "building", "checking"]);
 

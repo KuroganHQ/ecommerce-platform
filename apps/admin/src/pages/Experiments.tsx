@@ -2,6 +2,7 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   Collapse,
   ConfirmDialog,
@@ -18,18 +19,19 @@ import {
 } from "@platform/ui";
 import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import { EstimateNote } from "../components/EstimateNote.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import {
   changeMessage,
-  estimateMessage,
   flooredChance,
   HERO_FIELDS,
   type HeroFields,
   heroCopy,
+  inPreparation,
   perThousand,
   readoutMessage,
   STATUS_TONE,
@@ -38,7 +40,8 @@ import {
 } from "../lib/experiments.ts";
 import { HERO_LIMITS } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets } from "../lib/queries.ts";
+import { useMarkets, useThemeAiRuns } from "../lib/queries.ts";
+import { runTone } from "../lib/themes.ts";
 
 type Experiment = Schemas["Experiment"];
 type Detail = Schemas["ExperimentDetail"];
@@ -86,11 +89,16 @@ function ExperimentList() {
     queryKey: tenantKey("experiments"),
     queryFn: () => unwrap(api.GET("/admin/v1/experiments", { params: { header: tenantHeader() } })),
   }));
-  const newButton = () => (
+  const runs = useThemeAiRuns();
+  const preparing = createMemo(() =>
+    list.data ? inPreparation(runs.data?.items ?? [], list.data.items) : [],
+  );
+  const newButtons = () => (
     <Show when={can("admin")}>
-      <Button variant="confirm" onClick={() => setCreating(true)}>
-        {t("experiments.new")}
-      </Button>
+      <Button onClick={() => setCreating(true)}>{t("experiments.new")}</Button>
+      <A href="/experiments/new" class={buttonClass({ variant: "confirm" })}>
+        {t("experiments.goal.start")}
+      </A>
     </Show>
   );
 
@@ -99,19 +107,19 @@ function ExperimentList() {
       <PageHeader
         title={t("experiments.title")}
         description={t("experiments.intro")}
-        actions={newButton()}
+        actions={newButtons()}
       />
       <QueryState query={list}>
         {(data) => (
           <Show
-            when={data.items.length > 0}
+            when={data.items.length + preparing().length > 0}
             fallback={
               <Card aria-label={t("experiments.title")}>
                 <EmptyState
                   icon="chart"
                   title={t("experiments.emptyTitle")}
                   description={t("experiments.emptyBody")}
-                  action={newButton()}
+                  action={<div class="flex flex-wrap justify-center gap-2">{newButtons()}</div>}
                 />
               </Card>
             }
@@ -128,6 +136,33 @@ function ExperimentList() {
                   </tr>
                 </thead>
                 <tbody>
+                  <For each={preparing()}>
+                    {(r) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A
+                            href={`/experiments/new/${r.chain_id}`}
+                            class="line-clamp-2 font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline"
+                          >
+                            {r.prompt}
+                          </A>
+                          <span class="block text-xs text-muted-foreground @2xl:hidden">
+                            {t(`experiments.goal.goals.${r.test_goal ?? "other"}`)}
+                          </span>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>
+                          {t(`experiments.goal.goals.${r.test_goal ?? "other"}`)}
+                        </td>
+                        <td class={tdClass}>
+                          <Badge tone={runTone(r.status)}>
+                            {t(`themes.ai.statuses.${r.status as "queued"}`)}
+                          </Badge>
+                        </td>
+                        <td class={`${tdClass} ${wide} text-muted-foreground`}>—</td>
+                        <td class={`${tdClass} ${wide} text-muted-foreground`}>—</td>
+                      </tr>
+                    )}
+                  </For>
                   <For each={data.items}>
                     {(e) => (
                       <tr class="relative hover:bg-subtle">
@@ -456,6 +491,12 @@ function ExperimentDetail(props: { id: string }) {
   const pending = (a: Action) => action.isPending && action.variables === a;
 
   const experiment = () => detail.data?.experiment;
+  const runs = useThemeAiRuns();
+  const comparison = () => {
+    const change = experiment()?.change;
+    if (change?.kind !== "theme") return undefined;
+    return runs.data?.items.find((r) => r.test_goal && r.revision_id === change.revision_id);
+  };
   const won = () => {
     const state = detail.data?.readout?.state;
     return state?.state === "winner" && state.arm === "variant";
@@ -594,6 +635,18 @@ function ExperimentDetail(props: { id: string }) {
                     experiment={e()}
                     now={e().promoted_at ? undefined : (d().hero_now ?? undefined)}
                   />
+                  <Show when={e().status === "draft" && comparison()}>
+                    {(run) => (
+                      <p class="text-sm">
+                        <A
+                          href={`/experiments/new/${run().chain_id}?run=${run().id}`}
+                          class={linkClass}
+                        >
+                          {t("experiments.compare.back")}
+                        </A>
+                      </p>
+                    )}
+                  </Show>
                   <Show when={stopMessage(e(), locale())}>
                     {(m) => <p class="text-sm text-foreground">{say(m())}</p>}
                   </Show>
@@ -713,28 +766,6 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
         );
       }}
     </Show>
-  );
-}
-
-function EstimateNote() {
-  const estimate = createQuery(() => ({
-    queryKey: tenantKey("experiment-estimate"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/experiments/estimate", { params: { header: tenantHeader() } })),
-  }));
-  return (
-    <QueryState query={estimate}>
-      {(e) => (
-        <>
-          <Alert tone={e.weeks && !e.fits ? "warning" : "info"}>
-            {say(estimateMessage(e, locale()))}
-          </Alert>
-          <Show when={e.weeks}>
-            <p class="text-sm text-muted-foreground">{t("experiments.estimate.how")}</p>
-          </Show>
-        </>
-      )}
-    </QueryState>
   );
 }
 
