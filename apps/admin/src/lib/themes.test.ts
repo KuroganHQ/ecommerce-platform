@@ -2,10 +2,13 @@ import { expect, test } from "vitest";
 import type { Schemas } from "./api.ts";
 import {
   aiReview,
+  builtVersion,
   colorSections,
   diffLines,
   hexOf,
   parseReport,
+  previewMark,
+  runPhase,
   runTone,
   shopOfPreview,
   statusTone,
@@ -179,4 +182,80 @@ test("the address beside the picture is the shop the preview shows", () => {
   expect(shopOfPreview("http://preview-3--lnen.localhost:64080/?preview_token=x")).toBe(
     "http://lnen.localhost:64080",
   );
+});
+
+const step = (tool: string, at: string, ok = true) => ({ tool, ok, at: `2026-12-23T10:${at}Z` });
+const aiVersion = (number: number, status: string, changed: string, built = true) =>
+  version(number, status, {
+    change: "ai",
+    artifact_id: built ? `a${number}` : null,
+    created_at: "2026-12-23T10:01:00Z",
+    status_changed_at: `2026-12-23T10:${changed}Z`,
+  });
+const wrote = step("write_file", "00:50");
+
+test.each([
+  ["queued", undefined, [], [], "waiting"],
+  ["running", undefined, [], [], "reading"],
+  ["running", undefined, [step("read_file", "00:40")], [], "reading"],
+  ["running", undefined, [wrote], [], "changing"],
+  ["running", undefined, [step("delete_file", "00:50")], [], "changing"],
+  ["running", "v2", [wrote], [], "building"],
+  ["running", "v2", [wrote], [aiVersion(2, "draft", "01:00", false)], "building"],
+  ["running", "v2", [wrote], [aiVersion(2, "building", "01:05", false)], "building"],
+  ["running", "v2", [wrote], [aiVersion(2, "checking", "01:10")], "checking"],
+  ["running", "v2", [wrote], [aiVersion(2, "failed", "02:30")], "checking"],
+  [
+    "running",
+    "v2",
+    [wrote, step("run_checks", "02:33", false)],
+    [aiVersion(2, "failed", "02:30")],
+    "changing",
+  ],
+  [
+    "running",
+    "v2",
+    [step("run_checks", "02:33", false), step("read_file", "02:50")],
+    [aiVersion(2, "failed", "02:30")],
+    "reading",
+  ],
+  [
+    "running",
+    "v2",
+    [wrote, step("run_checks", "02:33")],
+    [aiVersion(2, "ready", "02:30")],
+    "checking",
+  ],
+] as const)("an AI edit that is %s with version %s: %#", (status, id, steps, versions, phase) => {
+  expect(runPhase({ status, revision_id: id }, steps, versions)).toBe(phase);
+});
+
+test("the preview of an AI edit is its newest built version", () => {
+  const run = { created_at: "2026-12-23T10:00:30Z", revision_number: 4 };
+  const before = version(2, "ready", {
+    change: "ai",
+    artifact_id: "a2",
+    created_at: "2026-12-23T10:00:00Z",
+  });
+  const first = aiVersion(3, "failed", "02:30");
+  const shown = (...items: Schemas["RevisionSummary"][]) => builtVersion(run, items)?.number;
+
+  expect(builtVersion({ ...run, revision_number: null }, [before])).toBeUndefined();
+  expect(shown(before, aiVersion(4, "building", "03:00", false))).toBeUndefined();
+  expect(shown(aiVersion(4, "building", "03:00", false), first, before)).toBe(3);
+  expect(shown(before, first, aiVersion(4, "checking", "03:10"))).toBe(4);
+  expect(shown(aiVersion(5, "checking", "04:00"), first, before)).toBe(3);
+  expect(shown(version(4, "ready", { artifact_id: "a4", created_at: run.created_at }))).toBe(
+    undefined,
+  );
+});
+
+test.each([
+  ["running", "running"],
+  ["succeeded", "passed"],
+  ["accepted", "passed"],
+  ["failed", "failed"],
+  ["cancelled", "failed"],
+])("the preview of an AI edit that is %s is marked %s", (status, mark) => {
+  expect(previewMark(status)).toBe(mark);
 });
