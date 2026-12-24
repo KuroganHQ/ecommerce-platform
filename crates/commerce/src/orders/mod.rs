@@ -530,6 +530,14 @@ fn money(minor: i64, currency: Currency, locale: Locale) -> MoneyView {
 
 /// The customer-facing view of an order.
 pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
+    view_in(tx, id, None).await
+}
+
+pub(crate) async fn view_in(
+    tx: &mut TenantTx,
+    id: Uuid,
+    locale: Option<&str>,
+) -> Result<OrderView, Error> {
     let o = sqlx::query!(
         "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,
                 phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,
@@ -544,7 +552,8 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     .ok_or(Error::NotFound)?;
     let currency = Currency::parse(&o.currency)
         .ok_or_else(|| Error::Internal(format!("stored currency {}", o.currency)))?;
-    let locale = Locale::from_tag(&o.locale);
+    let tag = locale.map_or(o.locale, str::to_owned);
+    let locale = Locale::from_tag(&tag);
     let m = |minor: i64| money(minor, currency, locale);
     let bad = |e: serde_json::Error| Error::Internal(format!("stored order: {e}"));
 
@@ -657,7 +666,7 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         exception: o.exception,
         email: o.email,
         phone: o.phone,
-        locale: o.locale,
+        locale: tag,
         currency,
         lines,
         charges,

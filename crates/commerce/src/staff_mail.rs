@@ -149,6 +149,10 @@ pub async fn new_order(
     event: &str,
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
+    let key = format!("staff_order:{order_id}:");
+    if already_mailed(&mut tx, &key).await? {
+        return Ok(());
+    }
     let recipients: Vec<_> = members(&mut tx)
         .await?
         .into_iter()
@@ -158,11 +162,10 @@ pub async fn new_order(
         return Ok(());
     }
     let locale = staff::default_locale(&mut tx).await?;
-    let mut order = orders::view(&mut tx, order_id).await?;
+    let order = orders::view_in(&mut tx, order_id, Some(&locale)).await?;
     if event != announced_by(order.payment.method) {
         return Ok(());
     }
-    order.locale.clone_from(&locale);
     let payment = format!("payment.{}", order.payment.method.as_str());
     let state = match order.payment.status {
         PaymentStatus::Paid => "staff_order.paid",
@@ -174,7 +177,7 @@ pub async fn new_order(
         "payment": format!("{} ({})", mail_text(&locale, &payment), mail_text(&locale, state)),
         "settings_url": admin_link(admin, "/settings/staff-emails", tenant),
     });
-    let brand = Brand::for_admin(&mut tx, admin).await?;
+    let brand = Brand::for_admin(&mut tx, &admin_link(admin, "/", tenant)).await?;
     for m in recipients {
         send(
             &mut tx,
@@ -183,12 +186,22 @@ pub async fn new_order(
             &locale,
             &vars,
             &m.email,
-            format!("staff_order:{order_id}:{}", m.member_id),
+            format!("{key}{}", m.member_id),
         )
         .await?;
     }
     tx.commit().await?;
     Ok(())
+}
+
+async fn already_mailed(tx: &mut TenantTx, key_prefix: &str) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM email_messages WHERE starts_with(idempotency_key, $1))
+               AS "x!""#,
+        key_prefix
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 async fn send(
@@ -241,6 +254,11 @@ pub async fn set_low_stock_limit(
             "the limit must be between 1 and 1000000",
         ));
     }
+    if low_stock_limit(tx).await? != limit {
+        sqlx::query!("DELETE FROM stock_alerts")
+            .execute(&mut **tx)
+            .await?;
+    }
     sqlx::query!(
         "INSERT INTO email_settings (tenant_id, low_stock_limit) VALUES ($1, $2)
          ON CONFLICT (tenant_id) DO UPDATE SET low_stock_limit = EXCLUDED.low_stock_limit,
@@ -276,6 +294,10 @@ pub fn morning_stock_job(tenant: Uuid, now: DateTime<Utc>) -> Option<NewJob<'sta
 
 pub async fn stock(db: &PgPool, admin: &str, tenant: Uuid, day: NaiveDate) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
+    let key = format!("staff_stock:{day}:");
+    if already_mailed(&mut tx, &key).await? {
+        return Ok(());
+    }
     let recipients: Vec<_> = members(&mut tx)
         .await?
         .into_iter()
@@ -351,9 +373,8 @@ pub async fn stock(db: &PgPool, admin: &str, tenant: Uuid, day: NaiveDate) -> Re
             "url": admin_link(admin, "/inventory", tenant),
             "settings_url": admin_link(admin, "/settings/staff-emails", tenant),
         });
-        let brand = Brand::for_admin(&mut tx, admin).await?;
+        let brand = Brand::for_admin(&mut tx, &admin_link(admin, "/", tenant)).await?;
         for m in recipients {
-            let key = format!("staff_stock:{day}:{}", m.member_id);
             send(
                 &mut tx,
                 &brand,
@@ -361,7 +382,7 @@ pub async fn stock(db: &PgPool, admin: &str, tenant: Uuid, day: NaiveDate) -> Re
                 &locale,
                 &vars,
                 &m.email,
-                key,
+                format!("{key}{}", m.member_id),
             )
             .await?;
         }
