@@ -36,6 +36,7 @@ mod review_summaries;
 mod reviews;
 mod search;
 mod staff;
+mod staff_mail;
 mod store_import;
 mod storefront;
 mod tenancy;

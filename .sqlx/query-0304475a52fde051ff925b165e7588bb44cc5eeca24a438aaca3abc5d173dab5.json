@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_settings (tenant_id, low_stock_limit) VALUES ($1, $2)\n         ON CONFLICT (tenant_id) DO UPDATE SET low_stock_limit = EXCLUDED.low_stock_limit,\n             updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0304475a52fde051ff925b165e7588bb44cc5eeca24a438aaca3abc5d173dab5"
+}

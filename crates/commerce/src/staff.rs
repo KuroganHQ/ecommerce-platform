@@ -44,15 +44,8 @@ pub async fn send_invitation(
     // Outside any transaction: an HTTP call must not hold row locks.
     let url = auth.invite_link(&email, callback_url).await?;
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let locale = sqlx::query_scalar!(
-        "SELECT default_locale FROM markets ORDER BY is_default DESC, created_at LIMIT 1"
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or_else(|| "cs".into());
-    let mut brand = crate::notifications::Brand::load(&mut tx, callback_url.to_owned()).await?;
-    // The logo is served by the shop origins, not by the admin URL this mail links to.
-    brand.logo_url = None;
+    let locale = default_locale(&mut tx).await?;
+    let brand = crate::notifications::Brand::for_admin(&mut tx, callback_url).await?;
     crate::notifications::enqueue(
         &mut tx,
         &brand,
@@ -69,6 +62,15 @@ pub async fn send_invitation(
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+pub(crate) async fn default_locale(tx: &mut TenantTx) -> Result<String, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT default_locale FROM markets ORDER BY is_default DESC, created_at LIMIT 1"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or_else(|| "cs".into()))
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

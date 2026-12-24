@@ -385,6 +385,7 @@ services:
       # Staff invitation links (outbox → mail pipeline).
       AUTH_INTERNAL_URL: http://auth:3000/
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:-local-auth-internal-token-0123456789abcdef}
+      ADMIN_ORIGIN: http://admin.localhost:${HTTP_PORT:-8080}
       # Export feed URLs and edge purges after catalog/content changes (WP13a, A2).
       PUBLIC_STOREFRONT_SCHEME: http
       PUBLIC_STOREFRONT_PORT: ${HTTP_PORT:-8080}

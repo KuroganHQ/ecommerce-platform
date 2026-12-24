@@ -109,6 +109,8 @@ export function Login() {
     void run(kind, () => fn(email().trim())).then((r) => r?.kind === "ok" && setStep(next));
   };
 
+  const emailLink = (to: string) => sendMagicLink(to, safeNext(params.next));
+
   const errorBox = () => (
     <Show when={error()}>
       <Alert tone="error">{error()}</Alert>
@@ -148,7 +150,7 @@ export function Login() {
             class="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (step() === "link") withEmail("magic", "magic-sent", sendMagicLink);
+              if (step() === "link") withEmail("magic", "magic-sent", emailLink);
               else withEmail("reset", "reset-sent", requestPasswordReset);
             }}
           >
@@ -218,7 +220,7 @@ export function Login() {
             <Button
               block
               loading={pending() === "magic"}
-              onClick={() => withEmail("magic", "magic-sent", sendMagicLink)}
+              onClick={() => withEmail("magic", "magic-sent", emailLink)}
             >
               {t("auth.magicLink")}
             </Button>

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM stock_alerts",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c6f8031804f01fca5ae44b50478e7aad2c7cfd1c15945b5e5569a7399b7d695d"
+}

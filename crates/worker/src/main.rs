@@ -91,6 +91,11 @@ async fn main() -> anyhow::Result<()> {
             urls.clone(),
         )
     });
+    let admin_origin = std::env::var("ADMIN_ORIGIN").unwrap_or_else(|_| {
+        let origin = urls.base("admin.localhost");
+        tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
+        origin
+    });
     let extra = handlers::Extra {
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         fetch,
@@ -101,6 +106,7 @@ async fn main() -> anyhow::Result<()> {
         theme_builder: theme_builder()?,
         fulfillment: Some(fulfillment(env, &ops)?),
         ads,
+        admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");
 

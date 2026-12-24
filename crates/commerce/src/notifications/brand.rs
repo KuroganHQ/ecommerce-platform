@@ -101,6 +101,15 @@ impl Brand {
         })
     }
 
+    /// For mail that links to the admin, which does not serve the shop's logo.
+    pub async fn for_admin(tx: &mut TenantTx, admin_url: &str) -> Result<Self, Error> {
+        let brand = Self::load(tx, admin_url.to_owned()).await?;
+        Ok(Self {
+            logo_url: None,
+            ..brand
+        })
+    }
+
     /// The tenant's text for `key` (`order_confirmation.subject`) in `locale`, if it set one.
     pub fn text(&self, locale: &str, key: &str) -> Option<&str> {
         let lang = locale.split('-').next().unwrap_or(locale);

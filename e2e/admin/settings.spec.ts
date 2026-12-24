@@ -355,3 +355,30 @@ test("a sign-in link needs only the email", async ({ browser }) => {
   await expect(p.getByRole("status")).toContainText(owner);
   await fresh.close();
 });
+
+test("each person's emails are switched one by one, and the limit switches stock on for owners", async () => {
+  await openPage(page, "Settings", "Emails", "Emails to staff");
+  const email = (kind: string) =>
+    page.getByRole("switch", { name: `${kind}: ${owner}`, exact: true });
+  await expect(email("New order")).toBeChecked();
+  await expect(email("Low stock")).not.toBeChecked();
+  await expectAccessible(page, "emails to staff");
+  await fitsPhone();
+
+  await page.getByLabel("Limit in pieces").fill("some");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter a whole number.")).toBeVisible();
+  await page.getByLabel("Limit in pieces").fill("5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Limit saved")).toBeVisible();
+  await expect(email("Low stock")).toBeChecked();
+
+  await email("New order").focus();
+  await page.keyboard.press("Space");
+  await expect(email("New order")).not.toBeChecked();
+  await expect(email("New order"), "the keyboard stays where it was").toBeFocused();
+  await page.reload();
+  await expect(email("New order")).not.toBeChecked();
+  await expect(email("Low stock")).toBeChecked();
+  await expect(page.getByLabel("Limit in pieces")).toHaveValue("5");
+});

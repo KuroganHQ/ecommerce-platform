@@ -77,7 +77,7 @@ describe("the menu a role sees", () => {
       ["shop", ["/markets", "/settings/checkout-origins", "/content/legal"]],
       ["payments", ["/settings/payments", "/settings/tax"]],
       ["shipping", ["/settings/shipping", "/settings/carriers"]],
-      ["emails", ["/settings/emails", "/settings/email-branding"]],
+      ["emails", ["/settings/emails", "/settings/email-branding", "/settings/staff-emails"]],
       ["team", ["/staff", "/audit-log", "/data/privacy"]],
       ["integrations", ["/feeds", "/settings/ad-tracking", "/settings/webhooks"]],
       ["import", ["/imports", "/data/imports"]],
@@ -90,7 +90,7 @@ describe("the menu a role sees", () => {
       shop: ["/markets", "/content/legal"],
       payments: ["/settings/payments", "/settings/tax"],
       shipping: ["/settings/shipping"],
-      emails: ["/settings/email-branding"],
+      emails: ["/settings/email-branding", "/settings/staff-emails"],
       integrations: ["/feeds"],
       assistant: ["/settings/ai"],
     });
@@ -120,7 +120,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /feeds /data/archived-orders /settings/search
       /settings/recommendations /settings/ai /markets /settings/shipping /settings/payments
-      /settings/tax /settings/email-branding /platform/jobs`,
+      /settings/tax /settings/email-branding /settings/staff-emails /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/carriers /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
   };
