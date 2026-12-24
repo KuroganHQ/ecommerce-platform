@@ -95,6 +95,22 @@ export const cs: Dictionary = {
     notChecked: "Zatím neověřeno",
     accepted: "Klíče fungují",
     acceptedOn: "Dopravce klíče přijal: poslední štítek {{date}}.",
+    eInvoice: "E-faktura (XML)",
+    eInvoiceSend: "Musí být odeslána přes vašeho certifikovaného poskytovatele do 15 dnů.",
+    eInvoiceIncomplete: "Soubor e-faktury nelze vytvořit. Chybí nebo není platné: {{fields}}.",
+    eInvoiceByHand:
+      "Vystavený doklad se už nemění. Vytvořte tuto e-fakturu přímo u svého certifikovaného poskytovatele, do 15 dnů.",
+    eInvoiceOwnNumbers: "Doplňte své údaje, ať je mají další doklady:",
+    eInvoiceMissing: {
+      supplier_company_id: "vaše IČO",
+      supplier_tax_id: "vaše DIČ",
+      supplier_vat_id: "vaše IČ DPH",
+      supplier_address: "vaše ulice, město nebo PSČ",
+      customer_company_id: "IČO zákazníka",
+      customer_tax_id: "DIČ zákazníka",
+      customer_address: "ulice, město nebo PSČ zákazníka",
+      vat_in_euros: "DPH v eurech, protože prodej je v jiné měně",
+    },
   },
   assistant: {
     title: "Asistent",
@@ -1490,6 +1506,19 @@ export const cs: Dictionary = {
       details: "Zobrazit kroky a kód",
       acceptHint:
         "Nejdřív se podívejte na náhled. Přijetím se obchod ještě nezmění: verzi zveřejníte v dalším kroku.",
+      phases: {
+        waiting: "Čeká, až na ni přijde řada.",
+        reading: "AI si čte váš vzhled.",
+        changing: "AI mění vzhled.",
+        building: "Sestavujeme novou verzi.",
+        checking: "Kontrolujeme novou verzi: rychlost, přístupnost a nákup.",
+      },
+      marks: {
+        running: "Kontroly ještě běží",
+        passed: "Prošla všemi kontrolami",
+        failed: "Neprošla kontrolami",
+      },
+      stopped: "Úprava byla zastavena, proto ji nejde přijmout.",
     },
     viewShop: "Zobrazit obchod",
     now: "Váš obchod teď",
@@ -1588,6 +1617,8 @@ export const cs: Dictionary = {
     pendingShortText:
       "Sestavíme ji, zkontrolujeme přístupnost a velikost skriptů a pořídíme obrázky. Obvykle to trvá asi minutu. Stránku můžete opustit.",
     changeLook: "Změnit vzhled",
+    previewWidth: "Šířka náhledu",
+    widths: { phone: "Telefon", computer: "Počítač" },
   },
   nav: {
     themes: "Vzhled obchodu",

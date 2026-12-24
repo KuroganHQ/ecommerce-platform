@@ -96,6 +96,22 @@ export const sk: Dictionary = {
     notChecked: "Zatiaľ neoverené",
     accepted: "Kľúče fungujú",
     acceptedOn: "Dopravca kľúče prijal: posledný štítok {{date}}.",
+    eInvoice: "E-faktúra (XML)",
+    eInvoiceSend: "Musí byť odoslaná cez vášho certifikovaného poskytovateľa do 15 dní.",
+    eInvoiceIncomplete: "Súbor e-faktúry sa nedá vytvoriť. Chýba alebo nie je platné: {{fields}}.",
+    eInvoiceByHand:
+      "Vystavený doklad sa už nemení. Vytvorte túto e-faktúru priamo u svojho certifikovaného poskytovateľa, do 15 dní.",
+    eInvoiceOwnNumbers: "Doplňte svoje údaje, aby ich mali ďalšie doklady:",
+    eInvoiceMissing: {
+      supplier_company_id: "vaše IČO",
+      supplier_tax_id: "vaše DIČ",
+      supplier_vat_id: "vaše IČ DPH",
+      supplier_address: "vaša ulica, mesto alebo PSČ",
+      customer_company_id: "IČO zákazníka",
+      customer_tax_id: "DIČ zákazníka",
+      customer_address: "ulica, mesto alebo PSČ zákazníka",
+      vat_in_euros: "DPH v eurách, pretože predaj je v inej mene",
+    },
   },
   assistant: {
     title: "Asistent",
@@ -1501,6 +1517,19 @@ export const sk: Dictionary = {
       details: "Zobraziť kroky a kód",
       acceptHint:
         "Najprv si pozrite náhľad. Prijatím sa obchod ešte nezmení: verziu zverejníte v ďalšom kroku.",
+      phases: {
+        waiting: "Čaká, kým na ňu príde rad.",
+        reading: "AI si číta váš vzhľad.",
+        changing: "AI mení vzhľad.",
+        building: "Zostavujeme novú verziu.",
+        checking: "Kontrolujeme novú verziu: rýchlosť, prístupnosť a nákup.",
+      },
+      marks: {
+        running: "Kontroly ešte bežia",
+        passed: "Prešla všetkými kontrolami",
+        failed: "Neprešla kontrolami",
+      },
+      stopped: "Úprava bola zastavená, preto ju nemožno prijať.",
     },
     viewShop: "Zobraziť obchod",
     now: "Váš obchod teraz",
@@ -1599,6 +1628,8 @@ export const sk: Dictionary = {
     pendingShortText:
       "Zostavíme ju, skontrolujeme prístupnosť a veľkosť skriptov a spravíme obrázky. Zvyčajne to trvá asi minútu. Stránku môžete opustiť.",
     changeLook: "Zmeniť vzhľad",
+    previewWidth: "Šírka náhľadu",
+    widths: { phone: "Telefón", computer: "Počítač" },
   },
   nav: {
     themes: "Vzhľad obchodu",

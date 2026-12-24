@@ -95,6 +95,22 @@ export const en = {
     notChecked: "Not checked yet",
     accepted: "Keys work",
     acceptedOn: "The carrier accepted the keys: last label {{date}}.",
+    eInvoice: "E-invoice (XML)",
+    eInvoiceSend: "Must be sent through your certified provider within 15 days.",
+    eInvoiceIncomplete: "The e-invoice file cannot be made. Missing or not valid: {{fields}}.",
+    eInvoiceByHand:
+      "An issued document does not change. Create this e-invoice directly with your certified provider, within 15 days.",
+    eInvoiceOwnNumbers: "Complete your own details, so the next documents have them:",
+    eInvoiceMissing: {
+      supplier_company_id: "your company ID (IČO)",
+      supplier_tax_id: "your tax ID (DIČ)",
+      supplier_vat_id: "your VAT ID (IČ DPH)",
+      supplier_address: "your street, city or postcode",
+      customer_company_id: "the customer's company ID (IČO)",
+      customer_tax_id: "the customer's tax ID (DIČ)",
+      customer_address: "the customer's street, city or postcode",
+      vat_in_euros: "the VAT in euros, because the sale is in another currency",
+    },
   },
   assistant: {
     title: "Assistant",
@@ -1500,6 +1516,19 @@ export const en = {
       details: "Show the steps and the code",
       acceptHint:
         "Look at the preview first. Accepting does not change your shop yet: you publish the version in the next step.",
+      phases: {
+        waiting: "Waiting for its turn.",
+        reading: "AI is reading your theme.",
+        changing: "AI is changing the theme.",
+        building: "We are building the new version.",
+        checking: "We are checking the new version: speed, accessibility and a purchase.",
+      },
+      marks: {
+        running: "Checks still running",
+        passed: "Passed all checks",
+        failed: "Did not pass the checks",
+      },
+      stopped: "This edit was stopped, so it cannot be accepted.",
     },
     viewShop: "View shop",
     now: "Your shop now",
@@ -1597,6 +1626,8 @@ export const en = {
     pendingShortText:
       "We build it, check its accessibility and the size of its scripts, and take pictures of it. It usually takes about a minute. You can leave this page.",
     changeLook: "Change the look",
+    previewWidth: "Preview width",
+    widths: { phone: "Phone", computer: "Computer" },
   },
   nav: {
     themes: "Theme",

@@ -16,7 +16,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
-import { LiveShop, previewLink } from "../components/theme/LiveShop.tsx";
+import { LiveShop } from "../components/theme/LiveShop.tsx";
+import { PreviewFrame, previewLink } from "../components/theme/Preview.tsx";
 import { ThemeColors } from "../components/theme/ThemeColors.tsx";
 import {
   ChecksDialog,
@@ -306,7 +307,7 @@ export default function Themes() {
               initialPrompt={aiDraft().prompt}
               insightId={aiDraft().insightId}
               onStarted={() => navigate("/themes", { replace: true, scroll: false })}
-              onPreview={openPreview.mutate}
+              versions={items()}
               publish={toPublish}
             />
             <Show when={can("admin") && live()}>
@@ -365,7 +366,6 @@ function Preview(props: {
       id="theme-preview"
       class="scroll-mt-4"
       labelledBy="preview-h"
-      padding="none"
       title={title()}
       description={t("themes.previewHint")}
       actions={
@@ -392,14 +392,7 @@ function Preview(props: {
         </>
       }
     >
-      {/* A21: the preview origin is sandboxed; it is never the admin's own origin. */}
-      <iframe
-        title={title()}
-        src={props.preview.url}
-        sandbox="allow-scripts allow-same-origin allow-forms"
-        referrerpolicy="no-referrer"
-        class="block h-[42rem] w-full bg-card"
-      />
+      <PreviewFrame title={title()} url={props.preview.url} />
     </Card>
   );
 }
