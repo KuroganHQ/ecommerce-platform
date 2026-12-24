@@ -1962,3 +1962,66 @@ async fn insights_runs_for_days_before_yesterday_do_nothing(db: PgPool) {
     stop.send(true).unwrap();
     task.await.unwrap();
 }
+
+fn staff_mail_handlers(smtp: &testkit::smtp::FakeSmtp) -> Handlers {
+    worker::handlers::all(
+        testkit::memory_storage(),
+        testkit::dead_meili(),
+        Some(smtp.mailer()),
+        None,
+        worker::handlers::Extra::disabled().unwrap(),
+    )
+}
+
+async fn order_created(runtime: &PgPool, tenant: uuid::Uuid, order: uuid::Uuid) {
+    let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
+    queue::publish(
+        &mut *tx,
+        commerce::orders::CREATED_EVENT,
+        &json!({ "order_id": order }),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_order_emails_the_owner_once_without_the_customers_contact(db: PgPool) {
+    use testkit::smtp::{FakeSmtp, Mode};
+
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "order-mail").await;
+    testkit::staff(&runtime, shop.tenant, "owner", "owner").await;
+    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
+    let order =
+        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 25_800, 2, "confirmed")
+            .await;
+    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE orders SET shipping_method_snapshot = $2 WHERE id = $1")
+        .bind(order)
+        .bind(json!({ "id": order, "carrier": "ppl", "name": "Balikovna", "price_minor": 0 }))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let smtp = FakeSmtp::start(Mode::Accept).await;
+    let (stop, task) = start(&runtime, staff_mail_handlers(&smtp), fast_config());
+    order_created(&runtime, shop.tenant, order).await;
+    drain(&db, &runtime, shop.tenant).await;
+    order_created(&runtime, shop.tenant, order).await;
+    drain(&db, &runtime, shop.tenant).await;
+    stop.send(true).unwrap();
+    task.await.unwrap();
+
+    let sent = smtp.received();
+    assert_eq!(sent.len(), 1, "one email for the owner, none for the clerk");
+    let mail = &sent[0];
+    assert!(mail.contains("To: owner@example.test"));
+    for part in ["Balikovna", "Tri=C4=8Dko", &format!("/orders/{order}")] {
+        assert!(mail.replace("=\r\n", "").contains(part), "{part}: {mail}");
+    }
+    assert!(!mail.contains("buyer@example.com"));
+}
