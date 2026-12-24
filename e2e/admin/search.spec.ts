@@ -50,7 +50,7 @@ test("a page opens by its name in another language, by keyboard", async () => {
   await expect(page.getByRole("main")).toBeFocused();
 });
 
-test("an order opens by its number and a customer opens their orders", async () => {
+test("an order opens by its number and a customer opens their page", async () => {
   await search(order.number);
   await expect(group("Orders").getByRole("option")).toContainText([order.email]);
   await page.keyboard.press("Enter");
@@ -61,31 +61,26 @@ test("an order opens by its number and a customer opens their orders", async () 
     `${customer.name}${customer.email}`,
   ]);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/orders\?customer_id=/);
-  await expect(page.getByText("Showing the orders of one customer.")).toBeVisible();
-  await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: customer.name, level: 1 })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Orders" }).locator("tbody tr")).toHaveCount(1);
 });
 
-test("a customer without orders opens in the customer list", async () => {
+test("a customer without orders opens their page, and the list keeps no old search", async () => {
   await page.goto("/customers");
+  const rows = page.getByRole("main").locator("tbody tr");
+  const box = page.getByRole("searchbox", { name: "Search by name or email" });
+  await box.fill("nobody-has-this");
+  await expect(page.getByText("Nobody found")).toBeVisible();
   await search(newcomer);
   await expect(group("Customers").getByRole("option")).toHaveText([newcomer]);
   await page.keyboard.press("Enter");
   await expect(dialog()).toHaveCount(0);
-  const rows = page.getByRole("main").locator("tbody tr");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(newcomer);
-
-  await page.getByRole("searchbox", { name: "Search by email or name" }).fill("nobody-has-this");
-  await expect(rows).toHaveCount(0);
-  await search(newcomer);
-  await expect(group("Customers").getByRole("option")).toHaveCount(1);
-  await page.keyboard.press("Enter");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(newcomer);
+  await expect(page.getByRole("heading", { name: newcomer, level: 1 })).toBeVisible();
+  await expect(page.getByText("No order yet")).toBeVisible();
 
   await openPage(page, "Customers", "All customers");
-  await expect(page.getByRole("searchbox", { name: "Search by email or name" })).toHaveValue("");
+  await expect(box).toHaveValue("");
   await expect(rows.filter({ hasText: customer.email })).toHaveCount(1);
 });
 
@@ -160,7 +155,7 @@ test("a product opened from another product starts clean", async () => {
 
 test("Escape gives the focus back and leaves the form as it was", async () => {
   await page.goto("/customers");
-  const box = page.getByRole("searchbox", { name: "Search by email or name" });
+  const box = page.getByRole("searchbox", { name: "Search by name or email" });
   await box.fill("kk");
   await search("nothing-like-this");
   await expect(dialog().getByRole("status")).toHaveText("Nothing found.");
@@ -228,7 +223,8 @@ test("the order list is searched by number or email and keeps the text in the ad
   await search(customer.email);
   await expect(group("Customers").getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/orders\?customer_id=[^&]+$/);
+  await expect(page).toHaveURL(/\/customers\/[^?]+$/);
+  await openPage(page, "Orders", "All orders");
   await expect(box).toHaveValue("");
   await expect(page.getByLabel("Status")).toHaveValue("");
 });

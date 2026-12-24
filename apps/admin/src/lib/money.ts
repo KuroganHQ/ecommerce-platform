@@ -3,6 +3,7 @@
  * decimals ("129,90" or "129.90"). Every supported currency (EU) has two decimals.
  */
 import type { components } from "@platform/admin-client";
+import { locale as currentLocale } from "../i18n/locale.ts";
 
 export type Currency = components["schemas"]["Currency"];
 export const CURRENCIES: readonly Currency[] = [
@@ -25,10 +26,14 @@ export function parseMoney(text: string): number | null {
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
-/** 129950 -> "1299.50" for an input field (no grouping, so it parses back). */
-export function minorToInput(minor: number | null | undefined): string {
+/** 129950 -> "1299,50" ("1299.50" in English) for an input field (no grouping, parses back). */
+export function minorToInput(
+  minor: number | null | undefined,
+  language: string = currentLocale(),
+): string {
   if (minor == null) return "";
-  return (minor / 100).toFixed(2);
+  const text = (minor / 100).toFixed(2);
+  return language === "en" ? text : text.replace(".", ",");
 }
 
 export function formatMoney(minor: number, currency: string, locale: string): string {

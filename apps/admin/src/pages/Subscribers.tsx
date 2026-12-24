@@ -3,35 +3,41 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   SearchBox,
   SelectField,
   showToast,
-  type Tone,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, LOCALES, t } from "../i18n/index.ts";
+import { RowMenu, rowTitleClass } from "../components/Row.tsx";
+import {
+  errorMessage,
+  formatDate,
+  formatDateTime,
+  LOCALES,
+  languageName,
+  plural,
+  t,
+} from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { subscriberTone } from "../lib/marketing.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Subscriber = Schemas["Subscriber"];
 type Status = Schemas["Status"];
 const STATUSES: Status[] = ["subscribed", "pending", "unsubscribed", "bounced", "complained"];
-const subscriberTone: Record<Status, Tone> = {
-  subscribed: "success",
-  pending: "info",
-  unsubscribed: "neutral",
-  bounced: "error",
-  complained: "warning",
+const SOURCES = ["form", "resubscribe", "import"] as const;
+
+const sourceName = (code: string) => {
+  const known = SOURCES.find((s) => s === code);
+  return known ? t(`marketing.source_${known}`) : code;
 };
 
-/**
- * Newsletter subscribers (WP18) with their consent evidence. Staff can look up and unsubscribe
- * people; owners/admins can export the filtered list (after a recent sign-in).
- */
 export default function Subscribers() {
   const qc = useQueryClient();
   const { can } = useMembership();
@@ -42,6 +48,8 @@ export default function Subscribers() {
   const [market, setMarket] = createSignal("");
   const [leaving, setLeaving] = createSignal<Subscriber | null>(null);
   const [exporting, setExporting] = createSignal(false);
+  const [askingExport, setAskingExport] = createSignal(false);
+  const [record, setRecord] = createSignal<Subscriber>();
 
   const filters = () => ({
     q: q().trim() || undefined,
@@ -61,7 +69,21 @@ export default function Subscribers() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
   const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
-  const marketName = (id: string) => markets.data?.items.find((m) => m.id === id)?.name ?? id;
+  const total = () => list.data?.pages[0]?.total;
+  const marketName = (id: string) => markets.data?.items.find((m) => m.id === id)?.name ?? "";
+  const filtered = () => Object.values(filters()).some(Boolean);
+  const clear = () => {
+    setQ("");
+    setStatus("");
+    setLocale("");
+    setMarket("");
+  };
+
+  const exportWho = () => {
+    const count = total();
+    if (count !== undefined) return plural("marketing.exportWho", count);
+    return t(list.isError ? "marketing.countFailed" : "common.loading");
+  };
 
   const unsubscribe = createMutation(() => ({
     mutationFn: (id: string) =>
@@ -98,6 +120,7 @@ export default function Subscribers() {
       a.download = "subscribers.csv";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
+      setAskingExport(false);
     } catch (err) {
       showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
     } finally {
@@ -112,14 +135,15 @@ export default function Subscribers() {
         description={t("marketing.subscribersDesc")}
         actions={
           <Show when={can("admin")}>
-            <Button icon="export" loading={exporting()} onClick={() => void exportCsv()}>
+            <Button icon="export" onClick={() => setAskingExport(true)}>
               {t("marketing.export")}
             </Button>
           </Show>
         }
       />
-      <div class="mb-4 grid items-end gap-x-2 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(15rem,1fr)_repeat(3,12rem)]">
+      <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
+          class="grow basis-full @3xl:basis-60"
           label={t("marketing.searchEmail")}
           placeholder={t("marketing.searchEmail")}
           clearLabel={t("common.clearSearch")}
@@ -127,118 +151,229 @@ export default function Subscribers() {
           onChange={setQ}
         />
         <SelectField
+          hideLabel
+          class="grow basis-36 @3xl:grow-0 @3xl:basis-44"
           label={t("marketing.status")}
           value={status()}
           options={[
-            { value: "", label: t("marketing.all") },
+            { value: "", label: t("marketing.allStatuses") },
             ...STATUSES.map((s) => ({ value: s, label: t(`marketing.status_${s}`) })),
           ]}
           onChange={(v) => setStatus(STATUSES.find((s) => s === v) ?? "")}
         />
         <SelectField
+          hideLabel
+          class="grow basis-36 @3xl:grow-0 @3xl:basis-40"
           label={t("marketing.language")}
           value={locale()}
           options={[
-            { value: "", label: t("marketing.all") },
+            { value: "", label: t("marketing.allLanguages") },
             ...LOCALES.map((l) => ({ value: l, label: t(`common.locale_${l}`) })),
           ]}
           onChange={setLocale}
         />
-        <SelectField
-          label={t("marketing.market")}
-          value={market()}
-          options={[
-            { value: "", label: t("marketing.all") },
-            ...(markets.data?.items ?? []).map((m) => ({ value: m.id, label: m.name })),
-          ]}
-          onChange={setMarket}
-        />
+        <Show when={(markets.data?.items.length ?? 0) > 1}>
+          <SelectField
+            hideLabel
+            class="grow basis-36 @3xl:grow-0 @3xl:basis-40"
+            label={t("marketing.market")}
+            value={market()}
+            options={[
+              { value: "", label: t("marketing.allMarkets") },
+              ...(markets.data?.items ?? []).map((m) => ({ value: m.id, label: m.name })),
+            ]}
+            onChange={setMarket}
+          />
+        </Show>
       </div>
       <QueryState query={list}>
-        {(data) => (
+        {() => (
           <Show
             when={rows().length > 0}
             fallback={
-              <EmptyState
-                icon="user"
-                title={t("marketing.noSubscribers")}
-                description={t("marketing.noSubscribersDesc")}
-              />
+              <Show
+                when={filtered()}
+                fallback={
+                  <EmptyState
+                    icon="mail"
+                    title={t("marketing.noSubscribers")}
+                    description={t("marketing.noSubscribersDesc")}
+                  />
+                }
+              >
+                <EmptyState
+                  icon="search"
+                  title={t("marketing.noMatch")}
+                  description={t("marketing.noMatchDesc")}
+                  action={<Button onClick={clear}>{t("marketing.clearFilters")}</Button>}
+                />
+              </Show>
             }
           >
             <Card
               padding="none"
               footer={
-                <>
-                  <p role="status" class="figures text-sm text-muted-foreground">
-                    {t("marketing.total", { n: String(data.pages[0]?.total ?? 0) })}
-                  </p>
-                  <Show when={list.hasNextPage}>
-                    <Button
-                      class="ml-auto"
-                      loading={list.isFetchingNextPage}
-                      onClick={() => void list.fetchNextPage()}
-                    >
-                      {t("common.loadMore")}
-                    </Button>
-                  </Show>
-                </>
+                list.hasNextPage ? (
+                  <Button
+                    loading={list.isFetchingNextPage}
+                    onClick={() => void list.fetchNextPage()}
+                  >
+                    {t("common.loadMore")}
+                  </Button>
+                ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("marketing.email")}</Th>
-                      <Th>{t("marketing.status")}</Th>
-                      <Th>{t("marketing.language")}</Th>
-                      <Th>{t("marketing.market")}</Th>
-                      <Th>{t("marketing.source")}</Th>
-                      <Th>{t("marketing.since")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(s) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{s.email}</td>
+              <p
+                role="status"
+                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
+              >
+                {plural("marketing.count", total() ?? 0)}
+              </p>
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("marketing.email")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("marketing.status")}</Th>
+                    <Th class="hidden @3xl:table-cell">{t("marketing.language")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("marketing.consent")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(s) => {
+                      const badge = () => (
+                        <Badge tone={subscriberTone[s.status]}>
+                          {t(`marketing.status_${s.status}`)}
+                        </Badge>
+                      );
+                      const consent = () =>
+                        s.confirmed_at
+                          ? t("marketing.consentOn", { date: formatDate(s.confirmed_at) })
+                          : t("marketing.requestedOn", { date: formatDate(s.requested_at) });
+                      const open = () => s.status === "subscribed" || s.status === "pending";
+                      return (
+                        <tr class="relative hover:bg-subtle">
                           <td class={tdClass}>
-                            <Badge tone={subscriberTone[s.status]}>
-                              {t(`marketing.status_${s.status}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} font-mono text-xs uppercase`}>{s.locale}</td>
-                          <td class={tdClass}>{marketName(s.market_id)}</td>
-                          <td class={`${tdClass} text-muted-foreground`}>{s.source}</td>
-                          <td
-                            class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                            title={t("marketing.consentVersion", { v: s.text_version })}
-                          >
-                            {formatDateTime(s.confirmed_at ?? s.requested_at)}
-                          </td>
-                          <td class={`${tdClass} text-right`}>
-                            <Show when={s.status === "subscribed" || s.status === "pending"}>
-                              <Button
-                                category="tertiary"
-                                size="small"
-                                onClick={() => setLeaving(s)}
-                              >
-                                {t("marketing.unsubscribe")}
-                                <span class="sr-only">: {s.email}</span>
-                              </Button>
+                            <Show
+                              when={s.customer_id}
+                              fallback={
+                                <span class="wrap-anywhere font-semibold text-heading">
+                                  {s.email}
+                                </span>
+                              }
+                            >
+                              {(id) => (
+                                <A class={rowTitleClass} href={`/customers/${id()}`}>
+                                  {s.email}
+                                </A>
+                              )}
                             </Show>
+                            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
+                              {badge()}
+                              {consent()}
+                            </p>
+                          </td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>{badge()}</td>
+                          <td class={`${tdClass} hidden @3xl:table-cell`}>
+                            {languageName(s.locale)}
+                            <p class="text-xs text-muted-foreground">{marketName(s.market_id)}</p>
+                          </td>
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>
+                            {consent()}
+                            <p class="text-xs text-muted-foreground">{sourceName(s.source)}</p>
+                          </td>
+                          <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                            <RowMenu
+                              name={s.email}
+                              items={[
+                                {
+                                  label: t("marketing.consentRecord"),
+                                  onSelect: () => setRecord(s),
+                                },
+                                ...(open()
+                                  ? [
+                                      {
+                                        label: t("marketing.unsubscribe"),
+                                        danger: true,
+                                        onSelect: () => setLeaving(s),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
                           </td>
                         </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                      );
+                    }}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
       </QueryState>
+
+      <Dialog
+        open={askingExport()}
+        onOpenChange={setAskingExport}
+        size="sm"
+        title={t("marketing.exportTitle")}
+        description={exportWho()}
+        footer={
+          <>
+            <Button onClick={() => setAskingExport(false)}>{t("common.cancel")}</Button>
+            <Button
+              variant="confirm"
+              loading={exporting()}
+              disabled={total() === undefined && !list.isError}
+              onClick={() => void exportCsv()}
+            >
+              {t("marketing.exportDownload")}
+            </Button>
+          </>
+        }
+      >
+        <p class="text-sm">{t("marketing.exportWhat")}</p>
+      </Dialog>
+
+      <Show keyed when={record()}>
+        {(s) => (
+          <Dialog
+            open
+            onOpenChange={(open) => !open && setRecord(undefined)}
+            size="sm"
+            title={t("marketing.consentRecord")}
+            description={s.email}
+            footer={<Button onClick={() => setRecord(undefined)}>{t("common.close")}</Button>}
+          >
+            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm [&_dt]:text-muted-foreground">
+              <dt>{t("marketing.signedUpAt")}</dt>
+              <dd class="figures">{formatDateTime(s.requested_at)}</dd>
+              <dt>{t("marketing.confirmedAt")}</dt>
+              <dd class="figures">
+                {s.confirmed_at ? formatDateTime(s.confirmed_at) : t("marketing.notConfirmed")}
+              </dd>
+              <Show when={s.unsubscribed_at}>
+                {(at) => (
+                  <>
+                    <dt>{t("marketing.unsubscribedAt")}</dt>
+                    <dd class="figures">{formatDateTime(at())}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{t("marketing.language")}</dt>
+              <dd>{languageName(s.locale)}</dd>
+              <dt>{t("marketing.market")}</dt>
+              <dd>{marketName(s.market_id)}</dd>
+              <dt>{t("marketing.consentHow")}</dt>
+              <dd>{sourceName(s.source)}</dd>
+              <dt>{t("marketing.consentVersion")}</dt>
+              <dd>{s.text_version}</dd>
+            </dl>
+          </Dialog>
+        )}
+      </Show>
 
       <ConfirmDialog
         open={leaving() !== null}

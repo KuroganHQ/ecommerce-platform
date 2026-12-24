@@ -2,6 +2,8 @@
 //! product pages and recorded in the price intervals, including future scheduled starts and
 //! ends (A18): every write here recomputes the timelines.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -11,6 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
+use crate::catalog::I18n;
 use crate::markets::invalid;
 use crate::money::Currency;
 use crate::pricing::cart::MAX_AMOUNT;
@@ -181,6 +184,8 @@ pub async fn live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Vec<Sale>, Er
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SalePage {
     pub items: Vec<Sale>,
+    /// The names (locale -> text) of the products these sales target, by product id.
+    pub product_names: BTreeMap<Uuid, I18n>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
 }
@@ -206,7 +211,28 @@ pub async fn list(tx: &mut TenantTx, cursor: Option<Uuid>, limit: i64) -> Result
     let limit = usize::try_from(limit).unwrap_or(100);
     let next_cursor = (items.len() > limit).then(|| items[limit - 1].id);
     items.truncate(limit);
-    Ok(SalePage { items, next_cursor })
+    let targeted: Vec<Uuid> = items
+        .iter()
+        .flat_map(|s| s.targets.product_ids.iter().copied())
+        .collect();
+    let product_names = sqlx::query!(
+        r#"SELECT product_id, jsonb_object_agg(locale, name) AS "name!"
+           FROM product_translations WHERE product_id = ANY($1) GROUP BY product_id"#,
+        &targeted
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| {
+        let name = serde_json::from_value(r.name).map_err(|e| Error::Internal(e.to_string()))?;
+        Ok((r.product_id, name))
+    })
+    .collect::<Result<_, Error>>()?;
+    Ok(SalePage {
+        items,
+        product_names,
+        next_cursor,
+    })
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Sale, Error> {

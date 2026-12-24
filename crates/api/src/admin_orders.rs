@@ -35,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(configure_payment_method))
         .routes(routes!(list_orders))
         .routes(routes!(list_customers))
+        .routes(routes!(get_customer))
         .routes(routes!(get_order))
 }
 
@@ -342,6 +343,32 @@ async fn list_customers(
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
             customers::list(tx, &f).await
+        })
+        .await?,
+    ))
+}
+
+/// One customer account: who they are, how to reach them, what they ordered and spent.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/customers/{id}",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, body = customers::CustomerDetail),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_customer(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<customers::CustomerDetail>, Error> {
+    let id = path_id(id)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            customers::detail(tx, id).await
         })
         .await?,
     ))

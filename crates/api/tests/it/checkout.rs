@@ -927,6 +927,359 @@ async fn staff_list_and_search_their_own_customers(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn staff_open_a_customer_and_see_what_they_really_spent(db: PgPool) {
+    let c = setup(db).await;
+    let employee = sign(&claims("employee"));
+    let customer = async |tenant: Uuid, email: &str| -> Uuid {
+        let mut tx = platform::db::tenant_tx(&c.runtime, tenant).await.unwrap();
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO customers (tenant_id, email, locale) VALUES ($1, $2, 'cs') RETURNING id",
+        )
+        .bind(tenant)
+        .bind(email)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        id
+    };
+    let jana = customer(c.shop.tenant, "jana@example.test").await;
+    let foreign = customer(c.other.tenant, "jana@example.test").await;
+
+    let order = async |market: Uuid,
+                       currency: &str,
+                       total: i64,
+                       attempts: &[(&str, &[(i64, &str)])]| {
+        let id = testkit::storefront::raw_order(
+            &c.runtime,
+            &c.shop,
+            market,
+            currency,
+            total,
+            1,
+            "confirmed",
+        )
+        .await;
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE orders SET customer_id = $1, phone = '+420777123456' WHERE id = $2")
+            .bind(jana)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO order_addresses (tenant_id, order_id, kind, name, street, city, postal_code, country)
+             VALUES ($1, $2, 'billing', 'Jana Nováková', 'Dlouhá 12', 'Praha', '110 00', 'CZ')",
+        )
+        .bind(c.shop.tenant)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        for (status, refunds) in attempts {
+            let attempt: Uuid = sqlx::query_scalar(
+                "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency)
+                 VALUES ($1, $2, 'fake', $3, $4, $5) RETURNING id",
+            )
+            .bind(c.shop.tenant)
+            .bind(id)
+            .bind(status)
+            .bind(total)
+            .bind(currency)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            for (amount, refund_status) in *refunds {
+                sqlx::query(
+                    "INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status, created_by)
+                     VALUES ($1, $2, $3, $4, $5, $6, 't')",
+                )
+                .bind(c.shop.tenant)
+                .bind(id)
+                .bind(attempt)
+                .bind(amount)
+                .bind(currency)
+                .bind(refund_status)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            }
+        }
+        tx.commit().await.unwrap();
+    };
+    order(
+        c.shop.cz,
+        "CZK",
+        100_000,
+        &[
+            ("failed", &[]),
+            (
+                "succeeded",
+                &[
+                    (20_000, "succeeded"),
+                    (5_000, "succeeded"),
+                    (9_000, "failed"),
+                ],
+            ),
+        ],
+    )
+    .await;
+    order(c.shop.cz, "CZK", 70_000, &[("expired", &[])]).await;
+    order(c.shop.sk, "EUR", 3_000, &[("succeeded", &[])]).await;
+
+    let get = async |uri: &str| {
+        Call::get(uri)
+            .tenant(c.shop.tenant)
+            .token(&employee)
+            .send(&c.s)
+            .await
+    };
+    let uri = format!("/admin/v1/customers/{jana}");
+    let (status, body, _) = get(&uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["email"], "jana@example.test");
+    assert_eq!(body["name"], "Jana Nováková", "from the last order");
+    assert_eq!(body["phone"], "+420777123456");
+    assert_eq!(body["orders"], 3);
+    assert!(body["last_order_at"].is_string(), "{body}");
+    let spent = |body: &Value| -> Vec<(String, i64)> {
+        body["spent"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["currency"].as_str().unwrap().to_owned(),
+                    m["amount_minor"].as_i64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let paid = [("CZK".to_owned(), 75_000), ("EUR".to_owned(), 3_000)];
+    assert_eq!(spent(&body), paid, "paid minus what was really returned");
+    assert_eq!(body["addresses"], json!([]));
+    assert_eq!(body["last_order_address"]["street"], "Dlouhá 12");
+    assert_eq!(body["newsletter"], Value::Null);
+    assert_eq!(body["review_invites"], Value::Null);
+
+    let (_, list, _) = get("/admin/v1/customers?q=nováková").await;
+    assert_eq!(list["total"], 1, "{list}");
+    assert_eq!(list["items"][0]["name"], "Jana Nováková");
+    assert_eq!(spent(&list["items"][0]), paid);
+
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO subscribers (tenant_id, email, status, locale, market_id, text_version, source)
+         VALUES ($1, 'jana@example.test', 'subscribed', 'cs', $2, 'v1', 'form')",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    commerce::consent::record_server(
+        &mut tx,
+        &commerce::consent::Subject::Email("jana@example.test".into()),
+        commerce::consent::ConsentPurpose::ReviewInvites,
+        true,
+        commerce::consent::TEXT_VERSION,
+        "checkout",
+        None,
+    )
+    .await
+    .unwrap();
+    commerce::customers::add_address(
+        &mut tx,
+        jana,
+        &serde_json::from_value(json!({
+            "name": "Jana Nováková", "street": "Krátká 3", "city": "Brno",
+            "postal_code": "602 00", "country": "CZ"
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let (_, body, _) = get(&uri).await;
+    assert_eq!(body["newsletter"], "subscribed");
+    assert_eq!(body["review_invites"], true);
+    assert_eq!(body["addresses"][0]["street"], "Krátká 3");
+
+    let (status, _, _) = get(&format!("/admin/v1/customers/{foreign}")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "another shop's customer");
+    let (status, _, _) = Call::get(&uri)
+        .tenant(c.other.tenant)
+        .token(&employee)
+        .send(&c.s)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = Call::get(&uri).tenant(c.shop.tenant).send(&c.s).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn total_spent_counts_the_money_that_came_in(db: PgPool) {
+    let c = setup(db).await;
+    let employee = sign(&claims("employee"));
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let customer: Uuid = sqlx::query_scalar(
+        "INSERT INTO customers (tenant_id, email, locale) VALUES ($1, 'jana@example.test', 'cs')
+         RETURNING id",
+    )
+    .bind(c.shop.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let account: Uuid = sqlx::query_scalar(
+        "INSERT INTO bank_accounts (tenant_id, market_id, currency, iban, account_name)
+         VALUES ($1, $2, 'CZK', 'CZ6508000000192000145399', 'Shop') RETURNING id",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.cz)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    for (n, came) in [(1, 90_000_i64), (2, 130_000)] {
+        let order = testkit::storefront::raw_order(
+            &c.runtime,
+            &c.shop,
+            c.shop.cz,
+            "CZK",
+            100_000,
+            1,
+            "confirmed",
+        )
+        .await;
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE orders SET customer_id = $1 WHERE id = $2")
+            .bind(customer)
+            .bind(order)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "WITH a AS (
+                 INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor,
+                                               currency, bank_account_id, variable_symbol)
+                 VALUES ($1, $2, 'bank_transfer', 'succeeded', 100000, 'CZK', $3, $4) RETURNING id)
+             INSERT INTO bank_transactions (tenant_id, bank_account_id, bank_tx_id, booked_on,
+                                            amount_minor, currency, source, raw, status, attempt_id)
+             SELECT $1, $3, 'tx' || $4, current_date, $5, 'CZK', 'fio_api', '{}', 'matched', id FROM a",
+        )
+        .bind(c.shop.tenant)
+        .bind(order)
+        .bind(account)
+        .bind(n.to_string())
+        .bind(came)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let (_, body, _) = Call::get(&format!("/admin/v1/customers/{customer}"))
+        .tenant(c.shop.tenant)
+        .token(&employee)
+        .send(&c.s)
+        .await;
+    assert_eq!(body["spent"][0]["amount_minor"], 220_000, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn customers_are_found_by_the_name_that_is_shown(db: PgPool) {
+    let c = setup(db).await;
+    let employee = sign(&claims("employee"));
+    for (email, account_name, order_names) in [
+        ("eva@example.test", None, ["Eva Stará", "Eva Nová"]),
+        (
+            "karel@example.test",
+            Some("Karel Malý"),
+            ["Sklad Brno", "Sklad Praha"],
+        ),
+    ] {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let customer: Uuid = sqlx::query_scalar(
+            "INSERT INTO customers (tenant_id, email, name, locale) VALUES ($1, $2, $3, 'cs')
+             RETURNING id",
+        )
+        .bind(c.shop.tenant)
+        .bind(email)
+        .bind(account_name)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        for name in order_names {
+            let order = testkit::storefront::raw_order(
+                &c.runtime,
+                &c.shop,
+                c.shop.cz,
+                "CZK",
+                100,
+                1,
+                "confirmed",
+            )
+            .await;
+            let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE orders SET customer_id = $1 WHERE id = $2")
+                .bind(customer)
+                .bind(order)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO order_addresses (tenant_id, order_id, kind, name, street, city, postal_code, country)
+                 VALUES ($1, $2, 'billing', $3, 'Dlouhá 1', 'Praha', '110 00', 'CZ')",
+            )
+            .bind(c.shop.tenant)
+            .bind(order)
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+    }
+    for (q, shown) in [
+        ("nov%C3%A1", Some("Eva Nová")),
+        ("star%C3%A1", None),
+        ("mal%C3%BD", Some("Karel Malý")),
+        ("sklad", None),
+    ] {
+        let uri = format!("/admin/v1/customers?q={q}");
+        let (_, page, _) = Call::get(&uri)
+            .tenant(c.shop.tenant)
+            .token(&employee)
+            .send(&c.s)
+            .await;
+        let names: Vec<&str> = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, Vec::from_iter(shown), "{q}");
+        assert_eq!(
+            page["total"],
+            names.len(),
+            "{q}: the count agrees with the list"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn staff_find_their_own_orders_by_number_or_email(db: PgPool) {
     let c = setup(db).await;
     let employee = sign(&claims("employee"));

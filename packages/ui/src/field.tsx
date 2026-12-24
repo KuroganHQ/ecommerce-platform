@@ -174,12 +174,12 @@ export interface CheckboxProps {
 export function Checkbox(props: CheckboxProps) {
   return (
     <KCheckbox
-      class={`flex items-start gap-2 ${props.class ?? ""}`}
+      class={`relative flex items-start gap-2 ${props.class ?? ""}`}
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
     >
-      <KCheckbox.Input class="peer" />
+      <KCheckbox.Input class="peer scroll-my-12" />
       <KCheckbox.Control
         class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-sm border border-input bg-control text-primary-foreground
           hover:border-input-hover data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-2

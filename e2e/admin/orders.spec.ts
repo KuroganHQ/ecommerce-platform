@@ -20,6 +20,7 @@ import {
   run,
   signInOwner,
   sql,
+  tooWide,
 } from "./support";
 
 type AdminOrder = components["schemas"]["AdminOrder"];
@@ -63,18 +64,6 @@ const story = () =>
     .getByRole("listitem")
     .filter({ has: page.locator("time") });
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
-
-const tooWide = () =>
-  main().evaluate((root) =>
-    Array.from(root.querySelectorAll("table, ul, dl, form"))
-      .filter((el) => el.getClientRects().length > 0)
-      .filter((el) => {
-        const box = el.getBoundingClientRect();
-        const frame = (el.closest("section") ?? root).getBoundingClientRect();
-        return box.right > frame.right + 1 || el.scrollWidth > el.clientWidth + 1;
-      })
-      .map((el) => `${el.tagName} ${el.scrollWidth} px`),
-  );
 
 test("the list names the customer, the pieces and both states, and opens the order", async () => {
   await page.goto(`/orders?q=${placed.number}`);
@@ -674,7 +663,7 @@ test("the archive translates known statuses, hides placeholders and wraps long n
   await expect(row).not.toContainText("erased.invalid");
   await expect(row).toContainText("Completed");
   await expect(row).toContainText("CZK 123,456.00");
-  expect(await tooWide()).toEqual([]);
+  expect(await tooWide(page)).toEqual([]);
   const original = (label: string) =>
     main().getByText(`Original status: ${label}`).filter({ visible: true });
   await expect(original("Vyřízeno")).toHaveCount(1);
@@ -699,7 +688,7 @@ test("on a phone what matters stands above the details", async () => {
   const mail = rows().first().getByText(long).first();
   await expect(mail).toBeVisible();
   expect(await mail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect(await tooWide()).toEqual([]);
+  expect(await tooWide(page)).toEqual([]);
   await page.unrouteAll();
   const line = {
     id: "l1",
@@ -868,7 +857,7 @@ test("on a phone no page of the orders scrolls sideways", async () => {
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     await expect(main().getByRole("heading", { level: 1 })).toBeVisible();
-    expect(await tooWide(), url).toEqual([]);
+    expect(await tooWide(page), url).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(390);
   }
   await expectAccessible(page, "an order on a phone");
@@ -898,7 +887,7 @@ test("the pages fit beside the open assistant", async () => {
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Assistant", exact: true }).click();
     await expect(assistant(page)).toBeVisible();
-    expect(await tooWide(), url).toEqual([]);
+    expect(await tooWide(page), url).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 860 });
 });

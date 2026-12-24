@@ -74,14 +74,20 @@ pub struct Definition {
     pub kind: String,
     pub enabled: bool,
     pub config: FlowConfig,
+    /// Its emails the mail server accepted in the last 30 days.
+    pub sent_30_days: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = FlowDefinitionChange)]
 #[serde(deny_unknown_fields)]
 pub struct DefinitionChange {
-    pub enabled: bool,
-    pub config: FlowConfig,
+    /// Left out: stays as it is.
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    /// Left out: stays as it is.
+    #[serde(default)]
+    pub config: Option<FlowConfig>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -91,6 +97,13 @@ pub struct Run {
     pub kind: String,
     pub source_kind: String,
     pub source_id: Uuid,
+    /// The account it belongs to, by the name the customer list shows; absent for a visitor.
+    pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    /// Whom it writes to; only for owners and admins, like the log of sent emails.
+    pub email: Option<String>,
+    /// When the cart was left, the order delivered or the alert asked for.
+    pub source_at: Option<DateTime<Utc>>,
     pub status: String,
     pub next_step: i32,
     pub due_at: DateTime<Utc>,
@@ -128,9 +141,15 @@ pub async fn ensure_defaults(tx: &mut TenantTx) -> Result<(), Error> {
 
 pub async fn definitions(tx: &mut TenantTx) -> Result<Vec<Definition>, Error> {
     ensure_defaults(tx).await?;
-    let rows = sqlx::query("SELECT id,kind,enabled,config FROM flow_definitions ORDER BY kind")
-        .fetch_all(&mut **tx)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT d.id,d.kind,d.enabled,d.config,
+            (SELECT count(*) FROM email_messages m WHERE m.status='accepted'
+                AND m.accepted_at > now() - interval '30 days'
+                AND m.template = CASE d.kind WHEN 'watchdog' THEN 'watch_alert' ELSE d.kind END) AS sent
+        FROM flow_definitions d ORDER BY d.kind",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     rows.into_iter()
         .map(|r| {
             let kind: String = r.try_get("kind")?;
@@ -141,6 +160,7 @@ pub async fn definitions(tx: &mut TenantTx) -> Result<Vec<Definition>, Error> {
                 kind,
                 enabled: r.try_get("enabled")?,
                 config,
+                sent_30_days: r.try_get("sent")?,
             })
         })
         .collect()
@@ -155,34 +175,71 @@ pub async fn configure(
     if !["abandoned_cart", "watchdog", "review_invite"].contains(&kind) {
         return Err(Error::NotFound);
     }
-    change.config.validate(kind)?;
+    if let Some(config) = &change.config {
+        config.validate(kind)?;
+    }
     ensure_defaults(tx).await?;
-    let value = serde_json::to_value(&change.config).map_err(|e| Error::Internal(e.to_string()))?;
-    sqlx::query("UPDATE flow_definitions SET enabled=$2,config=$3,updated_at=now() WHERE kind=$1")
-        .bind(kind)
-        .bind(change.enabled)
-        .bind(value)
-        .execute(&mut **tx)
-        .await?;
+    let config = change
+        .config
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|e| Error::Internal(e.to_string()))?;
+    sqlx::query(
+        "UPDATE flow_definitions SET enabled=coalesce($2,enabled),config=coalesce($3,config),
+            updated_at=now() WHERE kind=$1",
+    )
+    .bind(kind)
+    .bind(change.enabled)
+    .bind(config)
+    .execute(&mut **tx)
+    .await?;
+    let after = definitions(tx)
+        .await?
+        .into_iter()
+        .find(|d| d.kind == kind)
+        .ok_or(Error::NotFound)?;
     crate::audit::record(
         tx,
         actor,
         "flows.configured",
         "flow",
         Some(kind),
-        &json!({"enabled":change.enabled,"config":change.config}),
+        &json!({"enabled":after.enabled,"config":after.config}),
     )
     .await?;
-    definitions(tx)
-        .await?
-        .into_iter()
-        .find(|d| d.kind == kind)
-        .ok_or(Error::NotFound)
+    Ok(after)
 }
 
-pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
-    let rows = sqlx::query("SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,r.attempts,r.last_error FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id ORDER BY r.created_at DESC LIMIT $1")
-        .bind(limit.clamp(1,100)).fetch_all(&mut **tx).await?;
+async fn load_runs(
+    tx: &mut TenantTx,
+    id: Option<Uuid>,
+    limit: i64,
+    addresses: bool,
+) -> Result<Vec<Run>, Error> {
+    let rows = sqlx::query(
+        "SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,
+            r.attempts,r.last_error,a.id AS customer_id,
+            coalesce(nullif(a.name,''),
+                (SELECT oa.name FROM orders lo JOIN order_addresses oa ON oa.order_id=lo.id
+                 WHERE lo.customer_id=a.id
+                 ORDER BY lo.placed_at DESC,lo.id DESC,oa.kind LIMIT 1)) AS customer_name,
+            CASE WHEN $3 THEN coalesce(c.email,o.email,w.email) END AS email,
+            coalesce(c.last_activity_at,w.created_at,
+                (SELECT min(s.delivered_at) FROM shipments s WHERE s.order_id=o.id)) AS source_at
+        FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id
+        LEFT JOIN carts c ON r.source_kind='cart' AND c.id=r.source_id
+        LEFT JOIN orders o ON r.source_kind='order' AND o.id=r.source_id
+        LEFT JOIN flow_watches w ON r.source_kind='watch' AND w.id=r.source_id
+        LEFT JOIN customers a ON a.id=coalesce(c.customer_id,o.customer_id)
+        WHERE $1::uuid IS NULL OR r.id=$1
+        ORDER BY r.created_at DESC LIMIT $2",
+    )
+    .bind(id)
+    .bind(limit)
+    .bind(addresses)
+    .fetch_all(&mut **tx)
+    .await?;
     rows.into_iter()
         .map(|r| {
             Ok(Run {
@@ -190,6 +247,10 @@ pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
                 kind: r.try_get("kind")?,
                 source_kind: r.try_get("source_kind")?,
                 source_id: r.try_get("source_id")?,
+                customer_id: r.try_get("customer_id")?,
+                customer_name: r.try_get("customer_name")?,
+                email: r.try_get("email")?,
+                source_at: r.try_get("source_at")?,
                 status: r.try_get("status")?,
                 next_step: r.try_get("next_step")?,
                 due_at: r.try_get("due_at")?,
@@ -201,27 +262,16 @@ pub async fn runs(tx: &mut TenantTx, limit: i64) -> Result<Vec<Run>, Error> {
         .collect()
 }
 
-pub async fn run_detail(tx: &mut TenantTx, id: Uuid) -> Result<RunDetail, Error> {
-    let r = sqlx::query(
-        "SELECT r.id,d.kind,r.source_kind,r.source_id,r.status,r.next_step,r.due_at,r.exit_reason,r.attempts,r.last_error
-        FROM flow_runs r JOIN flow_definitions d ON d.id=r.definition_id WHERE r.id=$1",
-    )
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
-    let run = Run {
-        id: r.try_get("id")?,
-        kind: r.try_get("kind")?,
-        source_kind: r.try_get("source_kind")?,
-        source_id: r.try_get("source_id")?,
-        status: r.try_get("status")?,
-        next_step: r.try_get("next_step")?,
-        due_at: r.try_get("due_at")?,
-        exit_reason: r.try_get("exit_reason")?,
-        attempts: r.try_get("attempts")?,
-        last_error: r.try_get("last_error")?,
-    };
+/// `addresses`: whether the caller may see whom the emails go to.
+pub async fn runs(tx: &mut TenantTx, limit: i64, addresses: bool) -> Result<Vec<Run>, Error> {
+    load_runs(tx, None, limit.clamp(1, 100), addresses).await
+}
+
+pub async fn run_detail(tx: &mut TenantTx, id: Uuid, addresses: bool) -> Result<RunDetail, Error> {
+    let run = load_runs(tx, Some(id), 1, addresses)
+        .await?
+        .pop()
+        .ok_or(Error::NotFound)?;
     let rows = sqlx::query("SELECT step_number,status,message_id,reason,executed_at FROM flow_steps WHERE run_id=$1 ORDER BY step_number")
         .bind(id).fetch_all(&mut **tx).await?;
     let steps = rows
@@ -260,7 +310,7 @@ pub async fn cancel_run(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<RunD
         &json!({}),
     )
     .await?;
-    run_detail(tx, id).await
+    run_detail(tx, id, true).await
 }
 
 pub fn dev_clock_allowed() -> bool {

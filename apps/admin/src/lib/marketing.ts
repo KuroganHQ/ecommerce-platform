@@ -215,10 +215,18 @@ export function toRules(
 // ---------------------------------------------------------------------------------------------
 // Campaign content
 
+export const subscriberTone: Record<Schemas["Status"], Tone> = {
+  subscribed: "success",
+  pending: "info",
+  unsubscribed: "neutral",
+  bounced: "error",
+  complained: "warning",
+};
+
 export const campaignTone: Record<Schemas["CampaignStatus"], Tone> = {
   draft: "neutral",
   scheduled: "info",
-  sending: "warning",
+  sending: "info",
   sent: "success",
   cancelled: "neutral",
 };
@@ -253,6 +261,17 @@ export function blankContent(): LocaleContent {
   return { subject: "", preheader: "", blocks: [] };
 }
 
+export function starterContent(): LocaleContent {
+  return {
+    ...blankContent(),
+    blocks: [
+      blankEmailBlock("heading"),
+      blankEmailBlock("text"),
+      blankEmailBlock("personalized_products"),
+    ],
+  };
+}
+
 const len = (s: string | undefined) => [...(s ?? "").trim()].length;
 
 /** Visible text of rich-text HTML (an editor left with `<p><br></p>` counts as empty). */
@@ -279,9 +298,26 @@ export function blockValid(b: EmailBlock): boolean {
   }
 }
 
-/** A language the campaign leaves out: nothing entered at all. */
+function hasOwnContent(b: EmailBlock): boolean {
+  switch (b.type) {
+    case "heading":
+      return b.text.trim() !== "";
+    case "text":
+      return hasText(b.html);
+    case "image":
+      return b.asset_id !== "";
+    case "button":
+      return b.label.trim() !== "";
+    case "product_grid":
+      return b.product_ids.length > 0 || Boolean(b.title?.trim());
+    case "personalized_products":
+      return Boolean(b.title?.trim());
+  }
+}
+
+/** A language the campaign leaves out: at most the blocks a new campaign starts with. */
 export function isEmptyContent(c: LocaleContent): boolean {
-  return !c.subject.trim() && !c.preheader?.trim() && c.blocks.length === 0;
+  return !c.subject.trim() && !c.preheader?.trim() && !c.blocks.some(hasOwnContent);
 }
 
 export type ContentProblem =
@@ -333,4 +369,27 @@ export function parseEmails(text: string): string[] | null {
   const list = [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
   if (list.length < 1 || list.length > MAX_TEST_RECIPIENTS) return null;
   return list.every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254) ? list : null;
+}
+
+type CampaignTime = "scheduledAt" | "startedAt" | "finishedAt" | "cancelledAt";
+
+export function campaignTimes(
+  c: Pick<Schemas["Campaign"], "status" | "scheduled_at" | "started_at" | "finished_at">,
+): { label: CampaignTime; at: string }[] {
+  const times: [CampaignTime, string | null | undefined][] = [
+    ["scheduledAt", c.scheduled_at],
+    ["startedAt", c.started_at],
+    [c.status === "cancelled" ? "cancelledAt" : "finishedAt", c.finished_at],
+  ];
+  return times.flatMap(([label, at]) => (at ? [{ label, at }] : []));
+}
+
+export function resultsKnown(
+  s: Pick<Schemas["CampaignStats"], "sent" | "accepted" | "failed" | "uncertain">,
+): boolean {
+  return s.sent === 0 || s.accepted + s.failed + s.uncertain > 0;
+}
+
+export function withBucketPictures(bucket: string, html: string): string {
+  return html.replace(/(<img[^>]* src=")https?:\/\/[^/"]+\/(?=media\/)/g, (_, tag) => tag + bucket);
 }

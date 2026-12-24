@@ -12,15 +12,27 @@ import {
   TextField,
 } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, For, Index, type JSX, Match, Show, Switch } from "solid-js";
+import { createSignal, createUniqueId, For, Index, type JSX, Match, Show, Switch } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { contentLocales, errorMessage, formatDateTime, LOCALES, t } from "../i18n/index.ts";
+import { RowButton, RowMenu } from "../components/Row.tsx";
+import {
+  contentLocales,
+  errorMessage,
+  formatDate,
+  LOCALES,
+  languageName,
+  locale,
+  plural,
+  t,
+} from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { type CategoryNode, categoryName, flatten } from "../lib/category-tree.ts";
 import { removeItem } from "../lib/content-form.ts";
 import {
   blankCondition,
   CONDITION_FIELDS,
+  type Condition,
   type ConditionField,
   type ConditionForm,
   fromCondition,
@@ -28,8 +40,14 @@ import {
   toRules,
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
-import { CURRENCIES } from "../lib/money.ts";
-import { categoryOptions, useCategoryTree, useMarkets, useSegments } from "../lib/queries.ts";
+import { CURRENCIES, formatMoney } from "../lib/money.ts";
+import {
+  categoryOptions,
+  useAudience,
+  useCategoryTree,
+  useMarkets,
+  useSegments,
+} from "../lib/queries.ts";
 
 type Segment = Schemas["Segment"];
 type Preview = Schemas["Preview"];
@@ -270,8 +288,9 @@ export function PreviewResult(props: { data: Preview }) {
   return (
     <div class="flex flex-col gap-2">
       <p role="status" class="text-sm font-semibold text-heading">
-        {t("marketing.matching", { n: String(props.data.count) })}
+        {plural("marketing.matching", props.data.count)}
       </p>
+      <p class="text-sm text-muted-foreground">{t("marketing.matchingWithout")}</p>
       <Show when={props.data.sample.length > 0}>
         <div class="overflow-hidden rounded-md border border-border">
           <table class={tableClass} aria-label={t("marketing.sample")}>
@@ -286,7 +305,7 @@ export function PreviewResult(props: { data: Preview }) {
                 {(m) => (
                   <tr>
                     <td class={tdClass}>{m.email}</td>
-                    <td class={`${tdClass} font-mono text-xs uppercase`}>{m.locale}</td>
+                    <td class={tdClass}>{languageName(m.locale)}</td>
                   </tr>
                 )}
               </For>
@@ -298,14 +317,95 @@ export function PreviewResult(props: { data: Preview }) {
   );
 }
 
+function Audience(props: { segment: Segment; onClose: () => void }) {
+  const audience = useAudience(() => props.segment.rules);
+  return (
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(open) => !open && props.onClose()}
+      title={props.segment.name}
+      footer={<Button onClick={() => props.onClose()}>{t("common.close")}</Button>}
+    >
+      <QueryState query={audience}>{(data) => <PreviewResult data={data} />}</QueryState>
+    </Dialog>
+  );
+}
+
 const blank = (): Form => ({ name: "", match: "all", conditions: [] });
 
-/** Segments (WP18): saved rules that pick campaign recipients among subscribed people. */
+interface Names {
+  markets: readonly Schemas["Market"][];
+  categories: readonly CategoryNode[];
+}
+
+function describe(c: Condition, names: Names): string {
+  if (c.field === "engaged") return plural("marketing.clickedLately", c.days);
+  const list = (values: readonly string[]) => values.filter(Boolean).join(", ");
+  const categories = (ids: readonly string[]) =>
+    list(
+      flatten(names.categories)
+        .filter((r) => ids.includes(r.node.id))
+        .map((r) => categoryName(r.node, contentLocales())),
+    );
+  const range = (
+    lo: string | false | null | undefined,
+    hi: string | false | null | undefined,
+    keys: ["marketing.atLeast", "marketing.atMost"] | ["marketing.from", "marketing.until"],
+  ) => {
+    const bound = (key: (typeof keys)[number], value: string) => t(key, { n: value, date: value });
+    return [lo && bound(keys[0], lo), hi && bound(keys[1], hi)].filter(Boolean).join(" ");
+  };
+  const text = (): string => {
+    switch (c.field) {
+      case "locale":
+        return list(
+          LOCALES.filter((l) => c.locales.includes(l)).map((l) => t(`common.locale_${l}`)),
+        );
+      case "market":
+        return list(names.markets.filter((m) => c.market_ids.includes(m.id)).map((m) => m.name));
+      case "purchased_category":
+        return categories(c.category_ids);
+      case "purchased_brand":
+        return list(c.brands);
+      case "affinity":
+        return c.dim === "category" ? categories(c.keys) : list(c.keys);
+      case "subscribed":
+      case "last_order":
+        return range(c.after && formatDate(c.after), c.before && formatDate(c.before), [
+          "marketing.from",
+          "marketing.until",
+        ]);
+      case "order_count":
+        return range(c.min?.toString(), c.max?.toString(), [
+          "marketing.atLeast",
+          "marketing.atMost",
+        ]);
+      case "total_spent": {
+        const money = (minor: number | null | undefined) =>
+          minor != null && formatMoney(minor, c.currency, locale());
+        return range(money(c.min_minor), money(c.max_minor), [
+          "marketing.atLeast",
+          "marketing.atMost",
+        ]);
+      }
+    }
+  };
+  return `${t(`marketing.field_${c.field}`)}: ${text()}`;
+}
+
 export default function Segments() {
   const qc = useQueryClient();
   const list = useSegments();
+  const markets = useMarkets();
+  const categories = useCategoryTree();
+  const who = (s: Segment) => {
+    const names = { markets: markets.data?.items ?? [], categories: categories.data?.items ?? [] };
+    return (s.rules.conditions ?? []).map((c) => describe(c, names));
+  };
   const [editing, setEditing] = createSignal<Segment | "new" | null>(null);
   const [deleting, setDeleting] = createSignal<Segment | null>(null);
+  const [checking, setChecking] = createSignal<Segment>();
   const [form, setForm] = createSignal<Form>(blank());
   const [invalid, setInvalid] = createSignal<number>();
   const [error, setError] = createSignal<string>();
@@ -318,6 +418,7 @@ export default function Segments() {
     return "rules" in r ? r.rules : null;
   };
 
+  const formId = createUniqueId();
   const runPreview = createMutation(() => ({
     mutationFn: (body: Schemas["Rules"]) =>
       unwrap(api.POST("/admin/v1/segments/preview", { params: { header: tenantHeader() }, body })),
@@ -408,43 +509,69 @@ export default function Segments() {
             }
           >
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("marketing.name")}</Th>
-                      <Th class="text-right">{t("marketing.conditions")}</Th>
-                      <Th>{t("marketing.updated")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(s) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-semibold text-heading`}>{s.name}</td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {s.rules.conditions?.length ?? 0}
+              <table class={tableClass}>
+                <thead>
+                  <tr>
+                    <Th>{t("marketing.name")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("marketing.segmentWho")}</Th>
+                    <Th class="hidden @3xl:table-cell">{t("marketing.updated")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(s) => {
+                      const members = () => (
+                        <For each={who(s)} fallback={t("marketing.everybody")}>
+                          {(condition, i) => (
+                            <span class="block">
+                              <Show when={i() > 0}>
+                                <span class="text-muted-foreground">
+                                  {t(s.rules.match === "any" ? "marketing.or" : "marketing.and")}
+                                </span>{" "}
+                              </Show>
+                              {condition}
+                            </span>
+                          )}
+                        </For>
+                      );
+                      return (
+                        <tr class="relative hover:bg-subtle">
+                          <td class={`${tdClass} @2xl:w-1/3`}>
+                            <RowButton onClick={() => open(s)}>{s.name}</RowButton>
+                            <div class="mt-0.5 text-sm text-muted-foreground @2xl:hidden">
+                              {members()}
+                            </div>
                           </td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {formatDateTime(s.updated_at)}
+                          <td class={`${tdClass} hidden @2xl:table-cell`}>{members()}</td>
+                          <td
+                            class={`${tdClass} figures hidden whitespace-nowrap text-muted-foreground @3xl:table-cell`}
+                          >
+                            {formatDate(s.updated_at)}
                           </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button category="tertiary" size="small" onClick={() => open(s)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {s.name}</span>
-                            </Button>
-                            <Button category="tertiary" size="small" onClick={() => setDeleting(s)}>
-                              {t("common.delete")}
-                              <span class="sr-only">: {s.name}</span>
-                            </Button>
+                          <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                            <RowMenu
+                              name={s.name}
+                              items={[
+                                {
+                                  label: t("marketing.checkAudience"),
+                                  onSelect: () => setChecking(s),
+                                },
+                                { label: t("common.edit"), onSelect: () => open(s) },
+                                {
+                                  label: t("common.delete"),
+                                  danger: true,
+                                  onSelect: () => setDeleting(s),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                      );
+                    }}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
@@ -453,10 +580,28 @@ export default function Segments() {
       <Dialog
         open={editing() !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing() === "new" ? t("marketing.newSegment") : t("marketing.editSegment")}
-        size="md"
+        title={
+          editing() === "new"
+            ? t("marketing.newSegment")
+            : form().name || t("marketing.editSegment")
+        }
+        footer={
+          <>
+            <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
+            <Button
+              type="submit"
+              form={formId}
+              variant="confirm"
+              loading={save.isPending}
+              disabled={!form().name.trim()}
+            >
+              {editing() === "new" ? t("common.create") : t("common.save")}
+            </Button>
+          </>
+        }
       >
         <form
+          id={formId}
           class="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -500,19 +645,12 @@ export default function Segments() {
           <Show when={error()}>
             <Alert tone="error">{error()}</Alert>
           </Show>
-          <div class="flex justify-end gap-2">
-            <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
-            <Button
-              type="submit"
-              variant="confirm"
-              loading={save.isPending}
-              disabled={!form().name.trim()}
-            >
-              {editing() === "new" ? t("common.create") : t("common.save")}
-            </Button>
-          </div>
         </form>
       </Dialog>
+
+      <Show keyed when={checking()}>
+        {(segment) => <Audience segment={segment} onClose={() => setChecking(undefined)} />}
+      </Show>
 
       <ConfirmDialog
         open={deleting() !== null}
