@@ -7747,7 +7747,10 @@ export interface components {
             created: number;
             /** Format: int32 */
             done: number;
-            /** @description Subscribers: how many were subscribed, left pending, already subscribed or kept. */
+            /**
+             * @description Subscribers: how many were subscribed, left pending, already subscribed or kept.
+             *     Products: `price_changes`, `stock_changes` and `new_products` as written.
+             */
             outcomes: {
                 [key: string]: number;
             };
@@ -11064,6 +11067,11 @@ export interface components {
              * @description Line in the file (the header is line 1); for products the row of the spreadsheet.
              */
             line: number;
+            /**
+             * @description Products: the product was refused as a whole, so none of these rows is imported; `line`
+             *     is only the first of them. At most 20.
+             */
+            rows?: number[];
         };
         Rules: {
             conditions?: components["schemas"]["Condition"][];

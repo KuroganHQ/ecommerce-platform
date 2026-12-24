@@ -166,17 +166,19 @@ function Report(props: {
   return (
     <div class="flex flex-col gap-4">
       <Show when={props.kind === "products"}>
-        <ProductNotes report={r()} applied={props.applied} />
+        <ProductNotes report={r()} />
       </Show>
-      <Card title={t("data.found")}>
-        <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
-          <Fact label={t("data.records")} value={r().records} />
-          <Fact label={t("data.new")} value={r().new} />
-          <Fact label={t("data.existing")} value={r().existing} />
-          <Fact label={t("data.invalid")} value={r().invalid_rows} bad={r().invalid_rows > 0} />
-          <Counts counts={r().counts} />
-        </dl>
-      </Card>
+      <Show when={props.kind !== "products" || !props.applied}>
+        <Card title={t("data.found")}>
+          <dl class="grid grid-cols-2 gap-4 @2xl:grid-cols-4">
+            <Fact label={t("data.records")} value={r().records} />
+            <Fact label={t("data.new")} value={r().new} />
+            <Fact label={t("data.existing")} value={r().existing} />
+            <Fact label={t("data.invalid")} value={r().invalid_rows} bad={r().invalid_rows > 0} />
+            <Counts counts={r().counts} />
+          </dl>
+        </Card>
+      </Show>
       <Show when={r().errors.length}>
         <Card
           padding="none"
@@ -205,7 +207,7 @@ function Report(props: {
                 <For each={r().errors}>
                   {(e) => (
                     <tr class="align-top">
-                      <td class={`${tdClass} figures`}>{e.line}</td>
+                      <td class={`${tdClass} figures`}>{e.rows?.join(", ") || e.line}</td>
                       <td class={`${tdClass} wrap-anywhere`}>
                         <Show
                           when={props.kind === "products"}
@@ -231,7 +233,9 @@ function Report(props: {
           </div>
         </Card>
       </Show>
-      <ProductChanges report={r()} applied={props.applied} />
+      <Show when={r().changes?.length}>
+        <ProductChanges report={r()} />
+      </Show>
       <Show when={r().preview.length}>
         <Card labelledBy="import-preview" title={t("data.preview")}>
           <ul class="grid gap-3 @3xl:grid-cols-2" aria-labelledby="import-preview">
@@ -375,8 +379,10 @@ function RunDetail() {
             <Show when={run.report}>
               {(report) => (
                 <Show
-                  when={run.status === "applied"}
-                  fallback={<Report kind={run.kind} report={report()} applied={false} />}
+                  when={run.status === "applied" && run.kind !== "products"}
+                  fallback={
+                    <Report kind={run.kind} report={report()} applied={run.status === "applied"} />
+                  }
                 >
                   <Collapse open={badRows(run) > 0} summary={t("content.showReport")}>
                     <Report kind={run.kind} report={report()} applied />

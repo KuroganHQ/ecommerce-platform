@@ -2036,17 +2036,11 @@ export const cs: Dictionary = {
           "V {{count}} řádcích se sklad nastaví na číslo ze souboru, protože v souboru chybí stav v době exportu. Prodeje od té doby se nezapočítají.",
       },
       changes: "Co se změní",
-      changed: "Co se změnilo",
       changesDesc: "Nejvýše 50 řádků, nejdříve ceny a sklad.",
       newProducts: {
         one: "Import založí {{count}} nový produkt",
         few: "Import založí {{count}} nové produkty",
         other: "Import založí {{count}} nových produktů",
-      },
-      madeProducts: {
-        one: "Import založil {{count}} nový produkt",
-        few: "Import založil {{count}} nové produkty",
-        other: "Import založil {{count}} nových produktů",
       },
       newProductsHint:
         "Pokud jste chtěli jen změnit stávající produkty, zkontrolujte v souboru SKU.",
@@ -2070,6 +2064,7 @@ export const cs: Dictionary = {
       field_weight_g: "Hmotnost (g)",
       field_price: "Cena, {{market}}",
       field_stock: "Sklad",
+      refused: "Žádný z těchto řádků se neimportuje.",
       error_duplicate_sku: "Stejné varianty se týká už jiný řádek výše.",
       error_unknown_product: "Takový produkt v obchodě není.",
       error_unknown_variant: "Taková varianta v obchodě není.",

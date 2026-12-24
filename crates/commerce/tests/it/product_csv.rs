@@ -239,10 +239,10 @@ async fn an_untouched_export_changes_nothing(db: PgPool) {
         for kept in ["'=Čapek & syn", "'4006381333931", "'10-12", "'0012-1"] {
             assert!(text.contains(kept), "{kept} in {text}");
         }
-        let run = c.import(&text).await;
-        let r = run.report.unwrap();
+        let r = c.analyzed(&text).await.report.unwrap();
         assert_eq!((r.rows, r.records, r.invalid_rows), (5, 0, 0), "{r:?}");
         assert_eq!(r.counts["unchanged"], 5);
+        c.import(&text).await;
     }
     assert_eq!(
         c.traces().await,
@@ -302,8 +302,14 @@ async fn stock_moves_by_the_difference_and_only_once(db: PgPool) {
     assert_eq!(c.stock().await, 16, "eight more than exported, two sold");
 
     s.drop_column("stock_exported");
-    let run = c.import(&s.csv()).await;
-    assert_eq!(run.report.unwrap().counts["stock_set"], 1);
+    let run = c.analyzed(&s.csv()).await;
+    let r = run.report.unwrap();
+    assert_eq!(
+        (r.counts["stock_changes"], r.counts["stock_set"]),
+        (1, 2),
+        "also the row that has today's number: a sale until the import would be undone"
+    );
+    c.import(&s.csv()).await;
     assert_eq!(
         c.stock().await,
         18,
@@ -448,8 +454,7 @@ Talíř\t\t\tkuchyň\t\t\tT-1\t99\t\t\t
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
     let c = setup(db).await;
-    let run = c.import(SPREADSHEET).await;
-    let r = run.report.unwrap();
+    let r = c.analyzed(SPREADSHEET).await.report.unwrap();
     assert_eq!(
         (r.records, r.new, r.counts["new_products"]),
         (3, 3, 2),
@@ -461,7 +466,9 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
         .map(|n| (n.line, n.sku.as_str(), n.title.as_str()))
         .collect();
     assert_eq!(made, [(2, "H-1", "Hrnek modrý"), (4, "T-1", "Talíř")]);
+    let run = c.import(SPREADSHEET).await;
     assert_eq!((run.progress.created, run.progress.done), (3, 3));
+    assert_eq!(run.progress.outcomes["new_products"], 2);
     let cup = c.product_with("H-1").await;
     assert_eq!((cup.status, cup.variants.len()), (ProductStatus::Active, 2));
     let t = &cup.translations[0];
@@ -657,6 +664,17 @@ async fn stock_reserved_since_the_preview_is_a_mistake_at_apply(db: PgPool) {
     let run = c.step(run.id, "apply").await;
     assert_eq!(run.status, DataImportStatus::Applied);
     assert_eq!(codes(&run), [(2, "below_reserved")]);
+    let r = run.report.as_ref().unwrap();
+    assert!(r.changes.is_empty() && r.counts.is_empty(), "{r:?}");
+    assert_eq!(
+        (r.records, r.new, r.existing),
+        (1, 0, 1),
+        "what was written"
+    );
+    assert_eq!(
+        run.progress.outcomes,
+        [("price_changes".to_owned(), 1)].into()
+    );
     assert_eq!(
         (run.progress.done, run.report.as_ref().unwrap().invalid_rows),
         (1, 1)
@@ -775,4 +793,35 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
     let all = queue("UPDATE queue.jobs SET status = 'done' WHERE kind = 'events.log'").await;
     assert_eq!(all, 81);
     import.await.unwrap().unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_product_names_all_its_rows_and_blames_none(db: PgPool) {
+    let c = setup(db).await;
+    let csv = "title,sku,option1_name,option1_value,price_cz\n\
+               Tričko,TEE-1,,,150\n\
+               Hrnek,H-1,Velikost,Malý,10\n\
+               Hrnek,H-2,,Velký,10\n\
+               Hrnek,H-3,,Velký,10\n";
+    let run = c.analyzed(csv).await;
+    let r = run.report.as_ref().unwrap();
+    assert_eq!((r.records, r.invalid_rows, r.errors.len()), (1, 3, 1));
+    let e = &r.errors[0];
+    assert_eq!(e.code, "invalid_variants");
+    assert_eq!((e.line, e.rows.as_slice()), (3, &[3, 4, 5][..]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_preview_shows_a_change_far_back_in_a_description(db: PgPool) {
+    let c = setup(db).await;
+    let text = |end: &str| format!("<p>{}{end}</p>", "Příjemná bavlna. ".repeat(60));
+    c.import(&format!("sku,description\nTEE-1,{}\n", text("Praní 30 °C")))
+        .await;
+    let run = c
+        .analyzed(&format!("sku,description\nTEE-1,{}\n", text("Praní 60 °C")))
+        .await;
+    let change = &run.report.unwrap().changes[0].fields[0];
+    assert!(change.old.ends_with("Praní 30 °C</p>"), "{}", change.old);
+    assert!(change.new.ends_with("Praní 60 °C</p>"), "{}", change.new);
+    assert!(change.old.starts_with('…') && change.old.chars().count() < 100);
 }

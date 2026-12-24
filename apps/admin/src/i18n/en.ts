@@ -2049,17 +2049,11 @@ export const en = {
           "In {{count}} rows the stock will be set to the number in the file, because the file does not hold the stock at the time of the export. Sales since then are not counted in.",
       },
       changes: "What will change",
-      changed: "What changed",
       changesDesc: "At most 50 rows, prices and stock first.",
       newProducts: {
         one: "The import creates {{count}} new product",
         few: "The import creates {{count}} new products",
         other: "The import creates {{count}} new products",
-      },
-      madeProducts: {
-        one: "The import created {{count}} new product",
-        few: "The import created {{count}} new products",
-        other: "The import created {{count}} new products",
       },
       newProductsHint:
         "If you only wanted to change existing products, check the SKUs in the file.",
@@ -2083,6 +2077,7 @@ export const en = {
       field_weight_g: "Weight (g)",
       field_price: "Price, {{market}}",
       field_stock: "Stock",
+      refused: "None of these rows is imported.",
       error_duplicate_sku: "Another row above is about the same variant.",
       error_unknown_product: "The shop has no such product.",
       error_unknown_variant: "The shop has no such variant.",

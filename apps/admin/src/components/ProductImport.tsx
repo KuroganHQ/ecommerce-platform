@@ -83,6 +83,7 @@ export function ProductProblem(props: { error: Schemas["RowError"] }) {
   const known = () => PROBLEMS.find((code) => code === props.error.code);
   return (
     <>
+      <Show when={props.error.rows?.length}>{t("data.products.refused")} </Show>
       <Show when={props.error.field}>
         {(field) => (
           <span class="font-semibold">
@@ -138,20 +139,14 @@ export function ProductExport() {
   );
 }
 
-export function ProductNotes(props: { report: Report; applied: boolean }) {
-  const stockSetRows = () => props.report.counts.stock_set ?? 0;
+export function ProductNotes(props: { report: Report }) {
+  const stockSetRows = () => (props.report.records ? (props.report.counts.stock_set ?? 0) : 0);
   const newProducts = () => props.report.counts.new_products ?? 0;
   const firstNewProducts = () => props.report.new_products ?? [];
   return (
     <>
       <Show when={newProducts()}>
-        <Alert
-          tone={props.applied ? "info" : "warning"}
-          title={plural(
-            props.applied ? "data.products.madeProducts" : "data.products.newProducts",
-            newProducts(),
-          )}
-        >
+        <Alert tone="warning" title={plural("data.products.newProducts", newProducts())}>
           <ul class="list-disc ps-4">
             <For each={firstNewProducts()}>
               {(p) => (
@@ -164,9 +159,7 @@ export function ProductNotes(props: { report: Report; applied: boolean }) {
               <li>{t("data.products.andMore")}</li>
             </Show>
           </ul>
-          <Show when={!props.applied}>
-            <p class="mt-2">{t("data.products.newProductsHint")}</p>
-          </Show>
+          <p class="mt-2">{t("data.products.newProductsHint")}</p>
         </Alert>
       </Show>
       <Show when={props.report.ignored?.length}>
@@ -184,67 +177,65 @@ export function ProductNotes(props: { report: Report; applied: boolean }) {
 const notInProductColumn = (row: Schemas["RowChange"]) =>
   row.created ? row.fields.filter((f) => f.field !== "title" && f.field !== "sku") : row.fields;
 
-export function ProductChanges(props: { report: Report; applied: boolean }) {
+export function ProductChanges(props: { report: Report }) {
   const markets = useMarkets();
   const value = (field: string, v: string) => shownValue(field, v, markets.data?.items ?? []);
   return (
-    <Show when={props.report.changes?.length}>
-      <Card
-        padding="none"
-        labelledBy="product-changes"
-        title={t(props.applied ? "data.products.changed" : "data.products.changes")}
-        description={t("data.products.changesDesc")}
-      >
-        <table class={tableClass} aria-labelledby="product-changes">
-          <thead>
-            <tr>
-              <Th class="hidden @2xl:table-cell">{t("data.line")}</Th>
-              <Th>{t("data.products.product")}</Th>
-              <Th>{t("data.products.change")}</Th>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={props.report.changes}>
-              {(row) => (
-                <tr class="[&>td]:align-top">
-                  <td class={`${tdClass} figures hidden @2xl:table-cell`}>{row.line}</td>
-                  <td class={`${tdClass} wrap-anywhere`}>
-                    <span class="font-semibold text-heading">{row.title}</span>
-                    <p class="font-mono text-xs text-muted-foreground">{row.sku}</p>
-                    <Show when={row.created}>
-                      <Badge tone="info">{t("data.products.newVariant")}</Badge>
-                    </Show>
-                  </td>
-                  <td class={`${tdClass} wrap-anywhere`}>
-                    <ul class="flex flex-col gap-1">
-                      <For each={notInProductColumn(row)}>
-                        {(f) => (
-                          <li>
+    <Card
+      padding="none"
+      labelledBy="product-changes"
+      title={t("data.products.changes")}
+      description={t("data.products.changesDesc")}
+    >
+      <table class={tableClass} aria-labelledby="product-changes">
+        <thead>
+          <tr>
+            <Th class="hidden @2xl:table-cell">{t("data.line")}</Th>
+            <Th>{t("data.products.product")}</Th>
+            <Th>{t("data.products.change")}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.report.changes}>
+            {(row) => (
+              <tr class="[&>td]:align-top">
+                <td class={`${tdClass} figures hidden @2xl:table-cell`}>{row.line}</td>
+                <td class={`${tdClass} wrap-anywhere`}>
+                  <span class="font-semibold text-heading">{row.title}</span>
+                  <p class="font-mono text-xs text-muted-foreground">{row.sku}</p>
+                  <Show when={row.created}>
+                    <Badge tone="info">{t("data.products.newVariant")}</Badge>
+                  </Show>
+                </td>
+                <td class={`${tdClass} wrap-anywhere`}>
+                  <ul class="flex flex-col gap-1">
+                    <For each={notInProductColumn(row)}>
+                      {(f) => (
+                        <li>
+                          <span class="text-muted-foreground">
+                            {productFieldLabel(f.field, markets.data?.items ?? [])}:{" "}
+                          </span>
+                          <span class="font-semibold text-heading">
+                            {f.old
+                              ? t("data.products.to", { value: value(f.field, f.new) })
+                              : value(f.field, f.new)}
+                          </span>
+                          <Show when={f.old}>
+                            {" "}
                             <span class="text-muted-foreground">
-                              {productFieldLabel(f.field, markets.data?.items ?? [])}:{" "}
+                              ({t("data.products.was", { old: value(f.field, f.old) })})
                             </span>
-                            <span class="font-semibold text-heading">
-                              {f.old
-                                ? t("data.products.to", { value: value(f.field, f.new) })
-                                : value(f.field, f.new)}
-                            </span>
-                            <Show when={f.old}>
-                              {" "}
-                              <span class="text-muted-foreground">
-                                ({t("data.products.was", { old: value(f.field, f.old) })})
-                              </span>
-                            </Show>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
-      </Card>
-    </Show>
+                          </Show>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </Card>
   );
 }

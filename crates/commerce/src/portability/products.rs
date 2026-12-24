@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::imports::{
-    self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange,
+    self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange, RowError,
 };
 use super::product_file::{self as file, Col, CsvFormat, File, Line};
 use super::table;
@@ -586,6 +586,9 @@ fn diff(
         let variant = item.and_then(|i| i.variants.iter().find(|v| Some(v.id) == row.variant));
         match row_diff(shop, file, line, item, variant, &stated, &taken) {
             Ok(d) => {
+                if variant.is_some() && sets_stock(line) {
+                    report.count("stock_set", 1);
+                }
                 taken.extend(d.document().map(|c| c.col).filter(|c| of_product(*c)));
                 if variant.is_none() || !d.changes.is_empty() {
                     out.push(d);
@@ -750,6 +753,12 @@ fn price_changes(
     Ok(prices)
 }
 
+fn sets_stock(line: &Line) -> bool {
+    let has_exported_number =
+        line.get(Col::VariantId).is_some() && line.get(Col::StockExported).is_some();
+    line.get(Col::Stock).is_some() && !has_exported_number
+}
+
 fn stock_change(
     line: &Line,
     variant: Option<&Variant>,
@@ -768,10 +777,9 @@ fn stock_change(
             })
     };
     let wanted = number(cell)?;
-    let is_exported_row = line.get(Col::VariantId).is_some();
     let exported = line
         .get(Col::StockExported)
-        .filter(|_| is_exported_row)
+        .filter(|_| !sets_stock(line))
         .map(number)
         .transpose()?;
     let (on_hand, already_moved) = variant.map_or((0, 0), |v| (v.on_hand, v.moved_since_export));
@@ -1000,21 +1008,39 @@ async fn chunk_items(
     load(&mut tx, shop, &ids, file.stamp.as_deref()).await
 }
 
+fn excerpts(old: &str, new: &str) -> (String, String) {
+    let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b);
+    let first_difference = same.count();
+    let start = if first_difference < PREVIEW_CHARS / 2 {
+        0
+    } else {
+        first_difference - PREVIEW_CHARS / 4
+    };
+    let cut = |v: &str| {
+        let shown = v.chars().skip(start).take(PREVIEW_CHARS);
+        let lead = if start > 0 { "…" } else { "" };
+        lead.chars().chain(shown).collect()
+    };
+    (cut(old), cut(new))
+}
+
 fn preview(file: &File, d: &RowDiff) -> RowChange {
-    let short = |v: &str| v.chars().take(PREVIEW_CHARS).collect::<String>();
     let mut changes: Vec<&Change> = d.changes.iter().collect();
     changes.sort_by_key(|c| !matches!(c.col, Col::Price(_) | Col::Stock));
     RowChange {
         line: d.line,
         sku: d.sku.clone(),
-        title: short(&d.title),
+        title: d.title.chars().take(PREVIEW_CHARS).collect(),
         created: d.variant.is_none(),
         fields: changes
             .into_iter()
-            .map(|c| imports::FieldChange {
-                field: file.header(c.col),
-                old: short(&c.old),
-                new: short(&c.new),
+            .map(|c| {
+                let (old, new) = excerpts(&c.old, &c.new);
+                imports::FieldChange {
+                    field: file.header(c.col),
+                    old,
+                    new,
+                }
             })
             .collect(),
     }
@@ -1110,12 +1136,7 @@ async fn analyze(
                     report.existing += 1;
                 }
                 report.count("price_changes", r.prices.len());
-                if let Some(s) = &r.stock {
-                    report.count("stock_changes", 1);
-                    if s.on_hand.is_some() && r.variant.is_some() {
-                        report.count("stock_set", 1);
-                    }
-                }
+                report.count("stock_changes", usize::from(r.stock.is_some()));
                 let urgent = !r.prices.is_empty() || r.stock.is_some();
                 let list = if urgent { &mut first } else { &mut then };
                 if list.len() < PREVIEW_ROWS {
@@ -1135,8 +1156,13 @@ async fn analyze(
 
 fn skip(report: &mut DataImportReport, rows: &[RowDiff], e: &Error) {
     report.invalid_rows += u32::try_from(rows.len()).unwrap_or(0);
-    let line = rows.first().map_or(0, |r| r.line);
-    report.error(line, None, e.code(), e.to_string());
+    report.push(RowError {
+        line: rows.first().map_or(0, |r| r.line),
+        field: None,
+        code: e.code().to_owned(),
+        detail: e.to_string(),
+        rows: rows.iter().map(|r| r.line).take(20).collect(),
+    });
 }
 
 async fn let_waiting_jobs_run(db: &PgPool) -> Result<(), Error> {
@@ -1195,18 +1221,18 @@ async fn apply_groups(
             report.invalid_rows += problems.invalid_rows;
             report.truncated |= problems.truncated;
             for e in problems.errors {
-                report.error(e.line, e.field.as_deref(), &e.code, e.detail);
+                report.push(e);
             }
         }
     }
     progress.total = progress.done;
     report.errors.sort_by_key(|e| e.line);
-    let mut final_report = run.report.clone().unwrap_or_default();
-    final_report.errors = report.errors;
-    final_report.truncated = report.truncated;
-    final_report.invalid_rows = report.invalid_rows;
+    report.records = progress.done;
+    report.new = progress.created;
+    report.existing = progress.updated;
+    report.counts.clear();
     let mut tx = tenant_tx(db, tenant_id).await?;
-    imports::finish(&mut tx, run.id, &progress, Some(&final_report)).await?;
+    imports::finish(&mut tx, run.id, &progress, Some(&report)).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -1247,6 +1273,17 @@ async fn apply_group(
         Err(e) => return Err(e),
     }
     let mut after = progress.clone();
+    let mut written = |key: &str, n: usize| {
+        if n > 0 {
+            *after.outcomes.entry(key.to_owned()).or_default() += u32::try_from(n).unwrap_or(0);
+        }
+    };
+    written("new_products", usize::from(group.product.is_none()));
+    written("price_changes", rows.iter().map(|r| r.prices.len()).sum());
+    written(
+        "stock_changes",
+        rows.iter().filter(|r| r.stock.is_some()).count(),
+    );
     for r in &rows {
         after.done += 1;
         if r.variant.is_none() {

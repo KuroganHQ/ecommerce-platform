@@ -33265,7 +33265,7 @@
           },
           "outcomes": {
             "type": "object",
-            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.",
+            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.\nProducts: `price_changes`, `stock_changes` and `new_products` as written.",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -43609,6 +43609,15 @@
             "format": "int64",
             "description": "Line in the file (the header is line 1); for products the row of the spreadsheet.",
             "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Products: the product was refused as a whole, so none of these rows is imported; `line`\nis only the first of them. At most 20."
           }
         }
       },

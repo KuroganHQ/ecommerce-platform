@@ -141,6 +141,10 @@ pub struct RowError {
     /// `conflicting_order`, ...
     pub code: String,
     pub detail: String,
+    /// Products: the product was refused as a whole, so none of these rows is imported; `line`
+    /// is only the first of them. At most 20.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<u64>,
 }
 
 /// Dry-run report (the apply step adds its outcome to `progress`).
@@ -214,13 +218,18 @@ impl DataImportReport {
         code: &str,
         detail: impl Into<String>,
     ) {
+        self.push(RowError {
+            line,
+            field: field.map(str::to_owned),
+            code: code.to_owned(),
+            detail: detail.into(),
+            rows: Vec::new(),
+        });
+    }
+
+    pub(super) fn push(&mut self, error: RowError) {
         if self.errors.len() < MAX_LISTED {
-            self.errors.push(RowError {
-                line,
-                field: field.map(str::to_owned),
-                code: code.to_owned(),
-                detail: detail.into(),
-            });
+            self.errors.push(error);
         } else {
             self.truncated = true;
         }
@@ -238,6 +247,7 @@ pub struct DataImportProgress {
     pub created: u32,
     pub updated: u32,
     /// Subscribers: how many were subscribed, left pending, already subscribed or kept.
+    /// Products: `price_changes`, `stock_changes` and `new_products` as written.
     pub outcomes: BTreeMap<String, u32>,
 }
 
