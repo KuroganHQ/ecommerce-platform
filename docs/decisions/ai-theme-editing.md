@@ -16,7 +16,7 @@ worker: agent loop ── converse (Anthropic tool use | fake agent) ──► m
           │ tools on an in-memory copy of the base revision's source
           │ quick_check ─► builder: contract lint + types, answered in the same request
           │ run_checks ─► revision (change = 'ai', ai_run_id) ─► themes.build ─► builder (WP23)
-          │               ◄── poll: fast_passed | failed + failures, six pictures of the pages
+          │               ◄── poll: fast_passed | failed + failures, pictures of the pages
           │ model stops ─► full check of that revision (Lighthouse) ◄── poll: ready | failed
           └─► ai_theme_runs: transcript, steps, counters, diff, report, summary, status
 admin: progress + preview of the newest built version (poll), diff, check report ─► accept ─► normal preview / publish (A9) ─► rollback
@@ -64,14 +64,15 @@ The first message carries the request, the shop's locale and real paths, the edi
 all types these reach. The fields are rendered from the page models' own schemas
 (`ai_edit/page_data.rs`); a test compares the methods with `packages/storefront-sdk/src/server.ts`.
 
-**Pictures.** The result of a `run_checks` that took screenshots carries all six (home, category and
-product page, phone 412 × 900 and computer 1280 × 860), whether it passed or failed. The full check takes
-none and sends none. A result that is returned again for an unchanged source names them only.
+**Pictures.** The result of a `run_checks` that took screenshots carries all of them: up to six (home,
+category and product page, phone 412 × 900 and computer 1280 × 860), whether it passed or failed. The
+purchase test takes them last, also when it fails. A version that does not build has none. The full check
+takes none and sends none. Checking the last checked source again names them and adds no second copy.
 
 - `messages` and the stored transcript hold a storage key per picture. The client puts the bytes in when
   it builds the request (`with_pictures` in `platform::ai`).
-- A run reads each picture once and keeps it in memory. The API refuses a history that differs from the
-  one the last turn saw, so a picture cannot come or go between two turns. One that cannot be read is
+- A run reads each picture once and keeps it in memory. Opus 5.6 refuses its own thinking blocks when
+  the messages before them changed, so a picture cannot come or go between two turns. One that cannot be read is
   replaced by a sentence that says so, and the run goes on.
 - The keys are built from the shop and the revision the run just checked, and the names in the report
   only choose from the six known ones.
@@ -87,10 +88,10 @@ none and sends none. A result that is returned again for an unchanged source nam
   request and the other cloud platforms 30 to 32 MB, so a move to one of them needs smaller pictures.
 - Four checks send 24 pictures. Above 20, the API sets a stricter limit per picture, and the vision page
   says to keep both sides within 3,000 px. Ours have at most 1,280 px.
-- The pictures of a run are at most 71 MB in the worker's memory (24, uncompressed), and a request holds
-  their base64 text twice while it is sent. The memory is free when the run ends.
-- At most, four checks in the first four turns and all 25 turns used, pictures add 519k tokens to a run:
-  $0.21 at the prices of Opus 5.6 with the prompt cache, $2.07 if nothing were cached.
+- The worker holds the PNG files of a run until it ends, and their base64 text twice more while a request
+  is sent. Uncompressed, 24 pictures are 71 MB, which bounds the files. Six real ones were 1.6 MB.
+- At most, all four checks in the first turn and all 25 turns used, pictures add 553k tokens to a run:
+  $0.22 at the prices of Opus 5.6 when every later turn hits the prompt cache, $2.21 if nothing were cached.
 
 Unknown tools and malformed inputs (`deny_unknown_fields`) become `is_error` tool results the
 model can react to. Every `tool_use` of a turn gets its result in one user message.

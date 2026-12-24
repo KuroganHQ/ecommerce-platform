@@ -67,6 +67,7 @@ if (values["screenshots-only"]) {
   process.exit(0);
 }
 
+let failed: unknown;
 try {
   await page.goto(new URL("/", base).href);
   await budget(page);
@@ -136,14 +137,26 @@ try {
   }
   await page.screenshot({ path: `${values.shots}/checkout.png` });
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
-  await screenshots();
-  console.log(`smoke: ok (${page.url()}; calls ${calls.join(" ")})`);
 } catch (err) {
+  failed = err;
   await page.screenshot({ path: `${values.shots}/failure.png` }).catch(() => {});
-  console.error(`smoke: FAILED — ${err instanceof Error ? err.message : String(err)}`);
+}
+try {
+  await screenshots();
+} catch (err) {
+  if (failed) console.error(`smoke: screenshots: ${reason(err)}`);
+  failed ??= err;
+}
+if (failed) {
+  console.error(`smoke: FAILED — ${reason(failed)}`);
   process.exitCode = 1;
-} finally {
-  await browser.close();
+} else {
+  console.log(`smoke: ok (${page.url()}; calls ${calls.join(" ")})`);
+}
+await browser.close();
+
+function reason(err: unknown) {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /** Merchant screenshots (WP23): each `--pages` entry on a phone and a desktop viewport. */
