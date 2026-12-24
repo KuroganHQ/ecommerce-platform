@@ -173,6 +173,17 @@ pub struct DataImportReport {
     /// Products: what changes in the first 50 rows, prices and stock first.
     #[serde(default)]
     pub changes: Vec<RowChange>,
+    /// Products: the first 10 products the file would create (`counts.new_products` in all).
+    #[serde(default)]
+    pub new_products: Vec<NewProduct>,
+}
+
+/// A product a file would create, by its first row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NewProduct {
+    pub line: u64,
+    pub sku: String,
+    pub title: String,
 }
 
 /// What a product import changes in one row.

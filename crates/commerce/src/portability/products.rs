@@ -2,12 +2,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::Utc;
 use platform::Error;
-use platform::db::{TenantTx, tenant_tx};
+use platform::db::{TenantTx, tenant_snapshot, tenant_tx};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::imports::{self, DataImport, DataImportProgress, DataImportReport, RowChange};
+use super::imports::{
+    self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange,
+};
 use super::product_file::{self as file, Col, CsvFormat, File, Line};
 use super::table;
 use crate::audit;
@@ -26,6 +28,7 @@ use crate::pricing::{self, PriceItem, PriceUpsert, cart::MAX_AMOUNT};
 const CHUNK: usize = 500;
 const PREVIEW_ROWS: usize = 50;
 const PREVIEW_CHARS: usize = 200;
+const PREVIEW_NEW: usize = 10;
 
 struct Shop {
     locale: String,
@@ -261,7 +264,14 @@ fn movements_of_export(stamp: &str) -> String {
     format!("csv:{stamp}:")
 }
 
-pub async fn export(tx: &mut TenantTx, actor: &str, format: CsvFormat) -> Result<Vec<u8>, Error> {
+pub async fn export(
+    db: &PgPool,
+    tenant_id: Uuid,
+    actor: &str,
+    format: CsvFormat,
+) -> Result<Vec<u8>, Error> {
+    let mut owned = tenant_snapshot(db, tenant_id).await?;
+    let tx = &mut owned;
     let shop = shop(tx).await?;
     let options = sqlx::query_scalar!(
         r#"SELECT coalesce(max(n), 0)::int AS "n!"
@@ -328,6 +338,7 @@ pub async fn export(tx: &mut TenantTx, actor: &str, format: CsvFormat) -> Result
         &json!({ "kind": "products", "rows": rows }),
     )
     .await?;
+    owned.commit().await?;
     out.into_inner().map_err(internal)
 }
 
@@ -412,12 +423,8 @@ async fn resolve(
     .into_iter()
     .collect();
 
-    enum Owner<'a> {
-        Known(Uuid),
-        Titled(&'a str),
-    }
     let (mut seen_skus, mut seen_variants) = (HashSet::new(), HashSet::new());
-    let mut rows: Vec<(Owner<'_>, GroupRow)> = Vec::new();
+    let mut rows: Vec<(Result<Uuid, &str>, GroupRow)> = Vec::new();
     let mut product_by_title: HashMap<&str, Uuid> = HashMap::new();
     for (index, line) in file.lines.iter().enumerate() {
         if line.too_long {
@@ -480,15 +487,15 @@ async fn resolve(
                 if let Some(t) = title {
                     product_by_title.entry(t).or_insert(p);
                 }
-                Owner::Known(p)
+                Ok(p)
             }
             _ if sku.is_none() => {
                 bad(report, line, Some("sku"), "missing", "a row needs a SKU");
                 continue;
             }
-            (None, Some(p)) => Owner::Known(p),
+            (None, Some(p)) => Ok(p),
             (None, None) => match title {
-                Some(t) => Owner::Titled(t),
+                Some(t) => Err(t),
                 None => {
                     let detail = "a new product needs a title";
                     bad(report, line, Some("title"), "missing", detail);
@@ -508,10 +515,7 @@ async fn resolve(
     let mut groups: Vec<Group> = Vec::new();
     let mut index: HashMap<Result<Uuid, &str>, usize> = HashMap::new();
     for (owner, row) in rows {
-        let key = match owner {
-            Owner::Known(p) => Ok(p),
-            Owner::Titled(t) => product_by_title.get(t).copied().ok_or(t),
-        };
+        let key = owner.or_else(|title| product_by_title.get(title).copied().ok_or(title));
         let at = *index.entry(key).or_insert_with(|| {
             groups.push(Group {
                 product: key.ok(),
@@ -545,6 +549,10 @@ impl RowDiff {
         self.changes
             .iter()
             .filter(|c| !matches!(c.col, Col::Price(_) | Col::Stock))
+    }
+
+    fn saves_product(&self) -> bool {
+        self.variant.is_none() || self.document().next().is_some()
     }
 }
 
@@ -832,17 +840,10 @@ fn stock_change(
         old: variant.map(|v| v.on_hand.to_string()).unwrap_or_default(),
         new: after.to_string(),
     });
-    Ok(Some(match exported {
-        Some(_) => Adjustment {
-            delta: Some(delta),
-            on_hand: None,
-            note: Some("CSV import".into()),
-        },
-        None => Adjustment {
-            delta: None,
-            on_hand: Some(wanted),
-            note: Some("CSV import".into()),
-        },
+    Ok(Some(Adjustment {
+        delta: exported.map(|_| delta),
+        on_hand: exported.is_none().then_some(wanted),
+        note: Some("CSV import".into()),
     }))
 }
 
@@ -883,25 +884,39 @@ fn document(
             tax_categories: BTreeMap::new(),
         },
     };
-    let text = match p.translations.iter().position(|t| t.locale == shop.locale) {
-        Some(i) => i,
-        None => {
-            p.translations.push(ProductTranslation {
-                locale: shop.locale.clone(),
-                name: rows.first().map_or("", |r| &r.title).to_owned(),
-                slug: slug_if_untranslated.to_owned(),
-                description_html: String::new(),
-                short_description: String::new(),
-                seo_title: None,
-                seo_description: None,
-            });
-            p.translations.len() - 1
-        }
+    let title = rows.first().map_or("", |r| &r.title);
+    let has_text = p.translations.iter().any(|t| t.locale == shop.locale);
+    if !has_text && !title.is_empty() {
+        p.translations.push(ProductTranslation {
+            locale: shop.locale.clone(),
+            name: title.to_owned(),
+            slug: slug_if_untranslated.to_owned(),
+            description_html: String::new(),
+            short_description: String::new(),
+            seo_title: None,
+            seo_description: None,
+        });
+    }
+    let missing_title = || {
+        invalid(
+            "missing_title",
+            "a product needs a title in the shop's language",
+        )
     };
     for c in rows.iter().flat_map(RowDiff::document) {
         match c.col {
-            Col::Title => p.translations[text].name = c.new.clone(),
-            Col::Description => p.translations[text].description_html = c.new.clone(),
+            Col::Title | Col::Description => {
+                let text = p
+                    .translations
+                    .iter_mut()
+                    .find(|t| t.locale == shop.locale)
+                    .ok_or_else(missing_title)?;
+                if c.col == Col::Title {
+                    text.name = c.new.clone();
+                } else {
+                    text.description_html = c.new.clone();
+                }
+            }
             Col::Status => p.status = ProductStatus::parse(&c.new),
             Col::Brand => p.brand = Some(c.new.clone()),
             Col::OptionName(n) if n < p.options.len() => {
@@ -1138,7 +1153,7 @@ async fn analyze(
             if rows.is_empty() {
                 continue;
             }
-            if group.product.is_none() || rows.iter().any(|r| r.document().next().is_some()) {
+            if rows.iter().any(RowDiff::saves_product) {
                 let before = match group.product {
                     Some(id) => {
                         let mut tx = tenant_tx(db, tenant_id).await?;
@@ -1153,6 +1168,13 @@ async fn analyze(
             }
             if group.product.is_none() {
                 report.count("new_products", 1);
+                if report.new_products.len() < PREVIEW_NEW {
+                    report.new_products.push(NewProduct {
+                        line: rows[0].line,
+                        sku: rows[0].sku.clone(),
+                        title: rows[0].title.clone(),
+                    });
+                }
             }
             for r in &rows {
                 report.records += 1;
@@ -1294,8 +1316,7 @@ async fn write(
         .iter()
         .filter_map(|r| Some((r.sku.clone(), r.variant?)))
         .collect();
-    let new = rows.iter().any(|r| r.variant.is_none());
-    if new || rows.iter().any(|r| r.document().next().is_some()) {
+    if rows.iter().any(RowDiff::saves_product) {
         let before = match product {
             Some(id) => Some(products::get(tx, id).await?),
             None => None,

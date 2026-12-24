@@ -32,7 +32,21 @@ pub struct TenantTx {
 
 /// Begins a transaction scoped to `tenant_id`.
 pub async fn tenant_tx(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    scoped(pool.begin().await?, tenant_id).await
+}
+
+/// Like [`tenant_tx`], and all its queries see the data of one moment.
+pub async fn tenant_snapshot(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx::Error> {
+    let tx = pool
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+        .await?;
+    scoped(tx, tenant_id).await
+}
+
+async fn scoped(
+    mut tx: Transaction<'static, Postgres>,
+    tenant_id: Uuid,
+) -> Result<TenantTx, sqlx::Error> {
     sqlx::query!(
         "SELECT set_config('app.tenant_id', $1, true)",
         tenant_id.to_string()

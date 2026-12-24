@@ -75,9 +75,9 @@ async fn setup(db: PgPool) -> Ctx {
 
 impl Ctx {
     async fn export(&self, format: CsvFormat) -> String {
-        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
-        let bytes = export(&mut tx, "boss", format).await.unwrap();
-        tx.commit().await.unwrap();
+        let bytes = export(&self.runtime, self.shop.tenant, "boss", format)
+            .await
+            .unwrap();
         String::from_utf8(bytes).unwrap()
     }
 
@@ -449,6 +449,12 @@ async fn a_plain_spreadsheet_creates_products_once(db: PgPool) {
         (3, 3, 2),
         "{r:?}"
     );
+    let made: Vec<_> = r
+        .new_products
+        .iter()
+        .map(|n| (n.line, n.sku.as_str(), n.title.as_str()))
+        .collect();
+    assert_eq!(made, [(2, "H-1", "Hrnek modrý"), (4, "T-1", "Talíř")]);
     assert_eq!((run.progress.created, run.progress.done), (3, 3));
     let cup = c.product_with("H-1").await;
     assert_eq!((cup.status, cup.variants.len()), (ProductStatus::Active, 2));
@@ -557,4 +563,139 @@ async fn markets_with_one_price_list_take_the_column_that_changed(db: PgPool) {
     assert_eq!(codes(&run), [(3, "conflicting_value")]);
     assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(11_100));
     assert_eq!(c.price(c.shop.czk, c.shop.variants[1]).await, Some(14_900));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_import_waits_for_a_save_in_the_admin_and_keeps_it(db: PgPool) {
+    let c = setup(db).await;
+    let run = c
+        .analyzed("sku,brand,price_cz\nTEE-1,Nová značka,150\n")
+        .await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    imports::apply(&mut tx, "boss", run.id).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let mut admin = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let mut input =
+        products::product_input(&products::get(&mut admin, c.shop.product).await.unwrap());
+    input.translations[0].name = "Název z administrace".into();
+    products::replace(&mut admin, "colleague", c.shop.product, &input)
+        .await
+        .unwrap();
+    let import = tokio::spawn({
+        let (db, storage, tenant) = (c.runtime.clone(), c.storage.clone(), c.shop.tenant);
+        async move { imports::run_step(&db, &storage, tenant, run.id, "apply").await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!import.is_finished(), "the save holds the product");
+    admin.commit().await.unwrap();
+    import.await.unwrap().unwrap();
+
+    let after = c.product_with("TEE-1").await;
+    assert_eq!(after.translations[0].name, "Název z administrace");
+    assert_eq!(after.brand.as_deref(), Some("Nová značka"));
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(15_000));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn stock_reserved_since_the_preview_is_a_mistake_at_apply(db: PgPool) {
+    let c = setup(db).await;
+    let mut s = c.sheet().await;
+    s.set("TEE-1", "stock", "3");
+    s.set("TEE-1", "price_cz", "150");
+    s.set("TEE-2", "price_cz", "160");
+    let run = c.analyzed(&s.csv()).await;
+    assert_eq!(run.report.as_ref().unwrap().records, 2);
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let order = MovementRef {
+        ref_type: "order",
+        ref_id: "since-the-preview",
+    };
+    inventory::reserve(&mut tx, &order, c.shop.variants[0], 5)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let run = c.step(run.id, "apply").await;
+    assert_eq!(run.status, DataImportStatus::Applied);
+    assert_eq!(codes(&run), [(2, "below_reserved")]);
+    assert_eq!(
+        (run.progress.done, run.report.as_ref().unwrap().invalid_rows),
+        (1, 1)
+    );
+    assert_eq!(c.stock().await, 10);
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[0]).await, Some(12_900));
+    assert_eq!(c.price(c.shop.czk, c.shop.variants[1]).await, Some(16_000));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_export_shows_one_moment_of_prices_and_stock(db: PgPool) {
+    let c = setup(db).await;
+    let writer = tokio::spawn({
+        let (db, tenant, variant) = (c.runtime.clone(), c.shop.tenant, c.shop.variants[0]);
+        let list = c.shop.czk;
+        async move {
+            for n in 0..1_000_000i32 {
+                let mut tx = tenant_tx(&db, tenant).await.unwrap();
+                sqlx::query("UPDATE variant_prices SET amount_minor = $1 WHERE variant_id = $2 AND price_list_id = $3")
+                    .bind(i64::from(n) * 100)
+                    .bind(variant)
+                    .bind(list)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                sqlx::query("UPDATE inventory_levels SET on_hand = $1 WHERE variant_id = $2")
+                    .bind(n)
+                    .bind(variant)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    for _ in 0..30 {
+        let mut s = c.sheet().await;
+        let price = s.cell("TEE-1", "price_cz").clone();
+        let stock = s.cell("TEE-1", "stock").clone();
+        assert_eq!(price, format!("{stock}.00"), "both were written together");
+    }
+    writer.abort();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_export_stamp_of_another_shop_means_nothing_here(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let theirs = Ctx {
+        owner: db,
+        runtime: c.runtime.clone(),
+        storage: c.storage.clone(),
+        shop: testkit::storefront::shop(&c.runtime, "other").await,
+    };
+    let mut s = theirs.sheet().await;
+    s.set("TEE-1", "stock", "17");
+    theirs.import(&s.csv()).await;
+    assert_eq!(theirs.stock().await, 17);
+
+    let stamp = s.headers[s.column("stock_exported")].clone();
+    c.import(&format!("sku,stock,{stamp}\nTEE-1,12,10\n")).await;
+    assert_eq!(c.stock().await, 12, "their seven pieces are not taken off");
+    assert_eq!(theirs.stock().await, 17);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_product_without_a_text_in_the_main_language_can_be_changed(db: PgPool) {
+    let c = setup(db).await;
+    let mut english = testkit::catalog::product_input("MUG", 1);
+    english.translations.retain(|t| t.locale == "en");
+    testkit::catalog::create(&c.runtime, c.shop.tenant, &english).await;
+    let run = c.import("sku,brand\nMUG-1,Keramika\n").await;
+    assert_eq!(codes(&run), []);
+    let mug = c.product_with("MUG-1").await;
+    assert_eq!(mug.brand.as_deref(), Some("Keramika"));
+    assert_eq!(mug.translations.len(), 1);
+    c.import("sku,title\nMUG-1,Hrnek\n").await;
+    let mug = c.product_with("MUG-1").await;
+    assert_eq!(mug.translations.len(), 2);
 }
