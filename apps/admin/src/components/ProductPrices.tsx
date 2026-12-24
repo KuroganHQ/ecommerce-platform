@@ -292,7 +292,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
               <For each={props.variants}>
                 {(v) => (
                   <>
-                    <tr class="block border-t border-border first:border-t-0 @lg:table-row @lg:border-0">
+                    <tr class="block @lg:table-row">
                       <th
                         scope="row"
                         class={`${stackedCell} block text-left font-semibold text-heading`}
