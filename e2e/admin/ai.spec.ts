@@ -396,7 +396,7 @@ test("an open content page and an open menu show their approved translation", as
   })) as { id: string };
   await page.goto(`/content/pages/${created.id}`);
   await expect(field("Title")).toHaveValue(title);
-  await page.getByRole("tab", { name: "EN" }).click();
+  await page.getByRole("tab", { name: "English" }).click();
   await newChat(page);
   await replyWithProposal({ type: "page", id: created.id });
   await sendRequest("Translate with assistant: English", "Translate this page into English.");
@@ -413,15 +413,20 @@ test("an open content page and an open menu show their approved translation", as
     items: [{ link: { type: "url", url: "/" }, label_i18n: { cs: `Domů ${run}` }, children: [] }],
   });
   await page.goto("/content/menus");
-  await page.getByLabel("Menu handle").selectOption(handle);
-  await expect(field("Label (cs)")).toHaveValue(`Domů ${run}`);
+  await page.getByRole("tab", { name: handle }).click();
+  const entry = (name: string) =>
+    page.getByRole("list", { name: handle }).getByRole("button", { name, exact: true });
+  await expect(entry(`Domů ${run}`)).toBeVisible();
   await newChat(page);
   await replyWithProposal({ type: "menu", id: handle });
   await sendRequest("Translate with assistant: English", "Translate this menu into English.");
   await card()
     .getByRole("button", { name: /^Approve selected/ })
     .click({ timeout: 30_000 });
-  await expect(field("Label (en)")).toHaveValue(`Domů ${run} [en]`);
+  await entry(`Domů ${run} [en]`).click();
+  const dialog = page.getByRole("dialog", { name: "Edit entry" });
+  await expect(dialog.getByLabel("Name (English)")).toHaveValue(`Domů ${run} [en]`);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.unrouteAll();
 });
 

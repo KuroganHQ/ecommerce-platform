@@ -6,13 +6,10 @@ import { Th, tableClass, tdClass } from "./Page.tsx";
 
 type Explain = Schemas["RecommendationExplain"];
 
-/** Scores differ per strategy (orders together, decayed units, position): two decimals. */
+const wide = "hidden sm:table-cell";
+
 const score = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-/**
- * "Why recommended" (WP17): the strategies tried, the products with the strategy and score
- * that picked them, and every candidate left out with the reason.
- */
 export function ExplainResult(props: { data: Explain }) {
   const r = () => props.data.result;
   return (
@@ -36,27 +33,34 @@ export function ExplainResult(props: { data: Explain }) {
         when={r().items.length > 0}
         fallback={<p class="text-sm text-muted-foreground">{t("recommendations.noResults")}</p>}
       >
-        <div class="overflow-x-auto rounded-md border border-border">
+        <div class="overflow-hidden rounded-md border border-border">
           <table class={tableClass}>
             <caption class="sr-only">{t("recommendations.results")}</caption>
             <thead>
               <tr>
                 <Th>{t("recommendations.product")}</Th>
-                <Th class="text-right">{t("recommendations.price")}</Th>
+                <Th class={`${wide} text-right`}>{t("recommendations.price")}</Th>
                 <Th>{t("recommendations.strategy")}</Th>
-                <Th class="text-right">{t("recommendations.score")}</Th>
+                <Th class={`${wide} text-right`}>{t("recommendations.score")}</Th>
               </tr>
             </thead>
             <tbody>
               <For each={r().items}>
                 {(i) => (
                   <tr>
-                    <td class={`${tdClass} font-semibold text-heading`}>{i.product.name}</td>
-                    <td class={`${tdClass} figures text-right`}>{i.product.price.formatted}</td>
+                    <td class={tdClass}>
+                      <span class="font-semibold text-heading">{i.product.name}</span>
+                      <span class="figures block text-xs text-muted-foreground sm:hidden">
+                        {i.product.price.formatted}
+                      </span>
+                    </td>
+                    <td class={`${tdClass} ${wide} figures text-right`}>
+                      {i.product.price.formatted}
+                    </td>
                     <td class={tdClass}>
                       <Badge tone="info">{t(`recommendations.strategy_${i.strategy}`)}</Badge>
                     </td>
-                    <td class={`${tdClass} figures text-right`}>{score(i.score)}</td>
+                    <td class={`${tdClass} ${wide} figures text-right`}>{score(i.score)}</td>
                   </tr>
                 )}
               </For>

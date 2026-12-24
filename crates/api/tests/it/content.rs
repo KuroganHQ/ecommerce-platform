@@ -336,6 +336,72 @@ async fn menus_replace_the_shop_navigation(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn menus_name_what_they_link_to(db: PgPool) {
+    let c = setup(db).await;
+    let (_, contact) = c
+        .admin(
+            Call::post(
+                "/admin/v1/pages",
+                page("page", "kontakt", "draft", json!([])),
+            )
+            .key("k"),
+        )
+        .await;
+    let name_of = |menu: &Value, id: &Value| -> Value {
+        menu["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == *id)
+            .map(|t| t["name"].clone())
+            .unwrap_or_default()
+    };
+    let (category, product) = (json!(c.shop.category), json!(c.shop.product));
+
+    let (_, saved) = c
+        .admin(Call::put(
+            "/admin/v1/menus/main",
+            json!({ "items": [
+                { "link": { "type": "category", "id": category }, "children": [
+                    { "link": { "type": "product", "id": product } }
+                ]},
+                { "label_i18n": { "cs": "Akce" }, "link": { "type": "url", "url": "/search?q=akce" } }
+            ]}),
+        ))
+        .await;
+    assert_eq!(
+        saved["targets"].as_array().map(Vec::len),
+        Some(2),
+        "{saved}"
+    );
+    let (_, stored) = c
+        .admin(Call::get(&format!("/admin/v1/products/{}", c.shop.product)))
+        .await;
+    assert_eq!(
+        name_of(&saved, &product)["cs"],
+        stored["translations"][0]["name"]
+    );
+    assert!(name_of(&saved, &category)["cs"].is_string(), "{saved}");
+
+    c.admin(Call::put(
+        "/admin/v1/menus/footer",
+        json!({ "items": [{ "link": { "type": "page", "id": contact["id"] } }] }),
+    ))
+    .await;
+    c.admin(Call::delete(&format!(
+        "/admin/v1/categories/{}",
+        c.shop.category
+    )))
+    .await;
+    let (_, list) = c.admin(Call::get("/admin/v1/menus")).await;
+    let (footer, main) = (&list["items"][0], &list["items"][1]);
+    assert_eq!(name_of(footer, &contact["id"])["cs"], "Stránka kontakt");
+    assert_eq!(footer["targets"].as_array().unwrap().len(), 1);
+    assert_eq!(name_of(main, &category), Value::Null, "deleted: {main}");
+    assert!(name_of(main, &product)["cs"].is_string());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn go_live_flags_gaps_until_legal_content_is_complete(db: PgPool) {
     let c = setup(db).await;
     let (_, report) = c.admin(Call::get("/admin/v1/go-live")).await;

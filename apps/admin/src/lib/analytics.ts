@@ -1,8 +1,11 @@
+import type { Schemas } from "./api.ts";
+
 const DAY_MS = 86_400_000;
 export const PRESETS = [7, 30, 90] as const;
 const DEFAULT_PRESET = 30;
 /** The API accepts `to` at most this many days after `from`. */
 const MAX_SPAN_DAYS = 366;
+const YEAR_DAYS = 365;
 
 export interface DayRange {
   from: string;
@@ -40,6 +43,22 @@ export function resolveRange(
   }
   const preset = PRESETS.find((p) => String(p) === params.range) ?? DEFAULT_PRESET;
   return { preset, ...presetRange(preset, now) };
+}
+
+export const daysUntil = (to: string, days: number): DayRange => ({
+  from: isoDay((dayMs(to) ?? 0) - (days - 1) * DAY_MS),
+  to,
+});
+
+export function longerRange(
+  range: DayRange & { preset: number | null },
+): { range: string } | DayRange | undefined {
+  const days = ((dayMs(range.to) ?? 0) - (dayMs(range.from) ?? 0)) / DAY_MS + 1;
+  const longer = [...PRESETS, YEAR_DAYS].find((d) => d > days);
+  if (!longer) return undefined;
+  return range.preset === null || longer === YEAR_DAYS
+    ? daysUntil(range.to, longer)
+    : { range: String(longer) };
 }
 
 export interface DayValue {
@@ -99,13 +118,83 @@ export function templateLabel(
 
 export const formatNumber = (n: number, locale: string) => new Intl.NumberFormat(locale).format(n);
 
-export const formatPercent = (n: number, locale: string) =>
-  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(n);
+export const formatPercent = (n: number, locale: string, digits = 1) =>
+  new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits }).format(n);
+
+export interface Measure {
+  now: number | null;
+  before: number | null | undefined;
+}
+
+export const changeOf = ({ now, before }: Measure): number | null =>
+  now !== null && before ? now / before - 1 : null;
+
+type Sales = Schemas["SalesTotals"];
+const NO_SALES = { revenue_minor: 0, orders: 0, aov_minor: 0 };
+
+export function salesMeasures(now: readonly Sales[], before: readonly Sales[]) {
+  const currencies = new Set(
+    [...now, ...before].filter((s) => s.orders > 0).map((s) => s.currency),
+  );
+  const compared = before.some((s) => s.orders > 0);
+  return [...currencies].map((currency) => {
+    const inPeriod = (period: readonly Sales[]) => {
+      const s = period.find((x) => x.currency === currency) ?? NO_SALES;
+      return { ...s, average: s.orders > 0 ? s.aov_minor : null };
+    };
+    const [n, b] = [inPeriod(now), inPeriod(before)];
+    const measure = (key: "revenue_minor" | "orders" | "average"): Measure => ({
+      now: n[key],
+      before: compared ? b[key] : undefined,
+    });
+    return {
+      currency,
+      revenue: measure("revenue_minor"),
+      orders: measure("orders"),
+      average: measure("average"),
+    };
+  });
+}
+
+type Visits = Pick<
+  Schemas["PeriodTotals"],
+  "page_requests" | "consented_sessions" | "conversion_rate"
+>;
+const visited = (v: Visits) => v.page_requests > 0 || v.consented_sessions > 0;
+
+export function visitMeasures(now: Visits, before: Visits) {
+  if (!visited(now) && !visited(before)) return undefined;
+  const measure = (key: keyof Visits): Measure => ({
+    now: now[key] ?? null,
+    before: visited(before) ? (before[key] ?? null) : undefined,
+  });
+  return {
+    pages: measure("page_requests"),
+    visits: measure("consented_sessions"),
+    conversion: measure("conversion_rate"),
+  };
+}
+
+export function rateDigits({ now, before }: Measure, locale: string): number {
+  if (now === null || before == null || now === before) return 1;
+  const differ = (digits: number) =>
+    formatPercent(now, locale, digits) !== formatPercent(before, locale, digits);
+  return [1, 2].find(differ) ?? 3;
+}
+
+export const formatChange = (change: number, locale: string, digits = 0) =>
+  new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: digits,
+    signDisplay: "exceptZero",
+  }).format(change);
 
 export function formatVital(metric: string, value: number, locale: string): string {
-  return metric === "CLS"
-    ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
-    : `${formatNumber(Math.round(value), locale)} ms`;
+  if (metric === "CLS")
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  if (metric === "LCP")
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value / 1000)} s`;
+  return `${formatNumber(Math.round(value), locale)} ms`;
 }
 
 export type VitalRating = "good" | "needsImprovement" | "poor";

@@ -1,5 +1,5 @@
 import { Button, buttonClass, Icon, Menu, SelectField, TextField } from "@platform/ui";
-import { Index, Match, Switch } from "solid-js";
+import { Index, Match, Show, Switch } from "solid-js";
 import { t } from "../i18n/index.ts";
 import {
   BLOCK_TYPES,
@@ -30,8 +30,8 @@ function BlockFields(props: { block: Block; onChange: (block: Block) => void }) 
                 label={t("content.level")}
                 value={String(b().level ?? 2)}
                 options={[
-                  { value: "2", label: "H2" },
-                  { value: "3", label: "H3" },
+                  { value: "2", label: t("content.levelLarge") },
+                  { value: "3", label: t("content.levelSmall") },
                 ]}
                 onChange={(v) => props.onChange({ ...b(), level: Number(v) })}
               />
@@ -184,8 +184,11 @@ function BlockFields(props: { block: Block; onChange: (block: Block) => void }) 
 }
 export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]) => void }) {
   return (
-    <section class="flex flex-col gap-3" aria-label={t("content.blocks")}>
-      <h2 class="text-base font-semibold text-heading">{t("content.blocks")}</h2>
+    <section class="flex flex-col gap-3" aria-label={t("content.pageBody")}>
+      <h2 class="text-base font-semibold text-heading">{t("content.pageBody")}</h2>
+      <Show when={props.blocks.length === 0}>
+        <p class="text-sm text-muted-foreground">{t("content.blocksEmpty")}</p>
+      </Show>
       <Index each={props.blocks}>
         {(block, i) => (
           <fieldset class="relative min-w-0 overflow-hidden rounded-lg border border-border bg-background">

@@ -22,8 +22,11 @@ async function saved() {
 }
 async function publish() {
   await page.getByLabel("Status", { exact: true }).selectOption("published");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Publish now|Update the live page)$/ }).click();
+  await saved();
 }
+const unfold = (title: string) =>
+  page.getByRole("main").locator("summary").filter({ hasText: title }).click();
 async function addBlock(name: string) {
   await page.getByRole("button", { name: "Add block", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
@@ -96,17 +99,18 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
   ).toBeVisible();
   await expectAccessible(page, "content-legal-editor");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
+  await openPage(page, "Online store", "Pages");
   await page.getByRole("link", { name: "New page", exact: true }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("Doprava");
-  await expect(page.getByLabel("URL slug", { exact: true })).toHaveValue("doprava");
+  await unfold("Search engines and address");
+  await expect(page.getByLabel("Web address", { exact: true })).toHaveValue("doprava");
   await addBlock("Heading");
   await page.getByLabel("Heading text", { exact: true }).fill("Doručení zboží");
-  await addBlock("Rich text");
+  await addBlock("Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Objednávky doručujeme po celé České republice.");
-  await addBlock("FAQ");
+  await addBlock("Questions and answers");
   await page.getByRole("button", { name: "Add question", exact: true }).click();
   await page.getByLabel("Question", { exact: true }).fill("Kdy dorazí balík?");
   await page
@@ -114,6 +118,12 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
     .fill("Obvykle do dvou pracovních dnů.");
   await expectAccessible(page, "content-page-editor");
   await publish();
+  await expect(page.getByRole("heading", { level: 1, name: "Doprava" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View in shop" })).toHaveAttribute(
+    "href",
+    new RegExp(`^http://content-${run}\\.localhost(:\\d+)?/pages/doprava$`),
+  );
+  await openPage(page, "Online store", "Pages");
   await expect(
     page.getByRole("table", { name: "Pages" }).getByRole("row").filter({ hasText: "Doprava" }),
   ).toContainText("Published");
@@ -133,7 +143,7 @@ test("an edited cookie page keeps its template version only when the owner confi
     await expect(page.getByText("Template, not legal advice", { exact: false })).toBeVisible();
   };
   const addParagraph = async (text: string) => {
-    await addBlock("Rich text");
+    await addBlock("Text");
     await page.getByRole("textbox", { name: "Body text", exact: true }).last().fill(text);
   };
 
@@ -144,14 +154,12 @@ test("an edited cookie page keeps its template version only when the owner confi
   await expect(confirm).toBeChecked();
   await addParagraph("Doplněno se zachovaným textem o testování.");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
 
   await openCookies();
   await expect(confirm).toBeVisible();
   await expect(confirm).not.toBeChecked();
   await addParagraph("Doplněno bez potvrzení.");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
 
   await openCookies();
   await expect(confirm).toBeHidden();
@@ -161,15 +169,16 @@ test("publishes a blog post", async () => {
   await openPage(page, "Online store", "Blog");
   await expect(page.getByRole("heading", { name: "Blog", exact: true })).toBeVisible();
   await expectAccessible(page, "content-blog");
-  await page.getByRole("link", { name: "New blog post", exact: true }).first().click();
+  await page.getByRole("link", { name: "New article", exact: true }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("Novinky v obchodě");
   await page.getByLabel("Excerpt", { exact: true }).fill("Představujeme náš nový obchod.");
-  await addBlock("Rich text");
+  await addBlock("Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Vítejte v našem obchodě.");
   await expectAccessible(page, "content-blog-editor");
   await publish();
+  await openPage(page, "Online store", "Blog");
   await expect(
     page
       .getByRole("table", { name: "Blog" })
@@ -178,13 +187,24 @@ test("publishes a blog post", async () => {
   ).toContainText("Published");
 });
 
-test("adds a URL to the main menu", async () => {
+test("adds an address to the main menu", async () => {
   await openPage(page, "Online store", "Menus");
-  await page.getByLabel("Menu handle", { exact: true }).selectOption("main");
-  await page.getByRole("button", { name: "Add entry", exact: true }).click();
-  await page.getByLabel("Link type", { exact: true }).selectOption("url");
-  await page.getByLabel("Link URL", { exact: true }).fill("/doprava");
-  await page.getByLabel("Label (cs)", { exact: true }).fill("Doprava");
+  await expect(page.getByRole("tab", { name: "Header" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("The header shows no links")).toBeVisible();
+  await page.getByRole("button", { name: "Start with an empty menu" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add entry" });
+  await dialog.getByLabel("Leads to", { exact: true }).selectOption("url");
+  await dialog.getByLabel("Link URL", { exact: true }).fill("/doprava");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("Fill in a name in at least one language.")).toBeVisible();
+  await dialog.getByLabel("Name (Czech)", { exact: true }).fill("Doprava");
+  await expectAccessible(page, "content-menu-entry");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Header" })
+      .getByRole("button", { name: "Doprava", exact: true }),
+  ).toBeVisible();
   await expectAccessible(page, "content-menus");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
@@ -328,31 +348,46 @@ test("lists export channels and saves synonyms", async () => {
     await expect(table.getByRole("button", { name: `Copy address: ${channel}` })).toBeVisible();
   await expectAccessible(page, "content-feeds");
   await openPage(page, "Online store", "Search synonyms");
-  await page.getByLabel("Synonym groups", { exact: true }).fill("boty, obuv");
+  await expect(page.getByText("No groups yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add group" }).click();
+  const word = page.getByRole("textbox", { name: "Add a word to group 1" });
+  await expect(word).toBeFocused();
+  await word.fill("boty");
+  await word.press("Enter");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Add at least one more word.")).toBeVisible();
+  await word.fill("obuv");
+  await word.press("Enter");
+  await expect(page.getByText("Add at least one more word.")).toBeHidden();
   await expectAccessible(page, "content-synonyms");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
   await page.reload();
-  await expect(page.getByLabel("Synonym groups", { exact: true })).toHaveValue("boty, obuv");
+  const group = page.getByRole("group", { name: "Group 1" });
+  await expect(group.getByRole("button", { name: "Remove: boty" })).toBeVisible();
+  await expect(group.getByRole("button", { name: "Remove: obuv" })).toBeVisible();
 });
 
 test("creates and deletes a redirect", async () => {
   await openPage(page, "Online store", "Redirects");
   await expect(page.getByRole("heading", { name: "Redirects", exact: true })).toBeVisible();
   const form = page.getByRole("form", { name: "New redirect" });
-  await form.getByLabel("From path").fill("/stara-akce");
-  await form.getByLabel("To path").fill("/pages/doprava");
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
+  await form.getByLabel("Old address").fill("/stara-akce");
+  await form.getByLabel("New address").fill("/pages/doprava");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "/stara-akce" });
   await expect(row).toContainText("/pages/doprava");
-  await expect(row).toContainText("301");
+  await expect(row).toContainText("Permanent");
   await expectAccessible(page, "redirects");
   // Invalid targets are refused with the API's explanation.
-  await form.getByLabel("From path").fill("/x");
-  await form.getByLabel("To path").fill("https://evil.example");
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
+  await form.getByLabel("Old address").fill("/x");
+  await form.getByLabel("New address").fill("https://evil.example");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("same shop");
-  await row.getByRole("button", { name: /^Delete\s*: \/stara-akce$/ }).click();
+  await row.getByRole("button", { name: "Actions: /stara-akce" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
 });

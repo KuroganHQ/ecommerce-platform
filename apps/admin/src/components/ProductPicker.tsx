@@ -26,7 +26,11 @@ async function findProducts(ids: string[]): Promise<Product[]> {
 }
 
 /** Search-and-tick product selection (ids), for sale targets. */
-export function ProductPicker(props: { value: string[]; onChange: (ids: string[]) => void }) {
+export function ProductPicker(props: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  onPick?: (id: string, name: string) => void;
+}) {
   const [q, setQ] = createSignal("");
   const [ticked, setTicked] = createSignal<Record<string, Product>>({});
   const initial = [...props.value];
@@ -46,6 +50,7 @@ export function ProductPicker(props: { value: string[]; onChange: (ids: string[]
   }));
   const toggle = (p: Product, on: boolean) => {
     setTicked({ ...ticked(), [p.id]: p });
+    if (on) props.onPick?.(p.id, productName(p.name));
     props.onChange(on ? [...props.value, p.id] : props.value.filter((x) => x !== p.id));
   };
   const known = (id: string) => ticked()[id] ?? stored.data?.find((p) => p.id === id);

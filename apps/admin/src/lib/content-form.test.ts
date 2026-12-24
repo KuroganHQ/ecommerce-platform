@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  addWords,
   blankBlock,
-  countMenu,
+  inState,
   legalInput,
+  menuFromCategories,
   missingLabel,
   moveItem,
   pageInput,
-  parseSynonyms,
+  pageShopUrl,
+  pageState,
+  publishable,
   removeItem,
+  saveEffect,
+  searchState,
   slugify,
-  synonymsText,
+  synonymProblem,
   updateMenu,
   validContentHref,
 } from "./content-form.ts";
@@ -97,29 +103,65 @@ describe("content forms", () => {
     expect(a).not.toBe(b);
     expect(blankBlock("heading")).toEqual({ type: "heading", text: "", level: 2 });
   });
-  it("parses and round-trips synonyms, ignoring blank lines", () => {
-    expect(parseSynonyms(" boty, obuv\n\n shoes, footwear ")).toEqual({
-      groups: [
-        ["boty", "obuv"],
-        ["shoes", "footwear"],
-      ],
-    });
-    const groups = [["a", "b"]];
-    expect(parseSynonyms(synonymsText(groups))).toEqual({ groups });
+  it("adds typed words to a synonym group, split at commas and without repeats", () => {
+    expect(addWords(["boty"], " obuv, Boty,, tenisky ")).toEqual(["boty", "obuv", "tenisky"]);
+    expect(addWords([], "  ")).toEqual([]);
   });
-  it("matches server term and group boundaries", () => {
-    for (const s of [
-      "a",
-      "a,A",
-      "a,",
-      "a,b\t",
-      `${"x".repeat(51)},b`,
-      Array.from({ length: 21 }, (_, i) => `${i}`).join(","),
-    ])
-      expect(parseSynonyms(s).error).toBeDefined();
-    expect(parseSynonyms(Array(501).fill("a,b").join("\n")).error).toBe("groups");
-    expect(parseSynonyms(`${"😀".repeat(50)},b`).error).toBeUndefined();
-    expect(parseSynonyms("")).toEqual({ groups: [] });
+  it("matches the server's limits for synonym groups", () => {
+    expect(synonymProblem(["boty", "obuv"])).toBeUndefined();
+    expect(synonymProblem(["boty"])).toBe("tooFew");
+    expect(synonymProblem([])).toBe("tooFew");
+    expect(synonymProblem(Array.from({ length: 21 }, (_, i) => `${i}`))).toBe("tooMany");
+    expect(synonymProblem(["x".repeat(51), "b"])).toBe("tooLong");
+    expect(synonymProblem(["\u{1F600}".repeat(50), "b"])).toBeUndefined();
+  });
+  it("starts a menu from the two top levels of the category tree", () => {
+    const node = (id: string, children: { id: string; children: [] }[] = []) => ({ id, children });
+    expect(menuFromCategories([node("a", [{ id: "b", children: [] }]), node("c")])).toEqual([
+      {
+        link: { type: "category", id: "a" },
+        label_i18n: {},
+        children: [{ link: { type: "category", id: "b" }, label_i18n: {}, children: [] }],
+      },
+      { link: { type: "category", id: "c" }, label_i18n: {}, children: [] },
+    ]);
+  });
+  it("tells a scheduled page from a published one by its date", () => {
+    const now = new Date("2026-12-23T12:00:00Z");
+    const later = "2026-12-24T12:00:00Z";
+    const earlier = "2026-12-22T12:00:00Z";
+    expect(pageState({ status: "draft", published_at: later }, now)).toBe("draft");
+    expect(pageState({ status: "published", published_at: later }, now)).toBe("scheduled");
+    expect(pageState({ status: "published", published_at: earlier }, now)).toBe("published");
+    expect(pageState({ status: "published" }, now)).toBe("published");
+  });
+  it("publishes a scheduled page now, and schedules for the next morning", () => {
+    const now = new Date("2026-12-23T12:00:00Z");
+    const later = "2026-12-24T12:00:00Z";
+    const earlier = "2026-12-22T12:00:00Z";
+    expect(inState({ status: "published", published_at: later }, "published", now)).toEqual({
+      status: "published",
+      published_at: now.toISOString(),
+    });
+    expect(inState({ status: "draft", published_at: earlier }, "published", now)).toEqual({
+      status: "published",
+      published_at: earlier,
+    });
+    expect(inState({ status: "draft", published_at: null }, "published", now)).toEqual({
+      status: "published",
+      published_at: null,
+    });
+    expect(inState({ status: "draft", published_at: later }, "scheduled", now)).toEqual({
+      status: "published",
+      published_at: later,
+    });
+    const scheduled = inState({ status: "published", published_at: earlier }, "scheduled", now);
+    expect(pageState(scheduled, now)).toBe("scheduled");
+    expect(new Date(scheduled.published_at ?? "").getHours()).toBe(9);
+    expect(inState({ status: "published", published_at: earlier }, "draft", now)).toEqual({
+      status: "draft",
+      published_at: earlier,
+    });
   });
   it("updates menu children without changing siblings", () => {
     const child = { link: { type: "url" as const, url: "/a" }, children: [] };
@@ -127,7 +169,6 @@ describe("content forms", () => {
     const next = updateMenu(tree, [0, 0], (e) => ({ ...e, link: { type: "url", url: "/b" } }));
     expect(next[0]?.children?.[0]?.link).toEqual({ type: "url", url: "/b" });
     expect(tree[0]?.children?.[0]?.link).toEqual({ type: "url", url: "/a" });
-    expect(countMenu(tree)).toBe(3);
   });
   it("maps legal field and type labels and preserves product names", () => {
     const labels = { terms: "Terms", company_name: "Company name" };
@@ -136,5 +177,72 @@ describe("content forms", () => {
     expect(say("terms:cs (unfinished)")).toBe("Terms (Czech): not finished");
     expect(say("company_name")).toBe("Company name");
     expect(say("Blue shirt")).toBe("Blue shirt");
+  });
+});
+
+describe("the address of a page in the shop", () => {
+  const markets = {
+    shop_url: "https://shop.example",
+    items: [
+      { is_default: false, default_locale: "sk" },
+      { is_default: true, default_locale: "cs" },
+    ],
+  };
+  const page = (slug: Record<string, string>) => ({
+    kind: "page" as const,
+    status: "published" as const,
+    published_at: "2026-01-01T00:00:00Z",
+    slug,
+  });
+
+  it("uses the text in the language of the shop", () => {
+    expect(pageShopUrl(page({ sk: "o-nas-sk", cs: "o-nas" }), markets)).toBe(
+      "https://shop.example/pages/o-nas",
+    );
+  });
+
+  it("is missing when the page is not written in that language", () => {
+    expect(pageShopUrl(page({ sk: "o-nas-sk" }), markets)).toBeUndefined();
+  });
+});
+
+describe("what saving a page does", () => {
+  it("names the effect on the shop", () => {
+    expect(saveEffect(undefined, "draft")).toBe("saveDraft");
+    expect(saveEffect("draft", "published")).toBe("publishNow");
+    expect(saveEffect("published", "published")).toBe("updateLive");
+    expect(saveEffect("published", "draft")).toBe("takeDown");
+    expect(saveEffect("scheduled", "scheduled")).toBe("publishLater");
+  });
+});
+
+describe("a search without results", () => {
+  it("is new until a group has it, and used only once that group is saved", () => {
+    expect(searchState("Kafáč", [["hrnek"]], [])).toBe("new");
+    expect(searchState("Kafáč", [["hrnek", "kafáč"]], [["hrnek", "šálek"]])).toBe("unsaved");
+    expect(searchState("kafáč", [["hrnek", "kafáč"]], [["hrnek", "kafáč"]])).toBe("saved");
+    expect(searchState("kafáč", [], [["hrnek", "kafáč"]])).toBe("new");
+  });
+});
+
+describe("publishing a page now", () => {
+  const now = new Date("2026-03-03T10:00:00Z");
+  const page = (published_at: string | null) => ({ status: "published" as const, published_at });
+
+  it("sends the present time when there is no date", () => {
+    expect(publishable(page(null), "draft", now).published_at).toBe("2026-03-03T10:00:00.000Z");
+    expect(publishable(page(null), "scheduled", now).published_at).toBe("2026-03-03T10:00:00.000Z");
+  });
+
+  it("leaves the time of a page nobody saved yet to the server", () => {
+    expect(publishable(page(null), undefined, now).published_at).toBeNull();
+  });
+
+  it("leaves a chosen date and a page that is already public alone", () => {
+    const dated = page("2026-01-01T00:00:00Z");
+    expect(publishable(dated, "draft", now)).toBe(dated);
+    expect(publishable(page(null), "published", now).published_at).toBeNull();
+    const draft = { status: "draft" as const, published_at: null };
+    expect(publishable(draft, "draft", now)).toBe(draft);
   });
 });

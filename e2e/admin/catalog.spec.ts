@@ -53,13 +53,20 @@ test.afterAll(async () => {
   await context.close();
 });
 
+async function expectWorkingAs(p: Page, role: string): Promise<void> {
+  await expect(p.getByRole("link", { name: shop, exact: true }).first()).toBeVisible();
+  await p.getByRole("button", { name: "Account menu", exact: true }).click();
+  await expect(p.getByRole("menu").getByText(role, { exact: true })).toBeVisible();
+  await p.keyboard.press("Escape");
+}
+
 test("owner signs in with a magic link from Mailpit", async () => {
   await page.goto("/login");
   await expectAccessible(page, "login");
   await screenshot(page, "01-login");
   await signInWithLink(page, owner);
   await openPage(page, "Analytics");
-  await expect(page.getByText(`You are working in ${shop} as Owner.`)).toBeVisible();
+  await expectWorkingAs(page, "Owner");
   await expectAccessible(page, "dashboard");
   await screenshot(page, "02-dashboard");
 });
@@ -374,7 +381,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   await useEnglish(p);
   await signInWithLink(p, clerk);
   await openPage(p, "Analytics");
-  await expect(p.getByText(`You are working in ${shop} as Staff.`)).toBeVisible();
+  await expectWorkingAs(p, "Staff");
   await openPage(p, "Settings");
   const menu = mainMenu(p);
   await expect(menu.getByRole("link", { name: "Shop", exact: true })).toBeVisible();

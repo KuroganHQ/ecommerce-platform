@@ -389,6 +389,8 @@ pub(crate) async fn fetch(tx: &mut TenantTx, id: Uuid) -> Result<Experiment, Err
 pub struct ExperimentDetail {
     pub experiment: Experiment,
     pub readout: Option<Readout>,
+    /// What the home page says now where a `hero` change has a text of its own.
+    pub hero_now: Option<HeroCopy>,
 }
 
 /// The daily snapshot of a started experiment.
@@ -456,9 +458,14 @@ pub async fn get(
             variant: ArmReadout::new(s.counts.variant, v.arms.variant),
         }
     });
+    let hero_now = match &experiment.change {
+        Change::Hero { hero } => Some(pages::hero_now(tx, hero).await?),
+        _ => None,
+    };
     Ok(ExperimentDetail {
         experiment,
         readout,
+        hero_now,
     })
 }
 

@@ -1,8 +1,12 @@
 import {
   Alert,
+  Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
+  Collapse,
+  Icon,
   SelectField,
   showToast,
   Tabs,
@@ -16,17 +20,33 @@ import { AssistantLink } from "../components/AssistantLink.tsx";
 import { BlockEditor } from "../components/BlockEditor.tsx";
 import { ContentAsset } from "../components/ContentAsset.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
+import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { contentLocales, t } from "../i18n/index.ts";
-import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
+import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
-import { contentError } from "../lib/content-api.ts";
-import { pageInput, slugify } from "../lib/content-form.ts";
+import { firstContent, refusal } from "../lib/content-api.ts";
+import {
+  inState,
+  type PageState,
+  pageInput,
+  pageShopUrl,
+  pageState,
+  publishable,
+  saveEffect,
+  slugify,
+} from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput, toLocalInput } from "../lib/money.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
+import { useMarkets } from "../lib/queries.ts";
+import { STATE_TONE } from "./ContentPages.tsx";
 
 type Translation = Schemas["PageTranslation"];
+
+const STATES: readonly PageState[] = ["draft", "published", "scheduled"];
+const FOLDED_ERRORS = ["invalid_slug", "slug_taken", "invalid_seo"];
+
 export default function ContentEditor() {
   const params = useParams(),
     location = useLocation(),
@@ -44,6 +64,8 @@ export default function ContentEditor() {
     [error, setError] = createSignal<string>(),
     [locale, setLocale] = createSignal("cs");
   const [editedSlugs, setEditedSlugs] = createSignal<Set<string>>(new Set());
+  const [seoOpen, setSeoOpen] = createSignal(false);
+  const markets = useMarkets();
   const page = createQuery(() => ({
     queryKey: tenantKey("content-page", params.id),
     enabled: !!params.id,
@@ -54,6 +76,18 @@ export default function ContentEditor() {
         }),
       ),
   }));
+  const load = (p: Schemas["Page"]) => {
+    setDraft({
+      ...p,
+      translations: [
+        ...p.translations,
+        ...CONTENT_LOCALES.filter((l) => !p.translations.some((tr) => tr.locale === l)).map(
+          (locale) => ({ locale, title: "", slug: "", blocks: [] }),
+        ),
+      ],
+    });
+    setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
+  };
   createEffect(() => {
     const key = JSON.stringify(tenantKey("edit", params.id ?? location.pathname));
     if (loaded() === key) return;
@@ -62,17 +96,7 @@ export default function ContentEditor() {
       setEditedSlugs(new Set<string>());
       setLoaded(key);
     } else if (page.data) {
-      const p = page.data;
-      setDraft({
-        ...p,
-        translations: [
-          ...p.translations,
-          ...CONTENT_LOCALES.filter((l) => !p.translations.some((tr) => tr.locale === l)).map(
-            (locale) => ({ locale, title: "", slug: "", blocks: [] }),
-          ),
-        ],
-      });
-      setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
+      load(page.data);
       setLoaded(key);
     }
     setError(undefined);
@@ -112,14 +136,13 @@ export default function ContentEditor() {
   });
   const creation = submission();
   const save = createMutation(() => ({
-    mutationFn: async () => {
+    mutationFn: async (sent: Schemas["PageInput"]) => {
       setError(undefined);
-      const d = draft();
-      const body = pageInput(d);
+      const body = pageInput(publishable(sent, savedState()));
       const header = params.id ? tenantHeader() : creation.header(body);
       const key = tenantKey("content-pages");
       const detailKey = tenantKey("content-page");
-      const destination = base();
+      const destination = params.id ? undefined : base();
       const result = await (params.id
         ? unwrap(
             api.PUT("/admin/v1/pages/{id}", { params: { header, path: { id: params.id } }, body }),
@@ -127,58 +150,64 @@ export default function ContentEditor() {
         : unwrap(api.POST("/admin/v1/pages", { params: { header: creation.header(body) }, body })));
       return { result, key, detailKey, destination };
     },
-    onSuccess: async ({ result, key, detailKey, destination }) => {
+    onSuccess: async ({ result, key, detailKey, destination }, sent) => {
       qc.setQueryData([...detailKey, result.id], result);
       creation.done();
+      if (alive && !destination && draft() === sent) load(result);
       await qc.invalidateQueries({ queryKey: key });
       if (!alive) return;
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
-      navigate(destination);
+      if (destination) navigate(`${destination}/${result.id}`, { replace: true });
     },
-    onError: (e: unknown) => setError(contentError(e)),
+    onError: (e: unknown) => {
+      setError(refusal(e));
+      if (e instanceof ApiError && FOLDED_ERRORS.includes(e.code)) setSeoOpen(true);
+    },
   }));
+  const savedState = () => {
+    const now = saved();
+    return now && pageState(now);
+  };
+  const submit = () => {
+    const written = pageInput(draft()).translations;
+    const untitled = written.length ? written.find((tr) => !tr.title.trim()) : { locale: "cs" };
+    if (!untitled) return save.mutate(draft());
+    setLocale(untitled.locale);
+    setError(
+      t("content.titleMissing", {
+        language: t(`common.locale_${untitled.locale as "cs" | "sk" | "en"}`),
+      }),
+    );
+  };
+  const scheduled = () => pageState(draft()) === "scheduled";
+  const saved = () => (page.data?.id === params.id ? page.data : undefined);
+  const saveLabel = () => {
+    const effect = saveEffect(savedState(), pageState(draft()));
+    if (effect === "updateLive" && blog()) return t("content.save.updateLiveArticle");
+    const at = draft().published_at;
+    return t(`content.save.${effect}`, { date: at ? formatDateTime(at) : "" });
+  };
+  const seoSummary = (tr: Translation) =>
+    t(tr.seo_title?.trim() || tr.seo_description?.trim() ? "content.seoOwn" : "content.seoAuto");
+  const excerpt = (l: string) => (
+    <TextField
+      label={t("content.excerpt")}
+      description={t(blog() ? "content.excerptHint" : "content.excerptPageHint")}
+      multiline
+      maxLength={500}
+      value={translation(l).excerpt ?? ""}
+      onChange={(value) => update(l, { excerpt: value })}
+    />
+  );
   const editor = () => (
     <form
       id="content-form"
       class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        submit();
       }}
     >
-      <aside class="flex min-w-0 flex-col gap-4 @4xl:order-last">
-        <Card>
-          <div class="flex flex-col gap-5">
-            <SelectField
-              label={t("content.status")}
-              value={draft().status ?? "draft"}
-              options={[
-                { value: "draft", label: t("content.draft") },
-                { value: "published", label: t("content.published") },
-              ]}
-              onChange={(v) =>
-                setDraft((d) => ({ ...d, status: v === "published" ? "published" : "draft" }))
-              }
-            />
-            <DateTimeField
-              label={t("content.publishDate")}
-              value={toLocalInput(draft().published_at)}
-              onChange={(v) => setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }))}
-            />
-          </div>
-        </Card>
-        <Show when={blog()}>
-          <Card>
-            <ContentAsset
-              label={t("content.cover")}
-              value={draft().image_asset_id ?? ""}
-              onChange={(image_asset_id) =>
-                setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
-              }
-            />
-          </Card>
-        </Show>
-      </aside>
       <div class="flex min-w-0 flex-col gap-4">
         <Show when={draft().kind === "legal"}>
           <Alert tone="warning">{t("content.notice")}</Alert>
@@ -202,7 +231,16 @@ export default function ContentEditor() {
             onChange={setLocale}
             items={CONTENT_LOCALES.map((l) => ({
               value: l,
-              label: l.toUpperCase(),
+              label: (
+                <>
+                  {t(`common.locale_${l}`)}
+                  <Show when={translation(l).title.trim()}>
+                    <span class="ml-1 text-success-700" aria-hidden="true">
+                      •
+                    </span>
+                  </Show>
+                </>
+              ),
               content: () => (
                 <div class="flex flex-col gap-5 pt-4">
                   <Show when={translatable(l)}>
@@ -218,6 +256,7 @@ export default function ContentEditor() {
                   </Show>
                   <TextField
                     label={t("content.title")}
+                    maxLength={200}
                     value={translation(l).title}
                     onChange={(title) =>
                       update(l, {
@@ -226,49 +265,69 @@ export default function ContentEditor() {
                       })
                     }
                   />
-                  <TextField
-                    label={t("content.slug")}
-                    value={translation(l).slug}
-                    onChange={(slug) => {
-                      setEditedSlugs(new Set([...editedSlugs(), l]));
-                      update(l, { slug });
-                    }}
-                  />
-                  <TextField
-                    label={t("content.excerpt")}
-                    multiline
-                    value={translation(l).excerpt ?? ""}
-                    onChange={(excerpt) => update(l, { excerpt })}
-                  />
-                  <div class="grid gap-5 sm:grid-cols-2">
-                    <div class="relative">
-                      <Show when={params.id}>
-                        <AssistantLink
-                          class="absolute -top-1 right-0"
-                          name={t("assistant.seoTexts")}
-                          request={t(
-                            blog() ? "assistant.ask.articleSeo" : "assistant.ask.pageSeo",
-                            { language: t(`assistant.in_${l}`) },
-                          )}
-                        />
-                      </Show>
-                      <TextField
-                        label={t("content.seoTitle")}
-                        value={translation(l).seo_title ?? ""}
-                        onChange={(seo_title) => update(l, { seo_title })}
-                      />
-                    </div>
-                    <TextField
-                      label={t("content.seoDescription")}
-                      multiline
-                      value={translation(l).seo_description ?? ""}
-                      onChange={(seo_description) => update(l, { seo_description })}
-                    />
-                  </div>
+                  <Show when={blog()}>{excerpt(l)}</Show>
                   <BlockEditor
                     blocks={translation(l).blocks ?? []}
                     onChange={(blocks) => update(l, { blocks })}
                   />
+                  <section
+                    aria-label={t("content.seo")}
+                    class="rounded-md border border-border px-3 py-1"
+                  >
+                    <Collapse
+                      open={seoOpen()}
+                      onToggle={setSeoOpen}
+                      summary={
+                        <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+                          <span>{t("content.seo")}</span>
+                          <span class="min-w-0 truncate font-normal text-muted-foreground">
+                            {seoSummary(translation(l))}
+                          </span>
+                        </span>
+                      }
+                    >
+                      <div class="-ml-5 flex flex-col gap-5 pb-3">
+                        <TextField
+                          label={t("content.slug")}
+                          description={t("content.slugHint", {
+                            path: `${blog() ? "/blog" : "/pages"}/${translation(l).slug || "…"}`,
+                          })}
+                          value={translation(l).slug}
+                          onChange={(slug) => {
+                            setEditedSlugs(new Set([...editedSlugs(), l]));
+                            update(l, { slug });
+                          }}
+                        />
+                        <div class="relative">
+                          <Show when={params.id}>
+                            <AssistantLink
+                              class="absolute -top-1 right-0"
+                              name={t("assistant.seoTexts")}
+                              request={t(
+                                blog() ? "assistant.ask.articleSeo" : "assistant.ask.pageSeo",
+                                { language: t(`assistant.in_${l}`) },
+                              )}
+                            />
+                          </Show>
+                          <TextField
+                            label={t("content.seoTitle")}
+                            description={t("content.seoTitleHint")}
+                            maxLength={200}
+                            value={translation(l).seo_title ?? ""}
+                            onChange={(seo_title) => update(l, { seo_title })}
+                          />
+                        </div>
+                        <TextField
+                          label={t("content.seoDescription")}
+                          multiline
+                          maxLength={500}
+                          value={translation(l).seo_description ?? ""}
+                          onChange={(seo_description) => update(l, { seo_description })}
+                        />
+                        <Show when={!blog()}>{excerpt(l)}</Show>
+                      </div>
+                    </Collapse>
+                  </section>
                 </div>
               ),
             }))}
@@ -276,18 +335,95 @@ export default function ContentEditor() {
         </Card>
         <Show when={params.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
       </div>
+      <aside class="flex min-w-0 flex-col gap-4">
+        <Card labelledBy="visibility" title={t("content.visibility")}>
+          <div class="flex flex-col gap-5">
+            <SelectField
+              label={t("content.status")}
+              description={t(`content.stateHint.${pageState(draft())}`)}
+              value={pageState(draft())}
+              options={STATES.map((value) => ({ value, label: t(`content.${value}`) }))}
+              onChange={(v) => {
+                const state = STATES.find((x) => x === v) ?? "draft";
+                setDraft((d) => ({ ...d, ...inState(d, state) }));
+              }}
+            />
+            <Show when={scheduled() || blog()}>
+              <DateTimeField
+                label={t(scheduled() ? "content.publishOn" : "content.postDate")}
+                hint={scheduled() ? undefined : t("content.postDateHint")}
+                value={toLocalInput(draft().published_at)}
+                onChange={(v) => {
+                  if (scheduled() && !v) return;
+                  setDraft((d) => ({ ...d, published_at: fromLocalInput(v) }));
+                }}
+              />
+            </Show>
+          </div>
+        </Card>
+        <Show when={blog()}>
+          <Card>
+            <ContentAsset
+              label={t("content.cover")}
+              value={draft().image_asset_id ?? ""}
+              onChange={(image_asset_id) =>
+                setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
+              }
+            />
+          </Card>
+        </Show>
+      </aside>
+      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:col-span-2">
+        <Button type="submit" variant="confirm" loading={save.isPending}>
+          {saveLabel()}
+        </Button>
+      </div>
     </form>
   );
+  const texts = (field: "title" | "slug") =>
+    Object.fromEntries((saved()?.translations ?? []).map((tr) => [tr.locale, tr[field]]));
+  const shopUrl = () => {
+    const p = saved();
+    return p && pageShopUrl({ ...p, slug: texts("slug") }, markets.data);
+  };
   return (
     <>
       <PageHeader
-        title={t(params.id ? "content.editPage" : blog() ? "content.newPost" : "content.newPage")}
-        back={{ href: base(), label: t(blog() ? "content.blog" : "content.pages") }}
-        actions={
-          <Button type="submit" form="content-form" variant="confirm" loading={save.isPending}>
-            {t("common.save")}
-          </Button>
+        title={
+          saved()
+            ? firstContent(texts("title"))
+            : t(blog() ? "content.newPost" : params.id ? "content.page" : "content.newPage")
         }
+        back={{ href: base(), label: t(blog() ? "content.blog" : "content.pages") }}
+        description={
+          <Show when={saved()}>
+            {(p) => (
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Badge tone={STATE_TONE[pageState(p())]}>{t(`content.${pageState(p())}`)}</Badge>
+                <span>{t("content.updatedOn", { date: formatDateTime(p().updated_at) })}</span>
+              </span>
+            )}
+          </Show>
+        }
+        actions={
+          <Show when={shopUrl()}>
+            {(href) => (
+              <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
+                <Icon name="external-link" />
+                {t("content.viewInShop")}
+              </a>
+            )}
+          </Show>
+        }
+      />
+      <Jumps
+        label={t("content.parts")}
+        to={[
+          {
+            headingId: "visibility",
+            label: t(blog() ? "content.visibilityAndCover" : "content.visibility"),
+          },
+        ]}
       />
       <Show when={params.id} fallback={editor()}>
         <QueryState query={page}>{() => editor()}</QueryState>

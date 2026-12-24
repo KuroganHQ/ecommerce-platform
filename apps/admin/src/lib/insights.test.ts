@@ -4,7 +4,7 @@ import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
-import { detectionParams, measureText } from "./insights.ts";
+import { detectionParams, measureText, reportLink, sentenceKey } from "./insights.ts";
 
 const dictionaries = { cs, sk, en };
 type Locale = keyof typeof dictionaries;
@@ -13,10 +13,7 @@ const translator = (locale: Locale) =>
   i18n.translator(() => i18n.flatten(dictionaries[locale]), i18n.resolveTemplate);
 
 function sentence(d: Schemas["Detection"], locale: Locale): string {
-  return translator(locale)(`insights.${d.kind}`, detectionParams(d, locale)).replaceAll(
-    "\u00a0",
-    " ",
-  );
+  return translator(locale)(sentenceKey(d), detectionParams(d, locale)).replaceAll("\u00a0", " ");
 }
 
 function measure(d: Schemas["Detection"], m: Schemas["InsightMeasure"], locale: Locale): string {
@@ -70,15 +67,15 @@ describe("insight sentences", () => {
     );
   });
 
-  it("shows LCP and INP in milliseconds and CLS unitless, each against its good bound", () => {
+  it("says in plain words what is slow, each speed against its own limit", () => {
     expect(sentence(lcp, "en")).toBe(
-      "LCP p75 is 3,412 ms, above the good limit of 2,500 ms (412 measurements in the last 14 days).",
+      "A quarter of visitors waits longer than 3.4 s for the main content. Good is up to 2.5 s (412 measurements in the last 14 days).",
     );
     expect(sentence({ ...lcp, metric: "INP", p75: 340.4 }, "cs")).toBe(
-      "INP p75 je 340 ms, nad hranicí dobrého výsledku 200 ms (412 měření za posledních 14 dní).",
+      "U čtvrtiny návštěvníků stránka reaguje na klepnutí déle než 340 ms. Dobře je do 200 ms (412 měření za posledních 14 dní).",
     );
     expect(sentence({ ...lcp, metric: "CLS", p75: 0.234 }, "en")).toBe(
-      "CLS p75 is 0.23, above the good limit of 0.1 (412 measurements in the last 14 days).",
+      "For a quarter of visitors the content jumps by more than 0.23 while the page loads. Good is up to 0.1 (412 measurements in the last 14 days).",
     );
   });
 
@@ -98,9 +95,9 @@ describe("insight sentences", () => {
 describe("before/after measures", () => {
   it("states a funnel step's rate over the sessions that reached the step", () => {
     const m = { value: 0.059, samples: 1000 };
-    expect(measure(funnel, m, "en")).toBe("5.9% of 1,000 sessions");
-    expect(measure(funnel, m, "cs")).toBe("5,9 % z 1 000 relací");
-    expect(measure(funnel, m, "sk")).toBe("5,9 % z 1 000 relácií");
+    expect(measure(funnel, m, "en")).toBe("5.9% of 1,000 visits");
+    expect(measure(funnel, m, "cs")).toBe("5,9 % z 1 000 návštěv");
+    expect(measure(funnel, m, "sk")).toBe("5,9 % z 1 000 návštev");
   });
 
   it("states a product's add-to-cart rate over its views", () => {
@@ -112,13 +109,13 @@ describe("before/after measures", () => {
 
   it("states a page's p75 in the vital's unit over its measurements", () => {
     expect(measure(lcp, { value: 3412, samples: 412 }, "en")).toBe(
-      "p75 3,412 ms from 412 measurements",
+      "A quarter over 3.4 s (412 measurements)",
     );
     expect(measure({ ...lcp, metric: "INP" }, { value: 340.4, samples: 412 }, "cs")).toBe(
-      "p75 340 ms z 412 měření",
+      "Čtvrtina nad 340 ms (412 měření)",
     );
     expect(measure({ ...lcp, metric: "CLS" }, { value: 0.234, samples: 412 }, "sk")).toBe(
-      "p75 0,23 z 412 meraní",
+      "Štvrtina nad 0,23 (412 meraní)",
     );
   });
 
@@ -137,5 +134,28 @@ describe("before/after measures", () => {
     expect(measure(funnel, m, "en")).toBe("No data");
     expect(measure(product, m, "cs")).toBe("Žádná data");
     expect(measure(lcp, m, "sk")).toBe("Žiadne údaje");
+  });
+});
+
+describe("the part of Reports an insight comes from", () => {
+  it("opens exactly the days the insight counted", () => {
+    const seen = (detection: Schemas["Detection"]) =>
+      reportLink({ detection, last_detected_on: "2026-03-03" });
+    expect(seen(funnel)).toEqual({
+      part: "funnelTitle",
+      href: "/analytics?from=2026-02-25&to=2026-03-03#funnel",
+    });
+    expect(seen(lcp)).toEqual({
+      part: "webVitals",
+      href: "/analytics?from=2026-02-18&to=2026-03-03#web-vitals",
+    });
+    expect(seen(search)).toEqual({
+      part: "zeroSearches",
+      href: "/analytics?from=2026-02-18&to=2026-03-03#zero-searches",
+    });
+  });
+
+  it("is none for a product, which Reports cannot show alone", () => {
+    expect(reportLink({ detection: product, last_detected_on: "2026-03-03" })).toBeUndefined();
   });
 });

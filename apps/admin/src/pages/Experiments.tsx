@@ -6,20 +6,20 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
-  FieldGroup,
   hintClass,
   LoadingState,
   linkClass,
   Radio,
   SelectField,
   showToast,
+  Tabs,
   TextField,
 } from "@platform/ui";
 import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, locale, say, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import {
@@ -28,7 +28,7 @@ import {
   HERO_FIELDS,
   type HeroFields,
   heroCopy,
-  points,
+  perThousand,
   readoutMessage,
   STATUS_TONE,
   stopMessage,
@@ -52,12 +52,17 @@ const DONE = {
 } as const;
 const USABLE_STATUSES = ["ready", "published", "superseded"] as const;
 type Usable = Schemas["RevisionSummary"] & { status: (typeof USABLE_STATUSES)[number] };
+const SMALLEST_SHOWN_LOSS = 0.0001;
 const ARMS = ["control", "variant"] as const;
 
-const localeName = (code: string) =>
-  new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+const wide = "hidden @2xl:table-cell";
+
+const localeName = (code: string) => {
+  const name = new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+  return name.charAt(0).toLocaleUpperCase(locale()) + name.slice(1);
+};
 const fullName = (e: Experiment) =>
-  t("experiments.name", { name: e.name, version: String(e.version) });
+  e.version > 1 ? t("experiments.name", { name: e.name, version: String(e.version) }) : e.name;
 const usable = (r: Schemas["RevisionSummary"]): r is Usable =>
   Boolean(r.artifact_id) && (USABLE_STATUSES as readonly string[]).includes(r.status);
 const cookiePolicyOutdated = (e: unknown) =>
@@ -102,8 +107,9 @@ function ExperimentList() {
           <Show
             when={data.items.length > 0}
             fallback={
-              <Card aria-label={t("experiments.title")} class="max-w-5xl">
+              <Card aria-label={t("experiments.title")}>
                 <EmptyState
+                  icon="chart"
                   title={t("experiments.emptyTitle")}
                   description={t("experiments.emptyBody")}
                   action={newButton()}
@@ -111,56 +117,62 @@ function ExperimentList() {
               </Card>
             }
           >
-            <Card padding="none" class="max-w-5xl">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <caption class="sr-only">{t("experiments.title")}</caption>
-                  <thead>
-                    <tr>
-                      <Th>{t("experiments.columns.name")}</Th>
-                      <Th>{t("experiments.columns.change")}</Th>
-                      <Th>{t("experiments.columns.status")}</Th>
-                      <Th>{t("experiments.columns.started")}</Th>
-                      <Th>{t("experiments.columns.stopped")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={data.items}>
-                      {(e) => (
-                        <tr>
-                          <td class={tdClass}>
-                            <A
-                              href={`/experiments/${e.id}`}
-                              class={`${linkClass} font-semibold break-all`}
-                            >
-                              {fullName(e)}
-                            </A>
-                          </td>
-                          <td class={tdClass}>{say(changeMessage(e))}</td>
-                          <td class={tdClass}>
-                            <Badge tone={STATUS_TONE[e.status]}>
-                              {t(`experiments.status.${e.status}`)}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {e.started_at ? formatDateTime(e.started_at) : "—"}
-                          </td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {e.stopped_at ? formatDateTime(e.stopped_at) : "—"}
-                            <Show when={e.stop_reason}>
-                              {(r) => (
-                                <span class="block text-xs">
-                                  {t(`experiments.stopShort.${r()}`)}
+            <Card padding="none">
+              <table class={tableClass} aria-label={t("experiments.title")}>
+                <thead>
+                  <tr>
+                    <Th>{t("experiments.columns.name")}</Th>
+                    <Th class={wide}>{t("experiments.columns.change")}</Th>
+                    <Th>{t("experiments.columns.status")}</Th>
+                    <Th class={wide}>{t("experiments.columns.started")}</Th>
+                    <Th class={wide}>{t("experiments.columns.stopped")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={data.items}>
+                    {(e) => (
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A
+                            href={`/experiments/${e.id}`}
+                            class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                          >
+                            {fullName(e)}
+                          </A>
+                          <span class="block text-xs text-muted-foreground @2xl:hidden">
+                            {say(changeMessage(e))}
+                            <Show when={e.started_at}>
+                              {(at) => (
+                                <span class="figures">
+                                  {" · "}
+                                  {formatDate(at())}
                                 </span>
                               )}
                             </Show>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>{say(changeMessage(e))}</td>
+                        <td class={tdClass}>
+                          <Badge tone={STATUS_TONE[e.status]}>
+                            {t(`experiments.status.${e.status}`)}
+                          </Badge>
+                        </td>
+                        <td class={`${tdClass} ${wide} figures text-muted-foreground`}>
+                          {e.started_at ? formatDateTime(e.started_at) : "—"}
+                        </td>
+                        <td class={`${tdClass} ${wide} figures text-muted-foreground`}>
+                          {e.stopped_at ? formatDateTime(e.stopped_at) : "—"}
+                          <Show when={e.stop_reason}>
+                            {(r) => (
+                              <span class="block text-xs">{t(`experiments.stopShort.${r()}`)}</span>
+                            )}
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
             </Card>
           </Show>
         )}
@@ -188,6 +200,8 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
   const [hero, setHero] = createSignal<Record<string, HeroFields>>({});
   const [revision, setRevision] = createSignal("");
   const locales = () => [...new Set((markets.data?.items ?? []).flatMap((m) => m.locales))];
+  const [language, setLanguage] = createSignal("");
+  const shownLanguage = () => language() || locales()[0] || "";
   const ready = () => (revisions.data?.items ?? []).filter(usable);
   const revisionId = () => revision() || ready()[0]?.id || "";
   const [checked, setChecked] = createSignal(false);
@@ -200,6 +214,21 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
   const text = (l: string, f: keyof HeroFields) => hero()[l]?.[f] ?? "";
   const setText = (l: string, f: keyof HeroFields, v: string) =>
     setHero((h) => ({ ...h, [l]: { title: "", subtitle: "", cta: "", ...h[l], [f]: v } }));
+  const heroFields = (l: string) => (
+    <div class="flex flex-col gap-4 pt-4">
+      <For each={HERO_FIELDS}>
+        {(f) => (
+          <TextField
+            label={t(HERO_LABEL[f])}
+            value={text(l, f)}
+            onChange={(v) => setText(l, f, v)}
+            error={missing(l, f)}
+            maxLength={200}
+          />
+        )}
+      </For>
+    </div>
+  );
   const creation = submission();
 
   const create = createMutation(() => ({
@@ -260,8 +289,13 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
           e.preventDefault();
           const input = heroInput();
           if (kind() === "hero" && "missing" in input) {
+            const form = e.currentTarget;
             setChecked(true);
-            e.currentTarget.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+            if (!input.missing[shownLanguage()])
+              setLanguage(locales().find((l) => input.missing[l]) ?? "");
+            requestAnimationFrame(() =>
+              form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(),
+            );
             return;
           }
           create.mutate("copy" in input ? input.copy : undefined);
@@ -327,7 +361,7 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
                   onChange={setRevision}
                   options={ready().map((r) => ({
                     value: r.id,
-                    label: `${t("themes.revision", { number: r.number })} · ${t(`themes.statuses.${r.status}`)}`,
+                    label: `${t("themes.version", { number: r.number })} · ${t(`themes.changes.${r.change as "fork"}`)} · ${t(`themes.statuses.${r.status}`)}`,
                   }))}
                 />
               </Show>
@@ -338,23 +372,27 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
           <Show when={markets.isError}>
             <Alert tone="error">{errorMessage(markets.error)}</Alert>
           </Show>
-          <For each={locales()}>
-            {(l) => (
-              <FieldGroup legend={localeName(l)}>
-                <For each={HERO_FIELDS}>
-                  {(f) => (
-                    <TextField
-                      label={t(HERO_LABEL[f])}
-                      value={text(l, f)}
-                      onChange={(v) => setText(l, f, v)}
-                      error={missing(l, f)}
-                      maxLength={200}
-                    />
-                  )}
-                </For>
-              </FieldGroup>
-            )}
-          </For>
+          <Show when={locales().length > 0}>
+            <Tabs
+              label={t("experiments.form.languages")}
+              value={shownLanguage()}
+              onChange={setLanguage}
+              items={locales().map((l) => ({
+                value: l,
+                label: (
+                  <>
+                    {localeName(l)}
+                    <Show when={HERO_FIELDS.some((f) => text(l, f).trim())}>
+                      <span class="ml-1 text-success-700" aria-hidden="true">
+                        •
+                      </span>
+                    </Show>
+                  </>
+                ),
+                content: () => heroFields(l),
+              }))}
+            />
+          </Show>
         </Show>
         <Show when={create.error && !nameError()}>
           <Alert tone="error">{errorMessage(create.error)}</Alert>
@@ -406,33 +444,34 @@ function ExperimentDetail(props: { id: string }) {
   }));
   const pending = (a: Action) => action.isPending && action.variables === a;
 
+  const experiment = () => detail.data?.experiment;
+  const won = () => {
+    const state = detail.data?.readout?.state;
+    return state?.state === "winner" && state.arm === "variant";
+  };
+  const canPromote = (e: Experiment) => e.change.kind !== "component" && promotable(e);
+  const promote = (e: Experiment) =>
+    e.change.kind === "theme"
+      ? {
+          label: t("experiments.actions.promoteTheme", { number: e.change.revision_number }),
+          title: t("experiments.actions.promoteThemeTitle", { number: e.change.revision_number }),
+          body: t("experiments.actions.promoteThemeBody", { number: e.change.revision_number }),
+        }
+      : {
+          label: t("experiments.actions.promoteHero"),
+          title: t("experiments.actions.promoteHeroTitle"),
+          body: t("experiments.actions.promoteHeroBody"),
+        };
+
   return (
     <>
       <PageHeader
         title={detail.data ? fullName(detail.data.experiment) : t("experiments.title")}
         back={{ href: "/experiments", label: t("experiments.title") }}
-      />
-      {/* Mounted once, so a refetch updates the readout's live region instead of replacing it. */}
-      <Show when={detail.data} fallback={<QueryState query={detail}>{() => null}</QueryState>}>
-        {(d) => {
-          const e = () => d().experiment;
-          const promote = () => {
-            const c = e().change;
-            return c.kind === "theme"
-              ? {
-                  label: t("experiments.actions.promoteTheme", { number: c.revision_number }),
-                  title: t("experiments.actions.promoteThemeTitle", { number: c.revision_number }),
-                  body: t("experiments.actions.promoteThemeBody", { number: c.revision_number }),
-                }
-              : {
-                  label: t("experiments.actions.promoteHero"),
-                  title: t("experiments.actions.promoteHeroTitle"),
-                  body: t("experiments.actions.promoteHeroBody"),
-                };
-          };
-          return (
-            <div class="flex max-w-5xl flex-col gap-4">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        description={
+          <Show when={experiment()}>
+            {(e) => (
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={STATUS_TONE[e().status]}>
                   {t(`experiments.status.${e().status}`)}
                 </Badge>
@@ -443,10 +482,87 @@ function ExperimentDetail(props: { id: string }) {
                     </span>
                   )}
                 </Show>
-              </div>
+              </span>
+            )}
+          </Show>
+        }
+        actions={
+          <Show when={can("admin") && experiment()}>
+            {(e) => (
+              <>
+                <Show when={e().status === "running"}>
+                  <Button
+                    variant="danger"
+                    category="secondary"
+                    loading={pending("stop")}
+                    disabled={action.isPending}
+                    onClick={() => setConfirm("stop")}
+                  >
+                    {t("experiments.actions.stop")}
+                  </Button>
+                </Show>
+                <Show when={canPromote(e())}>
+                  <span class="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant={won() ? "confirm" : "default"}
+                      loading={pending("promote")}
+                      disabled={action.isPending}
+                      onClick={() => setConfirm("promote")}
+                    >
+                      {promote(e()).label}
+                    </Button>
+                    <Show when={e().status === "running"}>
+                      <span class="text-sm text-muted-foreground">
+                        {t(
+                          detail.data?.readout?.state.state === "collecting"
+                            ? "experiments.actions.endsUndecided"
+                            : "experiments.actions.endsTest",
+                        )}
+                      </span>
+                    </Show>
+                  </span>
+                </Show>
+                <Show when={e().status === "draft"}>
+                  <Button
+                    variant="confirm"
+                    loading={pending("start")}
+                    disabled={action.isPending}
+                    onClick={() => action.mutate("start")}
+                  >
+                    {t("experiments.actions.start")}
+                  </Button>
+                </Show>
+              </>
+            )}
+          </Show>
+        }
+      />
+      {/* Mounted once, so a refetch updates the readout's live region instead of replacing it. */}
+      <Show when={detail.data} fallback={<QueryState query={detail}>{() => null}</QueryState>}>
+        {(d) => {
+          const e = () => d().experiment;
+          return (
+            <div class="flex flex-col gap-4">
+              <Show when={action.error}>
+                {(err) => (
+                  <Alert tone="error">
+                    {errorMessage(err())}
+                    <Show when={cookiePolicyOutdated(err())}>
+                      {" "}
+                      <A href="/content/legal" class={linkClass}>
+                        {t("experiments.cookieLink")}
+                      </A>
+                    </Show>
+                  </Alert>
+                )}
+              </Show>
+              <ReadoutCard detail={d()} />
               <Card labelledBy="experiment-change-h" title={t("experiments.changeTitle")}>
                 <div class="flex flex-col gap-4">
-                  <ChangeView experiment={e()} />
+                  <ChangeView
+                    experiment={e()}
+                    now={e().promoted_at ? undefined : (d().hero_now ?? undefined)}
+                  />
                   <Show when={stopMessage(e(), locale())}>
                     {(m) => <p class="text-sm text-foreground">{say(m())}</p>}
                   </Show>
@@ -457,60 +573,11 @@ function ExperimentDetail(props: { id: string }) {
                       </p>
                     )}
                   </Show>
-                  <Show when={action.error}>
-                    {(err) => (
-                      <Alert tone="error">
-                        {errorMessage(err())}
-                        <Show when={cookiePolicyOutdated(err())}>
-                          {" "}
-                          <A href="/content/legal" class={linkClass}>
-                            {t("experiments.cookieLink")}
-                          </A>
-                        </Show>
-                      </Alert>
-                    )}
-                  </Show>
-                  <Show when={can("admin")}>
-                    <Show when={e().change.kind === "component" && promotable(e())}>
-                      <Alert tone="info">{t("experiments.actions.componentNote")}</Alert>
-                    </Show>
-                    <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap empty:hidden">
-                      <Show when={e().status === "draft"}>
-                        <Button
-                          variant="confirm"
-                          loading={pending("start")}
-                          disabled={action.isPending}
-                          onClick={() => action.mutate("start")}
-                        >
-                          {t("experiments.actions.start")}
-                        </Button>
-                      </Show>
-                      <Show when={e().change.kind !== "component" && promotable(e())}>
-                        <Button
-                          variant="confirm"
-                          loading={pending("promote")}
-                          disabled={action.isPending}
-                          onClick={() => setConfirm("promote")}
-                        >
-                          {promote().label}
-                        </Button>
-                      </Show>
-                      <Show when={e().status === "running"}>
-                        <Button
-                          variant="danger"
-                          category="secondary"
-                          loading={pending("stop")}
-                          disabled={action.isPending}
-                          onClick={() => setConfirm("stop")}
-                        >
-                          {t("experiments.actions.stop")}
-                        </Button>
-                      </Show>
-                    </div>
+                  <Show when={can("admin") && e().change.kind === "component" && promotable(e())}>
+                    <Alert tone="info">{t("experiments.actions.componentNote")}</Alert>
                   </Show>
                 </div>
               </Card>
-              <ReadoutCard detail={d()} />
               <ConfirmDialog
                 open={confirm() === "stop"}
                 onOpenChange={(o) => !o && setConfirm(undefined)}
@@ -525,15 +592,15 @@ function ExperimentDetail(props: { id: string }) {
               <ConfirmDialog
                 open={confirm() === "promote"}
                 onOpenChange={(o) => !o && setConfirm(undefined)}
-                title={promote().title}
+                title={promote(e()).title}
                 description={[
                   say(readoutMessage(d(), locale())),
-                  promote().body,
+                  promote(e()).body,
                   e().status === "running" ? t("experiments.actions.promoteStops") : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                confirmLabel={promote().label}
+                confirmLabel={promote(e()).label}
                 cancelLabel={t("common.cancel")}
                 pending={action.isPending}
                 onConfirm={() => action.mutate("promote")}
@@ -546,7 +613,7 @@ function ExperimentDetail(props: { id: string }) {
   );
 }
 
-function ChangeView(props: { experiment: Experiment }) {
+function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | undefined }) {
   const change = () => props.experiment.change;
   return (
     <Show
@@ -570,22 +637,44 @@ function ChangeView(props: { experiment: Experiment }) {
             <p class="text-sm text-foreground">{say(changeMessage(props.experiment))}</p>
             <For each={locales()}>
               {(l) => (
-                <section class="flex flex-col gap-1">
-                  <h3 class="text-sm font-semibold text-heading">{localeName(l)}</h3>
-                  <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-                    <For each={HERO_FIELDS}>
-                      {(f) => (
-                        <Show when={hero()[f]?.[l]}>
-                          {(text) => (
-                            <>
-                              <dt class="text-muted-foreground">{t(HERO_LABEL[f])}</dt>
-                              <dd class="break-words">{text()}</dd>
-                            </>
-                          )}
+                <section class="overflow-x-auto rounded-md border border-border">
+                  <table class={tableClass} aria-label={localeName(l)}>
+                    <thead>
+                      <tr>
+                        <Th>{localeName(l)}</Th>
+                        <Show when={props.now}>
+                          <Th>{t("experiments.textNow")}</Th>
                         </Show>
-                      )}
-                    </For>
-                  </dl>
+                        <Th>{t("experiments.textNew")}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={HERO_FIELDS}>
+                        {(f) => (
+                          <Show when={hero()[f]?.[l]}>
+                            {(text) => (
+                              <tr>
+                                <th
+                                  scope="row"
+                                  class={`${tdClass} text-left font-normal text-muted-foreground`}
+                                >
+                                  {t(HERO_LABEL[f])}
+                                </th>
+                                <Show when={props.now}>
+                                  {(now) => (
+                                    <td class={`${tdClass} break-words`}>{now()[f]?.[l] ?? "—"}</td>
+                                  )}
+                                </Show>
+                                <td class={`${tdClass} font-semibold text-heading break-words`}>
+                                  {text()}
+                                </td>
+                              </tr>
+                            )}
+                          </Show>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
                 </section>
               )}
             </For>
@@ -599,12 +688,27 @@ function ChangeView(props: { experiment: Experiment }) {
 function ReadoutCard(props: { detail: Detail }) {
   const num = (n: number) => formatNumber(n, locale());
   const rate = (r: number | null | undefined) => (r == null ? "—" : formatPercent(r, locale()));
+  type Arm = Schemas["Readout"]["control"];
+  const rows = (r: Schemas["Readout"]) =>
+    (
+      [
+        ["assigned", (a: Arm) => num(a.assigned)],
+        ["counted", (a: Arm) => num(a.subjects)],
+        ["buyers", (a: Arm) => num(a.converters)],
+        ["rate", (a: Arm) => rate(a.conversion_rate)],
+        ["best", (a: Arm) => (a.subjects ? flooredChance(a.p_best, locale()) : "—")],
+        ["loss", (a: Arm) => (a.subjects ? perThousand(a.expected_loss, locale()) : "—")],
+      ] as const
+    ).map(([key, value]) => ({ key, values: ARMS.map((side) => value(r[side])) }));
   return (
     <Card labelledBy="experiment-readout-h" title={t("experiments.readout.title")}>
       <div class="flex flex-col gap-3">
         <p aria-live="polite" class="text-base font-semibold text-heading">
           {say(readoutMessage(props.detail, locale()))}
         </p>
+        <Show when={props.detail.experiment.status === "draft"}>
+          <p class="text-sm text-muted-foreground">{t("experiments.readout.draftHint")}</p>
+        </Show>
         <Show when={props.detail.readout}>
           {(r) => (
             <>
@@ -612,61 +716,45 @@ function ReadoutCard(props: { detail: Detail }) {
                 {t("experiments.readout.asOf", { date: formatDateTime(r().as_of) })}{" "}
                 {t("experiments.readout.countedHint")}
               </p>
-              <section
-                aria-labelledby="experiment-readout-caption"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
-                tabIndex={0}
-                class="overflow-x-auto rounded-md border border-border"
-              >
+              <div class="overflow-hidden rounded-md border border-border">
                 <table class={tableClass}>
-                  <caption id="experiment-readout-caption" class="sr-only">
-                    {t("experiments.readout.caption")}
-                  </caption>
+                  <caption class="sr-only">{t("experiments.readout.caption")}</caption>
                   <thead>
                     <tr>
-                      <Th>{t("experiments.readout.columns.version")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.assigned")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.counted")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.buyers")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.rate")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.best")}</Th>
-                      <Th class="text-right">{t("experiments.readout.columns.loss")}</Th>
+                      <Th srOnly>{t("experiments.readout.measure")}</Th>
+                      <For each={ARMS}>
+                        {(side) => <Th class="text-right">{t(`experiments.readout.${side}`)}</Th>}
+                      </For>
                     </tr>
                   </thead>
                   <tbody>
-                    <For each={ARMS}>
-                      {(side) => {
-                        const a = () => r()[side];
-                        return (
-                          <tr>
-                            <th
-                              scope="row"
-                              class={`${tdClass} text-left font-semibold whitespace-nowrap text-heading`}
-                            >
-                              {t(`experiments.readout.${side}`)}
-                            </th>
-                            <td class={`${tdClass} figures text-right`}>{num(a().assigned)}</td>
-                            <td class={`${tdClass} figures text-right`}>{num(a().subjects)}</td>
-                            <td class={`${tdClass} figures text-right`}>{num(a().converters)}</td>
-                            <td class={`${tdClass} figures text-right`}>
-                              {rate(a().conversion_rate)}
-                            </td>
-                            <td class={`${tdClass} figures text-right`}>
-                              {flooredChance(a().p_best, locale())}
-                            </td>
-                            <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                              {t("experiments.readout.points", {
-                                n: points(a().expected_loss, locale()),
-                              })}
-                            </td>
-                          </tr>
-                        );
-                      }}
+                    <For each={rows(r())}>
+                      {(row) => (
+                        <tr>
+                          <th scope="row" class={`${tdClass} text-left font-normal`}>
+                            {t(`experiments.readout.columns.${row.key}`)}
+                          </th>
+                          <For each={row.values}>
+                            {(value) => (
+                              <td class={`${tdClass} figures text-right text-heading`}>{value}</td>
+                            )}
+                          </For>
+                        </tr>
+                      )}
                     </For>
                   </tbody>
                 </table>
-              </section>
-              <p class="text-sm text-muted-foreground">{t("experiments.readout.lossHint")}</p>
+              </div>
+              <Show when={r().variant.subjects}>
+                <p class="text-sm text-muted-foreground">
+                  {t(
+                    r().variant.expected_loss < SMALLEST_SHOWN_LOSS
+                      ? "experiments.readout.lossNone"
+                      : "experiments.readout.lossHint",
+                    { variant: perThousand(r().variant.expected_loss, locale()) },
+                  )}
+                </p>
+              </Show>
             </>
           )}
         </Show>

@@ -1,7 +1,26 @@
-import { formatNumber, formatPercent, formatVital, THRESHOLDS } from "./analytics.ts";
+import { daysUntil, formatNumber, formatPercent, formatVital, THRESHOLDS } from "./analytics.ts";
 import type { Schemas } from "./api.ts";
 
 type Detection = Schemas["Detection"];
+
+export const sentenceKey = (d: Detection) =>
+  d.kind === "slow_page"
+    ? (`insights.slow_page.${d.metric}` as const)
+    : (`insights.${d.kind}` as const);
+
+const REPORT_PARTS = {
+  funnel_drop: { part: "funnelTitle", id: "funnel", days: 7 },
+  slow_page: { part: "webVitals", id: "web-vitals", days: 14 },
+  zero_result_search: { part: "zeroSearches", id: "zero-searches", days: 14 },
+} as const;
+
+export function reportLink(insight: Pick<Schemas["Insight"], "detection" | "last_detected_on">) {
+  const { kind } = insight.detection;
+  if (kind === "low_add_to_cart") return undefined;
+  const { part, id, days } = REPORT_PARTS[kind];
+  const { from, to } = daysUntil(insight.last_detected_on, days);
+  return { part, href: `/analytics?from=${from}&to=${to}#${id}` };
+}
 
 export function detectionParams(d: Detection, locale: string): Record<string, string> {
   const num = (n: number) => formatNumber(n, locale);
@@ -25,7 +44,6 @@ export function detectionParams(d: Detection, locale: string): Record<string, st
       };
     case "slow_page":
       return {
-        metric: d.metric,
         p75: formatVital(d.metric, d.p75, locale),
         bound: formatVital(d.metric, THRESHOLDS[d.metric]?.[0] ?? 0, locale),
         samples: num(d.samples),
