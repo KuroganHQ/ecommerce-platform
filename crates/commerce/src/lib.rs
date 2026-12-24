@@ -41,6 +41,7 @@ pub mod money;
 pub mod notifications;
 pub mod ops;
 pub mod order_access;
+pub mod order_edits;
 pub mod orders;
 pub mod payments;
 pub mod portability;

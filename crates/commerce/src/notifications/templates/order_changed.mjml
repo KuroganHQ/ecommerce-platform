@@ -1,0 +1,19 @@
+{% extends "order.mjml" %}
+{% block heading %}{{ t("order_changed.heading", number=order.number) }}{% endblock %}
+{% block intro %}
+        <mj-text>{{ t("order_changed.intro", shop=brand.shop_name) }}</mj-text>
+{% endblock %}
+{% block after_summary %}
+{%- if bank %}
+{% include "bank_transfer.mjml" %}
+{%- endif %}
+{%- if pay_until %}
+        <mj-text>{{ t("order_confirmation.pay_until", date=pay_until) }}</mj-text>
+{%- elif cod %}
+        <mj-text>{{ t("order_confirmation.cod") }}</mj-text>
+{%- endif %}
+{%- if replaced %}
+        <mj-text>{{ t("order_changed.replaced") }}</mj-text>
+{%- endif %}
+{% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}

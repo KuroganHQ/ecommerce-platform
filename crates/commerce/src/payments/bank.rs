@@ -341,6 +341,36 @@ pub(crate) struct Instructions {
     pub qr_payload: Option<String>,
 }
 
+impl Instructions {
+    fn with_qr(mut self) -> Result<Self, Error> {
+        let qr = qr::payload(&Transfer {
+            iban: &self.iban,
+            bic: self.bic.as_deref(),
+            amount_minor: self.amount_minor,
+            currency: &self.currency,
+            variable_symbol: &self.variable_symbol,
+            message: &self.message,
+            beneficiary: &self.account_name,
+        })?;
+        self.qr_kind = qr.as_ref().map(|(k, _)| *k);
+        self.qr_payload = qr.map(|(_, p)| p);
+        Ok(self)
+    }
+}
+
+pub(crate) fn for_amount(instructions: Value, amount_minor: i64) -> Result<Value, Error> {
+    let bad = |e: serde_json::Error| Error::Internal(format!("stored instructions: {e}"));
+    let old: Instructions = serde_json::from_value(instructions).map_err(bad)?;
+    serde_json::to_value(
+        Instructions {
+            amount_minor,
+            ..old
+        }
+        .with_qr()?,
+    )
+    .map_err(bad)
+}
+
 /// The bank details of a new bank-transfer attempt.
 #[derive(Debug, Clone)]
 pub(crate) struct Details {
@@ -373,15 +403,6 @@ pub(crate) async fn prepare(
         ));
     }
     let message: String = format!("{shop_name} {vs}").chars().take(60).collect();
-    let qr = qr::payload(&Transfer {
-        iban: &acc.iban,
-        bic: acc.bic.as_deref(),
-        amount_minor,
-        currency,
-        variable_symbol: &vs,
-        message: &message,
-        beneficiary: &acc.account_name,
-    })?;
     let instructions = Instructions {
         iban: acc.iban,
         bic: acc.bic,
@@ -390,9 +411,10 @@ pub(crate) async fn prepare(
         amount_minor,
         currency: currency.to_owned(),
         message,
-        qr_kind: qr.as_ref().map(|(k, _)| *k),
-        qr_payload: qr.map(|(_, p)| p),
-    };
+        qr_kind: None,
+        qr_payload: None,
+    }
+    .with_qr()?;
     Ok(Details {
         account_id: acc.id,
         variable_symbol: vs,
@@ -816,7 +838,7 @@ pub async fn resolve(
                 .and_then(|n| n.parse().ok())
                 .ok_or_else(|| invalid(CODE, "assign needs the order number"))?;
             let a = sqlx::query!(
-                "SELECT a.id, a.order_id, a.currency, a.bank_account_id, a.amount_minor
+                "SELECT a.id, a.order_id, a.currency, a.bank_account_id
                  FROM payment_attempts a JOIN orders o ON o.id = a.order_id
                  WHERE o.number = $1 AND a.method = 'bank_transfer'
                  ORDER BY a.created_at DESC LIMIT 1",
@@ -836,10 +858,11 @@ pub async fn resolve(
                 return Err(invalid(CODE, "the order is in another currency"));
             }
             crate::orders::lock(tx, a.order_id).await?;
-            if line.amount_minor != a.amount_minor {
+            let asked = super::attempt(tx, a.id).await?.amount_minor;
+            if line.amount_minor != asked {
                 // A different amount becomes a partial/over payment of that order: accepting
                 // it is a separate, explicit decision.
-                let (status, reason) = if line.amount_minor < a.amount_minor {
+                let (status, reason) = if line.amount_minor < asked {
                     (TxStatus::Partial, TxReason::AmountShort)
                 } else {
                     (TxStatus::Overpaid, TxReason::AmountOver)

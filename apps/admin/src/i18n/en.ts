@@ -1320,6 +1320,7 @@ export const en = {
       "ČNB exchange rate not published yet; the invoice will be issued automatically",
     credit_note_issued: "Credit note {{number}} issued",
     address_changed: "Delivery address changed",
+    items_changed: "Items changed",
     withdrawal_declared: "Customer withdrew from the purchase",
     withdrawal_goods_received: "Returned goods received",
     withdrawal_proof_received: "Customer proved the goods were sent back",
@@ -2995,6 +2996,7 @@ export const en = {
     did: {
       order: {
         address_changed: "Changed the delivery address of order",
+        items_changed: "Changed the items of order",
         cancelled: "Cancelled order",
         cod_collected: "Recorded cash on delivery as collected for order",
         cod_delivered: "Recorded the parcel as delivered for order",

@@ -9981,6 +9981,170 @@
         ]
       }
     },
+    "/admin/v1/orders/{id}/edits": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Changes the items of an order without an invoice: an unpaid card or bank transfer order, or\ncash on delivery without a parcel label. The payment request follows the new total. Any staff\nmember; needs an `Idempotency-Key`.",
+        "operationId": "edit_order",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderEditInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEditPreview"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutdatedOrderEdit"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_variant | invalid_quantity | nothing_to_change",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/orders/{id}/edits/preview": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "What a change of the items would cost, without changing the order. Any staff member.",
+        "operationId": "preview_edit",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEditPreview"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "order_paid | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_variant | invalid_quantity | nothing_to_change",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/orders/{id}/exception/refund": {
       "post": {
         "tags": [
@@ -29687,6 +29851,7 @@
               "order.cod_remitted",
               "order.created",
               "order.exception_resolved",
+              "order.items_changed",
               "refund.created",
               "withdrawal.goods_received",
               "cod_report.imported",
@@ -31779,6 +31944,35 @@
           },
           "locale": {
             "type": "string"
+          }
+        }
+      },
+      "ChangedItem": {
+        "type": "object",
+        "description": "Pieces a change adds or removes, with what the customer pays or paid for them.",
+        "required": [
+          "sku",
+          "name",
+          "options_label",
+          "quantity",
+          "total"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options_label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyView"
           }
         }
       },
@@ -37944,6 +38138,24 @@
           }
         }
       },
+      "ItemChanges": {
+        "type": "object",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewLine"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineQuantity"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ItemProblem": {
         "type": "object",
         "required": [
@@ -38353,6 +38565,26 @@
             "description": "`null` once the product is deleted."
           }
         }
+      },
+      "LineQuantity": {
+        "type": "object",
+        "description": "How many pieces of an order line the order should have.",
+        "required": [
+          "order_line_id",
+          "quantity"
+        ],
+        "properties": {
+          "order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 removes the line. Pieces above the current quantity are added at today's price, on a\nline of their own."
+          }
+        },
+        "additionalProperties": false
       },
       "LineUpdate": {
         "type": "object",
@@ -40699,6 +40931,70 @@
           }
         }
       },
+      "OrderEditInput": {
+        "type": "object",
+        "required": [
+          "changes",
+          "confirmation"
+        ],
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/ItemChanges"
+          },
+          "confirmation": {
+            "type": "string",
+            "description": "`confirmation` of the preview staff confirmed."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderEditPreview": {
+        "type": "object",
+        "required": [
+          "added",
+          "removed",
+          "vat",
+          "old_total",
+          "new_total",
+          "difference",
+          "confirmation"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          },
+          "confirmation": {
+            "type": "string",
+            "description": "Send it back to apply exactly this change. Another change of the order or of a price makes\nit invalid."
+          },
+          "difference": {
+            "$ref": "#/components/schemas/MoneyView",
+            "description": "Negative when the order gets cheaper."
+          },
+          "new_total": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "old_total": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          },
+          "vat": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VatRow"
+            },
+            "description": "VAT of the changed order per rate."
+          }
+        }
+      },
       "OrderEventView": {
         "type": "object",
         "description": "One `order_events` row.",
@@ -41106,6 +41402,30 @@
           "succeeded",
           "failed"
         ]
+      },
+      "OutdatedOrderEdit": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Problem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "preview": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderEditPreview",
+                    "description": "Only with `order_changed`, and only while the change can still be priced."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A refused change with what it would cost now."
       },
       "OverlappingSale": {
         "type": "object",

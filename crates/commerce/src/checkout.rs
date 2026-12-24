@@ -66,7 +66,7 @@ const VIES_OUTAGE_HOLDS: chrono::Duration = chrono::Duration::minutes(5);
 /// The first order number of a tenant.
 pub const FIRST_NUMBER: i64 = 100_001;
 const MAX_NOTE: usize = 1000;
-const STAFF_ORDER_PAYMENT_DAYS: i64 = 7;
+pub(crate) const STAFF_ORDER_PAYMENT_DAYS: i64 = 7;
 
 /// The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -1448,7 +1448,7 @@ pub(crate) fn order_vars(o: &OrderView, url: String) -> Value {
     })
 }
 
-fn due(o: &OrderView) -> Option<String> {
+pub(crate) fn due(o: &OrderView) -> Option<String> {
     o.payment.expires_at.map(|d| match o.locale.as_str() {
         "en" => d.format("%Y-%m-%d").to_string(),
         _ => d.format("%-d. %-m. %Y").to_string(),
@@ -1456,7 +1456,7 @@ fn due(o: &OrderView) -> Option<String> {
 }
 
 /// Bank-transfer instructions for `bank_transfer.mjml` (null for other methods).
-fn bank_vars(o: &OrderView) -> Value {
+pub(crate) fn bank_vars(o: &OrderView) -> Value {
     let Some(b) = &o.payment.bank_transfer else {
         return Value::Null;
     };

@@ -306,6 +306,39 @@ async fn a_confirmed_company_abroad_sees_and_pays_the_price_without_vat(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn staff_change_the_items_of_an_exempt_order_without_adding_vat(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, Some(slovak_company())).await;
+    let (_, placed) = c.place(&cart, &view, "k").await;
+    let line = c.order(&placed).await["lines"][0]["id"].clone();
+    testkit::staff(&c.runtime, c.shop.tenant, "employee", "staff").await;
+    let token = sign(&claims("employee"));
+    let url = format!(
+        "/admin/v1/orders/{}/edits",
+        placed["order_id"].as_str().unwrap()
+    );
+    let send = async |url: &str, body: Value| {
+        let call = Call::post(url, body).token(&token).tenant(c.shop.tenant);
+        let (status, body, _) = call.key("edit").send(&c.s).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let changes = json!({"lines": [{"order_line_id": line, "quantity": 2}],
+                         "add": [{"variant_id": c.shop.variants[1]}]});
+    let shown = send(&format!("{url}/preview"), changes.clone()).await;
+    let confirmed = json!({"changes": changes, "confirmation": shown["confirmation"]});
+    send(&url, confirmed).await;
+    let order = c.order(&placed).await;
+    assert_eq!(order["total"]["amount_minor"], 1_651);
+    assert_eq!(order["vat_total"]["amount_minor"], 0);
+    assert_eq!(order["vat_decision"]["reason"], "vat_number_confirmed");
+    assert_eq!(order["lines"][0]["total"]["amount_minor"], 846);
+    assert_eq!(order["lines"][1]["total"]["amount_minor"], 488);
+    assert_eq!(order["shipping_total"]["amount_minor"], 317);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn without_a_confirmed_number_the_order_goes_through_with_vat(db: PgPool) {
     let c = setup(db).await;
     for (answer, reason) in [

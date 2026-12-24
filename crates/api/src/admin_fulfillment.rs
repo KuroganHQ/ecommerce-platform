@@ -11,13 +11,14 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use commerce::carriers::{self, CarrierAccount, CarrierAccountInput, CarrierKind};
 use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
 use commerce::invoicing;
+use commerce::order_edits::{self, Answer, ItemChanges, OrderEditInput, OrderEditPreview};
 use commerce::refunds::{self, CancelInput, CancelOutcome, RefundInput, RefundOutcome, RefundPlan};
 use commerce::tenancy::Role;
 use commerce::withdrawals::{self, Withdrawal};
@@ -29,7 +30,10 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id, query_params};
+use crate::admin::{
+    IdParam, IdempotencyHeader, TenantHeader, idempotency_key, in_tx, parse_json, path_id,
+    query_params,
+};
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -45,6 +49,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(cancel_order))
         .routes(routes!(add_note))
         .routes(routes!(update_address))
+        .routes(routes!(preview_edit))
+        .routes(routes!(edit_order))
         .routes(routes!(preview_refund))
         .routes(routes!(create_refund))
         .routes(routes!(retry_refund))
@@ -469,6 +475,100 @@ async fn update_address(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What a change of the items would cost, without changing the order. Any staff member.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/orders/{id}/edits/preview",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    request_body = ItemChanges,
+    responses(
+        (status = 200, body = OrderEditPreview),
+        (status = 409, description = "order_paid | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_variant | invalid_quantity | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn preview_edit(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<OrderEditPreview>, Error> {
+    let id = path_id(id)?;
+    let changes: ItemChanges = parse_json(&body)?;
+    Ok(Json(
+        order_edits::preview(&s.db, &s.public_urls, staff.tenant_id, id, &changes).await?,
+    ))
+}
+
+/// A refused change with what it would cost now.
+#[derive(Serialize, ToSchema)]
+pub struct OutdatedOrderEdit {
+    #[serde(flatten)]
+    pub problem: platform::Problem,
+    /// Only with `order_changed`, and only while the change can still be priced.
+    pub preview: Option<OrderEditPreview>,
+}
+
+/// Changes the items of an order without an invoice: an unpaid card or bank transfer order, or
+/// cash on delivery without a parcel label. The payment request follows the new total. Any staff
+/// member; needs an `Idempotency-Key`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/orders/{id}/edits",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdempotencyHeader, IdParam),
+    request_body = OrderEditInput,
+    responses(
+        (status = 200, body = OrderEditPreview),
+        (status = 409, description = "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_variant | invalid_quantity | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn edit_order(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let id = path_id(id)?;
+    let input: OrderEditInput = parse_json(&body)?;
+    let key = idempotency_key(&headers)?.ok_or(Error::BadRequest {
+        code: "idempotency_key_required",
+        detail: "send an Idempotency-Key header".into(),
+    })?;
+    let answer = order_edits::apply(
+        &s.db,
+        &s.checkout.payments,
+        &s.public_urls,
+        staff.tenant_id,
+        &staff.user.user_id,
+        id,
+        &key,
+        &input,
+    )
+    .await?;
+    Ok(match answer {
+        Answer::Applied(body) => Json(body).into_response(),
+        Answer::Outdated(preview) => (
+            StatusCode::CONFLICT,
+            [(header::CONTENT_TYPE, platform::error::PROBLEM_CONTENT_TYPE)],
+            Json(OutdatedOrderEdit {
+                problem: platform::Problem::new(
+                    StatusCode::CONFLICT,
+                    "order_changed",
+                    Some("the order or a price changed; check the new total".into()),
+                ),
+                preview: Some(preview),
+            }),
+        )
+            .into_response(),
+    })
 }
 
 // ---------------------------------------------------------------------------------------

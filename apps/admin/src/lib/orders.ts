@@ -271,6 +271,7 @@ const entryKeys = [
   "invoice_delayed",
   "credit_note_issued",
   "address_changed",
+  "items_changed",
   "withdrawal_declared",
   "withdrawal_goods_received",
   "withdrawal_proof_received",

@@ -1310,6 +1310,7 @@ export const cs: Dictionary = {
     invoice_delayed: "Kurz ČNB ještě nebyl zveřejněn; faktura bude vystavena automaticky",
     credit_note_issued: "Vystaven dobropis {{number}}",
     address_changed: "Změněna doručovací adresa",
+    items_changed: "Změněny položky objednávky",
     withdrawal_declared: "Zákazník odstoupil od smlouvy",
     withdrawal_goods_received: "Vrácené zboží přijato",
     withdrawal_proof_received: "Zákazník doložil odeslání zboží zpět",
@@ -2971,6 +2972,7 @@ export const cs: Dictionary = {
     did: {
       order: {
         address_changed: "Změněna doručovací adresa objednávky",
+        items_changed: "Změněny položky objednávky",
         cancelled: "Zrušena objednávka",
         cod_collected: "Zaznamenáno vybrání dobírky u objednávky",
         cod_delivered: "Zaznamenáno doručení zásilky u objednávky",
