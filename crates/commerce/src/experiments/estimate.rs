@@ -27,11 +27,14 @@ pub struct Estimate {
 
 pub async fn estimate(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Estimate, Error> {
     let r = sqlx::query!(
-        r#"SELECT (SELECT min(at) FROM events WHERE type = 'purchase') AS first,
-                  count(DISTINCT e.anon_id) AS "buyers!"
-           FROM events e JOIN orders o ON o.id = (e.props ->> 'order_id')::uuid
-           WHERE e.type = 'purchase' AND e.at >= $1 AND e.at < $2
-             AND o.status <> 'cancelled' AND o.payment_status <> 'refunded'"#,
+        r#"WITH purchases AS NOT MATERIALIZED (
+             SELECT e.at, e.anon_id
+             FROM events e JOIN orders o ON o.id = (e.props ->> 'order_id')::uuid
+             WHERE e.type = 'purchase'
+               AND o.status <> 'cancelled' AND o.payment_status <> 'refunded')
+           SELECT (SELECT at FROM purchases ORDER BY at LIMIT 1) AS first,
+                  count(DISTINCT anon_id) AS "buyers!"
+           FROM purchases WHERE at >= $1 AND at < $2"#,
         now - Duration::days(LOOKBACK_DAYS),
         now
     )
