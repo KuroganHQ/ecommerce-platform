@@ -4730,6 +4730,46 @@ export const en = {
         "Estimate: the first result would take about {{weeks}} weeks, but every test stops after 56 days. It would most likely end without a result. You can still start it.",
       how: "Counted from your recent orders by visitors who agreed to statistics. Each version needs at least 100 buyers. A small difference can stay unclear even then.",
     },
+    goal: {
+      start: "Start from a goal",
+      intro:
+        "Say what should improve. AI prepares a new version of your theme, and you compare it with your shop before anybody else sees it.",
+      question: "What should the test improve?",
+      goals: {
+        add_to_cart: "More people add a product to the cart",
+        reach_checkout: "More people go on from the cart to the checkout",
+        find_products: "People find a product faster",
+        other: "Something else",
+      },
+      counted: "Whatever you choose, every test counts how many visitors buy something.",
+      prompt: "What should be different?",
+      promptHint:
+        "For example: “On product pages, make the buy button bigger and show the delivery time under it.”",
+      submit: "Prepare the new version",
+      seeRun: "Show what AI is working on",
+      aiOff:
+        "AI is switched off in this shop. You can still test a text on the home page or a version of the theme.",
+    },
+    compare: {
+      title: "Test in preparation",
+      card: "New version for the test",
+      hint: "Compare it with your shop. Nobody else sees it until you start the test.",
+      use: "Use this version in the test",
+      useHint:
+        "Look at both versions first. This only prepares the test: customers see nothing until you start it.",
+      used: "Version {{number}} is in a test.",
+      openTest: "Open the test",
+      changed:
+        "Your shop changed since this version was made. The test would compare those changes too.",
+      discarded: "Discarded. This version cannot be used in a test any more.",
+      stopped: "This edit was stopped, so it cannot be used in a test.",
+      both: "Both versions",
+      back: "Compare both versions",
+      page: "Page in the preview",
+      pages: { home: "Home page", category: "Category", product: "Product" },
+      missing: "This test is not here",
+      missingBody: "It belongs to another shop, or it is one of the older ones.",
+    },
   },
   homePage: {
     pageTitle: "Home page",
