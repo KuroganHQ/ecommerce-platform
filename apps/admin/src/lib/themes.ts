@@ -120,6 +120,16 @@ export function shopOfPreview(url: string): string {
   return `${protocol}//${host.replace(/^preview-\d+--/, "")}`;
 }
 
+/** `link` opened on `page` of the same preview host; `page` comes from the previewed theme. */
+export function previewAt(link: string, page: string): string {
+  const { origin, searchParams } = new URL(link);
+  if (!URL.canParse(page, link)) return link;
+  const url = new URL(page, link);
+  if (url.origin !== origin) return link;
+  url.searchParams.set("preview_token", searchParams.get("preview_token") ?? "");
+  return url.href;
+}
+
 export const COLOR_SECTIONS = {
   main: ["identity", "buy", "buy-hover", "background", "foreground"],
   details: [

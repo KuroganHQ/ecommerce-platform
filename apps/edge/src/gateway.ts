@@ -370,6 +370,11 @@ export function priceToMinor(input: string): number | null {
   return minor > 0 ? minor : null;
 }
 /** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
+function previewPageReport(adminOrigin = "null") {
+  const script = `parent.postMessage({ previewPage: location.pathname + location.search }, ${JSON.stringify(adminOrigin)})`;
+  return { script, hash: `sha256-${createHash("sha256").update(script).digest("base64")}` };
+}
+
 const PREVIEW_COOKIE = "__Host-preview";
 const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/;
 const PREVIEW_NOTICE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
@@ -627,9 +632,11 @@ export function createGateway(opts: GatewayOptions) {
     return arm && assignment?.arm === arm.arm ? arm.artifact : undefined;
   }
 
+  const pageReport = previewPageReport(opts.adminOrigin);
+
   function themeHeaders(m: ArtifactManifest, site: Site, port: string): Record<string, string> {
     const csp = contentSecurityPolicy("theme", {
-      scriptHashes: m.csp.script_hashes,
+      scriptHashes: site.preview ? [...m.csp.script_hashes, pageReport.hash] : m.csp.script_hashes,
       styleHashes: m.csp.style_hashes,
       checkoutOrigin: `${scheme}://checkout.${site.shop_host}${port}`,
       // A21: only the admin may frame a preview; shops are never framed.
@@ -2786,7 +2793,8 @@ ${
    * `preview-<n>--<shop>` (WP23, A21). The admin's link carries `?preview_token=`; the edge has
    * the API verify it (tenant + revision + expiry, HMAC), swaps it for a host-only partitioned
    * cookie (the preview lives in the admin's iframe) and redirects to the clean URL. Every
-   * response is `no-store` + `noindex`; theme pages may be framed by the admin origin only.
+   * response is `no-store` + `noindex`; theme pages may be framed by the admin origin only. A
+   * framed page reports its path to the admin, which opens the next build on the same page.
    */
   async function preview(
     raw: Request,
@@ -2830,7 +2838,11 @@ ${
     headers.set("cache-control", "no-store");
     headers.set("x-robots-tag", "noindex, nofollow");
     headers.set("x-preview-revision", String(resolved.preview.revision));
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    const framedPage =
+      req.headers.get("sec-fetch-dest") === "iframe" &&
+      headers.get("content-type")?.startsWith("text/html");
+    const body = framedPage ? `${await res.text()}<script>${pageReport.script}</script>` : res.body;
+    return new Response(body, { status: res.status, statusText: res.statusText, headers });
   }
 
   function unavailable(err: unknown, requestUrl: string): Response {

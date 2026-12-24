@@ -3,6 +3,7 @@
  * the previewed artifact served uncached and `noindex`, framable by the admin only, no
  * checkout handoff, no counters; unknown/expired tokens refused.
  */
+import { createHash } from "node:crypto";
 import { mkdtemp, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -158,6 +159,27 @@ describe("previews (A21)", () => {
       (b) => (JSON.parse(b) as { counters: { requests: number }[] }).counters,
     );
     expect(rows.reduce((n, r) => n + r.requests, 0)).toBe(1);
+  });
+
+  test("a framed preview tells the admin, and only the admin, which page it shows", async () => {
+    const cookie = `__Host-preview=${TOKEN}`;
+    const framed = await get(`http://${HOST}:8080/`, { cookie, "sec-fetch-dest": "iframe" });
+    const script = (await framed.text()).match(/<script>([^<]*previewPage[^<]*)<\/script>/)?.[1];
+    const sent: unknown[] = [];
+    new Function("parent", "location", script ?? "")(
+      { postMessage: (...message: unknown[]) => sent.push(message) },
+      { pathname: "/c/bags", search: "?page=2" },
+    );
+    expect(sent).toEqual([[{ previewPage: "/c/bags?page=2" }, "http://admin.localhost:8080"]]);
+    const hash = createHash("sha256")
+      .update(script ?? "")
+      .digest("base64");
+    expect(framed.headers.get("content-security-policy")).toContain(`'sha256-${hash}'`);
+
+    const tab = await get(`http://${HOST}:8080/`, { cookie, "sec-fetch-dest": "document" });
+    expect(await tab.text()).not.toContain("previewPage");
+    const shop = await get("http://demo.localhost:8080/", { "sec-fetch-dest": "iframe" });
+    expect(await shop.text()).not.toContain("previewPage");
   });
 
   test("missing, forged, other-revision and expired tokens are refused", async () => {
