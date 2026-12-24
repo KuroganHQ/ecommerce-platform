@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { run, signInOwner, sql } from "../admin/support";
+import { expectAccessible, run, signInOwner, sql, tooWide } from "../admin/support";
 import {
   acceptAndPlace,
   CZ,
@@ -47,6 +47,7 @@ const TEXT = {
 };
 
 interface Snapshot {
+  id: string;
   total: { amount_minor: number };
   vat_total: { amount_minor: number };
   company: { registration_number: string; tax_number: string; vat_number: string } | null;
@@ -60,35 +61,93 @@ const shot = (page: Page, name: string) =>
   page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
 
 const CASES = [
-  { name: "a Czech company", shop: CZ, vat: "CZ12345671", reason: "domestic_number" },
+  {
+    name: "a Czech company",
+    shop: CZ,
+    vat: "CZ12345671",
+    reason: "domestic_number",
+    staffRead: "VAT was charged because the company is from the same country as your shop.",
+  },
   {
     name: "a Slovak company VIES confirms",
     shop: SK,
     vat: "SK2120123451",
     reason: "vat_number_confirmed",
+    staffRead:
+      "No VAT was charged. The EU register VIES confirmed the VAT number and the goods go to another EU country.",
   },
   {
     name: "a Slovak company while VIES is down",
     shop: SK,
     vat: "SK2120123459",
     reason: "vies_unavailable",
+    staffRead:
+      "VAT was charged because the VAT number could not be checked in the EU register VIES. This does not mean that the number is wrong.",
   },
   {
     name: "a Slovak company while VIES is too slow",
     shop: SK,
     vat: "SK2120123458",
     reason: "vies_unavailable",
+    staffRead:
+      "VAT was charged because the VAT number could not be checked in the EU register VIES. This does not mean that the number is wrong.",
   },
   {
     name: "a Slovak company with a number VIES rejects",
     shop: SK,
     vat: "SK2120123450",
     reason: "vat_number_invalid",
+    staffRead:
+      "VAT was charged because the EU register VIES says that the VAT number is not valid.",
   },
-  { name: "a private person", shop: SK, vat: null, reason: "private_buyer" },
+  { name: "a private person", shop: SK, vat: null, reason: "private_buyer", staffRead: null },
 ];
 
-for (const [i, { name, shop, vat, reason }] of CASES.entries()) {
+async function staffReadTheOrder(
+  page: Page,
+  id: string,
+  { shop, vat, staffRead }: (typeof CASES)[number],
+) {
+  const main = page.getByRole("main");
+  const customer = main
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Customer", exact: true }) });
+  await page.goto(`/orders/${id}`);
+  await expect(customer.getByRole("link", { name: /@example\.test$/ })).toBeVisible();
+  if (!vat || !staffRead) {
+    await expect(customer.getByRole("heading", { name: "Company" })).toHaveCount(0);
+    await expect(main.getByText(/VIES|VAT was charged/)).toHaveCount(0);
+  } else {
+    await expect(customer.getByRole("heading", { name: "Company" })).toBeVisible();
+    await expect(customer.getByText("Vzor s.r.o.").first()).toBeVisible();
+    await expect(customer.locator("dt, dd")).toHaveText(
+      shop === CZ
+        ? ["Company ID (IČO)", "50123456", "VAT ID (DIČ)", vat]
+        : ["Company ID (IČO)", "50123456", "Tax ID (DIČ)", "2120123456", "VAT ID (IČ DPH)", vat],
+    );
+    await expect(main.getByText(staffRead)).toBeVisible();
+    await expect(main.getByText(/VIES check: .*\d{4}/)).toHaveCount(shop === CZ ? 0 : 1);
+  }
+  await expectAccessible(page, "the order in the admin");
+  await shot(page, "admin-desktop");
+
+  for (const locale of ["cs", "sk", "en"]) {
+    const phone = await page.context().newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
+    await phone.goto(`/orders/${id}`);
+    await expect(phone.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+    await phone.waitForLoadState("networkidle");
+    expect(await tooWide(phone), locale).toEqual([]);
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth), locale).toBe(390);
+    await expectAccessible(phone, `the order on a phone in ${locale}`);
+    await shot(phone, `admin-phone-${locale}`);
+    await phone.close();
+  }
+}
+
+for (const [i, sale] of CASES.entries()) {
+  const { name, shop, vat, reason } = sale;
   test(`${name} pays what the checkout and the order show`, async ({ browser }) => {
     const text = TEXT[shop] ?? TEXT[SK];
     const page = await newPage(browser, text?.locale);
@@ -138,6 +197,10 @@ for (const [i, { name, shop, vat, reason }] of CASES.entries()) {
     if (vat) await expect(page.getByText(vat)).toBeVisible();
     await shot(page, "order");
     await page.context().close();
+
+    const staff = await signInOwner(browser);
+    await staffReadTheOrder(staff, placed.id, sale);
+    await staff.context().close();
   });
 }
 
