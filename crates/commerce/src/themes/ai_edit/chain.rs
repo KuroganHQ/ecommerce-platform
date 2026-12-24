@@ -1,5 +1,3 @@
-//! Follow-up requests (SHOP-174): a run that continues another run of the same shop.
-
 use platform::Error;
 use platform::db::TenantTx;
 use serde_json::{Value, json};
@@ -10,20 +8,16 @@ use super::{NewRun, cap, failures, speed_notes};
 use crate::markets::invalid;
 use crate::themes::revisions::{active_id, ensure_validated_base};
 
-/// Earlier requests the agent is told, and how much of each text.
 const MAX_EARLIER: i32 = 10;
 const MAX_TEXT_CHARS: usize = 1_000;
 const MAX_REPORT_CHARS: usize = 6_000;
 
 pub(super) struct Follows {
     pub run: Uuid,
-    /// The first run of the chain.
     pub chain: Uuid,
-    /// The version whose source the new run starts from.
     pub start: Uuid,
 }
 
-/// Where a new run starts.
 pub(super) struct Origin {
     pub base: Uuid,
     pub insight: Option<Uuid>,
@@ -66,9 +60,6 @@ pub(super) async fn origin(tx: &mut TenantTx, input: &NewRun) -> Result<Origin, 
     })
 }
 
-/// The start is the run's last version that was built or checked, whether it passed or not. This
-/// is the only way to build on a version nobody accepted: the client names the run, never the
-/// version.
 async fn continued(tx: &mut TenantTx, run: Uuid) -> Result<Origin, Error> {
     let r = sqlx::query!(
         r#"SELECT r.base_revision_id, r.insight_id, coalesce(r.chain_id, r.id) AS "chain!",
@@ -98,8 +89,6 @@ async fn continued(tx: &mut TenantTx, run: Uuid) -> Result<Origin, Error> {
     })
 }
 
-/// What the agent is told about the steps that lead to `run`, oldest first, and the last check
-/// report among them.
 pub(super) async fn history(tx: &mut TenantTx, run: Uuid) -> Result<(Value, Value), Error> {
     let steps = sqlx::query!(
         r#"WITH RECURSIVE way AS (

@@ -622,10 +622,8 @@ struct Agent<'a> {
     base_revision: Uuid,
     limits: Limits,
     started: Instant,
-    /// What the diff is measured from: the version the chain began with.
     base: BTreeMap<String, Vec<u8>>,
-    /// What this run started from: the base, or the version a follow-up continues.
-    start: BTreeMap<String, Vec<u8>>,
+    started_from: BTreeMap<String, Vec<u8>>,
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
     shown: BTreeSet<String>,
@@ -733,7 +731,7 @@ pub async fn run(
         limits,
         started: Instant::now(),
         base: base.files,
-        start: source.files.clone(),
+        started_from: source.files.clone(),
         files: source.files,
         messages: vec![first],
         shown: references.into_iter().collect(),
@@ -1085,7 +1083,7 @@ impl Agent<'_> {
 
     async fn stopped(&mut self, text: String) -> Result<ControlFlow<End, String>, Error> {
         use ControlFlow::{Break, Continue};
-        if self.files == self.start {
+        if self.files == self.started_from {
             return Ok(Break(End::Stopped(text)));
         }
         if !self.checked() {
@@ -1234,13 +1232,15 @@ impl Agent<'_> {
     /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
     /// `Err(end)`: the run was cancelled or timed out while waiting.
     async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
-        if self.files == self.start {
+        if self.files == self.started_from {
             return Ok(Ok(tools::Outcome::err(
                 "nothing changed yet: edit the theme before running the checks",
             )));
         }
         let has_check = self.files.iter().any(|(p, b)| {
-            p.starts_with("checks/") && p.ends_with(".spec.ts") && self.start.get(p) != Some(b)
+            p.starts_with("checks/")
+                && p.ends_with(".spec.ts")
+                && self.started_from.get(p) != Some(b)
         });
         if !has_check {
             return Ok(Ok(tools::Outcome::err(
@@ -1440,13 +1440,13 @@ impl Agent<'_> {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
             End::Stopped(reason)
-                if self.files == self.start
+                if self.files == self.started_from
                     && !reason.trim().is_empty()
                     && !self.failed_to_change() =>
             {
                 ("unchanged", None)
             }
-            End::Stopped(_) if self.files == self.start => (
+            End::Stopped(_) if self.files == self.started_from => (
                 "failed",
                 Some("no_changes: the agent changed nothing".to_owned()),
             ),
@@ -1456,7 +1456,7 @@ impl Agent<'_> {
                 Some("checks_failed: the last check did not pass".to_owned()),
             ),
         };
-        let diff = (self.files != self.start).then(|| diff(&self.base, &self.files));
+        let diff = (self.files != self.started_from).then(|| diff(&self.base, &self.files));
         let report = self.last_check.as_ref().map(|c| c.report.clone());
         let revision = self.last_check.as_ref().map(|c| c.revision);
         self.save().await?;

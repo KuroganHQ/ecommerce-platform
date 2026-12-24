@@ -32,7 +32,6 @@ pub(crate) fn data_block(text: &str) -> Option<Value> {
     serde_json::from_str(json).ok()
 }
 
-/// The `<data>` block of the first user message.
 fn first_data(messages: &[Value]) -> Value {
     messages
         .first()
@@ -51,7 +50,6 @@ fn request(messages: &[Value]) -> String {
         .to_owned()
 }
 
-/// Says which earlier requests and reference pictures arrived, if any.
 fn context_seen(messages: &[Value]) -> String {
     let earlier = first_data(messages)["earlier"]
         .as_array()
@@ -129,7 +127,6 @@ pub fn with_note(base_line: &str, note: &str) -> String {
     format!("{base_line}{}", note_line(note))
 }
 
-/// The note of an earlier edit, which a new one replaces.
 fn earlier_note(page: &str) -> Option<&str> {
     page.split_inclusive('\n').find(|l| l.contains(MARKER))
 }

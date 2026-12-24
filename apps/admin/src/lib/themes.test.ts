@@ -360,7 +360,7 @@ test("the steps of a design are listed oldest first and say where the owner went
     runOf("b", "a", "a"),
     runOf("a", "a"),
   ];
-  expect(chainSteps(runs, "a").map((s) => [s.number, s.run.id, s.from])).toEqual([
+  expect(chainSteps(runs, "a").map((s) => [s.number, s.run.id, s.branchedFrom])).toEqual([
     [1, "a", undefined],
     [2, "b", undefined],
     [3, "c", undefined],

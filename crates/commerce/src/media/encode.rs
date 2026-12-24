@@ -165,8 +165,6 @@ pub fn render(original: &[u8]) -> Result<Vec<Encoded>, Rejected> {
     Ok(out)
 }
 
-/// One picture whose longer side is at most `side`, as JPEG (opaque) or PNG (transparent). Pixels
-/// only, like [`render`].
 pub fn fitted(original: &[u8], side: u32) -> Result<Encoded, Rejected> {
     let mut img = decode(original)?;
     if img.width().max(img.height()) > side {

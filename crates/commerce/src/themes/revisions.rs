@@ -52,9 +52,7 @@ pub const AI_RUN_STUCK_AFTER_MINUTES: i32 = 60;
 /// artifact after it, and so do ready revisions beyond the newest [`KEEP_READY`].
 pub const GC_AFTER_DAYS: i32 = 7;
 pub const KEEP_READY: i64 = 5;
-/// The versions of a chain of AI edits stay while its newest step is younger than
-/// [`GC_AFTER_DAYS`], so the staff can go back to an earlier one; none stays longer than this.
-pub const KEEP_CHAIN_DAYS: i32 = 30;
+pub const CHAIN_MAX_AGE_DAYS: i32 = 30;
 /// A21: private objects are handed out as 5-minute presigned URLs.
 const PRESIGN_TTL: Duration = Duration::from_secs(300);
 /// Gate report size limit (it is shown in the admin, not a log store).
@@ -1121,7 +1119,7 @@ pub struct Maintenance {
 /// working AI run to finish) and AI runs whose worker died
 /// (no progress for [`AI_RUN_STUCK_AFTER_MINUTES`]; they would block new runs), releases artifacts of failed
 /// and surplus ready revisions after [`GC_AFTER_DAYS`] (except the theme arm of a running
-/// experiment, SHOP-100, and the steps of a chain of AI edits still in use, [`KEEP_CHAIN_DAYS`]),
+/// experiment, SHOP-100, and the steps of a chain of AI edits still in use, [`CHAIN_MAX_AGE_DAYS`]),
 /// deletes old reference pictures, then deletes theme artifacts no
 /// revision or channel references any more (published and superseded revisions keep theirs:
 /// rollback targets and retained `/_astro/*` assets, A22).
@@ -1190,7 +1188,7 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
             GC_AFTER_DAYS,
             KEEP_READY,
             expired,
-            KEEP_CHAIN_DAYS
+            CHAIN_MAX_AGE_DAYS
         )
         .execute(&mut *tx)
         .await?

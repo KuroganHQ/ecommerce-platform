@@ -224,19 +224,17 @@ export function runTone(status: string): Tone {
 
 type Chained = Pick<Schemas["AiThemeRunSummary"], "id" | "chain_id" | "continues_run_id">;
 
-/** The steps of a design, oldest first. `from`: the step it continues, unless that is the one before. */
 export function chainSteps<R extends Chained>(
   runs: readonly R[],
   chain: string | undefined,
-): { run: R; number: number; from: number | undefined }[] {
+): { run: R; number: number; branchedFrom: number | undefined }[] {
   const steps = runs.filter((r) => r.chain_id === chain).reverse();
   return steps.map((run, i) => {
     const from = steps.findIndex((s) => s.id === run.continues_run_id);
-    return { run, number: i + 1, from: from < 0 || from === i - 1 ? undefined : from + 1 };
+    return { run, number: i + 1, branchedFrom: from < 0 || from === i - 1 ? undefined : from + 1 };
   });
 }
 
-/** The newest step of every other design, newest first. */
 export const otherDesigns = <R extends Chained>(
   runs: readonly R[],
   chain: string | undefined,

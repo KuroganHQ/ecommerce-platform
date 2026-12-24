@@ -326,7 +326,6 @@ async fn ask(
     r
 }
 
-/// Starts a run and works it off.
 async fn step(
     runtime: &PgPool,
     storage: &Storage,
@@ -2574,7 +2573,6 @@ async fn a_follow_up_builds_on_the_step_it_continues(db: PgPool) {
     assert_eq!(live.unwrap().status, "published");
 }
 
-/// Edits the page and writes a check, then runs the checks; a second turn stops.
 fn editor(seen: Arc<Mutex<Vec<Value>>>) -> Ai {
     scripted(move |messages| {
         if messages.len() == 1 {

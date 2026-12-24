@@ -469,7 +469,7 @@ export function ThemeAiEditor(props: {
                     number={s.number}
                     current={s.run.id === current()}
                     note={[
-                      s.from && t("themes.ai.fromStep", { number: s.from }),
+                      s.branchedFrom && t("themes.ai.fromStep", { number: s.branchedFrom }),
                       s.run.pictures.length &&
                         t("themes.ai.picturesOf", { names: s.run.pictures.join(", ") }),
                     ]

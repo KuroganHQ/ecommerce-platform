@@ -1,6 +1,3 @@
-//! Reference pictures of a request (SHOP-174). They live only in the private bucket, under the
-//! shop's own prefix: no media asset, no public variant. [`expire`] deletes them.
-
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -22,8 +19,7 @@ const MAX_NAME_CHARS: usize = 255;
 /// request with more than 20 of them.
 const MAX_SIDE: u32 = 1_568;
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
-/// A decoded picture takes up to 200 MB.
-static DECODING: Semaphore = Semaphore::const_new(2);
+static DECODING: Semaphore = Semaphore::const_new(1);
 
 /// A picture uploaded for an AI theme request.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -50,7 +46,6 @@ fn prefix(tenant: Uuid) -> Path {
     Path::from(format!("theme-pictures/{tenant}"))
 }
 
-/// Verifies the file like a media upload and stores its pixels, without any metadata.
 pub async fn upload(storage: &Storage, tenant: Uuid, bytes: Vec<u8>) -> Result<Uploaded, Error> {
     let internal = |e: &dyn std::fmt::Display| Error::Internal(e.to_string());
     let _slot = DECODING.acquire().await.map_err(|e| internal(&e))?;
@@ -66,7 +61,6 @@ pub async fn upload(storage: &Storage, tenant: Uuid, bytes: Vec<u8>) -> Result<U
     Ok(Uploaded { id })
 }
 
-/// The key holds the shop, so a picture of another shop is as missing as an expired one.
 pub(super) async fn validate(
     storage: &Storage,
     tenant: Uuid,
@@ -101,7 +95,6 @@ pub(super) async fn validate(
     Ok(())
 }
 
-/// Deletes a shop's pictures a week after their upload (the time is in the id).
 pub(crate) async fn expire(
     storage: &Storage,
     tenant: Uuid,

@@ -41,7 +41,6 @@ type Edit = {
   error?: string;
   summary?: string;
   report?: Record<string, unknown>;
-  /** All runs, newest first, in place of the one described by the other fields. */
   runs?: { id: string; [field: string]: unknown }[];
   sent?: unknown[];
   slow?: { versions?: Promise<void>; link?: Promise<void>; page?: Promise<void> };
