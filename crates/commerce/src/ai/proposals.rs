@@ -1038,7 +1038,8 @@ impl Gen<'_> {
             self.p.locale,
             units.len()
         );
-        let size = if all_source.chars().count() <= SHORT_TRANSLATION_CHARS {
+        let chars: usize = units.iter().map(|u| u.plain().chars().count()).sum();
+        let size = if chars <= SHORT_TRANSLATION_CHARS {
             TRANSLATE_SHORT_MODEL
         } else {
             super::TRANSLATE

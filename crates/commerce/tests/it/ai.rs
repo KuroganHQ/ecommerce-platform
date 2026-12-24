@@ -69,7 +69,6 @@ async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
     let product = shop.product.to_string();
     let mut translate = request(ProposalKind::Translate, EntityType::Product, &product);
     translate.target_locales = vec!["sk".into()];
-    let long_text = "Měkké bavlněné tričko. ".repeat(100);
 
     for kind in [ProposalKind::ProductDescription, ProposalKind::Seo] {
         propose(
@@ -81,16 +80,19 @@ async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
         .await;
     }
     bulk(&runtime, &shop, &ai, "Raise all prices by 5 %").await;
-    propose(&runtime, &shop, &ai, &translate).await;
-    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    let mut input =
-        commerce::ai::fields::product_input(&products::get(&mut tx, shop.product).await.unwrap());
-    input.translations[0].description_html = format!("<p>{long_text}</p>");
-    products::replace(&mut tx, STAFF, shop.product, &input)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    propose(&runtime, &shop, &ai, &translate).await;
+    for total in [2_000, 2_001] {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let stored = products::get(&mut tx, shop.product).await.unwrap();
+        let mut input = commerce::ai::fields::product_input(&stored);
+        let text = &mut input.translations[0];
+        let description = "č".repeat(total - text.name.chars().count());
+        text.description_html = format!("<p>{description}</p>");
+        products::replace(&mut tx, STAFF, shop.product, &input)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        propose(&runtime, &shop, &ai, &translate).await;
+    }
 
     let used = models_used(&runtime, shop.tenant).await;
     let used: Vec<(&str, &str)> = used.iter().map(|(f, m)| (f.as_str(), m.as_str())).collect();
