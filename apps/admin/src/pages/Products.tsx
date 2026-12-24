@@ -20,7 +20,7 @@ import { contentLocales, errorMessage, locale, plural, productName, t } from "..
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { categoryOptions, useCategoryTree } from "../lib/queries.ts";
+import { categoryOptions, useCategoryTree, useMarkets } from "../lib/queries.ts";
 
 type Status = Schemas["ProductStatus"];
 type Product = Schemas["ProductSummary"];
@@ -44,6 +44,11 @@ function price(p: Product): string {
     ? t("products.priceEach", { price: amount })
     : amount;
 }
+
+const regularPrice = (p: Product) =>
+  p.regular_from != null &&
+  p.currency &&
+  t("products.regularPrice", { price: formatMoney(p.regular_from, p.currency, locale()) });
 
 function Stock(props: { product: Product }) {
   const stock = () => props.product.stock;
@@ -82,6 +87,13 @@ export default function Products() {
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
   const categories = useCategoryTree();
+  const markets = useMarkets();
+  const pricedMarket = () => {
+    const all = markets.data?.items ?? [];
+    return new Set(all.map((m) => m.currency)).size > 1
+      ? all.find((m) => m.is_default)?.name
+      : undefined;
+  };
 
   // Debounce the search box into the URL (the URL drives the query).
   createEffect(
@@ -303,7 +315,7 @@ export default function Products() {
                 </Show>
               }
             >
-              <div class="border-b border-border bg-subtle px-3 py-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2.5">
                 <Checkbox
                   label={
                     products.hasNextPage
@@ -318,6 +330,13 @@ export default function Products() {
                     )
                   }
                 />
+                <Show when={pricedMarket()}>
+                  {(market) => (
+                    <p class="text-sm text-muted-foreground">
+                      {t("products.pricesIn", { market: market() })}
+                    </p>
+                  )}
+                </Show>
               </div>
               <div class="overflow-x-auto">
                 <table class={tableClass}>
@@ -328,7 +347,7 @@ export default function Products() {
                       </Th>
                       <Th>{t("products.colName")}</Th>
                       <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
-                      <Th class="hidden text-right @2xl:table-cell">{t("products.colPrice")}</Th>
+                      <Th class="hidden text-right @2xl:table-cell">{t("prices.current")}</Th>
                       <Th class="text-right">{t("products.colStock")}</Th>
                     </tr>
                   </thead>
@@ -373,7 +392,12 @@ export default function Products() {
                                   </span>
                                 </div>
                                 <span class="figures mt-1 block text-sm text-muted-foreground @2xl:hidden">
-                                  {price(p)}
+                                  {p.regular_from == null
+                                    ? price(p)
+                                    : t("products.priceNow", { price: price(p) })}
+                                  <Show when={regularPrice(p)}>
+                                    {(text) => <span class="block text-xs">{text()}</span>}
+                                  </Show>
                                 </span>
                               </div>
                             </div>
@@ -386,6 +410,11 @@ export default function Products() {
                             classList={{ "text-muted-foreground": p.price_from == null }}
                           >
                             {price(p)}
+                            <Show when={regularPrice(p)}>
+                              {(text) => (
+                                <span class="block text-xs text-muted-foreground">{text()}</span>
+                              )}
+                            </Show>
                           </td>
                           <td class={`${tdClass} figures text-right`}>
                             <Stock product={p} />

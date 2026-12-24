@@ -152,6 +152,7 @@ export default function Parameters() {
                 {t("parameters.truncated", { count: page.items.length })}
               </Alert>
             </Show>
+            <p class="mb-4 text-sm text-muted-foreground">{t("parameters.whereFilled")}</p>
             <Card padding="none">
               <div class="overflow-x-auto">
                 <table class={tableClass}>

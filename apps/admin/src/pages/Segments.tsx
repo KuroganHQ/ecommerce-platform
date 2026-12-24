@@ -26,6 +26,7 @@ import {
   plural,
   t,
 } from "../i18n/index.ts";
+import { formatNumber } from "../lib/analytics.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { type CategoryNode, categoryName, flatten } from "../lib/category-tree.ts";
 import { removeItem } from "../lib/content-form.ts";
@@ -317,6 +318,19 @@ export function PreviewResult(props: { data: Preview }) {
   );
 }
 
+function Reach(props: { rules: Schemas["Rules"]; sentence?: boolean }) {
+  const audience = useAudience(() => props.rules);
+  return (
+    <Show when={audience.data} fallback={audience.isError ? t("marketing.countFailed") : "…"}>
+      {(data) =>
+        props.sentence
+          ? plural("marketing.matching", data().count)
+          : formatNumber(data().count, locale())
+      }
+    </Show>
+  );
+}
+
 function Audience(props: { segment: Segment; onClose: () => void }) {
   const audience = useAudience(() => props.segment.rules);
   return (
@@ -514,6 +528,7 @@ export default function Segments() {
                   <tr>
                     <Th>{t("marketing.name")}</Th>
                     <Th class="hidden @2xl:table-cell">{t("marketing.segmentWho")}</Th>
+                    <Th class="hidden text-right @2xl:table-cell">{t("marketing.reachNow")}</Th>
                     <Th class="hidden @3xl:table-cell">{t("marketing.updated")}</Th>
                     <Th srOnly>{t("common.actions")}</Th>
                   </tr>
@@ -541,9 +556,17 @@ export default function Segments() {
                             <RowButton onClick={() => open(s)}>{s.name}</RowButton>
                             <div class="mt-0.5 text-sm text-muted-foreground @2xl:hidden">
                               {members()}
+                              <p class="figures mt-0.5 text-heading">
+                                <Reach rules={s.rules} sentence />
+                              </p>
                             </div>
                           </td>
                           <td class={`${tdClass} hidden @2xl:table-cell`}>{members()}</td>
+                          <td
+                            class={`${tdClass} figures hidden text-right font-semibold text-heading @2xl:table-cell`}
+                          >
+                            <Reach rules={s.rules} />
+                          </td>
                           <td
                             class={`${tdClass} figures hidden whitespace-nowrap text-muted-foreground @3xl:table-cell`}
                           >

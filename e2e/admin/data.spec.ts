@@ -109,7 +109,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
     `order_number,placed_at,email,currency,total,status,item_name,quantity,unit_price\nOLD-${run},2023-02-01,${anna},CZK,249.00,Vyřízeno,Tričko,1,249.00\n`,
   );
   await apply(page);
-  await openPage(page, "Orders", "Archive");
+  await openPage(page, "Orders", "Order archive");
   await page.getByLabel("Order number, email or name").fill(`OLD-${run}`);
   const archived = page.getByRole("row", { name: new RegExp(`OLD-${run}.*Completed`) });
   await expect(archived).toBeVisible();
@@ -194,7 +194,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await expect(page.getByText(/^Erased: 1 orders anonymized, 0 invoices kept\.$/)).toBeVisible();
 
   // Nothing of Anna is left in the archive; the subscribers of this run are erased too.
-  await openPage(page, "Orders", "Archive");
+  await openPage(page, "Orders", "Order archive");
   await page.getByLabel("Order number, email or name").fill(`OLD-${run}`);
   const erasedRow = page.getByRole("row", { name: new RegExp(`OLD-${run}`) });
   await expect(erasedRow).toContainText("Customer details removed");

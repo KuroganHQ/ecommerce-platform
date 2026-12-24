@@ -110,7 +110,7 @@ const Times = (props: { of: Message }) => {
 
 const wide = "hidden @2xl:table-cell";
 
-function MessageDetail(props: { id: string }) {
+export function MessageDetail(props: { id: string }) {
   const detail = createQuery(() => ({
     queryKey: tenantKey("email", props.id),
     queryFn: () =>

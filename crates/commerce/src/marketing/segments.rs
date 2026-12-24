@@ -7,6 +7,8 @@
 //! placed orders (same address, or the linked customer's), and affinity conditions only match
 //! customers whose `personalization` consent is granted now (A20).
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -378,6 +380,8 @@ pub struct SampleMember {
 pub struct Preview {
     /// Members a campaign would reach right now: subscribed, with consent and not suppressed.
     pub count: i64,
+    /// Those members by the language they asked for.
+    pub by_locale: BTreeMap<String, i64>,
     /// Up to 10 of them.
     pub sample: Vec<SampleMember>,
 }
@@ -394,10 +398,14 @@ pub async fn preview(
         qb.push(" AND ").push(subscribers::REACHABLE);
         qb
     };
-    let count: i64 = reachable("count(*)")
-        .build_query_scalar()
-        .fetch_one(&mut **tx)
-        .await?;
+    let mut counts = reachable("s.locale, count(*)");
+    counts.push(" GROUP BY s.locale");
+    let by_locale: BTreeMap<String, i64> = counts
+        .build_query_as::<(String, i64)>()
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .collect();
     let mut qb = reachable("s.id, s.email, s.locale");
     qb.push(" ORDER BY s.id LIMIT ").push_bind(SAMPLE);
     let sample = qb
@@ -407,7 +415,11 @@ pub async fn preview(
         .into_iter()
         .map(|(id, email, locale)| SampleMember { id, email, locale })
         .collect();
-    Ok(Preview { count, sample })
+    Ok(Preview {
+        count: by_locale.values().sum(),
+        by_locale,
+        sample,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

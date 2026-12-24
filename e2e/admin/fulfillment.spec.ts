@@ -23,6 +23,7 @@ import {
   toCheckout,
 } from "../checkout/support";
 import {
+  adminMoney,
   enqueueJob,
   eventually,
   expectAccessible,
@@ -150,7 +151,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
   await moreAction(admin, "Refund");
   const dialog = admin.getByRole("dialog");
   await dialog.getByRole("button", { name: "Refund everything" }).click();
-  await expect(dialog.getByText(`Total: ${o.total.formatted}`)).toBeVisible();
+  await expect(dialog.getByText(`Total: ${adminMoney(o.total)}`)).toBeVisible();
   await expect(dialog.getByText("Full refund")).toBeVisible();
   await dialog
     .getByLabel(/Henley/)

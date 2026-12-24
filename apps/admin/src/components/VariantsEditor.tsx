@@ -3,6 +3,7 @@ import {
   Button,
   Checkbox,
   Collapse,
+  Icon,
   radioClass,
   SelectField,
   TextField,
@@ -40,10 +41,10 @@ export function variantLabel(
   return values.map((x) => label(x?.name_i18n ?? {}) || "…").join(" / ");
 }
 
-function Cell(props: { name: string; class?: string; children: JSX.Element }) {
+function Cell(props: { name: string; class?: string; folded?: boolean; children: JSX.Element }) {
   return (
     <td
-      class={`flex items-center gap-3 py-1 @xl:table-cell @xl:px-3 @xl:py-1 ${props.class ?? ""}`}
+      class={`${props.folded ? "hidden" : "flex"} items-center gap-3 py-1 @xl:table-cell @xl:px-3 @xl:py-1 ${props.class ?? ""}`}
     >
       <span aria-hidden="true" class="w-20 shrink-0 text-sm text-muted-foreground @xl:hidden">
         {props.name}
@@ -227,6 +228,89 @@ export function holdingsText(h: Holdings): string {
   return parts.join(", ") || t("editor.holdsNothing");
 }
 
+export const eanWrong = (v: Pick<VariantDraft, "ean">) =>
+  v.ean.trim() !== "" && !eanValid(v.ean.trim());
+
+export interface VariantFieldsProps {
+  variant: VariantDraft;
+  name: string;
+  sku: string | undefined;
+  onChange: (patch: Partial<VariantDraft>) => void;
+  onDefault: () => void;
+}
+
+const SkuField = (props: VariantFieldsProps) => (
+  <TextField
+    hideLabel
+    label={`${t("editor.sku")}: ${props.name}`}
+    value={props.variant.sku}
+    onChange={(sku) => props.onChange({ sku })}
+    placeholder={props.sku}
+    inputClass="figures"
+    maxLength={64}
+  />
+);
+
+const EanField = (props: VariantFieldsProps) => (
+  <TextField
+    hideLabel
+    label={`${t("editor.ean")}: ${props.name}`}
+    value={props.variant.ean}
+    onChange={(ean) => props.onChange({ ean })}
+    inputMode="numeric"
+    inputClass="figures"
+    maxLength={14}
+    error={eanWrong(props.variant) && t("editor.invalidEan")}
+  />
+);
+
+const WeightField = (props: VariantFieldsProps) => (
+  <TextField
+    hideLabel
+    label={`${t("editor.weight")}: ${props.name}`}
+    value={props.variant.weight_g}
+    onChange={(weight_g) => props.onChange({ weight_g })}
+    inputMode="numeric"
+    inputClass="figures text-right"
+  />
+);
+
+const DefaultField = (props: VariantFieldsProps) => (
+  <input
+    type="radio"
+    name="default-variant"
+    class={`block ${radioClass}`}
+    aria-label={`${t("editor.isDefault")}: ${props.name}`}
+    checked={props.variant.is_default}
+    onChange={() => props.onDefault()}
+  />
+);
+
+export function VariantDetails(props: VariantFieldsProps & { onRemove: () => void }) {
+  const row = (name: string, field: JSX.Element) => (
+    <div class="flex items-center gap-3">
+      <span aria-hidden="true" class="w-20 shrink-0 text-sm text-muted-foreground">
+        {name}
+      </span>
+      <div class="min-w-0 flex-1">{field}</div>
+    </div>
+  );
+  return (
+    <div class="grid gap-2">
+      {row(t("editor.sku"), <SkuField {...props} />)}
+      {row(t("editor.ean"), <EanField {...props} />)}
+      {row(t("editor.weight"), <WeightField {...props} />)}
+      {row(t("editor.isDefault"), <DefaultField {...props} />)}
+      <div>
+        <Button size="small" icon="remove" onClick={() => props.onRemove()}>
+          {t("editor.removeVariant")}
+          <span class="sr-only">: {props.name}</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Options (with translated names and values) and the variant matrix (SKU, EAN, weight). */
 export function VariantsEditor(props: {
   options: OptionDraft[];
@@ -239,10 +323,17 @@ export function VariantsEditor(props: {
   holdings: (key: string) => Holdings | undefined;
   /** The typed prices of a variant that the next save stores, in words. */
   afterSaving: (key: string) => string;
+  savedElsewhere: boolean;
   onOptions: (o: OptionDraft[]) => void;
   onVariants: (v: VariantDraft[]) => void;
 }) {
   const [heir, setHeir] = createSignal<number>();
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) => {
+    const next = new Set(opened());
+    if (!next.delete(key)) next.add(key);
+    setOpened(next);
+  };
   const next = createMemo((): { variants: VariantDraft[]; error?: string } => {
     try {
       return { variants: variantMatrix(props.options, props.variants, heir()) };
@@ -305,6 +396,7 @@ export function VariantsEditor(props: {
 
   const unsaved = (v: VariantDraft) => isNew(v.key) || Object.values(v.values).some(isNew);
   const mixed = () => props.variants.some(unsaved) && props.variants.some((v) => !isNew(v.key));
+  const shown = (v: VariantDraft) => !props.savedElsewhere || isNew(v.key);
   const setVariant = (i: number, patch: Partial<VariantDraft>) =>
     props.onVariants(props.variants.map((v, j) => (j === i ? { ...v, ...patch } : v)));
 
@@ -380,7 +472,13 @@ export function VariantsEditor(props: {
         when={props.variants.length > 0}
         fallback={<p class="text-sm text-muted-foreground">{t("editor.noVariants")}</p>}
       >
-        <div class="rounded-md border border-border">
+        <Show when={props.savedElsewhere}>
+          <p class="text-sm text-muted-foreground">{t("editor.variantsInPrices")}</p>
+        </Show>
+        <div
+          class="rounded-md border border-border"
+          classList={{ hidden: !props.variants.some(shown) }}
+        >
           <table class={stackedTable}>
             <caption class="sr-only">{t("editor.variants")}</caption>
             <thead class={headClass}>
@@ -397,89 +495,91 @@ export function VariantsEditor(props: {
               <Index each={props.variants}>
                 {(v, i) => {
                   const name = () => props.name(v());
-                  const eanError = () => v().ean.trim() !== "" && !eanValid(v().ean.trim());
+                  const open = () => props.invalid || eanWrong(v()) || opened().has(v().key);
+                  const fields: VariantFieldsProps = {
+                    get variant() {
+                      return v();
+                    },
+                    get name() {
+                      return name();
+                    },
+                    get sku() {
+                      return props.skus.get(v().key);
+                    },
+                    onChange: (patch) => setVariant(i, patch),
+                    onDefault: () =>
+                      props.onVariants(
+                        props.variants.map((x, j) => ({ ...x, is_default: j === i })),
+                      ),
+                  };
+                  const has = () => {
+                    if (isNew(v().key)) return t("editor.newVariant");
+                    const h = props.holdings(v().key);
+                    return h && holdingsText(h);
+                  };
+                  const about = () => (
+                    <span class="block text-xs font-normal text-muted-foreground">
+                      {has()}
+                      <Show when={props.afterSaving(v().key)}>
+                        {(prices) => (
+                          <span class="block">{t("editor.afterSaving", { prices: prices() })}</span>
+                        )}
+                      </Show>
+                    </span>
+                  );
                   return (
-                    <tr class={rowClass}>
-                      <th
-                        scope="row"
-                        class="block pr-10 pb-1 text-left font-semibold text-heading @xl:table-cell @xl:px-3 @xl:py-2"
-                      >
-                        {name()}
-                        <Show when={mixed()}>
-                          <span class="block text-xs font-normal text-muted-foreground">
-                            {(() => {
-                              if (isNew(v().key)) return t("editor.newVariant");
-                              const h = props.holdings(v().key);
-                              return h && holdingsText(h);
-                            })()}
-                            <Show when={props.afterSaving(v().key)}>
-                              {(prices) => (
-                                <span class="block">
-                                  {t("editor.afterSaving", { prices: prices() })}
-                                </span>
-                              )}
-                            </Show>
+                    <Show when={shown(v())}>
+                      <tr class={rowClass}>
+                        <th
+                          scope="row"
+                          class="block pr-10 pb-1 text-left font-semibold text-heading @xl:table-cell @xl:px-3 @xl:py-2"
+                        >
+                          <button
+                            type="button"
+                            class="flex w-full items-start gap-1.5 rounded-sm text-left @xl:hidden"
+                            aria-expanded={open()}
+                            onClick={() => toggle(v().key)}
+                          >
+                            <Icon
+                              name={open() ? "chevron-down" : "chevron-right"}
+                              class="mt-0.5 shrink-0 text-muted-foreground"
+                            />
+                            <span class="min-w-0">
+                              {name()}
+                              {about()}
+                            </span>
+                          </button>
+                          <span class="hidden @xl:block">
+                            {name()}
+                            <Show when={mixed()}>{about()}</Show>
                           </span>
-                        </Show>
-                      </th>
-                      <Cell name={t("editor.sku")}>
-                        <TextField
-                          hideLabel
-                          label={`${t("editor.sku")}: ${name()}`}
-                          value={v().sku}
-                          onChange={(sku) => setVariant(i, { sku })}
-                          placeholder={props.skus.get(v().key)}
-                          inputClass="figures"
-                          maxLength={64}
-                        />
-                      </Cell>
-                      <Cell name={t("editor.ean")}>
-                        <TextField
-                          hideLabel
-                          label={`${t("editor.ean")}: ${name()}`}
-                          value={v().ean}
-                          onChange={(ean) => setVariant(i, { ean })}
-                          inputMode="numeric"
-                          inputClass="figures"
-                          maxLength={14}
-                          error={eanError() && t("editor.invalidEan")}
-                        />
-                      </Cell>
-                      <Cell name={t("editor.weight")} class="@xl:w-32">
-                        <TextField
-                          hideLabel
-                          label={`${t("editor.weight")}: ${name()}`}
-                          value={v().weight_g}
-                          onChange={(weight_g) => setVariant(i, { weight_g })}
-                          inputMode="numeric"
-                          inputClass="figures text-right"
-                        />
-                      </Cell>
-                      <Cell name={t("editor.isDefault")}>
-                        <input
-                          type="radio"
-                          name="default-variant"
-                          class={`block ${radioClass}`}
-                          aria-label={`${t("editor.isDefault")}: ${name()}`}
-                          checked={v().is_default}
-                          onChange={() =>
-                            props.onVariants(
-                              props.variants.map((x, j) => ({ ...x, is_default: j === i })),
-                            )
-                          }
-                        />
-                      </Cell>
-                      <td class="absolute top-2 right-2 @xl:static @xl:table-cell @xl:w-12 @xl:px-3 @xl:text-right">
-                        <Button
-                          category="tertiary"
-                          size="small"
-                          iconOnly
-                          icon="remove"
-                          aria-label={`${t("common.remove")}: ${name()}`}
-                          onClick={() => props.onVariants(props.variants.filter((_, j) => j !== i))}
-                        />
-                      </td>
-                    </tr>
+                        </th>
+                        <Cell name={t("editor.sku")} folded={!open()}>
+                          <SkuField {...fields} />
+                        </Cell>
+                        <Cell name={t("editor.ean")} folded={!open()}>
+                          <EanField {...fields} />
+                        </Cell>
+                        <Cell name={t("editor.weight")} class="@xl:w-32" folded={!open()}>
+                          <WeightField {...fields} />
+                        </Cell>
+                        <Cell name={t("editor.isDefault")} folded={!open()}>
+                          <DefaultField {...fields} />
+                        </Cell>
+                        <td class="absolute top-2 right-2 @xl:static @xl:table-cell @xl:w-12 @xl:px-3 @xl:text-right">
+                          <Button
+                            category="tertiary"
+                            size="small"
+                            iconOnly
+                            icon="remove"
+                            aria-label={`${t("common.remove")}: ${name()}`}
+                            onClick={() =>
+                              props.onVariants(props.variants.filter((_, j) => j !== i))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    </Show>
                   );
                 }}
               </Index>

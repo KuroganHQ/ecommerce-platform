@@ -7,6 +7,7 @@ import {
   cancelledOutcome,
   daysLeft,
   isErased,
+  openReturn,
   orderSteps,
   paymentState,
   problemState,
@@ -214,6 +215,17 @@ it("days left count calendar days", () => {
   expect(daysLeft("2027-01-05T08:00:00", now)).toBe(13);
   expect(daysLeft("2026-12-23T23:00:00", now)).toBe(0);
   expect(daysLeft("2026-12-21T23:00:00", now)).toBe(-2);
+});
+
+it.each([
+  ["none is open", false, null, undefined],
+  ["in time", true, "2026-12-23T19:00:00", { key: "open" }],
+  ["past the deadline the same day", true, "2026-12-23T17:00:00", { key: "late", days: 0 }],
+  ["past the deadline", true, "2026-12-21T17:00:00", { key: "late", days: 2 }],
+  ["no money is owed for it", true, null, { key: "open" }],
+] as const)("the return of an order in a list: %s", (_, open_return, return_due_at, said) => {
+  const now = new Date("2026-12-23T18:00:00");
+  expect(openReturn({ open_return, return_due_at }, now)).toEqual(said);
 });
 
 describe("payment problem", () => {

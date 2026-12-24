@@ -66,13 +66,13 @@ async function noSidewaysScroll(): Promise<void> {
 test("the conversation, a pending reply and the draft survive moving between pages", async () => {
   await page.goto("/orders");
   const panel = await newChat(page);
-  await expect(panel.getByText("Sees: All orders")).toBeVisible();
+  await expect(panel.getByText("Sees: Orders")).toBeVisible();
   await expectAccessible(page, "empty chat");
   await panel.getByRole("button", { name: "Which orders should I ship first?" }).click();
   await expect(message()).toBeFocused();
   await expect(panel.getByText("Working on it…").last()).toBeVisible();
   await openPage(page, "Products");
-  await expect(panel.getByText("Sees: All products")).toBeVisible();
+  await expect(panel.getByText("Sees: Products")).toBeVisible();
   await expect(log()).toContainText(/Orders to ship \(\d+\)|No orders are waiting/, {
     timeout: 30_000,
   });
@@ -80,7 +80,7 @@ test("the conversation, a pending reply and the draft survive moving between pag
   await message().fill("A thought for later");
   await expectAccessible(page, "answer with a link");
 
-  await panel.getByRole("link", { name: "All orders" }).click();
+  await panel.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(main().getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
   await expect(panel.getByText("Which orders should I ship first?")).toBeVisible();
   await expect(message()).toHaveValue("A thought for later");
@@ -176,7 +176,7 @@ test("an insight can be asked about", async () => {
   await expect(panel.getByText("Sees: Insights")).toBeVisible();
   await message().press("Enter");
   await expect(log().getByText(question)).toBeVisible();
-  await expect(panel.getByText("Sees: All orders")).toBeVisible();
+  await expect(panel.getByText("Sees: Orders")).toBeVisible();
   await page.unrouteAll();
 });
 
@@ -214,7 +214,7 @@ test("on a phone the chat fills the screen and a followed link closes it", async
   expect(await panel.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
   await message().fill("Which orders should I ship?");
   await message().press("Enter");
-  const link = panel.getByRole("link", { name: "All orders" });
+  const link = panel.getByRole("link", { name: "Orders", exact: true });
   await expect(link).toBeVisible({ timeout: 30_000 });
   await noSidewaysScroll();
   await expectAccessible(page, "phone chat");
@@ -259,7 +259,7 @@ test("everything works by keyboard", async () => {
   await expect(message()).toHaveValue("Which orders\nshould I ship?");
   await page.keyboard.press("Enter");
   await expect(message()).toHaveValue("");
-  const link = panel.getByRole("link", { name: "All orders" });
+  const link = panel.getByRole("link", { name: "Orders", exact: true });
   await expect(link).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("Shift+Tab");
   await expect(link).toBeFocused();

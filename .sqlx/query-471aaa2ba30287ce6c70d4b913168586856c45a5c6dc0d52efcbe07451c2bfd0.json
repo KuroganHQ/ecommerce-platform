@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM markets ORDER BY is_default DESC, code LIMIT 1",
+  "query": "SELECT id FROM orders WHERE exception IS NOT NULL AND exception_resolved_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "markets",
+            "table": "orders",
             "name": "id"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "5996c22f0ffe48a7b6ffe9f4df4ed6ce97671a7c46c7832c460316a725111ac7"
+  "hash": "471aaa2ba30287ce6c70d4b913168586856c45a5c6dc0d52efcbe07451c2bfd0"
 }

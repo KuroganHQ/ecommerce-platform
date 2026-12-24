@@ -21,13 +21,13 @@ const openSections = () => mainMenu(page).locator('[aria-expanded="true"]');
 test("only the current section shows its pages", async () => {
   await link("Orders").click();
   await expect(page).toHaveURL("/orders");
-  await expect(link("All orders")).toHaveAttribute("aria-current", "page");
+  await expect(link("Orders")).toHaveAttribute("aria-current", "page");
   await expect(openSections()).toHaveText(["Orders"]);
 
   await link("Discounts").click();
   await expect(page).toHaveURL("/sales");
   await expect(openSections()).toHaveText(["Discounts"]);
-  await expect(link("All orders")).toHaveCount(0);
+  await expect(link("Withdrawals")).toHaveCount(0);
   await link("Coupons").click();
   await expect(page.getByRole("heading", { name: "Coupons", level: 1 })).toBeVisible();
   await expect(crumbs()).toContainText(["Discounts", "Coupons"]);

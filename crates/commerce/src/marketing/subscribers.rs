@@ -7,6 +7,8 @@
 //! request older than the resend cooldown). The confirmation page reads the token with GET
 //! and confirms only on POST, so link scanners cannot subscribe anyone.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -428,10 +430,12 @@ pub async fn may_receive(tx: &mut TenantTx, id: Uuid) -> Result<Option<&'static 
     Ok((!granted).then_some("no_consent"))
 }
 
-/// Consent ([`may_receive`]) and no suppression as SQL over subscribed `subscribers s`, to
-/// count a campaign's recipients without asking for each of them.
+/// Consent ([`may_receive`]), no suppression and a published shop to link to, as SQL over
+/// subscribed `subscribers s`, to count a campaign's recipients without asking for each of them.
 pub(super) const REACHABLE: &str =
     "NOT EXISTS (SELECT 1 FROM email_suppressions x WHERE x.email = lower(btrim(s.email)))
+    AND EXISTS (SELECT 1 FROM platform.domains d
+                WHERE d.market_id = s.market_id AND d.verified_at IS NOT NULL)
     AND (SELECT c.granted FROM consent_records c
          JOIN (VALUES ('email', s.email), ('customer', s.customer_id::text)) AS p(kind, id)
            ON c.subject_type = p.kind AND c.subject_id = p.id
@@ -527,6 +531,8 @@ pub struct SubscriberPage {
     pub next_cursor: Option<Uuid>,
     /// Matching subscribers in total (all pages).
     pub total: i64,
+    /// How many match the other filters, by status, whatever `status` asks for.
+    pub by_status: BTreeMap<String, i64>,
 }
 
 pub(crate) fn like_pattern(q: Option<&str>) -> Option<String> {
@@ -569,17 +575,24 @@ pub async fn list(tx: &mut TenantTx, f: &SubscriberFilter) -> Result<SubscriberP
     .into_iter()
     .map(Subscriber::from)
     .collect();
-    let total = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM subscribers
-           WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR email LIKE $2)
-             AND ($3::text IS NULL OR locale = $3) AND ($4::uuid IS NULL OR market_id = $4)"#,
-        status,
+    let by_status: BTreeMap<String, i64> = sqlx::query!(
+        r#"SELECT status, count(*) AS "n!" FROM subscribers
+           WHERE ($1::text IS NULL OR email LIKE $1)
+             AND ($2::text IS NULL OR locale = $2) AND ($3::uuid IS NULL OR market_id = $3)
+           GROUP BY status"#,
         pattern,
         f.locale,
         f.market_id
     )
-    .fetch_one(&mut **tx)
-    .await?;
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.status, r.n))
+    .collect();
+    let total = match status {
+        Some(only) => by_status.get(only).copied().unwrap_or(0),
+        None => by_status.values().sum(),
+    };
     let limit = usize::try_from(limit).unwrap_or(50);
     let more = items.len() > limit;
     items.truncate(limit);
@@ -591,6 +604,7 @@ pub async fn list(tx: &mut TenantTx, f: &SubscriberFilter) -> Result<SubscriberP
         },
         items,
         total,
+        by_status,
     })
 }
 

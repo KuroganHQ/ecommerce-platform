@@ -1,4 +1,4 @@
-import { Alert, Button, SelectField, showToast, TextField, tdClass } from "@platform/ui";
+import { Alert, Button, Icon, SelectField, showToast, TextField, tdClass } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -6,6 +6,8 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { STOCK_REASONS, type StockReason, stockChange, usualReason } from "../lib/stock.ts";
+
+export const stackedCell = "px-3 py-2 align-middle @lg:table-cell @lg:h-row";
 
 export type StockLevel = Schemas["LevelRow"];
 interface TypedChange {
@@ -33,6 +35,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
   const qc = useQueryClient();
   const [typed, setTyped] = createStore<TypedStock>({ ...initial });
   const [error, setError] = createSignal<{ variant: string; message: string }>();
+  const [saved, setSaved] = createSignal<Record<string, Schemas["Level"] | undefined>>({});
   const adjustment = submission();
   const save = createMutation(() => ({
     mutationFn: async (level: StockLevel) => {
@@ -44,7 +47,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
       const note = reason === "other" ? entry.other?.trim() : t(`inventory.reason_${reason}`);
       if (!note) throw new Error("reason_missing");
       const body = { ...change.body, note };
-      await unwrap(
+      const answer = await unwrap(
         api.POST("/admin/v1/inventory/{variant_id}/adjustments", {
           params: {
             header: adjustment.header({ variant: level.variant_id, ...body }),
@@ -53,12 +56,13 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
           body,
         }),
       );
-      return sent;
+      return { sent, stored: answer.level };
     },
-    onSuccess: async (sent, level) => {
+    onSuccess: async ({ sent, stored }, level) => {
       adjustment.done();
       const typedOn = JSON.stringify(typed[level.variant_id]) !== sent;
       if (!typedOn) setTyped(level.variant_id, undefined);
+      setSaved({ ...saved(), [level.variant_id]: stored });
       setError(undefined);
       onSaved?.();
       void qc.invalidateQueries({ queryKey: tenantKey("movements", level.variant_id) });
@@ -83,6 +87,7 @@ export function createStockEdit(initial: TypedStock = {}, onSaved?: () => void) 
   return {
     typed,
     save,
+    saved: (variant: string) => saved()[variant],
     error: (variant: string) => (error()?.variant === variant ? error()?.message : undefined),
     set: (level: StockLevel, patch: Partial<TypedChange>) => {
       const next = { count: String(level.on_hand), ...typed[level.variant_id], ...patch };
@@ -129,77 +134,103 @@ export function StockInput(props: { stock: StockEdit; level: StockLevel; name: s
   );
 }
 
+export const stockNews = (stock: StockEdit, level: StockLevel) =>
+  stock.typed[level.variant_id] !== undefined || stock.saved(level.variant_id) !== undefined;
+
+export function StockChange(props: { stock: StockEdit; level: StockLevel; name: string }) {
+  const entry = () => props.stock.typed[props.level.variant_id];
+  const change = () => stockChange(entry()?.count ?? "", props.level.on_hand);
+  return (
+    <Show
+      when={entry()}
+      fallback={
+        <Show when={props.stock.saved(props.level.variant_id)}>
+          {(stored) => (
+            <p class="figures flex items-center gap-2 text-sm">
+              <Icon name="check-circle" class="shrink-0 text-success-600" />
+              {stored().track
+                ? t("inventory.savedNow", {
+                    stock: String(stored().on_hand),
+                    available: String(stored().available),
+                  })
+                : t("inventory.savedNowUntracked", { stock: String(stored().on_hand) })}
+            </p>
+          )}
+        </Show>
+      }
+    >
+      {(typed) => (
+        <div class="flex flex-wrap items-end gap-2">
+          <p class="figures basis-full text-sm text-muted-foreground" aria-live="polite">
+            <Show when={change()} fallback={t("inventory.typeHint")}>
+              {(c) => (
+                <strong class="font-semibold text-heading">
+                  {props.level.track
+                    ? t("inventory.afterSaving", {
+                        stock: String(c().after),
+                        available: String(c().after - props.level.reserved),
+                      })
+                    : t("inventory.afterSavingUntracked", { stock: String(c().after) })}
+                </strong>
+              )}
+            </Show>
+          </p>
+          <SelectField
+            class="min-w-32 flex-1"
+            label={t("inventory.note")}
+            value={reasonOf(typed())}
+            options={STOCK_REASONS.map((r) => ({
+              value: r,
+              label: t(`inventory.reason_${r}`),
+            }))}
+            onChange={(reason) => props.stock.set(props.level, { reason: reason as StockReason })}
+          />
+          <Show when={reasonOf(typed()) === "other"}>
+            <TextField
+              class="min-w-32 flex-1"
+              label={t("inventory.reasonText")}
+              value={typed().other ?? ""}
+              onChange={(other) => props.stock.set(props.level, { other })}
+              maxLength={500}
+              ref={(input) => shortcuts(input, props.stock, () => props.level)}
+            />
+          </Show>
+          <Button
+            variant="confirm"
+            loading={props.stock.save.isPending}
+            onClick={() => props.stock.save.mutate(props.level)}
+          >
+            {t("inventory.saveStock")}
+            <span class="sr-only">: {props.name}</span>
+          </Button>
+          <Button onClick={() => props.stock.cancel(props.level)}>{t("common.cancel")}</Button>
+          <p class="basis-full text-sm text-muted-foreground">{t("inventory.atOnce")}</p>
+          <Show when={props.stock.error(props.level.variant_id)}>
+            {(message) => (
+              <Alert tone="error" class="basis-full">
+                {message()}
+              </Alert>
+            )}
+          </Show>
+        </div>
+      )}
+    </Show>
+  );
+}
+
 export function StockChangeRow(props: {
   stock: StockEdit;
   level: StockLevel;
   name: string;
   columns: number;
 }) {
-  const entry = () => props.stock.typed[props.level.variant_id];
-  const change = () => stockChange(entry()?.count ?? "", props.level.on_hand);
   return (
-    <Show when={entry()}>
-      {(typed) => (
-        <tr class="bg-subtle">
-          <td colspan={props.columns} class={`${tdClass} text-left`}>
-            <div class="flex flex-wrap items-end gap-2">
-              <p class="figures basis-full text-sm text-muted-foreground" aria-live="polite">
-                <Show when={change()} fallback={t("inventory.typeHint")}>
-                  {(c) => (
-                    <strong class="font-semibold text-heading">
-                      {props.level.track
-                        ? t("inventory.afterSaving", {
-                            stock: String(c().after),
-                            available: String(c().after - props.level.reserved),
-                          })
-                        : t("inventory.afterSavingUntracked", { stock: String(c().after) })}
-                    </strong>
-                  )}
-                </Show>
-              </p>
-              <SelectField
-                class="min-w-32 flex-1"
-                label={t("inventory.note")}
-                value={reasonOf(typed())}
-                options={STOCK_REASONS.map((r) => ({
-                  value: r,
-                  label: t(`inventory.reason_${r}`),
-                }))}
-                onChange={(reason) =>
-                  props.stock.set(props.level, { reason: reason as StockReason })
-                }
-              />
-              <Show when={reasonOf(typed()) === "other"}>
-                <TextField
-                  class="min-w-32 flex-1"
-                  label={t("inventory.reasonText")}
-                  value={typed().other ?? ""}
-                  onChange={(other) => props.stock.set(props.level, { other })}
-                  maxLength={500}
-                  ref={(input) => shortcuts(input, props.stock, () => props.level)}
-                />
-              </Show>
-              <Button
-                variant="confirm"
-                loading={props.stock.save.isPending}
-                onClick={() => props.stock.save.mutate(props.level)}
-              >
-                {t("inventory.saveStock")}
-                <span class="sr-only">: {props.name}</span>
-              </Button>
-              <Button onClick={() => props.stock.cancel(props.level)}>{t("common.cancel")}</Button>
-              <p class="basis-full text-sm text-muted-foreground">{t("inventory.atOnce")}</p>
-              <Show when={props.stock.error(props.level.variant_id)}>
-                {(message) => (
-                  <Alert tone="error" class="basis-full">
-                    {message()}
-                  </Alert>
-                )}
-              </Show>
-            </div>
-          </td>
-        </tr>
-      )}
+    <Show when={stockNews(props.stock, props.level)}>
+      <tr class="bg-subtle">
+        <td colspan={props.columns} class={`${tdClass} text-left`}>
+          <StockChange stock={props.stock} level={props.level} name={props.name} />
+        </td>
+      </tr>
     </Show>
   );
 }

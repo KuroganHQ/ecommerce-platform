@@ -658,6 +658,10 @@ pub struct Withdrawal {
     pub refund_on_its_way: i32,
     /// The part of `refunded_elsewhere` whose latest payout failed.
     pub refund_failed: i32,
+    /// The money of those `refund_failed` pieces.
+    pub failed_amount: Option<MoneyView>,
+    /// Money still has to go back for it: only then does `refund_due_at` count.
+    pub owed: bool,
     /// After a refund in another way: what of it the order's refund can still return (`amount`).
     pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
@@ -673,22 +677,35 @@ pub struct Withdrawal {
     pub refunded_at: Option<DateTime<Utc>>,
     /// Declared after the 14-day period (the merchant decides).
     pub late: bool,
-    /// The refund deadline has passed without a refund.
+    /// The refund deadline has passed and money is still `owed`.
     pub overdue: bool,
     pub lines: Vec<ReturnLineView>,
 }
 
 const OPEN: &str = "open";
 
-pub async fn count_open(tx: &mut TenantTx) -> Result<(i64, Option<DateTime<Utc>>), Error> {
-    let r = sqlx::query!(
-        r#"SELECT count(*) AS "count!", min(refund_due_at) AS next_due
-           FROM withdrawals WHERE status = $1"#,
-        OPEN
+/// The open withdrawals (of `orders`, or all) by order, each with its refund deadline while money
+/// is still owed for it.
+pub(crate) async fn open_deadlines(
+    tx: &mut TenantTx,
+    orders: Option<&[Uuid]>,
+) -> Result<Vec<(Uuid, Option<DateTime<Utc>>)>, Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT id FROM withdrawals
+         WHERE status = $1 AND ($2::uuid[] IS NULL OR order_id = ANY($2))",
+        OPEN,
+        orders
     )
-    .fetch_one(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
-    Ok((r.count, r.next_due))
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(load(tx, &ids)
+        .await?
+        .into_iter()
+        .map(|w| (w.order_id, w.owed.then_some(w.refund_due_at)))
+        .collect())
 }
 
 /// Withdrawals, soonest refund deadline first; `open_only` = still to refund.
@@ -771,32 +788,23 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 image: pictures.get(&r.order_line_id).cloned().flatten(),
             });
     }
-    let due: Vec<(Uuid, Vec<RefundLine>)> = rows
-        .iter()
-        .map(|w| {
-            let wanted = lines.get(&w.id).map_or(&[][..], Vec::as_slice);
-            (w.order_id, wanted.iter().map(refund_line).collect())
-        })
-        .collect();
-    let due = refunds::withdrawals_due(tx, &due).await?;
+    let orders: Vec<Uuid> = rows.iter().map(|w| w.order_id).collect();
+    let mut due = refunds::withdrawals_due(tx, &orders).await?;
     rows.into_iter()
-        .zip(due)
-        .map(|(w, due)| {
+        .map(|w| {
+            let due = due.remove(&w.id).unwrap_or_default();
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
             let lines = lines.remove(&w.id).unwrap_or_default();
-            let (elsewhere, on_its_way, failed) = if w.status == OPEN {
-                (due.refunded_elsewhere, due.on_its_way, due.failed)
-            } else {
-                (0, 0, 0)
-            };
+            let (elsewhere, failed_minor) = (due.refunded_elsewhere, due.failed_minor);
             let nothing_left = w.payment_status == "refunded" && !due.rest.lines.is_empty();
-            let rest =
-                (elsewhere > 0 && w.payment_status != "refunded" && !due.rest.lines.is_empty())
-                    .then(|| RefundInput {
-                        iban: w.iban.clone(),
-                        ..due.rest
-                    });
+            let rest = (elsewhere > 0
+                && w.payment_status != "refunded"
+                && (due.amount > 0 || !due.rest.lines.is_empty()))
+            .then(|| RefundInput {
+                iban: w.iban.clone(),
+                ..due.rest
+            });
             let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str()) {
                 (s, _) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
                 _ if nothing_left => (WithdrawalRefund::NothingLeft, None),
@@ -807,11 +815,15 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 (_, "paid" | "partially_refunded") => (WithdrawalRefund::Due, Some(due.amount)),
                 _ => (WithdrawalRefund::NotPaid, None),
             };
+            let view = |minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale));
+            let owed = w.status == OPEN && (failed_minor > 0 || amount.is_some_and(|a| a > 0));
             Ok(Withdrawal {
                 lines,
+                failed_amount: (failed_minor > 0).then(|| view(failed_minor)),
+                owed,
                 refunded_elsewhere: elsewhere,
-                refund_on_its_way: on_its_way,
-                refund_failed: failed,
+                refund_on_its_way: due.on_its_way,
+                refund_failed: due.failed,
                 rest,
                 id: w.id,
                 order_id: w.order_id,
@@ -820,9 +832,8 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 email: w.email,
                 channel: w.channel,
                 refund,
-                amount: amount
-                    .map(|minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale))),
-                overdue: w.status == OPEN && Utc::now() > w.refund_due_at,
+                amount: amount.map(view),
+                overdue: owed && Utc::now() > w.refund_due_at,
                 status: w.status,
                 declaration: w.declaration,
                 iban: w.iban,

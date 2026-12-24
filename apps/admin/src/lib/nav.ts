@@ -63,7 +63,7 @@ export const sections: readonly NavSection[] = [
     icon: "list-task",
     label: "orders.title",
     pages: [
-      { href: "/orders", chatPage: "orders", label: "nav.allOrders", min: "staff" },
+      { href: "/orders", chatPage: "orders", label: "orders.title", min: "staff" },
       {
         href: "/withdrawals",
         chatPage: "withdrawals",
@@ -80,7 +80,7 @@ export const sections: readonly NavSection[] = [
       {
         href: "/data/archived-orders",
         chatPage: "archived_orders",
-        label: "nav.archive",
+        label: "data.archive",
         min: "staff",
       },
     ],
@@ -91,7 +91,7 @@ export const sections: readonly NavSection[] = [
     icon: "package",
     label: "nav.products",
     pages: [
-      { href: "/products", chatPage: "products", label: "nav.allProducts", min: "staff" },
+      { href: "/products", chatPage: "products", label: "nav.products", min: "staff" },
       { href: "/categories", chatPage: "categories", label: "nav.categories", min: "staff" },
       { href: "/collections", chatPage: "collections", label: "nav.collections", min: "staff" },
       { href: "/inventory", chatPage: "inventory", label: "nav.inventory", min: "staff" },
@@ -104,7 +104,7 @@ export const sections: readonly NavSection[] = [
     icon: "user",
     label: "customers.title",
     pages: [
-      { href: "/customers", chatPage: "customers", label: "nav.allCustomers", min: "staff" },
+      { href: "/customers", chatPage: "customers", label: "customers.title", min: "staff" },
       { href: "/marketing/segments", chatPage: "segments", label: "nav.segments", min: "staff" },
       {
         href: "/marketing/subscribers",

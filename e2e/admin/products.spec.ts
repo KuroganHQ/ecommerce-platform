@@ -18,7 +18,7 @@ const cap = `Čepice ${run}`;
 let page: Page;
 
 const row = (name: string | RegExp) => page.getByRole("row", { name });
-const saveButton = () => page.getByRole("button", { name: "Save", exact: true });
+const saveButton = () => page.getByRole("button", { name: "Save product" });
 
 test.beforeAll(async ({ browser }) => {
   page = await newShop(browser, `products-${run}`);
@@ -33,7 +33,7 @@ test("without a price list the form says where prices come from", async () => {
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create a price list" })).toBeVisible();
   await expect(page.getByText("You can save a draft now and add prices later.")).toBeVisible();
-  await expect(page.getByLabel(/^Price/)).toHaveCount(0);
+  await expect(page.getByLabel(/^Regular price/)).toHaveCount(0);
 
   const markets = await adminApi<{ items: { id: string }[] }>(page, "GET", "/markets");
   await adminApi(page, "POST", "/price-lists", {
@@ -76,7 +76,7 @@ test("a new product gets its picture, price, stock and category in one go", asyn
 
   await expect(page.getByRole("heading", { name: bag, level: 1 })).toBeVisible();
   const prices = page.getByRole("region", { name: "Price and stock" });
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("1090.00");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("1090.00");
   await expect(prices.getByLabel(/^In stock/)).toHaveValue("12");
   await expect(page.getByRole("checkbox", { name: "Bags" })).toBeChecked();
   const shop = page.getByRole("link", { name: "View in shop" });
@@ -103,14 +103,14 @@ test("a taken name is numbered, and a step that fails is named on the product", 
   const notice = page.getByRole("alert").filter({ hasText: "price could not be saved" });
   await expect(notice).toBeVisible();
   const prices = page.getByRole("region", { name: "Price and stock" });
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("500");
   await expect(prices.getByLabel(/^In stock/)).toHaveValue("3");
   await page.unroute("**/admin/v1/price-lists/*/prices");
   await expect(page.getByText("Unsaved changes: 1 price")).toBeVisible();
   await saveButton().click();
   await expect(page.getByText("Changes saved").last()).toBeVisible();
   await expect(notice).toHaveCount(0);
-  await expect(prices.getByLabel(/^Price \(CZK\)/)).toHaveValue("500.00");
+  await expect(prices.getByLabel(/^Regular price \(CZK\)/)).toHaveValue("500.00");
   await expect(page.getByText(/^Unsaved changes/)).toHaveCount(0);
 
   const variants = page.getByRole("table", { name: "Options and variants" });
@@ -180,7 +180,7 @@ test("several products change status, and a refused one is named", async () => {
 
 test("collections promise no place on the home page, and a schedule names its last year", async () => {
   const at = (iso: string) => page.evaluate((local) => new Date(local).toISOString(), iso);
-  const [product] = await ids();
+  const [product, second] = await ids();
   const seasonal = async (name: string, from: string, to: string) =>
     adminApi(page, "POST", "/collections", {
       name,
@@ -188,27 +188,45 @@ test("collections promise no place on the home page, and a schedule names its la
       kind: "seasonal",
       starts_at: await at(from),
       ends_at: await at(to),
-      product_ids: [product],
+      product_ids: [product, second],
     });
   await seasonal("Older", "2026-01-01T00:00", "2099-02-28T00:00");
   await seasonal("Newer", "2026-02-01T00:00", "2099-03-31T10:00");
+  await page.route("**/recommendations/explain?*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ personalization: false, affinity: null, names: {} },
+        result: {
+          ...{ chain: ["seasonal"], strategy: "seasonal", title: "Newer" },
+          skipped: [{ product_id: second, strategy: "seasonal", reason: "out_of_stock" }],
+          items: [{ product: { id: product }, strategy: "seasonal", score: 1 }],
+        },
+      },
+    }),
+  );
   await page.goto("/collections");
   await expect(row("Older")).toContainText("Open now");
   await expect(row("Older")).toContainText("Ends at the start of Feb 28, 2099");
-  await expect(page.getByRole("table")).not.toContainText("home page");
+  await expect(row("Newer")).toContainText(
+    "1 product on the home page now, 1 left out: out of stock",
+  );
+  await expect(row("Older")).toContainText("not on the home page now");
   await expect(
     page.getByText(
       "The home page shows up to eight products that can be bought, from the newest open seasonal collection first.",
     ),
   ).toBeVisible();
   await expectAccessible(page, "collections");
+  await page.unroute("**/recommendations/explain?*");
 });
 
 test("stock is found by name and changed in the row with a reason", async () => {
   await page.goto("/products");
   await expect(page.getByRole("columnheader", { name: "Total stock" })).toBeVisible();
   await page.goto("/inventory");
-  await expect(page.getByText("In stock: enter the new total, or +5 or −3.")).toBeVisible();
+  await expect(
+    page.getByText("In stock: enter the new total, or +5 or −3.", { exact: false }),
+  ).toBeVisible();
   await expect(row(mat)).toBeVisible();
   await page.getByLabel("Search by name or SKU").fill("jógu");
   await expect(row(mat)).toHaveCount(0);
@@ -233,6 +251,7 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await expect(count).toHaveValue("17");
   await expect(count).toBeFocused();
   await expect(reason).toHaveCount(0);
+  await expect(page.getByText("Saved. In stock 17, available 17")).toBeVisible();
 
   await count.fill("-40");
   await count.press("Enter");
@@ -384,6 +403,6 @@ test("the hint of a second price names the markets it is for, not its currency",
   });
   await page.goto("/products/new");
   await expect(page.getByLabel("Price (Second)")).toHaveAccessibleDescription(
-    "With tax. Left empty, it is not sold in: Polsko.",
+    "With VAT. Left empty, the product is not sold in: Polsko.",
   );
 });

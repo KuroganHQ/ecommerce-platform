@@ -737,33 +737,45 @@ pub async fn full_input(tx: &mut TenantTx, order_id: Uuid) -> Result<RefundInput
     })
 }
 
+#[derive(Default)]
 pub(crate) struct WithdrawalDue {
     pub amount: i64,
     pub refunded_elsewhere: i32,
     pub on_its_way: i32,
     pub failed: i32,
+    pub failed_minor: i64,
     pub rest: RefundInput,
 }
 
 pub(crate) async fn withdrawals_due(
     tx: &mut TenantTx,
-    withdrawals: &[(Uuid, Vec<RefundLine>)],
-) -> Result<Vec<WithdrawalDue>, Error> {
-    let orders: Vec<Uuid> = withdrawals.iter().map(|w| w.0).collect();
-    let lines = sqlx::query!(
-        "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
-        &orders
+    orders: &[Uuid],
+) -> Result<HashMap<Uuid, WithdrawalDue>, Error> {
+    let newest_first = sqlx::query!(
+        r#"SELECT w.id, w.order_id, array_agg(r.order_line_id) AS "lines!",
+                  array_agg(r.quantity) AS "quantities!"
+           FROM withdrawals w JOIN return_lines r ON r.withdrawal_id = w.id
+           WHERE w.status = 'open' AND w.order_id = ANY($1)
+           GROUP BY w.id, w.order_id, w.declared_at
+           ORDER BY w.declared_at DESC, w.id DESC"#,
+        orders
     )
     .fetch_all(&mut **tx)
     .await?;
-    let charges = sqlx::query!(
+    let lines = sqlx::query!(
+        "SELECT order_id, id, quantity, total_minor FROM order_lines WHERE order_id = ANY($1)",
+        orders
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut charges = sqlx::query!(
         "SELECT order_id, kind, total_minor FROM order_charges WHERE order_id = ANY($1)",
-        &orders
+        orders
     )
     .fetch_all(&mut **tx)
     .await?;
     let ledgers = sqlx::query!(
-        r#"SELECT order_id, lines AS "lines!",
+        r#"SELECT order_id, amount_minor, lines AS "lines!",
                   (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
                       WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
                   (status <> 'failed' OR EXISTS (SELECT FROM refunds p
@@ -771,14 +783,17 @@ pub(crate) async fn withdrawals_due(
            FROM refunds r
            WHERE order_id = ANY($1) AND lines IS NOT NULL
              AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
-        &orders
+        orders
     )
     .fetch_all(&mut **tx)
     .await?;
-    let payments = payments::refundable(tx, &orders).await?;
-    Ok(withdrawals
+    let payments = payments::refundable(tx, orders).await?;
+    let mut in_newer: HashMap<Uuid, i32> = HashMap::new();
+    Ok(newest_first
         .iter()
-        .map(|(order, wanted)| {
+        .map(|w| {
+            let order = &w.order_id;
+            let wanted: HashMap<&Uuid, &i32> = w.lines.iter().zip(&w.quantities).collect();
             let of_order = |only: fn(bool, bool) -> bool| {
                 let lines: Vec<Value> = ledgers
                     .iter()
@@ -788,32 +803,40 @@ pub(crate) async fn withdrawals_due(
                 tally(&lines)
             };
             let (done, charges_done) = of_order(|_, _| true);
-            let (live, _) = of_order(|live, _| live);
+            let (live, live_charges) = of_order(|live, _| live);
             let (succeeded, _) = of_order(|_, succeeded| succeeded);
             let mut amount = 0;
             let mut refunded_elsewhere = 0;
             let mut on_its_way = 0;
             let mut failed = 0;
+            let mut failed_minor = 0;
             let mut rest = RefundInput::default();
             let mut nothing_left = true;
             for l in lines.iter().filter(|l| l.order_id == *order) {
                 let done = done.get(&l.id).copied().unwrap_or_default();
-                let now = wanted
-                    .iter()
-                    .find(|w| w.order_line_id == l.id)
-                    .map_or(0, |w| w.quantity);
-                let left = l.quantity - done.quantity;
-                let taken = |by: i32| (now - (l.quantity - by)).max(0);
-                let of_line = |t: &HashMap<Uuid, Reversed>| t.get(&l.id).map_or(0, |d| d.quantity);
+                let now = wanted.get(&l.id).map_or(0, |q| **q);
+                let newer = in_newer.entry(l.id).or_default();
+                let open = now + *newer;
+                *newer = open;
+                let taken = |by: i32| (open - (l.quantity - by)).clamp(0, now);
+                let of_line =
+                    |t: &HashMap<Uuid, Reversed>| t.get(&l.id).copied().unwrap_or_default();
+                let paid_out = of_line(&live);
                 let (all, live, returned) = (
                     taken(done.quantity),
-                    taken(of_line(&live)),
-                    taken(of_line(&succeeded)),
+                    taken(paid_out.quantity),
+                    taken(of_line(&succeeded).quantity),
                 );
                 refunded_elsewhere += all;
                 on_its_way += live - returned;
                 failed += all - live;
-                let now = now.min(left);
+                let unpaid = done.quantity - paid_out.quantity;
+                if unpaid > 0 {
+                    failed_minor += (done.gross_minor - paid_out.gross_minor)
+                        * i64::from(all - live)
+                        / i64::from(unpaid);
+                }
+                let now = now - all;
                 if now > 0 {
                     rest.lines.push(RefundLine {
                         order_line_id: l.id,
@@ -823,27 +846,39 @@ pub(crate) async fn withdrawals_due(
                 amount += reverse_units(l.quantity, l.total_minor, 0, done, now).0;
                 nothing_left &= done.quantity + now >= l.quantity;
             }
-            if nothing_left {
-                for c in charges
-                    .iter()
-                    .filter(|c| c.order_id == *order && !charges_done.contains(&c.kind))
-                {
+            charges.retain(|c| {
+                let refunded = charges_done.contains(&c.kind);
+                if c.order_id != *order || !(nothing_left || refunded && failed > 0) {
+                    return true;
+                }
+                if !refunded {
                     amount += c.total_minor;
                     rest.shipping |= c.kind == "shipping";
                     rest.payment_fee |= c.kind == "payment_fee";
+                } else if !live_charges.contains(&c.kind) {
+                    failed_minor += c.total_minor;
                 }
-            }
+                false
+            });
             let short_left = payments
                 .iter()
                 .find(|p| p.order_id == *order && p.retained)
                 .and_then(Refundable::short_left);
-            WithdrawalDue {
+            let due = WithdrawalDue {
                 amount: short_left.map_or(amount, |left| amount.min(left)),
                 refunded_elsewhere,
                 on_its_way,
                 failed,
+                failed_minor: failed_minor.min(
+                    ledgers
+                        .iter()
+                        .filter(|r| r.order_id == *order && !r.live)
+                        .map(|r| r.amount_minor)
+                        .sum(),
+                ),
                 rest,
-            }
+            };
+            (w.id, due)
         })
         .collect())
 }

@@ -606,6 +606,19 @@ async fn lists_show_picture_price_and_stock(db: PgPool) {
         (&row["variant_count"], &row["priced_count"]),
         (&json!(3), &json!(2))
     );
+    assert_eq!(row["regular_from"], Value::Null, "no sale runs");
+    let sale = json!({
+        "name": "Zimní", "discount": { "type": "percent", "basis_points": 2000 },
+        "targets": { "product_ids": [tee.id] }
+    });
+    let (status, body) = c.call(Call::post("/admin/v1/sales", sale)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let reduced = &c.get("/admin/v1/products").await["items"][1];
+    assert_eq!(
+        (&reduced["price_from"], &reduced["regular_from"]),
+        (&json!(32_000), &json!(40_000)),
+        "the price now and the regular price of the same variant"
+    );
     assert_eq!(row["stock"], 4, "only what is tracked counts");
     assert_eq!(
         (&bare["image"], &bare["price_from"], &bare["stock"]),

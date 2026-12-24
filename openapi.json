@@ -2531,6 +2531,62 @@
         ]
       }
     },
+    "/admin/v1/campaigns/preview": {
+      "post": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Renders one language of a campaign as far as it is typed; nothing is stored.",
+        "operationId": "preview_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedEmail"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/campaigns/{id}": {
       "get": {
         "tags": [
@@ -26524,7 +26580,8 @@
           {
             "type": "object",
             "required": [
-              "item_count"
+              "item_count",
+              "open_return"
             ],
             "properties": {
               "customer_name": {
@@ -26549,6 +26606,18 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Pieces, not lines."
+              },
+              "open_return": {
+                "type": "boolean",
+                "description": "A withdrawal of it is not settled yet."
+              },
+              "return_due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The soonest refund deadline of its open withdrawals money is still owed for."
               }
             }
           }
@@ -32597,6 +32666,22 @@
           }
         }
       },
+      "DraftPreviewInput": {
+        "type": "object",
+        "required": [
+          "locale",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/LocaleContent"
+          },
+          "locale": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EInvoice": {
         "type": "object",
         "required": [
@@ -33825,6 +33910,27 @@
           "executed_at"
         ],
         "properties": {
+          "email_attempts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How often sending it was tried."
+          },
+          "email_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What became of that email, as in the log of sent emails."
+          },
           "executed_at": {
             "type": "string",
             "format": "date-time"
@@ -33848,6 +33954,13 @@
           "step_number": {
             "type": "integer",
             "format": "int32"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its subject and why it failed; only for owners and admins, like that log."
           }
         }
       },
@@ -37948,6 +38061,34 @@
           "failed"
         ]
       },
+      "OverlappingSale": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "starts_at"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PacketaWidget": {
         "type": "object",
         "description": "The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin.",
@@ -39071,9 +39212,21 @@
         "type": "object",
         "required": [
           "count",
+          "by_locale",
           "sample"
         ],
         "properties": {
+          "by_locale": {
+            "type": "object",
+            "description": "Those members by the language they asked for.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "count": {
             "type": "integer",
             "format": "int64",
@@ -40089,6 +40242,14 @@
             "format": "int64",
             "description": "How many variants the default market sells now."
           },
+          "regular_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "While a sale lowers `price_from`: the regular price of that variant."
+          },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
           },
@@ -41054,12 +41215,24 @@
         "required": [
           "subject",
           "html",
-          "text"
+          "text",
+          "market"
         ],
         "properties": {
           "html": {
             "type": "string",
             "description": "Full HTML document (show it in a sandboxed iframe)."
+          },
+          "market": {
+            "type": "string",
+            "description": "The market whose shop, products and prices it shows."
+          },
+          "shop_locale": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the products and the footer, when it is not the language of the text."
           },
           "subject": {
             "type": "string"
@@ -41981,7 +42154,8 @@
         "type": "object",
         "required": [
           "items",
-          "product_names"
+          "product_names",
+          "overlaps"
         ],
         "properties": {
           "items": {
@@ -41997,6 +42171,20 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "overlaps": {
+            "type": "object",
+            "description": "By sale id: the other running or planned sales that lower the same price at the same time.\nThe lowest resulting price wins.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/OverlappingSale"
+              }
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "product_names": {
             "type": "object",
@@ -43420,9 +43608,21 @@
         "type": "object",
         "required": [
           "items",
-          "total"
+          "total",
+          "by_status"
         ],
         "properties": {
+          "by_status": {
+            "type": "object",
+            "description": "How many match the other filters, by status, whatever `status` asks for.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "items": {
             "type": "array",
             "items": {
@@ -44025,7 +44225,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "The soonest refund deadline of those withdrawals."
+            "description": "The soonest refund deadline of those withdrawals money is still owed for."
           },
           "oldest_order_at": {
             "type": [
@@ -44051,7 +44251,7 @@
           "payment_exceptions": {
             "type": "integer",
             "format": "int64",
-            "description": "Bank transactions waiting for a person plus orders with an unresolved exception. The\nlist: `GET /admin/v1/payment-exceptions`."
+            "description": "Bank transactions waiting for a person plus orders with money somebody still has to send\nback. The list `GET /admin/v1/payment-exceptions` also has those only waiting for the card\nprocessor or to be closed."
           },
           "reviews": {
             "type": "integer",
@@ -44962,6 +45162,7 @@
           "refunded_elsewhere",
           "refund_on_its_way",
           "refund_failed",
+          "owed",
           "status",
           "declaration",
           "declared_at",
@@ -45009,6 +45210,17 @@
           "email": {
             "type": "string"
           },
+          "failed_amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "The money of those `refund_failed` pieces."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "goods_received_at": {
             "type": [
               "string",
@@ -45051,7 +45263,11 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "The refund deadline has passed without a refund."
+            "description": "The refund deadline has passed and money is still `owed`."
+          },
+          "owed": {
+            "type": "boolean",
+            "description": "Money still has to go back for it: only then does `refund_due_at` count."
           },
           "refund": {
             "$ref": "#/components/schemas/WithdrawalRefund"

@@ -77,7 +77,7 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
   await expect(image.getByRole("img")).toBeVisible({ timeout: 30_000 });
   await image.getByText("Edit alt texts").click();
   await image.getByLabel("Alt text (cs)").fill(MERCHANT_ALT);
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
 
   const cs = altText(image, "cs");
@@ -88,7 +88,7 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
       WHERE tenant_id = ${DEMO} AND asset_id IN ${UPLOADS}`);
   await expect.poll(storedSk, { timeout: 180_000, intervals: [2_000, 5_000] }).toBe(AI_ALT);
   await expect(sk).toHaveValue("");
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   expect(storedSk()).toBe(AI_ALT);
   await expect(sk).toHaveValue(AI_ALT);
@@ -117,7 +117,7 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
   await admin.setViewportSize({ width: 1280, height: 860 });
 
   await sk.fill(EDITED_ALT);
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   await expect(sk).not.toHaveAccessibleDescription(AI_LABEL);
   await admin.goto(productUrl);
@@ -126,13 +126,13 @@ test("switch on → upload with a cs alt text → AI sk alt text survives a save
 
   await image.getByText("Edit alt texts").click();
   await sk.fill("");
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   expect(storedSk()).toBe("");
 
   await image.getByRole("button", { name: `Actions: Image ${before + 1}` }).click();
   await admin.getByRole("menuitem", { name: "Remove" }).click();
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   await expect(image).toHaveCount(0);
 
@@ -163,7 +163,7 @@ test("a save still checking for AI alt texts writes the product it started on", 
     await r.abort();
   });
 
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await admin.getByRole("button", { name: "Save product" }).click();
   await admin.evaluate((url) => {
     history.pushState(null, "", url);
     dispatchEvent(new PopStateEvent("popstate"));

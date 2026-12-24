@@ -39,6 +39,8 @@ test("a new price list opens with the shop's products, none of them priced", asy
       .filter({ hasText: /^\d+ products$/ }),
   ).toBeVisible();
   await expect(main().getByPlaceholder("Not sold").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save prices" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await expectAccessible(page, "price list");
 });
 
@@ -53,6 +55,7 @@ test("typed prices survive a search and are saved together", async () => {
   await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await henley.fill("499,90");
   await expect(bar()).toBeVisible();
+  await expect(row("Tričko Henley")).toContainText(/Changes all \d+ variants/);
 
   await search().fill("Ledvinka");
   await expect(row("Ledvinka").first()).toBeVisible();
@@ -73,6 +76,7 @@ test("typed prices survive a search and are saved together", async () => {
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(page.getByText("Prices saved")).toBeVisible();
   await expect(bar()).toHaveCount(0);
+  await expect(row("Tričko Henley")).toContainText(/Saved for all \d+ variants/);
   const saved = prices().split("\n");
   expect(saved[0]).toBe("29900|1");
   expect(saved[1]).toMatch(/^49990\|\d+$/);
@@ -148,7 +152,7 @@ test("saving an amount leaves the price before the discount alone", async () => 
   ).toBe("70000");
   await page.reload();
   await henley.fill("700");
-  await expect(row("Tričko Henley")).toContainText("Must be below the price before the discount");
+  await expect(row("Tričko Henley")).toContainText("Must be below the compare-at price");
   await expect(page.getByRole("button", { name: "Save prices" })).toBeDisabled();
   await page.getByRole("button", { name: "Discard" }).click();
   sql(`UPDATE variant_prices SET compare_at_minor = NULL, amount_minor = 49990
@@ -344,7 +348,7 @@ test("a coupon says how often it was used and when it ends", async () => {
   await page.goto("/coupons");
   await expect(row(code)).toContainText("Used 12 times");
   await expect(row(code)).toContainText("Active");
-  await expect(row(code)).toContainText("Ends in 3 days");
+  await expect(row(code)).toContainText(/Ends in 3 days, \w{3} \d+, \d{4}/);
   await row(code).getByRole("button", { name: code, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: code });
   await dialog.getByText("Conditions and limits").click();
@@ -401,4 +405,57 @@ test("a running sale says why parts of it are locked, and all it applies to", as
   await page.setViewportSize({ width: 1280, height: 860 });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   sql(`DELETE FROM sales WHERE name = '${name}'`);
+});
+
+test("sales that meet on a product say so, with their dates and the price that applies", async () => {
+  const sale = (id: string, name: string, basis_points: number) => ({
+    ...{ id, name, discount: { type: "percent", basis_points }, targets: { all: true } },
+    ...{ starts_at: "2026-12-01T12:00:00Z", ends_at: null },
+    ...{ created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" },
+  });
+  const items = [
+    sale("s1", "Winter", 2000),
+    sale("s2", "Sweatshirts", 500),
+    sale("s3", "Spring", 500),
+  ];
+  const [winter, sweatshirts] = items;
+  await page.route("**/admin/v1/sales?*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ items, product_names: {}, next_cursor: null },
+        overlaps: { s1: [sweatshirts], s2: [winter] },
+      },
+    }),
+  );
+  await page.goto("/sales");
+  const cheaper = row("Overlaps with Sweatshirts");
+  await expect(cheaper).toContainText(
+    "Overlaps with Sweatshirts (Dec 1, 2026 – …). On products in both, shoppers pay the lowest price.",
+  );
+  await expect(row("Overlaps with Winter")).toContainText("shoppers pay the lowest price.");
+  await expect(row("Spring")).not.toContainText("Overlaps");
+  await expectAccessible(page, "overlapping sales");
+  await cheaper.getByRole("button", { name: "Sweatshirts" }).click();
+  await expect(page.getByRole("dialog", { name: "Sweatshirts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.unroute("**/admin/v1/sales?*");
+});
+
+test("a price for all variants is confirmed when some of them had it before", async () => {
+  const ofList = `(SELECT id FROM price_lists WHERE name = '${list}')`;
+  await page.goto("/price-lists");
+  await page.getByRole("link", { name: list }).click();
+  await search().fill("Henley");
+  const henley = page.getByLabel("Price of all variants: Tričko Henley");
+  await expect(henley).toHaveValue("499.90");
+  sql(`UPDATE variant_prices SET amount_minor = 52000 WHERE variant_id = (
+         SELECT p.variant_id FROM variant_prices p WHERE p.price_list_id = ${ofList}
+           AND p.amount_minor = 49990 ORDER BY 1 LIMIT 1) AND price_list_id = ${ofList}`);
+  await page.reload();
+  await search().fill("Henley");
+  await expect(henley).toHaveAttribute("placeholder", "Differs");
+  await henley.fill("520");
+  await expect(row("Tričko Henley")).toContainText(/Changes all \d+ variants/);
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(row("Tričko Henley")).toContainText(/Saved for all \d+ variants/);
 });

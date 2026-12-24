@@ -13,12 +13,12 @@ import { t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { needsRefundIban, type RefundForm, refundInput } from "../../lib/fulfillment.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
-import { useFulfillmentRefresh } from "./shared.tsx";
+import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 
 export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
   return (
     <Alert live tone="success">
-      <p>{t("fulfillment.refundResult", { amount: props.result.plan.amount.formatted })}</p>
+      <p>{t("fulfillment.refundResult", { amount: viewMoney(props.result.plan.amount) })}</p>
       <Show when={props.result.credit_note_id}>
         <p>{t("fulfillment.creditNoteReady")}</p>
       </Show>
@@ -231,19 +231,19 @@ export function RefundDialog(props: {
                     <For each={plan().lines}>
                       {(line) => (
                         <p>
-                          {line.name} × {line.quantity}: {line.amount.formatted}
+                          {line.name} × {line.quantity}: {viewMoney(line.amount)}
                         </p>
                       )}
                     </For>
                     <p class="figures font-semibold text-heading">
-                      {t("orders.total")}: {plan().amount.formatted}
+                      {t("orders.total")}: {viewMoney(plan().amount)}
                     </p>
                     <Show when={plan().limited_from}>
                       {(chosen) => (
                         <p>
                           {t("fulfillment.limitedRefund", {
-                            chosen: chosen().formatted,
-                            amount: plan().amount.formatted,
+                            chosen: viewMoney(chosen()),
+                            amount: viewMoney(plan().amount),
                           })}
                         </p>
                       )}

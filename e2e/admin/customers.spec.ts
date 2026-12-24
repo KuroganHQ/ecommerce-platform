@@ -42,7 +42,7 @@ test.afterAll(async () => {
 });
 
 const main = () => page.getByRole("main");
-const paid = /1\s000,00\sKč/;
+const paid = /CZK\s1,000\.00/;
 
 test("the list names the customer and what they spent, and opens their page", async () => {
   await page.goto("/customers");
@@ -92,6 +92,27 @@ test("on a phone the email and phone stand right under the name", async () => {
   await expect(header.getByRole("link", { name: "+420 601 222 333" })).toBeInViewport();
   await expect(main().getByRole("link", { name: email })).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 860 });
+});
+
+test("on a phone an order with a late refund fits and says so", async () => {
+  await page.route("**/admin/v1/orders?*", async (route) => {
+    const response = await route.fetch();
+    const list: { items: Record<string, unknown>[] } = await response.json();
+    for (const order of list.items) {
+      order.payment_status = "paid";
+      order.open_return = true;
+      order.return_due_at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    }
+    await route.fulfill({ response, json: list });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/customers/${id}`);
+  const orders = main().getByRole("table", { name: "Orders" });
+  await expect(orders.locator("tbody tr").first()).toContainText("Refund 2 days overdue");
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "customer with a late refund on a phone");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.unrouteAll();
 });
 
 test("the assistant is not told whose page is open", async () => {

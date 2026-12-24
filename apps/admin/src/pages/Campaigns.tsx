@@ -14,7 +14,7 @@ import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/P
 import { RowMenu, rowTitleClass } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { campaignTone, resultsKnown } from "../lib/marketing.ts";
+import { campaignTone, resultsKnown, stillSending } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
 import { useSegments } from "../lib/queries.ts";
 
@@ -48,8 +48,7 @@ export default function Campaigns() {
     queryKey: tenantKey("campaigns"),
     queryFn: () => unwrap(api.GET("/admin/v1/campaigns", { params: { header: tenantHeader() } })),
     // Sending campaigns update their numbers as batches go out.
-    refetchInterval: (query) =>
-      query.state.data?.items.some((c) => c.status === "sending") ? 5000 : false,
+    refetchInterval: (query) => (query.state.data?.items.some(stillSending) ? 5000 : false),
   }));
   const segmentName = (id: string | null | undefined) =>
     id
@@ -164,10 +163,14 @@ export default function Campaigns() {
                                 <p class="figures">
                                   {finished
                                     ? t(
-                                        resultsKnown(c.stats)
-                                          ? "marketing.sentClicked"
-                                          : "marketing.sentWaiting",
-                                        { sent: c.stats.sent, clicked: c.stats.clicked },
+                                        stillSending(c)
+                                          ? "marketing.sendingSoFar"
+                                          : "marketing.sentClicked",
+                                        {
+                                          sent: c.stats.sent,
+                                          clicked: c.stats.clicked,
+                                          accepted: c.stats.accepted,
+                                        },
                                       )
                                     : t("marketing.notSentYet")}
                                 </p>
@@ -193,7 +196,12 @@ export default function Campaigns() {
                               <td
                                 class={`${tdClass} figures hidden text-right font-semibold text-heading @2xl:table-cell`}
                               >
-                                {c.stats.sent}
+                                {c.stats.accepted}
+                                <Show when={stillSending(c)}>
+                                  <p class="text-xs font-normal text-muted-foreground">
+                                    {t("marketing.handedOverOf", { sent: c.stats.sent })}
+                                  </p>
+                                </Show>
                               </td>
                               <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
                                 <Show
@@ -206,7 +214,7 @@ export default function Campaigns() {
                                 >
                                   <span class="font-semibold text-heading">{c.stats.clicked}</span>
                                   <p class="text-xs text-muted-foreground">
-                                    {share(c.stats.clicked, c.stats.sent)}
+                                    {share(c.stats.clicked, c.stats.accepted)}
                                   </p>
                                 </Show>
                               </td>

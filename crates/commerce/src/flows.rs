@@ -118,6 +118,13 @@ pub struct StepRecord {
     pub step_number: i32,
     pub status: String,
     pub message_id: Option<Uuid>,
+    /// What became of that email, as in the log of sent emails.
+    pub email_status: Option<String>,
+    /// How often sending it was tried.
+    pub email_attempts: Option<i32>,
+    /// Its subject and why it failed; only for owners and admins, like that log.
+    pub subject: Option<String>,
+    pub email_error: Option<String>,
     pub reason: Option<String>,
     pub executed_at: DateTime<Utc>,
 }
@@ -272,8 +279,17 @@ pub async fn run_detail(tx: &mut TenantTx, id: Uuid, addresses: bool) -> Result<
         .await?
         .pop()
         .ok_or(Error::NotFound)?;
-    let rows = sqlx::query("SELECT step_number,status,message_id,reason,executed_at FROM flow_steps WHERE run_id=$1 ORDER BY step_number")
-        .bind(id).fetch_all(&mut **tx).await?;
+    let rows = sqlx::query(
+        "SELECT s.step_number,s.status,s.message_id,s.reason,s.executed_at,
+            m.status AS email_status,m.attempts AS email_attempts,CASE WHEN $2 THEN m.subject END AS subject,
+            CASE WHEN $2 AND m.status<>'accepted' THEN m.last_error END AS email_error
+        FROM flow_steps s LEFT JOIN email_messages m ON m.id=s.message_id
+        WHERE s.run_id=$1 ORDER BY s.step_number",
+    )
+    .bind(id)
+    .bind(addresses)
+    .fetch_all(&mut **tx)
+    .await?;
     let steps = rows
         .into_iter()
         .map(|r| {
@@ -281,6 +297,10 @@ pub async fn run_detail(tx: &mut TenantTx, id: Uuid, addresses: bool) -> Result<
                 step_number: r.try_get("step_number")?,
                 status: r.try_get("status")?,
                 message_id: r.try_get("message_id")?,
+                email_status: r.try_get("email_status")?,
+                email_attempts: r.try_get("email_attempts")?,
+                subject: r.try_get("subject")?,
+                email_error: r.try_get("email_error")?,
                 reason: r.try_get("reason")?,
                 executed_at: r.try_get("executed_at")?,
             })

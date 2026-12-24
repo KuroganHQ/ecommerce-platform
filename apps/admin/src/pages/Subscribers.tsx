@@ -2,9 +2,11 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  linkClass,
   SearchBox,
   SelectField,
   showToast,
@@ -70,6 +72,7 @@ export default function Subscribers() {
   }));
   const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = () => list.data?.pages[0]?.total;
+  const counts = () => list.data?.pages[0]?.by_status ?? {};
   const marketName = (id: string) => markets.data?.items.find((m) => m.id === id)?.name ?? "";
   const filtered = () => Object.values(filters()).some(Boolean);
   const clear = () => {
@@ -228,6 +231,19 @@ export default function Subscribers() {
                 class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
               >
                 {plural("marketing.count", total() ?? 0)}
+                <Show when={!status()}>
+                  {": "}
+                  <For each={STATUSES.filter((s) => counts()[s])}>
+                    {(s, i) => (
+                      <>
+                        {i() > 0 && ", "}
+                        <button type="button" class={linkClass} onClick={() => setStatus(s)}>
+                          {t(`marketing.status_${s}`).toLocaleLowerCase()} {counts()[s]}
+                        </button>
+                      </>
+                    )}
+                  </For>
+                </Show>
               </p>
               <table class={tableClass}>
                 <thead>
@@ -273,6 +289,26 @@ export default function Subscribers() {
                               {badge()}
                               {consent()}
                             </p>
+                            <Collapse
+                              class="relative z-10 mt-1 text-xs @3xl:hidden"
+                              summary={
+                                <>
+                                  {t("marketing.details")}
+                                  <span class="sr-only">: {s.email}</span>
+                                </>
+                              }
+                            >
+                              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 [&_dt]:text-muted-foreground">
+                                <dt>{t("marketing.language")}</dt>
+                                <dd>{languageName(s.locale)}</dd>
+                                <dt>{t("marketing.market")}</dt>
+                                <dd>{marketName(s.market_id)}</dd>
+                                <dt>{t("marketing.consent")}</dt>
+                                <dd>
+                                  {consent()}, {sourceName(s.source).toLocaleLowerCase()}
+                                </dd>
+                              </dl>
+                            </Collapse>
                           </td>
                           <td class={`${tdClass} hidden @2xl:table-cell`}>{badge()}</td>
                           <td class={`${tdClass} hidden @3xl:table-cell`}>
