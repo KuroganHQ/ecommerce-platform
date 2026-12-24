@@ -454,6 +454,9 @@ pub async fn issue(
     }
     if src.vat_treatment == VatTreatment::IntraEuExempt {
         crate::refunds::leave_out_refunded(&mut tx, order_id, &mut src).await?;
+        if src.lines.is_empty() && src.charges.is_empty() {
+            return Ok(Issued::NotDue);
+        }
     }
     let today = prague::date(now);
     let (series, number) = next_number(&mut tx, DocumentKind::Invoice, today.year()).await?;
