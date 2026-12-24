@@ -841,7 +841,7 @@ pub struct ExceptionMoney {
     pub to_return: MoneyView,
     /// The part in refunds the card processor has not confirmed yet.
     pub on_its_way: MoneyView,
-    /// Bank transfers brought more than `exception/refund` returns: send it back at the bank.
+    /// A bank transfer brought another amount than the order asked for: send it back at the bank.
     pub by_hand: bool,
 }
 

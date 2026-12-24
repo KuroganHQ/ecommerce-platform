@@ -32121,7 +32121,7 @@
           },
           "by_hand": {
             "type": "boolean",
-            "description": "Bank transfers brought more than `exception/refund` returns: send it back at the bank."
+            "description": "A bank transfer brought another amount than the order asked for: send it back at the bank."
           },
           "on_its_way": {
             "$ref": "#/components/schemas/MoneyView",
@@ -43930,6 +43930,7 @@
           "due",
           "not_paid",
           "already_refunded",
+          "nothing_left",
           "refunded"
         ]
       }

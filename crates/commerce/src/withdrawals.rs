@@ -634,6 +634,8 @@ pub enum WithdrawalRefund {
     NotPaid,
     /// Units of it were refunded in another way: refunding it would be refused.
     AlreadyRefunded,
+    /// No refund covers some of its units, but all money of the order already went back.
+    NothingLeft,
     /// `amount` was refunded.
     Refunded,
 }
@@ -783,12 +785,12 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
             let lines = lines.remove(&w.id).unwrap_or_default();
-            let (elsewhere, on_its_way, failed) =
-                match (w.status.as_str(), w.payment_status.as_str()) {
-                    (s, _) if s != OPEN => (0, 0, 0),
-                    (_, "refunded") => (lines.iter().map(|l| l.quantity).sum(), 0, 0),
-                    _ => (due.refunded_elsewhere, due.on_its_way, due.failed),
-                };
+            let (elsewhere, on_its_way, failed) = if w.status == OPEN {
+                (due.refunded_elsewhere, due.on_its_way, due.failed)
+            } else {
+                (0, 0, 0)
+            };
+            let nothing_left = w.payment_status == "refunded" && !due.rest.lines.is_empty();
             let rest =
                 (elsewhere > 0 && w.payment_status != "refunded" && !due.rest.lines.is_empty())
                     .then(|| RefundInput {
@@ -797,6 +799,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                     });
             let (refund, amount) = match (w.status.as_str(), w.payment_status.as_str()) {
                 (s, _) if s != OPEN => (WithdrawalRefund::Refunded, w.refunded_minor),
+                _ if nothing_left => (WithdrawalRefund::NothingLeft, None),
                 _ if elsewhere > 0 => (
                     WithdrawalRefund::AlreadyRefunded,
                     rest.is_some().then_some(due.amount),

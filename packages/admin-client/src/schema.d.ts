@@ -7514,7 +7514,7 @@ export interface components {
         ExceptionMoney: {
             /** @description What really came in late or once too often. */
             amount: components["schemas"]["MoneyView"];
-            /** @description Bank transfers brought more than `exception/refund` returns: send it back at the bank. */
+            /** @description A bank transfer brought another amount than the order asked for: send it back at the bank. */
             by_hand: boolean;
             /** @description The part in refunds the card processor has not confirmed yet. */
             on_its_way: components["schemas"]["MoneyView"];
@@ -11354,7 +11354,7 @@ export interface components {
          * @description What a withdrawal's refund looks like now.
          * @enum {string}
          */
-        WithdrawalRefund: "due" | "not_paid" | "already_refunded" | "refunded";
+        WithdrawalRefund: "due" | "not_paid" | "already_refunded" | "nothing_left" | "refunded";
     };
     responses: never;
     parameters: never;

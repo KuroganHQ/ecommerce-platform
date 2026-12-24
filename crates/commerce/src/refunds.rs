@@ -943,6 +943,9 @@ pub async fn cancel(
         input.iban = iban;
         Some(prepare(&mut tx, &mut o, actor, &input, None).await?)
     } else {
+        if o.payment_status == "refunded" {
+            credit_rest(&mut tx, order_id, reason, actor).await?;
+        }
         None
     };
     tx.commit().await?;
@@ -951,6 +954,25 @@ pub async fn cancel(
         None => None,
     };
     Ok(CancelOutcome { refund })
+}
+
+/// Credits what no refund covered, without a payout: all the money already went back.
+async fn credit_rest(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    reason: Option<&str>,
+    actor: &str,
+) -> Result<(), Error> {
+    let rest = full_input(tx, order_id).await?;
+    if rest == RefundInput::default() {
+        return Ok(());
+    }
+    let lines = plan(tx, order_id, &rest).await?.doc_lines;
+    if lines.iter().any(|l| l.gross_minor != 0) {
+        let reason = Some(reason.unwrap_or("order cancelled").to_owned());
+        invoicing::issue_credit_note(tx, order_id, lines, reason, actor, Utc::now()).await?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -985,7 +1007,7 @@ pub(crate) async fn exception_money(
                 amount: sum(|p| p.received),
                 to_return: sum(|p| (p.received - p.reserved).max(0)),
                 on_its_way: sum(|p| p.reserved - p.refunded),
-                by_hand: extra.iter().any(|p| p.received > p.limit()),
+                by_hand: extra.iter().any(|p| p.received != p.asked),
             };
             Ok((o.id, money))
         })

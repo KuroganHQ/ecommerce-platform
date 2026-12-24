@@ -964,6 +964,9 @@ pub(crate) async fn refundable(
     tx: &mut TenantTx,
     orders: &[Uuid],
 ) -> Result<Vec<Refundable>, Error> {
+    if orders.is_empty() {
+        return Ok(Vec::new());
+    }
     Ok(sqlx::query_as!(
         Refundable,
         r#"SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,

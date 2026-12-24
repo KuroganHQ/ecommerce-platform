@@ -1025,7 +1025,8 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
     .await?
     .ok_or(Error::NotFound)?;
     let received = received(tx, row.attempt_id.as_slice()).await?;
-    let payments = super::refundable(tx, row.order_id.as_slice()).await?;
+    let extra = row.order_id.filter(|_| row.extra == Some(true));
+    let payments = super::refundable(tx, extra.as_slice()).await?;
     row.view(&received, &payments)
 }
 
@@ -1100,8 +1101,12 @@ pub async fn transactions(
     let more = rows.len() > take;
     let attempts: Vec<Uuid> = rows.iter().filter_map(|r| r.attempt_id).collect();
     let received = received(tx, &attempts).await?;
-    let orders: Vec<Uuid> = rows.iter().filter_map(|r| r.order_id).collect();
-    let payments = super::refundable(tx, &orders).await?;
+    let extra: Vec<Uuid> = rows
+        .iter()
+        .filter(|r| r.extra == Some(true))
+        .filter_map(|r| r.order_id)
+        .collect();
+    let payments = super::refundable(tx, &extra).await?;
     let items = rows
         .into_iter()
         .take(take)
