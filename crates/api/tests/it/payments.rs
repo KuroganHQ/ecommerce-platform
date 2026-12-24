@@ -28,7 +28,7 @@ pub(crate) struct Ctx {
     pub(crate) shop: Shop,
     pub(crate) runtime: PgPool,
     pub(crate) home: Uuid,
-    owner: String,
+    pub(crate) owner: String,
     pub(crate) employee: String,
     _jwks: Jwks,
 }

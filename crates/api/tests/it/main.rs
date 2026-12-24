@@ -28,6 +28,7 @@ mod manual_orders;
 mod marketing;
 mod markets;
 mod order_edits;
+mod paid_order_edits;
 mod payments;
 mod portability;
 mod pricing;

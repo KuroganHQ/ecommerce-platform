@@ -18,7 +18,11 @@ use crate::common::*;
 use crate::payments;
 
 #[derive(Clone, Default)]
-struct StripeStub {
+pub(crate) struct StripeStub {
+    /// What Stripe answers to a refund; empty while Stripe is down.
+    pub(crate) refunds_are: Arc<Mutex<&'static str>>,
+    /// Amount per refund id.
+    pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
     held: Arc<tokio::sync::RwLock<()>>,
@@ -38,6 +42,7 @@ impl StripeStub {
             (StatusCode::OK, Json(json!({"id": id, "status": status})))
         };
         let (create, get, cancel) = (self.clone(), self.clone(), self.clone());
+        let (known, sent) = (self.clone(), self.clone());
         let router = axum::Router::new()
             .route(
                 "/v1/payment_intents",
@@ -62,6 +67,11 @@ impl StripeStub {
                     }
                     intent(&id, get.status(&id))
                 }),
+            )
+            .route(
+                "/v1/refunds",
+                axum::routing::get(async move || known.known_refunds())
+                    .post(async move |body: String| sent.refund(&body)),
             )
             .route(
                 "/v1/payment_intents/{id}/cancel",
@@ -96,6 +106,33 @@ impl StripeStub {
         )
     }
 
+    fn known_refunds(&self) -> Json<Value> {
+        let status = *self.refunds_are.lock().unwrap();
+        let refunds = self.refunds.lock().unwrap();
+        let known = refunds.keys().map(
+            |id| json!({"id": format!("re_{id}"), "status": status, "metadata": {"refund_id": id}}),
+        );
+        Json(json!({"data": known.collect::<Vec<_>>(), "has_more": false}))
+    }
+
+    fn refund(&self, body: &str) -> (StatusCode, Json<Value>) {
+        let field = |name: &str| {
+            let mut fields = body.split('&').filter_map(|f| f.split_once('='));
+            fields.find(|(k, _)| k.contains(name)).unwrap().1.to_owned()
+        };
+        let status = *self.refunds_are.lock().unwrap();
+        if status.is_empty() {
+            return (StatusCode::BAD_GATEWAY, Json(Value::Null));
+        }
+        let (id, amount) = (field("refund_id"), field("amount").parse().unwrap());
+        assert_eq!(
+            self.refunds.lock().unwrap().insert(id.clone(), amount),
+            None
+        );
+        let answer = json!({"id": format!("re_{id}"), "status": status});
+        (StatusCode::OK, Json(answer))
+    }
+
     fn status(&self, id: &str) -> &'static str {
         self.intents.lock().unwrap()[id]
     }
@@ -105,18 +142,18 @@ impl StripeStub {
     }
 }
 
-struct Ctx {
-    stripe: StripeStub,
-    pay: payments::Ctx,
+pub(crate) struct Ctx {
+    pub(crate) stripe: StripeStub,
+    pub(crate) pay: payments::Ctx,
 }
 
-struct Placed {
-    id: Uuid,
+pub(crate) struct Placed {
+    pub(crate) id: Uuid,
     page: String,
     cart: String,
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let stripe = StripeStub::default();
     let mut pay = payments::setup(db).await;
     pay.s.checkout = Arc::new(commerce::checkout::Settings {
@@ -174,13 +211,13 @@ async fn setup(db: PgPool) -> Ctx {
 }
 
 impl Ctx {
-    async fn tx(&self) -> TenantTx {
+    pub(crate) async fn tx(&self) -> TenantTx {
         platform::db::tenant_tx(&self.pay.runtime, self.pay.shop.tenant)
             .await
             .unwrap()
     }
 
-    async fn sql(&self, sql: &'static str, order: Uuid) {
+    pub(crate) async fn sql(&self, sql: &'static str, order: Uuid) {
         let mut tx = self.tx().await;
         sqlx::query(sql)
             .bind(order)
@@ -190,11 +227,11 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    fn one_more(&self) -> Value {
+    pub(crate) fn one_more(&self) -> Value {
         json!({"add": [{"variant_id": self.pay.shop.variants[1], "quantity": 1}]})
     }
 
-    async fn place(&self, method: &str) -> Placed {
+    pub(crate) async fn place(&self, method: &str) -> Placed {
         let (placed, cart) = self.pay.place(method).await;
         Placed {
             id: placed["order_id"].as_str().unwrap().parse().unwrap(),
@@ -206,20 +243,20 @@ impl Ctx {
         }
     }
 
-    async fn order(&self, id: Uuid) -> Value {
+    pub(crate) async fn order(&self, id: Uuid) -> Value {
         let url = format!("/admin/v1/orders/{id}");
         let (status, body) = self.pay.admin(Call::get(&url), &self.pay.employee).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
     }
 
-    async fn preview(&self, id: Uuid, changes: &Value) -> (StatusCode, Value) {
+    pub(crate) async fn preview(&self, id: Uuid, changes: &Value) -> (StatusCode, Value) {
         let url = format!("/admin/v1/orders/{id}/edits/preview");
         let call = Call::post(&url, changes.clone());
         self.pay.admin(call, &self.pay.employee).await
     }
 
-    async fn confirm(
+    pub(crate) async fn confirm(
         &self,
         id: Uuid,
         changes: &Value,
@@ -235,7 +272,7 @@ impl Ctx {
         self.pay.admin(call, &self.pay.employee).await
     }
 
-    async fn change(&self, id: Uuid, changes: Value) -> Value {
+    pub(crate) async fn change(&self, id: Uuid, changes: Value) -> Value {
         let (status, shown) = self.preview(id, &changes).await;
         assert_eq!(status, StatusCode::OK, "{shown}");
         let key = Uuid::now_v7().to_string();
@@ -245,7 +282,7 @@ impl Ctx {
         self.order(id).await
     }
 
-    async fn refused(&self, id: Uuid, changes: &Value, status: StatusCode, code: &str) {
+    pub(crate) async fn refused(&self, id: Uuid, changes: &Value, status: StatusCode, code: &str) {
         let (got, body) = self.preview(id, changes).await;
         assert_eq!((got, &body["code"]), (status, &json!(code)), "{changes}");
     }
@@ -285,7 +322,7 @@ impl Ctx {
         (doc.lines.len(), doc.totals.gross_minor)
     }
 
-    async fn price(&self, variant: usize, amount: i64) {
+    pub(crate) async fn price(&self, variant: usize, amount: i64) {
         let shop = &self.pay.shop;
         let price = [(shop.variants[variant], amount)];
         testkit::pricing::set_prices(&self.pay.runtime, shop.tenant, shop.czk, &price).await;
@@ -303,7 +340,7 @@ impl Ctx {
         ]
     }
 
-    async fn emails(&self) -> Vec<(String, String, String)> {
+    pub(crate) async fn emails(&self) -> Vec<(String, String, String)> {
         sqlx::query_as(
             "SELECT locale, subject, body_text FROM email_messages
              WHERE template = 'order_changed' ORDER BY created_at, id",
@@ -313,7 +350,7 @@ impl Ctx {
         .unwrap()
     }
 
-    async fn reserved(&self) -> [i32; 2] {
+    pub(crate) async fn reserved(&self) -> [i32; 2] {
         let mut tx = self.tx().await;
         let mut out = [0; 2];
         for (n, v) in out.iter_mut().zip(self.pay.shop.variants) {
@@ -323,7 +360,7 @@ impl Ctx {
     }
 }
 
-async fn waiting(db: &PgPool, sessions: i64) {
+pub(crate) async fn waiting(db: &PgPool, sessions: i64) {
     let blocked = "SELECT count(*) FROM pg_stat_activity
          WHERE datname = current_database() AND wait_event_type = 'Lock'";
     for _ in 0..1_000 {
@@ -336,7 +373,7 @@ async fn waiting(db: &PgPool, sessions: i64) {
     panic!("{sessions} sessions never waited for the order");
 }
 
-fn last_attempt(order: &Value) -> Uuid {
+pub(crate) fn last_attempt(order: &Value) -> Uuid {
     let attempts = order["attempts"].as_array().unwrap();
     attempts.last().unwrap()["id"]
         .as_str()
@@ -345,11 +382,11 @@ fn last_attempt(order: &Value) -> Uuid {
         .unwrap()
 }
 
-fn line_id(order: &Value, line: usize) -> &Value {
+pub(crate) fn line_id(order: &Value, line: usize) -> &Value {
     &order["order"]["lines"][line]["id"]
 }
 
-fn lines(order: &Value) -> Vec<[i64; 3]> {
+pub(crate) fn lines(order: &Value) -> Vec<[i64; 3]> {
     order["order"]["lines"]
         .as_array()
         .unwrap()
