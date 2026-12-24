@@ -134,7 +134,7 @@ pub struct AnalyzeInput {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RowError {
-    /// Line in the file (the header is line 1).
+    /// Line in the file (the header is line 1); for products the row of the spreadsheet.
     pub line: u64,
     pub field: Option<String>,
     /// `missing`, `invalid_email`, `invalid_date`, `in_future`, `duplicate`,

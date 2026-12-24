@@ -237,7 +237,7 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
         ));
     }
     let mut lines = Vec::new();
-    table::each_row(reader, MAX_CELL, |line, record| {
+    table::each_row(reader, MAX_CELL, |position, record| {
         let cells = columns
             .iter()
             .filter_map(|(i, col)| {
@@ -247,7 +247,7 @@ pub fn read(bytes: &[u8]) -> Result<File, FileError> {
             })
             .collect();
         lines.push(Line {
-            line,
+            line: position.record() + 1,
             too_long: record
                 .iter()
                 .skip(headers.len())

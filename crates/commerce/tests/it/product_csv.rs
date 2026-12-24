@@ -705,6 +705,15 @@ async fn a_product_without_a_text_in_the_main_language_can_be_changed(db: PgPool
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_mistake_is_found_at_its_row_of_the_spreadsheet(db: PgPool) {
+    let c = setup(db).await;
+    let csv = "sku,description,stock\nTEE-1,\"<p>a\nb\nc</p>\",\n,,\nTEE-2,,many\n";
+    let run = c.analyzed(csv).await;
+    assert_eq!(codes(&run), [(4, "invalid_stock")]);
+    assert_eq!(run.report.unwrap().changes[0].line, 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPool) {
     let c = setup(db).await;
     let rows: String = (0..80).map(|n| format!("Zboží {n},Z-{n},10\n")).collect();

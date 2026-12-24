@@ -119,7 +119,7 @@ pub(super) fn open(
 pub(super) fn each_row(
     mut reader: csv::Reader<&[u8]>,
     max_cell: usize,
-    mut f: impl FnMut(u64, &csv::StringRecord),
+    mut f: impl FnMut(csv::Position, &csv::StringRecord),
 ) -> Result<(), FileError> {
     let mut rows = 0;
     for record in reader.records() {
@@ -131,14 +131,17 @@ pub(super) fn each_row(
             return Err(FileError(format!("more than {MAX_ROWS} rows")));
         }
         rows += 1;
-        let line = record.position().map_or(0, csv::Position::line);
+        let position = record
+            .position()
+            .map_or_else(csv::Position::new, Clone::clone);
+        let line = position.line();
         if let Some(long) = record.iter().find(|c| c.chars().count() > max_cell) {
             let head: String = long.chars().take(20).collect();
             return Err(FileError(format!(
                 "line {line}: a cell is longer than {max_cell} characters ({head}...)"
             )));
         }
-        f(line, &record);
+        f(position, &record);
     }
     Ok(())
 }
@@ -192,11 +195,12 @@ pub fn read(
         }
     }
     let mut rows = Vec::new();
-    each_row(reader, MAX_CELL, |line, record| {
+    each_row(reader, MAX_CELL, |position, record| {
         let cells = columns
             .iter()
             .map(|(name, i)| (*name, record.get(*i).unwrap_or_default().to_owned()))
             .collect();
+        let line = position.line();
         rows.push(Row { line, cells });
     })?;
     Ok(Table { headers, rows })
