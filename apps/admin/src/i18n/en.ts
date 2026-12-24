@@ -1604,6 +1604,20 @@ export const en = {
         product:
           "Product page: the main part shows after {{ seconds }} s, the target is {{ target }} s.",
       },
+      chain: "Steps of this design",
+      chainHint: "Choose a step to see it. You can accept it or go on from it.",
+      fromStep: "Continues from step {{ number }}",
+      next: "What should change next?",
+      nextHint: "AI goes on from this version. Earlier steps stay as they are.",
+      continue: "Continue from here",
+      acceptChain: "You take over this step with everything before it.",
+      pictures: "Pictures (up to 3)",
+      picturesHint:
+        "Optional, for example a screenshot of a shop you like. AI takes the layout and mood from it, not its texts, logos or photos.",
+      addPicture: "Add a picture",
+      uploading: "Uploading…",
+      removePicture: "Remove {{ name }}",
+      picturesOf: "Pictures: {{ names }}",
     },
     viewShop: "View shop",
     now: "Your shop now",
@@ -2195,6 +2209,10 @@ export const en = {
     redirect_loop: "The new address is the same as the old one.",
     invalid_blocks:
       "Part of the content is not finished. Fill in its text, questions or products, or remove it.",
+    ai_picture_missing:
+      "One of the pictures is no longer stored. Remove the pictures and add them again.",
+    image_too_large: "The picture has too many pixels. Use a smaller one.",
+    corrupt_image: "The picture cannot be read. Save it again or use another one.",
   },
   auth: {
     signInTitle: "Sign in",

@@ -3257,6 +3257,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/ai-pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a
+         *     request then names it by its id. It is stored without metadata, is no media asset, and is
+         *     deleted after 7 days.
+         */
+        post: operations["upload_picture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/ai-runs": {
         parameters: {
             query?: never;
@@ -3270,7 +3291,7 @@ export interface paths {
         /**
          * Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision
          *     (default: the active one), writes a functional check and runs the builder's gates, with at
-         *     most 25 turns and 3 repairs. Poll `GET /themes/ai-runs/{id}`.
+         *     most 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll `GET /themes/ai-runs/{id}`.
          */
         post: operations["start_run"];
         delete?: never;
@@ -5988,11 +6009,36 @@ export interface components {
             base_revision_id?: string | null;
             /**
              * Format: uuid
+             * @description A follow-up: the run to continue, from its last built or checked version, also when it
+             *     failed. Not together with `base_revision_id` or `insight_id`.
+             */
+            continues_run_id?: string | null;
+            /**
+             * Format: uuid
              * @description The insight whose draft the run starts from; unknown or another shop's: 404.
              */
             insight_id?: string | null;
+            /**
+             * @description Reference pictures, at most 3; one that expired, is unknown or another shop's:
+             *     `ai_picture_missing`.
+             */
+            pictures?: components["schemas"]["AiThemeRequestPicture"][];
             /** @description What the merchant wants changed (1–4000 characters). */
             prompt: string;
+        };
+        /** @description A picture uploaded for an AI theme request. */
+        AiThemePicture: {
+            /** Format: uuid */
+            id: string;
+        };
+        AiThemeRequestPicture: {
+            /**
+             * Format: uuid
+             * @description From `POST /themes/ai-pictures`.
+             */
+            id: string;
+            /** @description The file name, by which later requests refer to it (1–255 printable characters). */
+            name: string;
         };
         AiThemeRunDetail: {
             /** @description Unified diff from the base revision's source to the run's result. */
@@ -6017,11 +6063,24 @@ export interface components {
             provider: string;
         };
         AiThemeRunSummary: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The version the chain began with, which the diff is measured from.
+             */
             base_revision_id: string;
             cancel_requested: boolean;
+            /**
+             * Format: uuid
+             * @description The first run of the chain (its own id for a run that continues none).
+             */
+            chain_id: string;
             /** Format: int32 */
             checks_run: number;
+            /**
+             * Format: uuid
+             * @description The run this one continues.
+             */
+            continues_run_id?: string | null;
             /** Format: int64 */
             cost_micros: number;
             /** Format: date-time */
@@ -6035,10 +6094,12 @@ export interface components {
             id: string;
             /**
              * Format: uuid
-             * @description The insight whose draft the run started from.
+             * @description The insight whose draft the run, or the first run of its chain, started from.
              */
             insight_id?: string | null;
             model?: string | null;
+            /** @description File names of the reference pictures. */
+            pictures: string[];
             prompt: string;
             /**
              * Format: uuid
@@ -20944,6 +21005,57 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_picture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiThemePicture"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description unsupported_type | image_too_large | corrupt_image */
             422: {
                 headers: {
                     [name: string]: unknown;

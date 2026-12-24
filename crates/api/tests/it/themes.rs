@@ -639,8 +639,11 @@ async fn a_request_carries_up_to_three_pictures_of_its_own_shop(db: PgPool) {
         (st, body["code"].as_str()),
         (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_pictures"))
     );
-    let (st, _, _) = ask(json!([mine, theirs])).send(&c.s).await;
-    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, body, _) = ask(json!([mine, theirs])).send(&c.s).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("ai_picture_missing"))
+    );
     let (st, run, _) = ask(json!([mine, mine, mine])).send(&c.s).await;
     assert_eq!(st, StatusCode::ACCEPTED, "{run}");
     assert_eq!(run["pictures"], json!(["shop.png", "shop.png", "shop.png"]));

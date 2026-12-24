@@ -102,7 +102,8 @@ takes none and sends none. Checking the last checked source again names them and
 - The upload has the types, the 20 MB limit and the decoder of media uploads (`media::encode`). It keeps
   pixels only and fits the longer side to 1,568 px, so one picture costs at most 3,136 tokens.
 - They are no media assets: `theme-pictures/<tenant>/<id>` in the private bucket, no row, no public variant.
-  The shop in the key comes from the session, so another shop's picture is a 404.
+  The shop in the key comes from the session, so another shop's picture is refused
+  like one that expired (`ai_picture_missing`).
 - They go into the first message, after its text, with the same references, reader and token count as
   above. A follow-up gets only their names.
 - `themes.maintenance` deletes them 7 days after the upload.

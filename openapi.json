@@ -14982,6 +14982,86 @@
         ]
       }
     },
+    "/admin/v1/themes/ai-pictures": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a\nrequest then names it by its id. It is stored without metadata, is no media asset, and is\ndeleted after 7 days.",
+        "operationId": "upload_picture",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiThemePicture"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unsupported_type | image_too_large | corrupt_image",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/ai-runs": {
       "get": {
         "tags": [
@@ -15022,7 +15102,7 @@
         "tags": [
           "themes"
         ],
-        "summary": "Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision\n(default: the active one), writes a functional check and runs the builder's gates, with at\nmost 25 turns and 3 repairs. Poll `GET /themes/ai-runs/{id}`.",
+        "summary": "Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision\n(default: the active one), writes a functional check and runs the builder's gates, with at\nmost 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll `GET /themes/ai-runs/{id}`.",
         "operationId": "start_run",
         "parameters": [
           {
@@ -27415,6 +27495,14 @@
             "format": "uuid",
             "description": "The revision to start from; default: the active one. Must have passed the checks."
           },
+          "continues_run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A follow-up: the run to continue, from its last built or checked version, also when it\nfailed. Not together with `base_revision_id` or `insight_id`."
+          },
           "insight_id": {
             "type": [
               "string",
@@ -27423,9 +27511,48 @@
             "format": "uuid",
             "description": "The insight whose draft the run starts from; unknown or another shop's: 404."
           },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiThemeRequestPicture"
+            },
+            "description": "Reference pictures, at most 3; one that expired, is unknown or another shop's:\n`ai_picture_missing`."
+          },
           "prompt": {
             "type": "string",
             "description": "What the merchant wants changed (1–4000 characters)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AiThemePicture": {
+        "type": "object",
+        "description": "A picture uploaded for an AI theme request.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AiThemeRequestPicture": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "From `POST /themes/ai-pictures`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name, by which later requests refer to it (1–255 printable characters)."
           }
         },
         "additionalProperties": false
@@ -27517,6 +27644,8 @@
           "status",
           "cancel_requested",
           "base_revision_id",
+          "chain_id",
+          "pictures",
           "turns",
           "checks_run",
           "tokens",
@@ -27528,14 +27657,28 @@
         "properties": {
           "base_revision_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The version the chain began with, which the diff is measured from."
           },
           "cancel_requested": {
             "type": "boolean"
           },
+          "chain_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The first run of the chain (its own id for a run that continues none)."
+          },
           "checks_run": {
             "type": "integer",
             "format": "int32"
+          },
+          "continues_run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The run this one continues."
           },
           "cost_micros": {
             "type": "integer",
@@ -27572,13 +27715,20 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The insight whose draft the run started from."
+            "description": "The insight whose draft the run, or the first run of its chain, started from."
           },
           "model": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "File names of the reference pictures."
           },
           "prompt": {
             "type": "string"

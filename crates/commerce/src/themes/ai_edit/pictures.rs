@@ -66,7 +66,7 @@ pub async fn upload(storage: &Storage, tenant: Uuid, bytes: Vec<u8>) -> Result<U
     Ok(Uploaded { id })
 }
 
-/// The key holds the shop, so a picture of another shop is not found.
+/// The key holds the shop, so a picture of another shop is as missing as an expired one.
 pub(super) async fn validate(
     storage: &Storage,
     tenant: Uuid,
@@ -86,7 +86,15 @@ pub(super) async fn validate(
     for p in pictures {
         match storage.private.head(&key(tenant, p.id)).await {
             Ok(_) => {}
-            Err(object_store::Error::NotFound { .. }) => return Err(Error::NotFound),
+            Err(object_store::Error::NotFound { .. }) => {
+                return Err(invalid(
+                    "ai_picture_missing",
+                    format!(
+                        "the picture {} is no longer stored; upload it again",
+                        p.name
+                    ),
+                ));
+            }
             Err(e) => return Err(e.into()),
         }
     }

@@ -135,7 +135,8 @@ pub struct NewRun {
     /// A follow-up: the run to continue, from its last built or checked version, also when it
     /// failed. Not together with `base_revision_id` or `insight_id`.
     pub continues_run_id: Option<Uuid>,
-    /// Reference pictures, at most 3; one that is unknown or another shop's: 404.
+    /// Reference pictures, at most 3; one that expired, is unknown or another shop's:
+    /// `ai_picture_missing`.
     #[serde(default)]
     pub pictures: Vec<RequestPicture>,
 }

@@ -14,7 +14,16 @@ import {
 } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, createUniqueId, For, on, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  on,
+  type Setter,
+  Show,
+} from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -40,8 +49,13 @@ type Run = Schemas["AiThemeRunSummary"];
 type Version = Schemas["RevisionSummary"];
 type NewRun = Schemas["AiThemeNewRun"];
 type Picture = Schemas["AiThemeRequestPicture"];
+interface Draft {
+  prompt: string;
+  pictures: Picture[];
+}
 
 const MAX_PICTURES = 3;
+const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
 const DAY_MS = 86_400_000;
 
 const unsettled = (r: Run) =>
@@ -115,15 +129,17 @@ function RequestForm(props: {
   hint: string;
   submit: string;
   main?: boolean;
-  prompt: string;
-  onPrompt: (prompt: string) => void;
+  draft: Draft;
+  setDraft: Setter<Draft>;
   origin: Pick<NewRun, "insight_id" | "continues_run_id">;
   busy: boolean;
   onStarted: (run: Run) => void;
   ref?: (el: HTMLFormElement) => void;
 }) {
   const fileId = createUniqueId();
-  const [pictures, setPictures] = createSignal<Picture[]>([]);
+  const pictures = () => props.draft.pictures;
+  const setPictures = (change: (all: Picture[]) => Picture[]) =>
+    props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }));
   const [error, setError] = createSignal<unknown>();
   const [refused, setRefused] = createSignal<string>();
   const start = createMutation(() => ({
@@ -131,13 +147,12 @@ function RequestForm(props: {
       unwrap(
         api.POST("/admin/v1/themes/ai-runs", {
           params: { header: tenantHeader() },
-          body: { prompt: props.prompt.trim(), pictures: pictures(), ...props.origin },
+          body: { ...props.draft, prompt: props.draft.prompt.trim(), ...props.origin },
         }),
       ),
     onMutate: () => setError(undefined),
     onSuccess: (r: Run) => {
-      setPictures([]);
-      props.onPrompt("");
+      props.setDraft(emptyDraft());
       props.onStarted(r);
     },
     onError: (e: unknown) => setError(e),
@@ -168,7 +183,7 @@ function RequestForm(props: {
     const e = error();
     return e instanceof ApiError && e.code === "ai_quota_exceeded";
   };
-  const ready = () => Boolean(props.prompt.trim()) && !props.busy && !upload.isPending;
+  const ready = () => Boolean(props.draft.prompt.trim()) && !props.busy && !upload.isPending;
   return (
     <form
       class="flex flex-col gap-4"
@@ -184,8 +199,8 @@ function RequestForm(props: {
         multiline
         rows={3}
         maxLength={4000}
-        value={props.prompt}
-        onChange={props.onPrompt}
+        value={props.draft.prompt}
+        onChange={(prompt) => props.setDraft((d) => ({ ...d, prompt }))}
         disabled={start.isPending}
       />
       <FormGroup
@@ -302,7 +317,8 @@ export function ThemeAiEditor(props: {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const initialPrompt = props.initialPrompt ?? "";
-  const [prompt, setPrompt] = createSignal(initialPrompt);
+  const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
+  const [next, setNext] = createSignal(emptyDraft());
   const [insightId, setInsightId] = createSignal(props.insightId);
   const [selected, setSelected] = createSignal<string>();
   const [error, setError] = createSignal<unknown>();
@@ -312,7 +328,7 @@ export function ThemeAiEditor(props: {
     const handedOver = designRequest();
     if (!handedOver) return;
     setDesignRequest(undefined);
-    setPrompt(handedOver);
+    setDraft((d) => ({ ...d, prompt: handedOver }));
     setInsightId(undefined);
     focusPrompt();
   });
@@ -411,8 +427,8 @@ export function ThemeAiEditor(props: {
             label={t("themes.ai.prompt")}
             hint={t(busy() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
             submit={t("themes.ai.start")}
-            prompt={prompt()}
-            onPrompt={setPrompt}
+            draft={draft()}
+            setDraft={setDraft}
             origin={{ insight_id: insightId() }}
             busy={busy()}
             onStarted={(r) => {
@@ -483,6 +499,8 @@ export function ThemeAiEditor(props: {
                   testing={test.isPending}
                   onTest={(insight, revision) => test.mutate({ insight, revision })}
                   canContinue={props.canEdit && runs.data?.provider !== "disabled" && !busy()}
+                  next={next()}
+                  setNext={setNext}
                   onContinued={(r) =>
                     void show(r).then(() => requestAnimationFrame(() => stepsHeading?.focus()))
                   }
@@ -515,9 +533,10 @@ function RunView(props: {
   testing: boolean;
   onTest: (insightId: string, versionId: string) => void;
   canContinue: boolean;
+  next: Draft;
+  setNext: Setter<Draft>;
   onContinued: (run: Run) => void;
 }) {
-  const [next, setNext] = createSignal("");
   const run = () => props.detail.run;
   const report = createMemo(() => parseReport(props.detail.report ?? {}));
   const active = () => RUN_ACTIVE.has(run().status);
@@ -711,8 +730,8 @@ function RunView(props: {
                 label={t("themes.ai.next")}
                 hint={t("themes.ai.nextHint")}
                 submit={t("themes.ai.continue")}
-                prompt={next()}
-                onPrompt={setNext}
+                draft={props.next}
+                setDraft={props.setNext}
                 origin={{ continues_run_id: run().id }}
                 busy={false}
                 onStarted={props.onContinued}
