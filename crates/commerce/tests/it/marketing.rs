@@ -616,9 +616,10 @@ async fn campaigns_send_once_per_subscriber_with_rechecks_and_tracking(db: PgPoo
         "Anna's affinity ranks Merino first"
     );
     // Without personal signals: the fallback (no sales yet: newest first).
-    let (public, _) = campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
-        .await
-        .unwrap();
+    let (public, _) =
+        campaigns::preview(&mut tx, &urls(), campaign.id, None, Some("cs"), Utc::now())
+            .await
+            .unwrap();
     assert!(pos(&public.html, "Product LIN") < pos(&public.html, "Product MER"));
     tx.commit().await.unwrap();
     testkit::staff(&runtime, s.tenant, "boss", "owner").await;
