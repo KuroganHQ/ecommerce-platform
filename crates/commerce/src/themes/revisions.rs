@@ -300,7 +300,6 @@ fn source_key(tenant: Uuid, revision: Uuid) -> Path {
     Path::from(format!("theme-sources/{tenant}/{revision}.tar.gz"))
 }
 
-/// The screenshots a check report says were taken.
 pub(super) fn screenshot_names(checks: &Value) -> impl Iterator<Item = &str> {
     checks["screenshots"]
         .as_array()

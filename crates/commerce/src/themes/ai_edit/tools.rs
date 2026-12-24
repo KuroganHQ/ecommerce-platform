@@ -114,8 +114,7 @@ pub fn definitions() -> Value {
 pub struct Outcome {
     pub content: String,
     pub is_error: bool,
-    /// Storage keys of the pictures the check took.
-    pub pictures: Vec<String>,
+    pub picture_keys: Vec<String>,
 }
 
 impl Outcome {
@@ -123,7 +122,7 @@ impl Outcome {
         Self {
             content: content.into(),
             is_error: false,
-            pictures: Vec::new(),
+            picture_keys: Vec::new(),
         }
     }
 
@@ -131,7 +130,7 @@ impl Outcome {
         Self {
             content: content.into(),
             is_error: true,
-            pictures: Vec::new(),
+            picture_keys: Vec::new(),
         }
     }
 }

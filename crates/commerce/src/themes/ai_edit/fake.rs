@@ -41,8 +41,6 @@ fn request(messages: &[Value]) -> String {
         .unwrap_or_default()
 }
 
-/// The last tool result of the last user message: its first text and whether it failed. A failed
-/// check with pictures is no error result; its report says it.
 fn last_result(messages: &[Value]) -> (String, bool) {
     let block = messages
         .last()
@@ -52,10 +50,9 @@ fn last_result(messages: &[Value]) -> (String, bool) {
         .and_then(|b| b["content"].as_str().or(b["content"][0]["text"].as_str()))
         .unwrap_or_default();
     let report: Value = serde_json::from_str(text).unwrap_or_default();
-    (
-        text.to_owned(),
-        block.is_some_and(|b| b["is_error"] == true) || report["status"] == "failed",
-    )
+    let refused = block.is_some_and(|b| b["is_error"] == true);
+    let check_failed = report["status"] == "failed";
+    (text.to_owned(), refused || check_failed)
 }
 
 fn pictures_seen(messages: &[Value]) -> usize {

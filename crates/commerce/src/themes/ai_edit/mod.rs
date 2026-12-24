@@ -600,7 +600,6 @@ struct Agent<'a> {
     base: BTreeMap<String, Vec<u8>>,
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
-    /// Keys of the pictures `messages` refers to.
     shown: BTreeSet<String>,
     /// Each is read once: the API refuses a history that changed since the last turn.
     pictures: Pictures,
@@ -947,17 +946,17 @@ impl Agent<'_> {
 
     fn tool_result(&mut self, id: &Value, out: tools::Outcome) -> Value {
         let new: Vec<Value> = out
-            .pictures
+            .picture_keys
             .iter()
             .filter(|key| self.shown.insert((*key).clone()))
             .map(|key| platform::ai::picture_ref(key))
             .collect();
         let is_error = out.is_error && new.is_empty();
-        let content = if out.pictures.is_empty() {
+        let content = if out.picture_keys.is_empty() {
             json!(out.content)
         } else {
             let names: Vec<&str> = out
-                .pictures
+                .picture_keys
                 .iter()
                 .filter_map(|key| key.rsplit('/').next()?.strip_suffix(".png"))
                 .collect();
@@ -1243,7 +1242,7 @@ impl Agent<'_> {
             Err(end) => return Ok(Err(end)),
         };
         let outcome = tools::Outcome {
-            pictures: screenshot_names(&report)
+            picture_keys: screenshot_names(&report)
                 .map(|name| shot_key(self.tenant, revision.id, name).to_string())
                 .collect(),
             ..check_outcome(verdict != Verdict::Failed, revision.number, &report)
@@ -1270,7 +1269,7 @@ impl Agent<'_> {
         Ok(Ok(Checked {
             verdict,
             outcome: tools::Outcome {
-                pictures: fast.outcome.pictures,
+                picture_keys: fast.outcome.picture_keys,
                 ..check_outcome(verdict == Verdict::Full, fast.number, &report)
             },
             report,

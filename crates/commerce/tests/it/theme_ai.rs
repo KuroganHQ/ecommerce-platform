@@ -98,8 +98,7 @@ async fn publish_default(runtime: &PgPool, storage: &Storage) {
 }
 
 type Verdict = Arc<dyn Fn(usize, &Source) -> bool + Send + Sync>;
-/// The picture (PNG) of a page in the n-th build; `None`: reported but never stored.
-type Pictures = Arc<dyn Fn(usize, &str) -> Option<Vec<u8>> + Send + Sync>;
+type StoredPictures = Arc<dyn Fn(usize, &str) -> Option<Vec<u8>> + Send + Sync>;
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut out = Cursor::new(Vec::new());
@@ -109,8 +108,7 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     out.into_inner()
 }
 
-/// A picture in the size the builder takes it; the last byte tells the build.
-fn taken(n: usize, name: &str) -> Vec<u8> {
+fn picture_of_build(n: usize, name: &str) -> Vec<u8> {
     static PHONE: LazyLock<Vec<u8>> = LazyLock::new(|| png(412, 900));
     static DESKTOP: LazyLock<Vec<u8>> = LazyLock::new(|| png(1280, 860));
     let mut picture = if name.ends_with("-mobile") {
@@ -150,7 +148,7 @@ fn spawn_builder_with(
     verdict: Verdict,
     product_lcp_ms: fn(usize) -> i64,
 ) -> tokio::task::JoinHandle<()> {
-    let pictures: Pictures = Arc::new(|n, name| Some(taken(n, name)));
+    let pictures: StoredPictures = Arc::new(|n, name| Some(picture_of_build(n, name)));
     spawn_builder_taking(runtime, storage, tenant, verdict, product_lcp_ms, pictures)
 }
 
@@ -160,7 +158,7 @@ fn spawn_builder_taking(
     tenant: Uuid,
     verdict: Verdict,
     product_lcp_ms: fn(usize) -> i64,
-    pictures: Pictures,
+    pictures: StoredPictures,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut n = 0;
@@ -1273,7 +1271,6 @@ async fn anthropic(
     (format!("http://{addr}/").parse().unwrap(), seen)
 }
 
-/// A shop's `Ai` on the real client, answered by `agent`, and the requests it was sent.
 async fn real_client(
     agent: impl Fn(&[Value]) -> Value + Clone + Send + Sync + 'static,
 ) -> (Ai, Arc<std::sync::Mutex<Vec<Value>>>) {
@@ -2261,7 +2258,6 @@ async fn the_full_check_gets_the_report_and_pages_of_the_fast_one(db: PgPool) {
     );
 }
 
-/// Version `n` of the change, checked.
 fn checked_version(n: usize) -> Value {
     tool_turn(&[
         (
@@ -2276,7 +2272,6 @@ fn checked_version(n: usize) -> Value {
     ])
 }
 
-/// The content blocks of the last tool result of a message, and whether it is an error.
 fn blocks(message: &Value) -> (Vec<Value>, bool) {
     let result = message["content"].as_array().unwrap().last().unwrap();
     let content = match &result["content"] {
@@ -2336,7 +2331,7 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
         let (content, is_error) = blocks(&messages[message]);
         let expected: Vec<(String, Vec<u8>)> = themes::SCREENSHOTS
             .iter()
-            .map(|name| ("image/png".to_owned(), taken(n, name)))
+            .map(|name| ("image/png".to_owned(), picture_of_build(n, name)))
             .collect();
         assert!(sent(&content) == expected, "pictures of build {n}");
         assert_eq!(content[0]["type"], "text");
@@ -2369,11 +2364,10 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
     assert!(!stored.contains("iVBOR") && !stored.contains("base64"));
 }
 
-/// One run with one passed check on the real client: its first two requests.
 async fn one_check(
     (runtime, storage, shop): &(PgPool, Storage, Shop),
     limits: Limits,
-    pictures: Pictures,
+    pictures: StoredPictures,
 ) -> (String, Vec<Value>) {
     let (ai, seen) = real_client(|messages| match messages.len() {
         1 => checked_version(1),
@@ -2400,10 +2394,10 @@ async fn one_check(
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_picture_that_cannot_be_read_is_named_and_the_run_goes_on(db: PgPool) {
-    let pictures: Pictures = Arc::new(|n, name| match name {
+    let pictures: StoredPictures = Arc::new(|n, name| match name {
         "home-desktop" => None,
         "category-mobile" => Some(b"\x89PNG\r\n\x1a\ncut".to_vec()),
-        _ => Some(taken(n, name)),
+        _ => Some(picture_of_build(n, name)),
     });
     let (status, bodies) = one_check(&setup(&db).await, fast(), pictures).await;
     assert_eq!(status, "succeeded");
@@ -2430,9 +2424,9 @@ async fn the_budget_of_an_edit_counts_its_pictures(db: PgPool) {
         ..fast()
     };
     let shop = setup(&db).await;
-    let taken: Pictures = Arc::new(|n, name| Some(taken(n, name)));
+    let all: StoredPictures = Arc::new(|n, name| Some(picture_of_build(n, name)));
     let mut allowed = Vec::new();
-    for pictures in [taken, Arc::new(|_, _| None)] {
+    for pictures in [all, Arc::new(|_, _| None)] {
         let (_, bodies) = one_check(&shop, limits, pictures).await;
         allowed.push(bodies[1]["max_tokens"].as_i64().unwrap());
     }
@@ -2452,7 +2446,7 @@ async fn only_pictures_of_the_runs_own_version_are_sent(db: PgPool) {
         .private
         .put(
             &Path::from(format!("{foreign}/home-mobile.png")),
-            PutPayload::from(taken(99, "home-mobile")),
+            PutPayload::from(picture_of_build(99, "home-mobile")),
         )
         .await
         .unwrap();
