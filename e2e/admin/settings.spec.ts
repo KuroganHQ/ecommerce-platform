@@ -183,6 +183,16 @@ test("a way to pay that could not be checked is not counted on", async () => {
   await expect(offer("Cash on delivery")).not.toBeChecked();
 });
 
+test("the VAT examples are for shops that pay VAT", async () => {
+  await page.goto("/settings/tax");
+  const example = page.getByText(/^Example for a shop in Czechia/);
+  await expect(example).toHaveCount(2);
+  await page.getByText("VAT payer", { exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "VAT payer" })).not.toBeChecked();
+  await expect(example).toHaveCount(0);
+  await expect(page.getByText(/^Allowed only while sales to consumers/)).toBeVisible();
+});
+
 test("on a phone Save stays in view on a long form", async () => {
   const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
   await page.setViewportSize({ width: 390, height: 500 });

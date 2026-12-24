@@ -90,8 +90,8 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   const errors = page.getByRole("table", { name: "Rows with errors" });
   await expect(errors.getByRole("row", { name: /3 .*not-an-email/ })).toBeVisible();
   await expectAccessible(page, "import report");
-  await apply(page, "Imported, 1 row skipped");
-  await expect(errors, "what was skipped stays open").toBeVisible();
+  await apply(page, "Imported, 1 row with errors");
+  await expect(errors, "what was left out stays open").toBeVisible();
 
   // The imported account is listed and found by name under Customers.
   await openPage(page, "Customers");

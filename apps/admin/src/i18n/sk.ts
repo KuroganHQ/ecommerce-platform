@@ -2972,8 +2972,10 @@ export const sk: Dictionary = {
     cashRounding: "Zahrnúť zaokrúhlenie hotovosti do základu DPH",
     originHint:
       "Platí, len kým predaj spotrebiteľom do všetkých ostatných krajín EÚ spolu, bez DPH, tento rok neprekročí 10 000 € a neprekročil ich ani minulý rok.",
-    example_destination: "Príklad pre obchod v Česku: objednávka na Slovensko má slovenskú DPH.",
-    example_origin_threshold: "Príklad pre obchod v Česku: objednávka na Slovensko má českú DPH.",
+    example_destination:
+      "Príklad pre obchod v Česku: spotrebiteľ na Slovensku zaplatí slovenskú DPH.",
+    example_origin_threshold:
+      "Príklad pre obchod v Česku: spotrebiteľ na Slovensku zaplatí českú DPH.",
   },
   priceLists: {
     title: "Cenníky",

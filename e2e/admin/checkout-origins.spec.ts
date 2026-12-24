@@ -164,7 +164,9 @@ test("owner confirms a platform address; a statement about it is refused", async
   await expect(page.getByRole("heading", { name: "Checkout domains", level: 1 })).toBeVisible();
   await expect(row()).toContainText(SEPARATE);
   await expect(row()).toContainText(READY ? "It can move to:" : "Later it can move to:");
-  if (READY) await expect(row()).toContainText(`confirm that ${SHOP} never served another website`);
+  await expect(row(), "listed as missing, whatever else is not ready").toContainText(
+    `confirm that ${SHOP} never served a website outside this platform`,
+  );
   await expect(move()).toHaveCount(0);
   await details().click();
   await expect(fact("History of the address")).toHaveText("Unknown");
@@ -184,8 +186,9 @@ test("owner confirms a platform address; a statement about it is refused", async
   await page.keyboard.press("Enter");
   await expect(dialog()).toBeHidden();
   await expect(fact("History of the address")).toHaveText("Address from the platform");
-  if (READY)
-    await expect(row()).toContainText(`It is confirmed that ${SHOP} never served another website.`);
+  await expect(row()).toContainText(
+    `It is confirmed that ${SHOP} never served a website outside this platform.`,
+  );
   await expect(row()).toContainText(SEPARATE);
 });
 

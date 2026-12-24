@@ -2974,10 +2974,9 @@ export const en = {
     cashRounding: "Include cash rounding in the VAT base",
     originHint:
       "Allowed only while sales to consumers in all other EU countries together, without VAT, are not more than €10,000 this year and were not more than that last year.",
-    example_destination:
-      "Example for a shop in Czechia: an order to Slovakia is charged Slovak VAT.",
+    example_destination: "Example for a shop in Czechia: a consumer in Slovakia pays Slovak VAT.",
     example_origin_threshold:
-      "Example for a shop in Czechia: an order to Slovakia is charged Czech VAT.",
+      "Example for a shop in Czechia: a consumer in Slovakia pays Czech VAT.",
   },
   priceLists: {
     title: "Price lists",

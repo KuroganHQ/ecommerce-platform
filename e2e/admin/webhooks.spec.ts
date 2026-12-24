@@ -202,4 +202,11 @@ test("a delivery that was given up is reachable from the top of the page", async
   await expect(log.getByRole("row", { name: /Succeeded/ })).toHaveCount(0);
   await expect(page.getByText("Some deliveries failed")).toHaveCount(0);
   await expectAccessible(page, "failed webhook deliveries");
+
+  const url = new URL(page.url());
+  url.searchParams.set("subscription", "018f0000-0000-7000-8000-000000000000");
+  await page.goto(url.href);
+  await expect(page.getByText("No delivery matches the filters")).toBeVisible();
+  await page.getByRole("button", { name: "Show failed deliveries" }).click();
+  await expect(log.getByRole("row", { name: /Failed.*500/ })).toHaveCount(1);
 });

@@ -163,9 +163,12 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
     WHERE to_email = '${tester}' AND status = 'accepted'`);
   await page.reload();
   await page.getByLabel("Recipient's address").fill(tester);
-  await expect(row, "a late email keeps its place in the list").toContainText(
-    /Created [^·]+ sent |Created .+sent /,
-  );
+  await expect(row, "a late email keeps its place in the list").toContainText(/Created .+sent /);
+  sql(`UPDATE email_messages SET status = 'failed', accepted_at = NULL,
+      updated_at = created_at + interval '5 hours' WHERE to_email = '${tester}'`);
+  await page.reload();
+  await page.getByLabel("Recipient's address").fill(tester);
+  await expect(row, "and so does one that was given up").toContainText(/Created .+failed /);
   const desktop = page.viewportSize() ?? { width: 1280, height: 860 };
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row).toBeVisible();
