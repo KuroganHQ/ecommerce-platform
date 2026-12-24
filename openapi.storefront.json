@@ -9328,6 +9328,35 @@
           }
         }
       },
+      "ChangedItem": {
+        "type": "object",
+        "description": "Pieces a change adds or removes, with what the customer pays or paid for them.",
+        "required": [
+          "sku",
+          "name",
+          "options_label",
+          "quantity",
+          "total"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options_label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyView"
+          }
+        }
+      },
       "ChargeKind": {
         "type": "string",
         "enum": [
@@ -12160,6 +12189,17 @@
             "type": "boolean",
             "description": "Whether a new attempt can be started now (A10); only for a viewer who may pay."
           },
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingChange",
+                "description": "A change of a paid order's items that takes effect once the customer pays the difference.\nWhile it waits, `attempt`, `can_retry`, `expires_at` and `bank_transfer` are about it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expires_at": {
             "type": [
               "string",
@@ -13797,6 +13837,46 @@
           "invalid",
           "unavailable"
         ]
+      },
+      "WaitingChange": {
+        "type": "object",
+        "description": "A change of a paid order's items that waits until the customer pays the difference.",
+        "required": [
+          "id",
+          "expires_at",
+          "difference",
+          "new_total",
+          "added",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          },
+          "difference": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_total": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          }
+        }
       },
       "WatchInput": {
         "type": "object",

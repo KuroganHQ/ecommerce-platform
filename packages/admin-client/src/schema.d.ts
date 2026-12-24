@@ -2388,9 +2388,10 @@ export interface paths {
         put?: never;
         /**
          * Changes the items of an order without a parcel label. The payment request of an unpaid order
-         *     follows the new total. A paid order cannot get more expensive; the difference goes back
-         *     through its payment, with a credit note and an invoice for added items. Any staff member, an
-         *     admin when money goes back; needs an `Idempotency-Key`.
+         *     follows the new total. A change that makes a paid order more expensive waits until the customer
+         *     pays the difference (`payment.change` of the order); the difference of a cheaper one goes back
+         *     through the order's payments. Added items get an invoice, removed ones a credit note. Any staff
+         *     member, an admin when money goes back; needs an `Idempotency-Key`.
          */
         post: operations["edit_order"];
         delete?: never;
@@ -2411,6 +2412,26 @@ export interface paths {
         /** What a change of the items would cost, without changing the order. Any staff member. */
         post: operations["preview_edit"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/orders/{id}/edits/{edit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Drops a change that waits for the customer's payment: its stock is released and the order stays
+         *     as it is. Any staff member; dropping it again changes nothing.
+         */
+        delete: operations["drop_edit"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6677,6 +6698,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             currency: string;
+            /**
+             * Format: uuid
+             * @description The change of a paid order's items this pays the difference of.
+             */
+            edit_id?: string | null;
             /** Format: date-time */
             expires_at?: string | null;
             /** Format: uuid */
@@ -6725,7 +6751,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -10260,10 +10286,16 @@ export interface components {
              *     it invalid.
              */
             confirmation: string;
+            /**
+             * Format: int64
+             * @description How many days the customer has to pay `due` before the change lapses.
+             */
+            days_to_pay?: number | null;
             /** @description Negative when the order gets cheaper. */
             difference: components["schemas"]["MoneyView"];
             /** @description The documents of a change of an invoiced order. */
             documents: components["schemas"]["EditDocument"][];
+            due?: components["schemas"]["MoneyView"] | null;
             /** @description The refund is a bank transfer: confirming needs `iban`. */
             needs_iban: boolean;
             new_total: components["schemas"]["MoneyView"];
@@ -10668,6 +10700,7 @@ export interface components {
             can_pay: boolean;
             /** @description Whether a new attempt can be started now (A10); only for a viewer who may pay. */
             can_retry: boolean;
+            change?: components["schemas"]["WaitingChange"] | null;
             /**
              * Format: date-time
              * @description Unpaid orders are cancelled after this.
@@ -12871,6 +12904,17 @@ export interface components {
             /** Format: int64 */
             samples: number;
             template: string;
+        };
+        /** @description A change of a paid order's items that waits until the customer pays the difference. */
+        WaitingChange: {
+            added: components["schemas"]["ChangedItem"][];
+            difference: components["schemas"]["MoneyView"];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            new_total: components["schemas"]["MoneyView"];
+            removed: components["schemas"]["ChangedItem"][];
         };
         WatchInput: {
             email: string;
@@ -18959,7 +19003,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_transition | already_shipped | invoice_pending | refund_rejected */
+            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19202,7 +19246,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview */
+            /** @description order_changed (with the new preview, unless a named line is gone) | payment_in_progress | bank_account_missing | the reasons of the preview */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19248,7 +19292,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
-            /** @description total_higher | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
+            /** @description change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19259,6 +19303,46 @@ export interface operations {
             };
             /** @description unknown_variant | invalid_quantity | too_many_lines | nothing_to_change */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    drop_edit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                edit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description change_ended | payment_in_progress */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19459,7 +19543,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description nothing_to_refund | invoice_pending | refund_rejected */
+            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24285,7 +24369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description goods_not_back | already_refunded | nothing_to_refund | invoice_pending */
+            /** @description goods_not_back | already_refunded | nothing_to_refund | invoice_pending | refund_part_failed */
             409: {
                 headers: {
                     [name: string]: unknown;

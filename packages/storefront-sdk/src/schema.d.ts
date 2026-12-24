@@ -1819,6 +1819,15 @@ export interface components {
             name: string;
             slug: string;
         };
+        /** @description Pieces a change adds or removes, with what the customer pays or paid for them. */
+        ChangedItem: {
+            name: string;
+            options_label: string;
+            /** Format: int32 */
+            quantity: number;
+            sku: string;
+            total: components["schemas"]["MoneyView"];
+        };
         /** @enum {string} */
         ChargeKind: "shipping" | "payment_fee" | "rounding";
         CheckoutAddress: {
@@ -2584,6 +2593,7 @@ export interface components {
             can_pay: boolean;
             /** @description Whether a new attempt can be started now (A10); only for a viewer who may pay. */
             can_retry: boolean;
+            change?: components["schemas"]["WaitingChange"] | null;
             /**
              * Format: date-time
              * @description Unpaid orders are cancelled after this.
@@ -3099,6 +3109,17 @@ export interface components {
         };
         /** @enum {string} */
         ViesStatus: "valid" | "invalid" | "unavailable";
+        /** @description A change of a paid order's items that waits until the customer pays the difference. */
+        WaitingChange: {
+            added: components["schemas"]["ChangedItem"][];
+            difference: components["schemas"]["MoneyView"];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            new_total: components["schemas"]["MoneyView"];
+            removed: components["schemas"]["ChangedItem"][];
+        };
         WatchInput: {
             email: string;
             kind: string;

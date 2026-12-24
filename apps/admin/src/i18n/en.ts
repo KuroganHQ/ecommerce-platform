@@ -3016,6 +3016,9 @@ export const en = {
       order: {
         address_changed: "Changed the delivery address of order",
         items_changed: "Changed the items of order",
+        change_dropped: "Dropped the unpaid change of order",
+        change_expired: "Time ran out for the unpaid change of order",
+        change_waiting: "Asked for the extra payment for a change of order",
         cancelled: "Cancelled order",
         cod_collected: "Recorded cash on delivery as collected for order",
         cod_delivered: "Recorded the parcel as delivered for order",
