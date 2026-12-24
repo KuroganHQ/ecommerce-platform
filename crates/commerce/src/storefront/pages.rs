@@ -12,7 +12,9 @@ use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
 use super::home_limits;
-use super::home_sections::{self, Category, HomeSectionContent, HomeSectionView, Resolver};
+use super::home_sections::{
+    self, Category, EmptyReason, HomeSectionContent, HomeSectionView, Resolver,
+};
 use super::images::{self, Image};
 use super::listing::{self, Facet, FacetKind, ListingQuery, PER_PAGE, Sort};
 use super::product::{breadcrumb_ld, category_trail, home_link};
@@ -537,6 +539,16 @@ pub async fn home(
     search: Option<Search<'_>>,
     shown: Shown,
 ) -> Result<HomePage, Error> {
+    Ok(home_and_gaps(tx, ctx, search, shown).await?.0)
+}
+
+/// The home page, and the ids of the sections it leaves out with the reason.
+pub(crate) async fn home_and_gaps(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
     let (hero, sections) = home::page(tx, shown).await?;
     let picked = home_sections::picked_categories(&sections);
     let mut found = Vec::new();
@@ -618,7 +630,7 @@ pub async fn home(
     };
     if shown == Shown::Limits {
         home_limits::fill(tx, ctx, &mut page).await?;
-        return Ok(page);
+        return Ok((page, Vec::new()));
     }
     hero.copy().apply(ctx, &mut page);
     let own = match &hero.image {
@@ -633,10 +645,10 @@ pub async fn home(
         (None, Some(product)) => product_picture(tx, product).await?,
         (None, None) => None,
     };
-    Resolver::new(ctx, search, &found)
+    let gaps = Resolver::new(ctx, search, &found)
         .fill(tx, &mut page, &sections)
         .await?;
-    Ok(page)
+    Ok((page, gaps))
 }
 
 // ---------------------------------------------------------------------------------------

@@ -12,7 +12,10 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::experiments;
+use crate::storefront::home_sections::EmptyReason;
 use crate::storefront::pages::{self, HeroCopy};
+use crate::storefront::{self, PublicUrls};
+use crate::themes;
 
 pub(crate) mod sections;
 
@@ -47,9 +50,13 @@ pub struct HomeHero {
 pub struct HomeImage {
     /// A processed image asset of the shop.
     pub asset_id: Uuid,
-    /// At most 300 characters per language; empty for a picture that is only decoration.
+    /// At most 300 characters per language. The hero's may be empty for a picture that is only
+    /// decoration; in another section such a picture has to say `decorative`.
     #[serde(default)]
     pub alt: I18n,
+    /// Only decoration, without a description.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decorative: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -109,6 +116,13 @@ impl Content {
         })
     }
 
+    fn shown(self) -> (HomeHero, Vec<HomeSection>) {
+        let sections = self
+            .own_sections
+            .unwrap_or_else(|| sections::standard().to_vec());
+        (self.hero, sections)
+    }
+
     fn sections(&self) -> Vec<HomeSection> {
         let mut sections = vec![HomeSection::hero(self.hero.clone())];
         sections.extend(self.own_sections.iter().flatten().cloned());
@@ -146,9 +160,7 @@ pub(crate) async fn page(
     tx: &mut TenantTx,
     shown: Shown,
 ) -> Result<(HomeHero, Vec<HomeSection>), Error> {
-    let Content { hero, own_sections } = stored(tx, shown).await?;
-    let sections = own_sections.unwrap_or_else(|| sections::standard().to_vec());
-    Ok((hero, sections))
+    Ok(stored(tx, shown).await?.shown())
 }
 
 pub(crate) async fn lock(tx: &mut TenantTx) -> Result<(), Error> {
@@ -201,11 +213,48 @@ pub struct HeroTest {
     pub name: String,
 }
 
+/// The unpublished home page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct StoredDraft {
+    /// Names this save when it is published.
+    pub id: Uuid,
+    pub hero: HomeHero,
+    /// The sections under the hero.
+    pub sections: Vec<HomeSection>,
+}
+
+/// A section without its texts in a language of a market that shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MissingTranslation {
+    /// The id of the section.
+    pub section: String,
+    pub locale: String,
+}
+
+/// A section that shoppers of a market do not see.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct EmptySection {
+    /// The id of the section.
+    pub section: String,
+    pub market: Uuid,
+    pub reason: EmptyReason,
+}
+
 /// What the home page editor starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HomeEditor {
     /// The live hero.
     pub hero: HomeHero,
+    /// The live sections under the hero.
+    pub sections: Vec<HomeSection>,
+    pub draft: Option<StoredDraft>,
+    /// The section types the live theme shows.
+    pub supported_sections: Vec<String>,
+    /// Of the draft, else of the live page; hidden sections are left out. Shoppers see another
+    /// language there.
+    pub missing_translations: Vec<MissingTranslation>,
+    /// Of the draft, else of the live page, for every market with a domain.
+    pub empty_sections: Vec<EmptySection>,
     /// The built-in texts in every language of the shop's markets.
     pub standard: HeroCopy,
     pub hero_test: Option<HeroTest>,
@@ -213,11 +262,95 @@ pub struct HomeEditor {
     pub winner_since: Option<DateTime<Utc>>,
 }
 
-pub async fn editor(tx: &mut TenantTx) -> Result<HomeEditor, Error> {
+async fn draft(tx: &mut TenantTx) -> Result<Option<StoredDraft>, Error> {
+    let Some(row) =
+        sqlx::query!("SELECT id, sections, own_sections FROM home_versions WHERE number IS NULL")
+            .fetch_optional(&mut **tx)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let (hero, sections) = Content::parse(row.sections, row.own_sections)?.shown();
+    Ok(Some(StoredDraft {
+        id: row.id,
+        hero,
+        sections,
+    }))
+}
+
+async fn missing_translations(
+    tx: &mut TenantTx,
+    sections: &[HomeSection],
+) -> Result<Vec<MissingTranslation>, Error> {
+    let markets = sqlx::query!("SELECT id, locales FROM markets")
+        .fetch_all(&mut **tx)
+        .await?;
+    let mut missing = Vec::new();
+    for section in sections {
+        let shown: BTreeSet<&String> = markets
+            .iter()
+            .filter(|m| section.shows_in(m.id))
+            .flat_map(|m| &m.locales)
+            .collect();
+        let texts = section.kind.texts();
+        let lacking = shown
+            .into_iter()
+            .filter(|locale| texts.iter().any(|t| !t.contains_key(*locale)));
+        missing.extend(lacking.map(|locale| MissingTranslation {
+            section: section.id.clone(),
+            locale: locale.clone(),
+        }));
+    }
+    Ok(missing)
+}
+
+async fn empty_sections(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
+) -> Result<Vec<EmptySection>, Error> {
+    let markets = sqlx::query_scalar!(
+        "SELECT id FROM markets m
+         WHERE EXISTS (SELECT 1 FROM platform.domains d
+                       WHERE d.market_id = m.id AND d.verified_at IS NOT NULL)
+         ORDER BY is_default DESC, code"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut empty = Vec::new();
+    for market in markets {
+        let ctx = storefront::context(tx, urls, market, None, now).await?;
+        let (_, left_out) = pages::home_and_gaps(tx, &ctx, None, Shown::DraftOrLive).await?;
+        empty.extend(left_out.into_iter().map(|(section, reason)| EmptySection {
+            section,
+            market,
+            reason,
+        }));
+    }
+    Ok(empty)
+}
+
+pub async fn editor(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
+) -> Result<HomeEditor, Error> {
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
     let winner_since = experiments::hero_promoted_at(tx).await?;
+    let (hero, sections) = page(tx, Shown::Live).await?;
+    let draft = draft(tx).await?;
+    let (edited_hero, edited) = draft
+        .as_ref()
+        .map_or((&hero, &sections), |d| (&d.hero, &d.sections));
+    let mut whole = vec![HomeSection::hero(edited_hero.clone())];
+    whole.extend(edited.iter().cloned());
     Ok(HomeEditor {
-        hero: hero(tx, Shown::Live).await?,
+        missing_translations: missing_translations(tx, &whole).await?,
+        empty_sections: empty_sections(tx, urls, now).await?,
+        supported_sections: themes::supported_sections(tx).await?,
+        hero,
+        sections,
+        draft,
         standard: pages::standard_hero(tx, &locales).await?,
         hero_test: experiments::running_hero_test(tx).await?,
         winner_since,
@@ -338,8 +471,9 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
         code: "home_draft_changed",
         detail: "the draft was saved again or dropped; save yours and publish that".into(),
     })?;
-    if Content::parse(published.sections, published.own_sections)?.own_sections != live.own_sections
-    {
+    let published = Content::parse(published.sections, published.own_sections)?;
+    sections::check_ready(tx, &published.sections()).await?;
+    if published.own_sections != live.own_sections {
         return Err(Error::Conflict {
             code: "home_sections_not_open",
             detail: "only the hero can be published until themes are checked with a full home page"
@@ -370,6 +504,11 @@ pub(crate) async fn merge_hero(
         }
     }
     insert(tx, actor, Some(number), &live).await?;
+    discard_draft(tx).await
+}
+
+pub async fn discard(tx: &mut TenantTx) -> Result<(), Error> {
+    lock(tx).await?;
     discard_draft(tx).await
 }
 

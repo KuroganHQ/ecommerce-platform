@@ -21,14 +21,14 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_home))
-        .routes(routes!(save_home_draft))
+        .routes(routes!(save_home_draft, discard_home_draft))
         .routes(routes!(preview_home))
         .routes(routes!(publish_home))
         .routes(routes!(list_home_versions))
         .routes(routes!(restore_home_version))
 }
 
-/// The live hero, the built-in texts behind its empty fields, and the A/B test that locks it.
+/// The live home page and its draft, what the draft lacks, and the A/B test that locks the hero.
 #[utoipa::path(
     get,
     path = "/admin/v1/home",
@@ -41,7 +41,11 @@ async fn get_home(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<HomeEditor>, Error> {
-    Ok(Json(in_tx(&s, staff.tenant_id, home::editor).await?))
+    let editor = in_tx(&s, staff.tenant_id, async |tx| {
+        home::editor(tx, &s.public_urls, Utc::now()).await
+    })
+    .await?;
+    Ok(Json(editor))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -95,6 +99,23 @@ async fn save_home_draft(
     Ok(Json(SavedDraft { id }))
 }
 
+/// Drops the draft; the live home page stays.
+#[utoipa::path(
+    delete,
+    path = "/admin/v1/home/draft",
+    tag = "home",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 204))
+)]
+async fn discard_home_draft(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<StatusCode, Error> {
+    in_tx(&s, staff.tenant_id, home::discard).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HomePreview {
@@ -142,6 +163,7 @@ async fn preview_home(
     responses(
         (status = 204),
         (status = 409, description = "home_draft_changed, home_sections_not_open, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "home_picture_undescribed, invalid_home", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn publish_home(

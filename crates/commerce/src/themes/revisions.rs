@@ -711,6 +711,19 @@ pub async fn preview_link(
     })
 }
 
+/// The home page section types the live theme shows. One without section files shows the hero.
+pub(crate) async fn supported_sections(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
+    let supported = sqlx::query_scalar!(
+        "SELECT a.sections FROM theme_active t
+         JOIN theme_revisions r ON r.id = t.revision_id
+         JOIN platform.theme_artifacts a ON a.id = r.artifact_id"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    Ok(supported.unwrap_or_else(|| vec!["hero".into()]))
+}
+
 pub async fn home_draft_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
