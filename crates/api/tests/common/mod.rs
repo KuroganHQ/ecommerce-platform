@@ -186,6 +186,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         themes: Some(commerce::themes::ThemeKeys::new(THEME_SECRET.as_bytes())),
         builder_token: Some(api::auth::ServiceToken::new(BUILDER_TOKEN)),
         carriers: None,
+        vies: commerce::vies::Vies::new(&"http://127.0.0.1:1".parse().unwrap()).unwrap(),
         experiments: Some(commerce::experiments::ExperimentKey::new(
             EXPERIMENTS_SECRET.as_bytes(),
         )),

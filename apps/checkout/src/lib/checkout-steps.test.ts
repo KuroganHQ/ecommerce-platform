@@ -4,7 +4,15 @@ import { describe, expect, test } from "vitest";
 import cs from "../../../../crates/commerce/src/storefront/messages/cs.json";
 import en from "../../../../crates/commerce/src/storefront/messages/en.json";
 import sk from "../../../../crates/commerce/src/storefront/messages/sk.json";
-import { addressLine, checkoutPage, regionName, reviewFacts } from "./checkout-steps";
+import {
+  addressLine,
+  checkoutPage,
+  companyInput,
+  companyLine,
+  regionName,
+  reviewFacts,
+  vatNote,
+} from "./checkout-steps";
 
 const money = (amount_minor: number) => ({
   amount_minor,
@@ -79,6 +87,8 @@ function view(over: Partial<CheckoutView> = {}): CheckoutView {
         price: money(7900),
       },
     ],
+    company: null,
+    vat_decision: { treatment: "standard", reason: "private_buyer", vies: null },
     ship_to_countries: ["SK", "CZ"],
     totals: {
       discount: money(0),
@@ -146,7 +156,12 @@ describe("checkoutPage opens one editor from the view, edit and the draft", () =
   test("edit=addresses opens the saved addresses with a cancel", () => {
     expect(checkoutPage(ELSEWHERE, at("?edit=addresses"))).toEqual({
       kind: "addresses",
-      values: { billing: JANA, shipping: PETR, elsewhere: true },
+      values: {
+        billing: JANA,
+        shipping: PETR,
+        elsewhere: true,
+        company: { buying: false, registration: "", tax: "", vat: "" },
+      },
       problem: null,
       canCancel: true,
     });
@@ -231,6 +246,7 @@ describe("checkoutPage opens one editor from the view, edit and the draft", () =
           country: "AT",
         },
         elsewhere: true,
+        company: { buying: false, registration: "", tax: "", vat: "" },
       },
       problem: { step: "addresses", field: null, message: "address.invalid" },
       canCancel: false,
@@ -490,5 +506,75 @@ describe("the new checkout messages", () => {
     expect(t(m, "checkout.confirmation_to", { email: "jana@example.test" })).toContain(
       "jana@example.test",
     );
+  });
+});
+
+describe("buying for a company", () => {
+  const VZOR = {
+    country: "SK",
+    name: "Vzor s.r.o.",
+    registration_number: "50123456",
+    tax_number: "2120123456",
+    vat_number: "SK2120123456",
+  };
+
+  test("the saved company fills the form again", () => {
+    const page = checkoutPage(view({ ...BOTH, company: VZOR }), at("?edit=addresses"));
+    expect(page).toMatchObject({
+      values: {
+        company: {
+          buying: true,
+          registration: "50123456",
+          tax: "2120123456",
+          vat: "SK2120123456",
+        },
+      },
+    });
+  });
+
+  test("a refused number keeps the draft and points at its field", () => {
+    const page = checkoutPage(
+      CONTACT,
+      at("?edit=addresses&error=invalid_vat_number"),
+      form([
+        ["buying_for_company", "1"],
+        ["company_vat", "SK1"],
+      ]),
+    );
+    expect(page).toMatchObject({
+      problem: { field: "company_vat", message: "checkout.company_vat_invalid" },
+      values: { company: { buying: true, vat: "SK1" } },
+    });
+  });
+
+  test("the scripted checkout sends the Slovak DIČ for a Slovak company only", () => {
+    const values = { buying: true, registration: "1", tax: "2", vat: "3" };
+    expect(companyInput(values, "SK")).toEqual({
+      registration_number: "1",
+      tax_number: "2",
+      vat_number: "3",
+    });
+    expect(companyInput(values, "CZ")).toMatchObject({ tax_number: null });
+    expect(companyInput({ ...values, buying: false }, "SK")).toBeNull();
+  });
+
+  test("numbers are named as in the company's country", () => {
+    const m = {
+      "checkout.company_registration": "IČO",
+      "checkout.company_dic": "DIČ",
+      "checkout.company_ic_dph": "IČ DPH",
+    };
+    expect(companyLine(VZOR, m)).toBe("IČO 50123456, DIČ 2120123456, IČ DPH SK2120123456");
+    expect(
+      companyLine({ ...VZOR, country: "CZ", tax_number: null, vat_number: "CZ12345678" }, m),
+    ).toBe("IČO 50123456, DIČ CZ12345678");
+  });
+
+  test("the buyer learns why VAT is or is not charged", () => {
+    const decided = (reason: CheckoutView["vat_decision"]["reason"]) =>
+      vatNote(view({ vat_decision: { treatment: "standard", reason, vies: null } }));
+    expect(decided("vies_unavailable")).toBe("checkout.vies_unavailable");
+    expect(decided("domestic_number")).toBeNull();
+    expect(vatNote(NOTHING)).toBeNull();
   });
 });

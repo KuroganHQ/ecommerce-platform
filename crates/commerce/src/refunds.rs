@@ -131,6 +131,32 @@ fn tally(ledgers: &[Value]) -> (HashMap<Uuid, Reversed>, Vec<String>) {
     (lines, charges)
 }
 
+pub(crate) async fn leave_out_refunded(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    src: &mut invoicing::document::OrderSource,
+) -> Result<(), Error> {
+    let finalized = sqlx::query_scalar!(
+        r#"SELECT lines AS "lines!" FROM refunds
+           WHERE order_id = $1 AND lines IS NOT NULL
+             AND status <> 'failed' AND finalized_at IS NOT NULL"#,
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let (lines, charges) = tally(&finalized);
+    for l in &mut src.lines {
+        let done = lines.get(&l.id).copied().unwrap_or_default();
+        l.quantity -= done.quantity;
+        l.total_minor -= done.gross_minor;
+        l.tax_minor -= done.vat_minor;
+    }
+    src.lines.retain(|l| l.quantity > 0);
+    src.charges
+        .retain(|c| !charges.iter().any(|done| json!(c.kind) == json!(done)));
+    Ok(())
+}
+
 /// Plans a refund (A15) without writing anything.
 pub async fn plan(
     tx: &mut TenantTx,

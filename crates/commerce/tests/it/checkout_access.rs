@@ -455,7 +455,7 @@ async fn queued_behind_rotation<V>(
                     method_id,
                     pickup_point: None,
                 };
-                checkout::set_shipping(&mut tx, &ctx, &c, &pick).await?;
+                checkout::set_shipping(&mut tx, &ctx, &c, &pick, None).await?;
             }
             let view = checkout::view(&mut tx, &ctx, &settings(), &c).await?;
             tx.commit().await?;

@@ -1,6 +1,7 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
 import type { Order } from "@platform/storefront-sdk/types";
+import { companyLine, vatLabel } from "../lib/checkout-steps";
 
 /** An order's lines, totals, delivery, addresses and payment (order page, account). */
 interface Props {
@@ -12,8 +13,8 @@ const charge = (kind: string) => o.charges.find((c) => c.kind === kind);
 const payment = charge("payment_fee");
 const rounding = charge("rounding");
 const addresses = [
-  { key: "order.billing_address", a: o.billing_address },
-  { key: "order.shipping_address", a: o.shipping_address },
+  { key: "order.billing_address", a: o.billing_address, company: o.company },
+  { key: "order.shipping_address", a: o.shipping_address, company: null },
 ].filter((x) => x.a);
 const card = "rounded-lg border border-border bg-card p-4";
 ---
@@ -58,7 +59,7 @@ const card = "rounded-lg border border-border bg-card p-4";
       {
         o.vat.map((r) => (
           <div class="flex justify-between text-muted-foreground">
-            <dt>{t(m, "checkout.vat", { rate: r.rate })}</dt>
+            <dt>{vatLabel(m, o.vat_decision, r.rate)}</dt>
             <dd class="tabular-nums">{r.vat.formatted}</dd>
           </div>
         ))
@@ -84,7 +85,7 @@ const card = "rounded-lg border border-border bg-card p-4";
       <p class="text-sm">{t(m, `payment.${o.payment.method}`)}</p>
     </section>
     {
-      addresses.map(({ key, a }) => (
+      addresses.map(({ key, a, company }) => (
         <section class={card}>
           <h2 class="mb-2 font-display text-base font-bold">{t(m, key)}</h2>
           <address class="text-sm not-italic">
@@ -92,6 +93,7 @@ const card = "rounded-lg border border-border bg-card p-4";
             {a?.company && (<>{a.company}<br /></>)}
             {a?.street}<br />
             {a?.postal_code} {a?.city}, {a?.country}
+            {company && (<><br />{companyLine(company, m)}</>)}
           </address>
         </section>
       ))

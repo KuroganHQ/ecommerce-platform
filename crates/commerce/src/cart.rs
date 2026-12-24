@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::catalog::tax as tax_categories;
 use crate::markets::invalid;
 use crate::money::{Currency, MoneyView};
-use crate::pricing::cart::{CartInput, LineInput};
+use crate::pricing::cart::{CartInput, LineInput, PricedCart};
 use crate::pricing::price_cart;
 use crate::promotions::coupons;
 use crate::storefront::Context;
@@ -786,16 +786,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         subtotal: ctx.money(goods_before_coupon),
         discount: ctx.money(priced.discount_minor),
         total: ctx.money(priced.total_minor),
-        vat: priced
-            .vat_recap
-            .iter()
-            .map(|r| VatRow {
-                rate: r.tax_rate.to_string(),
-                net: ctx.money(r.net_minor),
-                vat: ctx.money(r.vat_minor),
-                gross: ctx.money(r.gross_minor),
-            })
-            .collect(),
+        vat: vat_rows(ctx, &priced),
         vat_total: ctx.money(priced.vat_minor),
         ship_to_country: ship_to,
         free_shipping_remaining: crate::shipping::lowest_free_threshold(tx, ctx.market.id)
@@ -832,6 +823,38 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         input,
         vat_payer,
     })
+}
+
+pub(crate) fn show_without_vat(ctx: &Context, priced: &mut Priced) -> Result<(), Error> {
+    let net = price_cart(&priced.input)?.without_vat();
+    let view = &mut priced.view;
+    for line in &mut view.lines {
+        if let Some(l) = net.lines.iter().find(|l| l.id == line.id) {
+            line.unit_price = ctx.money(l.unit_price_minor);
+            line.discount = ctx.money(l.discount_minor);
+            line.total = ctx.money(l.gross_minor);
+            line.tax_rate = l.tax_rate.to_string();
+        }
+    }
+    view.subtotal = ctx.money(net.lines.iter().map(|l| l.base_minor).sum());
+    view.discount = ctx.money(net.discount_minor);
+    view.total = ctx.money(net.total_minor);
+    view.vat = vat_rows(ctx, &net);
+    view.vat_total = ctx.money(net.vat_minor);
+    Ok(())
+}
+
+fn vat_rows(ctx: &Context, priced: &PricedCart) -> Vec<VatRow> {
+    priced
+        .vat_recap
+        .iter()
+        .map(|r| VatRow {
+            rate: r.tax_rate.to_string(),
+            net: ctx.money(r.net_minor),
+            vat: ctx.money(r.vat_minor),
+            gross: ctx.money(r.gross_minor),
+        })
+        .collect()
 }
 
 /// The cart priced for checkout (`commerce::checkout`).

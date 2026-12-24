@@ -294,6 +294,7 @@ async fn serve() -> anyhow::Result<()> {
             fulfillment.ppl_api_url.to_string(),
             checkout.payments.secrets.clone(),
         )?),
+        vies: commerce::vies::Vies::new(&fulfillment.vies_api_url)?,
         checkout,
         ai: ai_helpers()?,
         mail_events: mail_events_from_env(cfg.env)?,

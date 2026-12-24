@@ -1,7 +1,7 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { CheckoutView } from "@platform/storefront-sdk/types";
 import { Show } from "solid-js";
-import { addressLine, type DetailsStep, regionName } from "../lib/checkout-steps";
+import { addressLine, companyLine, type DetailsStep, regionName } from "../lib/checkout-steps";
 import { headingClass, sectionClass } from "../ui.tsx";
 
 const SECTIONS: Record<DetailsStep, { id: string; number: number; title: string }> = {
@@ -47,6 +47,9 @@ export default function DetailsSummary(props: {
         <div class="grid gap-2 text-sm [overflow-wrap:anywhere]">
           <Show when={props.view.billing_address}>
             {(billing) => <p>{addressLine(billing(), region)}</p>}
+          </Show>
+          <Show when={props.view.company}>
+            {(company) => <p>{companyLine(company(), props.m)}</p>}
           </Show>
           <Show when={props.view.shipping_address}>
             {(shipping) => (

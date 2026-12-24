@@ -1041,6 +1041,7 @@ mod tests {
                 "url": "http://x/o/abc"
             },
             "vat": [{"rate": "21", "net": "724,79 Kč", "vat": "152,21 Kč"}],
+            "vat_exempt": false,
             "shipping": {"method": "Zásilkovna", "pickup_point": "Z-BOX, Dlouhá 1, 110 00 Praha", "address": null},
             "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true}
         });
@@ -1062,6 +1063,13 @@ mod tests {
                     "untranslated key"
                 );
             }
+        }
+        let mut exempt = vars.clone();
+        exempt["vat_exempt"] = json!(true);
+        exempt["vat"][0]["rate"] = json!("0");
+        let exempt = render(Template::OrderConfirmation, "sk", &brand(), &exempt).unwrap();
+        for body in [&exempt.html, &exempt.text] {
+            assert!(body.contains("oslobodené") && !body.contains("0 %"));
         }
         let order = render(Template::Order, "cs", &brand(), &vars).unwrap();
         assert_eq!(order.subject, "Objednávka 2026000123");

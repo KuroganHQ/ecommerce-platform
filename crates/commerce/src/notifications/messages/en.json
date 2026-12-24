@@ -65,6 +65,7 @@
   "order_confirmation.vat_amount": "VAT",
   "order_confirmation.vat_net": "Net",
   "order_confirmation.vat_rate": "VAT rate",
+  "order_confirmation.vat_exempt": "exempt",
   "order_delivered.heading": "Order {number} was delivered",
   "order_delivered.intro": "Your order from {shop} has been delivered. We hope you enjoy it.",
   "order_delivered.subject": "Order {number} was delivered",

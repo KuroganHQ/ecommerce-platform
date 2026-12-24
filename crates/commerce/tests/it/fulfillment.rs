@@ -209,6 +209,7 @@ async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
                 phone: None,
             },
             shipping: None,
+            company: None,
         })),
     )
     .await
@@ -221,6 +222,7 @@ async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
             method_id: s.pickup,
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap();

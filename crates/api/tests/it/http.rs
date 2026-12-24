@@ -87,6 +87,7 @@ fn state(db: PgPool) -> AppState {
             "builder-token-for-http-tests-0123456789",
         )),
         carriers: None,
+        vies: commerce::vies::Vies::new(&"http://127.0.0.1:1".parse().unwrap()).unwrap(),
         experiments: None,
         fetch: platform::http::SafeClient::new(Vec::<String>::new()).unwrap(),
         same_origin_ready: false,

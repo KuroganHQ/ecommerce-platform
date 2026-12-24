@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot\n         FROM orders WHERE id = $1",
+  "query": "SELECT number, locale, currency, vat_payer, email, shipping_method_snapshot, company,\n                vat_decision\n         FROM orders WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,28 @@
             "name": "shipping_method_snapshot"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "company",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "company"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "vat_decision",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "vat_decision"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +103,10 @@
       false,
       false,
       false,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "20718c69ed2103a3ccec86fede0feeefa796892e39966ee5025ad167e19c644e"
+  "hash": "657f55c9bcac38752c6780cb97a39751df68514b52d3f9364a0ff6819dd10b37"
 }

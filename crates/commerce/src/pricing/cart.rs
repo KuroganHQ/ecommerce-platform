@@ -184,6 +184,51 @@ pub struct VatRecapRow {
     pub gross_minor: i64,
 }
 
+impl PricedCart {
+    #[must_use]
+    pub fn without_vat(mut self) -> Self {
+        for l in &mut self.lines {
+            let net = |gross: i64| gross - vat_from_gross(gross, l.tax_rate);
+            l.unit_price_minor = net(l.unit_price_minor);
+            l.base_minor = net(l.base_minor);
+            l.gross_minor = l.net_minor;
+            l.discount_minor = l.base_minor - l.gross_minor;
+            l.vat_minor = 0;
+            l.tax_rate = TaxRate::ZERO;
+        }
+        for c in &mut self.charges {
+            c.gross_minor = c.net_minor;
+            c.base_minor = c.net_minor + c.discount_minor;
+            c.vat_minor = 0;
+            let net: i64 = c.portions.iter().map(|p| p.net_minor).sum();
+            c.portions = (net != 0)
+                .then_some(ChargePortion {
+                    tax_rate: TaxRate::ZERO,
+                    gross_minor: net,
+                    vat_minor: 0,
+                    net_minor: net,
+                })
+                .into_iter()
+                .collect();
+        }
+        let net: i64 = self.vat_recap.iter().map(|r| r.net_minor).sum();
+        if !self.vat_recap.is_empty() {
+            self.vat_recap = vec![VatRecapRow {
+                tax_rate: TaxRate::ZERO,
+                net_minor: net,
+                vat_minor: 0,
+                gross_minor: net,
+            }];
+        }
+        self.goods_minor = self.lines.iter().map(|l| l.gross_minor).sum();
+        self.discount_minor = self.lines.iter().map(|l| l.discount_minor).sum::<i64>()
+            + self.charges.iter().map(|c| c.discount_minor).sum::<i64>();
+        self.total_minor -= self.vat_minor;
+        self.vat_minor = 0;
+        self
+    }
+}
+
 fn overflow() -> Error {
     invalid("amount_overflow", "an amount is out of range")
 }
@@ -823,6 +868,50 @@ mod tests {
                     }),
                 },
             )
+    }
+
+    #[test]
+    fn an_exempt_cart_costs_what_the_taxed_one_costs_without_its_vat() {
+        let line = |unit, quantity, rate| LineInput {
+            id: Uuid::now_v7(),
+            quantity,
+            unit_price_minor: unit,
+            tax_rate: TaxRate(rate),
+        };
+        let taxed = price_cart(&CartInput {
+            currency: Currency::Eur,
+            vat_payer: true,
+            lines: vec![line(520, 3, 2300), line(1_999, 1, 1900)],
+            coupon: Some(AppliedCoupon {
+                code: "TEN".into(),
+                discount: CouponDiscount::Percent { basis_points: 1000 },
+            }),
+            shipping_minor: Some(390),
+            payment_fee_minor: Some(150),
+            fallback_rate: TaxRate(2300),
+            cash_rounding: None,
+        })
+        .unwrap();
+        let exempt = taxed.clone().without_vat();
+        assert_eq!(exempt.total_minor, taxed.total_minor - taxed.vat_minor);
+        assert_eq!(exempt.vat_minor, 0);
+        assert_eq!(exempt.lines[0].unit_price_minor, 423);
+        assert_eq!(exempt.lines[0].base_minor, 1_268);
+        assert_eq!(
+            exempt.vat_recap,
+            vec![VatRecapRow {
+                tax_rate: TaxRate::ZERO,
+                net_minor: exempt.total_minor,
+                vat_minor: 0,
+                gross_minor: exempt.total_minor,
+            }]
+        );
+        let lines: i64 = exempt.lines.iter().map(|l| l.gross_minor).sum();
+        let charges: i64 = exempt.charges.iter().map(|c| c.gross_minor).sum();
+        assert_eq!(lines + charges, exempt.total_minor);
+        for l in &exempt.lines {
+            assert_eq!(l.base_minor - l.discount_minor, l.gross_minor);
+        }
     }
 
     proptest! {

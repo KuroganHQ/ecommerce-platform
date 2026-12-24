@@ -93,6 +93,7 @@ export type ConsentPurposes = S["Purposes"];
 /** Checkout origin only (WP10): the one-page checkout, the order page, account orders. */
 export type CheckoutView = S["CheckoutView"];
 export type CheckoutAddress = S["CheckoutAddress"];
+export type Company = S["Company"];
 export type ShippingOption = S["ShippingOption"];
 export type PaymentOption = S["PaymentOption"];
 export type PaymentMethodKind = S["MethodKind"];
