@@ -1,4 +1,5 @@
 ---
+import { imageAttrs } from "@platform/storefront-sdk/format";
 import type { ShopModel } from "@platform/storefront-sdk/types";
 import MiniCart from "../islands/MiniCart";
 import SearchBox from "../islands/SearchBox";
@@ -21,6 +22,12 @@ interface Props {
 }
 const { shop, q } = Astro.props;
 const { t, href, pick, pluralKeys } = i18n(shop);
+const logo =
+  shop.logo &&
+  imageAttrs(shop.logo, {
+    sizes: `${Math.min(240, Math.ceil((40 * shop.logo.width) / shop.logo.height))}px`,
+    eager: true,
+  });
 const accountUrl = `${shop.account_url}/account`;
 const path = Astro.url.pathname;
 const current = (h: string) => path === h || path.startsWith(`${h}/`);
@@ -59,7 +66,15 @@ const navLink =
       <Icon name="menu" class="size-6" />
       <span class="sr-only">{t("nav.menu")}</span>
     </button>
-    <a href={href("/")} class="font-display text-[1.375rem] font-bold tracking-tight whitespace-nowrap md:text-2xl">{shop.name}</a>
+    {
+      logo ? (
+        <a href={href("/")} class="flex h-11 max-w-60 min-w-0 items-center">
+          <img {...logo} class="h-9 w-auto max-w-full object-contain object-left md:h-10" />
+        </a>
+      ) : (
+        <a href={href("/")} class="font-display text-[1.375rem] font-bold tracking-tight whitespace-nowrap md:text-2xl">{shop.name}</a>
+      )
+    }
     <nav aria-label={t("nav.main")} class="ml-4 hidden min-w-0 flex-1 xl:block">
       <ul class={navList}>{shop.menus.main.map((item) => <li class="shrink-0"><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class={navLink}>{item.label}</a></li>)}</ul>
     </nav>
