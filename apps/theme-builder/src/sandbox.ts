@@ -33,7 +33,8 @@ function result(value: unknown): void {
 
 /** Runs a command, streaming its output, resolving with the exit code and the output tail. */
 function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
-  return new Promise<{ code: number; tail: string }>((resolve) => {
+  const started = Date.now();
+  return new Promise<{ code: number; tail: string; ms: number }>((resolve) => {
     const child = spawn(cmd, args, {
       cwd: opts.cwd ?? THEME,
       env: { ...process.env, ...opts.env },
@@ -46,7 +47,7 @@ function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.Pro
     };
     child.stdout.on("data", (c: Buffer) => keep(c, process.stdout));
     child.stderr.on("data", (c: Buffer) => keep(c, process.stderr));
-    child.on("close", (code) => resolve({ code: code ?? 1, tail }));
+    child.on("close", (code) => resolve({ code: code ?? 1, tail, ms: Date.now() - started }));
   });
 }
 
@@ -210,8 +211,13 @@ async function checkStep() {
     { cwd: "/work" },
   );
   const summary = {
-    measure: { ok: measure.code === 0, log: measure.tail.slice(-2000) },
-    smoke: { ok: smoke.code === 0, skipped: tokensOnly, log: smoke.tail.slice(-2000) },
+    measure: { ok: measure.code === 0, ms: measure.ms, log: measure.tail.slice(-2000) },
+    smoke: {
+      ok: smoke.code === 0,
+      skipped: tokensOnly,
+      ms: smoke.ms,
+      log: smoke.tail.slice(-2000),
+    },
   };
   await writeFile("/out/result.json", JSON.stringify(summary));
   result(summary);

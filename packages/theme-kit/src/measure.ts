@@ -8,19 +8,19 @@
  * - JS: Playwright, mobile viewport. Every executable script transferred until network idle,
  *   then the page is scrolled to the bottom so `client:visible` islands load, then idle again.
  *   Counted as gzip -9 of each script body (the budget's unit) and as the actual transfer size.
- * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU), median of
- *   `--runs`. Runs are serial (machine limits).
  * - axe (WCAG 2.2 AA) serious/critical violations, CSP violations, third-party origins.
+ * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU). One run
+ *   per page; a run near or over a limit is repeated to `--runs` and the median counts.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import lighthouse from "lighthouse";
-import { type BrowserContext, chromium } from "playwright";
+import { type Browser, type BrowserContext, chromium } from "playwright";
 import { scanAxe } from "./axe.ts";
 import { addCookie, chromiumArgs, freshSubrequests, parseCookie } from "./browser.ts";
-import { advise, BUDGET, judge, median, type PageResult } from "./budget.ts";
+import { advise, BUDGET, judge, median, nearLimit, type PageResult } from "./budget.ts";
 
 const { values } = parseArgs({
   options: {
@@ -70,8 +70,7 @@ async function settle(ctx: BrowserContext, quietMs = 800, maxMs = 15_000) {
   ctx.off("requestfinished", bump);
 }
 
-async function measureJs(url: string, opts: { withRum: boolean }) {
-  const browser = await chromium.launch({ args: extraArgs });
+async function measureJs(browser: Browser, url: string, opts: { withRum: boolean }) {
   const ctx = await browser.newContext({ ...MOBILE, ignoreHTTPSErrors: LOCAL_TLS });
   await addCookie(ctx, base, cookie);
   if (opts.withRum) {
@@ -123,7 +122,7 @@ async function measureJs(url: string, opts: { withRum: boolean }) {
       .filter((s) => !s.getAttribute("type") || s.getAttribute("type") === "module")
       .map((s) => s.textContent ?? ""),
   );
-  await browser.close();
+  await ctx.close();
   const inlineGzip = inline.reduce((n, s) => n + gzipSync(s, { level: 9 }).byteLength, 0);
   const files = [...scripts.entries()].map(([u, s]) => ({ url: new URL(u).pathname, ...s }));
   return {
@@ -153,6 +152,7 @@ async function measureLighthouse(url: string) {
       output: "json",
       logLevel: "error",
       onlyCategories: ["performance"],
+      disableFullPageScreenshot: true,
       ...(cookie ? { extraHeaders: { cookie: `${cookie.name}=${cookie.value}` } } : {}),
     });
     const audits = result?.lhr.audits ?? {};
@@ -184,17 +184,32 @@ async function measureLighthouse(url: string) {
   }
 }
 
+const started = Date.now();
+const browser = await chromium.launch({ args: extraArgs });
+const visits = await Promise.all(
+  pages.map(async (p) => {
+    const url = new URL(p, base).href;
+    const [js, rum] = await Promise.all([
+      measureJs(browser, url, { withRum: false }),
+      measureJs(browser, url, { withRum: true }),
+    ]);
+    return { path: p, url, js, rum };
+  }),
+);
+await browser.close();
+const visited = Date.now();
+
 const results: (PageResult & {
   files: { url: string; gzip: number; transfer: number }[];
   lighthouseRuns: unknown[];
 })[] = [];
-for (const p of pages) {
-  const url = new URL(p, base).href;
-  const js = await measureJs(url, { withRum: false });
-  const rum = await measureJs(url, { withRum: true });
-  const lh = [];
-  if (!values["skip-lighthouse"])
-    for (let i = 0; i < runs; i++) lh.push(await measureLighthouse(url));
+for (const { path: p, url, js, rum } of visits) {
+  const lh: Awaited<ReturnType<typeof measureLighthouse>>[] = [];
+  if (!values["skip-lighthouse"]) {
+    const first = await measureLighthouse(url);
+    lh.push(first);
+    if (nearLimit(first)) while (lh.length < runs) lh.push(await measureLighthouse(url));
+  }
   results.push({
     path: p,
     kind: kindOf(p),
@@ -212,6 +227,7 @@ for (const p of pages) {
     lighthouseRuns: lh,
   });
 }
+const timings = { browser_ms: visited - started, lighthouse_ms: Date.now() - visited };
 
 let failed = false;
 console.log(
@@ -251,7 +267,9 @@ for (const r of results) {
 await mkdir(path.dirname(values.out), { recursive: true });
 await writeFile(
   values.out,
-  `${JSON.stringify({ base: base.href, budget: BUDGET, results }, null, 2)}\n`,
+  `${JSON.stringify({ base: base.href, budget: BUDGET, timings, results }, null, 2)}\n`,
 );
-console.log(`\nreport: ${values.out}`);
-if (failed && !values["no-fail"]) process.exit(1);
+console.log(
+  `\nbrowser visits ${(timings.browser_ms / 1000).toFixed(1)} s, Lighthouse ${(timings.lighthouse_ms / 1000).toFixed(1)} s\nreport: ${values.out}`,
+);
+process.exit(failed && !values["no-fail"] ? 1 : 0);

@@ -7,7 +7,7 @@
  *
  * Env: API_ORIGIN, THEME_BUILDER_TOKEN, DOCKER_PROXY_URL, SANDBOX_IMAGE, SANDBOX_LABEL,
  * SANDBOX_VOLUME, CHECK_NETWORK, PROXY_HOST (caddy), WORK_DIR (/work), PORT (4020),
- * LIGHTHOUSE_RUNS (3).
+ * LIGHTHOUSE_RUNS (3, the most runs per page).
  */
 import { timingSafeEqual } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";

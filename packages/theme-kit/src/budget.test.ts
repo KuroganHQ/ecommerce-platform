@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { advise, judge, median, type PageResult } from "./budget.ts";
+import { advise, judge, median, nearLimit, type PageResult } from "./budget.ts";
 
 const ok: PageResult = {
   path: "/p/x",
@@ -33,4 +33,29 @@ test("LCP over the 1.5 s target but within the 2 s limit warns instead of failin
   expect(judge({ ...ok, lcpMs: 1600 })).toEqual([]);
   expect(advise({ ...ok, lcpMs: 1600 })).toEqual(["LCP 1600 ms > target 1500"]);
   expect(advise(ok)).toEqual([]);
+});
+
+test("a run near or over any limit, or unmeasured, does not decide alone", () => {
+  const run = { lcpMs: 1429, tbtMs: 0, cls: 0 };
+  expect(nearLimit(run)).toBe(false);
+  for (const over of [
+    { lcpMs: 1700 },
+    { lcpMs: 2100 },
+    { tbtMs: 130 },
+    { tbtMs: 400 },
+    { cls: 0.045 },
+    { lcpMs: Number.NaN },
+  ])
+    expect(nearLimit({ ...run, ...over }), JSON.stringify(over)).toBe(true);
+});
+
+test("an unmeasured run counts as the worst of the three, wherever it falls", () => {
+  const { NaN: none } = Number;
+  for (const runs of [
+    [none, 1200, 2100],
+    [1200, none, 2100],
+    [2100, 1200, none],
+  ])
+    expect(median(runs)).toBe(2100);
+  expect(median([1200, none, none])).toBeNaN();
 });
