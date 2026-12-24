@@ -2792,9 +2792,9 @@ export const en = {
     waitingResults: "Waiting for results",
     cancelledAt: "Cancelled",
     audience: {
-      one: "As of now, {{count}} person will get it.",
-      few: "As of now, {{count}} people will get it.",
-      other: "As of now, {{count}} people will get it.",
+      one: "Current estimate: {{count}} person",
+      few: "Current estimate: {{count}} people",
+      other: "Current estimate: {{count}} people",
     },
     clickers: "Recipients who clicked",
     countFailed: "The number could not be loaded.",

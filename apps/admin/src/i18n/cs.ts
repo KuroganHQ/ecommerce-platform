@@ -2788,9 +2788,9 @@ export const cs: Dictionary = {
     waitingResults: "Čeká se na výsledky",
     cancelledAt: "Zrušeno",
     audience: {
-      one: "K této chvíli ji dostane {{count}} člověk.",
-      few: "K této chvíli ji dostanou {{count}} lidé.",
-      other: "K této chvíli ji dostane {{count}} lidí.",
+      one: "Aktuální odhad: {{count}} člověk",
+      few: "Aktuální odhad: {{count}} lidé",
+      other: "Aktuální odhad: {{count}} lidí",
     },
     clickers: "Příjemci, kteří klikli",
     countFailed: "Počet se nepodařilo načíst.",
