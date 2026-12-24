@@ -72,7 +72,7 @@ test("the overview lists every settings page by topic", async () => {
     "Import",
     "Assistant",
   ]);
-  await expect(main.getByRole("link")).toHaveCount(21);
+  await expect(main.getByRole("link")).toHaveCount(22);
   await expect(main.getByRole("link", { name: "Account security" })).toHaveAttribute(
     "href",
     "/account/security",
