@@ -1584,3 +1584,464 @@ async fn a_run_cannot_start_from_an_unknown_or_foreign_insight(db: PgPool) {
         .await
         .unwrap();
 }
+
+struct HalfChecked {
+    runtime: PgPool,
+    storage: Storage,
+    tenant: Uuid,
+    run: Uuid,
+    revision: Uuid,
+}
+
+/// A version with a build whose full check never came, in an AI run that claims to be accepted:
+/// only the version's own state can refuse it.
+async fn half_checked(db: &PgPool) -> HalfChecked {
+    let (runtime, storage, shop) = setup(db).await;
+    let ai = Ai::fake();
+    let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+    let builder = spawn_builder_with(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+        |_| panic!("the builder stops before the full check"),
+    );
+    let agent = tokio::spawn({
+        let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
+        async move { ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()).await }
+    });
+    tokio::time::timeout(Duration::from_secs(20), builder)
+        .await
+        .unwrap()
+        .unwrap_err();
+    agent.abort();
+    let revision = detail(&runtime, shop.tenant, run.id)
+        .await
+        .run
+        .revision_id
+        .unwrap();
+    as_tenant(
+        &runtime,
+        shop.tenant,
+        "UPDATE ai_theme_runs SET status = 'accepted' WHERE id = $1",
+        run.id,
+    )
+    .await;
+    HalfChecked {
+        runtime,
+        storage,
+        tenant: shop.tenant,
+        run: run.id,
+        revision,
+    }
+}
+
+const STAGES: [&str; 3] = [
+    "UPDATE theme_revisions SET check_stage = 'fast' WHERE id = $1",
+    "UPDATE theme_revisions SET check_stage = 'fast_passed' WHERE id = $1",
+    "UPDATE theme_revisions SET check_stage = 'full' WHERE id = $1",
+];
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_half_checked_version_cannot_be_published(db: PgPool) {
+    let h = half_checked(&db).await;
+    for stage in STAGES {
+        as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
+        let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+        let refused = themes::publish(&mut tx, "owner", h.revision).await;
+        assert_eq!(refused.unwrap_err().code(), "not_publishable", "{stage}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_half_checked_version_cannot_be_accepted(db: PgPool) {
+    let h = half_checked(&db).await;
+    let succeeded = "UPDATE ai_theme_runs SET status = 'succeeded' WHERE id = $1";
+    as_tenant(&h.runtime, h.tenant, succeeded, h.run).await;
+    for stage in STAGES {
+        as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
+        let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+        let refused = ai_edit::accept(&mut tx, "owner", h.run).await;
+        assert_eq!(refused.unwrap_err().code(), "revision_not_ready", "{stage}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_half_checked_version_cannot_be_a_base(db: PgPool) {
+    let h = half_checked(&db).await;
+    for stage in STAGES {
+        as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
+        let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+        let colours = themes::TokensInput {
+            base_revision_id: Some(h.revision),
+            tokens: tokens(),
+        };
+        let refused = themes::edit_tokens(&mut tx, &h.storage, "owner", &colours).await;
+        assert_eq!(refused.unwrap_err().code(), "base_not_validated", "{stage}");
+        let next = NewRun {
+            prompt: "next".into(),
+            base_revision_id: Some(h.revision),
+            insight_id: None,
+        };
+        let refused = ai_edit::start(&mut tx, &Ai::fake(), "owner", &next).await;
+        assert_eq!(refused.unwrap_err().code(), "base_not_validated", "{stage}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_half_checked_version_cannot_be_put_into_an_ab_test(db: PgPool) {
+    let h = half_checked(&db).await;
+    let insight = insight(&h.runtime, h.tenant).await;
+    let from =
+        "UPDATE ai_theme_runs SET insight_id = (SELECT id FROM insight_signals) WHERE id = $1";
+    as_tenant(&h.runtime, h.tenant, from, h.run).await;
+    for stage in STAGES {
+        as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
+        let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+        let refused = insights::revision_experiment(&mut tx, "owner", insight, h.revision).await;
+        assert_eq!(
+            refused.unwrap_err().code(),
+            "theme_revision_not_ready",
+            "{stage}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_the_full_check_makes_an_ai_version_ready(db: PgPool) {
+    let h = half_checked(&db).await;
+    let ready = StatusUpdate {
+        status: "ready".into(),
+        checks: json!({}),
+    };
+    for stage in &STAGES[..2] {
+        as_tenant(&h.runtime, h.tenant, stage, h.revision).await;
+        let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+        let refused = themes::builder_status(&mut tx, h.revision, &ready).await;
+        assert_eq!(refused.unwrap_err().code(), "invalid_transition", "{stage}");
+        let direct = sqlx::query("UPDATE theme_revisions SET status = 'ready' WHERE id = $1")
+            .bind(h.revision)
+            .execute(&mut *tx)
+            .await;
+        assert!(direct.unwrap_err().to_string().contains("fully_checked"));
+    }
+    as_tenant(&h.runtime, h.tenant, STAGES[2], h.revision).await;
+    let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+    let passed = themes::builder_status(&mut tx, h.revision, &ready).await;
+    assert_eq!(passed.unwrap().status, "ready");
+}
+
+/// Writes `<p>v{n}</p>` and runs the checks in every odd turn, stops in every even one.
+fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>) -> Ai {
+    scripted(move |messages| {
+        *seen.lock().unwrap() = messages.to_vec();
+        let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
+        let n = turn / 2 + 1;
+        if turn % 2 == 1 {
+            return end_turn(&format!("Version {n}."));
+        }
+        tool_turn(&[
+            (
+                "write_file",
+                json!({"path": "src/x.astro", "content": format!("<p>v{n}</p>\n")}),
+            ),
+            (
+                "write_file",
+                json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
+            ),
+            ("run_checks", json!({})),
+        ])
+    })
+}
+
+struct Edited {
+    detail: ai_edit::RunDetail,
+    /// What the platform told the agent between its turns, tool results aside.
+    told: Vec<String>,
+    /// (number, status) of the run's versions.
+    versions: Vec<(i32, String)>,
+}
+
+async fn edited(db: &PgPool, max_checks: i32, verdict: Verdict, lcp: fn(usize) -> i64) -> Edited {
+    let (runtime, storage, shop) = setup(db).await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ai = editing_agent(seen.clone());
+    let builder = spawn_builder_with(runtime.clone(), storage.clone(), shop.tenant, verdict, lcp);
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    let limits = Limits {
+        max_checks,
+        ..fast()
+    };
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, limits)
+        .await
+        .unwrap();
+    builder.abort();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let mut versions: Vec<(i32, String)> = themes::list(&mut tx)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|v| v.change == "ai")
+        .map(|v| (v.number, v.status))
+        .collect();
+    versions.sort();
+    let told = seen.lock().unwrap()[1..]
+        .iter()
+        .filter_map(|m| m["content"].as_str().map(str::to_owned))
+        .collect();
+    Edited {
+        detail: detail(&runtime, shop.tenant, run.id).await,
+        told,
+        versions,
+    }
+}
+
+fn versions(of: &[(i32, &str)]) -> Vec<(i32, String)> {
+    of.iter().map(|(n, s)| (*n, (*s).to_owned())).collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_full_check_goes_back_to_the_agent_and_is_repaired(db: PgPool) {
+    let e = edited(&db, 4, Arc::new(|_, _| true), |n| {
+        if n == 1 { 2400 } else { 1400 }
+    })
+    .await;
+    let run = &e.detail.run;
+    assert_eq!(run.status, "succeeded", "{:?}", run.error);
+    assert_eq!((run.checks_run, run.revision_number), (2, Some(3)));
+    assert_eq!(e.versions, versions(&[(2, "failed"), (3, "ready")]));
+    assert_eq!(e.told.len(), 1);
+    assert!(e.told[0].contains("budget /p/x: LCP 2400 ms > 2000"));
+    let full: Vec<bool> = e
+        .detail
+        .steps
+        .iter()
+        .filter(|s| s.tool == "full_check")
+        .map(|s| s.ok)
+        .collect();
+    assert_eq!(full, [false, true]);
+    assert_eq!(e.detail.summary.as_deref(), Some("Version 2."));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_full_check_without_a_check_run_left_ends_the_run(db: PgPool) {
+    let e = edited(&db, 1, Arc::new(|_, _| true), |_| 2400).await;
+    let error = e.detail.run.error.unwrap();
+    assert!(error.starts_with("repair_limit"), "{error}");
+    assert_eq!(e.versions, versions(&[(2, "failed")]));
+    assert!(e.told.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_speed_note_is_told_once_and_a_better_version_replaces_the_passed_one(db: PgPool) {
+    let e = edited(&db, 4, Arc::new(|_, _| true), |n| 1800 - 10 * n as i64).await;
+    assert_eq!(e.told.len(), 1, "{:?}", e.told);
+    assert!(e.told[0].contains("/p/x: LCP 1790 ms is over the target of 1500 ms"));
+    let run = &e.detail.run;
+    assert_eq!(
+        (run.status.as_str(), run.revision_number),
+        ("succeeded", Some(3))
+    );
+    assert_eq!(e.versions, versions(&[(2, "ready"), (3, "ready")]));
+    let report = e.detail.report.unwrap().to_string();
+    assert!(report.contains("1780") && report.contains("missed_lcp_target_ms"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_passed_version_stands_when_its_improvement_does_not_pass(db: PgPool) {
+    for (what, verdict, lcp) in [
+        (
+            "the fast check",
+            Arc::new(|n: usize, _: &Source| n == 1) as Verdict,
+            (|_| 1700) as fn(usize) -> i64,
+        ),
+        (
+            "the full check",
+            Arc::new(|_: usize, _: &Source| true),
+            |n| if n == 1 { 1700 } else { 2400 },
+        ),
+    ] {
+        sqlx::query("TRUNCATE platform.tenants, platform.theme_artifacts CASCADE")
+            .execute(&db)
+            .await
+            .unwrap();
+        let e = edited(&db, 2, verdict, lcp).await;
+        let run = &e.detail.run;
+        assert_eq!(run.status, "succeeded", "{what}: {:?}", run.error);
+        assert_eq!(run.revision_number, Some(2), "{what}");
+        assert_eq!(
+            e.versions,
+            versions(&[(2, "ready"), (3, "failed")]),
+            "{what}"
+        );
+        assert_eq!(e.detail.summary.as_deref(), Some("Version 1."), "{what}");
+        assert!(e.detail.diff.unwrap().contains("+<p>v1</p>"), "{what}");
+        assert!(
+            e.detail.report.unwrap().to_string().contains("1700"),
+            "{what}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_that_ends_or_loses_its_worker_leaves_no_version_in_a_build_slot(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = Ai::fake();
+    for stopped in [true, false] {
+        let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
+        let agent = tokio::spawn({
+            let (runtime, storage, ai) = (runtime.clone(), storage.clone(), ai.clone());
+            async move { ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast()).await }
+        });
+        let revision = loop {
+            if let Some(id) = detail(&runtime, shop.tenant, run.id).await.run.revision_id {
+                break id;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        report(&runtime, shop.tenant, revision, "building", json!({})).await;
+        if stopped {
+            let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+            ai_edit::cancel(&mut tx, "owner", run.id).await.unwrap();
+            tx.commit().await.unwrap();
+            agent.await.unwrap().unwrap();
+        } else {
+            agent.abort();
+            let _ = agent.await;
+            ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
+                .await
+                .unwrap();
+        }
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let list = themes::list(&mut tx).await.unwrap();
+        let version = list.iter().find(|v| v.id == revision).unwrap();
+        assert_eq!(version.status, "failed", "stopped: {stopped}");
+        let late = StatusUpdate {
+            status: "fast_passed".into(),
+            checks: json!({}),
+        };
+        let refused = themes::builder_status(&mut tx, revision, &late).await;
+        assert_eq!(refused.unwrap_err().code(), "invalid_transition");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_waiting_for_its_agent_holds_no_slot_and_expires_with_the_run(db: PgPool) {
+    let h = half_checked(&db).await;
+    as_tenant(&h.runtime, h.tenant, STAGES[1], h.revision).await;
+    let running = "UPDATE ai_theme_runs SET status = 'running', updated_at = now() WHERE id = $1";
+    as_tenant(&h.runtime, h.tenant, running, h.run).await;
+    let old = "UPDATE theme_revisions SET status_changed_at = now() - interval '31 minutes' WHERE id = $1";
+    as_tenant(&h.runtime, h.tenant, old, h.revision).await;
+    let expired = async || {
+        themes::maintenance(&h.runtime, &h.storage)
+            .await
+            .unwrap()
+            .expired_builds
+    };
+    assert_eq!(expired().await, 0);
+    let mut tx = tenant_tx(&h.runtime, h.tenant).await.unwrap();
+    for _ in 0..themes::MAX_PENDING_BUILDS {
+        themes::fork(&mut tx, &h.storage, "owner").await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let silent =
+        "UPDATE ai_theme_runs SET updated_at = now() - interval '61 minutes' WHERE id = $1";
+    as_tenant(&h.runtime, h.tenant, silent, h.run).await;
+    assert_eq!(expired().await, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_quick_check_tells_the_problems_without_a_check_run(db: PgPool) {
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::post;
+    let (runtime, storage, shop) = setup(&db).await;
+    let app = axum::Router::new().route(
+        "/quick-checks",
+        post(|headers: HeaderMap, body: axum::body::Bytes| async move {
+            assert_eq!(headers["authorization"], "Bearer secret");
+            let source = archive::read(&body).unwrap();
+            match source.files.get("src/x.astro").map(Vec::as_slice) {
+                Some(b"bad") => (
+                    StatusCode::OK,
+                    axum::Json(json!({"failures": ["lint: src/x.astro:1 eval: no"]})),
+                ),
+                Some(_) => (StatusCode::OK, axum::Json(json!({"failures": []}))),
+                None => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({}))),
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let builder = themes::ThemeBuilder {
+        url: url.parse().unwrap(),
+        token: "secret".into(),
+        http: reqwest::Client::new(),
+    };
+    let ai = scripted(|messages| {
+        let write = |content: &str| json!({"path": "src/x.astro", "content": content});
+        match messages.len() {
+            1 => tool_turn(&[
+                ("quick_check", json!({})),
+                ("write_file", write("bad")),
+                ("quick_check", json!({})),
+                ("write_file", write("good")),
+                ("quick_check", json!({})),
+            ]),
+            _ => end_turn("Done."),
+        }
+    });
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(
+        &runtime,
+        &storage,
+        &ai,
+        Some(&builder),
+        shop.tenant,
+        run.id,
+        fast(),
+    )
+    .await
+    .unwrap();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    let quick: Vec<(bool, &str)> = d
+        .steps
+        .iter()
+        .filter(|s| s.tool == "quick_check")
+        .map(|s| (s.ok, s.detail.as_str()))
+        .collect();
+    assert_eq!(
+        quick,
+        [
+            (false, "the quick check did not run; go on with run_checks"),
+            (false, "lint: src/x.astro:1 eval: no"),
+            (true, "passed"),
+        ]
+    );
+    assert_eq!((d.run.checks_run, d.run.revision_id), (0, None));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_demo_agent_repairs_a_failed_check_once(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let ai = Ai::fake();
+    let builder = spawn_builder(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|n, _| n == 2),
+    );
+    for (status, checks_run) in [("succeeded", 2), ("failed", 2)] {
+        let run = start(&runtime, &ai, shop.tenant, "wide bar").await.unwrap();
+        ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
+            .await
+            .unwrap();
+        let d = detail(&runtime, shop.tenant, run.id).await;
+        assert_eq!(d.run.status, status, "{:?}", d.run.error);
+        assert_eq!(d.run.checks_run, checks_run);
+        let diff = d.diff.unwrap();
+        assert!(diff.contains("data-ai-edit>{\"AI edit\"}"), "{diff}");
+    }
+    builder.abort();
+}
