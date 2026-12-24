@@ -54,7 +54,6 @@ function newOrderPreview(order: { lines: { variant_id: string; quantity: number 
   };
 }
 
-/** A promise the test settles when it wants the answer to arrive. */
 function held() {
   let release = () => {};
   const until = new Promise<void>((resolve) => {
@@ -63,7 +62,6 @@ function held() {
   return { until, release };
 }
 
-/** The admin in front of a server that answers from memory: no shop, no stack, any origin. */
 async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1" } = {}) {
   const orders = [newOrder("o1", "1001"), newOrder("o2", "1002")];
   const state = {
@@ -372,7 +370,6 @@ test("a lower quantity shows the totals, the refund and the documents, and is ma
   await expect(page.getByRole("main")).toContainText(kc(600));
 });
 
-/** Follows a link inside the app, as the browser's back button does behind an open dialog. */
 const follow = (page: Page, href: string) =>
   page.evaluate((to) => {
     const link = document.createElement("a");
@@ -546,10 +543,21 @@ test("a lost answer locks the form, and trying again makes the one change", asyn
   await page.waitForTimeout(300);
   await expect(result(page)).toContainText("+ 1 × Cap");
   expect(server.previews).toHaveLength(asked);
-  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  server.before = async (route) => {
+    server.before = undefined;
+    const headers = { "access-control-allow-origin": new URL(page.url()).origin };
+    await route.fulfill({ ...problem(429, "rate_limited"), headers });
+    return true;
+  };
+  const again = dialog(page).getByRole("button", { name: "Try again" });
+  await again.click();
+  await expect.poll(() => server.posts.length).toBe(2);
+  await expect(alert(page)).toContainText("the change may already be made");
+  await expect(quantity(page, "Cap")).toBeDisabled();
+  await again.click();
   await expect(dialog(page)).toHaveCount(0);
-  expect(server.posts).toHaveLength(2);
-  expect(server.posts[1]).toEqual(server.posts[0]);
+  expect(server.posts).toHaveLength(3);
+  for (const post of server.posts) expect(post).toEqual(server.posts[0]);
   expect(server.order.items.map((i) => i.name)).toEqual(["Shirt", "Hoodie", "Cap"]);
 });
 

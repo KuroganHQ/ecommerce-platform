@@ -219,7 +219,7 @@ function ItemsDialog(props: Data & { onClose: () => void }) {
       showToast({ title: t("orderItems.done"), closeLabel: t("common.close") });
     } catch (error) {
       if (!alive) return;
-      if (noAnswer(error)) {
+      if (noAnswer(error) || (unanswered() && !refusalOf(error))) {
         setUnanswered(body);
         return stop("error", t("orderItems.unanswered"));
       }
