@@ -584,3 +584,91 @@ async fn review_link_grant_submits_only_its_own_line_once(db: PgPool) {
         "the other line's link is unused"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_link_pays_only_its_own_order_and_only_while_it_is_unpaid(db: PgPool) {
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let placed = c.placed(c.placeable().await, "").await.order;
+    let other = c.placed(c.placeable().await, "").await.order;
+    let id: Uuid = placed["order_id"].as_str().unwrap().parse().unwrap();
+    let link = c.payment_link(id).await;
+    let old_link = c.email_link(id).await;
+
+    for (token, pays) in [(&link, true), (&old_link, false)] {
+        let (_, _, grant) = c
+            .exchange(json!({"kind": "order", "token": token}), None)
+            .await;
+        for (page, grant) in [(token.clone(), None), (id.to_string(), grant.as_deref())] {
+            let order = format!("/storefront/v1/orders/{page}");
+            let (status, view) = c.on_order(Call::get(&order), None, grant).await;
+            assert_eq!(status, StatusCode::OK, "{view}");
+            assert_eq!(view["payment"]["can_pay"], pays, "{page}");
+            assert_eq!(view["payment"]["pays_by_link"], pays, "{page}");
+            let init = |order: &Value| {
+                format!(
+                    "/storefront/v1/orders/{page}/payment-attempts/{}/init",
+                    order["payment"]["attempt_id"].as_str().unwrap()
+                )
+            };
+            let (own, others) = (init(&placed), init(&other));
+            let (status, body) = c.on_order(Call::post(&own, json!({})), None, grant).await;
+            let expected = if pays {
+                StatusCode::OK
+            } else {
+                StatusCode::FORBIDDEN
+            };
+            assert_eq!(status, expected, "{page}: {body}");
+            let (status, _) = c
+                .on_order(Call::post(&others, json!({})), None, grant)
+                .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "another order's payment");
+        }
+    }
+
+    let (_, _, grant) = c
+        .exchange(json!({"kind": "order", "token": link}), None)
+        .await;
+    let other_page = format!(
+        "/storefront/v1/orders/{}",
+        other["order_id"].as_str().unwrap()
+    );
+    let (status, _) = c
+        .on_order(Call::get(&other_page), None, grant.as_deref())
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "another order's page");
+
+    for ended in [
+        "UPDATE orders SET payment_expires_at = now() - interval '1 second' WHERE id = $1",
+        "UPDATE orders SET payment_expires_at = now() + interval '1 day', status = 'confirmed',
+             payment_status = 'paid' WHERE id = $1",
+    ] {
+        c.execute(ended, id).await;
+        for (page, grant) in [(link.clone(), None), (id.to_string(), grant.as_deref())] {
+            let order = format!("/storefront/v1/orders/{page}");
+            let (status, view) = c.on_order(Call::get(&order), None, grant).await;
+            assert_eq!(status, StatusCode::OK, "the link still reads: {view}");
+            assert_eq!(view["payment"]["can_pay"], false, "{ended}");
+        }
+    }
+}
+
+impl Ctx {
+    async fn payment_link(&self, order: Uuid) -> String {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        let token = commerce::orders::issue_payment_token(&mut tx, order)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        token
+    }
+
+    async fn execute(&self, sql: &'static str, id: Uuid) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(sql).bind(id).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+}

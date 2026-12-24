@@ -4,14 +4,16 @@ use uuid::Uuid;
 
 use crate::checkout_access::{enter, placed_by};
 use crate::link_access::{self, Scope};
-use crate::orders;
 use crate::storefront::Context;
 use crate::tenancy::CheckoutMode;
+use crate::{capability, orders};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     Read,
     Pay,
+    /// Pays with nothing but the emailed link.
+    PayByLink,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -33,7 +35,26 @@ pub async fn authorize(
     }
     let grant = credentials.grant.ok_or(Error::NotFound)?;
     link_access::authorize(tx, ctx, grant, Scope::OrderRead(order)).await?;
-    Ok(Access::Read)
+    let link = sqlx::query_scalar!(
+        "SELECT link_hash FROM link_grants WHERE token_hash = $1",
+        capability::hash(grant)
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    by_link(tx, order, link.as_deref().unwrap_or_default()).await
+}
+
+/// What the emailed order link `token` allows by itself.
+pub async fn link(tx: &mut TenantTx, order: Uuid, token: &str) -> Result<Access, Error> {
+    by_link(tx, order, &capability::hash(token)).await
+}
+
+async fn by_link(tx: &mut TenantTx, order: Uuid, link_hash: &[u8]) -> Result<Access, Error> {
+    Ok(if orders::link_pays(tx, order, link_hash).await? {
+        Access::PayByLink
+    } else {
+        Access::Read
+    })
 }
 
 pub async fn may_pay(
