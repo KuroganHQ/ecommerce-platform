@@ -1787,6 +1787,95 @@ async fn shipping_alone_is_still_owed_for_a_withdrawal_whose_goods_are_refunded(
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn two_withdrawals_of_one_order_show_together_what_is_owed(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "two-withdrawals").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+    let iban = Some("CZ6508000000192000145399".to_owned());
+    let everything = run(&runtime, t, async |tx| refunds::full_input(tx, order).await)
+        .await
+        .unwrap();
+    let mut others = everything.lines.clone();
+    let shared = others.iter_mut().find(|l| l.quantity == 2).unwrap();
+    shared.quantity = 1;
+    let one = vec![shared.clone()];
+    for lines in [&one, &others] {
+        run(&runtime, t, async |tx| {
+            let c = ctx(tx, s.shop.cz).await;
+            let input = DeclareInput {
+                lines: lines.clone(),
+                iban: iban.clone(),
+                note: None,
+                confirm: true,
+            };
+            withdrawals::declare(tx, &c, order, &input, "account").await
+        })
+        .await
+        .unwrap();
+    }
+    let (total, shipping) = run(&runtime, t, async |tx| {
+        let o = orders::view(tx, order).await?;
+        Ok((o.total.amount_minor, o.shipping_total.amount_minor))
+    })
+    .await
+    .unwrap();
+    let pay_back = async |lines: &[RefundLine], shipping: bool| {
+        let input = RefundInput {
+            lines: lines.to_vec(),
+            shipping,
+            iban: iban.clone(),
+            ..RefundInput::default()
+        };
+        let done = refund(&runtime, t, order, input).await.unwrap();
+        done.plan.amount.amount_minor
+    };
+    let shown = async |failed: i64| {
+        run(&runtime, t, async |tx| {
+            sqlx::query(
+                "UPDATE refunds SET status = CASE WHEN n.at > n.of - $2 THEN 'failed' ELSE 'succeeded' END
+                 FROM (SELECT id, row_number() OVER (ORDER BY created_at) AS at, count(*) OVER () AS of
+                       FROM refunds WHERE order_id = $1) n
+                 WHERE n.id = refunds.id",
+            )
+            .bind(order)
+            .bind(failed)
+            .execute(&mut **tx)
+            .await?;
+            let open = withdrawals::for_order(tx, order).await?;
+            let minor = |m: &Option<commerce::money::MoneyView>| m.as_ref().map(|m| m.amount_minor);
+            Ok(open
+                .iter()
+                .map(|w| (minor(&w.amount), minor(&w.failed_amount)))
+                .collect::<Vec<_>>())
+        })
+        .await
+        .unwrap()
+    };
+
+    let first = pay_back(&one, false).await;
+    assert_eq!(
+        shown(0).await,
+        [(None, None), (Some(total - first), None)],
+        "the piece refunded from the order settles the older withdrawal"
+    );
+    pay_back(&others, false).await;
+    assert_eq!(shown(0).await, [(None, None), (Some(shipping), None)]);
+    pay_back(&[], true).await;
+    assert_eq!(shown(0).await, [(None, None), (None, None)]);
+    assert_eq!(shown(1).await, [(None, None), (None, Some(shipping))]);
+    assert_eq!(
+        shown(3).await,
+        [(None, Some(first)), (None, Some(total - first))]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_returned_parcel_receives_open_withdrawals_and_payout_retries_are_single(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "wp12-parcel").await;

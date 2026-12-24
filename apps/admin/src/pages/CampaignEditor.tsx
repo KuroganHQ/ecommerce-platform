@@ -325,7 +325,7 @@ export default function CampaignEditor() {
           params: { header: tenantHeader(), path: { id: params.id ?? "" } },
         }),
       ),
-    refetchInterval: (query) => (query.state.data?.status === "sending" ? 5000 : false),
+    refetchInterval: ({ state }) => (state.data && stillSending(state.data) ? 5000 : false),
   }));
 
   const [name, setName] = createSignal("");

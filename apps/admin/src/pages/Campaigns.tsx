@@ -48,8 +48,7 @@ export default function Campaigns() {
     queryKey: tenantKey("campaigns"),
     queryFn: () => unwrap(api.GET("/admin/v1/campaigns", { params: { header: tenantHeader() } })),
     // Sending campaigns update their numbers as batches go out.
-    refetchInterval: (query) =>
-      query.state.data?.items.some((c) => c.status === "sending") ? 5000 : false,
+    refetchInterval: (query) => (query.state.data?.items.some(stillSending) ? 5000 : false),
   }));
   const segmentName = (id: string | null | undefined) =>
     id

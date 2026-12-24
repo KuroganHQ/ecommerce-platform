@@ -788,30 +788,15 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 image: pictures.get(&r.order_line_id).cloned().flatten(),
             });
     }
-    let due: Vec<(Uuid, Vec<RefundLine>)> = rows
-        .iter()
-        .map(|w| {
-            let wanted = lines.get(&w.id).map_or(&[][..], Vec::as_slice);
-            (w.order_id, wanted.iter().map(refund_line).collect())
-        })
-        .collect();
-    let due = refunds::withdrawals_due(tx, &due).await?;
+    let orders: Vec<Uuid> = rows.iter().map(|w| w.order_id).collect();
+    let mut due = refunds::withdrawals_due(tx, &orders).await?;
     rows.into_iter()
-        .zip(due)
-        .map(|(w, due)| {
+        .map(|w| {
+            let due = due.remove(&w.id).unwrap_or_default();
             let currency = Currency::parse(&w.currency)
                 .ok_or_else(|| Error::Internal(format!("stored currency {}", w.currency)))?;
             let lines = lines.remove(&w.id).unwrap_or_default();
-            let (elsewhere, on_its_way, failed, failed_minor) = if w.status == OPEN {
-                (
-                    due.refunded_elsewhere,
-                    due.on_its_way,
-                    due.failed,
-                    due.failed_minor,
-                )
-            } else {
-                (0, 0, 0, 0)
-            };
+            let (elsewhere, failed_minor) = (due.refunded_elsewhere, due.failed_minor);
             let nothing_left = w.payment_status == "refunded" && !due.rest.lines.is_empty();
             let rest = (elsewhere > 0
                 && w.payment_status != "refunded"
@@ -837,8 +822,8 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 failed_amount: (failed_minor > 0).then(|| view(failed_minor)),
                 owed,
                 refunded_elsewhere: elsewhere,
-                refund_on_its_way: on_its_way,
-                refund_failed: failed,
+                refund_on_its_way: due.on_its_way,
+                refund_failed: due.failed,
                 rest,
                 id: w.id,
                 order_id: w.order_id,

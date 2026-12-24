@@ -363,6 +363,7 @@ test("on a phone a sent campaign says that its last emails still wait", async ({
   const row = page.getByRole("row", { name: new RegExp(campaign) });
   await expect(row).toContainText("0 of 1 handed over, still sending");
   await expect(row).not.toContainText("clicked");
+  await page.waitForResponse("**/admin/v1/campaigns");
   sql(`DELETE FROM campaigns WHERE name = '${campaign}'`);
   sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);
 });
