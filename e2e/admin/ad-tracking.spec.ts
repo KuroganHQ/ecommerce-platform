@@ -360,7 +360,6 @@ test("a failing platform is retried and ends as a failed delivery", async ({
   await request.put(`${MOCKS}/ads/sklik/config`, { data: { status: 400, fail_times: null } });
   await expect.poll(() => purchaseDelivery(email, "sklik"), { timeout: 90_000 }).toBe("dead:400");
   await expectDelivery(/purchases.*Failed.*400/);
-  await openAdTracking();
   await page.getByRole("button", { name: /^Show the failed ones.*Sklik/ }).click();
   await expect(page.getByRole("combobox", { name: "Platform" })).toHaveValue("sklik");
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("dead");
