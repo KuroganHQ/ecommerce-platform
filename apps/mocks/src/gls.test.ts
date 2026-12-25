@@ -16,7 +16,9 @@ interface Answer {
   ErrorCode: number;
   Labels: number[];
   ParcelInfoList: { ParcelId: number }[];
-  PrintDataInfoList: object[];
+  PrintDataInfoList: { ParcelNumber: number }[];
+  ParcelStatusList: { StatusCode: string }[];
+  GetParcelStatusErrors: { ErrorCode: number }[];
   SuccessfullyDeletedList: { ParcelId: number }[];
   PrepareLabelsError: { ErrorCode: number }[];
   GetPrintedLabelsErrorList: { ErrorCode: number }[];
@@ -87,4 +89,18 @@ test("the next answer can be an error, or lost after the work was done", async (
   await post("_next/GetPrintedLabels", { lose: true });
   expect((await print(id)).status).toBe(502);
   expect((await print(id)).body.GetPrintedLabelsErrorList?.[0]?.ErrorCode).toBe(18);
+});
+
+test("a printed parcel has the statuses it was given, cash is in the currency of the country", async () => {
+  const number = (await print(id)).body.PrintDataInfoList?.[0]?.ParcelNumber;
+  await post(`_status/${number}`, { code: "1", text: "Handed over" });
+  await post(`_status/${number}`, { code: "5", text: "Delivered" });
+  const { body } = await call("GetParcelStatuses", { ParcelNumber: number });
+  expect(body.ParcelStatusList?.map((s) => s.StatusCode)).toEqual(["5", "1"]);
+  const unknown = await call("GetParcelStatuses", { ParcelNumber: 1 });
+  expect(unknown.body.GetParcelStatusErrors?.[0]?.ErrorCode).toBe(9);
+  const cash = (CODCurrency: string) =>
+    call("PrepareLabels", parcel({ CODAmount: 100, CODCurrency }));
+  expect((await cash("EUR")).body.PrepareLabelsError?.[0]?.ErrorCode).toBe(48);
+  expect((await cash("CZK")).body.ParcelInfoList).toHaveLength(1);
 });
