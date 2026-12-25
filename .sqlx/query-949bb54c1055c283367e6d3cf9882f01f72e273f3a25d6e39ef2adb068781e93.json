@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT status, theme_revision_id FROM experiments WHERE id = $1 FOR UPDATE",
+  "query": "SELECT status, theme_revision_id, arms -> 1 -> 'config' -> 'look' AS look\n         FROM experiments WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "theme_revision_id"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "look",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +39,9 @@
     },
     "nullable": [
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "f48544e2bf6edafa4a62b6c2703ce14a4fc13a9adc6949e3bdf69b7151ba7783"
+  "hash": "949bb54c1055c283367e6d3cf9882f01f72e273f3a25d6e39ef2adb068781e93"
 }
