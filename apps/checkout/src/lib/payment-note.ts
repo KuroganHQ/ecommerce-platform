@@ -17,8 +17,9 @@ export function paymentNote({
   checking_until,
   at_bank,
 }: Pick<OrderPayment, "status" | "method" | "change" | "attempt" | "checking_until" | "at_bank">) {
+  if (at_bank?.accepted) return "order.payment_accepted";
   if (checking_until) return "order.payment_checking";
-  if (at_bank) return at_bank.accepted ? "order.payment_accepted" : "order.payment_at_bank";
+  if (at_bank) return "order.payment_at_bank";
   if (change) return attempt?.status === "failed" ? "order.payment_failed" : null;
   if (status === "paid") return "order.payment_paid";
   if (status === "partially_refunded" || status === "refunded") return null;

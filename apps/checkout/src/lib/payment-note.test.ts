@@ -42,6 +42,9 @@ describe("payment note", () => {
     expect(paymentNote({ ...at, status: "paid", change })).toBe("order.payment_at_bank");
     const checking_until = "2026-12-26T09:30:00Z";
     expect(paymentNote({ ...at, status: "unpaid", checking_until })).toBe("order.payment_checking");
+    expect(paymentNote({ ...accepted, status: "authorized", checking_until })).toBe(
+      "order.payment_accepted",
+    );
   });
 
   it("says what an open or finished payment needs", () => {

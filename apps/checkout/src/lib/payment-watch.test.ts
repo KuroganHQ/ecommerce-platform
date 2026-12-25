@@ -102,3 +102,11 @@ test("a payment at the bank is watched for an hour, after 3 minutes twice a minu
   await vi.advanceTimersByTimeAsync(2 * 3_600_000);
   expect(p.read).toHaveBeenCalledTimes(90 + 57 * 2);
 });
+
+test("an open TatraPay payment is watched for an hour before the bank has said anything", async () => {
+  const started = { ...payment("old"), method: "tatrapay" } as OrderPayment;
+  const paid = { ...payment("old", "succeeded", "paid"), method: "tatrapay" } as OrderPayment;
+  const p = page([...Array(94).fill(started), paid], started);
+  await vi.advanceTimersByTimeAsync(5 * 60_000 + 30_000);
+  expect(p.shown.at(-1)).toBe("paid");
+});
