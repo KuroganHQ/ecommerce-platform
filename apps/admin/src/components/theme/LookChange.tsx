@@ -14,7 +14,7 @@ const valuesOf = (tokens: TokenGroups) =>
 
 function Value(props: { of: string; value: string }) {
   return (
-    <span class="flex items-center gap-2">
+    <span class="flex flex-wrap items-center gap-x-2">
       <Show when={props.of.startsWith("colors.")}>
         <Swatches colors={[props.value]} />
       </Show>

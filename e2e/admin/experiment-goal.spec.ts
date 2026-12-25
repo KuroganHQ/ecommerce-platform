@@ -749,16 +749,18 @@ for (const [locale, name, send, frame] of [
   test(`a look goes into a test by keyboard on a phone: ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const shop = await admin(page, {}, locale);
+    const tokens = { colors: { buy: "#0b5d3b" }, radius: { md: "2px" } };
+    const made = lookTest({ change: { kind: "look", tokens } });
     shop.answer = async (path) => {
       if (path !== "POST /admin/v1/experiments") return undefined;
-      shop.experiments = [lookTest()];
-      return { status: 201, json: lookTest() };
+      shop.experiments = [made];
+      return { status: 201, json: made };
     };
     await page.goto(LOOK);
     const buy = page.getByRole("textbox", { name, exact: true });
     await buy.focus();
     await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("#7a1f1f");
+    await page.keyboard.type("#0b5d3b");
     await expectAccessible(page, `the look page with a change, ${locale}`, {
       withoutFrame: frame,
     });
@@ -766,7 +768,7 @@ for (const [locale, name, send, frame] of [
     await tabTo(page, button(page, send));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
-    await expect(main(page).getByRole("table")).toContainText("#7a1f1f");
+    await expect(main(page).getByRole("table")).toContainText("#0b5d3b");
     await expectAccessible(page, `a prepared test of a look, ${locale}`);
     expect(await tooWide(page)).toEqual([]);
   });
