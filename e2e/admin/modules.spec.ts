@@ -170,7 +170,8 @@ async function open(
   );
   const change = (shopId: string, module: Module, call: string, body: unknown): Answer => {
     if (call === "DELETE account") {
-      Object.assign(module, { set_up: false, check: null, enabled: false, settings: {} });
+      const account = { account_version: undefined, check: null, settings: {} };
+      Object.assign(module, { set_up: false, enabled: false, ...account });
       return { status: 204 };
     }
     if (call === "PUT account") {
@@ -974,6 +975,24 @@ const withPayu = (state: Awaited<ReturnType<typeof open>>, ids: Record<string, s
     for (const key of ["client_secret", "second_key"])
       state.stored[`a payu ${id.replace("pos_id", key)}`] = GOOD;
 };
+
+test("an account is set up anew right after it was disconnected", async ({ page }) => {
+  const server = await open(page, {
+    before: ({ packeta }) => Object.assign(running(packeta), { account_version: "1" }),
+  });
+  await expect(button(page, "Disconnect", "Packeta")).toBeVisible();
+  const read = held();
+  server.holds.GET = read.until;
+  await button(page, "Disconnect", "Packeta").click();
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(button(page, "Set up", "Packeta")).toBeFocused();
+  await page.keyboard.press("Enter");
+  read.release();
+  await row(page, "Packeta").getByLabel("API password").fill(GOOD);
+  await row(page, "Packeta").getByLabel("Sender").fill("My shop");
+  await row(page, "Packeta").getByRole("button", { name: "Save and check" }).click();
+  await expect(row(page, "Packeta").getByRole("status")).toContainText("accepts this account");
+});
 
 test("an old PayU form is refused and leaves what a colleague stored", async ({ page }) => {
   const state = await open(page, {

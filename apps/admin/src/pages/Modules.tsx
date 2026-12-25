@@ -230,7 +230,8 @@ function AccountRow(props: { module: Module; editable: boolean }) {
   const disconnect = async () => {
     await unwrap(api.DELETE("/admin/v1/modules/{key}/account", { params }));
     setOpen(false);
-    await show({ ...props.module, set_up: false, check: null, enabled: false, settings: {} });
+    const none = { set_up: false, account_version: null, check: null, settings: {} };
+    await show({ ...props.module, ...none, enabled: false });
   };
   const work = createMutation(() => ({
     mutationFn: async (step: { run: () => Promise<unknown>; action: Action }) => step.run(),
