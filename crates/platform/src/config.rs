@@ -875,6 +875,32 @@ mod tests {
     }
 
     #[test]
+    fn besterons_address_must_be_https_once_customers_can_pay() {
+        let stand_in = "http://mocks:4010/besteron/SERVICE/api/v1";
+        let sandbox = "https://SERVICE.snd.besteron.com/api/v1";
+        let on = Some("https://api.shop.example/webhooks/besteron");
+        for (address, notify, env, starts) in [
+            (stand_in, None, AppEnv::Prod, true),
+            (stand_in, Some(""), AppEnv::Prod, true),
+            (stand_in, on, AppEnv::Prod, false),
+            (stand_in, on, AppEnv::Dev, true),
+            (sandbox, on, AppEnv::Prod, true),
+            (
+                "https://gate.besteron.com/api/v1",
+                None,
+                AppEnv::Prod,
+                false,
+            ),
+            ("https://gate.besteron.com/api/v1", on, AppEnv::Prod, false),
+        ] {
+            let mut vars = vec![("BESTERON_API_URL", address)];
+            vars.extend(notify.map(|url| ("BESTERON_NOTIFY_URL", url)));
+            let config = payments(&vars, env);
+            assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
     fn payments_config_modes() {
         let none = payments(&[], AppEnv::Dev).unwrap();
         assert!(none.stripe.is_none());
@@ -902,23 +928,6 @@ mod tests {
             }
         }
         assert_eq!(none.besteron_api_url, "https://SERVICE.besteron.com/api/v1");
-        for (address, env, starts) in [
-            (
-                "https://SERVICE.snd.besteron.com/api/v1",
-                AppEnv::Prod,
-                true,
-            ),
-            (
-                "http://mocks:4010/besteron/SERVICE/api/v1",
-                AppEnv::Dev,
-                true,
-            ),
-            ("http://SERVICE.besteron.com/api/v1", AppEnv::Prod, false),
-            ("https://gate.besteron.com/api/v1", AppEnv::Prod, false),
-        ] {
-            let config = payments(&[("BESTERON_API_URL", address)], env);
-            assert_eq!(config.is_ok(), starts, "{address}");
-        }
 
         let sim = payments(
             &[
