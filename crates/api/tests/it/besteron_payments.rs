@@ -377,6 +377,23 @@ async fn a_transfer_on_its_way_holds_the_order_and_a_busy_card_does_not(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_word_heard_twice_before_it_is_worked_through_frees_nothing(db: PgPool) {
+    let c = shop(&db).await;
+    let (first, attempt, id) = started(&c).await;
+    c.besteron_says(attempt, &id, "Timeouted", BANK).await;
+    c.besteron_says(attempt, &id, "WaitingForConfirmation", BANK)
+        .await;
+    c.besteron.becomes(&id, "Completed", json!(BANK));
+    for _ in 0..2 {
+        c.bank_is_asked(attempt).await;
+        assert_eq!(c.states(attempt).await, ["pending", "authorized"]);
+        assert_eq!(c.page_of(&first).await["can_retry"], false);
+    }
+    c.pay.process_events().await;
+    assert_eq!(c.states(attempt).await, PAID);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn another_payment_starts_only_after_besterons_word_or_its_time(db: PgPool) {
     let c = shop(&db).await;
     *c.besteron.stays_open.lock().unwrap() = true;

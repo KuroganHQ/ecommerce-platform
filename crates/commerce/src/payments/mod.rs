@@ -930,9 +930,17 @@ async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> R
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(order_id) = order_id else {
-        return Ok(());
-    };
+    match order_id {
+        Some(order_id) => free_without_money_on_its_way(tx, provider, order_id).await,
+        None => Ok(()),
+    }
+}
+
+async fn free_without_money_on_its_way(
+    tx: &mut TenantTx,
+    provider: ProviderKind,
+    order_id: Uuid,
+) -> Result<(), Error> {
     let mut order = orders::lock(tx, order_id).await?;
     if order.payment_status == "authorized"
         && money_on_its_way(tx, order_id, None, None).await?.is_none()

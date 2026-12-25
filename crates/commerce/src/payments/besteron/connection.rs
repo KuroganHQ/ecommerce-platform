@@ -205,19 +205,18 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         other => return Ok(Processed::Ignored(format!("payment is {other:?}"))),
     };
     let payment = said["transactionId"].as_str().unwrap_or_default();
-    let ours = sqlx::query!(
-        "SELECT id, authorized_at FROM payment_attempts
-         WHERE method = 'besteron' AND provider_ref = $1",
+    let ours = sqlx::query_scalar!(
+        "SELECT id FROM payment_attempts WHERE method = 'besteron' AND provider_ref = $1",
         payment
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(ours) = ours else {
+    let Some(attempt_id) = ours else {
         return Ok(Processed::Rejected("not a payment of ours".into()));
     };
     let report = PaymentReport {
         kind: &message.kind,
-        attempt_id: ours.id,
+        attempt_id,
         payment,
         amount: Amount::Told {
             minor: said["totalAmount"].as_i64().unwrap_or(-1),
@@ -226,14 +225,8 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         outcome,
     };
     let processed = payment_reported(tx, ProviderKind::Besteron, report).await?;
-    if said["status"] == TIMEOUTED && ours.authorized_at.is_none() {
-        sqlx::query!(
-            "UPDATE payment_attempts SET ask_at = now() + interval '24 hours'
-             WHERE id = $1 AND final_at IS NULL",
-            ours.id
-        )
-        .execute(&mut **tx)
-        .await?;
+    if said["status"] == TIMEOUTED {
+        questions::over_for_now(tx, ProviderKind::Besteron, payment, Utc::now()).await?;
     } else {
         is_final(tx, ProviderKind::Besteron, payment).await?;
     }

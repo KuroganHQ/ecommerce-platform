@@ -15,12 +15,16 @@ use crate::payments::besteron;
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::paypal::{self, settle::settle};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
+use crate::payments::{
+    MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, free_without_money_on_its_way,
+    is_final,
+};
 
 pub const ASK_JOB: &str = "payments.ask";
 pub const ASK_ALL_JOB: &str = "payments.ask_all";
 const ASKED_AT_ONCE: usize = 8;
 const NEW_PAYMENT_AFTER: Duration = Duration::minutes(15);
+const LAST_QUESTION_AFTER: Duration = Duration::hours(24);
 
 pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
@@ -85,8 +89,9 @@ async fn look<B: Asked>(
     let seen = answer.state;
     if matches!(seen, State::Paid | State::Refused) {
         let message = bank.message(tenant, &payment, answer);
+        let word = message.id.clone();
         if !events::store(db, B::PROVIDER, message).await? {
-            said_again(db, tenant, B::PROVIDER, &payment).await?;
+            said_again(db, tenant, B::PROVIDER, &payment, &word).await?;
         }
         return Ok(seen);
     }
@@ -94,28 +99,54 @@ async fn look<B: Asked>(
     Ok(seen)
 }
 
-/// A word heard long ago and once more counts as the last one.
 async fn said_again(
     db: &sqlx::PgPool,
     tenant: Uuid,
     provider: ProviderKind,
     payment: &str,
+    word: &str,
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let long_ago = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
-               WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL
-                 AND status <> 'pending' AND created_at < now() - interval '12 hours') AS "old!""#,
+    let first_heard = sqlx::query_scalar!(
+        "SELECT received_at FROM platform.provider_events
+         WHERE provider = $1 AND event_id = $2 AND processed_at IS NOT NULL",
         provider.as_str(),
-        payment
+        word
     )
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if long_ago {
-        is_final(&mut tx, provider, payment).await?;
+    if let Some(first_heard) = first_heard {
+        over_for_now(&mut tx, provider, payment, first_heard).await?;
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// The payment holds nothing any more, and is asked about once more: money may still come.
+pub(crate) async fn over_for_now(
+    tx: &mut TenantTx,
+    provider: ProviderKind,
+    payment: &str,
+    since: DateTime<Utc>,
+) -> Result<(), Error> {
+    let last_question = since + LAST_QUESTION_AFTER;
+    let order_id = sqlx::query_scalar!(
+        "UPDATE payment_attempts SET authorized_at = NULL, ask_at = $3
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL AND status <> 'pending'
+         RETURNING order_id",
+        provider.as_str(),
+        payment,
+        last_question
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(order_id) = order_id else {
+        return Ok(());
+    };
+    if last_question <= Utc::now() {
+        return is_final(tx, provider, payment).await;
+    }
+    free_without_money_on_its_way(tx, provider, order_id).await
 }
 
 pub(crate) async fn heard(
