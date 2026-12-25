@@ -34,6 +34,7 @@ pub enum Carrier {
     InpostAddress,
     DpdCzAddress,
     GlsPoint,
+    DpdCzPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -42,7 +43,14 @@ pub enum Carrier {
 pub enum Pickup {
     None,
     PacketaWidget,
-    GlsList,
+    List(PointList),
+}
+
+/// Whose list of pickup points a service chooses from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointList {
+    Gls,
+    DpdCz,
 }
 
 impl Carrier {
@@ -55,6 +63,7 @@ impl Carrier {
             Self::InpostAddress => "inpost_address",
             Self::DpdCzAddress => "dpd_cz_address",
             Self::GlsPoint => "gls_point",
+            Self::DpdCzPoint => "dpd_cz_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -68,6 +77,7 @@ impl Carrier {
             "inpost_address" => Self::InpostAddress,
             "dpd_cz_address" => Self::DpdCzAddress,
             "gls_point" => Self::GlsPoint,
+            "dpd_cz_point" => Self::DpdCzPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
@@ -76,13 +86,21 @@ impl Carrier {
     pub fn pickup(self) -> Pickup {
         match self {
             Self::PacketaPickup => Pickup::PacketaWidget,
-            Self::GlsPoint => Pickup::GlsList,
+            Self::GlsPoint => Pickup::List(PointList::Gls),
+            Self::DpdCzPoint => Pickup::List(PointList::DpdCz),
             Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
             | Self::InpostAddress
             | Self::DpdCzAddress
             | Self::PersonalPickup => Pickup::None,
+        }
+    }
+
+    pub fn point_list(self) -> Option<PointList> {
+        match self.pickup() {
+            Pickup::List(list) => Some(list),
+            Pickup::None | Pickup::PacketaWidget => None,
         }
     }
 
@@ -98,6 +116,7 @@ impl Carrier {
             | Self::Ppl
             | Self::GlsAddress
             | Self::DpdCzAddress
+            | Self::DpdCzPoint
             | Self::PersonalPickup => false,
         }
     }

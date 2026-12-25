@@ -29,8 +29,8 @@ use crate::content::legal::LegalEntity;
 use crate::modules::accounts::{self, refused};
 use crate::money::Currency;
 use crate::orders::PickupPoint;
-use crate::pickup_points::{PickupPoints, Timing};
-use crate::shipping;
+use crate::pickup_points::{Lookup, PickupPoints, Timing};
+use crate::shipping::{self, PointList};
 
 /// Per carrier API call.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -275,6 +275,33 @@ impl Carriers {
             dpd_cz_points: None,
             secrets,
             ppl_tokens: Arc::default(),
+        })
+    }
+
+    pub fn points(&self, list: PointList) -> Option<&PickupPoints> {
+        match list {
+            PointList::Gls => self.gls_points.as_ref(),
+            PointList::DpdCz => self.dpd_cz_points.as_ref(),
+        }
+    }
+
+    pub(crate) async fn refuse_closed(
+        &self,
+        name: &str,
+        list: PointList,
+        point: &PickupPoint,
+    ) -> Result<(), Error> {
+        let Some(points) = self.points(list) else {
+            return Ok(());
+        };
+        if points.find(&point.country, &point.id).await != Lookup::Gone {
+            return Ok(());
+        }
+        let which = format!("{}, {}, {}", point.name, point.street, point.city);
+        Err(Error::Field {
+            code: "pickup_point_closed",
+            detail: format!("{name}: this pickup point no longer takes parcels"),
+            field: which.chars().take(150).collect(),
         })
     }
 

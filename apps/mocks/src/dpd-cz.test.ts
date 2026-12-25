@@ -151,3 +151,14 @@ test("cash is taken in the money of the country, by cash or card", async () => {
   expect(await paying({ ...cash, variableSymbol: 1001 })).toEqual(wrong);
   expect(await paying({ ...cash, amountCents: "129900" })).toEqual(wrong);
 });
+
+test("a parcel goes only to a point of the list in the country of the recipient", async () => {
+  const to = async (pickupPoint: unknown) => {
+    const { status, body } = await create({ services: { notification: true, pickupPoint } });
+    return [status, body.description?.[0]?.path];
+  };
+  expect(await to("CZ90002")).toEqual([200, undefined]);
+  expect((await call("GET", "_parcels")).body.at(-1).point).toBe("CZ90002");
+  for (const wrong of ["CZ1", "SK90001", 90002])
+    expect(await to(wrong)).toEqual([400, "0 -> services -> pickupPoint"]);
+});

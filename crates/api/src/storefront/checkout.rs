@@ -23,7 +23,7 @@ use commerce::money::MoneyView;
 use commerce::orders::PickupPoint;
 use commerce::payments::{self, AttemptStatus, FakeEvent, NextAction, Outcome};
 use commerce::pickup_points::{Found, Lookup};
-use commerce::shipping::Pickup;
+use commerce::shipping::{Pickup, PointList};
 use commerce::storefront::Context;
 use platform::Error;
 use platform::db::TenantTx;
@@ -429,10 +429,11 @@ pub struct PointSearch {
 
 pub(crate) async fn search_points(
     s: &AppState,
+    list: PointList,
     country: &str,
     query: &str,
 ) -> Result<Found, Error> {
-    let points = s.carriers.as_ref().and_then(|c| c.gls_points.as_ref());
+    let points = s.carriers.as_ref().and_then(|c| c.points(list));
     points
         .ok_or_else(|| Error::Unavailable("no list of pickup points is configured".into()))?
         .search(country, query)
@@ -460,17 +461,17 @@ async fn get_pickup_points(
 ) -> Result<Response, Error> {
     let search = query_params(query)?;
     let token = cart_token(&headers)?;
-    with_ctx(&s, &shopper, async |tx, ctx| {
+    let list = with_ctx(&s, &shopper, async |tx, ctx| {
         checkout_access::open(tx, ctx, &token).await?;
         checkout::check_point_search(tx, ctx, search.method_id, &search.country).await
     })
     .await?;
-    let found = search_points(&s, &search.country, &search.q).await?;
+    let found = search_points(&s, list, &search.country, &search.q).await?;
     Ok(no_store(Json(found).into_response()))
 }
 
-async fn find_listed(s: &AppState, point: &PickupPoint) -> Lookup {
-    match s.carriers.as_ref().and_then(|c| c.gls_points.as_ref()) {
+async fn find_listed(s: &AppState, list: PointList, point: &PickupPoint) -> Lookup {
+    match s.carriers.as_ref().and_then(|c| c.points(list)) {
         Some(points) => {
             let country = point.country.trim().to_ascii_uppercase();
             points.find(&country, point.id.trim()).await
@@ -504,7 +505,7 @@ pub(crate) async fn check_point(
         Pickup::PacketaWidget => Ok(verify_pickup_point(s, tenant_id, &point.id)
             .await?
             .map(PointCheck::Country)),
-        Pickup::GlsList => match find_listed(s, point).await {
+        Pickup::List(list) => match find_listed(s, list, point).await {
             Lookup::Known(listed) => Ok(Some(PointCheck::Listed(listed.place))),
             Lookup::Gone => Err(Error::Validation {
                 code: POINT_GONE.0,
@@ -522,13 +523,13 @@ async fn check_listed_point(s: &AppState, shopper: &Shopper, token: &str) -> Res
             return Ok(None);
         }
         let point = checkout::listed_point(tx, ctx, c.id).await?;
-        Ok(point.map(|point| (c.id, point)))
+        Ok(point.map(|(list, point)| (c.id, list, point)))
     })
     .await?;
-    let Some((cart, chosen)) = chosen else {
+    let Some((cart, list, chosen)) = chosen else {
         return Ok(());
     };
-    match find_listed(s, &chosen).await {
+    match find_listed(s, list, &chosen).await {
         Lookup::Known(now) if now.place != chosen => {
             in_tx(s, shopper.tenant_id, async |tx| {
                 checkout::refresh_point_keeping_version(tx, cart, &now.place).await

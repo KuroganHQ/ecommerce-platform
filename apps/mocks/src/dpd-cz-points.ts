@@ -47,6 +47,9 @@ const POINTS = [
 const closed = new Set<string>();
 let down = false;
 
+export const isListed = (id: unknown, country: unknown) =>
+  POINTS.some((p) => p.id === id && p.id.startsWith(String(country)) && !closed.has(p.id));
+
 export function dpdCzPointRoutes(app: Hono) {
   app.get("/dpd-cz-points/get-all", (c) => {
     if (down) return c.text("Bad gateway", 502);

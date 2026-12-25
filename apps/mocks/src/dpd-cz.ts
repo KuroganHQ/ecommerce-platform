@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import { isListed } from "./dpd-cz-points.ts";
 import { labelPdf } from "./pdf.ts";
 
 /**
@@ -18,6 +19,7 @@ interface Parcel {
   isPrinted: boolean;
   events: object[];
   cash: unknown;
+  point: unknown;
 }
 const parcels = new Map<string, Parcel>();
 let nextId = 1;
@@ -63,7 +65,9 @@ function wrongFields(shipment: Record<string, unknown>, at: number) {
     refuse("receiver -> address -> country", "Required");
   if (record(shipment.services).notification && !filled(contact.phone) && !filled(contact.email))
     refuse("receiver -> info -> contact", "Phone or email is required");
-  const { cashOnDelivery } = record(shipment.services);
+  const { cashOnDelivery, pickupPoint } = record(shipment.services);
+  if (pickupPoint !== undefined && !isListed(pickupPoint, record(address.country).isoAlpha2))
+    refuse("services -> pickupPoint", "Unknown pickup point");
   if (cashOnDelivery) {
     const cash = record(cashOnDelivery);
     const currency = record(address.country).isoAlpha2 === "SK" ? "EUR" : "CZK";
@@ -112,6 +116,7 @@ async function create(c: Context) {
         isPrinted: false,
         events: [],
         cash: record(shipment.services).cashOnDelivery ?? null,
+        point: record(shipment.services).pickupPoint ?? null,
       };
       parcels.set(parcel.number, parcel);
       return {

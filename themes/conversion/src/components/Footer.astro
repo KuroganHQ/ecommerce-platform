@@ -35,6 +35,7 @@ const CARRIER_ICON = {
   inpost_address: "truck",
   dpd_cz_address: "truck",
   gls_point: "pin",
+  dpd_cz_point: "pin",
 } as const;
 const { payment_methods: payments, carriers } = shop.trust;
 const same = (hreflang: string) => alternates.find((a) => a.locale === hreflang)?.href;
