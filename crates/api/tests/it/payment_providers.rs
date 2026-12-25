@@ -353,7 +353,7 @@ impl Ctx {
         (status, self.refund_ids(id).await.pop().unwrap())
     }
 
-    async fn offers(&self, method: &str, enabled: bool) {
+    pub(crate) async fn offers(&self, method: &str, enabled: bool) {
         let market = self.pay.shop.cz;
         let url = format!("/admin/v1/markets/{market}/payment-methods/{method}");
         let call = Call::put(&url, json!({"enabled": enabled}));
@@ -369,6 +369,22 @@ impl Ctx {
         let expired = payments::expire_due(db, cfg, &PublicUrls::default(), 100).await;
         assert_eq!(expired.unwrap(), 1);
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_through_payu_is_refused_also_without_its_account(db: PgPool) {
+    let c = StandIn::Payu.shop(&db, "payu").await;
+    let id = c.sell("payu").await;
+    assert_eq!(c.return_shipping(id).await.0, CONFLICT);
+    let gone = Call::delete("/admin/v1/modules/payu/account");
+    let (status, body) = c.pay.admin(gone, &c.pay.owner).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, body) = c.refund(id, json!({"shipping": true})).await;
+    assert_eq!(status, CONFLICT, "{body}");
+    assert_eq!(body["code"], "refund_rejected");
+    let failed = (7_900, "failed".to_owned());
+    assert_eq!(c.refunds(id).await, [failed.clone(), failed]);
+    assert_eq!(c.payment_status(id).await, "paid");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

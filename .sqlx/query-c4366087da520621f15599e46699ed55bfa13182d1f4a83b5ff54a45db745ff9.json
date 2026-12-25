@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT method, provider_ref AS \"reference!\", currency FROM payment_attempts\n           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2\n             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL ORDER BY id",
+  "query": "SELECT method, provider_ref AS \"reference!\", currency FROM payment_attempts\n           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2\n             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL\n             AND final_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -49,5 +49,5 @@
       false
     ]
   },
-  "hash": "de37e121835c209381b0d78ba71a16d8d3c7543f68771110b84dfe7cf64714e2"
+  "hash": "c4366087da520621f15599e46699ed55bfa13182d1f4a83b5ff54a45db745ff9"
 }

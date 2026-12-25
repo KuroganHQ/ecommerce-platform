@@ -1,6 +1,6 @@
 use axum::http::StatusCode;
 use commerce::payments;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -586,5 +586,82 @@ async fn staff_cancel_asks_once_and_cancels_in_any_case(db: PgPool) {
         c.says(provider, placed.id, News::Paid).await;
         assert_eq!(c.order_payment_exception(placed.id).await, LATE);
         assert_eq!(c.reserved().await, [0, 0]);
+    }
+}
+
+const PAYU_ACCOUNT: &str = "/admin/v1/modules/payu/account";
+
+impl Ctx {
+    async fn removes_payu(&self) -> (StatusCode, Value) {
+        self.pay
+            .admin(Call::delete(PAYU_ACCOUNT), &self.pay.owner)
+            .await
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_payu_account_stays_until_payu_has_said_its_last_word(db: PgPool) {
+    let provider = StandIn::Payu;
+    let c = provider.shop(&db, "payu").await;
+    for closed_by_staff in [true, false] {
+        let (placed, reference) = c.order_with_open_form("payu").await;
+        provider.customer_is_paying(&c, &reference, true);
+        if closed_by_staff {
+            assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+        } else {
+            c.sql(A_DAY_OVER, placed.id).await;
+            assert_eq!(c.expire().await, 1);
+        }
+        let key = "0".repeat(32);
+        let other = json!({"czk_pos_id": "9", "czk_client_secret": key, "czk_second_key": key});
+        let change = Call::put(PAYU_ACCOUNT, json!({"settings": other}));
+        for (status, body) in [
+            c.removes_payu().await,
+            c.pay.admin(change, &c.pay.owner).await,
+        ] {
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["code"], "payu_open_payments");
+            let until: chrono::DateTime<chrono::Utc> =
+                body["field"].as_str().unwrap().parse().unwrap();
+            let days = (until - chrono::Utc::now()).num_days();
+            assert!((13..=14).contains(&days), "{until}");
+        }
+        c.says(provider, placed.id, News::Paid).await;
+        assert_eq!(c.order_payment_exception(placed.id).await, LATE);
+    }
+    let (placed, reference) = c.order_with_open_form("payu").await;
+    provider.customer_is_paying(&c, &reference, true);
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    let unheard_of = "UPDATE payment_attempts SET expires_at = now() - interval '14 days 1 minute'
+                      WHERE order_id = $1";
+    c.sql(unheard_of, placed.id).await;
+    assert_eq!(c.removes_payu().await.0, StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_payu_has_cancelled_blocks_neither_its_account_nor_the_deadline(db: PgPool) {
+    let provider = StandIn::Payu;
+    for (how, shop) in ["staff", "deadline", "declined"].into_iter().zip(1..) {
+        let mut c = setup_shop(db.clone(), &format!("payu{shop}"), &format!("acct_{shop}")).await;
+        c.has_payu(&["czk"]).await;
+        c.offers("payu", true).await;
+        let (placed, reference) = c.order_with_open_form("payu").await;
+        match how {
+            "staff" => assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK),
+            "deadline" => {
+                c.sql(OVERDUE, placed.id).await;
+                assert_eq!(c.expire().await, 1);
+            }
+            _ => c.says(provider, placed.id, News::Declined).await,
+        }
+        assert_eq!(c.payu.status(&reference), "CANCELED");
+        let (status, body) = c.removes_payu().await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{how}: {body}");
+        if how == "declined" {
+            c.sql(OVERDUE, placed.id).await;
+            assert_eq!(c.expire().await, 1, "nothing is left to ask PayU");
+            assert_eq!(c.order_payment_exception(placed.id).await, EXPIRED);
+            assert_eq!(c.reserved().await, [0, 0]);
+        }
     }
 }

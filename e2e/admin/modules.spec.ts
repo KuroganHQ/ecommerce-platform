@@ -1075,6 +1075,21 @@ test("an account is set up anew right after it was disconnected", async ({ page 
   await expect(row(page, "Packeta").getByRole("status")).toContainText("accepts this account");
 });
 
+test("PayU stays while a payment may still arrive, and the page says until when", async ({
+  page,
+}) => {
+  const server = await open(page, {
+    before: (shop) => Object.assign(shop.payu, { set_up: true, settings: { czk_pos_id: "1" } }),
+  });
+  const field = "2027-01-08T12:00:00+00:00";
+  const answer = problem(409, "payu_open_payments", { field });
+  server.refuse = { call: "DELETE account", answer };
+  await button(page, "Disconnect", "PayU").click();
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  const told = "when PayU has the result, Jan 8, 2027 at the latest";
+  await expect(row(page, "PayU").getByRole("alert")).toContainText(told);
+});
+
 test("an old PayU form is refused and leaves what a colleague stored", async ({ page }) => {
   const state = await open(page, {
     before: (shop) => Object.assign(shop.payu, { set_up: true, account_version: "1" }),

@@ -13,6 +13,7 @@ ALTER TABLE payment_attempts DROP CONSTRAINT payment_attempts_method_check,
         CHECK (method IN ('stripe', 'payu', 'bank_transfer', 'cod', 'fake')),
     ADD COLUMN payment_link text,
     ADD COLUMN start_no integer NOT NULL DEFAULT 0,
-    ADD COLUMN start_at timestamptz;
+    ADD COLUMN start_at timestamptz,
+    ADD COLUMN final_at timestamptz;
 ALTER TABLE platform.provider_events DROP CONSTRAINT provider_events_provider_check,
     ADD CONSTRAINT provider_events_provider_check CHECK (provider IN ('stripe', 'payu'));

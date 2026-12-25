@@ -5,7 +5,7 @@ use platform::db::TenantTx;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::connection::{Connection, is_open, text};
+use super::connection::{Connection, is_final, is_open, text};
 use crate::payments::events::{Message, PaymentReport, Processed, payment_reported, store};
 use crate::payments::provider::ProviderKind;
 use crate::payments::{Outcome, Payments};
@@ -120,5 +120,8 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         currency: text(order, "currencyCode").unwrap_or_default(),
         outcome,
     };
-    payment_reported(tx, ProviderKind::Payu, report).await
+    let payment = report.payment;
+    let processed = payment_reported(tx, ProviderKind::Payu, report).await?;
+    is_final(tx, payment).await?;
+    Ok(processed)
 }

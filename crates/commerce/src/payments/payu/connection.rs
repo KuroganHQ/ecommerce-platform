@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use reqwest::Method;
@@ -261,17 +261,41 @@ pub(crate) async fn not_ready(
     Ok((!takes).then_some("payu_currency"))
 }
 
-pub(crate) async fn currencies_in_use(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT DISTINCT currency FROM payment_attempts WHERE method = 'payu' AND status = 'pending'"
+pub(crate) struct Awaited {
+    pub currency: String,
+    until: DateTime<Utc>,
+}
+
+/// PayU documents 14 days as the longest time a started transfer stays open.
+pub(crate) async fn awaited(tx: &mut TenantTx) -> Result<Vec<Awaited>, Error> {
+    Ok(sqlx::query_as!(
+        Awaited,
+        r#"SELECT currency, max(coalesce(expires_at, created_at)) + interval '14 days' AS "until!"
+           FROM payment_attempts
+           WHERE method = 'payu' AND final_at IS NULL AND status <> 'succeeded'
+             AND (status = 'pending' OR provider_ref IS NOT NULL)
+             AND coalesce(expires_at, created_at) > now() - interval '14 days'
+           GROUP BY currency"#
     )
     .fetch_all(&mut **tx)
     .await?)
 }
 
-pub(crate) fn in_use(currency: &str) -> Error {
-    Error::Conflict {
+pub(crate) async fn is_final(tx: &mut TenantTx, payment: &str) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE payment_attempts SET final_at = now()
+         WHERE method = 'payu' AND provider_ref = $1 AND final_at IS NULL",
+        payment
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub(crate) fn in_use(payment: &Awaited) -> Error {
+    Error::ConflictOn {
         code: "payu_open_payments",
-        detail: format!("somebody is paying in {currency} with PayU"),
+        detail: format!("a PayU payment in {} is not final yet", payment.currency),
+        field: payment.until.to_rfc3339(),
     }
 }

@@ -125,7 +125,7 @@ pub async fn configure(
     let reads_stored = kept_when_blank.any(blank);
     let in_use = match kind {
         ModuleKind::Carrier(_) => Vec::new(),
-        ModuleKind::Payu => payu::connection::currencies_in_use(tx).await?,
+        ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
         Some(s) if reads_stored || !in_use.is_empty() => {
@@ -137,12 +137,12 @@ pub async fn configure(
         ModuleKind::Carrier(_) => settings_from(module, values, &stored)?,
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
-    let moved = |c: &&String| {
-        let key = payu::pos_key(c);
+    let moved = |p: &&payu::connection::Awaited| {
+        let key = payu::pos_key(&p.currency);
         stored.0.get(&key) != settings.0.get(&key)
     };
-    if let Some(currency) = in_use.iter().find(moved) {
-        return Err(payu::connection::in_use(currency));
+    if let Some(payment) = in_use.iter().find(moved) {
+        return Err(payu::connection::in_use(payment));
     }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
@@ -188,9 +188,9 @@ pub async fn remove(
 ) -> Result<(), Error> {
     let kind = kind.into();
     if kind == ModuleKind::Payu
-        && let Some(currency) = payu::connection::currencies_in_use(tx).await?.first()
+        && let Some(payment) = payu::connection::awaited(tx).await?.first()
     {
-        return Err(payu::connection::in_use(currency));
+        return Err(payu::connection::in_use(payment));
     }
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",

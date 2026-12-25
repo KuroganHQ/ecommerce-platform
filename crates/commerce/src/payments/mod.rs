@@ -793,7 +793,8 @@ pub(crate) async fn open_payments(
     let rows = sqlx::query!(
         r#"SELECT method, provider_ref AS "reference!", currency FROM payment_attempts
            WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2
-             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL ORDER BY id"#,
+             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL
+             AND final_at IS NULL ORDER BY id"#,
         order_id,
         edit_id
     )
@@ -822,9 +823,15 @@ async fn ask_to_cancel(
     let connection = payment.provider.connect(&mut tx, payments).await?;
     tx.commit().await?;
     let connection = connection.ok_or_else(unavailable)?;
-    connection
+    let answer = connection
         .cancel(&payment.reference, &payment.currency)
-        .await
+        .await?;
+    if payment.provider == ProviderKind::Payu && matches!(answer, Cancel::Cancelled) {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        payu::connection::is_final(&mut tx, &payment.reference).await?;
+        tx.commit().await?;
+    }
+    Ok(answer)
 }
 
 pub(crate) async fn cancel_payments(
@@ -1386,14 +1393,22 @@ async fn settle_with_provider(
     let internal = |detail: &str| Error::Internal(detail.into());
     let provider = paid.method.provider();
     let provider = provider.ok_or_else(|| internal("pending refund without a provider"))?;
-    let connection = provider.connect(&mut tx, payments).await?;
-    let connection = connection.ok_or_else(unavailable)?;
+    let connection = match provider {
+        ProviderKind::Payu => None,
+        ProviderKind::Stripe => {
+            let connection = provider.connect(&mut tx, payments).await?;
+            Some(connection.ok_or_else(unavailable)?)
+        }
+    };
     let payment = paid.provider_ref;
     let payment = payment.ok_or_else(|| internal("payment without the provider's reference"))?;
     tx.commit().await?;
     // A refund the provider already knows (a lost response) is reconciled instead of being sent
     // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
-    let known = connection.find_refund(&payment, refund_id).await?;
+    let known = match &connection {
+        Some(connection) => connection.find_refund(&payment, refund_id).await?,
+        None => None,
+    };
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
         Some(found) => Ok(Sent::Accepted(found)),
@@ -1404,7 +1419,10 @@ async fn settle_with_provider(
         }
         None => {
             let amount = r.amount_minor;
-            connection.refund(&payment, refund_id, amount).await
+            match &connection {
+                Some(connection) => connection.refund(&payment, refund_id, amount).await,
+                None => Ok(Sent::Refused("not possible through PayU yet".into())),
+            }
         }
     };
     let name = provider.name();

@@ -2250,7 +2250,7 @@ export const en = {
     carrier_not_checked: "Check the connection to the carrier first.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
-      "Somebody is paying with this PayU account right now. Try again when the payment is finished.",
+      "A payment through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",

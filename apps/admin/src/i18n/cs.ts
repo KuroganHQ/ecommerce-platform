@@ -2235,7 +2235,7 @@ export const cs: Dictionary = {
     carrier_not_checked: "Nejprve ověřte spojení s dopravcem.",
     carrier_account_changed: "Účet mezitím někdo změnil. Otevřete ho znovu.",
     payu_open_payments:
-      "Přes tento účet PayU právě někdo platí. Zkuste to znovu, až bude platba dokončená.",
+      "Platba přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
     address_locked: "Adresa je uzamčena, protože existuje štítek.",
     country_change_not_allowed: "Zemi doručení nelze změnit.",
     invalid_refund: "Zkontrolujte vybraná množství a poplatky.",
