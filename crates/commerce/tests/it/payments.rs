@@ -2215,6 +2215,58 @@ async fn a_card_refund_that_fails_after_the_cancellation_is_credited_once(db: Pg
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_told_as_failed_after_its_success_is_owed_again_once(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "refund-failed").await;
+    let t = s.shop.tenant;
+    let acct = s.account.as_str();
+    let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET provider_ref = 'pi_f' WHERE id = $1")
+        .bind(a.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let paid = intent("pi_f", a.attempt_id, amount, "czk");
+    let paid = event("evt_f_paid", "payment_intent.succeeded", acct, false, paid);
+    deliver(&runtime, &paid).await;
+    let told = async |id: &str, kind: &str, status: &str| {
+        let refund = json!({ "id": "re_f", "object": "refund", "payment_intent": "pi_f",
+                             "amount": 100, "currency": "czk", "status": status,
+                             "metadata": {} });
+        deliver(&runtime, &event(id, kind, acct, false, refund)).await;
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let refunds: Vec<String> = sqlx::query_scalar("SELECT status FROM refunds")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        let history: i64 = sqlx::query_scalar("SELECT count(*) FROM order_events")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        let payment = view(&runtime, t, a.order_id).await.payment.status;
+        (refunds, payment, history)
+    };
+    let (refunds, payment, before) = told("evt_f1", "refund.created", "succeeded").await;
+    assert_eq!(refunds, ["succeeded"]);
+    assert_eq!(payment, orders::status::PaymentStatus::PartiallyRefunded);
+    let failed = told("evt_f2", "refund.failed", "failed").await;
+    assert_eq!(failed.0, ["failed"]);
+    assert_eq!(failed.1, orders::status::PaymentStatus::Paid);
+    assert!(failed.2 > before);
+    for (id, kind) in [
+        ("evt_f3", "refund.failed"),
+        ("evt_f4", "refund.updated"),
+        ("evt_f5", "refund.failed"),
+    ] {
+        assert_eq!(told(id, kind, "failed").await, failed, "{id}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn refund_events_are_order_independent(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "refund-order").await;
