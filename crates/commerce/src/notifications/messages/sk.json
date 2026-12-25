@@ -109,6 +109,7 @@
   "payment.tatrapay": "TatraPay",
   "payment.paypal": "PayPal",
   "payment.besteron": "Besteron",
+  "payment.gopay": "GoPay",
   "payment_reminder.cancel_note": "Nezaplatenú objednávku po uplynutí lehoty zrušíme.",
   "payment_reminder.heading": "Čakáme na platbu objednávky {number}",
   "payment_reminder.intro": "Objednávku v obchode {shop} zatiaľ evidujeme ako nezaplatenú. Ak ste už platili, tento e-mail prosím ignorujte.",

@@ -6,7 +6,7 @@ use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::events::{Message, Processed};
-use super::{MethodKind, Payments, RefundStatus, besteron, paypal, payu, stripe, tatrapay};
+use super::{MethodKind, Payments, RefundStatus, besteron, gopay, paypal, payu, stripe, tatrapay};
 use crate::money::Currency;
 use crate::storefront::messages;
 
@@ -17,6 +17,7 @@ pub enum ProviderKind {
     Tatrapay,
     Paypal,
     Besteron,
+    Gopay,
 }
 
 pub(crate) enum Connection {
@@ -25,6 +26,13 @@ pub(crate) enum Connection {
     Tatrapay(tatrapay::connection::Connection),
     Paypal(paypal::connection::Connection),
     Besteron(besteron::connection::Connection),
+    Gopay(gopay::connection::Connection),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EndedBy {
+    Deadline,
+    Person,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +95,7 @@ impl MethodKind {
             Self::Tatrapay => Some(ProviderKind::Tatrapay),
             Self::Paypal => Some(ProviderKind::Paypal),
             Self::Besteron => Some(ProviderKind::Besteron),
+            Self::Gopay => Some(ProviderKind::Gopay),
             Self::BankTransfer | Self::Cod | Self::Fake => None,
         }
     }
@@ -108,7 +117,9 @@ impl MethodKind {
             Some(ProviderKind::Besteron) => {
                 besteron::connection::ways(tx, currency, locale).await?
             }
-            Some(ProviderKind::Payu | ProviderKind::Paypal) | None => Vec::new(),
+            Some(ProviderKind::Payu | ProviderKind::Paypal | ProviderKind::Gopay) | None => {
+                Vec::new()
+            }
         })
     }
 }
@@ -130,6 +141,7 @@ impl MethodKind {
             | Self::Tatrapay
             | Self::Paypal
             | Self::Besteron
+            | Self::Gopay
             | Self::BankTransfer
             | Self::Cod
             | Self::Fake => "other",
@@ -138,12 +150,13 @@ impl MethodKind {
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Stripe,
         Self::Payu,
         Self::Tatrapay,
         Self::Paypal,
         Self::Besteron,
+        Self::Gopay,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -153,6 +166,7 @@ impl ProviderKind {
             Self::Tatrapay => "tatrapay",
             Self::Paypal => "paypal",
             Self::Besteron => "besteron",
+            Self::Gopay => "gopay",
         }
     }
 
@@ -176,6 +190,7 @@ impl ProviderKind {
             Self::Tatrapay => "TatraPay",
             Self::Paypal => "PayPal",
             Self::Besteron => "Besteron",
+            Self::Gopay => "GoPay",
         }
     }
 
@@ -200,6 +215,9 @@ impl ProviderKind {
             Self::Besteron => besteron::connection::Connection::open(tx, payments)
                 .await?
                 .map(Connection::Besteron),
+            Self::Gopay => gopay::connection::Connection::open(tx, payments)
+                .await?
+                .map(Connection::Gopay),
         })
     }
 
@@ -211,7 +229,9 @@ impl ProviderKind {
         match self {
             Self::Stripe => stripe::tenant_of(db, account).await,
             Self::Payu => Ok(payu::events::tenant_of(account)),
-            Self::Tatrapay | Self::Paypal | Self::Besteron => Ok(account.parse().ok()),
+            Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay => {
+                Ok(account.parse().ok())
+            }
         }
     }
 
@@ -223,7 +243,9 @@ impl ProviderKind {
         message: Message,
     ) -> Result<Message, Error> {
         match self {
-            Self::Stripe | Self::Tatrapay | Self::Paypal | Self::Besteron => Ok(message),
+            Self::Stripe | Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay => {
+                Ok(message)
+            }
             Self::Payu => payu::events::confirmed(db, payments, tenant, message).await,
         }
     }
@@ -239,6 +261,7 @@ impl ProviderKind {
             Self::Tatrapay => tatrapay::questions::apply(tx, message).await,
             Self::Paypal => paypal::settle::apply(tx, message).await,
             Self::Besteron => besteron::connection::apply(tx, message).await,
+            Self::Gopay => gopay::connection::apply(tx, message).await,
         }
     }
 }
@@ -250,6 +273,7 @@ impl Connection {
         tenant: Uuid,
         payment: &str,
         currency: &str,
+        by: EndedBy,
     ) -> Result<Cancel, Error> {
         match self {
             Self::Stripe(c) => c.cancel(payment).await,
@@ -257,6 +281,7 @@ impl Connection {
             Self::Tatrapay(c) => c.cancel(db, tenant, payment).await,
             Self::Paypal(c) => paypal::settle::cancel(db, c, tenant, payment).await,
             Self::Besteron(c) => c.cancel(db, tenant, payment).await,
+            Self::Gopay(c) => c.cancel(db, tenant, payment, by).await,
         }
     }
 
@@ -271,6 +296,7 @@ impl Connection {
             Self::Besteron(_) => Ok(Sent::Refused(
                 "refunds through Besteron are made by hand".into(),
             )),
+            Self::Gopay(_) => Ok(Sent::Refused("not possible through GoPay yet".into())),
         }
     }
 
@@ -283,7 +309,7 @@ impl Connection {
         let found = match self {
             Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await?,
             Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await?,
-            Self::Tatrapay(_) | Self::Besteron(_) => None,
+            Self::Tatrapay(_) | Self::Besteron(_) | Self::Gopay(_) => None,
             Self::Paypal(c) => return c.find_refund(db, tenant, r).await,
         };
         Ok(found.map(Sent::Accepted))

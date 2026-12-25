@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at,\n                  final_at IS NOT NULL AS \"final!\"\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "started!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "chosen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "chosen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "final!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "0528e87fecd6d8a949398369d01c4284dc3a0ee34e68c345314490ce58613443"
+}

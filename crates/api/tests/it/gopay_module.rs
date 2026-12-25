@@ -70,7 +70,7 @@ async fn stand_in() -> String {
 fn gopay_at(c: &mut Ctx, url: &str) {
     c.s.checkout = Arc::new(Settings {
         payments: Payments {
-            gopay: Some(GoPay::new(url).unwrap()),
+            gopay: Some(GoPay::new(url, None).unwrap()),
             ..c.s.checkout.payments.clone()
         },
         packeta: None,

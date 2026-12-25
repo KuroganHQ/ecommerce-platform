@@ -159,7 +159,7 @@ pub async fn list(
                 ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
                 ModuleKind::Paypal => payments.available(MethodKind::Paypal),
                 ModuleKind::Besteron => payments.available(MethodKind::Besteron),
-                ModuleKind::Gopay => false,
+                ModuleKind::Gopay => payments.available(MethodKind::Gopay),
             },
             account_version,
             settings,

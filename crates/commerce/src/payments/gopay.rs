@@ -1,8 +1,15 @@
-use std::collections::BTreeMap;
+pub(crate) mod connection;
+mod state;
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use platform::Error;
+use reqwest::Method;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 
 use crate::carriers::{Field, FieldKind, Module, read_capped};
 use crate::modules::accounts::refused;
@@ -69,7 +76,7 @@ pub enum Checked {
 }
 
 enum Asked {
-    Token(String),
+    Token(String, Duration),
     WrongKeys,
     NotAllowed,
 }
@@ -78,13 +85,22 @@ enum Asked {
 pub struct GoPay {
     http: reqwest::Client,
     api: String,
+    notify_url: Option<String>,
+    tokens: Arc<Mutex<HashMap<[u8; 32], (String, Instant)>>>,
 }
 
 impl std::fmt::Debug for GoPay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut gopay = f.debug_struct("GoPay");
-        gopay.field("api", &self.api).finish_non_exhaustive()
+        gopay.field("api", &self.api);
+        gopay.field("notify_url", &self.notify_url);
+        gopay.finish_non_exhaustive()
     }
+}
+
+fn account_key(account: &BTreeMap<String, String>) -> [u8; 32] {
+    let part = |key| account.get(key).map_or("", String::as_str);
+    Sha256::digest(format!("{}\0{}", part(CLIENT_ID), part(CLIENT_SECRET))).into()
 }
 
 fn unavailable(what: &str) -> Error {
@@ -92,14 +108,67 @@ fn unavailable(what: &str) -> Error {
 }
 
 impl GoPay {
-    pub fn new(api: &str) -> Result<Self, Error> {
+    pub fn new(api: &str, notify_url: Option<&str>) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
             .build()
             .map_err(|e| Error::Internal(format!("{NAME} HTTP client: {e}")))?;
         let api = api.trim_end_matches('/').to_owned();
-        Ok(Self { http, api })
+        Ok(Self {
+            http,
+            api,
+            notify_url: notify_url.map(|url| url.trim_end_matches('/').to_owned()),
+            tokens: Arc::default(),
+        })
+    }
+
+    pub fn takes_payments(&self) -> bool {
+        self.notify_url.is_some()
+    }
+
+    fn livemode(&self) -> bool {
+        self.api.starts_with("https://gate.gopay.com/")
+    }
+
+    async fn call(
+        &self,
+        token: &str,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value), Error> {
+        let request = self.http.request(method, format!("{}{path}", self.api));
+        let request = match body {
+            Some(body) => request.json(body),
+            None => request,
+        };
+        answer(request.bearer_auth(token)).await
+    }
+
+    async fn kept_token(&self, account: &BTreeMap<String, String>) -> Result<String, Error> {
+        let key = account_key(account);
+        if let Ok(tokens) = self.tokens.lock()
+            && let Some((token, until)) = tokens.get(&key)
+            && *until > Instant::now()
+        {
+            return Ok(token.clone());
+        }
+        let Asked::Token(token, lives) = self.token(account, PAYMENTS).await? else {
+            return Err(unavailable("the keys are refused"));
+        };
+        let until = Instant::now() + lives.saturating_sub(Duration::from_secs(60));
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.retain(|_, (_, until)| *until > Instant::now());
+            tokens.insert(key, (token.clone(), until));
+        }
+        Ok(token)
+    }
+
+    fn forget_token(&self, account: &BTreeMap<String, String>) {
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.remove(&account_key(account));
+        }
     }
 
     async fn token(&self, account: &BTreeMap<String, String>, scope: &str) -> Result<Asked, Error> {
@@ -109,7 +178,10 @@ impl GoPay {
         let request = request.basic_auth(part(CLIENT_ID), Some(part(CLIENT_SECRET)));
         let (status, body) = answer(request.form(&form)).await?;
         match (status, body["access_token"].as_str()) {
-            (200, Some(token)) => Ok(Asked::Token(token.to_owned())),
+            (200, Some(token)) => {
+                let seconds = body["expires_in"].as_u64().unwrap_or(0).min(86_400);
+                Ok(Asked::Token(token.to_owned(), Duration::from_secs(seconds)))
+            }
             (400 | 401, _) => Ok(Asked::WrongKeys),
             (403, _) => Ok(Asked::NotAllowed),
             _ => Err(unavailable(&format!("HTTP {status} for a token"))),
@@ -125,16 +197,16 @@ impl GoPay {
 
     async fn ask(&self, account: &BTreeMap<String, String>) -> Result<Checked, Error> {
         match self.token(account, PAYMENTS).await? {
-            Asked::Token(_) => {}
+            Asked::Token(..) => {}
             Asked::WrongKeys => return Ok(Checked::WrongKeys),
             Asked::NotAllowed => return Ok(Checked::NoPayments),
         }
-        let Asked::Token(token) = self.token(account, EVENTS).await? else {
+        let Asked::Token(token, _) = self.token(account, EVENTS).await? else {
             return Ok(Checked::GoidNotProved);
         };
         let goid = account.get(GOID).map_or("", String::as_str);
-        let events = format!("{}/eshops/{goid}/events?max_items=1", self.api);
-        match answer(self.http.get(events).bearer_auth(token)).await?.0 {
+        let events = format!("/eshops/{goid}/events?max_items=1");
+        match self.call(&token, Method::GET, &events, None).await?.0 {
             200 => Ok(Checked::Passed),
             404 => Ok(Checked::WrongGoid),
             403 => Ok(Checked::GoidNotProved),

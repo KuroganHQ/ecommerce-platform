@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, method, chosen_at FROM payment_attempts\n         WHERE order_id = $1 AND method IN ('tatrapay', 'besteron') AND status = 'pending'\n           AND provider_ref IS NOT NULL",
+  "query": "SELECT id, method, chosen_at FROM payment_attempts\n         WHERE order_id = $1 AND method IN ('tatrapay', 'besteron', 'gopay') AND status = 'pending'\n           AND provider_ref IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       true
     ]
   },
-  "hash": "a0866c98bdc4e2c49a5ff6c3c9f65c3767aceae5dc02ebb51e00afa0bbf1336e"
+  "hash": "6681feef06fd7960af5d528ec8400ec0fd11746aa26e514667362ab6939b31c6"
 }

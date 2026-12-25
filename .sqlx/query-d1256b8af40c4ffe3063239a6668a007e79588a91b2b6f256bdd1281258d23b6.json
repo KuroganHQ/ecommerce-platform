@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at\n               FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1",
   "describe": {
     "columns": [
       {
@@ -23,7 +23,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -31,5 +31,5 @@
       true
     ]
   },
-  "hash": "71738bd776bed76e266b12bac9555822a5cb8b6331e3fe49f8524a85b6ec052e"
+  "hash": "d1256b8af40c4ffe3063239a6668a007e79588a91b2b6f256bdd1281258d23b6"
 }

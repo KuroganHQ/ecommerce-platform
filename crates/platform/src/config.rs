@@ -694,6 +694,9 @@ pub struct PaymentsConfig {
     /// `GOPAY_API_URL`: GoPay Payments API v4 (`https://gate.gopay.com/gp-gw/api/4.0`, the
     /// local mock in compose).
     pub gopay_api_url: Url,
+    /// `GOPAY_NOTIFY_URL`: the public address of `/webhooks/gopay`. Unset: nobody can pay with
+    /// GoPay.
+    pub gopay_notify_url: Option<Url>,
 }
 
 impl PaymentsConfig {
@@ -803,6 +806,7 @@ impl PaymentsConfig {
             besteron_api_url,
             besteron_notify_url,
             gopay_api_url,
+            gopay_notify_url: public("GOPAY_NOTIFY_URL")?,
         })
     }
 }
@@ -923,6 +927,7 @@ mod tests {
             none.gopay_api_url.as_str(),
             "https://gate.gopay.com/gp-gw/api/4.0"
         );
+        assert_eq!(none.gopay_notify_url, None, "nobody can pay with GoPay");
         for (address, env, starts) in [
             ("https://api.shop.example/webhooks/payu", AppEnv::Prod, true),
             ("http://api.shop.example/webhooks/payu", AppEnv::Prod, false),

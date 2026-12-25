@@ -1,4 +1,4 @@
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde_json::{Value, json};
@@ -28,7 +28,7 @@ pub(crate) struct Connection {
 impl Asked for Connection {
     const PROVIDER: ProviderKind = ProviderKind::Besteron;
 
-    async fn status(&self, payment: &str) -> Result<Answer, Error> {
+    async fn status(&self, payment: &str, _: Option<DateTime<Utc>>) -> Result<Answer, Error> {
         let payment: Uuid = payment
             .parse()
             .map_err(|_| Error::Internal("stored Besteron payment id".into()))?;
@@ -174,7 +174,7 @@ impl Connection {
         tenant: Uuid,
         payment: &str,
     ) -> Result<Cancel, Error> {
-        let answer = self.status(payment).await?;
+        let answer = self.status(payment, None).await?;
         questions::heard(db, tenant, Self::PROVIDER, payment, answer.state).await?;
         Ok(match answer.state {
             State::Refused if answer.said["status"] == TIMEOUTED => Cancel::RanOut,

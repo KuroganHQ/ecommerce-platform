@@ -102,7 +102,7 @@ fn settings_from(
 fn has_client_id(kind: ModuleKind) -> bool {
     matches!(
         kind,
-        ModuleKind::Tatrapay | ModuleKind::Paypal | ModuleKind::Besteron
+        ModuleKind::Tatrapay | ModuleKind::Paypal | ModuleKind::Besteron | ModuleKind::Gopay
     )
 }
 
@@ -111,7 +111,8 @@ async fn every_payment_is_final(tx: &mut TenantTx, kind: ModuleKind) -> Result<(
         ModuleKind::Tatrapay => tatrapay::connection::every_payment_is_final(tx).await,
         ModuleKind::Paypal => paypal::connection::every_payment_is_final(tx).await,
         ModuleKind::Besteron => besteron::connection::every_payment_is_final(tx).await,
-        ModuleKind::Carrier(_) | ModuleKind::Payu | ModuleKind::Gopay => Ok(()),
+        ModuleKind::Gopay => gopay::connection::every_payment_is_final(tx).await,
+        ModuleKind::Carrier(_) | ModuleKind::Payu => Ok(()),
     }
 }
 
