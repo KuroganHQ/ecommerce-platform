@@ -47,6 +47,7 @@
 #let payment = (
   bank_transfer: tr("Bankovním převodem", "Bankovým prevodom", "Bank transfer"),
   stripe: tr("Kartou online", "Kartou online", "Card"),
+  payu: "PayU",
   cod: tr("Dobírka", "Dobierka", "Cash on delivery"),
   fake: tr("Testovací platba", "Testovacia platba", "Test payment"),
 ).at(d.payment_method)

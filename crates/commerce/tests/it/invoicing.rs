@@ -378,22 +378,22 @@ async fn invoice_pdf_renders() {
             .unwrap_or_else(|_| "typst".into())
             .into(),
     };
-    for doc in [
-        document::invoice(
-            &cz_order(),
-            issue("FV202600001", d(2026, 9, 24), "bank_transfer", true, None),
+    let paid_with = |method: commerce::payments::MethodKind| {
+        let on = d(2026, 9, 24);
+        let issue = issue("FV202600001", on, method.as_str(), true, None);
+        document::invoice(&cz_order(), issue)
+    };
+    let every_method = commerce::payments::MethodKind::ALL.map(paid_with);
+    for doc in every_method.into_iter().chain([document::invoice(
+        &exempt_order(),
+        issue(
+            "FV202600005",
+            d(2026, 9, 25),
+            "stripe",
+            true,
+            Some(eur_rate()),
         ),
-        document::invoice(
-            &exempt_order(),
-            issue(
-                "FV202600005",
-                d(2026, 9, 25),
-                "stripe",
-                true,
-                Some(eur_rate()),
-            ),
-        ),
-    ] {
+    )]) {
         let pdf = typst
             .render(
                 commerce::documents::Template::Invoice,
