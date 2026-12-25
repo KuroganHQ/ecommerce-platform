@@ -784,6 +784,7 @@ export const cs: Dictionary = {
     ppl: "PPL",
     gls_address: "GLS – na adresu",
     inpost_address: "InPost – kurýr na adresu",
+    inpost_point: "InPost – Paczkomat nebo PaczkoPunkt",
     dpd_cz_address: "DPD – kurýr na adresu",
     gls_point: "GLS – výdejní místo nebo box",
     dpd_cz_point: "DPD – výdejní místo nebo box",
@@ -2190,6 +2191,10 @@ export const cs: Dictionary = {
       "Dobírka musí být v měně země, kam balík jde. Tuto objednávku na dobírku poslat nejde.",
     pickup_point_closed:
       "Výdejní místo {{point}} už nepřijímá balíky. Domluvte se se zákazníkem na jiném, tuto objednávku zrušte a vytvořte novou.",
+    point_takes_no_payment:
+      "Výdejní místo {{point}} už nevybírá platbu na dobírku. Ať zákazník zaplatí přímo vám a označte objednávku jako zaplacenou, nebo se domluvte na jiném místě, tuto objednávku zrušte a vytvořte novou.",
+    points_not_allowed:
+      "Účet u dopravce nesmí posílat na výdejní místa. Požádejte dopravce, ať to povolí, a vytvořte štítek znovu.",
     cod_over_limit:
       "Dopravce vybere na dobírku nejvýš {{limit}}. Domluvte se se zákazníkem na jiné platbě.",
     carrier_login_refused: "Dopravce odmítl přihlášení. Opravte účet v nastavení dopravců.",
@@ -2216,7 +2221,7 @@ export const cs: Dictionary = {
     dpd_recipient_refused:
       "DPD údaje příjemce nepřijme. Zkontrolujte v objednávce zemi, telefon a e-mail a vytvořte štítek znovu.",
     carrier_state_unknown:
-      "Nevíme, jestli má InPost pro tuto objednávku zaplacený štítek. Vytvořte štítek znovu za několik minut, použije se stejná zásilka. Když to nepomůže, najděte u InPostu zásilku s ID {{parcel}}.",
+      "Nevíme, jestli má InPost pro tuto objednávku zaplacený štítek. Vytvořte ho znovu za 5 minut. Nejdřív se zeptáme InPostu, takže stejnou zásilku nezaplatíte dvakrát. Když to nepomůže, najděte u InPostu zásilku s ID {{parcel}}.",
     recipient_refused:
       "InPost údaje příjemce nepřijal. Zkontrolujte v objednávce jeho adresu, PSČ, telefon a e-mail a vytvořte štítek znovu.",
     polish_phone_needed:
@@ -5213,8 +5218,10 @@ export const cs: Dictionary = {
     mapUnavailable: "Mapa výdejních míst není pro tento obchod nastavená.",
     points: {
       search: "Město, ulice nebo PSČ výdejního místa",
+      searchCode: "Město, PSČ nebo kód výdejního místa (ulici hledat nejde)",
       found: "Nalezeno výdejních míst: {{count}}.",
       more: "Zobrazeno {{shown}} z {{count}} výdejních míst. Doplňte ulici nebo PSČ.",
+      moreCode: "Zobrazeno {{shown}} z {{count}} výdejních míst. Zadejte PSČ a uvidíte nejbližší.",
       nearby: "Na PSČ {{postcode}} žádné výdejní místo není. Tato jsou nejblíž.",
       none: "Nic jsme nenašli. Zkuste město nebo PSČ.",
       failed: "Seznam výdejních míst teď nejde načíst. Zkuste to znovu, nebo zvolte jinou dopravu.",
@@ -5223,6 +5230,7 @@ export const cs: Dictionary = {
       box: "Box",
       nonstop: "nonstop",
       noCash: "bez platby na dobírku",
+      needsApp: "jen s aplikací InPost",
     },
     paymentHint: {
       stripe: "Zákazník dostane odkaz k platbě a na zaplacení má 7 dní.",
@@ -5233,6 +5241,8 @@ export const cs: Dictionary = {
     noPayment: "Pro tuto objednávku obchod nemá žádnou platbu.",
     codDpdBox:
       "V boxu DPD zákazník zaplatí online: DPD mu pošle odkaz a box se otevře po zaplacení.",
+    codInpostPoint:
+      "U InPostu zákazník zaplatí online: přes odkaz nebo v jeho aplikaci, schránka se otevře po zaplacení.",
     codLater: "Dobírka se nabídne u dopravy, která ji umožňuje.",
     summary: "Souhrn",
     vatRate: "Z toho DPH {{rate}} %",
@@ -5535,7 +5545,7 @@ export const cs: Dictionary = {
     },
     inpost_name: "InPost",
     inpost_about:
-      "Doručení na adresu v Polsku, pro objednávky v PLN. Potřebujete kurýrní smlouvu s InPostem a balíky předáváte v Polsku. Každý štítek je placený a InPost ho už nezruší. Se skutečným účtem InPost jsme to zatím nezkoušeli. Dobírka jde do 5 000 PLN.",
+      "Doručení na adresu, do Paczkomatu nebo PaczkoPunktu v Polsku, pro objednávky v PLN. Na adresu potřebujete kurýrní smlouvu s InPostem. Balíky předáváte v Polsku. Každý štítek je placený a InPost ho už nezruší. Se skutečným účtem InPost jsme to zatím nezkoušeli. Dobírka jde do 5 000 PLN, na výdejní místo jen tam, kde se dá platit.",
     inpost_organization_id_label: "Číslo organizace",
     inpost_organization_id_help: "V Manageru Paczek: Moje konto → API → Ustawienia organizacji.",
     inpost_token_label: "Token",

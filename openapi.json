@@ -11200,7 +11200,7 @@
             }
           },
           "422": {
-            "description": "carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy",
+            "description": "carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | point_takes_no_payment | points_not_allowed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32133,6 +32133,7 @@
           "ppl",
           "gls_address",
           "inpost_address",
+          "inpost_point",
           "dpd_cz_address",
           "gls_point",
           "dpd_cz_point",
@@ -39936,7 +39937,8 @@
             "type": "object",
             "required": [
               "kind",
-              "hours"
+              "hours",
+              "needs_app"
             ],
             "properties": {
               "hours": {
@@ -39947,6 +39949,10 @@
               },
               "kind": {
                 "$ref": "#/components/schemas/PointKind"
+              },
+              "needs_app": {
+                "type": "boolean",
+                "description": "The customer opens this box with the carrier's app only."
               }
             }
           }

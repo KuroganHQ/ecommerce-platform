@@ -20,17 +20,18 @@ use crate::shipping::Carrier;
 
 const NAME: &str = "InPost";
 const ORGANIZATION: &str = "organization_id";
-const TOKEN: &str = "token";
+pub(super) const TOKEN: &str = "token";
 const PARCEL_SIZE: &str = "parcel_size";
-const COUNTRY: &str = "PL";
+pub(super) const COUNTRY: &str = "PL";
 const LABEL_TIMEOUT: Duration = TIMEOUT.saturating_mul(2);
 const MAX_ANSWER_BYTES: usize = 256 * 1024;
 const MAX_CASH_MINOR: i64 = 500_000;
 const MAX_WEIGHT_G: i64 = 50_000;
+const MAX_WEIGHT_AT_A_POINT_G: i64 = 25_000;
 
 pub(crate) const MODULE: Module = Module {
     key: "inpost",
-    services: &[Carrier::InpostAddress],
+    services: &[Carrier::InpostAddress, Carrier::InpostPoint],
     countries: &[COUNTRY],
     currencies: &[Currency::Pln],
     fields: &[
@@ -91,6 +92,14 @@ struct Problem {
     error: String,
 }
 
+fn template(size: ParcelSize) -> &'static str {
+    match size {
+        ParcelSize::A => "small",
+        ParcelSize::B => "medium",
+        ParcelSize::C => "large",
+    }
+}
+
 fn conflict(code: &'static str, detail: &str) -> Error {
     Error::Conflict {
         code,
@@ -111,15 +120,17 @@ fn state_unknown(id: &str) -> Error {
     }
 }
 
-fn not_ready(id: &str, seen: Option<&Shipment>) -> Error {
+fn not_ready(id: &str, seen: Option<&Shipment>, maybe_bought: bool) -> Error {
     match seen {
+        _ if maybe_bought => state_unknown(id),
         Some(s) if s.status == "offers_prepared" && s.takes_cash() && s.transactions.is_empty() => {
             told(
                 "carrier_bank_account_missing",
                 "cash on delivery needs the bank account of the shop",
             )
         }
-        _ => state_unknown(id),
+        Some(s) if !s.unpaid() || s.being_paid() => state_unknown(id),
+        _ => super::unavailable(NAME, "no offer yet"),
     }
 }
 
@@ -271,21 +282,17 @@ pub(crate) async fn announce(
         let detail = "more than InPost collects in cash";
         return Err(limit("cod_over_limit", detail, "5\u{a0}000 PLN"));
     }
-    if req.weight_g > MAX_WEIGHT_G {
-        let detail = "too heavy for the courier";
-        return Err(limit("parcel_too_heavy", detail, "50 kg"));
+    let point = req.pickup_point.as_ref();
+    let max_weight = point.map_or(MAX_WEIGHT_G, |_| MAX_WEIGHT_AT_A_POINT_G);
+    if req.weight_g > max_weight {
+        let max = format!("{} kg", max_weight / 1000);
+        return Err(limit("parcel_too_heavy", "too heavy", &max));
     }
     let phone = req.phone.as_deref().and_then(polish_phone);
     let phone = phone.ok_or_else(|| {
         told(
             "polish_phone_needed",
             "a Polish phone number with 9 digits is needed",
-        )
-    })?;
-    let post_code = postcode(&req.postal_code).ok_or_else(|| {
-        told(
-            "polish_postcode_needed",
-            "the postcode has to be like 02-677",
         )
     })?;
     let size = req
@@ -296,8 +303,7 @@ pub(crate) async fn announce(
     let company = req.company.as_deref();
     let company = company.or(name.is_none().then_some(req.recipient_name.as_str()));
     let cash = req.cod_minor.map(pln).transpose()?;
-    let body = json!({
-        "service": "inpost_courier_standard",
+    let mut body = json!({
         "only_choice_of_offer": true,
         "reference": super::gls::reference(req),
         "cod": cash,
@@ -308,24 +314,53 @@ pub(crate) async fn announce(
             "last_name": name.map(|(_, last)| last.trim_start()),
             "email": req.email,
             "phone": phone,
-            "address": {
-                "line1": req.street,
-                "city": req.city,
-                "post_code": post_code,
-                "country_code": COUNTRY,
-            },
         },
-        "parcels": [{
+    });
+    if let Some(point) = point {
+        if let Some(points) = &c.inpost_points {
+            match points.open(s, &point.id).await {
+                Ok(None) => return Err(super::point_closed(NAME, point)),
+                Ok(Some(now)) if cash.is_some() && now.place.takes_cash == Some(false) => {
+                    return Err(Error::Field {
+                        code: "point_takes_no_payment",
+                        detail: "InPost: this point no longer takes payment on delivery".into(),
+                        field: super::point_named(point),
+                    });
+                }
+                Ok(Some(_)) | Err(_) => {}
+            }
+        }
+        body["service"] = json!("inpost_locker_standard");
+        body["custom_attributes"] = json!({ "target_point": point.id });
+        body["parcels"] = json!([{ "id": "1", "template": template(size) }]);
+    } else {
+        let post_code = postcode(&req.postal_code).ok_or_else(|| {
+            told(
+                "polish_postcode_needed",
+                "the postcode has to be like 02-677",
+            )
+        })?;
+        body["service"] = json!("inpost_courier_standard");
+        body["receiver"]["address"] = json!({
+            "line1": req.street,
+            "city": req.city,
+            "post_code": post_code,
+            "country_code": COUNTRY,
+        });
+        body["parcels"] = json!([{
             "id": "1",
             "dimensions": { "length": 380, "width": 640, "height": height_mm(size), "unit": "mm" },
             "weight": { "amount": req.weight_g.max(1000) as f64 / 1000.0, "unit": "kg" },
-        }],
-    });
+        }]);
+    }
     let path = format!("{}/shipments", organization(s));
     let answer = send(c, s, Method::POST, &path, Some(&body), MAX_ANSWER_BYTES)
         .await?
         .map_err(|key| match key.as_str() {
             "resource_not_found" => login_refused(),
+            "carrier_unavailable" if point.is_some() => {
+                told("points_not_allowed", "the account may not send to points")
+            }
             _ => refusal("", key),
         })?;
     Ok(Announced {
@@ -410,37 +445,52 @@ pub(crate) async fn label(
     c: &Carriers,
     s: &Settings,
     announced: &Announced,
+    maybe_bought: &mut bool,
 ) -> Result<Label, Error> {
     let id = &announced.carrier_ref;
     let mut seen = None;
-    tokio::time::timeout(LABEL_TIMEOUT, pay_and_load(c, s, id, &mut seen))
-        .await
-        .unwrap_or_else(|_| Err(not_ready(id, seen.as_ref())))
+    let run = pay_and_load(c, s, id, maybe_bought, &mut seen);
+    let done = tokio::time::timeout(LABEL_TIMEOUT, run).await;
+    match done {
+        Err(_) => Err(not_ready(id, seen.as_ref(), *maybe_bought)),
+        Ok(Err(Error::Unavailable(_))) if *maybe_bought => Err(state_unknown(id)),
+        Ok(done) => done,
+    }
 }
 
 async fn pay_and_load(
     c: &Carriers,
     s: &Settings,
     id: &str,
+    maybe_bought: &mut bool,
     seen: &mut Option<Shipment>,
 ) -> Result<Label, Error> {
     let mut failed_before_buying = None;
     let tracking_number = loop {
         let now = seen.insert(shipment(c, s, id).await?);
         if !now.unpaid() {
+            *maybe_bought = false;
             if let Some(number) = now.tracking_number.clone() {
                 break number;
             }
         } else if let Some(failed) = failed_before_buying {
             if now.payments("failure") > failed {
+                *maybe_bought = false;
                 return Err(payment_due());
             }
         } else if !now.being_paid() {
             if now.ended() {
+                *maybe_bought = false;
                 return Err(replace_shipment());
             }
-            if let ("offer_selected", Some(offer)) = (now.status.as_str(), &now.selected_offer) {
-                buy(c, s, id, offer.id).await?;
+            if let (false, "offer_selected", Some(offer)) =
+                (*maybe_bought, now.status.as_str(), &now.selected_offer)
+            {
+                *maybe_bought = true;
+                let answer = buy(c, s, id, offer.id).await;
+                let refused = answer.as_ref().err();
+                *maybe_bought = refused.is_none_or(|e| matches!(e, Error::Unavailable(_)));
+                answer?;
                 failed_before_buying = Some(now.payments("failure"));
                 continue;
             }
@@ -534,25 +584,59 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_purchase_cut_off_before_its_answer_may_be_paid() {
+        let sent = std::sync::Arc::new(tokio::sync::Notify::new());
+        let buys = sent.clone();
+        let offer =
+            json!({"status": "offer_selected", "selected_offer": {"id": 7, "status": "selected"}});
+        let router = axum::Router::new()
+            .route("/v1/shipments/1", axum::routing::get(axum::Json(offer)))
+            .route(
+                "/v1/shipments/1/buy",
+                axum::routing::post(async move || {
+                    buys.notify_one();
+                    std::future::pending::<()>().await;
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let other = || "http://127.0.0.1:1".to_owned();
+        let c = Carriers::new(other(), other(), other(), other(), url, other(), None).unwrap();
+
+        let (s, mut maybe_bought, mut seen) = (Settings::default(), false, None);
+        tokio::select! {
+            _ = pay_and_load(&c, &s, "1", &mut maybe_bought, &mut seen) => panic!("not answered"),
+            () = sent.notified() => {}
+        }
+        assert!(maybe_bought);
+    }
+
     #[test]
     fn only_unpaid_cash_on_delivery_without_an_offer_misses_a_bank_account() {
         let code = |status: &str, cod: Value, transactions: Value| {
             let answer = json!({"status": status, "cod": cod, "transactions": transactions});
             let seen: Shipment = serde_json::from_value(answer).unwrap();
-            not_ready("7", Some(&seen)).code()
+            let bought = |maybe| not_ready("7", Some(&seen), maybe).code();
+            assert_eq!(bought(true), "carrier_state_unknown");
+            bought(false)
         };
         let cash = || json!({"amount": 10.0, "currency": "PLN"});
         let missing = "carrier_bank_account_missing";
         let unknown = "carrier_state_unknown";
+        let try_again = crate::carriers::unavailable(NAME, "").code();
         assert_eq!(code("offers_prepared", cash(), json!([])), missing);
         assert_eq!(
             code("offers_prepared", json!({"amount": null}), json!([])),
-            unknown
+            try_again
         );
-        assert_eq!(code("offers_prepared", Value::Null, json!([])), unknown);
-        assert_eq!(code("offer_selected", cash(), json!([])), unknown);
+        assert_eq!(code("offers_prepared", Value::Null, json!([])), try_again);
+        assert_eq!(code("offer_selected", cash(), json!([])), try_again);
         let paying = json!([{"status": "initiated"}]);
         assert_eq!(code("offers_prepared", cash(), paying), unknown);
-        assert_eq!(not_ready("7", None).code(), unknown);
+        assert_eq!(code("confirmed", Value::Null, json!([])), unknown);
+        assert_eq!(not_ready("7", None, false).code(), try_again);
+        assert_eq!(not_ready("7", None, true).code(), unknown);
     }
 }

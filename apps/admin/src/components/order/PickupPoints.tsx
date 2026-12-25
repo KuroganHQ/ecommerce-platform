@@ -12,6 +12,7 @@ export function PickupPoints(props: {
   methodId: string;
   country: string;
   postcode: string;
+  streets: boolean;
   onClose: (point: Schemas["PickupPoint"] | null) => void;
 }) {
   let root: HTMLDivElement | undefined;
@@ -43,7 +44,10 @@ export function PickupPoints(props: {
     if (now.nearby) return t("newOrder.points.nearby", { postcode: q() });
     const shown = now.points.length;
     return shown < now.total
-      ? t("newOrder.points.more", { shown, count: now.total })
+      ? t(props.streets ? "newOrder.points.more" : "newOrder.points.moreCode", {
+          shown,
+          count: now.total,
+        })
       : t("newOrder.points.found", { count: now.total });
   };
   return (
@@ -56,8 +60,8 @@ export function PickupPoints(props: {
     >
       <div ref={root} class="flex flex-col gap-3">
         <SearchBox
-          label={t("newOrder.points.search")}
-          placeholder={t("newOrder.points.search")}
+          label={t(props.streets ? "newOrder.points.search" : "newOrder.points.searchCode")}
+          placeholder={t(props.streets ? "newOrder.points.search" : "newOrder.points.searchCode")}
           clearLabel={t("common.clearSearch")}
           value={text()}
           onChange={setText}
@@ -87,7 +91,7 @@ export function PickupPoints(props: {
           class="max-h-[50dvh] divide-y divide-border overflow-y-auto rounded-md border border-border empty:hidden"
         >
           <For each={found()?.points}>
-            {({ kind, hours, ...point }) => (
+            {({ kind, hours, needs_app, ...point }) => (
               <li>
                 <button
                   type="button"
@@ -101,6 +105,7 @@ export function PickupPoints(props: {
                     {[
                       t(`newOrder.points.${kind}`),
                       hoursText(hours, locale(), t("newOrder.points.nonstop")),
+                      needs_app && t("newOrder.points.needsApp"),
                       !point.takes_cash && t("newOrder.points.noCash"),
                     ]
                       .filter(Boolean)

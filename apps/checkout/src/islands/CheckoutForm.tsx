@@ -35,6 +35,11 @@ import PointList from "./PointList";
 
 type M = Record<string, string>;
 
+const PAID_ONLINE: M = {
+  dpd_cz_point: "checkout.cod_dpd_box",
+  inpost_point: "checkout.cod_inpost_point",
+};
+
 const STALE_CHOICES: ReadonlySet<string | null> = new Set([
   "unknown_shipping_method",
   "cod_not_allowed",
@@ -179,6 +184,8 @@ export default function CheckoutForm(
   const facts = () => reviewFacts(view(), region);
   const selectedMethod = () =>
     view().shipping_methods.find((s) => s.id === view().shipping_method_id) ?? null;
+
+  const paidOnline = () => PAID_ONLINE[selectedMethod()?.carrier ?? ""];
 
   /** Saves one step; the answer is the recomputed checkout. */
   async function put(path: string, body: unknown): Promise<boolean> {
@@ -668,6 +675,7 @@ export default function CheckoutForm(
                         methodId={method().id}
                         country={shipTo().country}
                         postcode={shipTo().postal_code}
+                        streets={method().carrier !== "inpost_point"}
                         offersCash={
                           method().cod_allowed &&
                           view().payment_methods.some((p) => p.kind === "cod")
@@ -725,16 +733,10 @@ export default function CheckoutForm(
                       <Show when={p.ways}>
                         <span class="text-sm text-muted-foreground">{p.ways}</span>
                       </Show>
-                      <Show
-                        when={
-                          p.kind === "cod" &&
-                          p.selectable &&
-                          selectedMethod()?.carrier === "dpd_cz_point"
-                        }
-                      >
-                        <span class="text-sm text-muted-foreground">
-                          {t(m, "checkout.cod_dpd_box")}
-                        </span>
+                      <Show when={p.kind === "cod" && p.selectable && paidOnline()}>
+                        {(words) => (
+                          <span class="text-sm text-muted-foreground">{t(m, words())}</span>
+                        )}
                       </Show>
                       <Show when={!p.selectable}>
                         <span class="text-sm text-muted-foreground">

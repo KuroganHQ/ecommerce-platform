@@ -550,6 +550,8 @@ export const labelProblems = [
   "cod_currency_refused",
   "cod_over_limit",
   "pickup_point_closed",
+  "point_takes_no_payment",
+  "points_not_allowed",
   "paid_label_left_at_carrier",
   "cancelled_label_maybe_paid",
   "cancelled_label_still_valid",

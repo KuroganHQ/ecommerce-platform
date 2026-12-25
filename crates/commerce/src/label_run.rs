@@ -10,23 +10,29 @@ use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
 const NOT_LOADED: &str = "label_not_loaded";
+const MAYBE_BOUGHT: &str = "carrier_state_unknown";
 const CLAIM: Duration = TIMEOUT.saturating_mul(3);
 
 pub(crate) struct Claimed {
     pub at: DateTime<Utc>,
     pub parcel: Option<String>,
+    pub maybe_bought: bool,
 }
 
 pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<Claimed, Error> {
     sqlx::query_as!(
         Claimed,
-        "UPDATE shipments SET updated_at = clock_timestamp(), carrier_status = NULL
-         WHERE id = $1 AND status = 'creating'
-           AND (carrier_status IS NOT NULL
-                OR updated_at < clock_timestamp() - make_interval(secs => $2))
-         RETURNING updated_at AS at, carrier_ref AS parcel",
+        r#"UPDATE shipments s SET updated_at = clock_timestamp(), carrier_status = NULL
+         FROM (SELECT id, carrier_status FROM shipments WHERE id = $1 FOR UPDATE) before
+         WHERE s.id = before.id AND s.status = 'creating'
+           AND (s.carrier_status IS NOT NULL
+                OR s.updated_at < clock_timestamp() - make_interval(secs => $2))
+         RETURNING s.updated_at AS at, s.carrier_ref AS parcel,
+                   s.carrier_ref IS NOT NULL
+                       AND coalesce(before.carrier_status, $3) = $3 AS "maybe_bought!""#,
         shipment,
-        CLAIM.as_secs_f64()
+        CLAIM.as_secs_f64(),
+        MAYBE_BOUGHT
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -49,6 +55,7 @@ pub(crate) struct Run<'a> {
     pub claim: DateTime<Utc>,
     pub parcel: Option<String>,
     pub asked_for_label: bool,
+    pub maybe_bought: bool,
 }
 
 impl Run<'_> {
@@ -84,7 +91,9 @@ impl Run<'_> {
         };
         self.renew().await?;
         self.asked_for_label = true;
-        self.carriers.label(self.account, &announced).await
+        self.carriers
+            .label(self.account, &announced, &mut self.maybe_bought)
+            .await
     }
 
     async fn withdraw(&mut self) -> Result<(), Error> {
@@ -163,6 +172,7 @@ impl Run<'_> {
 
     pub async fn failed(&self, e: Error) -> Result<Error, Error> {
         let text = match &e {
+            _ if self.maybe_bought => MAYBE_BOUGHT.to_owned(),
             Error::Validation {
                 code: "carrier_rejected",
                 detail,
@@ -193,7 +203,7 @@ impl Run<'_> {
             > 0;
         tx.commit().await?;
         let not_loaded = matches!(e, Error::Unavailable(_) | Error::Storage(_));
-        if !kept && (not_loaded || e.code() == "carrier_state_unknown") {
+        if !kept && (not_loaded || e.code() == MAYBE_BOUGHT) {
             return Ok(self.withdraw_if_cancelled().await);
         }
         if !not_loaded {

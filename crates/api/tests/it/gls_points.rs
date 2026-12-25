@@ -331,7 +331,7 @@ async fn a_shopper_and_staff_find_the_same_points(db: PgPool) {
         found["points"][0],
         json!({
             "id": SHOP, "name": "Vzorová trafika", "street": "Vzorová 45", "city": "Praha",
-            "zip": "10000", "country": "CZ", "takes_cash": true, "kind": "shop",
+            "zip": "10000", "country": "CZ", "takes_cash": true, "kind": "shop", "needs_app": false,
             "hours": [
                 {"first_day": 1, "last_day": 5, "times": [
                     {"from": "09:15", "to": "13:15"}, {"from": "14:15", "to": "17:15"}]},

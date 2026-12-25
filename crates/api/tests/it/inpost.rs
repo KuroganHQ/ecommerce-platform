@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::extract::RawQuery;
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use platform::crypto::SecretBox;
@@ -13,7 +14,7 @@ use crate::common::*;
 use crate::manual_orders;
 
 #[derive(Clone)]
-enum Next {
+pub(crate) enum Next {
     AnswerLost,
     RequestLost,
     Held(Arc<Notify>),
@@ -22,9 +23,10 @@ enum Next {
 }
 
 #[derive(Default)]
-struct Shipment {
+pub(crate) struct Shipment {
     reference: String,
     paid: bool,
+    payments: usize,
     expired: bool,
     views_still_unpaid: usize,
     initiated: bool,
@@ -33,10 +35,11 @@ struct Shipment {
 }
 
 #[derive(Default)]
-struct InPost {
+pub(crate) struct InPost {
     shipments: BTreeMap<i64, Shipment>,
     next: HashMap<&'static str, Next>,
-    calls: Vec<(&'static str, Value)>,
+    pub(crate) calls: Vec<(&'static str, Value)>,
+    pub(crate) points: Vec<Value>,
 }
 
 fn refused(status: StatusCode, error: &str) -> Response {
@@ -75,6 +78,7 @@ impl InPost {
             let new = Shipment {
                 reference: body["reference"].as_str().unwrap().to_owned(),
                 paid: body["only_choice_of_offer"] != true,
+                payments: 0,
                 expired: false,
                 views_still_unpaid: 0,
                 initiated: false,
@@ -84,6 +88,15 @@ impl InPost {
             self.shipments.insert(id, new);
             return (StatusCode::CREATED, axum::Json(self.view(id))).into_response();
         }
+        if operation == "points" {
+            let asked = body.as_str().unwrap_or_default();
+            let named = |p: &&Value| match asked.strip_prefix("name=") {
+                Some(name) => p["name"] == name,
+                None => true,
+            };
+            let items: Vec<_> = self.points.iter().filter(named).collect();
+            return axum::Json(json!({"count": items.len(), "items": items})).into_response();
+        }
         if operation == "organization" {
             return axum::Json(json!({"id": 1001, "services": []})).into_response();
         }
@@ -91,12 +104,13 @@ impl InPost {
             return refused(StatusCode::NOT_FOUND, "resource_not_found");
         };
         match operation {
-            "buy" if s.paid || body["offer_id"] != id + 1000 => {
+            "buy" if s.paid && s.views_still_unpaid == 0 || body["offer_id"] != id + 1000 => {
                 refused(StatusCode::BAD_REQUEST, "offer_unavailable")
             }
             "buy" if s.expired => refused(StatusCode::BAD_REQUEST, "offer_expired"),
             "buy" => {
                 s.paid = true;
+                s.payments += 1;
                 axum::Json(self.view(id)).into_response()
             }
             "label" if s.paid => format!("%PDF {id}").into_response(),
@@ -106,17 +120,19 @@ impl InPost {
     }
 }
 
-type Shared = Arc<Mutex<InPost>>;
+pub(crate) type Shared = Arc<Mutex<InPost>>;
 
 async fn answer(
     inpost: Shared,
     method: Method,
     path: String,
+    query: String,
     headers: HeaderMap,
     body: String,
 ) -> Response {
     let parts: Vec<_> = path.trim_start_matches("v1/").split('/').collect();
     let (operation, id) = match (method.as_str(), parts.as_slice()) {
+        ("GET", ["points"]) => ("points", "0"),
         ("GET", ["organizations", id]) => ("organization", *id),
         ("POST", ["organizations", id, "shipments"]) => ("create", *id),
         ("GET", ["shipments", id]) => ("show", *id),
@@ -132,7 +148,10 @@ async fn answer(
         return refused(StatusCode::FORBIDDEN, "access_forbidden");
     }
     let (response, next) = {
-        let body = serde_json::from_str(&body).unwrap_or_default();
+        let body = match operation {
+            "points" => json!(query),
+            _ => serde_json::from_str(&body).unwrap_or_default(),
+        };
         let mut inpost = inpost.lock().unwrap();
         let next = inpost.next.remove(operation);
         let response = match next {
@@ -160,11 +179,14 @@ async fn answer(
 async fn stand_in() -> (String, Shared) {
     let inpost = Shared::default();
     let shared = inpost.clone();
-    let handler =
-        move |method: Method,
-              axum::extract::Path(path): axum::extract::Path<String>,
-              headers: HeaderMap,
-              body: String| answer(shared.clone(), method, path, headers, body);
+    let handler = move |method: Method,
+                        axum::extract::Path(path): axum::extract::Path<String>,
+                        RawQuery(query): RawQuery,
+                        headers: HeaderMap,
+                        body: String| {
+        let query = query.unwrap_or_default();
+        answer(shared.clone(), method, path, query, headers, body)
+    };
     let router = axum::Router::new().route("/{*path}", axum::routing::any(handler));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -175,17 +197,16 @@ async fn stand_in() -> (String, Shared) {
 fn carriers(url: &str) -> Option<commerce::carriers::Carriers> {
     let url = || url.to_owned();
     let secrets = Some(Arc::new(SecretBox::new(&[5; 32])));
-    Some(
-        commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), url(), secrets)
-            .unwrap(),
-    )
+    let carriers =
+        commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), url(), secrets);
+    Some(carriers.unwrap().with_inpost_points(&url()))
 }
 
-struct Ctx {
-    phone: manual_orders::Ctx,
-    runtime: PgPool,
+pub(crate) struct Ctx {
+    pub(crate) phone: manual_orders::Ctx,
+    pub(crate) runtime: PgPool,
     owner: String,
-    inpost: Shared,
+    pub(crate) inpost: Shared,
 }
 
 fn account() -> Value {
@@ -205,7 +226,7 @@ const TO_POLAND: &str = "UPDATE order_addresses SET name = 'Jan Kowalski', compa
      phone = '+48 888 000 000'";
 
 impl Ctx {
-    async fn new(db: PgPool) -> Self {
+    pub(crate) async fn new(db: PgPool) -> Self {
         let runtime = testkit::runtime_pool(&db, 4).await;
         let mut phone = manual_orders::setup(db).await;
         let (url, inpost) = stand_in().await;
@@ -219,7 +240,7 @@ impl Ctx {
         }
     }
 
-    async fn ready(db: PgPool) -> (Self, String, String) {
+    pub(crate) async fn ready(db: PgPool) -> (Self, String, String) {
         let c = Self::new(db).await;
         c.save(account()).await;
         assert_eq!(c.check().await, "passed");
@@ -241,7 +262,7 @@ impl Ctx {
         (c, id, path)
     }
 
-    async fn order(&self) -> Value {
+    pub(crate) async fn order(&self) -> Value {
         let methods = self.ok(Call::get("/admin/v1/shipping-methods")).await;
         let methods = methods["items"].as_array().unwrap();
         let inpost = methods.iter().find(|m| m["carrier"] == "inpost_address");
@@ -253,7 +274,7 @@ impl Ctx {
         order
     }
 
-    async fn place(&self, order: &Value, key: &str) -> (StatusCode, Value) {
+    pub(crate) async fn place(&self, order: &Value, key: &str) -> (StatusCode, Value) {
         let (_, preview) = self.phone.preview(order).await;
         let total = &preview["checkout"]["totals"]["total"];
         let body = json!({"order": order, "total_minor": total["amount_minor"],
@@ -262,7 +283,11 @@ impl Ctx {
             .await
     }
 
-    async fn shopper(&self, cart: &str, call: Call<'_>) -> (StatusCode, Value, Response) {
+    pub(crate) async fn shopper(
+        &self,
+        cart: &str,
+        call: Call<'_>,
+    ) -> (StatusCode, Value, Response) {
         let shop = &self.phone.shop;
         call.header("x-storefront-token", shop.token.clone())
             .header("x-market", shop.cz.to_string())
@@ -273,7 +298,7 @@ impl Ctx {
             .await
     }
 
-    async fn checkout_cart(&self) -> String {
+    pub(crate) async fn checkout_cart(&self) -> String {
         let new = Call::post("/storefront/v1/cart", json!({}));
         let (_, _, res) = self.shopper("", new).await;
         let cart = res.headers()["x-cart-token"].to_str().unwrap();
@@ -287,13 +312,18 @@ impl Ctx {
         body["cart_token"].as_str().unwrap().to_owned()
     }
 
-    async fn step(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn step(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
         let path = format!("/storefront/v1/checkout/{step}");
         let (status, body, _) = self.shopper(cart, Call::put(&path, body)).await;
         (status, body)
     }
 
-    async fn shopper_places(&self, cart: &str, view: &Value, key: &str) -> (StatusCode, Value) {
+    pub(crate) async fn shopper_places(
+        &self,
+        cart: &str,
+        view: &Value,
+        key: &str,
+    ) -> (StatusCode, Value) {
         let body = json!({"version": view["cart"]["version"],
             "total_minor": view["totals"]["total"]["amount_minor"],
             "accept_terms": true, "accept_withdrawal": true});
@@ -302,32 +332,32 @@ impl Ctx {
         (status, body)
     }
 
-    async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
+    pub(crate) async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
         let call = call.token(&self.owner).tenant(self.phone.shop.tenant);
         let (status, body, _) = call.send(&self.phone.s).await;
         (status, body)
     }
 
-    async fn ok(&self, call: Call<'_>) -> Value {
+    pub(crate) async fn ok(&self, call: Call<'_>) -> Value {
         let (status, body) = self.admin(call).await;
         assert!(status.is_success(), "{status} {body}");
         body
     }
 
-    async fn save(&self, account: Value) -> Value {
+    pub(crate) async fn save(&self, account: Value) -> Value {
         let body = json!({ "settings": account });
         self.ok(Call::put("/admin/v1/modules/inpost/account", body))
             .await
     }
 
-    async fn check(&self) -> String {
+    pub(crate) async fn check(&self) -> String {
         let checked = self
             .ok(Call::post("/admin/v1/modules/inpost/check", json!({})))
             .await;
         checked["check"]["result"].as_str().unwrap().to_owned()
     }
 
-    async fn run(&self, sql: &'static str) {
+    pub(crate) async fn run(&self, sql: &'static str) {
         let mut tx = platform::db::tenant_tx(&self.runtime, self.phone.shop.tenant)
             .await
             .unwrap();
@@ -335,22 +365,26 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    async fn label(&self, path: &str) -> (StatusCode, Value) {
+    pub(crate) async fn label(&self, path: &str) -> (StatusCode, Value) {
         self.admin(Call::post(path, json!({}))).await
     }
 
-    async fn label_after_looking(&self, path: &str, parcel: &str) -> (StatusCode, Value) {
+    pub(crate) async fn label_after_looking(
+        &self,
+        path: &str,
+        parcel: &str,
+    ) -> (StatusCode, Value) {
         self.admin(Call::post(path, json!({ "confirmed_parcel": parcel })))
             .await
     }
 
-    async fn many(&self, order: &str) -> Value {
+    pub(crate) async fn many(&self, order: &str) -> Value {
         let body = json!({"kind": "labels", "order_ids": [order]});
         let made = self.ok(Call::post("/admin/v1/documents", body)).await;
         made["failures"][0].clone()
     }
 
-    async fn track(&self, order: &str, status: &'static str) -> Value {
+    pub(crate) async fn track(&self, order: &str, status: &'static str) -> Value {
         self.shipment(1, |s| s.moved = Some(status));
         self.run("UPDATE shipments SET tracked_at = NULL").await;
         let s = &self.phone.s;
@@ -362,7 +396,7 @@ impl Ctx {
             .await
     }
 
-    async fn noted(&self, order: &str, parcel: &str) -> String {
+    pub(crate) async fn noted(&self, order: &str, parcel: &str) -> String {
         let path = format!("/admin/v1/orders/{order}");
         let detail = self.ok(Call::get(&path)).await;
         let shipments = detail["shipments"].as_array().unwrap();
@@ -371,26 +405,26 @@ impl Ctx {
         note.as_str().unwrap_or_default().to_owned()
     }
 
-    fn next(&self, operation: &'static str, next: Next) {
+    pub(crate) fn next(&self, operation: &'static str, next: Next) {
         self.inpost.lock().unwrap().next.insert(operation, next);
     }
 
-    fn shipment(&self, id: i64, change: impl FnOnce(&mut Shipment)) {
+    pub(crate) fn shipment(&self, id: i64, change: impl FnOnce(&mut Shipment)) {
         change(self.inpost.lock().unwrap().shipments.get_mut(&id).unwrap());
     }
 
-    fn calls(&self, operation: &str) -> usize {
+    pub(crate) fn calls(&self, operation: &str) -> usize {
         let inpost = self.inpost.lock().unwrap();
         inpost.calls.iter().filter(|(o, _)| *o == operation).count()
     }
 
-    fn paid(&self) -> Vec<i64> {
+    pub(crate) fn paid(&self) -> Vec<i64> {
         let inpost = self.inpost.lock().unwrap();
         let paid = inpost.shipments.iter().filter(|(_, s)| s.paid);
         paid.map(|(id, _)| *id).collect()
     }
 
-    async fn until_called(&self, operation: &str, times: usize) {
+    pub(crate) async fn until_called(&self, operation: &str, times: usize) {
         for _ in 0..500 {
             if self.calls(operation) >= times {
                 return;
@@ -400,7 +434,7 @@ impl Ctx {
         panic!("{operation} was not called {times} times");
     }
 
-    async fn one_label_of_one_paid_parcel(&self, id: &str) -> Value {
+    pub(crate) async fn one_label_of_one_paid_parcel(&self, id: &str) -> Value {
         let detail = self.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
         let shipments = detail["shipments"].as_array().unwrap();
         let live: Vec<_> = shipments
@@ -410,19 +444,21 @@ impl Ctx {
         assert_eq!(live.len(), 1, "{detail}");
         assert_eq!(live[0]["status"], "label_created");
         let paid = self.paid();
-        assert_eq!(paid.len(), 1, "paid once at InPost");
+        assert_eq!(paid.len(), 1, "one paid parcel at InPost");
+        let payments = self.inpost.lock().unwrap().shipments[&paid[0]].payments;
+        assert_eq!(payments, 1, "paid once");
         assert_eq!(live[0]["carrier_ref"], json!(paid[0].to_string()));
         assert_eq!(live[0]["tracking_number"], format!("6200{}", paid[0]));
         live[0].clone()
     }
 }
 
-fn about_parcel(answer: &(StatusCode, Value)) -> (&str, &str) {
+pub(crate) fn about_parcel(answer: &(StatusCode, Value)) -> (&str, &str) {
     let text = |key: &str| answer.1[key].as_str().unwrap_or_default();
     (text("code"), text("field"))
 }
 
-fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
+pub(crate) fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
     let (status, body) = answer;
     (status.as_u16(), body["code"].as_str().unwrap_or_default())
 }
@@ -434,16 +470,84 @@ async fn a_lost_answer_never_pays_for_two_parcels(db: PgPool) {
     assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
     assert!(c.paid().is_empty(), "creating costs nothing");
     c.next("buy", Next::RequestLost);
-    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "2"));
+    c.shipment(2, |s| s.expired = true);
     c.next("buy", Next::AnswerLost);
-    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
-    assert_eq!(c.paid().len(), 1, "InPost took the purchase");
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "3"));
+    assert_eq!(c.paid(), [3], "InPost took the purchase");
     c.next("label", Next::AnswerLost);
     assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_of_one_paid_parcel(&id).await;
-    assert_eq!((c.calls("create"), c.calls("buy")), (2, 2));
+    assert_eq!((c.calls("create"), c.calls("buy")), (3, 2));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_purchase_whose_answer_is_lost_is_never_sent_again(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("buy", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.shipment(1, |s| s.views_still_unpaid = 2);
+    c.next("show", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.run("UPDATE shipments SET carrier_status = NULL, updated_at = now() - interval '1 hour'")
+        .await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_inposts_word_about_the_parcel_ends_the_doubt_about_a_purchase(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("buy", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.shipment(1, |s| s.views_still_unpaid = 2);
+    let refused_account = async |between: &str| {
+        let mut other = account();
+        other["token"] = json!("other-token");
+        c.save(other).await;
+        let refused = c.label(&path).await;
+        assert_eq!(code(&refused), (422, "carrier_login_refused"), "{between}");
+        assert_eq!(
+            c.noted(&id, "1").await,
+            "carrier_state_unknown",
+            "{between}"
+        );
+        c.save(account()).await;
+    };
+
+    refused_account("after the lost answer").await;
+    c.next("show", Next::RequestLost);
+    let silent = c.label(&path).await;
+    assert_eq!(about_parcel(&silent), ("carrier_state_unknown", "1"));
+    refused_account("after a silent InPost").await;
+    c.run("UPDATE shipments SET carrier_status = NULL, updated_at = now() - interval '1 hour'")
+        .await;
+    refused_account("after a process that died").await;
+
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_never_offered_for_sale_is_bought_by_the_next_click(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("show", Next::AnswerLost);
+    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -451,7 +555,7 @@ async fn a_purchase_inpost_shows_late_is_not_made_again(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     c.next("buy", Next::AnswerLost);
     c.label(&path).await;
-    c.shipment(1, |s| s.views_still_unpaid = 1);
+    c.shipment(1, |s| s.views_still_unpaid = 2);
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_of_one_paid_parcel(&id).await;
@@ -774,7 +878,10 @@ async fn a_shop_sets_inpost_up_and_ships_to_an_address(db: PgPool) {
     let list = c.ok(Call::get("/admin/v1/modules")).await;
     let items = list["items"].as_array().unwrap();
     let inpost = items.iter().find(|m| m["key"] == "inpost").unwrap();
-    assert_eq!(inpost["services"], json!(["inpost_address"]));
+    assert_eq!(
+        inpost["services"],
+        json!(["inpost_address", "inpost_point"])
+    );
     assert_eq!(inpost["countries"], json!(["PL"]));
     assert_eq!(inpost["currencies"], json!(["PLN"]));
     assert_eq!(

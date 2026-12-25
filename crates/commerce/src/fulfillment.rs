@@ -283,7 +283,12 @@ async fn shipment_request(
     let billing_phone = addresses
         .next()
         .and_then(|billing| billing.phone)
-        .filter(|_| matches!(carrier, Carrier::GlsPoint | Carrier::InpostAddress));
+        .filter(|_| {
+            matches!(
+                carrier,
+                Carrier::GlsPoint | Carrier::InpostAddress | Carrier::InpostPoint
+            )
+        });
     let weight = match input.weight_g {
         Some(w) if (1..=50_000).contains(&w) => w,
         Some(_) => return Err(invalid("invalid_weight", "weight_g must be 1-50000")),
@@ -369,11 +374,13 @@ pub async fn create_label(
     };
     let once = kind.is_some_and(CarrierKind::labels_once);
     let mut claim = None;
+    let mut maybe_bought = false;
     // Resume a shipment the carrier already accepted, or start a new one.
     let (id, mut announced) = match live(&mut tx, order_id).await? {
         Some(s) if once && s.status == ShipmentStatus::Creating => {
             let claimed = label_run::claim(&mut tx, s.id).await?;
             claim = Some(claimed.at);
+            maybe_bought = claimed.maybe_bought && kind == Some(CarrierKind::Inpost);
             (
                 s.id,
                 claimed.parcel.map(|carrier_ref| carriers::Announced {
@@ -449,6 +456,7 @@ pub async fn create_label(
             claim,
             parcel: announced.take().map(|a| a.carrier_ref),
             asked_for_label: false,
+            maybe_bought,
         };
         let printed = async {
             let l = r.print(carrier, &req).await?;
@@ -509,7 +517,7 @@ pub async fn create_label(
             .as_ref()
             .ok_or_else(|| Error::Internal("announced shipment missing".into()))?;
         // A failure here keeps the reference: the next call resumes with the label.
-        let l = carriers.label(a, ann).await?;
+        let l = carriers.label(a, ann, &mut false).await?;
         let key = label_key(tenant_id, id);
         put_label(storage, &key, &l).await?;
         label = Some((l, key));

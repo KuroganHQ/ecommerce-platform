@@ -122,7 +122,7 @@ const newShop = () => ({
     ],
   }),
   inpost: carrier("inpost", {
-    services: ["inpost_address"],
+    services: ["inpost_address", "inpost_point"],
     countries: ["PL"],
     currencies: ["PLN"],
     fields: [

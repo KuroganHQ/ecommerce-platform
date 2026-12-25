@@ -23,6 +23,7 @@ export default function PointList(props: {
   country: string;
   postcode: string;
   offersCash: boolean;
+  streets: boolean;
   disabled: boolean;
   problem: string;
   onChoose: (point: PickupPoint) => Promise<boolean>;
@@ -91,7 +92,10 @@ export default function PointList(props: {
     if (nearby) return t(m, "checkout.points_nearby", { postcode: text() });
     const shown = points().length;
     return shown < total
-      ? t(m, "checkout.points_more", { shown, count: total })
+      ? t(m, props.streets ? "checkout.points_more" : "checkout.points_more_code", {
+          shown,
+          count: total,
+        })
       : tn(m, props.locale, "checkout.points_found", total);
   });
 
@@ -109,7 +113,7 @@ export default function PointList(props: {
             field = el;
           }}
           type="search"
-          label={t(m, "checkout.points_search")}
+          label={t(m, props.streets ? "checkout.points_search" : "checkout.points_search_code")}
           name="pickup-point-search"
           autocomplete="off"
           maxLength={60}
@@ -142,7 +146,7 @@ export default function PointList(props: {
       <Show when={points().length > 0}>
         <ul class="grid max-h-96 gap-2 overflow-y-auto" data-testid="pickup-points">
           <For each={points()}>
-            {({ kind, hours, ...point }) => (
+            {({ kind, hours, needs_app, ...point }) => (
               <li>
                 <button
                   type="button"
@@ -162,6 +166,9 @@ export default function PointList(props: {
                   <span class="text-muted-foreground">
                     {hoursText(hours, props.locale, t(m, "checkout.points_nonstop"))}
                   </span>
+                  <Show when={needs_app}>
+                    <span class="text-muted-foreground">{t(m, "checkout.points_needs_app")}</span>
+                  </Show>
                   <Show when={props.offersCash && !point.takes_cash}>
                     <span class="text-muted-foreground">{t(m, "checkout.points_no_cash")}</span>
                   </Show>

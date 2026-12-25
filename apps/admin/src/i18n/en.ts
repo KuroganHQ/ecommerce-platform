@@ -791,6 +791,7 @@ export const en = {
     ppl: "PPL",
     gls_address: "GLS – home delivery",
     inpost_address: "InPost – home delivery",
+    inpost_point: "InPost – Paczkomat or PaczkoPunkt",
     dpd_cz_address: "DPD – home delivery",
     gls_point: "GLS – pickup point or box",
     dpd_cz_point: "DPD – pickup point or box",
@@ -2204,6 +2205,10 @@ export const en = {
       "Cash on delivery has to be in the currency of the country the parcel goes to. This order cannot go with cash on delivery.",
     pickup_point_closed:
       "The pickup point {{point}} no longer takes parcels. Agree on another one with the customer, cancel this order and create a new one.",
+    point_takes_no_payment:
+      "The pickup point {{point}} no longer takes payment on delivery. Let the customer pay you directly and mark the order as paid, or agree on another point, cancel this order and create a new one.",
+    points_not_allowed:
+      "The account at the carrier may not send to pickup points. Ask the carrier to allow it and create the label again.",
     cod_over_limit:
       "The carrier collects at most {{limit}} in cash. Agree on another payment with the customer.",
     carrier_login_refused:
@@ -2231,7 +2236,7 @@ export const en = {
     dpd_recipient_refused:
       "DPD does not take the details of the recipient. Check the country, phone and email in the order and create the label again.",
     carrier_state_unknown:
-      "We do not know whether InPost has a paid label for this order. Create the label again in a few minutes, it uses the same parcel. If that does not help, look at InPost for the parcel with the ID {{parcel}}.",
+      "We do not know whether InPost has a paid label for this order. Create it again in 5 minutes. We ask InPost first, so you never pay twice for the same parcel. If that does not help, look at InPost for the parcel with the ID {{parcel}}.",
     recipient_refused:
       "InPost did not accept the recipient. Check their address, postcode, phone and email in the order and create the label again.",
     polish_phone_needed:
@@ -5249,8 +5254,11 @@ export const en = {
     mapUnavailable: "The map of pickup points is not set up for this shop.",
     points: {
       search: "Town, street or postcode of the pickup point",
+      searchCode: "Town, postcode or code of the pickup point (streets cannot be searched)",
       found: "Pickup points found: {{count}}.",
       more: "Showing {{shown}} of {{count}} pickup points. Add a street or a postcode.",
+      moreCode:
+        "Showing {{shown}} of {{count}} pickup points. Enter a postcode to see the nearest.",
       nearby: "There is no pickup point at {{postcode}}. These are the nearest.",
       none: "Nothing found. Try the town or the postcode.",
       failed:
@@ -5260,6 +5268,7 @@ export const en = {
       box: "Parcel box",
       nonstop: "open 24/7",
       noCash: "no cash on delivery",
+      needsApp: "only with the InPost app",
     },
     paymentHint: {
       stripe: "The customer gets a payment link and has 7 days to pay.",
@@ -5270,6 +5279,8 @@ export const en = {
     noPayment: "The shop offers no payment method for this order.",
     codDpdBox:
       "At a DPD box the customer pays online: DPD sends them a link and the box opens after they pay.",
+    codInpostPoint:
+      "With InPost the customer pays online: by a link or in its app, the locker opens after they pay.",
     codLater: "Cash on delivery appears with a shipping method that allows it.",
     summary: "Summary",
     vatRate: "Of which VAT {{rate}}%",
@@ -5575,7 +5586,7 @@ export const en = {
     },
     inpost_name: "InPost",
     inpost_about:
-      "Delivery to an address in Poland, for orders in PLN. You need a courier contract with InPost and hand your parcels over in Poland. Every label is paid and InPost cannot cancel it. We have not tried it with a real InPost account yet. Cash on delivery works up to PLN 5,000.",
+      "Delivery to an address, a Paczkomat or a PaczkoPunkt in Poland, for orders in PLN. For addresses you need a courier contract with InPost. You hand your parcels over in Poland. Every label is paid and InPost cannot cancel it. We have not tried it with a real InPost account yet. Cash on delivery works up to PLN 5,000, at a pickup point only where it takes payment.",
     inpost_organization_id_label: "Organization number",
     inpost_organization_id_help: "In Manager Paczek: Moje konto → API → Ustawienia organizacji.",
     inpost_token_label: "Token",

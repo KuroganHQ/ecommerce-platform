@@ -55,12 +55,56 @@ test("a shipment waits unpaid until its offer is bought, and is paid once", asyn
   const { status, selected_offer: offer, tracking_number } = await show(id);
   expect([status, tracking_number]).toEqual(["offer_selected", null]);
   expect((await call("GET", `v1/shipments/${id}/label`)).body.error).toBe("invalid_action");
-  expect((await buy(id, offer.id)).body.transactions).toEqual([{ status: "initiated" }]);
-  expect((await buy(id, offer.id)).body.error).toBe("offer_unavailable");
+  expect((await buy(id, offer.id)).body).toMatchObject({
+    status: "offer_selected",
+    transactions: [],
+  });
   later();
-  expect((await show(id)).status).toBe("confirmed");
+  expect(await show(id)).toMatchObject({
+    status: "confirmed",
+    transactions: [{ status: "success" }],
+  });
+  expect((await buy(id, offer.id)).body.error).toBe("offer_unavailable");
   expect((await call("GET", `v1/shipments/${id}/label`)).text).toContain("%PDF");
   expect((await call("DELETE", `v1/shipments/${id}`)).body.error).toBe("invalid_action");
+});
+
+test("a parcel to a point names the point and a size, and needs no address", async () => {
+  const receiver = { first_name: "Jan", last_name: "Kowalski", phone: "888000000" };
+  const toPoint = {
+    service: "inpost_locker_standard",
+    receiver,
+    custom_attributes: { target_point: "WAW901M" },
+    parcels: [{ id: "1", template: "small" }],
+  };
+  expect(await show(await create(toPoint))).toMatchObject({ service: "inpost_locker_standard" });
+  const refused = await call(
+    "POST",
+    "v1/organizations/1001/shipments",
+    order({ ...toPoint, custom_attributes: {}, parcels: [{ id: "1" }] }),
+  );
+  expect(refused.body.details).toEqual({ target_point: ["required"], template: ["invalid"] });
+  for (const [target_point, why] of [
+    ["NOWHERE1", "does_not_exist"],
+    ["POP-WAW903", "invalid_box_machine_function"],
+  ]) {
+    const change = { ...toPoint, custom_attributes: { target_point } };
+    const answer = await call("POST", "v1/organizations/1001/shipments", order(change));
+    expect(answer.body).toMatchObject({
+      error: "validation_failed",
+      details: { target_point: [why] },
+    });
+  }
+});
+
+test("a second purchase before the first one shows is paid as well", async () => {
+  const id = await create();
+  later();
+  const { selected_offer: offer } = await show(id);
+  await buy(id, offer.id);
+  await buy(id, offer.id);
+  later();
+  expect((await show(id)).transactions).toHaveLength(2);
 });
 
 test("without the flag InPost pays by itself", async () => {
