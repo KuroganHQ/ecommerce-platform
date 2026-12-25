@@ -37753,6 +37753,7 @@
           "id",
           "number",
           "hero",
+          "sections",
           "published_at"
         ],
         "properties": {
@@ -37777,6 +37778,13 @@
           "published_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections under the hero."
           }
         }
       },
@@ -45843,12 +45851,20 @@
         "required": [
           "revision",
           "checks",
-          "screenshots"
+          "screenshots",
+          "lost_sections"
         ],
         "properties": {
           "checks": {
             "type": "object",
             "description": "The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`."
+          },
+          "lost_sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections of the live home page that shoppers would no longer see with this version;\nempty until it is built."
           },
           "revision": {
             "$ref": "#/components/schemas/RevisionSummary"
