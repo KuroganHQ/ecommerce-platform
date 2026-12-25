@@ -2204,7 +2204,7 @@ export const sk: Dictionary = {
     pickup_point_closed:
       "Výdajné miesto {{point}} už neprijíma balíky. Dohodnite sa so zákazníkom na inom, túto objednávku zrušte a vytvorte novú.",
     point_takes_no_payment:
-      "Výdajné miesto {{point}} už nevyberá platbu na dobierku. Dohodnite sa so zákazníkom na inom mieste alebo na inej platbe, túto objednávku zrušte a vytvorte novú.",
+      "Výdajné miesto {{point}} už nevyberá platbu na dobierku. Nech zákazník zaplatí priamo vám a označte objednávku ako zaplatenú, alebo sa dohodnite na inom mieste, túto objednávku zrušte a vytvorte novú.",
     points_not_allowed:
       "Účet u dopravcu nesmie posielať na výdajné miesta. Požiadajte dopravcu, nech to povolí, a vytvorte štítok znova.",
     cod_over_limit:
