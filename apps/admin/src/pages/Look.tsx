@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Card, Collapse, linkClass, showToast } from "@platform/ui";
-import { A } from "@solidjs/router";
+import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { type Accessor, createMemo, createSignal, For, Show } from "solid-js";
+import { type Accessor, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -9,7 +9,15 @@ import { SaveBar } from "../components/SaveBar.tsx";
 import { LookFields, Swatches, valueName } from "../components/theme/LookFields.tsx";
 import { PreviewFrame, previewLinkQuery } from "../components/theme/Preview.tsx";
 import { formatDateTime, t } from "../i18n/index.ts";
-import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import {
+  ApiError,
+  api,
+  type Schemas,
+  submission,
+  tenantHeader,
+  tenantId,
+  unwrap,
+} from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
 import {
   after,
@@ -24,6 +32,7 @@ import {
   withChanges,
 } from "../lib/look.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useLook } from "../lib/queries.ts";
 import { COLOR_SECTIONS, type TokenGroups, tokenErrors, tokenGroups } from "../lib/themes.ts";
 
 type Editor = Schemas["LookEditor"];
@@ -40,12 +49,9 @@ const shownRatio = (ratio: number) => String(Math.floor(ratio * 100) / 100);
 
 export default function Look() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { can } = useMembership();
-  const look = createQuery(() => ({
-    queryKey: tenantKey("look"),
-    queryFn: () => unwrap(api.GET("/admin/v1/themes/look", { params: { header: tenantHeader() } })),
-    refetchOnWindowFocus: "always" as const,
-  }));
+  const look = useLook();
   const versions = createQuery(() => ({
     queryKey: tenantKey("look-versions"),
     queryFn: () =>
@@ -114,7 +120,35 @@ export default function Look() {
       ),
     onError: failed,
   }));
-  const busy = () => publish.isPending || restore.isPending;
+  const creation = submission();
+  let open = true;
+  onCleanup(() => {
+    open = false;
+  });
+  const test = createMutation(() => ({
+    mutationFn: async ({
+      start: { revision_id, version },
+      tokens,
+    }: Edits & { tokens: TokenGroups }) => {
+      setError(undefined);
+      const shop = tenantId();
+      const list = tenantKey("experiments");
+      const body: Schemas["NewExperiment"] = {
+        name: "look",
+        change: { kind: "look", look: { revision_id, version, tokens } },
+      };
+      const made = await unwrap(
+        api.POST("/admin/v1/experiments", { params: { header: creation.header(body) }, body }),
+      );
+      creation.done();
+      await qc.invalidateQueries({ queryKey: list });
+      if (!open || tenantId() !== shop) return;
+      navigate(`/experiments/${made.id}`);
+      showToast({ title: t("experiments.form.created"), closeLabel: t("common.close") });
+    },
+    onError: failed,
+  }));
+  const busy = () => publish.isPending || restore.isPending || test.isPending;
 
   const page = (data: Accessor<Editor>) => {
     const saved = createMemo(() => tokenGroups(data().tokens));
@@ -163,7 +197,7 @@ export default function Look() {
       ...new Set([...Object.values(saved().fonts), ...data().fonts]),
     ]);
     const change = (value: string, to: string) => {
-      if (locked()) return;
+      if (locked() || test.isPending) return;
       setRefused(undefined);
       const start = edits()?.start ?? data();
       const now = { ...changes(), [value]: to };
@@ -181,7 +215,11 @@ export default function Look() {
         >
           <Show when={data().theme_test}>
             {(test) => (
-              <Alert tone="warning" live title={t("look.lockedTitle")}>
+              <Alert
+                tone="warning"
+                live
+                title={t(test().look_test ? "look.lockedByLookTitle" : "look.lockedTitle")}
+              >
                 {t("look.locked", { name: test().name })}{" "}
                 <Show when={can("admin")}>
                   <A href={`/experiments/${test().id}`} class={linkClass}>
@@ -228,7 +266,7 @@ export default function Look() {
               fonts={fonts()}
               problems={problems()}
               unused={unused()}
-              locked={locked()}
+              locked={locked() || test.isPending}
               onChange={change}
             />
           </Card>
@@ -249,6 +287,16 @@ export default function Look() {
               <SaveBar>
                 <ActionButton submit pending={publish.isPending} off={!ready()}>
                   {t("homePage.publish")}
+                </ActionButton>
+                <ActionButton
+                  pending={test.isPending}
+                  off={!ready()}
+                  onClick={() => {
+                    const now = edits();
+                    if (now) test.mutate({ ...now, tokens: shown() });
+                  }}
+                >
+                  {t("look.test")}
                 </ActionButton>
                 <Show when={changed().length > 0 && !busy()}>
                   <Button

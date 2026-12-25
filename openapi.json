@@ -6241,7 +6241,7 @@
             }
           },
           "409": {
-            "description": "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, idempotency_conflict, idempotency_in_progress",
+            "description": "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, idempotency_conflict, idempotency_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6251,7 +6251,7 @@
             }
           },
           "422": {
-            "description": "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready",
+            "description": "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6383,7 +6383,7 @@
         "tags": [
           "experiments"
         ],
-        "summary": "Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes\nits theme revision or stores its hero copy, and stops the experiment if it still runs. An\nexperiment promoted before is returned as it is.",
+        "summary": "Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes\nits theme revision or look, or stores its hero copy, and stops the experiment if it still\nruns. An experiment promoted before is returned as it is.",
         "operationId": "promote_experiment",
         "parameters": [
           {
@@ -6445,7 +6445,17 @@
             }
           },
           "409": {
-            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted",
+            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_look, unreadable_look",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6513,7 +6523,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted",
+            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6523,7 +6533,7 @@
             }
           },
           "422": {
-            "description": "cookie_policy_outdated",
+            "description": "cookie_policy_outdated, invalid_look, unreadable_look",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35331,6 +35341,10 @@
           "subject"
         ],
         "properties": {
+          "existing_only": {
+            "type": "boolean",
+            "description": "Only an arm the visitor already has; nobody is enrolled."
+          },
           "subject": {
             "type": "string",
             "description": "The visitor's anonymous consent subject (`__Secure-consent_id`, 32 lowercase hex)."
@@ -35349,7 +35363,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Assignment",
-                "description": "`null` = control (no running experiment, no covering analytics grant, or no key)."
+                "description": "`null` = control (no running experiment, no covering analytics grant, no key, or not\nenrolled yet with `existing_only`)."
               },
               {
                 "type": "null"
@@ -35614,6 +35628,37 @@
           },
           {
             "type": "object",
+            "required": [
+              "tokens",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "look"
+                ]
+              },
+              "tokens": {
+                "type": "object",
+                "description": "The `colors`, `fonts` and `radius` that differ; every other value is the live look's.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Theme code renders the arm (`experimentArm()`); it can be stopped, not promoted.",
             "required": [
               "kind"
@@ -35733,7 +35778,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ThemeArm",
-                "description": "The arm that renders another revision of the theme (a whole-theme test, SHOP-100)."
+                "description": "The arm that renders another revision of the theme (a whole-theme test, SHOP-100) or\nanother look of the live one."
               },
               {
                 "type": "null"
@@ -40749,6 +40794,25 @@
               "revision_id": {
                 "type": "string",
                 "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The live look with other values, checked like a look that is published.",
+            "required": [
+              "look",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "look"
+                ]
+              },
+              "look": {
+                "$ref": "#/components/schemas/NewLook"
               }
             }
           },
@@ -48843,7 +48907,8 @@
         "type": "object",
         "required": [
           "arm",
-          "artifact"
+          "artifact",
+          "look_test"
         ],
         "properties": {
           "arm": {
@@ -48859,20 +48924,29 @@
               "null"
             ],
             "description": "The look saved for the revision, as `look` of the resolved host is for the live one."
+          },
+          "look_test": {
+            "type": "boolean",
+            "description": "`artifact` is the live one and only `look` differs; the checkout shows it too."
           }
         }
       },
       "ThemeTest": {
         "type": "object",
-        "description": "The running A/B test of a whole theme, which locks the look.",
+        "description": "The running A/B test of a whole theme or of a look, which locks the look.",
         "required": [
           "id",
-          "name"
+          "name",
+          "look_test"
         ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "look_test": {
+            "type": "boolean",
+            "description": "It tests another look of the live theme, not another theme version."
           },
           "name": {
             "type": "string"

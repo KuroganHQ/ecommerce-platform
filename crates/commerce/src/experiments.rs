@@ -18,7 +18,7 @@ use crate::home::{self, HeroLimits, HeroTest};
 use crate::markets::invalid;
 use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
-use crate::themes;
+use crate::themes::{self, NewLook};
 
 mod estimate;
 mod readout;
@@ -35,7 +35,8 @@ pub struct ExperimentRef {
     pub version: i32,
     /// What theme code names the experiment by when it renders an arm's components (SHOP-100).
     pub name: String,
-    /// The arm that renders another revision of the theme (a whole-theme test, SHOP-100).
+    /// The arm that renders another revision of the theme (a whole-theme test, SHOP-100) or
+    /// another look of the live one.
     pub theme_arm: Option<ThemeArm>,
 }
 
@@ -47,6 +48,8 @@ pub struct ThemeArm {
     /// The look saved for the revision, as `look` of the resolved host is for the live one.
     #[schema(value_type = Option<Object>)]
     pub look: Option<serde_json::Value>,
+    /// `artifact` is the live one and only `look` differs; the checkout shows it too.
+    pub look_test: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -72,6 +75,7 @@ impl Assignment {
 #[serde(deny_unknown_fields)]
 pub struct ArmConfig {
     hero: Option<HeroCopy>,
+    look: Option<Value>,
 }
 
 pub(crate) const CONFIG: &str = "invalid_experiment_config";
@@ -188,23 +192,34 @@ async fn running_with_arms(
     else {
         return Ok(None);
     };
-    let look = match r.theme_revision_id {
-        Some(revision) => themes::look::saved(tx, revision).await?,
-        None => None,
+    let theme_arm = if let Some(revision) = r.theme_revision_id {
+        let look = themes::look::saved(tx, revision).await?;
+        r.theme_arm
+            .zip(r.theme_artifact)
+            .map(|(arm, artifact)| ThemeArm {
+                arm,
+                artifact,
+                look,
+                look_test: false,
+            })
+    } else if let Some(changed) = r.arms[1]["config"].get("look") {
+        themes::look::live_with(tx, changed)
+            .await?
+            .map(|(artifact, look)| ThemeArm {
+                arm: VARIANT.into(),
+                artifact,
+                look: Some(look),
+                look_test: true,
+            })
+    } else {
+        None
     };
     Ok(Some((
         ExperimentRef {
             id: r.id,
             version: r.version,
             name: r.name,
-            theme_arm: r
-                .theme_arm
-                .zip(r.theme_artifact)
-                .map(|(arm, artifact)| ThemeArm {
-                    arm,
-                    artifact,
-                    look,
-                }),
+            theme_arm,
         },
         r.arms,
     )))
@@ -233,6 +248,10 @@ pub enum NewChange {
     /// A ready, published or superseded revision of the shop's theme that has its artifact.
     Theme {
         revision_id: Uuid,
+    },
+    /// The live look with other values, checked like a look that is published.
+    Look {
+        look: NewLook,
     },
     /// The final version of a succeeded AI theme edit, which this accepts.
     AiRun {
@@ -268,6 +287,11 @@ pub enum Change {
     Theme {
         revision_id: Uuid,
         revision_number: i32,
+    },
+    Look {
+        /// The `colors`, `fonts` and `radius` that differ; every other value is the live look's.
+        #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
+        tokens: Value,
     },
     /// Theme code renders the arm (`experimentArm()`); it can be stopped, not promoted.
     Component,
@@ -356,7 +380,12 @@ impl TryFrom<Row> for Experiment {
                 revision_number,
             },
             None => match r.arms.get(1).map(|arm| ArmConfig::parse(&arm["config"])) {
-                Some(Ok(ArmConfig { hero: Some(hero) })) => Change::Hero { hero },
+                Some(Ok(ArmConfig {
+                    hero: Some(hero), ..
+                })) => Change::Hero { hero },
+                Some(Ok(ArmConfig {
+                    look: Some(tokens), ..
+                })) => Change::Look { tokens },
                 _ => Change::Component,
             },
         };
@@ -614,6 +643,10 @@ pub async fn create(
             theme_variant(tx, *revision_id).await?;
             ("theme", json!({}), Some(*revision_id))
         }
+        NewChange::Look { look } => {
+            let changed = themes::look::changed_values(tx, look).await?;
+            ("look", json!({ "look": changed }), None)
+        }
         NewChange::AiRun { run_id } => {
             let revision_id = themes::ai_edit::accepted_revision(tx, actor, *run_id).await?;
             if let Some(tested) = testing(tx, revision_id).await? {
@@ -691,7 +724,8 @@ async fn theme_variant(tx: &mut TenantTx, revision_id: Uuid) -> Result<(), Error
 pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     home::lock(tx).await?;
     let draft = sqlx::query!(
-        "SELECT status, theme_revision_id FROM experiments WHERE id = $1 FOR UPDATE",
+        "SELECT status, theme_revision_id, arms -> 1 -> 'config' -> 'look' AS look
+         FROM experiments WHERE id = $1 FOR UPDATE",
         id
     )
     .fetch_optional(&mut **tx)
@@ -733,6 +767,9 @@ pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error
     )?;
     if let Some(revision) = draft.theme_revision_id {
         themes::ensure_validated_base(tx, revision).await?;
+    }
+    if let Some(changed) = &draft.look {
+        themes::look::check_changed(tx, changed).await?;
     }
     audit::record(
         tx,
@@ -779,6 +816,7 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
             home::merge_hero(tx, actor, hero).await?;
             ("hero", json!(hero))
         }
+        Change::Look { tokens } => ("look", tokens.clone()),
     };
     let evidence = serde_json::Map::from_iter([(key.to_owned(), value)]);
     if e.status == Status::Running {
@@ -791,6 +829,9 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
         .execute(&mut **tx)
         .await?;
         queue::publish(&mut **tx, CHANGED_EVENT, &json!({ "experiment_id": id })).await?;
+    }
+    if let Change::Look { tokens } = &e.change {
+        themes::look::publish_changed(tx, actor, tokens).await?;
     }
     audit::record(
         tx,
@@ -922,6 +963,25 @@ pub async fn enrol(
     tenant_id: Uuid,
     subject: &str,
 ) -> Result<Option<Assignment>, Error> {
+    assignment(db, key, tenant_id, subject, true).await
+}
+
+pub async fn enrolled(
+    db: &PgPool,
+    key: Option<&ExperimentKey>,
+    tenant_id: Uuid,
+    subject: &str,
+) -> Result<Option<Assignment>, Error> {
+    assignment(db, key, tenant_id, subject, false).await
+}
+
+async fn assignment(
+    db: &PgPool,
+    key: Option<&ExperimentKey>,
+    tenant_id: Uuid,
+    subject: &str,
+    may_enrol: bool,
+) -> Result<Option<Assignment>, Error> {
     if !consent::well_formed_anon(subject) {
         return Err(invalid(
             "invalid_subject",
@@ -942,33 +1002,35 @@ pub async fn enrol(
     if !consent::analytics_covers_experiments(&mut tx, &Subject::Anon(subject.into())).await? {
         return Ok(None);
     }
-    let arms: Vec<Arm> = serde_json::from_value(arms)
-        .map_err(|e| Error::Internal(format!("experiment {} arms: {e}", exp.id)))?;
     let anon_id = crate::analytics::anon_id(tenant_id, subject);
-    let arm = pick(&arms, key.hash(exp.id, exp.version, &anon_id))
-        .ok_or_else(|| Error::Internal(format!("experiment {} has no weight", exp.id)))?;
-    sqlx::query!(
-        "INSERT INTO experiment_assignments (tenant_id, experiment_id, anon_id, arm)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-        tenant_id,
-        exp.id,
-        anon_id,
-        arm
-    )
-    .execute(&mut *tx)
-    .await?;
+    if may_enrol {
+        let arms: Vec<Arm> = serde_json::from_value(arms)
+            .map_err(|e| Error::Internal(format!("experiment {} arms: {e}", exp.id)))?;
+        let arm = pick(&arms, key.hash(exp.id, exp.version, &anon_id))
+            .ok_or_else(|| Error::Internal(format!("experiment {} has no weight", exp.id)))?;
+        sqlx::query!(
+            "INSERT INTO experiment_assignments (tenant_id, experiment_id, anon_id, arm)
+             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+            tenant_id,
+            exp.id,
+            anon_id,
+            arm
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     let stored = sqlx::query_scalar!(
         "SELECT arm FROM experiment_assignments WHERE experiment_id = $1 AND anon_id = $2",
         exp.id,
         anon_id
     )
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Some(Assignment {
+    Ok(stored.map(|arm| Assignment {
         experiment_id: exp.id,
         version: exp.version,
-        arm: stored,
+        arm,
     }))
 }
 

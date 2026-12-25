@@ -66,11 +66,15 @@ pub struct EnrolRequest {
     pub tenant_id: Uuid,
     /// The visitor's anonymous consent subject (`__Secure-consent_id`, 32 lowercase hex).
     pub subject: String,
+    /// Only an arm the visitor already has; nobody is enrolled.
+    #[serde(default)]
+    pub existing_only: bool,
 }
 
 #[derive(Serialize, ToSchema)]
 pub struct EnrolResponse {
-    /// `null` = control (no running experiment, no covering analytics grant, or no key).
+    /// `null` = control (no running experiment, no covering analytics grant, no key, or not
+    /// enrolled yet with `existing_only`).
     pub assignment: Option<Assignment>,
 }
 
@@ -103,8 +107,12 @@ async fn enrol(
     if let Err(wait) = s.rate_limit.check(&format!("enrol:{}", req.tenant_id), ip) {
         return Ok(crate::rate_limit::rate_limited(wait));
     }
-    let assignment =
-        experiments::enrol(&s.db, s.experiments.as_ref(), req.tenant_id, &req.subject).await?;
+    let key = s.experiments.as_ref();
+    let assignment = if req.existing_only {
+        experiments::enrolled(&s.db, key, req.tenant_id, &req.subject).await?
+    } else {
+        experiments::enrol(&s.db, key, req.tenant_id, &req.subject).await?
+    };
     Ok(Json(EnrolResponse { assignment }).into_response())
 }
 

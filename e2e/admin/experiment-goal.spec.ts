@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { tabTo } from "../keyboard";
 import { expectAccessible, openPage, tooWide } from "./support.ts";
 
 const SHOPS = {
@@ -53,6 +54,15 @@ const run = (n: number, more: Json = {}) => ({
   ...more,
 });
 
+const liveLook = (colors: Json = { buy: "#2448c9", card: "#ffffff" }): Json => ({
+  revision_id: live.id,
+  version: null,
+  tokens: { colors, fonts: { sans: "Georgia, serif" }, radius: { md: "8px" } },
+  fonts: ["Georgia, serif", "Verdana, sans-serif"],
+  contrast: [],
+  theme_test: null,
+});
+
 interface Shop {
   role: string;
   provider: string;
@@ -61,6 +71,7 @@ interface Shop {
   versions: Json[];
   experiments: Json[];
   looks: Json[];
+  look: Json;
   sent: { path: string; shop: string | undefined; body: unknown }[];
   answer: (path: string) => Promise<{ status: number; json: Json } | "lost" | undefined>;
 }
@@ -80,6 +91,7 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
     versions: [live],
     experiments: [],
     looks: [],
+    look: liveLook(),
     sent: [],
     answer: async () => undefined,
     ...more,
@@ -110,6 +122,8 @@ async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promi
     if (path.endsWith("/experiments/estimate")) return shop.estimate;
     if (path.endsWith("/themes/revisions")) return list(shop.versions);
     if (path.endsWith("/look/versions")) return list(shop.looks);
+    if (path.endsWith("/look/usage")) return { usage: { unused: [], fixed_buy_label: false } };
+    if (path.endsWith("/themes/look")) return shop.look;
     if (path.endsWith("/ai-runs")) return { ...list(shop.runs), provider: shop.provider };
     if (path.includes("/ai-runs/"))
       return {
@@ -605,3 +619,261 @@ for (const [locale, form, group, tabs] of [
     await expectAccessible(page, `versions as tabs, ${locale}`);
   });
 }
+
+const lookTest = (more: Json = {}) => ({
+  ...prepared,
+  id: id("c", 2),
+  name: "look",
+  change: { kind: "look", tokens: { colors: { buy: "#7a1f1f" }, radius: { md: "2px" } } },
+  ...more,
+});
+const LOOK = "/themes/look";
+const TEST = "Test these changes";
+const changes = (page: Page) =>
+  main(page).getByRole("table", { name: "Colours, fonts and corners" });
+
+test("typed colours become a test instead of going live", async ({ page }) => {
+  const shop = await admin(page);
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/experiments") return undefined;
+    shop.experiments = [lookTest()];
+    return { status: 201, json: lookTest() };
+  };
+  await page.goto(LOOK);
+  await expect(button(page, TEST)).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("textbox", { name: "Buy button", exact: true }).fill("#7a1f1f");
+  await page.getByLabel("Fields and small pictures").fill("2px");
+  await button(page, TEST).click();
+  await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
+  expect(shop.sent.filter((s) => !s.path.endsWith("/preview"))).toEqual([
+    {
+      path: "/admin/v1/experiments",
+      shop: DEMO,
+      body: {
+        name: "look",
+        change: {
+          kind: "look",
+          look: {
+            revision_id: live.id,
+            version: null,
+            tokens: {
+              colors: { buy: "#7a1f1f", card: "#ffffff" },
+              fonts: { sans: "Georgia, serif" },
+              radius: { md: "2px" },
+            },
+          },
+        },
+      },
+    },
+  ]);
+  await expect(changes(page).getByRole("row")).toHaveText([
+    /Value\s*Now\s*New/,
+    /Buy button\s*#2448c9\s*#7a1f1f/,
+    /Fields and small pictures\s*8px\s*2px/,
+  ]);
+  await expect(button(page, "Start")).toBeVisible();
+  await expectAccessible(page, "a prepared test of a look");
+});
+
+test("a refused look stays on the page", async ({ page }) => {
+  const shop = await admin(page);
+  shop.answer = async (path) =>
+    path === "POST /admin/v1/experiments"
+      ? { status: 422, json: { status: 422, code: "unreadable_look", title: "x", detail: "x" } }
+      : undefined;
+  await page.goto(LOOK);
+  const buy = page.getByRole("textbox", { name: "Buy button", exact: true });
+  await buy.fill("#309900");
+  await button(page, TEST).click();
+  await expect(
+    main(page).getByText("Some of these colours are hard to read together"),
+  ).toBeVisible();
+  await expect(buy).toHaveValue("#309900");
+  await expect(page).toHaveURL(new RegExp(`${LOOK}$`));
+});
+
+test("a running look test can be ended with its look for everyone", async ({ page }) => {
+  const running = lookTest({ status: "running", started_at: at(-60) });
+  const shop = await admin(page, { experiments: [running] });
+  shop.answer = async (path) => {
+    if (!path.endsWith("/promote")) return undefined;
+    shop.experiments = [
+      lookTest({
+        status: "stopped",
+        stop_reason: "promoted",
+        started_at: at(-60),
+        stopped_at: at(0),
+        promoted_at: at(0),
+      }),
+    ];
+    return { status: 200, json: shop.experiments[0] ?? {} };
+  };
+  await page.goto(`/experiments/${running.id}`);
+  await button(page, "Publish the new look for everyone").click();
+  const dialog = page.getByRole("dialog", { name: "Publish the new look for everyone?" });
+  await expect(dialog).toContainText("This becomes the normal look of your shop.");
+  await expect(dialog).toContainText(
+    "You can take it back under Earlier versions on the page Colours, fonts and corners.",
+  );
+  await dialog.getByRole("button", { name: "Publish the new look for everyone" }).click();
+  await expect(changes(page).getByRole("columnheader")).toHaveText(["Value", "New"]);
+});
+
+for (const [kind, look_test, title] of [
+  ["look", true, "An A/B test of colours, fonts and corners is running"],
+  ["theme", false, "An A/B test of the whole theme is running"],
+] as const)
+  test(`a running ${kind} test locks the look and leads to the test`, async ({ page }) => {
+    const theme_test = { id: id("c", 2), name: "autumn", look_test };
+    await admin(page, {
+      experiments: [lookTest({ status: "running", started_at: at(-60) })],
+      look: { ...liveLook(), theme_test },
+    });
+    await page.goto(LOOK);
+    const note = page.getByRole("alert").filter({ hasText: title });
+    await expect(note).toContainText("after the test autumn ends");
+    await expect(page.getByRole("textbox", { name: "Buy button", exact: true })).toHaveAttribute(
+      "readonly",
+      "",
+    );
+    await expect(button(page, TEST)).toHaveAttribute("aria-disabled", "true");
+    await note.getByRole("link", { name: "Open the test" }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
+  });
+
+for (const [locale, name, send, frame] of [
+  ["en", "Buy button", "Test these changes", "Preview"],
+  ["cs", "Tlačítko pro nákup", "Vyzkoušet změny v A/B testu", "Náhled"],
+  ["sk", "Tlačidlo na nákup", "Vyskúšať zmeny v A/B teste", "Náhľad"],
+] as const)
+  test(`a look goes into a test by keyboard on a phone: ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const shop = await admin(page, {}, locale);
+    const tokens = { colors: { buy: "#0b5d3b" }, radius: { md: "2px" } };
+    const made = lookTest({ change: { kind: "look", tokens } });
+    shop.answer = async (path) => {
+      if (path !== "POST /admin/v1/experiments") return undefined;
+      shop.experiments = [made];
+      return { status: 201, json: made };
+    };
+    await page.goto(LOOK);
+    const buy = page.getByRole("textbox", { name, exact: true });
+    await buy.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("#0b5d3b");
+    await expectAccessible(page, `the look page with a change, ${locale}`, {
+      withoutFrame: frame,
+    });
+    expect(await tooWide(page)).toEqual([]);
+    await tabTo(page, button(page, send));
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
+    await expect(main(page).getByRole("table")).toContainText("#0b5d3b");
+    await expectAccessible(page, `a prepared test of a look, ${locale}`);
+    expect(await tooWide(page)).toEqual([]);
+  });
+
+const heldTest = async (page: Page) => {
+  const shop = await admin(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/experiments") return undefined;
+    await held;
+    shop.experiments = [lookTest()];
+    return { status: 201, json: lookTest() };
+  };
+  await page.goto(LOOK);
+  await page.getByRole("textbox", { name: "Buy button", exact: true }).fill("#7a1f1f");
+  await button(page, TEST).press("Enter");
+  await expect(button(page, TEST)).toHaveAttribute("aria-busy", "true");
+  return async () => {
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/admin/v1/experiments"),
+    );
+    answer();
+    await answered;
+  };
+};
+
+test("a test made in one shop does not lead away from another", async ({ page }) => {
+  const answer = await heldTest(page);
+  await page.getByRole("button", { name: "Shop: Demo" }).click();
+  await page.getByRole("menuitem", { name: "Other" }).click();
+  await expect(page).toHaveURL("/");
+  await openPage(page, "Analytics", "Experiments");
+  await answer();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/experiments$/);
+  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Shop: Other" }).click();
+  await page.getByRole("menuitem", { name: "Demo" }).click();
+  await openPage(page, "Analytics", "Experiments");
+  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+});
+
+test("a test does not lead away from another page of the same shop", async ({ page }) => {
+  const answer = await heldTest(page);
+  await openPage(page, "Analytics", "Experiments");
+  await answer();
+  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/experiments$/);
+});
+
+test("the values are closed while their test is being made", async ({ page }) => {
+  const answer = await heldTest(page);
+  const corner = page.getByLabel("Fields and small pictures");
+  await expect(corner).not.toBeEditable();
+  await expect(page.getByRole("textbox", { name: "Buy button", exact: true })).not.toBeEditable();
+  await expect(page.getByLabel("Other text")).toBeDisabled();
+  await expect(button(page, TEST)).toBeFocused();
+  await expectAccessible(page, "a look while its test is being made", { withoutFrame: "Preview" });
+  await answer();
+  await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
+});
+
+test("an old test says when the live look already has its values", async ({ page }) => {
+  const look = {
+    ...liveLook(),
+    tokens: { colors: { buy: "#7a1f1f" }, fonts: {}, radius: { md: "8px" } },
+  };
+  const experiments = [
+    lookTest({
+      status: "stopped",
+      stop_reason: "manual",
+      started_at: at(-60),
+      stopped_at: at(-30),
+    }),
+  ];
+  const shop = await admin(page, { experiments, look });
+  await page.goto(`/experiments/${id("c", 2)}`);
+  await expect(changes(page).getByRole("row", { name: /Fields and small/ })).toContainText("8px");
+  await expect(main(page).getByText("Both versions look the same")).toHaveCount(0);
+
+  shop.look = { ...look, tokens: { ...look.tokens, radius: { md: "2px" } } };
+  await page.reload();
+  await expect(main(page).getByText("Both versions look the same")).toBeVisible();
+});
+
+test("a test says when the live theme has none of its values left", async ({ page }) => {
+  const SAME = "Both versions look the same";
+  const shop = await admin(page, {
+    experiments: [lookTest({ status: "running", started_at: at(-60) })],
+    look: liveLook({ accent: "#111111" }),
+  });
+  await page.goto(`/experiments/${id("c", 2)}`);
+  await expect(changes(page).getByRole("row", { name: /Buy button/ })).toContainText(
+    "not in this version",
+  );
+  await expect(main(page).getByText(SAME)).toHaveCount(0);
+
+  shop.look = {
+    ...liveLook({ accent: "#111111" }),
+    tokens: { colors: { accent: "#111111" }, fonts: {}, radius: {} },
+  };
+  await page.reload();
+  await expect(main(page).getByText(SAME)).toBeVisible();
+});

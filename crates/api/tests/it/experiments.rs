@@ -58,7 +58,7 @@ pub(crate) async fn ready_with(runtime: &PgPool, tenant: Uuid, arms: serde_json:
     draft_with(runtime, tenant, arms).await
 }
 
-async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
+pub(crate) async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     let installed = legal::install(
         &mut tx,
@@ -234,6 +234,14 @@ async fn the_edge_enrols_consenting_visitors_with_its_service_token(db: PgPool) 
     .unwrap();
     tx.commit().await.unwrap();
 
+    let mut existing = body.clone();
+    existing["existing_only"] = json!(true);
+    let existing = async || {
+        let call = Call::post(ENROL, existing.clone()).token(SERVICE_TOKEN);
+        call.send(&s).await.1
+    };
+    assert_eq!(existing().await, json!({"assignment": null}));
+
     let (status, enrolled, _) = Call::post(ENROL, body.clone())
         .token(SERVICE_TOKEN)
         .send(&s)
@@ -247,6 +255,7 @@ async fn the_edge_enrols_consenting_visitors_with_its_service_token(db: PgPool) 
     );
     let (_, again, _) = Call::post(ENROL, body).token(SERVICE_TOKEN).send(&s).await;
     assert_eq!(again, enrolled);
+    assert_eq!(existing().await, enrolled);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

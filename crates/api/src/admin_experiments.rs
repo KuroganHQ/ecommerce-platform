@@ -71,8 +71,8 @@ async fn list_experiments(
         (status = 201, body = Experiment),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, description = "unknown AI edit", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, idempotency_conflict, idempotency_in_progress", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, idempotency_conflict, idempotency_in_progress", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn create_experiment(
@@ -162,8 +162,8 @@ async fn get_experiment(
         (status = 204, description = "Running"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "cookie_policy_outdated", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "cookie_policy_outdated, invalid_look, unreadable_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn start_experiment(
@@ -212,8 +212,8 @@ async fn stop_experiment(
 }
 
 /// Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes
-/// its theme revision or stores its hero copy, and stops the experiment if it still runs. An
-/// experiment promoted before is returned as it is.
+/// its theme revision or look, or stores its hero copy, and stops the experiment if it still
+/// runs. An experiment promoted before is returned as it is.
 #[utoipa::path(
     post,
     path = "/admin/v1/experiments/{id}/promote",
@@ -225,7 +225,8 @@ async fn stop_experiment(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_look, unreadable_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn promote_experiment(

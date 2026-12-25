@@ -100,6 +100,15 @@ export function useThemeVersion(id: () => string | undefined) {
   }));
 }
 
+export function useLook(enabled: () => boolean = () => true) {
+  return createQuery(() => ({
+    queryKey: tenantKey("look"),
+    enabled: enabled(),
+    queryFn: () => unwrap(api.GET("/admin/v1/themes/look", { params: { header: tenantHeader() } })),
+    refetchOnWindowFocus: "always" as const,
+  }));
+}
+
 export function useThemeAiRuns() {
   return createQuery(() => ({
     queryKey: tenantKey("theme-ai-runs"),

@@ -57,8 +57,7 @@ export interface RunningExperiment {
   id: string;
   version: number;
   name: string;
-  /** A whole-theme test: this arm's visitors get another revision's artifact (SHOP-100). */
-  theme_arm?: { arm: string; artifact: string; look?: unknown } | null;
+  theme_arm?: { arm: string; artifact: string; look?: unknown; look_test?: boolean } | null;
 }
 
 export type CheckoutMode = "isolated" | "same_origin";

@@ -244,21 +244,23 @@ async fn insert(
     .await?)
 }
 
-/// The running A/B test of a whole theme, which locks the look.
+/// The running A/B test of a whole theme or of a look, which locks the look.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ThemeTest {
     pub id: Uuid,
     pub name: String,
+    /// It tests another look of the live theme, not another theme version.
+    pub look_test: bool,
 }
 
 async fn running_theme_test(tx: &mut TenantTx) -> Result<Option<ThemeTest>, Error> {
-    Ok(experiments::running(tx)
-        .await?
-        .filter(|e| e.theme_arm.is_some())
-        .map(|e| ThemeTest {
+    Ok(experiments::running(tx).await?.and_then(|e| {
+        Some(ThemeTest {
             id: e.id,
             name: e.name,
-        }))
+            look_test: e.theme_arm?.look_test,
+        })
+    }))
 }
 
 /// What an editor of the live look starts from.
@@ -374,7 +376,7 @@ fn variables_read(code: &str) -> impl Iterator<Item = String> {
     })
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewLook {
     /// `revision_id` and `version` the editor started from; a look published since is not lost.
@@ -442,14 +444,20 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
     }
 }
 
-async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
+async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
         .execute(&mut **tx)
         .await?;
-    let revision = sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
-        .fetch_optional(&mut **tx)
-        .await?;
+    Ok(
+        sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
+            .fetch_optional(&mut **tx)
+            .await?,
+    )
+}
+
+async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
+    let revision = lock_active(tx).await?;
     if let Some(test) = running_theme_test(tx).await? {
         return Err(Error::Conflict {
             code: "theme_test_running",
@@ -471,8 +479,7 @@ async fn go_live(
     insert(tx, actor, live.revision, tokens).await
 }
 
-pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Result<(), Error> {
-    let live = lock_live(tx).await?;
+fn check_input(live: &Live, input: &NewLook) -> Result<Value, Error> {
     let version = live.stored.saved.as_ref().map(|(id, _)| *id);
     if (input.revision_id, input.version) != (live.revision, version) {
         return Err(Error::Conflict {
@@ -480,11 +487,80 @@ pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Re
             detail: "the look or the theme changed after the editor read it".into(),
         });
     }
-    let tokens = check(&live.look, &input.tokens)?;
-    let number = go_live(tx, actor, &live, &tokens).await?;
+    check(&live.look, &input.tokens)
+}
+
+async fn publish_checked(
+    tx: &mut TenantTx,
+    actor: &str,
+    live: &Live,
+    tokens: &Value,
+) -> Result<(), Error> {
+    let number = go_live(tx, actor, live, tokens).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "look.published", "look", None, &diff).await?;
     Ok(())
+}
+
+pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Result<(), Error> {
+    let live = lock_live(tx).await?;
+    let tokens = check_input(&live, input)?;
+    publish_checked(tx, actor, &live, &tokens).await
+}
+
+pub(crate) async fn changed_values(tx: &mut TenantTx, input: &NewLook) -> Result<Value, Error> {
+    let revision = super::active_id(tx).await?;
+    let live = live(tx, revision).await?;
+    let tokens = check_input(&live, input)?;
+    let mut changed = Map::new();
+    for group in GROUPS {
+        let values: Map<String, Value> = tokens[group]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| live.look[group][key.as_str()] != **value)
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if !values.is_empty() {
+            changed.insert(group.to_owned(), Value::Object(values));
+        }
+    }
+    if changed.is_empty() {
+        return Err(Error::Conflict {
+            code: "nothing_to_test",
+            detail: "the look is the live one; change a value to test it".into(),
+        });
+    }
+    Ok(Value::Object(changed))
+}
+
+pub(crate) async fn live_with(
+    tx: &mut TenantTx,
+    changed: &Value,
+) -> Result<Option<(String, Value)>, Error> {
+    let Some(revision) = super::active_id(tx).await? else {
+        return Ok(None);
+    };
+    let stored = Stored::load(tx, revision).await?;
+    let look = stored.look().map(|live| fit(&live, changed));
+    Ok(stored.artifact.zip(look))
+}
+
+pub(crate) async fn check_changed(tx: &mut TenantTx, changed: &Value) -> Result<(), Error> {
+    let revision = lock_active(tx).await?;
+    let live = live(tx, revision).await?;
+    check(&live.look, &fit(&live.look, changed))?;
+    Ok(())
+}
+
+pub(crate) async fn publish_changed(
+    tx: &mut TenantTx,
+    actor: &str,
+    changed: &Value,
+) -> Result<(), Error> {
+    let live = lock_live(tx).await?;
+    let tokens = check(&live.look, &fit(&live.look, changed))?;
+    publish_checked(tx, actor, &live, &tokens).await
 }
 
 pub async fn restore_look(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {

@@ -163,6 +163,7 @@ async fn resolve_names_the_running_experiment_and_its_theme_arm(db: PgPool) {
                 arm: "next".into(),
                 artifact: new_theme.into(),
                 look: None,
+                look_test: false,
             }),
         })
     );

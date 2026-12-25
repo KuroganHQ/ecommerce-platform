@@ -1447,8 +1447,8 @@ export interface paths {
         put?: never;
         /**
          * Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes
-         *     its theme revision or stores its hero copy, and stops the experiment if it still runs. An
-         *     experiment promoted before is returned as it is.
+         *     its theme revision or look, or stores its hero copy, and stops the experiment if it still
+         *     runs. An experiment promoted before is returned as it is.
          */
         post: operations["promote_experiment"];
         delete?: never;
@@ -8349,6 +8349,8 @@ export interface components {
             section: string;
         };
         EnrolRequest: {
+            /** @description Only an arm the visitor already has; nobody is enrolled. */
+            existing_only?: boolean;
             /** @description The visitor's anonymous consent subject (`__Secure-consent_id`, 32 lowercase hex). */
             subject: string;
             /** Format: uuid */
@@ -8448,6 +8450,15 @@ export interface components {
             revision_id: string;
             /** Format: int32 */
             revision_number: number;
+        } | {
+            /** @enum {string} */
+            kind: "look";
+            /** @description The `colors`, `fonts` and `radius` that differ; every other value is the live look's. */
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         } | {
             /** @enum {string} */
             kind: "component";
@@ -10031,6 +10042,10 @@ export interface components {
             kind: "theme";
             /** Format: uuid */
             revision_id: string;
+        } | {
+            /** @enum {string} */
+            kind: "look";
+            look: components["schemas"]["NewLook"];
         } | {
             /** @enum {string} */
             kind: "ai_run";
@@ -12695,11 +12710,15 @@ export interface components {
             artifact: string;
             /** @description The look saved for the revision, as `look` of the resolved host is for the live one. */
             look?: Record<string, never> | null;
+            /** @description `artifact` is the live one and only `look` differs; the checkout shows it too. */
+            look_test: boolean;
         };
-        /** @description The running A/B test of a whole theme, which locks the look. */
+        /** @description The running A/B test of a whole theme or of a look, which locks the look. */
         ThemeTest: {
             /** Format: uuid */
             id: string;
+            /** @description It tests another look of the live theme, not another theme version. */
+            look_test: boolean;
             name: string;
         };
         Todo: {
@@ -16920,7 +16939,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, idempotency_conflict, idempotency_in_progress */
+            /** @description experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, idempotency_conflict, idempotency_in_progress */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16929,7 +16948,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready */
+            /** @description invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17057,8 +17076,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted */
+            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_look, unreadable_look */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17105,7 +17133,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17114,7 +17142,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description cookie_policy_outdated */
+            /** @description cookie_policy_outdated, invalid_look, unreadable_look */
             422: {
                 headers: {
                     [name: string]: unknown;
