@@ -6,6 +6,8 @@ test.each([
   ["?returned=1", true],
   ["?utm_source=x&returned=1", true],
   ["?redirect_status=failed", false],
+  ["?redirect_status=pending", true],
+  ["?redirect_status=a_word_we_do_not_know", true],
   ["", false],
 ])("a page at %s came back from the provider: %s", (search, returned) => {
   expect(returnedFromProvider(search)).toBe(returned);

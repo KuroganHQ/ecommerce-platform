@@ -41,6 +41,7 @@ mod same_origin_checkout_start;
 mod search;
 mod staff;
 mod storefront;
+mod stripe_methods;
 mod themes;
 mod todo;
 mod waiting_order_edits;

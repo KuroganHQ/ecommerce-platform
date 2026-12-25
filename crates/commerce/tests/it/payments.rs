@@ -1507,16 +1507,18 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
     stripe::simulate_payment(&runtime, stripe, t, a.attempt_id, Outcome::Succeeded)
         .await
         .unwrap();
-    let id: Uuid = sqlx::query_scalar(
+    let events: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM platform.provider_events WHERE event_id LIKE 'evt_sim_%'",
     )
-    .fetch_one(&runtime)
+    .fetch_all(&runtime)
     .await
     .unwrap();
-    assert!(matches!(
-        stripe::process_event(&runtime, id).await.unwrap(),
-        Processed::Applied(_)
-    ));
+    for id in events {
+        assert!(matches!(
+            stripe::process_event(&runtime, id).await.unwrap(),
+            Processed::Applied(_)
+        ));
+    }
     assert_eq!(
         view(&runtime, t, a.order_id).await.payment.status,
         orders::status::PaymentStatus::Paid

@@ -864,7 +864,7 @@ for (const [what, change, amounts] of [
     if (second) second.more = payments("stripe", change);
     await follow(page, "/orders/o2");
     await expect(page.getByRole("heading", { name: /1002/, level: 1 })).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("Card (Stripe)Paid");
+    await expect(page.getByRole("main")).toContainText("Online payment (Stripe)Paid");
     expect(await received(page).count()).toBe(0);
   });
 

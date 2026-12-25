@@ -110,11 +110,22 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
   const page = await newPage(browser);
   await toCheckout(page, CZ, "tricko-henley");
   await fillContactAndAddress(page, `stripe-${run}@example.test`);
-  const token = await place(page, /Platba kartou/);
+  const token = await place(page, /Online platba.*Platba kartou, Apple Pay, Google Pay/);
 
   const simulator = page.getByRole("region", { name: "Stripe – testovací simulátor" });
   await expect(simulator).toBeVisible();
   await expectAccessible(page, "stripe simulator");
+  await page.route("**/payment-attempts/*/init", (route) =>
+    route.fulfill({ json: { action: { type: "none" } } }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Banka platbu potvrzuje" }),
+  ).toBeVisible();
+  await expect(simulator).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
+  await page.unroute("**/payment-attempts/*/init");
+  await page.reload();
   await simulator.getByRole("button", { name: "Simulovat zamítnutou platbu" }).click();
   // The event goes through the webhook receiver and the worker; the page polls.
   await expect(page.getByTestId("payment-status")).toHaveText("Platba se nezdařila", {
@@ -133,6 +144,7 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
   await simulator.getByRole("button", { name: "Simulovat úspěšnou platbu" }).click();
   await expect(page.getByTestId("payment-status")).toHaveText("Zaplaceno", { timeout: 20_000 });
   await page.reload();
+  await expect(page.getByTestId("payment-method")).toHaveText("Platba kartou");
   await expect(page.getByTestId("order-status")).toHaveText("Potvrzená");
 
   // Stripe redelivers: the same event id, correctly signed, is stored once and ignored.

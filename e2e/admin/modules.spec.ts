@@ -115,6 +115,7 @@ async function open(
     holds: {} as Record<string, Promise<void> | undefined>,
     refuse: undefined as { call: string; answer: Answer } | undefined,
     lose: "",
+    stripe: null as null | { ready: boolean; capabilities: Record<string, string> },
   };
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
@@ -243,6 +244,7 @@ async function open(
           active: true,
         })),
       });
+    if (path === "/payments/stripe") return ok({ mode: "live", account: state.stripe });
     const [, key, action] = /^\/(?:modules|carriers)\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     const module = shop && Object.values(shop).find((m) => m.key === key);
     if (!module) return ok({ items: [], next_cursor: null });
@@ -453,7 +455,7 @@ test("payment methods show what they cover and their state, and lead to their se
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
   await expect(payments.getByRole("listitem")).toHaveCount(3);
-  await expect(row(page, "Card (Stripe)")).toContainText("On");
+  await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
   await expect(row(page, "Bank transfer")).toContainText(
@@ -464,6 +466,28 @@ test("payment methods show what they cover and their state, and lead to their se
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
+});
+
+test("the row of Stripe says what the account may take and where to switch the rest on", async ({
+  page,
+}) => {
+  const server = await open(page);
+  const stripe = row(page, "Online payment (Stripe)");
+  await expect(stripe).toContainText("On");
+  await expect(stripe).not.toContainText("Przelewy24Off");
+  server.stripe = {
+    ready: true,
+    capabilities: { card_payments: "active", blik_payments: "pending" },
+  };
+  await page.reload();
+  const ways = stripe.getByRole("listitem");
+  await expect(ways).toHaveText(["CardActive", "BLIKWaiting for Stripe", "Przelewy24Off"]);
+  await expect(stripe).toContainText("Apple Pay and Google Pay come with cards");
+  await expect(stripe.getByRole("link", { name: "Payment methods at Stripe" })).toHaveAttribute(
+    "href",
+    "https://dashboard.stripe.com/settings/payment_methods",
+  );
+  await expectAccessible(page, "what Stripe may take");
 });
 
 test("a payment method switched off in its settings reads Off after going back", async ({
@@ -575,7 +599,9 @@ test("an answer for one carrier does not hide what happened to the others", asyn
   checked.release();
   await expect(row(page, "PPL").getByRole("status")).toContainText("accepts this account");
   reloaded.release();
-  await expect(row(page, "Card (Stripe)").getByText("Off", { exact: true })).toBeVisible();
+  await expect(
+    row(page, "Online payment (Stripe)").getByText("Off", { exact: true }),
+  ).toBeVisible();
   await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
   await expect(button(page, "Set up", "Packeta")).toBeVisible();
 });

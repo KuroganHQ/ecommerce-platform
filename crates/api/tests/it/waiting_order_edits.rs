@@ -119,8 +119,8 @@ impl Ctx {
         commerce::refunds::resume(db, payments, urls, tenant, refund).await
     }
 
-    async fn stripe_says(&self, kind: &str, object: Value) {
-        let event = json!({"id": format!("evt_{kind}"), "type": kind, "livemode": false,
+    pub(crate) async fn stripe_says(&self, kind: &str, object: Value) {
+        let event = json!({"id": format!("evt_{}", Uuid::now_v7().simple()), "type": kind, "livemode": false,
                            "account": "acct_1", "data": {"object": object}})
         .to_string();
         let signature = signed(&self.pay, &event);

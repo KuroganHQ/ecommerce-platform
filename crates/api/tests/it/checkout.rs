@@ -250,7 +250,7 @@ async fn guest_checkout_pays_after_a_failed_attempt(db: PgPool) {
     assert_eq!(view["shipping_methods"][0]["price"]["amount_minor"], 7900);
     assert_eq!(
         view["payment_methods"],
-        json!([{"kind": "fake", "name": "Testovací platba",
+        json!([{"kind": "fake", "name": "Testovací platba", "ways": null,
                 "fee": view["payment_methods"][0]["fee"], "selectable": true}])
     );
     // The shop capability is not a checkout capability.

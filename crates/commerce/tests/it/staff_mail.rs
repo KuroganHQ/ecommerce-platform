@@ -188,7 +188,7 @@ async fn a_new_order_reaches_the_people_who_want_it_in_the_shops_language(db: Pg
 async fn an_online_order_is_emailed_once_paid_and_any_other_when_placed(db: PgPool) {
     let f = fixture(&db).await;
     for (method, on_placement, on_payment, said) in [
-        ("stripe", 0, 1, "Platba kartou (zaplaceno)"),
+        ("stripe", 0, 1, "Online platba (zaplaceno)"),
         ("bank_transfer", 1, 0, "Bankovní převod (zatím nezaplaceno)"),
         ("cod", 1, 0, "Dobírka (zatím nezaplaceno)"),
     ] {
