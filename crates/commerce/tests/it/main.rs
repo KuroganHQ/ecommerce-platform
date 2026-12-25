@@ -30,6 +30,7 @@ mod media;
 mod notifications;
 mod ops;
 mod payments;
+mod pickup_points;
 mod platform_link_access;
 mod platform_links;
 mod portability;
