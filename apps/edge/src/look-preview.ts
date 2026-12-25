@@ -9,7 +9,7 @@ const groups = Object.entries(TOKEN_GROUPS).map(
 
 const EDIT = `
   const LOCALE = /^\\/[a-z]{2}(-[A-Z]{2})?(?=\\/|$)/;
-  let editing = false, clicks = 0, shop, asked, mark;
+  let editing = false, clicks = 0, shop, asked, mark, over;
   const read = (path) => {
     const [locale = ""] = LOCALE.exec(location.pathname) ?? [];
     return fetch(locale + "/_p/public" + path).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
@@ -78,14 +78,17 @@ const EDIT = `
     }
     if (place && click === clicks) parent.postMessage({ type: "edit-place", place }, admin);
   };
-  const outline = ({ target }) => {
-    if (!mark) return;
-    const [place, box] = (editing && placeOf(target)) || [];
+  const outline = () => {
+    const [place, box] = (editing && over && placeOf(over)) || [];
     mark.togglePopover(false);
     if (!place || place.kind === "theme") return;
     const { left, top, width, height } = box.getBoundingClientRect();
     Object.assign(mark.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
     mark.togglePopover(true);
+  };
+  const follow = (e) => {
+    over = e.target;
+    outline();
   };
   const edit = (on) => {
     editing = on;
@@ -96,9 +99,9 @@ const EDIT = `
       mark.popover = "manual";
       mark.style.cssText = "position:fixed;margin:0;padding:0;border:2px solid #1f75cb;outline:2px solid #fff;background:none;box-sizing:border-box;pointer-events:none;overflow:visible";
       document.body.append(mark);
-      addEventListener("pointerover", outline);
-      addEventListener("focusin", outline);
-      addEventListener("scroll", () => mark.togglePopover(false), true);
+      addEventListener("pointerover", follow);
+      addEventListener("focusin", follow);
+      addEventListener("scroll", outline, true);
     }
     mark?.togglePopover(false);
   };

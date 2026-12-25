@@ -1154,6 +1154,24 @@ test("a click in the preview opens the field of what was clicked", async ({ page
   expect(s.saves, "looking for a field changes nothing").toEqual([]);
 });
 
+test("the mark stays on what is under the mouse while the preview scrolls", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const shown = inFrame(page);
+  await shown.locator("body").evaluate((body) => {
+    body.style.minHeight = "5000px";
+  });
+  const picture = shown.locator("section").first().locator("img");
+  const mark = shown.locator("[data-edit-mark]");
+  await picture.hover();
+  await expect(mark).toBeVisible();
+  await page.mouse.wheel(0, 10);
+  await expect.poll(() => shown.locator("html").evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect(mark).toBeVisible();
+  const top = async (at: Locator) => (await at.boundingBox())?.y ?? 0;
+  await expect.poll(async () => Math.abs((await top(mark)) - (await top(picture)))).toBeLessThan(2);
+});
+
 test("what has its own page takes one more press, and nothing in the frame opens it", async ({
   page,
 }) => {
