@@ -324,8 +324,7 @@ pub(crate) async fn per_payment(
     order_id: Uuid,
     parts: &[(Option<Uuid>, i64)],
 ) -> Result<Vec<(Uuid, i64)>, Error> {
-    let mut payments = payments::refundable(tx, &[order_id]).await?;
-    payments.retain(|p| p.retained);
+    let payments = kept_payments(tx, order_id).await?;
     let bought_later: HashMap<Uuid, Uuid> = sqlx::query!(
         r#"SELECT (l->>'id')::uuid AS "line!", e.paid_attempt_id AS "attempt!"
            FROM order_edits e, jsonb_array_elements(e.after->'lines') l
@@ -363,13 +362,19 @@ pub(crate) async fn per_payment(
     Ok(shares)
 }
 
-async fn ensure_no_part_owed(
+async fn kept_payments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Refundable>, Error> {
+    let mut payments = payments::refundable(tx, &[order_id]).await?;
+    payments.retain(|p| p.retained);
+    Ok(payments)
+}
+
+async fn owed_parts(
     tx: &mut TenantTx,
     order_id: Uuid,
     payments: &[Refundable],
-) -> Result<(), Error> {
-    let owed = sqlx::query!(
-        "SELECT attempt_id, amount_minor FROM refunds r
+) -> Result<Vec<Uuid>, Error> {
+    let failed = sqlx::query!(
+        "SELECT id, attempt_id, amount_minor FROM refunds r
          WHERE order_id = $1 AND status = 'failed' AND retry_of IS NULL
            AND (credit_note_id IS NOT NULL OR edit_id IS NOT NULL)
            AND NOT EXISTS (SELECT FROM refunds again
@@ -378,12 +383,24 @@ async fn ensure_no_part_owed(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let can_be_retried = owed.iter().any(|r| {
+    let can_be_retried = |attempt: Uuid, amount: i64| {
         payments
             .iter()
-            .any(|p| p.attempt_id == r.attempt_id && p.left() >= r.amount_minor)
-    });
-    if can_be_retried {
+            .any(|p| p.attempt_id == attempt && p.left() >= amount)
+    };
+    Ok(failed
+        .into_iter()
+        .filter(|r| can_be_retried(r.attempt_id, r.amount_minor))
+        .map(|r| r.id)
+        .collect())
+}
+
+async fn ensure_no_part_owed(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    payments: &[Refundable],
+) -> Result<(), Error> {
+    if !owed_parts(tx, order_id, payments).await?.is_empty() {
         return Err(Error::Conflict {
             code: "refund_part_failed",
             detail: "a part of an earlier refund failed; try that part again first".into(),
@@ -1339,6 +1356,8 @@ pub async fn list(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<RefundView>, 
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
+    let payments = kept_payments(tx, order_id).await?;
+    let owed = owed_parts(tx, order_id, &payments).await?;
     sqlx::query!(
         "SELECT id, amount_minor, currency, status, reason, iban, credit_note_id, withdrawal_id,
                 edit_id, created_by, created_at
@@ -1355,6 +1374,7 @@ pub async fn list(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<RefundView>, 
             id: r.id,
             amount: Money::new(r.amount_minor, currency).view(Locale::from_tag(&locale)),
             status: r.status,
+            owed: owed.contains(&r.id),
             reason: r.reason,
             iban: r.iban,
             credit_note_id: r.credit_note_id,
@@ -1373,6 +1393,8 @@ pub struct RefundView {
     pub amount: MoneyView,
     /// `pending`, `succeeded`, `failed`.
     pub status: String,
+    /// The payout failed and can be tried again: the customer still has to get this money.
+    pub owed: bool,
     pub reason: Option<String>,
     /// Bank refunds: the account to pay.
     pub iban: Option<String>,
