@@ -709,7 +709,6 @@ pub async fn init(
         currency: a.currency.clone(),
         return_path: payer.order_page.to_owned(),
     };
-    // The provider call runs outside any transaction.
     let intent = match a.method {
         MethodKind::Fake => {
             payments
