@@ -155,7 +155,16 @@ fn account() -> Value {
 fn carriers(url: &str) -> Carriers {
     let key = Some(Arc::new(SecretBox::new(&[5; 32])));
     let gls = format!("{url}/COUNTRY");
-    Carriers::new(url.into(), url.into(), url.into(), gls, url.into(), key).unwrap()
+    Carriers::new(
+        url.into(),
+        url.into(),
+        url.into(),
+        gls,
+        url.into(),
+        url.into(),
+        key,
+    )
+    .unwrap()
 }
 
 async fn setup(db: PgPool) -> Ctx {
@@ -402,6 +411,7 @@ async fn a_check_tells_a_refused_login_from_a_silent_gls(db: PgPool) {
     let secrets = Some(Arc::new(SecretBox::new(&[5; 32])));
     c.phone.s.carriers = Some(
         commerce::carriers::Carriers::new(
+            nowhere(),
             nowhere(),
             nowhere(),
             nowhere(),

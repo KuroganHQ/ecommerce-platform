@@ -131,6 +131,16 @@ const newShop = () => ({
       { ...sender, key: "parcel_size", kind: "parcel_size", max_length: 1 },
     ],
   }),
+  dpd_cz: carrier("dpd_cz", {
+    services: ["dpd_cz_address"],
+    countries: ["CZ", "SK"],
+    currencies: ["CZK", "EUR"],
+    fields: [
+      secret("api_key", "password", 1, 500),
+      { ...sender, key: "customer_number", min_length: 11, max_length: 12 },
+      { ...sender, key: "address_id", max_length: 18 },
+    ],
+  }),
   stripe: payment("stripe", true, true),
   bank_transfer: payment("bank_transfer", true, false),
   cod: payment("cod", false, false),
@@ -434,6 +444,23 @@ test("InPost is set up by keyboard, with the usual size of a parcel", async ({ p
     shop: "a",
     call: "PUT account inpost",
     body: { settings: { organization_id: "1001", token: "secret", parcel_size: "B" } },
+  });
+});
+
+test("DPD is set up by keyboard and says which contract it is for", async ({ page }) => {
+  const server = await open(page);
+  await expect(row(page, "DPD")).toContainText("contract with DPD in Czechia");
+  await button(page, "Set up", "DPD").press("Enter");
+  await expect(row(page, "DPD").getByLabel("API key")).toBeFocused();
+  for (const value of ["secret", "12345678901", "2001"]) {
+    await page.keyboard.type(value);
+    await page.keyboard.press("Tab");
+  }
+  await saveAndCheck(page, "DPD");
+  expect(server.calls.at(-2)).toEqual({
+    shop: "a",
+    call: "PUT account dpd_cz",
+    body: { settings: { api_key: "secret", customer_number: "12345678901", address_id: "2001" } },
   });
 });
 

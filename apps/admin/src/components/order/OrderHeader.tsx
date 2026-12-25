@@ -18,7 +18,9 @@ import { needsRefundIban } from "../../lib/fulfillment.ts";
 import { useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
+  dpdLabel,
   labelProblemOf,
+  lockOf,
   type OrderStep,
   orderSteps,
   PARCEL_SIZES,
@@ -78,8 +80,9 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     return open.some((w) => !w.goods_received_at) ? "waiting" : undefined;
   };
 
-  const blocking = () =>
-    props.data.shipments.find((s) => s.blocks_new_label)?.carrier_ref ?? undefined;
+  const blocker = () => props.data.shipments.find((s) => s.blocks_new_label);
+  const blocking = () => blocker()?.carrier_ref ?? undefined;
+  const lock = () => lockOf(blocker()?.carrier ?? "");
   const run = createMutation(() => ({
     mutationFn: async (step: Exclude<OrderStep, "refund" | CashStep>) => {
       const params = { header: tenantHeader(), path: { id: order().id } };
@@ -129,14 +132,14 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     },
     onError: (error) => {
       const problem = labelProblemOf(error);
-      if (problem && !(problem === "cancelled_label_maybe_paid" && asked() === "create_label"))
+      if (problem && !(problem.startsWith("cancelled_label_") && asked() === "create_label"))
         setAsked(undefined);
       void refresh();
     },
   }));
   const start = (step: Exclude<OrderStep, CashStep>) => {
     run.reset();
-    const ask = step === "cancel_label" && !paid() ? undefined : question(step);
+    const ask = step === "cancel_label" && !paid() && !dpd() ? undefined : question(step);
     if (step === "refund") setRefunding(true);
     else if (!ask) run.mutate(step);
     else {
@@ -160,14 +163,18 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     return asked() === "cancel_label" ? t("orders.keepLabel") : t("common.cancel");
   };
   const paid = () => paidLabel(props.data.shipments);
+  const dpd = () => dpdLabel(props.data.shipments);
   const mayCreate = () => validWeight() && lookedAt() === blocking();
   const confirmation = (): string | undefined => {
     const label = paid();
-    const maybe = label && t("fulfillment.maybePaidLabel", { parcel: label.parcel });
+    const parcel = dpd();
+    const maybe = parcel
+      ? t("fulfillment.dpdLabelStays", { parcel })
+      : label && t("fulfillment.maybePaidLabel", { parcel: label.parcel });
     switch (asked()) {
       case "create_label":
         return blocking() && !run.error
-          ? t("errors.cancelled_label_maybe_paid", { parcel: blocking() ?? "" })
+          ? t(`errors.${lock()}`, { parcel: blocking() ?? "" })
           : undefined;
       case "cancel_label":
         return label?.certain ? t("fulfillment.paidLabelConfirm") : maybe;
@@ -359,7 +366,12 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
             <Show when={blocking()}>
               {(parcel) => (
                 <Checkbox
-                  label={t("fulfillment.lookedAtInPost", { parcel: parcel() })}
+                  label={t(
+                    lock() === "cancelled_label_still_valid"
+                      ? "fulfillment.dpdLabelDestroyed"
+                      : "fulfillment.lookedAtInPost",
+                    { parcel: parcel() },
+                  )}
                   checked={lookedAt() === parcel()}
                   onChange={(yes) => setLookedAt(yes ? parcel() : undefined)}
                 />

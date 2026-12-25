@@ -175,7 +175,10 @@ async fn stand_in() -> (String, Shared) {
 fn carriers(url: &str) -> Option<commerce::carriers::Carriers> {
     let url = || url.to_owned();
     let secrets = Some(Arc::new(SecretBox::new(&[5; 32])));
-    Some(commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), secrets).unwrap())
+    Some(
+        commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), url(), secrets)
+            .unwrap(),
+    )
 }
 
 struct Ctx {

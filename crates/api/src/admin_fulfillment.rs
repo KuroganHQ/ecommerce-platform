@@ -112,7 +112,7 @@ async fn start_processing(
     responses(
         (status = 201, body = ShipmentView),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured | cancelled_label_maybe_paid (`field`: send it as `confirmed_parcel`)", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured | cancelled_label_maybe_paid | cancelled_label_still_valid (`field`: send it as `confirmed_parcel`)", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, description = "the carrier is unavailable", body = platform::Problem, content_type = "application/problem+json"),
     )
@@ -151,7 +151,7 @@ async fn create_label(
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
-        (status = 409, description = "no_shipment | already_shipped | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown (all three: cancelled here only)", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "no_shipment | already_shipped | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: cancelled here only)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_label(
@@ -295,7 +295,7 @@ async fn returned_to_sender(
     responses(
         (status = 200, body = CancelOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown (all three: the order is cancelled)", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_order(

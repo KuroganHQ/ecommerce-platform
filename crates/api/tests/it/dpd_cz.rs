@@ -140,7 +140,8 @@ impl Ctx {
         let url = || url.clone();
         let secrets = Some(Arc::new(SecretBox::new(&[5; 32])));
         phone.s.carriers = Some(
-            commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), secrets).unwrap(),
+            commerce::carriers::Carriers::new(url(), url(), url(), url(), url(), url(), secrets)
+                .unwrap(),
         );
         testkit::staff(&runtime, phone.shop.tenant, "owner", "owner").await;
         Self {
@@ -472,7 +473,7 @@ async fn dpd_gets_the_whole_address_and_a_refusal_can_be_put_right(db: PgPool) {
     assert_eq!(info["name2"], "omezeným");
     assert_eq!(info["contact"]["person"], "Jana Nováková");
     assert!(info["contact"]["email"].as_str().unwrap().contains('@'));
-    assert_eq!(info["contact"].get("phone"), None);
+    assert_eq!(info["contact"]["phone"], "+420 777 123 456");
     assert_eq!(
         sent["receiver"]["address"],
         json!({"street": "Náměstí Československých legionářů", "houseNumber": "1234/56a",
@@ -504,6 +505,6 @@ async fn dpd_is_offered_to_czechia_and_slovakia_without_cash_for_now(db: PgPool)
     let method = order["shipping"]["method_id"].clone();
     order = c.phone.order("cod");
     order["shipping"] = json!({ "method_id": method });
-    let (status, body) = c.place(&order, "cash").await;
-    assert_eq!(code(&(status, body)), (422, "cod_not_allowed"));
+    let refused = c.phone.preview(&order).await;
+    assert_eq!(code(&refused), (422, "cod_not_allowed"));
 }
