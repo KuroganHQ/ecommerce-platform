@@ -42,7 +42,6 @@ fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Op
     }
 }
 
-/// A provider that is asked how a payment ended.
 pub(crate) trait Asked {
     const PROVIDER: ProviderKind;
     async fn status(&self, payment: &str) -> Result<Answer, Error>;
@@ -192,7 +191,7 @@ pub(crate) async fn heard(
     .fetch_optional(&mut *tx)
     .await?;
     if provider == ProviderKind::Besteron && known.as_ref().is_some_and(|a| a.status != "pending") {
-        besteron::connection::not_over_after_all(&mut tx, payment).await?;
+        besteron::connection::let_running_out_be_news_again(&mut tx, payment).await?;
     }
     let first = known.is_some_and(|a| a.first_authorised && a.edit_id.is_none());
     let owes = matches!(order.payment_status.as_str(), "unpaid" | "failed");

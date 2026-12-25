@@ -1,6 +1,3 @@
-//! Answers as Besteron documents them. Besteron cannot cancel: a payment nobody touched is over
-//! by itself when the deadline asks, and only the question of an opened link still finds it open.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

@@ -51,7 +51,8 @@ pub struct AccountCheck {
     /// when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
     /// ours, or one of Besteron's keys.
     pub part: Option<String>,
-    /// The banks customers can pay from under the contract (TatraPay).
+    /// The banks customers can pay from under the contract (TatraPay), or the codes of the ticked
+    /// methods (Besteron).
     pub banks: Vec<String>,
     pub at: DateTime<Utc>,
 }

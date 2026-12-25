@@ -36,7 +36,6 @@ const partOf = (f: Field) => (f.group ? f.key.slice(f.group.length + 1) : f.key)
 export const labelOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_label`);
 export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_help`);
 
-/** A currency or a code; the name of the field where the code is one. */
 export function refusedPart(m: Module): string {
   const part = m.check?.part ?? "";
   const field = m.fields.find((f) => f.key.toUpperCase() === part);

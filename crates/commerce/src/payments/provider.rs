@@ -47,12 +47,9 @@ pub struct Start {
 
 pub(crate) enum Cancel {
     Cancelled,
-    /// Over by its own time. The provider is asked once more later, money may still come.
     RanOut,
     TooLate,
-    AlreadyPaid {
-        success: Message,
-    },
+    AlreadyPaid { success: Message },
 }
 
 pub(crate) struct Payout {

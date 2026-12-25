@@ -30,7 +30,6 @@ const CURRENCIES: &[Currency] = &[Currency::Eur, Currency::Czk];
 
 pub(crate) struct Offered {
     pub code: &'static str,
-    /// `None`: a card, which has a word in every language.
     pub name: Option<&'static str>,
     pub currencies: &'static [Currency],
 }
@@ -200,7 +199,6 @@ fn token_key(service: Service, account: &Account) -> [u8; 32] {
 }
 
 impl Besteron {
-    /// `SERVICE` in `api` stands for the name of one of Besteron's services.
     pub fn new(api: &str, notify_url: Option<&str>) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -229,8 +227,6 @@ impl Besteron {
         format!("{}/{path}", self.api.replace("SERVICE", service.host()))
     }
 
-    /// Proves both keys and that payments may be asked for. Starts no payment, and cannot tell
-    /// which methods the contract has.
     pub async fn check(&self, account: &Account) -> Checked {
         self.forget(Service::Gate, account);
         self.forget(Service::Passive, account);

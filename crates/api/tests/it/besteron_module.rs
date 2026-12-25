@@ -18,7 +18,6 @@ const API_KEY: &str = "right-api-key";
 
 type Asked = Arc<Mutex<Vec<String>>>;
 
-/// Answers as Besteron documents them; `passive` is what the question for a payment gets.
 async fn stand_in(passive: StatusCode) -> (String, Asked) {
     let asked = Asked::default();
     let seen = asked.clone();

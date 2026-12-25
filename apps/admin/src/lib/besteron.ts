@@ -1,4 +1,3 @@
-/** Codes of Besteron, in the order the server keeps them. Names are brands. */
 export const BESTERON_METHODS = {
   EUR: {
     TATRSKBX: "Tatra banka",

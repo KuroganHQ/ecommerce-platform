@@ -233,8 +233,10 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
     Ok(processed)
 }
 
-/// When it runs out again, that is news and not the same word once more.
-pub(crate) async fn not_over_after_all(tx: &mut TenantTx, payment: &str) -> Result<(), Error> {
+pub(crate) async fn let_running_out_be_news_again(
+    tx: &mut TenantTx,
+    payment: &str,
+) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE platform.provider_events SET event_id = event_id || ':' || id
          WHERE provider = 'besteron' AND event_id = $1 AND processed_at IS NOT NULL",
@@ -245,19 +247,21 @@ pub(crate) async fn not_over_after_all(tx: &mut TenantTx, payment: &str) -> Resu
     Ok(())
 }
 
-/// The ticked methods, as the last check stored them beside the sealed keys.
 pub(crate) async fn ways(
     tx: &mut TenantTx,
     currency: Currency,
     locale: &str,
 ) -> Result<Vec<String>, Error> {
-    let codes =
+    let ticked_at_last_check =
         sqlx::query_scalar!("SELECT check_banks FROM carrier_accounts WHERE carrier = 'besteron'");
-    let codes = codes.fetch_optional(&mut **tx).await?.unwrap_or_default();
+    let ticked_at_last_check = ticked_at_last_check
+        .fetch_optional(&mut **tx)
+        .await?
+        .unwrap_or_default();
     let offered = PAYMENT_METHODS
         .iter()
         .filter(|m| m.currencies.contains(&currency));
-    let offered = offered.filter(|m| codes.iter().any(|code| code == m.code));
+    let offered = offered.filter(|m| ticked_at_last_check.iter().any(|code| code == m.code));
     let card = || messages::text(locale, &name_key(MethodKind::Stripe, Some("card"))).to_owned();
     Ok(offered
         .map(|m| m.name.map_or_else(card, str::to_owned))
