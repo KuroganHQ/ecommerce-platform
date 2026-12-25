@@ -221,14 +221,14 @@ pub(crate) fn reference(req: &ShipmentRequest) -> String {
     format!("{}-{}", req.reference, &id[id.len() - 8..])
 }
 
-fn cash(from: &str, req: &ShipmentRequest, minor: i64) -> Result<Value, Error> {
-    let (currency, max, limit) = match (from, req.country.as_str()) {
+fn cash(from: &str, to: &str, sent: &str, minor: i64) -> Result<Value, Error> {
+    let (currency, max, limit) = match (from, to) {
         ("HU", "HU") => ("HUF", 200_000_000, "2\u{a0}000\u{a0}000 HUF"),
         (_, "HU") => ("HUF", 49_999_500, "499\u{a0}995 HUF"),
         (_, "SK") => ("EUR", 265_550, "2\u{a0}655,50 EUR"),
         _ => ("CZK", 6_000_000, "60\u{a0}000 CZK"),
     };
-    if req.currency != currency {
+    if sent != currency {
         let detail = format!("cash on delivery there is in {currency}");
         return Err(told("cod_currency_refused", &detail));
     }
@@ -285,7 +285,7 @@ pub(crate) async fn announce(
             "ServiceList": [],
     });
     if let Some(minor) = req.cod_minor {
-        parcel["CODAmount"] = cash(s.get(COUNTRY), req, minor)?;
+        parcel["CODAmount"] = cash(s.get(COUNTRY), &req.country, &req.currency, minor)?;
         parcel["CODCurrency"] = json!(req.currency);
         parcel["CODReference"] = json!(req.reference);
     }
@@ -460,6 +460,38 @@ pub(crate) async fn track(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collects_cash_in_the_money_and_up_to_the_limit_of_each_country() {
+        for (from, to, currency, most, sent) in [
+            ("CZ", "CZ", "CZK", 6_000_049, 60_000.0),
+            ("CZ", "SK", "EUR", 265_550, 2_655.5),
+            ("SK", "HU", "HUF", 49_999_549, 499_995.0),
+            ("HU", "HU", "HUF", 200_000_049, 2_000_000.0),
+        ] {
+            let at = |minor| cash(from, to, currency, minor);
+            assert_eq!(at(most).unwrap().as_f64(), Some(sent), "{from} {to}");
+            assert_eq!(at(most + 1).unwrap_err().code(), "cod_over_limit");
+            assert_eq!(
+                cash(from, to, "PLN", 100).unwrap_err().code(),
+                "cod_currency_refused"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_statuses_of_the_document() {
+        for (code, is) in [
+            ("51", Tracked::Announced),
+            ("56", Tracked::InTransit),
+            ("58", Tracked::Delivered),
+            ("40", Tracked::Returned),
+            ("42", Tracked::Cancelled),
+            ("401", Tracked::InTransit),
+        ] {
+            assert_eq!(state(code), is, "{code}");
+        }
+    }
 
     #[test]
     fn splits_the_house_number_off_the_street() {
