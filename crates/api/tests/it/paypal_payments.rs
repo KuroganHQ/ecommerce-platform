@@ -728,7 +728,7 @@ async fn a_refused_key_holds_the_account_for_8_days_at_most(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_account_that_is_gone_can_be_entered_again_while_a_payment_is_open(db: PgPool) {
-    let c = shop(&db, "gone-account").await;
+    let c = shop(&db, "gone").await;
     let (_, attempt, _) = started(&c).await;
     c.sql(
         "DELETE FROM carrier_accounts WHERE carrier = 'paypal' AND $1 IS NOT NULL",
