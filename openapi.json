@@ -3229,60 +3229,6 @@
         ]
       }
     },
-    "/admin/v1/carriers/{carrier}": {
-      "delete": {
-        "tags": [
-          "fulfillment"
-        ],
-        "operationId": "delete_carrier",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "carrier",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/CarrierKind"
-            }
-          }
-        ],
-        "responses": {
-          "204": {},
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "staff_jwt": []
-          }
-        ]
-      }
-    },
     "/admin/v1/categories": {
       "get": {
         "tags": [
@@ -9301,12 +9247,12 @@
         ]
       }
     },
-    "/admin/v1/modules/{carrier}/account": {
+    "/admin/v1/modules/{key}/account": {
       "put": {
         "tags": [
           "fulfillment"
         ],
-        "summary": "Stores a carrier's account. Secrets are sealed and never returned; an empty one keeps the\nstored value. The new account has to be checked again.",
+        "summary": "Stores a module's account. Secrets are sealed and never returned; an empty one keeps the\nstored value. Fields of one `group` go together: a group that is not sent stays as it is, and\none sent with its stored field emptied is removed. The new account has to be checked again.",
         "operationId": "put_module_account",
         "parameters": [
           {
@@ -9320,11 +9266,12 @@
             }
           },
           {
-            "name": "carrier",
+            "name": "key",
             "in": "path",
+            "description": "The `key` of a module with fields",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/CarrierKind"
+              "type": "string"
             }
           }
         ],
@@ -9366,6 +9313,15 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "invalid_carrier_account",
             "content": {
@@ -9382,14 +9338,77 @@
             "staff_jwt": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Deletes a module's account and switches it off.",
+        "operationId": "disconnect_module",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The `key` of a module with fields",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
       }
     },
-    "/admin/v1/modules/{carrier}/check": {
+    "/admin/v1/modules/{key}/check": {
       "post": {
         "tags": [
           "fulfillment"
         ],
-        "summary": "Asks the carrier whether it accepts the stored account and stores the answer with its time.",
+        "summary": "Asks the carrier or payment provider whether it accepts the stored account and stores the\nanswer with its time.",
         "operationId": "check_module",
         "parameters": [
           {
@@ -9403,11 +9422,12 @@
             }
           },
           {
-            "name": "carrier",
+            "name": "key",
             "in": "path",
+            "description": "The `key` of a module with fields",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/CarrierKind"
+              "type": "string"
             }
           }
         ],
@@ -9439,6 +9459,15 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "carrier_not_configured, carrier_account_changed",
             "content": {
@@ -9457,12 +9486,12 @@
         ]
       }
     },
-    "/admin/v1/modules/{carrier}/enabled": {
+    "/admin/v1/modules/{key}/enabled": {
       "put": {
         "tags": [
           "fulfillment"
         ],
-        "summary": "Switches a carrier on or off for new orders. On needs a passed check of the present account;\norders placed before keep their label and tracking either way.",
+        "summary": "Switches a module on or off for new orders. On needs a passed check of the present account;\norders placed before keep their label and tracking either way.",
         "operationId": "switch_module",
         "parameters": [
           {
@@ -9476,11 +9505,12 @@
             }
           },
           {
-            "name": "carrier",
+            "name": "key",
             "in": "path",
+            "description": "The `key` of a module with fields",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/CarrierKind"
+              "type": "string"
             }
           }
         ],
@@ -9514,6 +9544,15 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27933,6 +27972,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of the account that was refused: the currency of a point of sale."
+          },
           "result": {
             "$ref": "#/components/schemas/CheckResult"
           }
@@ -36251,6 +36297,17 @@
           "max_length"
         ],
         "properties": {
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency",
+                "description": "Fields of one currency stand together: filled in as a whole, or left empty."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "type": "string"
           },

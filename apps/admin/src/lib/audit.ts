@@ -216,9 +216,14 @@ function deed(e: Entry): string | undefined {
   const diff = fields(e.diff);
   const kind = fields(diff?.after ?? diff?.before)?.kind ?? e.record?.page_kind;
   const change = pick(["created", "updated", "deleted"], e.action.replace("page.", ""));
-  return change && kind === "blog_post"
-    ? t(`audit.didArticle.${change}`)
-    : t(`audit.did.${e.action}`);
+  if (change && kind === "blog_post") return t(`audit.didArticle.${change}`);
+  const step = pick(
+    ["updated", "removed", "switched_on", "switched_off"],
+    e.action.replace("carrier_account.", ""),
+  );
+  if (step && e.entity === "carrier_account" && e.entity_id === "payu")
+    return t(`audit.didProvider.${step}`);
+  return t(`audit.did.${e.action}`);
 }
 
 export function sentence(e: Entry): Sentence {

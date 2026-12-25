@@ -64,6 +64,20 @@ describe("activity log", () => {
     });
   });
 
+  it("calls PayU a payment provider and a carrier a carrier", () => {
+    const connected = (entity_id: string) =>
+      sentence(entry({ action: "carrier_account.updated", entity: "carrier_account", entity_id }));
+    expect(connected("payu")).toMatchObject({
+      did: "Changed the connection to payment provider",
+      record: "PayU",
+      href: "/settings/modules",
+    });
+    expect(connected("ppl")).toMatchObject({
+      did: "Changed the connection to carrier",
+      record: "PPL",
+    });
+  });
+
   it("takes the name from the change when the record is gone, and does not link to it", () => {
     expect(
       sentence(

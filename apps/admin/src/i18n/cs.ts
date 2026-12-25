@@ -3276,6 +3276,12 @@ export const cs: Dictionary = {
         restored: "Vráceny starší barvy, písma a zaoblení",
       },
     },
+    didProvider: {
+      updated: "Upraveno propojení s platební bránou",
+      removed: "Zrušeno propojení s platební bránou",
+      switched_on: "Zapnuta platební brána",
+      switched_off: "Vypnuta platební brána",
+    },
     formerUntil: "Bývalý člen týmu (poslední záznam {{at}})",
     scheduledFor: "naplánováno na {{at}}",
     search: "Číslo objednávky, produkt, e-mail, kód…",
@@ -5282,11 +5288,12 @@ export const cs: Dictionary = {
   modules: {
     title: "Dopravci a platby",
     description: "Co může obchod nabídnout v pokladně a jestli to běží.",
-    adminOnly: "Nastavit, zapnout a vypnout dopravce může jen vlastník nebo administrátor.",
+    adminOnly: "Nastavit, zapnout a vypnout dopravce a PayU může jen vlastník nebo administrátor.",
     carriers: "Dopravci",
     carriersDesc: "Nastavte svůj účet u dopravce, ověřte ho a dopravce zapněte.",
     payments: "Platební metody",
-    paymentsDesc: "Nastavíte je a zapnete v nastavení plateb.",
+    paymentsDesc:
+      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU přímo tady.",
     paymentSettings: "Nastavení plateb",
     stripeOffers: "Co nabízí váš účet Stripe",
     offer_offered: "Nabízí se",
@@ -5391,5 +5398,41 @@ export const cs: Dictionary = {
     gls_sender_label_label: "Odesílatel",
     gls_sender_label_help:
       "Název na štítku. Jako adresu odesílatele použijeme adresu vaší firmy ze stránky Právní údaje a spuštění, i když balíky předáváte jinde.",
+    oneCurrency: "Vyplňte aspoň jednu měnu.",
+    payu_name: "PayU",
+    payu_about:
+      "Bankovní tlačítka jako TatraPay a SporoPay, karta a BLIK. Platí se na stránce PayU. Zákazníci si PayU zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
+    payu_pos_id_label: "POS ID",
+    payu_pos_id_help:
+      "Jen číslice. Přihlaste se do PayU, otevřete svůj obchod a jeho platební místo (POS) pro tuto měnu. PayU mu říká také client_id. Pokud v této měně neprodáváte, nechte všechna tři pole prázdná. Když vymažete uložené POS ID, měna se odebere i s klíči.",
+    payu_client_secret_label: "Tajný klíč klienta (client_secret)",
+    payu_client_secret_help:
+      "32 znaků. Na stejném místě v části Protokol OAuth jako client_secret.",
+    payu_second_key_label: "Druhý klíč",
+    payu_second_key_help:
+      "32 znaků. Na stejném místě jako Druhý klíč (MD5). Ověření nepozná, jestli je správný, zkopírujte ho proto pečlivě.",
+    pay_result_passed:
+      "{{carrier}} tyto klíče přijímá (ověřeno {{date}}). Druhý klíč a měnu platebních míst takto ověřit nejde.",
+    pay_result_none: "{{carrier}}: účet zatím nikdo neověřil",
+    pay_result_refused: "{{carrier}}: platební místo pro {{part}} bylo odmítnuto ({{date}})",
+    pay_result_unreachable: "{{carrier}} neodpovídá ({{date}})",
+    pay_result_missing: "{{carrier}}: zapnuto, ale nenastaveno",
+    pay_advice_none: "Ověřte připojení a uvidíte, jestli funguje.",
+    pay_advice_refused:
+      "Zvolte Změnit účet, zkopírujte z PayU znovu POS ID a tajný klíč klienta pro {{part}} a uložte.",
+    pay_advice_unreachable:
+      "Váš účet může být v pořádku, jen {{carrier}} neodpovědělo. Ověřte připojení znovu za pár minut.",
+    pay_advice_missing: "Nastavte účet, nebo {{carrier}} vypněte.",
+    pay_then_on: "{{carrier}} je zapnuté, ale zákazníci si ho zatím nemohou vybrat.",
+    pay_then_ready: "Teď ho můžete zapnout. Zákazníci si ho zatím nemohou vybrat.",
+    pay_then_still: "Zůstává zapnuté. Zákazníci si ho zatím nemohou vybrat.",
+    pay_then_blocked: "Zapnout ho půjde, až ověření projde.",
+    pay_then_failing: "Zůstává zapnuté. Zákazníci si ho zatím nemohou vybrat.",
+    pay_offTitle: "Vypnout {{carrier}}?",
+    pay_offDesc:
+      "Účet zůstane uložený. Zákazníci si {{carrier}} zatím nemohou vybrat, takže se pro ně nic nezmění.",
+    pay_disconnectTitle: "Odpojit {{carrier}}?",
+    pay_disconnectDesc:
+      "Uložený účet se smaže i s klíči a {{carrier}} se zároveň vypne. Pokud ho budete chtít znovu používat, zadáte klíče znovu.",
   },
 };
