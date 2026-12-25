@@ -866,6 +866,32 @@ async fn gls_collects_cash_up_to_its_limit(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_courier_asks_no_cash_for_an_order_paid_in_the_shop(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    let asked = async || {
+        let made = c.label(&path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        c.ok(Call::delete(&path)).await;
+        let gls = c.gls.lock().unwrap();
+        let mut sent = gls.calls.iter().filter(|(m, _)| m.ends_with(PREPARE));
+        let parcel = &sent.next_back().unwrap().1["ParcelList"][0];
+        ["CODAmount", "CODCurrency", "CODReference"].map(|key| !parcel[key].is_null())
+    };
+    assert_eq!(asked().await, [true; 3], "still owed");
+    let paid = json!({"tender": "cash", "collector": "merchant"});
+    c.ok(Call::post(
+        &format!("/admin/v1/orders/{id}/cod/collect"),
+        paid,
+    ))
+    .await;
+    assert_eq!(asked().await, [false; 3], "paid");
+    c.run("UPDATE orders SET payment_status = 'partially_refunded'")
+        .await;
+    assert_eq!(asked().await, [false; 3], "partly paid back");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn staff_can_tell_what_gls_wants_corrected(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     for (number, told, field) in [
