@@ -23,6 +23,7 @@ import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "s
 import { EstimateNote } from "../components/EstimateNote.tsx";
 import { lostSections } from "../components/home/names.ts";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { LookChange } from "../components/theme/LookChange.tsx";
 import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -41,7 +42,7 @@ import {
 } from "../lib/experiments.ts";
 import { HERO_LIMITS } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets, useThemeAiRuns, useThemeVersion } from "../lib/queries.ts";
+import { useLook, useMarkets, useThemeAiRuns, useThemeVersion } from "../lib/queries.ts";
 import { runTone } from "../lib/themes.ts";
 
 type Experiment = Schemas["Experiment"];
@@ -484,6 +485,8 @@ function ExperimentDetail(props: { id: string }) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: tenantKey("experiments") }),
         qc.invalidateQueries({ queryKey: key() }),
+        qc.invalidateQueries({ queryKey: tenantKey("look") }),
+        a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("look-versions") }),
         a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") }),
         a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("insights") }),
       ]);
@@ -507,18 +510,25 @@ function ExperimentDetail(props: { id: string }) {
     return state?.state === "winner" && state.arm === "variant";
   };
   const canPromote = (e: Experiment) => e.change.kind !== "component" && promotable(e);
-  const promote = (e: Experiment) =>
-    e.change.kind === "theme"
-      ? {
-          label: t("experiments.actions.promoteTheme", { number: e.change.revision_number }),
-          title: t("experiments.actions.promoteThemeTitle", { number: e.change.revision_number }),
-          body: t("experiments.actions.promoteThemeBody", { number: e.change.revision_number }),
-        }
-      : {
-          label: t("experiments.actions.promoteHero"),
-          title: t("experiments.actions.promoteHeroTitle"),
-          body: t("experiments.actions.promoteHeroBody"),
-        };
+  const promote = (e: Experiment) => {
+    if (e.change.kind === "theme")
+      return {
+        label: t("experiments.actions.promoteTheme", { number: e.change.revision_number }),
+        title: t("experiments.actions.promoteThemeTitle", { number: e.change.revision_number }),
+        body: t("experiments.actions.promoteThemeBody", { number: e.change.revision_number }),
+      };
+    if (e.change.kind === "look")
+      return {
+        label: t("experiments.actions.promoteLook"),
+        title: t("experiments.actions.promoteLookTitle"),
+        body: t("experiments.actions.promoteLookBody"),
+      };
+    return {
+      label: t("experiments.actions.promoteHero"),
+      title: t("experiments.actions.promoteHeroTitle"),
+      body: t("experiments.actions.promoteHeroBody"),
+    };
+  };
 
   const decide = () => (
     <Show when={can("admin") && experiment()}>
@@ -705,17 +715,37 @@ function ExperimentDetail(props: { id: string }) {
 
 function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | undefined }) {
   const change = () => props.experiment.change;
+  const lookTokens = () => {
+    const c = change();
+    return c.kind === "look" ? c.tokens : undefined;
+  };
+  const live = useLook(() => Boolean(lookTokens()) && !props.experiment.promoted_at);
   return (
     <Show
       when={heroOf(change())}
       fallback={
-        <p class="text-sm text-foreground">
-          <Show when={change().kind === "theme"} fallback={say(changeMessage(props.experiment))}>
-            <A href="/themes" class={linkClass}>
-              {say(changeMessage(props.experiment))}
-            </A>
-          </Show>
-        </p>
+        <Show
+          when={lookTokens()}
+          fallback={
+            <p class="text-sm text-foreground">
+              <Show
+                when={change().kind === "theme"}
+                fallback={say(changeMessage(props.experiment))}
+              >
+                <A href="/themes" class={linkClass}>
+                  {say(changeMessage(props.experiment))}
+                </A>
+              </Show>
+            </p>
+          }
+        >
+          {(tokens) => (
+            <LookChange
+              tokens={tokens()}
+              live={props.experiment.promoted_at ? undefined : live.data?.tokens}
+            />
+          )}
+        </Show>
       }
     >
       {(hero) => {

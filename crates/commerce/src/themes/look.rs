@@ -249,16 +249,18 @@ async fn insert(
 pub struct ThemeTest {
     pub id: Uuid,
     pub name: String,
+    /// It tests another look of the live theme, not another theme version.
+    pub look_test: bool,
 }
 
 async fn running_theme_test(tx: &mut TenantTx) -> Result<Option<ThemeTest>, Error> {
-    Ok(experiments::running(tx)
-        .await?
-        .filter(|e| e.theme_arm.is_some())
-        .map(|e| ThemeTest {
+    Ok(experiments::running(tx).await?.and_then(|e| {
+        Some(ThemeTest {
             id: e.id,
             name: e.name,
-        }))
+            look_test: e.theme_arm?.look_test,
+        })
+    }))
 }
 
 /// What an editor of the live look starts from.

@@ -271,7 +271,7 @@ describe("stop sentences", () => {
 });
 
 describe("what the variant changes", () => {
-  it("names hero text, a theme version by number, or a part of the theme", () => {
+  it("names hero text, a theme version by number, a look, or a part of the theme", () => {
     const of = (change: Schemas["ExperimentChange"]) => () =>
       changeMessage({ ...experiment, change });
     expect(say(of(experiment.change), "en")).toBe("Text on the home page");
@@ -289,6 +289,11 @@ describe("what the variant changes", () => {
       sk: "Verzia vzhľadu 12",
     });
     expect(say(of({ kind: "component" }), "cs")).toBe("Část vzhledu");
+    expect(sentences(of({ kind: "look", tokens: { colors: { buy: "#7a1f1f" } } }))).toEqual({
+      en: "Colours, fonts and corners",
+      cs: "Barvy, písma a zaoblení",
+      sk: "Farby, písma a zaoblenie",
+    });
   });
 });
 

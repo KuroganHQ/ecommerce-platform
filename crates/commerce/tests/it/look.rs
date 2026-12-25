@@ -137,6 +137,12 @@ impl Ctx {
         tests.into_iter().find(|e| e.id == id).unwrap()
     }
 
+    async fn locked_by_look_test(&self) -> Option<bool> {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        let editor = themes::look_editor(&mut tx).await.unwrap();
+        editor.theme_test.map(|test| test.look_test)
+    }
+
     async fn arm(&self) -> Option<ThemeArm> {
         let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
         experiments::running(&mut tx)
@@ -282,6 +288,7 @@ async fn a_whole_theme_test_locks_the_look_and_other_tests_do_not(db: PgPool) {
     let refused = c.publish("radius", "md", "2px").await.unwrap_err();
     assert_eq!(refused.code(), "theme_test_running");
     assert_eq!(c.restore(1).await.unwrap_err().code(), "theme_test_running");
+    assert_eq!(c.locked_by_look_test().await, Some(false));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -395,6 +402,7 @@ async fn a_running_look_test_locks_the_look_for_staff_and_for_older_winners(db: 
 
     let refused = c.publish("radius", "md", "4px").await.unwrap_err();
     assert_eq!(refused.code(), "theme_test_running");
+    assert_eq!(c.locked_by_look_test().await, Some(true));
     let refused = c.promote(older).await.unwrap_err();
     assert_eq!(refused.code(), "theme_test_running");
     assert_eq!(c.test(older).await.promoted_at, None);
