@@ -536,6 +536,23 @@ test("a paid order that gets more expensive waits for the customer's money", asy
   await expect(page.getByRole("main")).toContainText(kc(700));
 });
 
+for (const [what, item, to, waiting] of [
+  ["a change that waits", "Hoodie", "2", true],
+  ["a change that needs no money", "Shirt", "1", false],
+] as const)
+  test(`after confirming ${what} by keyboard the focus is not lost`, async ({ page }) => {
+    await open(page);
+    await opener(page).press("Enter");
+    await quantity(page, item).press("ControlOrMeta+a");
+    await quantity(page, item).pressSequentially(to);
+    await expect(confirm(page)).toHaveAttribute("aria-disabled", "false");
+    await confirm(page).press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(banner(page)).toHaveCount(waiting ? 1 : 0);
+    await expect(opener(page)).toHaveCount(waiting ? 0 : 1);
+    await expect(waiting ? page.getByRole("main") : opener(page)).toBeFocused();
+  });
+
 const dropButton = (page: Page) => banner(page).getByRole("button", { name: "Drop change" });
 const question = (page: Page) => page.getByRole("dialog", { name: "Drop change" });
 const answer = (page: Page) => question(page).getByRole("button", { name: "Drop change" });

@@ -71,6 +71,10 @@ export function ChangeItems(props: Data) {
     setReloading(false);
     setTimeout(() => opener?.focus());
   };
+  const waits = () => {
+    setOpen(false);
+    setTimeout(() => document.getElementById("main")?.focus());
+  };
   const may = createQuery(() => ({
     queryKey: tenantKey(
       "order",
@@ -107,13 +111,15 @@ export function ChangeItems(props: Data) {
         </Match>
       </Switch>
       <Show when={open()}>
-        <ItemsDialog data={props.data} onClose={close} />
+        <ItemsDialog data={props.data} onClose={close} onWaits={waits} />
       </Show>
     </>
   );
 }
 
-function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => void }) {
+function ItemsDialog(
+  props: Data & { onClose: (reload?: Promise<unknown>) => void; onWaits: () => void },
+) {
   const qc = useQueryClient();
   const refresh = useFulfillmentRefresh();
   const { can } = useMembership();
@@ -236,7 +242,8 @@ function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => voi
       submit.done();
       void refresh();
       if (!alive) return;
-      props.onClose();
+      if (made.due) props.onWaits();
+      else props.onClose();
       showToast({
         title: t(made.due ? "orderItems.started" : "orderItems.done"),
         closeLabel: t("common.close"),
