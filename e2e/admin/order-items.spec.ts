@@ -15,6 +15,14 @@ type Item = {
   refunded?: number;
 };
 type Answer = { status: number; json: unknown };
+type Waiting = {
+  id: string;
+  expires_at: string;
+  difference: unknown;
+  new_total: unknown;
+  added: unknown[];
+  removed: unknown[];
+};
 
 const money = (amount_minor: number) => ({
   amount_minor,
@@ -42,6 +50,8 @@ function newOrder(id: string, number: string) {
     ] as Item[],
     locked: undefined as string | undefined,
     events: [] as unknown[],
+    waiting: undefined as Waiting | undefined,
+    dropped: [] as string[],
   };
 }
 type Order = ReturnType<typeof newOrder>;
@@ -101,6 +111,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
   });
   const price = (order: Order, change: Change): Answer & { items?: Item[] } => {
     if (order.locked) return problem(409, order.locked);
+    if (order.waiting) return problem(409, "change_waiting");
     const removed: unknown[] = [];
     const add = [...(change.add ?? [])];
     const items = order.items.flatMap((item) => {
@@ -131,8 +142,8 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     const next = [...items, ...added];
     if (!next.length) return problem(409, "last_item");
     const [before, after] = [total(order.items), total(next)];
-    if (order.paid && after > before) return problem(409, "total_higher");
-    const back = order.paid ? before - after : 0;
+    const back = order.paid ? Math.max(before - after, 0) : 0;
+    const due = order.paid && after > before ? after - before : 0;
     const credit = -(removed as { total: { amount_minor: number } }[]).reduce(
       (sum, r) => sum + r.total.amount_minor,
       0,
@@ -156,15 +167,22 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
         new_total: money(after),
         difference: money(after - before),
         refund: back ? money(back) : null,
+        due: due ? money(due) : null,
+        days_to_pay: due ? 7 : null,
         needs_iban: back > 0 && order.method === "bank_transfer",
         documents,
         confirmation: JSON.stringify([order.version, next, before, after]),
       },
     };
   };
+  const wait = (order: Order, { difference, new_total, added, removed }: Waiting) => {
+    const id = `${order.id}-change-${order.version}`;
+    const expires_at = "2026-12-31T17:30:00Z";
+    order.waiting = { id, expires_at, difference, new_total, added, removed };
+  };
   const view = (o: Order) => ({
     actions: {
-      create_label: !o.locked,
+      create_label: !o.locked && !o.waiting,
       cancel_label: o.locked === "label_exists",
       cancel: o.locked !== "order_cancelled",
     },
@@ -213,6 +231,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
         can_pay: false,
         can_retry: false,
         pays_by_link: false,
+        change: o.waiting ?? null,
       },
       shipping: { carrier: "ppl", name: "PPL" },
       ...Object.fromEntries(
@@ -339,7 +358,8 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
       const preview = priced.json as { confirmation: string };
       if (preview.confirmation !== body.confirmation)
         return problem(409, "order_changed", { preview });
-      order.items = priced.items;
+      if ((priced.json as { due: unknown }).due) wait(order, priced.json as Waiting);
+      else order.items = priced.items;
       order.version += 1;
       if (key) state.made.set(key, preview);
       return priced;
@@ -466,12 +486,28 @@ test("an unpaid order may get more expensive and issues no document", async ({ p
   expect(server.order.items).toHaveLength(3);
 });
 
-test("a paid order that would get more expensive says so in plain words", async ({ page }) => {
-  await open(page);
+const banner = (page: Page) => page.getByRole("region", { name: "waits for the payment" });
+
+test("a paid order that gets more expensive waits for the customer's money", async ({ page }) => {
+  const server = await open(page);
   await change(page);
   await add(page, "Cap");
-  await expect(alert(page)).toContainText("already paid, so its total cannot go up");
-  await expect(quantity(page, "Cap")).toHaveValue("1");
+  const due = result(page)
+    .locator("dt", { hasText: "Customer has to pay" })
+    .locator("xpath=following-sibling::dd[1]");
+  await expect(due).toHaveText(kc(150));
+  await expect(result(page)).toContainText(
+    "The customer gets a payment request by email and has 7 days to pay.",
+  );
+  await expect(result(page)).not.toContainText("Goes back");
+  await expectAccessible(page, "a change that has to be paid");
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText("The change waits for the payment", { exact: true })).toBeVisible();
+  await expect(banner(page)).toContainText("+ 1 × Cap");
+  await expect(banner(page)).toContainText(kc(150));
+  expect(server.posts).toHaveLength(1);
+  await expect(page.getByRole("main")).toContainText(kc(700));
 });
 
 test("a bank transfer asks for the account, and a refused one is named there", async ({ page }) => {
