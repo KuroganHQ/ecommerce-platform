@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::common::*;
 use crate::order_edits::{Ctx, Placed, last_attempt, line_id, lines, setup};
 use crate::payment_providers::payment;
+use crate::paypal_stand_in::Capture;
 
 impl Ctx {
     pub(crate) async fn sell(&self, method: &str) -> Uuid {
@@ -33,6 +34,7 @@ impl Ctx {
             let order = self.order(placed.id).await;
             let paid = payment(&order);
             let id = paid["provider_ref"].as_str().unwrap();
+            self.paypal.captures_will(Capture::Completes);
             self.paypal.customer_agrees(id);
             self.paypal_writes(attempt, id).await;
             return;
