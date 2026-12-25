@@ -215,6 +215,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
   const location = useLocation();
   const [open, setOpen] = createSignal(false);
   const [asking, setAsking] = createSignal<"switchOff" | "disconnect">();
+  const [addressLeft, setAddressLeft] = createSignal(false);
   let row: HTMLLIElement | undefined;
   let nextButton: HTMLButtonElement | undefined;
   const name = () => nameOf(props.module);
@@ -235,12 +236,14 @@ function AccountRow(props: { module: Module; editable: boolean }) {
   const turn = async (enabled: boolean) =>
     show(await unwrap(api.PUT("/admin/v1/modules/{key}/enabled", { params, body: { enabled } })));
   const save = async (body: Schemas["ModuleAccountInput"]) => {
+    setAddressLeft(false);
     await show(await unwrap(api.PUT("/admin/v1/modules/{key}/account", { params, body })));
     setOpen(false);
     await check();
   };
   const disconnect = async () => {
-    await unwrap(api.DELETE("/admin/v1/modules/{key}/account", { params }));
+    const left = await unwrap(api.DELETE("/admin/v1/modules/{key}/account", { params }));
+    setAddressLeft(left?.address_left ?? false);
     setOpen(false);
     const none = { set_up: false, account_version: null, check: null, settings: {} };
     await show({ ...props.module, ...none, enabled: false });
@@ -305,6 +308,9 @@ function AccountRow(props: { module: Module; editable: boolean }) {
         <A class={`w-fit text-sm ${linkClass}`} href="/settings/shipping">
           {t("modules.toMethods")}
         </A>
+      </Show>
+      <Show when={addressLeft()}>
+        <Alert tone="warning">{t("modules.paypal_address_left")}</Alert>
       </Show>
       <Show when={work.error && !refusedField(work.error)}>
         <Alert tone="error">{errorMessage(work.error)}</Alert>

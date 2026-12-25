@@ -38,6 +38,7 @@ const WRONG = "ffffffffffffffffffffffffffffffff";
 const OTHER = "fedcba9876543210fedcba9876543210";
 const CARDS_ONLY = "l7cardsonly";
 const BANKS = ["Slovenská sporiteľňa", "Tatra banka"];
+const FULL_APP = "full-app";
 const problem = (status: number, code: string, more = {}): Answer => ({
   status,
   json: { type: "about:blank", title: code, status, code, detail: `server: ${code}`, ...more },
@@ -165,6 +166,16 @@ const newShop = () => ({
       secret("client_secret", "password", 1, 200),
     ],
   }),
+  paypal: carrier("paypal", {
+    group: "payment",
+    services: [],
+    countries: ["CZ", "PL", "SK"],
+    currencies: ["CZK", "DKK", "EUR", "PLN", "SEK"],
+    fields: [
+      { ...secret("client_id", "text", 1, 200), secret: false },
+      secret("client_secret", "password", 1, 200),
+    ],
+  }),
 });
 type Shop = ReturnType<typeof newShop>;
 
@@ -190,6 +201,7 @@ async function open(
     lose: "",
     stripe: null as Answer["json"],
     stripeFails: false,
+    addressLeft: false,
   };
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
@@ -206,7 +218,7 @@ async function open(
     if (call === "DELETE account") {
       const account = { account_version: undefined, check: null, settings: {} };
       Object.assign(module, { set_up: false, enabled: false, ...account });
-      return { status: 204 };
+      return state.addressLeft ? { status: 200, json: { address_left: true } } : { status: 204 };
     }
     if (call === "PUT account") {
       const { settings, account_version } = body as Pick<Module, "settings" | "account_version">;
@@ -237,10 +249,13 @@ async function open(
         ([k, v]) => k.startsWith(`${shopId} ${module.key} `) && v === WRONG,
       );
       const cardsOnly = module.settings.client_id === CARDS_ONLY;
+      const full = module.settings.client_id === FULL_APP;
       const part = cardsOnly
         ? "BANK_TRANSFER"
-        : module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
-      const result = state.answers || (wrong || cardsOnly ? "refused" : "passed");
+        : full
+          ? "ADDRESSES"
+          : module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
+      const result = state.answers || (wrong || cardsOnly || full ? "refused" : "passed");
       const banks = module.key === "tatrapay" && result === "passed" ? BANKS : [];
       module.check = { result, at: "2026-12-25T09:30:00Z", part, banks };
     }
@@ -641,7 +656,7 @@ test("payment methods show what they cover and their state, and lead to their se
 }) => {
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
-  await expect(payments.getByRole("listitem")).toHaveCount(5);
+  await expect(payments.getByRole("listitem")).toHaveCount(6);
   await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
@@ -650,9 +665,9 @@ test("payment methods show what they cover and their state, and lead to their se
   );
   await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
   const setUps = payments.getByRole("button", { name: /^Set up: / });
-  await expect(setUps).toHaveCount(2);
+  await expect(setUps).toHaveCount(3);
   await expect(setUps.first()).toHaveAccessibleName("Set up: PayU");
-  await expect(setUps.last()).toHaveAccessibleName("Set up: TatraPay");
+  await expect(setUps.last()).toHaveAccessibleName("Set up: PayPal");
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
@@ -1252,6 +1267,64 @@ test("TatraPay tells refused keys from a contract without bank transfers", async
   await expect(button(page, "Switch on", "TatraPay")).toHaveCount(0);
 });
 
+test("a shop sets up PayPal by keyboard, and disconnecting says what may stay there", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const paypal = row(page, "PayPal");
+  await expect(paypal).toContainText("Customers cannot choose PayPal yet");
+  await button(page, "Set up", "PayPal").focus();
+  await page.keyboard.press("Enter");
+  await expect(paypal.getByLabel("Client ID")).toBeFocused();
+  await page.keyboard.type("shop");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(GOOD);
+  await page.keyboard.press("Enter");
+  await expect(paypal.getByRole("status")).toContainText("PayPal accepts these keys");
+  await expect(button(page, "Switch on", "PayPal")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(paypal.getByRole("status")).toContainText("customers cannot choose it yet");
+  expect(state.shop.paypal.settings).toEqual({ client_id: "shop" });
+
+  const disconnect = async () => {
+    await button(page, "Disconnect", "PayPal").click();
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(button(page, "Set up", "PayPal")).toBeFocused();
+  };
+  const stays = paypal.getByText("may still be in your app at PayPal under Webhooks");
+  state.addressLeft = true;
+  await disconnect();
+  await expect(stays).toBeVisible();
+  await expectAccessible(page, "an address may stay at PayPal");
+  await page.keyboard.press("Enter");
+  await paypal.getByLabel("Client ID").fill("shop");
+  await paypal.getByLabel("Client secret").fill(GOOD);
+  await paypal.getByRole("button", { name: "Save and check" }).click();
+  await expect(paypal.getByRole("status")).toContainText("PayPal accepts these keys");
+  await expect(stays).toHaveCount(0);
+  state.addressLeft = false;
+  await disconnect();
+  await expect(stays).toHaveCount(0);
+});
+
+test("PayPal tells refused keys from an app without room for our address", async ({ page }) => {
+  await open(page);
+  const paypal = row(page, "PayPal");
+  await button(page, "Set up", "PayPal").click();
+  await paypal.getByLabel("Client ID").fill("shop");
+  await paypal.getByLabel("Client secret").fill(WRONG);
+  await paypal.getByRole("button", { name: "Save and check" }).click();
+  await expect(paypal).toContainText("PayPal refused the keys");
+  await expect(paypal).toContainText("Keys from Sandbox do not work here");
+  await button(page, "Change the account", "PayPal").click();
+  await paypal.getByLabel("Client ID").fill(FULL_APP);
+  await paypal.getByLabel("Client secret").fill(GOOD);
+  await paypal.getByRole("button", { name: "Save and check" }).click();
+  await expect(paypal).toContainText("has no room for our address");
+  await expect(paypal).toContainText("Delete one you do not need under Webhooks");
+  await expect(button(page, "Switch on", "PayPal")).toHaveCount(0);
+});
+
 for (const [lang, setUp, unavailable] of [
   ["cs", "Nastavit", "zatím nemohou vybrat"],
   ["sk", "Nastaviť", "zatiaľ nemôžu vybrať"],
@@ -1269,4 +1342,23 @@ for (const [lang, setUp, unavailable] of [
     );
     expect(wide).toBeLessThanOrEqual(0);
     await expectAccessible(page, `TatraPay on a phone, ${lang}`);
+  });
+
+for (const [lang, setUp, unavailable] of [
+  ["cs", "Nastavit", "zatím nemohou vybrat"],
+  ["sk", "Nastaviť", "zatiaľ nemôžu vybrať"],
+  ["en", "Set up", "cannot choose PayPal yet"],
+] as const)
+  test(`PayPal's form fits a phone and passes axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { lang });
+    await expect(row(page, "PayPal")).toContainText(unavailable);
+    await button(page, setUp, "PayPal").click();
+    await expect(row(page, "PayPal").getByRole("textbox")).toHaveCount(2);
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\.|{{/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `PayPal on a phone, ${lang}`);
   });

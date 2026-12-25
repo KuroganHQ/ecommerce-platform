@@ -64,7 +64,7 @@ describe("activity log", () => {
     });
   });
 
-  it("calls PayU and TatraPay payment providers and a carrier a carrier", () => {
+  it("calls PayU, TatraPay and PayPal payment providers and a carrier a carrier", () => {
     const connected = (entity_id: string) =>
       sentence(entry({ action: "carrier_account.updated", entity: "carrier_account", entity_id }));
     expect(connected("payu")).toMatchObject({
@@ -75,6 +75,10 @@ describe("activity log", () => {
     expect(connected("tatrapay")).toMatchObject({
       did: "Changed the connection to payment provider",
       record: "TatraPay",
+    });
+    expect(connected("paypal")).toMatchObject({
+      did: "Changed the connection to payment provider",
+      record: "PayPal",
     });
     expect(connected("ppl")).toMatchObject({
       did: "Changed the connection to carrier",

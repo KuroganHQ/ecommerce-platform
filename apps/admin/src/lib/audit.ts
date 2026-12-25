@@ -212,7 +212,7 @@ export interface Sentence {
   detail: string | undefined;
 }
 
-const PAYMENT_PROVIDERS = ["payu", "tatrapay"];
+const PAYMENT_PROVIDERS = ["payu", "tatrapay", "paypal"];
 
 function deed(e: Entry): string | undefined {
   const diff = fields(e.diff);
