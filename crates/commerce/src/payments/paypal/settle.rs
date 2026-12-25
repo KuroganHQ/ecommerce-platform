@@ -40,6 +40,9 @@ fn captured(order: &Value) -> &Value {
 
 /// An order says `COMPLETED` also while its capture is `PENDING`, so only the capture counts.
 pub(super) fn seen(order: &Value) -> Seen {
+    if order.is_null() {
+        return Seen::Unknown;
+    }
     if order["refused"].is_string() {
         return Seen::Refused;
     }
@@ -88,9 +91,7 @@ pub(crate) async fn settle(
     attempt_id: Uuid,
 ) -> Result<Seen, Error> {
     let payment = payment_of(db, tenant, attempt_id).await?;
-    let Some(mut order) = paypal.read(&payment).await? else {
-        return Ok(Seen::Unknown);
-    };
+    let mut order = paypal.read(&payment).await?.unwrap_or_default();
     if seen(&order) == Seen::Agreed && may_capture(db, tenant, attempt_id).await? {
         order = paypal.capture(&payment).await?;
     }

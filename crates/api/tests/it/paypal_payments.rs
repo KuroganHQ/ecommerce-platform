@@ -306,6 +306,25 @@ async fn a_lost_answer_never_takes_the_money_twice(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_capture_of_an_order_paypal_has_forgotten_is_given_up_after_8_days(db: PgPool) {
+    let c = shop(&db, "gone").await;
+    let (_, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::IsLost);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    c.paypal.orders.lock().unwrap().clear();
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(5));
+    c.sql(
+        "UPDATE payment_attempts SET created_at = now() - interval '9 days' WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_capture_without_an_answer_outlives_the_order(db: PgPool) {
     for how in ["staff", "over"] {
         let c = shop(&db, how).await;

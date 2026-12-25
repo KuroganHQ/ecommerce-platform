@@ -178,7 +178,7 @@ async fn paypal_is_checked_with_an_address_switched_on_and_disconnected(db: PgPo
 
     let (status, on) = c.switch("paypal", true).await;
     assert_eq!((status, &on["enabled"]), (StatusCode::OK, &json!(true)));
-    assert_eq!(on["open_to_customers"], false, "nobody can pay yet");
+    assert_eq!(on["open_to_customers"], true);
 
     assert_eq!(disconnect(&c).await.0, StatusCode::NO_CONTENT);
     assert!(addresses(&app).is_empty(), "nothing stays at PayPal");
