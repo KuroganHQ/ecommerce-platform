@@ -82,7 +82,38 @@ impl Ctx {
         self.paypal_is_asked_if_due(attempt).await.unwrap();
     }
 
-    async fn paypal_is_asked_if_due(&self, attempt: Uuid) -> Result<(), platform::Error> {
+    /// PayPal's message about a refund names only the capture.
+    pub(crate) async fn paypal_writes_of_refunds(&self, attempt: &Value) {
+        let capture = format!("C{}", attempt["provider_ref"].as_str().unwrap());
+        let attempt = attempt["id"].as_str().unwrap().parse().unwrap();
+        self.sql(
+            "UPDATE payment_attempts SET asked_at = NULL WHERE id = $1",
+            attempt,
+        )
+        .await;
+        self.hears_of_a_refund_of(&capture).await;
+        self.paypal_is_asked_if_due(attempt).await.unwrap();
+    }
+
+    pub(crate) async fn hears_of_a_refund_of(&self, capture: &str) {
+        let up = format!("https://api.paypal.test/v2/payments/captures/{capture}");
+        let body = json!({"id": "WH-2", "event_type": "PAYMENT.CAPTURE.REFUNDED",
+                          "resource": {"id": "R1", "links": [{"rel": "self", "href": "https://x/R1"},
+                                                             {"rel": "up", "href": up}]}});
+        let (status, _) = self.hears(RANDOM, &body.to_string()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    pub(crate) async fn refund_state(&self, refund: Uuid) -> String {
+        let state = "SELECT status FROM refunds WHERE id = $1";
+        let state = sqlx::query_scalar(state).bind(refund);
+        state.fetch_one(&mut *self.tx().await).await.unwrap()
+    }
+
+    pub(crate) async fn paypal_is_asked_if_due(
+        &self,
+        attempt: Uuid,
+    ) -> Result<(), platform::Error> {
         let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
         questions::ask_now(db, cfg, self.pay.shop.tenant, attempt).await
     }
@@ -133,7 +164,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn minutes_to_the_next_question(&self, attempt: Uuid) -> Option<i64> {
+    pub(crate) async fn minutes_to_the_next_question(&self, attempt: Uuid) -> Option<i64> {
         let sql = "SELECT round(extract(epoch FROM ask_at - now()) / 60)::bigint
                    FROM payment_attempts WHERE id = $1";
         let next = sqlx::query_scalar(sql).bind(attempt);
@@ -601,7 +632,17 @@ async fn a_pending_capture_pays_nothing_and_holds_the_order_for_7_days(db: PgPoo
         let asked = c.paypal.asked()[0];
         assert_eq!(c.deadline(placed.id).await, 0);
         assert_eq!(c.paypal.asked()[0], asked, "the plan of questions asks");
-        let order = c.order(placed.id).await["order"]["payment"].clone();
+        let order = c.order(placed.id).await;
+        let held = |e: &&Value| e["kind"] == "payment_held";
+        let held: Vec<_> = order["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(held)
+            .collect();
+        assert_eq!(held.len(), 1, "told once");
+        assert_eq!(held[0]["data"]["reason"], "UNILATERAL");
+        let order = order["order"]["payment"].clone();
         assert_eq!(order["at_bank"]["accepted"], true, "nobody is asked to pay");
         let until = order["checking_until"].as_str().unwrap().parse();
         let until: chrono::DateTime<chrono::Utc> = until.unwrap();

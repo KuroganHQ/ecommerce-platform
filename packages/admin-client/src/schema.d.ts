@@ -19542,7 +19542,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | refund_no_balance | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled) */
+            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19913,7 +19913,7 @@ export interface operations {
                     "application/json": components["schemas"]["Refund"][];
                 };
             };
-            /** @description no_open_exception | refund_no_balance */
+            /** @description no_open_exception | refund_no_balance | refund_too_late | refund_disputed | refund_look_there */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20082,7 +20082,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance */
+            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22059,7 +22059,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description not_retryable | retry_in_progress */
+            /** @description not_retryable | retry_in_progress | refund_look_there */
             409: {
                 headers: {
                     [name: string]: unknown;

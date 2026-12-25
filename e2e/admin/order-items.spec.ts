@@ -830,13 +830,16 @@ test("a label, a refund and a cancellation refused by the shop say why in plain 
   await expect(asked.getByRole("alert")).toContainText("The customer is just paying.");
 });
 
-for (const [lang, more, refund, noBalance, rejected] of [
+for (const [lang, more, refund, noBalance, rejected, tooLate, disputed, lookThere] of [
   [
     "cs",
     "Další akce",
     "Vrátit platbu",
     "není dost peněz na toto vrácení",
     "Poskytovatel platby odmítl vrácení peněz.",
+    "lhůta uplynula",
+    "otevřený spor",
+    "Podívejte se do svého účtu u něj.",
   ],
   [
     "sk",
@@ -844,6 +847,9 @@ for (const [lang, more, refund, noBalance, rejected] of [
     "Vrátiť platbu",
     "nie je dosť peňazí na toto vrátenie",
     "Poskytovateľ platby odmietol vrátenie peňazí.",
+    "lehota uplynula",
+    "otvorený spor",
+    "Pozrite sa do svojho účtu u neho.",
   ],
   [
     "en",
@@ -851,6 +857,9 @@ for (const [lang, more, refund, noBalance, rejected] of [
     "Refund",
     "does not hold enough money for this refund",
     "The payment provider rejected the refund.",
+    "the time for it is over",
+    "an open dispute about this payment",
+    "Look into your account there.",
   ],
 ] as const)
   test(`staff read why the provider refused a refund in ${lang}`, async ({ page }) => {
@@ -861,6 +870,9 @@ for (const [lang, more, refund, noBalance, rejected] of [
     for (const [code, text] of [
       ["refund_no_balance", noBalance],
       ["refund_rejected", rejected],
+      ["refund_too_late", tooLate],
+      ["refund_disputed", disputed],
+      ["refund_look_there", lookThere],
     ] as const) {
       server.refuseAction = problem(409, code);
       await page.getByRole("button", { name: more }).click();

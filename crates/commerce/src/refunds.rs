@@ -1313,11 +1313,18 @@ pub(crate) async fn exception_money(
         .collect()
 }
 
+const FOR_STAFF: [&str; 4] = [
+    "refund_no_balance",
+    "refund_too_late",
+    "refund_disputed",
+    "refund_look_there",
+];
+
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of
 /// that money was invoiced) and resolves its exception once every such payment is fully
 /// refunded (succeeded refunds only). Each payout is recorded with its backstop job in one
 /// transaction; a repeated call resubmits payouts still pending and returns what failed.
-/// `409 no_open_exception` otherwise, `409 refund_no_balance` when the provider lacks the money.
+/// `409 no_open_exception` otherwise, or why the provider returns nothing when staff can act on it.
 pub async fn refund_exception(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -1375,16 +1382,13 @@ pub async fn refund_exception(
             submit.push(id);
         }
     }
-    let mut no_balance = None;
+    let mut for_staff = None;
     for id in &submit {
         // An unknown outcome stays pending (webhooks, the backstop); a rejection is `failed`.
         match payments::retry_refund(db, payments_cfg, tenant_id, *id).await {
-            Err(
-                e @ Error::Conflict {
-                    code: "refund_no_balance",
-                    ..
-                },
-            ) => no_balance = Some(e),
+            Err(Error::Conflict { code, detail }) if FOR_STAFF.contains(&code) => {
+                for_staff = Some(Error::Conflict { code, detail });
+            }
             Ok(_) | Err(Error::Unavailable(_) | Error::Conflict { .. }) => {}
             Err(e) => return Err(e),
         }
@@ -1392,7 +1396,7 @@ pub async fn refund_exception(
             tracing::info!(refund = %id, error = %e, "exception refund not final yet");
         }
     }
-    if let Some(e) = no_balance {
+    if let Some(e) = for_staff {
         return Err(e);
     }
 

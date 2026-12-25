@@ -1345,6 +1345,11 @@ export const sk: Dictionary = {
     payment_succeeded: "Zaplatené {{amount}}: {{method}}",
     payment_failed: "Platba {{amount}} zlyhala: {{method}}",
     payment_authorized: "Peniaze na ceste",
+    payment_held: "PayPal platbu zatiaľ drží",
+    payment_held_unconfirmed:
+      "PayPal platbu drží, lebo váš účet tam nie je potvrdený. Potvrďte v PayPale jeho e-mailovú adresu.",
+    payment_held_currency:
+      "PayPal platbu drží, lebo túto menu váš účet sám neprijíma. Prijmite platbu v PayPale.",
     payment_expired: "Nezaplatené včas",
     payment_reminder_sent: "Odoslaná pripomienka platby",
     refund_reversed: "Vrátenie peňazí neprešlo, zákazníkovi ich stále dlhujete",
@@ -2289,6 +2294,12 @@ export const sk: Dictionary = {
     refund_rejected: "Poskytovateľ platby odmietol vrátenie peňazí.",
     refund_no_balance:
       "Na vašom účte u poskytovateľa platby nie je dosť peňazí na toto vrátenie. Doplňte ich tam a skúste to znova.",
+    refund_too_late:
+      "Poskytovateľ platby už peniaze cez túto platbu nevráti, lehota uplynula. Vráťte ich zákazníkovi iným spôsobom.",
+    refund_disputed:
+      "Pri tejto platbe je u poskytovateľa otvorený spor, takže časť peňazí teraz vrátiť nejde. Najprv vyriešte spor v účte u neho.",
+    refund_look_there:
+      "Poskytovateľ platby už túto starú platbu neukazuje, a tak nevieme, či peniaze vrátil. Pozrite sa do svojho účtu u neho. Ak neodišli, vráťte ich zákazníkovi iným spôsobom.",
     nothing_to_refund: "Už nie je čo vrátiť.",
     goods_not_back: "Najprv prijmite tovar alebo zaznamenajte doklad o odoslaní.",
     already_received: "Tento tovar už bol prijatý.",

@@ -6,9 +6,11 @@ use platform::db::TenantTx;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::connection::Connection;
+use super::connection::{Connection, refund_status};
 use crate::orders::{self, status::PaymentCommand};
-use crate::payments::events::{Amount, Message, PaymentReport, Processed, payment_reported};
+use crate::payments::events::{
+    Amount, Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported,
+};
 use crate::payments::provider::{Cancel, ProviderKind, Start};
 use crate::payments::statements::parse_amount;
 use crate::payments::tatrapay::questions::ASK_JOB;
@@ -55,6 +57,15 @@ pub(super) fn seen(order: &Value) -> Seen {
     }
 }
 
+pub(super) fn refunds(order: &Value) -> impl Iterator<Item = &Value> {
+    let refunds = &order["purchase_units"][0]["payments"]["refunds"];
+    refunds.as_array().into_iter().flatten()
+}
+
+pub(super) fn number_of(refund: &Value) -> Option<Uuid> {
+    refund["custom_id"].as_str()?.parse().ok()
+}
+
 pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
     sqlx::query!(
@@ -84,10 +95,14 @@ pub(super) async fn start_over(db: &sqlx::PgPool, start: &Start) -> Result<(), E
     Ok(())
 }
 
-pub(crate) async fn plan_next_question(tx: &mut TenantTx, attempt_id: Uuid) -> Result<(), Error> {
+pub(crate) async fn plan_next_question(
+    tx: &mut TenantTx,
+    attempt_id: Uuid,
+    answered: bool,
+) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = CASE
-             WHEN final_at IS NOT NULL THEN NULL
+             WHEN final_at IS NOT NULL AND $2 THEN NULL
              WHEN capture_asked_at IS NOT NULL THEN CASE
                  WHEN asked_since > now() - interval '1 hour' THEN now() + interval '5 minutes'
                  WHEN asked_since > now() - interval '1 day' THEN now() + interval '1 hour'
@@ -99,7 +114,8 @@ pub(crate) async fn plan_next_question(tx: &mut TenantTx, attempt_id: Uuid) -> R
                  THEN asked_since + interval '30 minutes'
          END
          WHERE id = $1",
-        attempt_id
+        attempt_id,
+        answered
     )
     .execute(&mut **tx)
     .await?;
@@ -119,7 +135,8 @@ pub(crate) async fn settle(
     }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     apply_order(&mut tx, &payment, &order).await?;
-    plan_next_question(&mut tx, attempt_id).await?;
+    apply_refunds(&mut tx, &payment, &order).await?;
+    plan_next_question(&mut tx, attempt_id, true).await?;
     tx.commit().await?;
     Ok(seen(&order))
 }
@@ -249,7 +266,7 @@ async fn apply_order(tx: &mut TenantTx, payment: &str, order: &Value) -> Result<
         Seen::Waiting => {
             let why = capture.pointer("/status_details/reason");
             tracing::warn!(attempt = %attempt_id, why = ?why, "PayPal holds a payment");
-            is_on_its_way(tx, &a).await?;
+            is_on_its_way(tx, &a, why).await?;
             return Ok(Processed::Ignored("the capture waits".into()));
         }
         other => return Ok(Processed::Ignored(format!("order is {other:?}"))),
@@ -271,7 +288,45 @@ async fn apply_order(tx: &mut TenantTx, payment: &str, order: &Value) -> Result<
     Ok(processed)
 }
 
-async fn is_on_its_way(tx: &mut TenantTx, a: &Attempt) -> Result<(), Error> {
+/// PayPal lists every refund of the order, also those made in PayPal itself.
+pub(super) async fn apply_refunds(
+    tx: &mut TenantTx,
+    payment: &str,
+    order: &Value,
+) -> Result<(), Error> {
+    if seen(order) != Seen::Paid {
+        return Ok(());
+    }
+    for refund in refunds(order) {
+        let (Some(reference), Some((amount_minor, currency))) =
+            (refund["id"].as_str(), amount(&refund["amount"]))
+        else {
+            continue;
+        };
+        let made_at = refund["create_time"].as_str();
+        let report = RefundReport {
+            refund_id: number_of(refund),
+            reference,
+            payment,
+            amount_minor,
+            currency,
+            status: refund_status(refund),
+            made_at: made_at.and_then(|at| at.parse().ok()),
+        };
+        let applied = refund_reported(tx, ProviderKind::Paypal, report).await?;
+        if let Processed::Rejected(why) = applied {
+            tracing::error!(
+                payment,
+                reference,
+                why,
+                "PayPal lists a refund we did not ask for"
+            );
+        }
+    }
+    Ok(())
+}
+
+async fn is_on_its_way(tx: &mut TenantTx, a: &Attempt, why: Option<&Value>) -> Result<(), Error> {
     let mut order = orders::lock(tx, a.order_id).await?;
     let first = sqlx::query!(
         "UPDATE payment_attempts SET authorized_at = now(), chosen_at = now()
@@ -280,6 +335,10 @@ async fn is_on_its_way(tx: &mut TenantTx, a: &Attempt) -> Result<(), Error> {
     )
     .execute(&mut **tx)
     .await?;
+    if first.rows_affected() == 1 {
+        let data = json!({ "attempt_id": a.id, "reason": why });
+        orders::event(tx, a.order_id, "payment_held", &data, "paypal").await?;
+    }
     let owes = matches!(order.payment_status.as_str(), "unpaid" | "failed");
     if first.rows_affected() == 1 && a.edit_id.is_none() && owes {
         let command = PaymentCommand::Authorize;
@@ -302,18 +361,25 @@ pub async fn hint(
     let Some(order) = order.filter(|id| is_id(id)) else {
         return Ok(());
     };
+    let links = about["links"].as_array().into_iter().flatten();
+    let up = links.filter(|link| link["rel"] == "up");
+    let mut up = up.filter_map(|link| link["href"].as_str()?.rsplit('/').next());
+    let capture = up.next().filter(|id| is_id(id));
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
         r#"UPDATE payment_attempts SET ask_at =
-               greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds')
-           WHERE method = 'paypal' AND provider_ref = $1 AND final_at IS NULL
+                   greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds'),
+               asked_since = CASE WHEN final_at IS NULL THEN asked_since ELSE now() END
+           WHERE method = 'paypal'
+             AND ((provider_ref = $1 AND final_at IS NULL) OR capture_id = $3)
              AND (ask_at IS NULL OR ask_at >
                   greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds'))
              AND EXISTS (SELECT 1 FROM carrier_accounts
                          WHERE carrier = 'paypal' AND hook_hash = $2)
            RETURNING id, ask_at AS "ask_at!""#,
         order,
-        capability::hash(random)
+        capability::hash(random),
+        capture
     )
     .fetch_optional(&mut *tx)
     .await?;

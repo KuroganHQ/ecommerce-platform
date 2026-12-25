@@ -41,6 +41,7 @@ mod payment_providers;
 mod payments;
 mod paypal_module;
 mod paypal_payments;
+mod paypal_refunds;
 mod paypal_stand_in;
 mod payu_module;
 mod payu_payments;

@@ -152,7 +152,7 @@ pub async fn ask_now(
         )
         .execute(&mut *tx)
         .await?;
-        paypal::settle::plan_next_question(&mut tx, attempt_id).await?;
+        paypal::settle::plan_next_question(&mut tx, attempt_id, false).await?;
         let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
         tx.commit().await?;
         if let Some(paypal) = paypal {

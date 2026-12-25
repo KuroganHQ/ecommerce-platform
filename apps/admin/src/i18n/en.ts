@@ -1345,6 +1345,11 @@ export const en = {
     payment_succeeded: "Paid {{amount}}: {{method}}",
     payment_failed: "Payment of {{amount}} failed: {{method}}",
     payment_authorized: "Money on its way",
+    payment_held: "PayPal is holding the payment",
+    payment_held_unconfirmed:
+      "PayPal is holding the payment because your account there is not confirmed. Confirm its e-mail address in PayPal.",
+    payment_held_currency:
+      "PayPal is holding the payment because your account does not take this currency by itself. Accept the payment in PayPal.",
     payment_expired: "Not paid in time",
     payment_reminder_sent: "Payment reminder sent",
     refund_reversed: "A refund did not go through, the customer is still owed the money",
@@ -2293,6 +2298,12 @@ export const en = {
     refund_rejected: "The payment provider rejected the refund.",
     refund_no_balance:
       "Your account at the payment provider does not hold enough money for this refund. Top it up there and try again.",
+    refund_too_late:
+      "The payment provider no longer returns money for this payment, the time for it is over. Pay the customer back another way.",
+    refund_disputed:
+      "There is an open dispute about this payment at the provider, so a part of the money cannot be returned now. Settle the dispute in your account there first.",
+    refund_look_there:
+      "The payment provider no longer shows this old payment, so we do not know whether the money was returned. Look into your account there. If it was not sent, pay the customer back another way.",
     nothing_to_refund: "There is nothing left to refund.",
     goods_not_back: "Receive the goods or record proof of dispatch first.",
     already_received: "These goods have already been received.",

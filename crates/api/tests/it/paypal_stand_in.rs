@@ -1,5 +1,6 @@
 //! Answers as PayPal's sandbox did on 2026-12-25: a repeated request ID gets the first order back
-//! whatever the amount, an order has one capture, and a refused one leaves it `APPROVED`.
+//! whatever the amount, an order has one capture, and a refused one leaves it `APPROVED`. A refund
+//! is listed in the order, with our number.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use commerce::payments::paypal::PayPal;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::order_edits::{SLOW, Trouble};
 
@@ -32,6 +34,9 @@ pub(crate) struct PaypalStub {
     pub(crate) requests: Arc<Mutex<HashMap<String, String>>>,
     pub(crate) capture: Arc<Mutex<Capture>>,
     pub(crate) captures: Arc<Mutex<Vec<String>>>,
+    pub(crate) forgotten: Arc<Mutex<bool>>,
+    pub(crate) refunds_are: Arc<Mutex<&'static str>>,
+    pub(crate) refunds_asked: Arc<Mutex<Vec<(String, Value)>>>,
     pub(crate) reads: Arc<Mutex<usize>>,
     pub(crate) expected_reads: Arc<Mutex<Vec<String>>>,
     pub(crate) token: Arc<Mutex<usize>>,
@@ -50,6 +55,9 @@ impl Default for PaypalStub {
             requests: Arc::default(),
             capture: Arc::new(Mutex::new(Capture::Completes)),
             captures: Arc::default(),
+            forgotten: Arc::default(),
+            refunds_are: Arc::new(Mutex::new("COMPLETED")),
+            refunds_asked: Arc::default(),
             reads: Arc::default(),
             expected_reads: Arc::default(),
             token: Arc::default(),
@@ -77,6 +85,7 @@ impl PaypalStub {
             .route("/v2/checkout/orders", post(create))
             .route("/v2/checkout/orders/{id}", get(read))
             .route("/v2/checkout/orders/{id}/capture", post(capture))
+            .route("/v2/payments/captures/{id}/refund", post(refund))
             .with_state(self.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -93,6 +102,43 @@ impl PaypalStub {
 
     pub(crate) fn captures_will(&self, what: Capture) {
         *self.capture.lock().unwrap() = what;
+    }
+
+    /// A refund PayPal has, with our number or, made there, without one.
+    pub(crate) fn has_refunded(&self, id: &str, number: Option<Uuid>, minor: i64, status: &str) {
+        let mut orders = self.orders.lock().unwrap();
+        let unit = &mut orders.get_mut(id).unwrap()["purchase_units"][0];
+        let currency = unit["amount"]["currency_code"].clone();
+        let amount = json!({"currency_code": currency,
+                            "value": format!("{}.{:02}", minor / 100, minor % 100)});
+        let payments = unit["payments"].as_object_mut().unwrap();
+        let refunds = payments.entry("refunds").or_insert_with(|| json!([]));
+        let refunds = refunds.as_array_mut().unwrap();
+        let mut refund = json!({"id": format!("R{id}{}", refunds.len()), "status": status,
+                                "amount": amount, "create_time": "2026-12-25T15:26:16Z",
+                                "links": [{"rel": "up", "href": format!("https://x/C{id}")}]});
+        if let Some(number) = number {
+            refund["custom_id"] = json!(number);
+        }
+        refunds.push(refund);
+    }
+
+    pub(crate) fn forgets_orders(&self, forgets: bool) {
+        *self.forgotten.lock().unwrap() = forgets;
+    }
+
+    pub(crate) fn refunds_of(&self, id: &str) -> Vec<Value> {
+        let orders = self.orders.lock().unwrap();
+        let refunds = &orders[id]["purchase_units"][0]["payments"]["refunds"];
+        refunds.as_array().cloned().unwrap_or_default()
+    }
+
+    pub(crate) fn refund_becomes(&self, id: &str, number: Uuid, status: &str) {
+        let mut orders = self.orders.lock().unwrap();
+        let unit = &mut orders.get_mut(id).unwrap()["purchase_units"][0];
+        let refunds = unit["payments"]["refunds"].as_array_mut().unwrap();
+        let ours = |r: &&mut Value| r["custom_id"] == json!(number);
+        refunds.iter_mut().find(ours).unwrap()["status"] = json!(status);
     }
 
     pub(crate) fn capture_becomes(&self, id: &str, status: &str) {
@@ -212,7 +258,8 @@ async fn read(State(s): State<PaypalStub>, headers: HeaderMap, Path(id): Path<St
     if trouble.is_some() {
         return DOWN;
     }
-    match s.orders.lock().unwrap().get(&id) {
+    let forgotten = *s.forgotten.lock().unwrap();
+    match s.orders.lock().unwrap().get(&id).filter(|_| !forgotten) {
         Some(order) => (StatusCode::OK, Json(order.clone())),
         None => (
             StatusCode::NOT_FOUND,
@@ -251,6 +298,9 @@ async fn capture(
     let unit = &mut order["purchase_units"][0];
     let taken = json!({"id": format!("C{id}"), "status": status, "amount": unit["amount"]});
     unit["payments"] = json!({ "captures": [taken] });
+    if status == "PENDING" {
+        unit["payments"]["captures"][0]["status_details"] = json!({"reason": "UNILATERAL"});
+    }
     if matches!(
         does,
         Capture::CompletesWithoutAnswer | Capture::WaitsWithoutAnswer
@@ -258,4 +308,40 @@ async fn capture(
         return DOWN;
     }
     (StatusCode::CREATED, Json(order.clone()))
+}
+
+async fn refund(
+    State(s): State<PaypalStub>,
+    headers: HeaderMap,
+    Path(capture): Path<String>,
+    Json(body): Json<Value>,
+) -> Answer {
+    assert!(s.knows(&headers));
+    let id = capture.strip_prefix('C').unwrap();
+    let request = headers["paypal-request-id"].to_str().unwrap();
+    let number: Uuid = body["custom_id"].as_str().unwrap().parse().unwrap();
+    let sent = (request.to_owned(), body.clone());
+    s.refunds_asked.lock().unwrap().push(sent);
+    drop(s.held.read().await);
+    let ours = |r: &Value| r["custom_id"] == json!(number);
+    if let Some(known) = s.refunds_of(id).into_iter().find(ours) {
+        return (StatusCode::OK, Json(known));
+    }
+    let answer = *s.refunds_are.lock().unwrap();
+    let (minor, status) = match answer {
+        "" => return DOWN,
+        "another amount" => (1, "COMPLETED"),
+        "FAILED" | "COMPLETED" | "PENDING" => {
+            let value = body["amount"]["value"].as_str().unwrap().replace('.', "");
+            (value.parse().unwrap(), answer)
+        }
+        code if code.parse::<u16>().is_ok() => {
+            let status = StatusCode::from_u16(code.parse().unwrap()).unwrap();
+            return (status, Json(json!({"name": "SOMETHING"})));
+        }
+        issue => return refused(issue),
+    };
+    s.has_refunded(id, Some(number), minor, status);
+    let made = s.refunds_of(id).pop().unwrap();
+    (StatusCode::CREATED, Json(made))
 }

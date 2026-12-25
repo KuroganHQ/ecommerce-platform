@@ -446,6 +446,13 @@ describe("timeline", () => {
       ]),
     ).toEqual(["shipped", "label_created", "confirmed", "payment_succeeded", "placed"]);
   });
+  it("says why PayPal holds a payment when the merchant can do something", () => {
+    const held = (reason: string | null) => keys([event("payment_held", { reason })])[0];
+    expect(held("UNILATERAL")).toBe("payment_held_unconfirmed");
+    expect(held("RECEIVING_PREFERENCE_MANDATES_MANUAL_ACTION")).toBe("payment_held_currency");
+    expect(held("PENDING_REVIEW")).toBe("payment_held");
+    expect(held(null)).toBe("payment_held");
+  });
   it("gives the reason once for a cancellation and a returned parcel", () => {
     expect(
       keys([
