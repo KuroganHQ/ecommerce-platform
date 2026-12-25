@@ -2,9 +2,14 @@ import type { OrderPayment } from "@platform/storefront-sdk/types";
 
 const POLL_MS = 2000;
 const MAX_POLLS = 90;
+const POLLS_IN_AN_HOUR = 1800;
+const EVERY_NTH_AT_BANK = 15;
 
 const awaitsPayment = (p: OrderPayment) =>
   Boolean(p.change) || ["unpaid", "authorized", "failed"].includes(p.status);
+
+const slowly = (p: OrderPayment) =>
+  Boolean(p.at_bank) || (p.method === "tatrapay" && p.attempt?.status === "pending");
 
 const asksForMore = (p: OrderPayment) => p.change && !p.checking_until && p.change.id;
 
@@ -23,7 +28,9 @@ export function watchPayment(o: {
     stop();
     let polls = 0;
     timer = setInterval(async () => {
-      if (!(awaitsPayment(seen) || lacksName(seen)) || ++polls > MAX_POLLS) return stop();
+      const most = slowly(seen) ? POLLS_IN_AN_HOUR : MAX_POLLS;
+      if (!(awaitsPayment(seen) || lacksName(seen)) || ++polls > most) return stop();
+      if (polls > MAX_POLLS && polls % EVERY_NTH_AT_BANK) return;
       const now = await o.read();
       if (!now) return;
       const same =

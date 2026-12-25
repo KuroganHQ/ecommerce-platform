@@ -32,8 +32,10 @@ impl Ctx {
 
     async fn order_with_open_form(&self, method: &str) -> (Placed, String) {
         let placed = self.place(method).await;
-        let attempt = last_attempt(&self.order(placed.id).await);
-        let (status, body) = self.open_form(&placed, attempt).await;
+        let order = self.order(placed.id).await;
+        self.tatra
+            .expects_the_question_of_an_opened_link(payment(&order));
+        let (status, body) = self.open_form(&placed, last_attempt(&order)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let order = self.order(placed.id).await;
         let reference = payment(&order)["provider_ref"].as_str().unwrap().to_owned();
@@ -477,7 +479,7 @@ async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: P
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_paid_answer_for_another_amount_changes_nothing(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_name_the_amount() {
         let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let other =

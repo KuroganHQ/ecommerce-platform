@@ -399,8 +399,9 @@ impl Prepared {
         self.due_minor().map(|_| STAFF_ORDER_PAYMENT_DAYS)
     }
 
-    fn needs_iban(&self) -> bool {
-        self.refund_minor() > 0 && self.order.payment_method == MethodKind::BankTransfer.as_str()
+    fn needs_iban(&self) -> Result<bool, Error> {
+        let method = MethodKind::parse(&self.order.payment_method)?;
+        Ok(self.refund_minor() > 0 && method.needs_iban())
     }
 
     fn documents(&self) -> &[EditDocument] {
@@ -450,10 +451,10 @@ impl Prepared {
         idempotency::request_hash(shown.to_string().as_bytes())
     }
 
-    fn preview(&self) -> OrderEditPreview {
+    fn preview(&self) -> Result<OrderEditPreview, Error> {
         let (currency, locale) = (self.edit.priced.currency, self.locale);
         let money = |minor| Money::new(minor, currency).view(locale);
-        OrderEditPreview {
+        Ok(OrderEditPreview {
             added: changed(&self.edit.added, currency, locale),
             removed: changed(&self.edit.removed, currency, locale),
             vat: self
@@ -474,10 +475,10 @@ impl Prepared {
             due: self.due_minor().map(money),
             days_to_pay: self.days_to_pay(),
             refund: Some(self.refund_minor()).filter(|m| *m > 0).map(money),
-            needs_iban: self.needs_iban(),
+            needs_iban: self.needs_iban()?,
             documents: self.documents().to_vec(),
             confirmation: self.confirmation(),
-        }
+        })
     }
 }
 
@@ -522,6 +523,12 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Res
         _ => {}
     }
     let paid = is_paid(o);
+    if o.payment_status == "authorized" {
+        return Err(conflict(
+            "payment_on_its_way",
+            "the money for the order is on its way; wait until it is paid or fails",
+        ));
+    }
     if !paid && !matches!(o.payment_status.as_str(), "unpaid" | "failed") {
         return Err(conflict("order_refunded", "the money already went back"));
     }
@@ -938,7 +945,7 @@ pub async fn preview(
 ) -> Result<OrderEditPreview, Error> {
     let mut tx = tenant_tx(db, tenant_id).await?;
     let (prepared, _) = prepare(&mut tx, urls, order_id, changes).await?;
-    let shown = prepared.preview();
+    let shown = prepared.preview()?;
     tx.rollback().await?;
     Ok(shown)
 }
@@ -1013,7 +1020,7 @@ async fn price_and_write(
     let (mut p, ctx) = prepare(&mut tx, r.urls, r.order_id, &r.input.changes).await?;
     if p.confirmation() != r.input.confirmation {
         tx.rollback().await?;
-        return Ok(Step::Answered(Answer::Outdated(Box::new(p.preview()))));
+        return Ok(Step::Answered(Answer::Outdated(Box::new(p.preview()?))));
     }
     if p.refund_minor() > 0 && !r.may_refund {
         return Err(Error::Forbidden {
@@ -1021,7 +1028,7 @@ async fn price_and_write(
         });
     }
     let iban = refunds::clean_iban(r.input.iban.as_deref())?;
-    if p.needs_iban() && iban.is_none() {
+    if p.needs_iban()? && iban.is_none() {
         return Err(invalid(
             "iban_required",
             "enter the account the money goes back to",
@@ -1037,7 +1044,7 @@ async fn price_and_write(
         tx.rollback().await?;
         return Ok(Step::CancelFirst(open));
     }
-    let shown = p.preview();
+    let shown = p.preview()?;
     let refunds = write(&mut tx, &mut p, &ctx, &shown, r.actor, iban).await?;
     let body = serde_json::to_value(shown).map_err(bad)?;
     idempotency::finish(&mut tx, &op, r.key, 200, &body).await?;
@@ -1288,7 +1295,7 @@ async fn apply_waiting(
     };
     end(tx, w.id, "applied", Some(paid_by), p.taxed_on(now)).await?;
     move_stock(tx, w.id, &p.edit.removed, &[]).await?;
-    let shown = p.preview();
+    let shown = p.preview()?;
     take_effect(tx, &mut p, w.id, &shown, actor, None, now).await?;
     *order = p.order;
     Ok(())

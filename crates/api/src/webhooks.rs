@@ -7,17 +7,20 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::get;
 use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::sns::SnsEnvelope;
-use commerce::payments::{self, FakeEvent, payu, stripe};
+use commerce::payments::{self, FakeEvent, payu, stripe, tatrapay};
 use platform::Error;
 use platform::db::tenant_tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -34,6 +37,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(fake_webhook))
         .routes(routes!(stripe_webhook))
         .routes(routes!(payu_webhook))
+        .route(TATRAPAY_RETURN, get(back_from_tatrapay))
         .routes(routes!(ses_webhook))
 }
 
@@ -118,6 +122,32 @@ async fn payu_webhook(
         new,
     }))
 }
+
+const TATRAPAY_RETURN: &str = "/webhooks/tatrapay/return";
+
+#[derive(Deserialize)]
+struct FromTheBank {
+    #[serde(rename = "paymentId", default)]
+    payment_id: String,
+}
+
+async fn back_from_tatrapay(
+    State(s): State<AppState>,
+    query: Result<Query<FromTheBank>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.payment_id).unwrap_or_default();
+    let shop = tatrapay::questions::came_back(&s.db, &payment).await?;
+    let no_store = [(CACHE_CONTROL, "no-store")];
+    Ok(match shop {
+        Some(shop) => (no_store, Redirect::to(&shop)).into_response(),
+        None => (no_store, Html(NOT_OURS)).into_response(),
+    })
+}
+
+const NOT_OURS: &str = "<!doctype html><html lang=\"sk\"><meta charset=\"utf-8\">\
+    <meta name=\"viewport\" content=\"width=device-width\"><title>TatraPay</title>\
+    <p>Stav objednávky nájdete v odkaze v e-maile z obchodu.</p>\
+    <p lang=\"en\">You will find your order through the link in the e-mail from the shop.</p>";
 
 /// Verifies and applies a fake provider event. The tenant comes from the signed body; the
 /// attempt must belong to it and match the amount and currency.

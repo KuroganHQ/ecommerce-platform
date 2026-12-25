@@ -72,7 +72,7 @@ fn path_ok(p: &str, allow_query: bool) -> bool {
         && (allow_query || !p.contains('?'))
 }
 
-pub const PLATFORM_SEGMENTS: [&str; 13] = [
+pub const PLATFORM_SEGMENTS: [&str; 14] = [
     "_p",
     "_edge",
     "_checkout",
@@ -81,6 +81,7 @@ pub const PLATFORM_SEGMENTS: [&str; 13] = [
     "withdraw",
     "review",
     "restore-cart",
+    "payment-return",
     "consent",
     "newsletter",
     "watch",

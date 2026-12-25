@@ -37,7 +37,7 @@ use crate::orders::{
         return_transition,
     },
 };
-use crate::payments::Payments;
+use crate::payments::{MethodKind, Payments};
 use crate::refunds::{self, RefundInput, RefundOutcome};
 use crate::storefront::{self, Context, PlatformLink, PublicUrls};
 
@@ -166,7 +166,7 @@ pub async fn form(tx: &mut TenantTx, order_id: Uuid) -> Result<WithdrawalForm, E
         delivered_at: delivered,
         deadline: delivered.map(|d| d + Duration::days(PERIOD_DAYS)),
         eligible: matches!(o.status.as_str(), "shipped" | "delivered"),
-        needs_iban: matches!(o.payment_method.as_str(), "bank_transfer" | "cod"),
+        needs_iban: MethodKind::parse(&o.payment_method)?.needs_iban(),
         lines,
         withdrawals: receipts(tx, order_id).await?,
     })

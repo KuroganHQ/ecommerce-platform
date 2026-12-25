@@ -11,7 +11,8 @@ use super::connection::refund_status;
 use crate::audit;
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{
-    Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported, store,
+    Amount, Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported,
+    store,
 };
 use crate::payments::provider::ProviderKind;
 use crate::payments::{self, Outcome};
@@ -151,8 +152,10 @@ async fn apply_intent(tx: &mut TenantTx, kind: &str, pi: &Value) -> Result<Proce
         kind,
         attempt_id,
         payment: text(pi, "id").unwrap_or_default(),
-        amount_minor,
-        currency: text(pi, "currency").unwrap_or_default(),
+        amount: Amount::Told {
+            minor: amount_minor,
+            currency: text(pi, "currency").unwrap_or_default(),
+        },
         outcome,
     };
     payment_reported(tx, ProviderKind::Stripe, report).await

@@ -284,7 +284,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     .fetch_one(&mut **tx)
     .await?;
     let payments = sqlx::query_scalar!(
-        r#"SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at), '[]') AS "v!"
+        r#"SELECT coalesce(jsonb_agg(to_jsonb(p) - 'payment_link' ORDER BY p.created_at), '[]') AS "v!"
            FROM payment_attempts p WHERE p.order_id = ANY($1)"#,
         &ids
     )

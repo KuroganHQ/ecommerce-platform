@@ -12,7 +12,7 @@ use accounts::AccountCheck;
 
 use crate::carriers::{CarrierKind, Carriers, Field, Module};
 use crate::money::Currency;
-use crate::payments::{self, MethodKind, Payments, payu};
+use crate::payments::{self, MethodKind, Payments, payu, tatrapay};
 use crate::tax::EU_COUNTRIES;
 
 const PAYMENT_CURRENCIES: &[Currency] = &[
@@ -35,6 +35,7 @@ const PAYMENTS: [MethodKind; 3] = [
 pub enum ModuleKind {
     Carrier(CarrierKind),
     Payu,
+    Tatrapay,
 }
 
 impl From<CarrierKind> for ModuleKind {
@@ -46,20 +47,21 @@ impl From<CarrierKind> for ModuleKind {
 impl ModuleKind {
     pub fn all() -> impl Iterator<Item = Self> {
         let carriers = CarrierKind::ALL.into_iter().map(Self::Carrier);
-        carriers.chain([Self::Payu])
+        carriers.chain([Self::Payu, Self::Tatrapay])
     }
 
     pub fn module(self) -> &'static Module {
         match self {
             Self::Carrier(carrier) => carrier.module(),
             Self::Payu => &payu::MODULE,
+            Self::Tatrapay => &tatrapay::MODULE,
         }
     }
 
     fn group(self) -> ModuleGroup {
         match self {
             Self::Carrier(_) => ModuleGroup::Delivery,
-            Self::Payu => ModuleGroup::Payment,
+            Self::Payu | Self::Tatrapay => ModuleGroup::Payment,
         }
     }
 
@@ -108,6 +110,8 @@ pub struct ModuleState {
     pub account_version: Option<DateTime<Utc>>,
     /// The stored values of the fields that are not secret.
     pub settings: BTreeMap<String, String>,
+    /// The address the merchant registers at the provider: customers come back to it (TatraPay).
+    pub return_url: Option<String>,
 }
 
 pub async fn list(
@@ -135,9 +139,21 @@ pub async fn list(
             set_up,
             check,
             enabled: on.contains(&kind),
-            open_to_customers: kind != ModuleKind::Payu || payments.available(MethodKind::Payu),
+            open_to_customers: match kind {
+                ModuleKind::Carrier(_) => true,
+                ModuleKind::Payu => payments.available(MethodKind::Payu),
+                ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
+            },
             account_version,
             settings,
+            return_url: match kind {
+                ModuleKind::Tatrapay => payments
+                    .tatrapay
+                    .as_ref()
+                    .and_then(|bank| bank.return_url()),
+                ModuleKind::Carrier(_) | ModuleKind::Payu => None,
+            }
+            .map(str::to_owned),
         });
     }
     Ok(out)
@@ -169,6 +185,7 @@ async fn payment_modules(
             open_to_customers: true,
             account_version: None,
             settings: BTreeMap::new(),
+            return_url: None,
         })
         .collect())
 }

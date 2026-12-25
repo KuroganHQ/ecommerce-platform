@@ -56,6 +56,11 @@ pub const SCHEDULES: &[Schedule] = &[
         kind: commerce::payments::stripe::ALL_HOSTS_JOB,
         every: Duration::from_secs(86_400),
     },
+    Schedule {
+        name: "payments.tatrapay",
+        kind: commerce::payments::tatrapay::questions::ASK_ALL_JOB,
+        every: Duration::from_secs(60),
+    },
     // Fio allows one request per token every 30 s; ten minutes keeps well clear of it.
     Schedule {
         name: "payments.fio_poll",

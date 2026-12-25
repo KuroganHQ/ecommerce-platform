@@ -249,6 +249,7 @@ const LEGACY_CHECKOUT_PAGES = new Map([
   ["/withdraw", "/withdraw"],
   ["/review", "/review"],
   ["/restore-cart", "/restore-cart"],
+  ["/payment-return", "/payment-return"],
   ["/consent", "/consent"],
   ["/newsletter", "/newsletter"],
   ["/newsletter/confirm", "/newsletter/confirm"],
@@ -2128,6 +2129,7 @@ ${
     if (isOrderPage(url.pathname)) return orderPage(site, req, url);
     if (url.pathname === "/withdraw") return withdrawalRequestPage(site, req, url);
     if (url.pathname === "/consent") return consentPage(site, req, url);
+    if (url.pathname === "/payment-return") return paymentReturnPage(site, req, url);
     if (url.pathname === WITHDRAWAL_PAGE) return grantPage(site, req, url);
     if (url.pathname === REVIEW_PAGE)
       return req.method === "POST" ? reviewForm(site, req) : grantPage(site, req, url);
@@ -2212,6 +2214,16 @@ ${
     return renderPlatform(site, req, url, {
       consentSubject: subject && CONSENT_ID_RE.test(subject) ? subject : undefined,
     });
+  }
+
+  function paymentReturnPage(
+    site: SameOriginSite,
+    req: Request,
+    url: URL,
+  ): Promise<Response> | Response {
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return text(405, "Method not allowed", { allow: "GET, HEAD" });
+    return renderPlatform(site, req, url, {});
   }
 
   function grantPage(site: SameOriginSite, req: Request, url: URL): Promise<Response> | Response {

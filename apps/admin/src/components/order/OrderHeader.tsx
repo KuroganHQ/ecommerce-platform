@@ -28,6 +28,7 @@ import {
   paidLabel,
   paymentState,
   shippingState,
+  waitsFor,
 } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { PageHeader } from "../Page.tsx";
@@ -209,21 +210,10 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 {(state) => <Badge tone="warning">{t(`returnStates.${state()}`)}</Badge>}
               </Show>
             </span>
-            <Show
-              when={order().payment.checking_until}
-              fallback={
-                <Show when={order().status === "pending" && order().payment.expires_at}>
-                  {(until) => (
-                    <span class="text-balance">
-                      {t("orders.payUntil", { date: formatDateTime(until()) })}
-                    </span>
-                  )}
-                </Show>
-              }
-            >
-              {(until) => (
+            <Show when={waitsFor(order())}>
+              {(waits) => (
                 <span class="text-balance">
-                  {t("orders.checkingUntil", { date: formatDateTime(until()) })}
+                  {t(waits()[0], { date: formatDateTime(waits()[1]) })}
                 </span>
               )}
             </Show>
@@ -389,6 +379,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
             <Show when={requireIban()}>
               <TextField
                 label={t("fulfillment.iban")}
+                description={t("orderItems.ibanHint")}
                 required
                 value={iban()}
                 onChange={setIban}

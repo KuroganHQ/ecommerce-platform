@@ -22,10 +22,12 @@ type Module = {
   can_check: boolean;
   test_mode: boolean;
   set_up: boolean;
-  check: { result: Result; at: string; part?: string | null } | null;
+  check: { result: Result; at: string; part?: string | null; banks?: string[] } | null;
   enabled: boolean;
   account_version?: string;
   settings: Record<string, string>;
+  open_to_customers?: boolean;
+  return_url?: string;
 };
 
 const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(
@@ -34,6 +36,8 @@ const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO
 const GOOD = "0123456789abcdef0123456789abcdef";
 const WRONG = "ffffffffffffffffffffffffffffffff";
 const OTHER = "fedcba9876543210fedcba9876543210";
+const CARDS_ONLY = "l7cardsonly";
+const BANKS = ["Slovenská sporiteľňa", "Tatra banka"];
 const problem = (status: number, code: string, more = {}): Answer => ({
   status,
   json: { type: "about:blank", title: code, status, code, detail: `server: ${code}`, ...more },
@@ -151,6 +155,16 @@ const newShop = () => ({
     currencies: ["EUR", "CZK", "PLN"],
     fields: payuFields,
   }),
+  tatrapay: carrier("tatrapay", {
+    group: "payment",
+    services: [],
+    countries: ["SK"],
+    currencies: ["EUR"],
+    fields: [
+      { ...secret("client_id", "text", 1, 200), secret: false },
+      secret("client_secret", "password", 1, 200),
+    ],
+  }),
 });
 type Shop = ReturnType<typeof newShop>;
 
@@ -222,9 +236,13 @@ async function open(
       const wrong = Object.entries(state.stored).find(
         ([k, v]) => k.startsWith(`${shopId} ${module.key} `) && v === WRONG,
       );
-      const part = module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
-      const result = state.answers || (wrong ? "refused" : "passed");
-      module.check = { result, at: "2026-12-25T09:30:00Z", part };
+      const cardsOnly = module.settings.client_id === CARDS_ONLY;
+      const part = cardsOnly
+        ? "BANK_TRANSFER"
+        : module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
+      const result = state.answers || (wrong || cardsOnly ? "refused" : "passed");
+      const banks = module.key === "tatrapay" && result === "passed" ? BANKS : [];
+      module.check = { result, at: "2026-12-25T09:30:00Z", part, banks };
     }
     if (call === "PUT enabled") {
       const { enabled } = body as { enabled: boolean };
@@ -623,7 +641,7 @@ test("payment methods show what they cover and their state, and lead to their se
 }) => {
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
-  await expect(payments.getByRole("listitem")).toHaveCount(4);
+  await expect(payments.getByRole("listitem")).toHaveCount(5);
   await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
@@ -631,7 +649,10 @@ test("payment methods show what they cover and their state, and lead to their se
     "Countries: the whole EU. Currencies: CZK, EUR, PLN.",
   );
   await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
-  await expect(payments.getByRole("button")).toHaveAccessibleName("Set up: PayU");
+  const setUps = payments.getByRole("button", { name: /^Set up: / });
+  await expect(setUps).toHaveCount(2);
+  await expect(setUps.first()).toHaveAccessibleName("Set up: PayU");
+  await expect(setUps.last()).toHaveAccessibleName("Set up: TatraPay");
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
@@ -1163,4 +1184,89 @@ for (const [lang, setUp, unavailable] of [
     );
     expect(wide).toBeLessThanOrEqual(0);
     await expectAccessible(page, `PayU on a phone, ${lang}`);
+  });
+
+test("a shop sets up TatraPay by keyboard and reads which banks its contract has", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const tatrapay = row(page, "TatraPay");
+  await expect(tatrapay).toContainText("Customers cannot choose TatraPay yet");
+  await expect(tatrapay).toContainText("Countries: Slovakia. Currencies: EUR.");
+  await button(page, "Set up", "TatraPay").focus();
+  await page.keyboard.press("Enter");
+  await expect(tatrapay.getByLabel("Client ID")).toBeFocused();
+  await page.keyboard.type("l7demo");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(GOOD);
+  await page.keyboard.press("Enter");
+  await expect(tatrapay.getByRole("status")).toContainText(
+    "Your contract allows payments from: Slovenská sporiteľňa, Tatra banka.",
+  );
+  await expect(button(page, "Switch on", "TatraPay")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(tatrapay.getByRole("status")).toContainText("customers cannot choose it yet");
+  expect(state.shop.tatrapay.settings).toEqual({ client_id: "l7demo" });
+  expect(state.shop.payu).toEqual(newShop().payu);
+});
+
+test("once customers can pay with TatraPay, the merchant reads what it needs and what to expect", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, {
+    before: ({ tatrapay }) => {
+      tatrapay.open_to_customers = true;
+      tatrapay.return_url = "https://api.shop.example/webhooks/tatrapay/return";
+    },
+  });
+  const tatrapay = row(page, "TatraPay");
+  await expect(tatrapay).toContainText("add exactly this return address");
+  await expect(tatrapay).toContainText("https://api.shop.example/webhooks/tatrapay/return");
+  await expect(tatrapay).toContainText("late payment and return it by hand");
+  await expect(tatrapay).toContainText("stays among the unmatched payments");
+  await expect(tatrapay).not.toContainText("cannot choose TatraPay yet");
+  await expect(row(page, "PayU")).not.toContainText("return address");
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(wide).toBeLessThanOrEqual(0);
+  await expectAccessible(page, "TatraPay open to customers on a phone");
+});
+
+test("TatraPay tells refused keys from a contract without bank transfers", async ({ page }) => {
+  await open(page);
+  const tatrapay = row(page, "TatraPay");
+  await button(page, "Set up", "TatraPay").click();
+  await tatrapay.getByLabel("Client ID").fill("l7demo");
+  await tatrapay.getByLabel("Client secret").fill(WRONG);
+  await tatrapay.getByRole("button", { name: "Save and check" }).click();
+  await expect(tatrapay).toContainText("TatraPay refused the account");
+  await expect(tatrapay).toContainText("copy the Client ID and the Client secret again");
+  await button(page, "Change the account", "TatraPay").click();
+  await tatrapay.getByLabel("Client ID").fill(CARDS_ONLY);
+  await tatrapay.getByLabel("Client secret").fill(GOOD);
+  await tatrapay.getByRole("button", { name: "Save and check" }).click();
+  await expect(tatrapay).toContainText("but not for bank transfers");
+  await expect(tatrapay).toContainText("Ask Tatra banka to add bank transfers");
+  await expect(button(page, "Switch on", "TatraPay")).toHaveCount(0);
+});
+
+for (const [lang, setUp, unavailable] of [
+  ["cs", "Nastavit", "zatím nemohou vybrat"],
+  ["sk", "Nastaviť", "zatiaľ nemôžu vybrať"],
+  ["en", "Set up", "cannot choose TatraPay yet"],
+] as const)
+  test(`TatraPay's form fits a phone and passes axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { lang });
+    await expect(row(page, "TatraPay")).toContainText(unavailable);
+    await button(page, setUp, "TatraPay").click();
+    await expect(row(page, "TatraPay").getByRole("textbox")).toHaveCount(2);
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\.|{{/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `TatraPay on a phone, ${lang}`);
   });

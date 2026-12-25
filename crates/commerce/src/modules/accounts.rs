@@ -14,7 +14,7 @@ use crate::audit;
 use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
-use crate::payments::payu::{self, Checked};
+use crate::payments::{payu, tatrapay};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -47,8 +47,11 @@ impl CheckResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AccountCheck {
     pub result: CheckResult,
-    /// The part of the account that was refused: the currency of a point of sale.
+    /// The part of the account that was refused: the currency of a point of sale, or
+    /// `BANK_TRANSFER` when the contract has no bank transfers.
     pub part: Option<String>,
+    /// The banks customers can pay from under the contract (TatraPay).
+    pub banks: Vec<String>,
     pub at: DateTime<Utc>,
 }
 
@@ -97,6 +100,7 @@ fn sealed_name(kind: ModuleKind) -> String {
     match kind {
         ModuleKind::Carrier(carrier) => format!("{carrier:?}"),
         ModuleKind::Payu => "Payu".into(),
+        ModuleKind::Tatrapay => "Tatrapay".into(),
     }
 }
 
@@ -124,17 +128,17 @@ pub async fn configure(
         .filter(|f| f.secret || f.group.is_some());
     let reads_stored = kept_when_blank.any(blank);
     let in_use = match kind {
-        ModuleKind::Carrier(_) => Vec::new(),
+        ModuleKind::Carrier(_) | ModuleKind::Tatrapay => Vec::new(),
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
-        Some(s) if reads_stored || !in_use.is_empty() => {
+        Some(s) if reads_stored || !in_use.is_empty() || kind == ModuleKind::Tatrapay => {
             s.open(tx.tenant_id(), carriers.secrets()?, kind)?
         }
         _ => Settings::default(),
     };
     let mut settings = match kind {
-        ModuleKind::Carrier(_) => settings_from(module, values, &stored)?,
+        ModuleKind::Carrier(_) | ModuleKind::Tatrapay => settings_from(module, values, &stored)?,
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
     let moved = |p: &&payu::connection::Awaited| {
@@ -144,6 +148,10 @@ pub async fn configure(
     };
     if let Some(payment) = in_use.iter().find(moved) {
         return Err(payu::connection::in_use(payment));
+    }
+    let other_client = stored.0.get("client_id") != settings.0.get("client_id");
+    if kind == ModuleKind::Tatrapay && other_client {
+        tatrapay::connection::every_payment_is_final(tx).await?;
     }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
@@ -160,7 +168,7 @@ pub async fn configure(
          ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
              public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
              updated_by = EXCLUDED.updated_by, updated_at = now(),
-             check_result = NULL, checked_at = NULL, check_part = NULL",
+             check_result = NULL, checked_at = NULL, check_part = NULL, check_banks = '{}'",
         tx.tenant_id(),
         module.key,
         sealed,
@@ -192,6 +200,9 @@ pub async fn remove(
         && let Some(payment) = payu::connection::awaited(tx).await?.first()
     {
         return Err(payu::connection::in_use(payment));
+    }
+    if kind == ModuleKind::Tatrapay {
+        tatrapay::connection::every_payment_is_final(tx).await?;
     }
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
@@ -253,11 +264,11 @@ pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option
     .await?)
 }
 
-pub(crate) async fn payu(
+pub(crate) async fn opened(
     tx: &mut TenantTx,
     secrets: &SecretBox,
+    kind: ModuleKind,
 ) -> Result<Option<BTreeMap<String, String>>, Error> {
-    let kind = ModuleKind::Payu;
     let Some(stored) = stored(tx, kind).await? else {
         return Ok(None);
     };
@@ -295,6 +306,7 @@ pub async fn check(
         .ok_or_else(|| not_configured(kind))?;
     tx.commit().await?;
     let settings = stored.open(tenant_id, carriers.secrets()?, kind)?;
+    let mut banks = Vec::new();
     let (result, part) = match kind {
         ModuleKind::Carrier(kind) => match carriers.check(kind, &settings).await {
             Ok(()) => (CheckResult::Passed, None),
@@ -306,20 +318,36 @@ pub async fn check(
             let payu = payments.payu.as_ref();
             let payu = payu.ok_or_else(|| Error::Unavailable("PayU is not configured".into()))?;
             match payu.check(&settings.0).await {
-                Checked::Passed => (CheckResult::Passed, None),
-                Checked::Refused(currency) => (CheckResult::Refused, Some(currency.code())),
-                Checked::Unreachable => (CheckResult::Unreachable, None),
+                payu::Checked::Passed => (CheckResult::Passed, None),
+                payu::Checked::Refused(currency) => (CheckResult::Refused, Some(currency.code())),
+                payu::Checked::Unreachable => (CheckResult::Unreachable, None),
+            }
+        }
+        ModuleKind::Tatrapay => {
+            let bank = payments.tatrapay.as_ref();
+            let bank =
+                bank.ok_or_else(|| Error::Unavailable("TatraPay is not configured".into()))?;
+            match bank.check(&settings.0).await {
+                tatrapay::Checked::Passed { banks: allowed } => {
+                    banks = allowed;
+                    (CheckResult::Passed, None)
+                }
+                tatrapay::Checked::Refused => (CheckResult::Refused, None),
+                tatrapay::Checked::NoTransfers => (CheckResult::Refused, Some(tatrapay::TRANSFER)),
+                tatrapay::Checked::Unreachable => (CheckResult::Unreachable, None),
             }
         }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let same_account = sqlx::query!(
-        "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now()
+        "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now(),
+             check_banks = CASE WHEN $3 = 'unreachable' THEN check_banks ELSE $5 END
          WHERE carrier = $1 AND credentials = $2",
         kind.as_str(),
         stored.credentials,
         result.as_str(),
-        part
+        part,
+        &banks
     )
     .execute(&mut *tx)
     .await?
@@ -407,7 +435,8 @@ pub async fn states(
 ) -> Result<HashMap<ModuleKind, AccountState>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!(
-        "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at, updated_at
+        "SELECT carrier, credentials, sender_label, check_result, check_part, check_banks,
+                checked_at, updated_at
          FROM carrier_accounts"
     )
     .fetch_all(&mut **tx)
@@ -419,6 +448,7 @@ pub async fn states(
             (Some(result), Some(at)) => Some(AccountCheck {
                 result: CheckResult::parse(&result)?,
                 part: r.check_part,
+                banks: r.check_banks,
                 at,
             }),
             _ => None,

@@ -7,7 +7,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{OpenPayment, Payments, cancel_payments, open_payments};
+use super::{OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments};
 use crate::storefront::PublicUrls;
 use crate::{checkout, order_edits, orders};
 
@@ -27,8 +27,18 @@ enum Step {
     NotNow,
 }
 
-pub(crate) fn last_call(deadline: DateTime<Utc>) -> DateTime<Utc> {
-    deadline + Duration::hours(24)
+const GIVEN_UP_AFTER: Duration = Duration::hours(24);
+const MONEY_ARRIVES_WITHIN: Duration = Duration::days(7);
+
+pub(crate) async fn last_call(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    deadline: DateTime<Utc>,
+) -> Result<DateTime<Utc>, Error> {
+    let authorised = money_on_its_way(tx, order_id, edit_id, None).await?;
+    let usual = deadline + GIVEN_UP_AFTER;
+    Ok(authorised.map_or(usual, |at| usual.max(at + MONEY_ARRIVES_WITHIN)))
 }
 
 pub(crate) async fn awaited_payments(
@@ -37,7 +47,7 @@ pub(crate) async fn awaited_payments(
     edit_id: Option<Uuid>,
     deadline: DateTime<Utc>,
 ) -> Result<Vec<OpenPayment>, Error> {
-    if last_call(deadline) <= Utc::now() {
+    if last_call(tx, order_id, edit_id, deadline).await? <= Utc::now() {
         return Ok(Vec::new());
     }
     open_payments(tx, order_id, edit_id).await
@@ -130,10 +140,17 @@ async fn step(
             tx.commit().await?;
             return Ok(Step::Expired);
         }
+        let last = last_call(&mut tx, order_id, edit_id, deadline).await?;
+        let on_its_way = money_on_its_way(&mut tx, order_id, edit_id, None).await?;
+        if on_its_way.is_some() {
+            reserve_next_ask(&mut tx, order_id, last).await?;
+            tx.commit().await?;
+            return Ok(Step::NotNow);
+        }
         if !ask {
             return Ok(Step::ProviderFirst);
         }
-        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, deadline).await? {
+        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, last).await? {
             return Ok(Step::NotNow);
         }
         tx.commit().await?;
@@ -145,13 +162,13 @@ async fn step(
 async fn reserve_next_ask(
     tx: &mut TenantTx,
     order_id: Uuid,
-    deadline: DateTime<Utc>,
+    last_call: DateTime<Utc>,
 ) -> Result<bool, Error> {
     let taken = sqlx::query!(
         "UPDATE orders SET expiry_next_at = least(now() + interval '5 minutes', $2)
          WHERE id = $1 AND (expiry_next_at IS NULL OR expiry_next_at <= now())",
         order_id,
-        last_call(deadline)
+        last_call
     )
     .execute(&mut **tx)
     .await?;

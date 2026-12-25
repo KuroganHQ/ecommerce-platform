@@ -1658,6 +1658,20 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        AtBank: {
+            /** @description The bank accepted the payment and the money is on its way. */
+            accepted: boolean;
+            /**
+             * Format: date-time
+             * @description From when a customer who left without paying may start a new payment; absent once accepted.
+             */
+            again_from?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the order waits for accepted money; absent before that.
+             */
+            expected_until?: string | null;
+        };
         /** @enum {string} */
         AttemptStatus: "pending" | "succeeded" | "failed" | "expired";
         AttemptView: {
@@ -2399,7 +2413,7 @@ export interface components {
             main: components["schemas"]["MenuItem"][];
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "bank_transfer" | "cod" | "fake";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */
@@ -2629,6 +2643,7 @@ export interface components {
         /** @enum {string} */
         PaymentStatus: "unpaid" | "authorized" | "paid" | "partially_refunded" | "refunded" | "failed" | "expired";
         PaymentView: {
+            at_bank?: components["schemas"]["AtBank"] | null;
             attempt?: components["schemas"]["AttemptView"] | null;
             bank_transfer?: components["schemas"]["BankTransferView"] | null;
             /**
@@ -6705,7 +6720,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description attempt_not_pending | payment_window_closed */
+            /** @description attempt_not_pending | payment_window_closed | payment_at_bank */
             409: {
                 headers: {
                     [name: string]: unknown;

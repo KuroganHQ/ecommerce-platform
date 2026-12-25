@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use platform::Error;
@@ -13,13 +12,11 @@ use super::{
 };
 use crate::carriers::read_capped;
 use crate::modules::accounts;
-use crate::orders;
 use crate::payments::events::Message;
 use crate::payments::provider::{Cancel, Payout, Repay, Sent, Start};
-use crate::payments::{AttemptStatus, NextAction, Payments, RefundStatus, attempt, not_pending};
+use crate::payments::start::{self, Made, Turn};
+use crate::payments::{NextAction, Payments, RefundStatus};
 
-const LOOK_AGAIN: Duration = Duration::from_millis(250);
-const LOOKS: usize = 100;
 const REFUSES_A_REFUND: [&str; 9] = [
     "AMOUNT_TO_BIG",
     "AMOUNT_TO_SMALL",
@@ -78,7 +75,7 @@ impl Connection {
         let (Some(client), Some(secrets)) = (&payments.payu, &payments.secrets) else {
             return Ok(None);
         };
-        let account = accounts::payu(tx, secrets).await?;
+        let account = accounts::opened(tx, secrets, crate::modules::ModuleKind::Payu).await?;
         Ok(account.map(|account| Self {
             client: client.clone(),
             account,
@@ -123,7 +120,7 @@ impl Connection {
         Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
     }
 
-    async fn create(&self, start: &Start, number: i32) -> Result<(String, String), Error> {
+    async fn create(&self, start: &Start, number: i32) -> Result<Made, Error> {
         let notify = self.client.notify_url.as_deref();
         let notify = notify.ok_or_else(|| unavailable("payments are off"))?;
         let ip = start.customer_ip;
@@ -150,7 +147,10 @@ impl Connection {
         let web = |link: &&str| link.starts_with("https://") || link.starts_with("http://");
         let link = text(&made, "redirectUri").filter(web);
         match (status, text(&made, "orderId"), link) {
-            (200 | 201 | 302, Some(id), Some(link)) => Ok((id.to_owned(), link.to_owned())),
+            (200 | 201 | 302, Some(id), Some(link)) => Ok(Made {
+                reference: id.to_owned(),
+                link: link.to_owned(),
+            }),
             _ => {
                 let code = made.pointer("/status/statusCode").and_then(Value::as_str);
                 let code = code.unwrap_or("no order");
@@ -252,71 +252,19 @@ impl Connection {
     /// PayU documents that it refuses a repeated `extOrderId`, and shows the link of an order only
     /// in answer to a start, so a lost answer needs a new order.
     pub async fn start(&self, db: &sqlx::PgPool, start: &Start) -> Result<NextAction, Error> {
-        for _ in 0..LOOKS {
-            let number = match self.claim(db, start).await? {
-                Claim::Link(url) => return Ok(NextAction::Redirect { url }),
-                Claim::Mine(number) => number,
-                Claim::Taken => {
-                    tokio::time::sleep(LOOK_AGAIN).await;
-                    continue;
+        loop {
+            let link = match start::turn(db, start).await? {
+                Turn::Link(link) => Some(link),
+                Turn::Mine(number) => {
+                    let made = self.create(start, number).await;
+                    start::store(db, start, number, made).await?
                 }
             };
-            let made = self.create(start, number).await;
-            let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
-            orders::lock(&mut tx, start.order_id).await?;
-            let (reference, link) = match &made {
-                Ok((reference, link)) => (Some(reference), Some(link)),
-                Err(_) => (None, None),
-            };
-            sqlx::query!(
-                "UPDATE payment_attempts SET provider_ref = $3, payment_link = $4, start_at = NULL,
-                     updated_at = now()
-                 WHERE id = $1 AND start_no = $2 AND status = 'pending'",
-                start.attempt_id,
-                number,
-                reference,
-                link
-            )
-            .execute(&mut *tx)
-            .await?;
-            tx.commit().await?;
-            made?;
+            if let Some(url) = link {
+                return Ok(NextAction::Redirect { url });
+            }
         }
-        Err(unavailable("another start is under way"))
     }
-
-    async fn claim(&self, db: &sqlx::PgPool, start: &Start) -> Result<Claim, Error> {
-        let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
-        orders::lock(&mut tx, start.order_id).await?;
-        if attempt(&mut tx, start.attempt_id).await?.status != AttemptStatus::Pending {
-            return Err(not_pending());
-        }
-        let link = sqlx::query_scalar!(
-            "SELECT payment_link FROM payment_attempts WHERE id = $1",
-            start.attempt_id
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if let Some(link) = link {
-            return Ok(Claim::Link(link));
-        }
-        let number = sqlx::query_scalar!(
-            "UPDATE payment_attempts SET start_no = start_no + 1, start_at = now()
-             WHERE id = $1 AND (start_at IS NULL OR start_at < now() - interval '1 minute')
-             RETURNING start_no",
-            start.attempt_id
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(number.map_or(Claim::Taken, Claim::Mine))
-    }
-}
-
-enum Claim {
-    Link(String),
-    Mine(i32),
-    Taken,
 }
 
 pub(crate) async fn not_ready(
@@ -360,17 +308,6 @@ pub(crate) async fn awaited(tx: &mut TenantTx) -> Result<Vec<Awaited>, Error> {
     )
     .fetch_all(&mut **tx)
     .await?)
-}
-
-pub(crate) async fn is_final(tx: &mut TenantTx, payment: &str) -> Result<(), Error> {
-    sqlx::query!(
-        "UPDATE payment_attempts SET final_at = now()
-         WHERE method = 'payu' AND provider_ref = $1 AND final_at IS NULL",
-        payment
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
 }
 
 pub(crate) fn in_use(payment: &Awaited) -> Error {

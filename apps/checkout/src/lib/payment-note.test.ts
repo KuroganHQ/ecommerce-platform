@@ -33,6 +33,20 @@ describe("payment note", () => {
     expect(paymentNote({ ...over, status: "paid", change })).toBe("order.payment_checking");
   });
 
+  it("says that a payment is at the bank, and once the money is on its way not to pay again", () => {
+    const at = { method: "tatrapay", at_bank: { accepted: false } } as const;
+    expect(paymentNote({ ...at, status: "unpaid" })).toBe("order.payment_at_bank");
+    const accepted = { ...at, at_bank: { accepted: true } } as const;
+    expect(paymentNote({ ...accepted, status: "authorized" })).toBe("order.payment_accepted");
+    const change = { id: "c" } as NonNullable<OrderPayment["change"]>;
+    expect(paymentNote({ ...at, status: "paid", change })).toBe("order.payment_at_bank");
+    const checking_until = "2026-12-26T09:30:00Z";
+    expect(paymentNote({ ...at, status: "unpaid", checking_until })).toBe("order.payment_checking");
+    expect(paymentNote({ ...accepted, status: "authorized", checking_until })).toBe(
+      "order.payment_accepted",
+    );
+  });
+
   it("says what an open or finished payment needs", () => {
     expect(paymentNote({ status: "paid", method: "cod" })).toBe("order.payment_paid");
     expect(paymentNote({ status: "unpaid", method: "cod" })).toBe("order.cod_note");

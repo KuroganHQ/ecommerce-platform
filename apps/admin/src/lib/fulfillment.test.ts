@@ -33,9 +33,11 @@ describe("refund input", () => {
       refundInput(lines, { ...form, quantities: ["0", "0"], shipping: false }, false),
     ).toBeNull();
   });
-  it("only requires bank details for bank transfer or COD", () => {
+  it("requires bank details for money staff return by hand", () => {
     expect(needsRefundIban("bank_transfer")).toBe(true);
     expect(needsRefundIban("cod")).toBe(true);
+    expect(needsRefundIban("tatrapay")).toBe(true);
+    expect(needsRefundIban("payu")).toBe(false);
     expect(needsRefundIban("stripe")).toBe(false);
   });
 });

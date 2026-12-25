@@ -6133,7 +6133,12 @@ export interface components {
         AccountCheck: {
             /** Format: date-time */
             at: string;
-            /** @description The part of the account that was refused: the currency of a point of sale. */
+            /** @description The banks customers can pay from under the contract (TatraPay). */
+            banks: string[];
+            /**
+             * @description The part of the account that was refused: the currency of a point of sale, or
+             *     `BANK_TRANSFER` when the contract has no bank transfers.
+             */
             part?: string | null;
             result: components["schemas"]["CheckResult"];
         };
@@ -6796,9 +6801,33 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        AtBank: {
+            /** @description The bank accepted the payment and the money is on its way. */
+            accepted: boolean;
+            /**
+             * Format: date-time
+             * @description From when a customer who left without paying may start a new payment; absent once accepted.
+             */
+            again_from?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the order waits for accepted money; absent before that.
+             */
+            expected_until?: string | null;
+        };
         Attempt: {
             /** Format: int64 */
             amount_minor: number;
+            /**
+             * Format: date-time
+             * @description When the bank first said that the money is on its way (TatraPay).
+             */
+            authorized_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the bank first said that the customer had chosen how to pay (TatraPay).
+             */
+            chosen_at?: string | null;
             cod_status?: components["schemas"]["CodStatus"] | null;
             collector?: components["schemas"]["Collector"] | null;
             /** Format: date-time */
@@ -10013,7 +10042,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}
@@ -10068,6 +10097,8 @@ export interface components {
              *     payments with it.
              */
             open_to_customers: boolean;
+            /** @description The address the merchant registers at the provider: customers come back to it (TatraPay). */
+            return_url?: string | null;
             /** @description Codes of the payment or shipping methods it offers. */
             services: string[];
             set_up: boolean;
@@ -10926,6 +10957,7 @@ export interface components {
         /** @enum {string} */
         PaymentStatus: "unpaid" | "authorized" | "paid" | "partially_refunded" | "refunded" | "failed" | "expired";
         PaymentView: {
+            at_bank?: components["schemas"]["AtBank"] | null;
             attempt?: components["schemas"]["AttemptView"] | null;
             bank_transfer?: components["schemas"]["BankTransferView"] | null;
             /**
@@ -19783,7 +19815,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
-            /** @description change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
+            /** @description change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28722,7 +28754,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description attempt_not_pending | payment_window_closed */
+            /** @description attempt_not_pending | payment_window_closed | payment_at_bank */
             409: {
                 headers: {
                     [name: string]: unknown;

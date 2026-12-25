@@ -22,8 +22,10 @@ mod lzma;
 pub mod payu;
 pub mod provider;
 pub mod qr;
+pub(crate) mod start;
 pub mod statements;
 pub mod stripe;
+pub mod tatrapay;
 
 pub use deadline::expire_due;
 
@@ -56,6 +58,7 @@ use provider::{Cancel, Connection, Payout, ProviderKind, Repay, Sent, Start};
 pub enum MethodKind {
     Stripe,
     Payu,
+    Tatrapay,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -65,10 +68,11 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Fake,
         Self::Stripe,
         Self::Payu,
+        Self::Tatrapay,
         Self::BankTransfer,
         Self::Cod,
     ];
@@ -77,6 +81,7 @@ impl MethodKind {
         match self {
             Self::Stripe => "stripe",
             Self::Payu => "payu",
+            Self::Tatrapay => "tatrapay",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -94,7 +99,7 @@ impl MethodKind {
     /// 7 days); cash on delivery has none.
     pub fn default_timeout_minutes(self) -> Option<i32> {
         match self {
-            Self::Stripe | Self::Payu | Self::Fake => Some(60),
+            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
         }
@@ -102,9 +107,24 @@ impl MethodKind {
 
     pub fn is_online(self) -> bool {
         match self {
-            Self::Stripe | Self::Payu | Self::Fake => true,
+            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Fake => true,
             Self::BankTransfer | Self::Cod => false,
         }
+    }
+
+    pub fn returned_by_hand(self) -> bool {
+        match self {
+            Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay => true,
+            Self::Stripe | Self::Payu => false,
+        }
+    }
+
+    pub fn needs_iban(self) -> bool {
+        self.returned_by_hand() && self != Self::Fake
+    }
+
+    fn is_set_up_in_modules(self) -> bool {
+        matches!(self, Self::Payu | Self::Tatrapay)
     }
 
     pub fn is_cod(self) -> bool {
@@ -129,6 +149,7 @@ pub struct Payments {
     /// Stripe Connect (real, or stripe-mock + simulator locally).
     pub stripe: Option<stripe::Stripe>,
     pub payu: Option<payu::PayU>,
+    pub tatrapay: Option<tatrapay::TatraPay>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -139,6 +160,7 @@ impl std::fmt::Debug for Payments {
             .field("fake", &self.fake)
             .field("stripe", &self.stripe)
             .field("payu", &self.payu)
+            .field("tatrapay", &self.tatrapay)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
@@ -153,6 +175,10 @@ impl Payments {
             MethodKind::Cod | MethodKind::BankTransfer => true,
             MethodKind::Stripe => self.stripe.is_some(),
             MethodKind::Payu => self.payu.as_ref().is_some_and(payu::PayU::takes_payments),
+            MethodKind::Tatrapay => {
+                let bank = self.tatrapay.as_ref();
+                bank.is_some_and(tatrapay::TatraPay::takes_payments)
+            }
         }
     }
 }
@@ -412,7 +438,7 @@ pub async fn methods(
     let has_bank_account = bank::account(tx, market_id).await?.is_some();
     let mut out = Vec::new();
     let known = MethodKind::ALL.into_iter();
-    for kind in known.filter(|k| *k != MethodKind::Payu || payments.available(*k)) {
+    for kind in known.filter(|k| !k.is_set_up_in_modules() || payments.available(*k)) {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
@@ -421,6 +447,9 @@ pub async fn methods(
                 MethodKind::BankTransfer => (!has_bank_account).then_some("no_bank_account"),
                 MethodKind::Stripe => stripe::not_ready(tx, payments).await?,
                 MethodKind::Payu => payu::connection::not_ready(tx, payments, market_id).await?,
+                MethodKind::Tatrapay => {
+                    tatrapay::connection::not_ready(tx, payments, market_id).await?
+                }
                 MethodKind::Cod | MethodKind::Fake => None,
             }
         };
@@ -454,7 +483,7 @@ pub async fn configure(
     input: &PaymentMethodInput,
 ) -> Result<PaymentMethod, Error> {
     input.validate(kind)?;
-    if kind == MethodKind::Payu && !payments.available(kind) {
+    if kind.is_set_up_in_modules() && !payments.available(kind) {
         return Err(Error::NotFound);
     }
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
@@ -549,6 +578,10 @@ pub struct Attempt {
     pub collector: Option<cod::Collector>,
     /// What the customer paid with, as the provider calls it.
     pub paid_with: Option<String>,
+    /// When the bank first said that the customer had chosen how to pay (TatraPay).
+    pub chosen_at: Option<DateTime<Utc>>,
+    /// When the bank first said that the money is on its way (TatraPay).
+    pub authorized_at: Option<DateTime<Utc>>,
 }
 
 /// One attempt. Attempts change only under their order's row lock (`orders::lock`), so
@@ -557,7 +590,7 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     let r = sqlx::query!(
         "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,
                 expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,
-                paid_with
+                paid_with, chosen_at, authorized_at
          FROM payment_attempts WHERE id = $1",
         id
     )
@@ -590,6 +623,8 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
             .map(cod::Collector::parse)
             .transpose()?,
         paid_with: r.paid_with,
+        chosen_at: r.chosen_at,
+        authorized_at: r.authorized_at,
     })
 }
 
@@ -665,7 +700,7 @@ pub async fn init(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let a = attempt(&mut tx, attempt_id).await?;
     let window = sqlx::query!(
-        "SELECT status, payment_expires_at, number FROM orders WHERE id = $1",
+        "SELECT status, payment_expires_at, number, locale FROM orders WHERE id = $1",
         a.order_id
     )
     .fetch_one(&mut *tx)
@@ -724,7 +759,7 @@ pub async fn init(
             provider_ref: format!("vs_{}", a.variable_symbol.clone().unwrap_or_default()),
             action: NextAction::None,
         },
-        MethodKind::Stripe | MethodKind::Payu => {
+        MethodKind::Stripe | MethodKind::Payu | MethodKind::Tatrapay => {
             let start = Start {
                 tenant_id,
                 order_id: a.order_id,
@@ -733,6 +768,9 @@ pub async fn init(
                 currency: a.currency,
                 description: format!("{shop} {}", window.number),
                 platform_fee_bps: fee_bps,
+                order_number: window.number.to_string(),
+                locale: window.locale,
+                checkout_origin: payer.checkout_origin.to_owned(),
                 return_url: format!("{}{}", payer.checkout_origin, payer.order_page),
                 customer_ip: payer.ip,
                 expires_at: a.expires_at,
@@ -740,6 +778,7 @@ pub async fn init(
             match connection.ok_or_else(unavailable)? {
                 Connection::Stripe(c) => c.start(&start, a.provider_ref.as_deref()).await?,
                 Connection::Payu(c) => return c.start(db, &start).await,
+                Connection::Tatrapay(c) => return c.start(db, &start).await,
             }
         }
     };
@@ -824,14 +863,71 @@ async fn ask_to_cancel(
     tx.commit().await?;
     let connection = connection.ok_or_else(unavailable)?;
     let answer = connection
-        .cancel(&payment.reference, &payment.currency)
+        .cancel(db, tenant_id, &payment.reference, &payment.currency)
         .await?;
-    if payment.provider == ProviderKind::Payu && matches!(answer, Cancel::Cancelled) {
+    if payment.provider != ProviderKind::Stripe && matches!(answer, Cancel::Cancelled) {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-        payu::connection::is_final(&mut tx, &payment.reference).await?;
+        is_final(&mut tx, payment.provider, &payment.reference).await?;
         tx.commit().await?;
     }
     Ok(answer)
+}
+
+async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> Result<(), Error> {
+    let order_id = sqlx::query_scalar!(
+        "UPDATE payment_attempts SET final_at = now(), ask_at = NULL
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL RETURNING order_id",
+        provider.as_str(),
+        payment
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(order_id) = order_id else {
+        return Ok(());
+    };
+    let mut order = orders::lock(tx, order_id).await?;
+    if order.payment_status == "authorized"
+        && money_on_its_way(tx, order_id, None, None).await?.is_none()
+    {
+        let actor = provider.as_str();
+        orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+        let another_is_open = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM payment_attempts WHERE order_id = $1
+                   AND edit_id IS NULL AND status = 'pending' AND final_at IS NULL) AS "open!""#,
+            order_id
+        )
+        .fetch_one(&mut **tx)
+        .await?;
+        if another_is_open {
+            orders::apply_payment(tx, &mut order, PaymentCommand::Retry, actor).await?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn money_on_its_way(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    besides: Option<Uuid>,
+) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(authorized_at) FROM payment_attempts
+         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND final_at IS NULL
+           AND id IS DISTINCT FROM $3",
+        order_id,
+        edit_id,
+        besides
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+pub(crate) fn at_bank() -> Error {
+    Error::Conflict {
+        code: "payment_at_bank",
+        detail: "the bank already has this payment".into(),
+    }
 }
 
 pub(crate) async fn cancel_payments(
@@ -915,13 +1011,18 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
             detail: "this order cannot be paid again".into(),
         });
     }
+    let edit_id = change.as_ref().map(|w| w.id);
+    let on_its_way = money_on_its_way(tx, order_id, edit_id, None).await?;
+    if on_its_way.is_some() {
+        return Err(at_bank());
+    }
     if order.payment_status == "failed" {
         orders::apply_payment(tx, &mut order, PaymentCommand::Retry, "customer").await?;
     }
     let id = create_attempt(
         tx,
         order_id,
-        change.as_ref().map(|w| w.id),
+        edit_id,
         method,
         change
             .as_ref()
@@ -1044,7 +1145,10 @@ pub async fn apply_outcome(
         }
         // A late failure (after the payment already moved on) changes nothing else.
         Outcome::Failed if matches!(order.payment_status.as_str(), "unpaid" | "authorized") => {
-            orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            let others = money_on_its_way(tx, order_id, a.edit_id, Some(attempt_id)).await?;
+            if others.is_none() {
+                orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            }
         }
         Outcome::Failed => {}
     }
@@ -1278,7 +1382,7 @@ pub(crate) async fn record_refund(
             detail: format!("at most {left} can be refunded"),
         });
     }
-    let manual = paid.method.provider().is_none();
+    let manual = paid.method.returned_by_hand();
     let id = crate::id::new_id();
     let status = if manual {
         RefundStatus::Succeeded

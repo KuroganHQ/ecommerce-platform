@@ -77,6 +77,7 @@ const OLD_PAGES: [string, string][] = [
   ["/withdraw", "/withdraw"],
   ["/review", "/review"],
   ["/restore-cart", "/restore-cart"],
+  ["/payment-return", "/payment-return"],
   ["/consent", "/consent"],
   ["/newsletter", "/newsletter"],
   ["/newsletter/confirm", "/newsletter/confirm"],

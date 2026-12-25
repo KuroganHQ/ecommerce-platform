@@ -117,6 +117,10 @@ fn checkout_settings(
         payments: commerce::payments::Payments {
             fake,
             stripe,
+            tatrapay: Some(commerce::payments::tatrapay::TatraPay::new(
+                p.tatrapay_api_url.as_str(),
+                p.tatrapay_return_url.as_ref().map(|url| url.as_str()),
+            )?),
             payu: Some(commerce::payments::payu::PayU::new(
                 p.payu_api_url.as_str(),
                 p.payu_notify_url.as_ref().map(|url| url.as_str()),

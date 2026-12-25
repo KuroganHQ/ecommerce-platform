@@ -218,13 +218,16 @@ async fn new_attempt(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let (attempt, page) = with_ctx(&s, &shopper, async |tx, ctx| {
+    let cfg = &s.checkout.payments;
+    let (order, page) = with_ctx(&s, &shopper, async |tx, ctx| {
         let a = authorize(tx, ctx, &headers, &r).await?;
         a.require_payer()?;
-        Ok((
-            payments::retry(tx, &s.checkout.payments, a.order).await?,
-            a.page,
-        ))
+        Ok((a.order, a.page))
+    })
+    .await?;
+    payments::tatrapay::questions::give_up_left(&s.db, cfg, shopper.tenant_id, order).await?;
+    let attempt = with_ctx(&s, &shopper, async |tx, _| {
+        payments::retry(tx, cfg, order).await
     })
     .await?;
     let start = start_payment(&s, &shopper, &headers, attempt, &page).await;
@@ -248,7 +251,7 @@ async fn new_attempt(
         (status = 200, body = PaymentStart),
         (status = 403, description = "payment_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "attempt_not_pending | payment_window_closed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "attempt_not_pending | payment_window_closed | payment_at_bank", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn init_attempt(

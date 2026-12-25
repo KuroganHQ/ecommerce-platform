@@ -10,6 +10,7 @@ use commerce::feeds::{export, import};
 use commerce::insights;
 use commerce::media::{self, Processed};
 use commerce::notifications::{self, Step};
+use commerce::payments::tatrapay::questions;
 use commerce::payments::{bank, events, stripe};
 use commerce::portability::{export as data_export, imports as data_imports};
 use commerce::pricing::intervals;
@@ -143,6 +144,7 @@ pub fn all(
     let webhooks = extra.webhooks.clone();
     let wp12 = extra.fulfillment.clone();
     let (wp12_expiry, wp12_events) = (wp12.clone(), wp12.clone());
+    let (asks_all, asks) = (wp12.clone(), wp12.clone());
     let hosts_stripe = extra
         .fulfillment
         .as_ref()
@@ -270,6 +272,12 @@ pub fn all(
         })
         .register(events::EVENT_JOB, move |ctx, job| {
             provider_event(ctx, job, wp12_events.clone())
+        })
+        .register(questions::ASK_ALL_JOB, move |ctx, job| {
+            ask_all_payments(ctx, job, asks_all.clone())
+        })
+        .register(questions::ASK_JOB, move |ctx, job| {
+            ask_payment(ctx, job, asks.clone())
         })
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
@@ -1184,6 +1192,22 @@ async fn campaign_batch(ctx: Ctx, job: Job, urls: PublicUrls) -> Result<(), JobE
 
 /// A10: cancels unpaid orders whose payment window closed and releases their stock; the
 /// customer gets the cancellation email (WP12).
+async fn ask_all_payments(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
+    let payments = f.map(|f| f.payments).unwrap_or_default();
+    questions::ask_due(&ctx.db, &payments, 500)
+        .await
+        .map(drop)
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
+async fn ask_payment(ctx: Ctx, job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
+    let (tenant, attempt) = tenant_and(&job, "attempt_id")?;
+    let payments = f.map(|f| f.payments).unwrap_or_default();
+    questions::ask_now(&ctx.db, &payments, tenant, attempt)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
 async fn payments_expire(
     ctx: Ctx,
     _job: Job,

@@ -821,6 +821,8 @@ export const en = {
     about_stripe: "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24.",
     about_payu:
       "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
+    about_tatrapay:
+      "Payment from a bank account on the page of Tatra banka, also from other Slovak banks.",
     toModules: "To carriers and payments",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
@@ -939,6 +941,9 @@ export const en = {
     unavailable_payu_off: "It needs PayU switched on among carriers and payments first.",
     unavailable_payu_currency:
       "Your PayU account has no point of sale for the currency of this market.",
+    unavailable_tatrapay_off: "It needs TatraPay switched on among carriers and payments first.",
+    unavailable_tatrapay_currency:
+      "TatraPay takes euros only, and this market has another currency.",
     codState: "Money",
     tender: "How the customer paid",
     collector: "Who has the money",
@@ -1100,6 +1105,7 @@ export const en = {
     fake: "Test payment",
     stripe: "Online payment (Stripe)",
     payu: "PayU",
+    tatrapay: "TatraPay",
     bank_transfer: "Bank transfer",
     cod: "Cash on delivery",
   },
@@ -1219,6 +1225,7 @@ export const en = {
     editAddress: "Edit address",
     customerNote: "Note from the customer",
     payUntil: "Will be cancelled if not paid by {{date}}.",
+    moneyUntil: "The bank accepted the payment. We wait for the money until {{date}}.",
     checkingUntil:
       "The time to pay is over. We are asking the payment provider whether the money arrived, until {{date}} at the latest.",
     pdf: "PDF",
@@ -1333,7 +1340,7 @@ export const en = {
     payment_attempt_created: "New payment started: {{method}}",
     payment_succeeded: "Paid {{amount}}: {{method}}",
     payment_failed: "Payment of {{amount}} failed: {{method}}",
-    payment_authorized: "Payment authorized",
+    payment_authorized: "Money on its way",
     payment_expired: "Not paid in time",
     payment_reminder_sent: "Payment reminder sent",
     refund_reversed: "A refund did not go through, the customer is still owed the money",
@@ -1445,7 +1452,7 @@ export const en = {
   paymentStatuses: {
     unpaid: "Unpaid",
     on_delivery: "Pays on delivery",
-    authorized: "Authorized",
+    authorized: "Money on its way",
     paid: "Paid",
     partially_refunded: "Partly refunded",
     refunded: "Refunded",
@@ -2271,6 +2278,8 @@ export const en = {
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
+    tatrapay_open_payments:
+      "A payment through this TatraPay account may still be on its way. You can change or remove the account when Tatra banka has the result, in 8 days at the latest.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
@@ -5289,6 +5298,7 @@ export const en = {
     paymentHint: {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       payu: "The customer gets a payment link and has 7 days to pay.",
+      tatrapay: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
       cod: "The order is confirmed at once.",
     },
@@ -5323,6 +5333,7 @@ export const en = {
     sent: {
       stripe: "We emailed {{email}} the order with a payment link.",
       payu: "We emailed {{email}} the order with a payment link.",
+      tatrapay: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
       cod: "We emailed {{email}} the order confirmation. The customer pays on delivery.",
     },
@@ -5373,6 +5384,8 @@ export const en = {
       order_cancelled: "The order is cancelled.",
       order_shipped: "The parcel has already left.",
       order_refunded: "The money already went back to the customer.",
+      payment_on_its_way:
+        "The customer's money is on its way. Wait until the order is paid or the payment fails.",
       cash_collected: "The cash was already collected. Refund or cancel the order instead.",
       label_exists: "The order has a parcel label. Cancel the label first.",
       invoice_pending: "An invoice of this order is just being issued. Try again in a moment.",
@@ -5436,12 +5449,13 @@ export const en = {
   modules: {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
-    adminOnly: "Only owners and admins can set up carriers and PayU and switch them on or off.",
+    adminOnly:
+      "Only owners and admins can set up carriers, PayU and TatraPay and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
     paymentsDesc:
-      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU right here.",
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU and TatraPay right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5565,14 +5579,37 @@ export const en = {
     payu_second_key_label: "Second key",
     payu_second_key_help:
       "32 characters. In the same place, as Second key (MD5). The check cannot find out whether it is right, so copy it with care.",
-    pay_result_passed:
+    payu_result_passed:
       "{{carrier}} accepts these keys (checked {{date}}). The second key and the currency of each point of sale cannot be checked this way.",
+    tatrapay_name: "TatraPay",
+    tatrapay_about:
+      "Payment from a bank account on the page of Tatra banka, for its customers and for those of the other Slovak banks in your contract. You need a contract with Tatra banka for TatraPayPlus. Customers cannot choose TatraPay yet: for now you can set up your account here and check it. It was not tried with a real contract yet.",
+    tatrapay_open_about:
+      "Payment from a bank account on the page of Tatra banka, for its customers and for those of the other Slovak banks in your contract. You need a contract with Tatra banka for TatraPayPlus. It was not tried with a real contract yet.",
+    tatrapay_return_url:
+      "In the developer portal of Tatra banka, add exactly this return address to your application. Without it no payment starts. It can take about an hour before the bank accepts a new address.",
+    tatrapay_open_notes:
+      "Tatra banka returns no money through TatraPay: you send refunds from your bank yourself, and the shop records them. Customers can also pay by QR code. That money can come after the order was cancelled: you see it as a late payment and return it by hand. When you import bank statements, money from TatraPay stays among the unmatched payments, because its orders are already paid.",
+    tatrapay_client_id_label: "Client ID",
+    tatrapay_client_id_help:
+      "In the developer portal of Tatra banka, open your application and copy the Client ID. The bank also calls it API key.",
+    tatrapay_client_secret_label: "Client secret",
+    tatrapay_client_secret_help: "In the same place, as Client secret.",
+    tatrapay_result_passed:
+      "{{carrier}} accepts this account (checked {{date}}). Your contract allows payments from: {{banks}}.",
+    tatrapay_result_refused: "{{carrier}} refused the account ({{date}})",
+    tatrapay_advice_refused:
+      "Choose Change the account, copy the Client ID and the Client secret again from the developer portal of Tatra banka, and save.",
+    tatrapay_result_no_transfers:
+      "{{carrier}} accepts this account, but not for bank transfers ({{date}})",
+    tatrapay_advice_no_transfers:
+      "Ask Tatra banka to add bank transfers to your contract. Then check the connection again.",
     pay_result_none: "Nobody has checked this account with {{carrier}} yet.",
-    pay_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
+    payu_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
     pay_result_unreachable: "{{carrier}} could not be reached ({{date}})",
     pay_result_missing: "{{carrier}} is on, but not set up",
     pay_advice_none: "Check the connection to see whether it works.",
-    pay_advice_refused:
+    payu_advice_refused:
       "Choose Change the account, copy the POS ID and the client secret for {{part}} again from PayU, and save.",
     pay_advice_unreachable:
       "Your account may be all right: {{carrier}} did not answer. Check the connection again in a few minutes.",

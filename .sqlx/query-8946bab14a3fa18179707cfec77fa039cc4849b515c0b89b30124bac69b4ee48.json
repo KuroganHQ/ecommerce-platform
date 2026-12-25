@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,\n                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,\n                paid_with\n         FROM payment_attempts WHERE id = $1",
+  "query": "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,\n                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,\n                paid_with, chosen_at, authorized_at\n         FROM payment_attempts WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -178,6 +178,28 @@
             "name": "paid_with"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "chosen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "chosen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "authorized_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "authorized_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -201,8 +223,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "b4e0b23d0f7fb19850b494cdc00bf382da1bb7edc1a19b3afcda03f41a89640f"
+  "hash": "8946bab14a3fa18179707cfec77fa039cc4849b515c0b89b30124bac69b4ee48"
 }

@@ -6693,7 +6693,7 @@
             }
           },
           "409": {
-            "description": "attempt_not_pending | payment_window_closed",
+            "description": "attempt_not_pending | payment_window_closed | payment_at_bank",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8786,6 +8786,34 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "AtBank": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "The bank accepted the payment and the money is on its way."
+          },
+          "again_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From when a customer who left without paying may start a new payment; absent once accepted."
+          },
+          "expected_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when the order waits for accepted money; absent before that."
           }
         }
       },
@@ -11551,6 +11579,7 @@
         "enum": [
           "stripe",
           "payu",
+          "tatrapay",
           "bank_transfer",
           "cod",
           "fake"
@@ -12390,6 +12419,17 @@
           "pays_by_link"
         ],
         "properties": {
+          "at_bank": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AtBank",
+                "description": "Set while the latest payment is at the customer's bank: its link no longer works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "attempt": {
             "oneOf": [
               {

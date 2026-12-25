@@ -824,6 +824,8 @@ export const sk: Dictionary = {
     about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24.",
     about_payu:
       "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
+    about_tatrapay:
+      "Platba z bankového účtu na stránke Tatra banky, aj z ďalších slovenských bánk.",
     toModules: "Na dopravcov a platby",
     about_bank_transfer: "Zákazník pošle peniaze na váš bankový účet.",
     about_cod:
@@ -938,6 +940,8 @@ export const sk: Dictionary = {
     unavailable_stripe_onboarding: "Najprv potrebuje dokončený účet Stripe.",
     unavailable_payu_off: "Najprv treba zapnúť PayU medzi dopravcami a platbami.",
     unavailable_payu_currency: "Váš účet PayU nemá platobné miesto pre menu tohto trhu.",
+    unavailable_tatrapay_off: "Najprv treba zapnúť TatraPay medzi dopravcami a platbami.",
+    unavailable_tatrapay_currency: "TatraPay prijíma len eurá a tento trh má inú menu.",
     codState: "Peniaze",
     tender: "Ako zákazník zaplatil",
     collector: "Kto má peniaze",
@@ -1101,6 +1105,7 @@ export const sk: Dictionary = {
     fake: "Testovacia platba",
     stripe: "Online platba (Stripe)",
     payu: "PayU",
+    tatrapay: "TatraPay",
     bank_transfer: "Bankový prevod",
     cod: "Dobierka",
   },
@@ -1220,6 +1225,7 @@ export const sk: Dictionary = {
     editAddress: "Upraviť adresu",
     customerNote: "Poznámka od zákazníka",
     payUntil: "Ak nebude zaplatená do {{date}}, zruší sa.",
+    moneyUntil: "Banka platbu prijala. Na peniaze čakáme do {{date}}.",
     checkingUntil:
       "Čas na zaplatenie vypršal. Zisťujeme u platobnej brány, či peniaze dorazili, najneskôr do {{date}}.",
     pdf: "PDF",
@@ -1334,7 +1340,7 @@ export const sk: Dictionary = {
     payment_attempt_created: "Nová platba začatá: {{method}}",
     payment_succeeded: "Zaplatené {{amount}}: {{method}}",
     payment_failed: "Platba {{amount}} zlyhala: {{method}}",
-    payment_authorized: "Platba autorizovaná",
+    payment_authorized: "Peniaze na ceste",
     payment_expired: "Nezaplatené včas",
     payment_reminder_sent: "Odoslaná pripomienka platby",
     refund_reversed: "Vrátenie peňazí neprešlo, zákazníkovi ich stále dlhujete",
@@ -1445,7 +1451,7 @@ export const sk: Dictionary = {
   paymentStatuses: {
     unpaid: "Nezaplatené",
     on_delivery: "Platba pri prevzatí",
-    authorized: "Autorizované",
+    authorized: "Peniaze na ceste",
     paid: "Zaplatené",
     partially_refunded: "Čiastočne vrátené",
     refunded: "Peniaze vrátené",
@@ -2268,6 +2274,8 @@ export const sk: Dictionary = {
     carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     payu_open_payments:
       "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
+    tatrapay_open_payments:
+      "Platba cez tento účet TatraPay môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Tatra banka oznámi výsledok, najneskôr o 8 dní.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
@@ -5278,6 +5286,7 @@ export const sk: Dictionary = {
     paymentHint: {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
       payu: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
+      tatrapay: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
       cod: "Objednávka sa hneď potvrdí.",
     },
@@ -5312,6 +5321,7 @@ export const sk: Dictionary = {
     sent: {
       stripe: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       payu: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
+      tatrapay: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       bank_transfer: "Na {{email}} sme poslali objednávku s QR kódom na platbu.",
       cod: "Na {{email}} sme poslali potvrdenie objednávky. Zákazník platí pri prevzatí.",
     },
@@ -5362,6 +5372,8 @@ export const sk: Dictionary = {
       order_cancelled: "Objednávka je zrušená.",
       order_shipped: "Zásielka už odišla.",
       order_refunded: "Peniaze sa už zákazníkovi vrátili.",
+      payment_on_its_way:
+        "Peniaze od zákazníka sú na ceste. Počkajte, kým bude objednávka zaplatená alebo platba zlyhá.",
       cash_collected:
         "Dobierka je už vybraná. Namiesto toho vráťte peniaze alebo objednávku zrušte.",
       label_exists: "Objednávka má štítok zásielky. Najprv štítok zrušte.",
@@ -5426,12 +5438,13 @@ export const sk: Dictionary = {
   modules: {
     title: "Dopravcovia a platby",
     description: "Čo môže obchod ponúknuť v pokladni a či to beží.",
-    adminOnly: "Nastaviť, zapnúť a vypnúť dopravcu a PayU môže len vlastník alebo administrátor.",
+    adminOnly:
+      "Nastaviť, zapnúť a vypnúť dopravcu, PayU a TatraPay môže len vlastník alebo administrátor.",
     carriers: "Dopravcovia",
     carriersDesc: "Nastavte svoj účet u dopravcu, overte ho a dopravcu zapnite.",
     payments: "Platobné metódy",
     paymentsDesc:
-      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU priamo tu.",
+      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU a TatraPay priamo tu.",
     paymentSettings: "Nastavenie platieb",
     stripeOffers: "Čo ponúka váš účet Stripe",
     offer_offered: "Ponúka sa",
@@ -5553,14 +5566,37 @@ export const sk: Dictionary = {
     payu_second_key_label: "Druhý kľúč",
     payu_second_key_help:
       "32 znakov. Na rovnakom mieste ako Druhý kľúč (MD5). Overenie nezistí, či je správny, preto ho skopírujte pozorne.",
-    pay_result_passed:
+    payu_result_passed:
       "{{carrier}} tieto kľúče prijíma (overené {{date}}). Druhý kľúč a menu platobných miest sa takto overiť nedá.",
+    tatrapay_name: "TatraPay",
+    tatrapay_about:
+      "Platba z bankového účtu na stránke Tatra banky, pre jej klientov aj pre klientov ďalších slovenských bánk z vašej zmluvy. Potrebujete zmluvu s Tatra bankou na službu TatraPayPlus. Zákazníci si TatraPay zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočnou zmluvou to ešte nebolo vyskúšané.",
+    tatrapay_open_about:
+      "Platba z bankového účtu na stránke Tatra banky, pre jej klientov aj pre klientov ďalších slovenských bánk z vašej zmluvy. Potrebujete zmluvu s Tatra bankou na službu TatraPayPlus. So skutočnou zmluvou to ešte nebolo vyskúšané.",
+    tatrapay_return_url:
+      "Na vývojárskom portáli Tatra banky pridajte k svojej aplikácii presne túto návratovú adresu. Bez nej sa nezačne žiadna platba. Kým banka novú adresu prijme, môže to trvať asi hodinu.",
+    tatrapay_open_notes:
+      "Tatra banka cez TatraPay peniaze nevracia: vrátené sumy posielate zo svojej banky sami a obchod ich zaznamená. Zákazníci môžu platiť aj cez QR kód. Tieto peniaze môžu prísť až po zrušení objednávky: uvidíte ich ako oneskorenú platbu a vrátite ich ručne. Keď importujete bankové výpisy, peniaze z TatraPay ostanú medzi nespárovanými platbami, lebo ich objednávky už sú zaplatené.",
+    tatrapay_client_id_label: "ID klienta (Client ID)",
+    tatrapay_client_id_help:
+      "Na vývojárskom portáli Tatra banky otvorte svoju aplikáciu a skopírujte Client ID. Banka mu hovorí aj API key.",
+    tatrapay_client_secret_label: "Tajný kľúč klienta (Client secret)",
+    tatrapay_client_secret_help: "Na rovnakom mieste, ako Client secret.",
+    tatrapay_result_passed:
+      "{{carrier}} tento účet prijíma (overené {{date}}). Vaša zmluva umožňuje platby z bánk: {{banks}}.",
+    tatrapay_result_refused: "{{carrier}}: účet bol odmietnutý ({{date}})",
+    tatrapay_advice_refused:
+      "Zvoľte Zmeniť účet, skopírujte znova Client ID a Client secret z vývojárskeho portálu Tatra banky a uložte.",
+    tatrapay_result_no_transfers:
+      "{{carrier}}: účet je platný, ale nie pre bankové prevody ({{date}})",
+    tatrapay_advice_no_transfers:
+      "Požiadajte Tatra banku, aby do vašej zmluvy pridala bankové prevody. Potom overte pripojenie znova.",
     pay_result_none: "{{carrier}}: účet zatiaľ nikto neoveril",
-    pay_result_refused: "{{carrier}}: platobné miesto pre {{part}} bolo odmietnuté ({{date}})",
+    payu_result_refused: "{{carrier}}: platobné miesto pre {{part}} bolo odmietnuté ({{date}})",
     pay_result_unreachable: "{{carrier}} neodpovedá ({{date}})",
     pay_result_missing: "{{carrier}}: zapnuté, ale nenastavené",
     pay_advice_none: "Overte pripojenie a uvidíte, či funguje.",
-    pay_advice_refused:
+    payu_advice_refused:
       "Zvoľte Zmeniť účet, skopírujte z PayU znova POS ID a tajný kľúč klienta pre {{part}} a uložte.",
     pay_advice_unreachable:
       "Váš účet môže byť v poriadku, len {{carrier}} neodpovedalo. Overte pripojenie znova o pár minút.",

@@ -498,6 +498,27 @@ pub struct AttemptView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AtBank {
+    /// The bank accepted the payment and the money is on its way.
+    pub accepted: bool,
+    /// From when a customer who left without paying may start a new payment; absent once accepted.
+    pub again_from: Option<DateTime<Utc>>,
+    /// Until when the order waits for accepted money; absent before that.
+    pub expected_until: Option<DateTime<Utc>>,
+}
+
+impl AtBank {
+    fn undecided(a: &Attempt) -> Option<Self> {
+        let again = payments::tatrapay::questions::again_from(a.chosen_at?);
+        Some(Self {
+            accepted: false,
+            again_from: Some(again),
+            expected_until: None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PaymentView {
     pub method: MethodKind,
     /// What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,
@@ -519,6 +540,8 @@ pub struct PaymentView {
     /// Set after `expires_at` while the provider is asked about a started payment: no new payment
     /// can start, and the order or change expires at this time at the latest.
     pub checking_until: Option<DateTime<Utc>>,
+    /// Set while the latest payment is at the customer's bank: its link no longer works.
+    pub at_bank: Option<AtBank>,
     /// A change of a paid order's items that takes effect once the customer pays the difference.
     /// While it waits, `attempt`, `can_retry`, `expires_at`, `checking_until` and
     /// `bank_transfer` are about it.
@@ -706,7 +729,9 @@ pub(crate) async fn view_in(
     let mut checking_until = None;
     if let Some(e) = expires_at.filter(|e| owed && *e <= Utc::now()) {
         let started = payments::open_payments(tx, id, edit_id).await?;
-        checking_until = (!started.is_empty()).then(|| deadline::last_call(e));
+        if !started.is_empty() {
+            checking_until = Some(deadline::last_call(tx, id, edit_id, e).await?);
+        }
     }
     let change = change.map(|w| w.view(currency, locale));
     let owes = status == OrderStatus::Pending
@@ -714,11 +739,33 @@ pub(crate) async fn view_in(
             payment_status,
             PaymentStatus::Failed | PaymentStatus::Unpaid
         );
+    let pending = latest
+        .as_ref()
+        .filter(|a: &&Attempt| a.status == AttemptStatus::Pending);
+    let on_its_way = owed
+        && payments::money_on_its_way(tx, id, edit_id, None)
+            .await?
+            .is_some();
+    let at_bank = if on_its_way {
+        let expected_until = match expires_at {
+            Some(e) => Some(deadline::last_call(tx, id, edit_id, e).await?),
+            None => None,
+        };
+        Some(AtBank {
+            accepted: true,
+            again_from: None,
+            expected_until,
+        })
+    } else {
+        pending.and_then(AtBank::undecided)
+    };
+    let left = at_bank
+        .as_ref()
+        .is_some_and(|b| b.again_from.is_some_and(|from| from <= Utc::now()));
     let can_retry = (owes || change.is_some())
         && !method.is_cod()
-        && !latest
-            .as_ref()
-            .is_some_and(|a: &Attempt| a.status == AttemptStatus::Pending)
+        && (pending.is_none() || left)
+        && !on_its_way
         && expires_at.is_none_or(|e| e > Utc::now());
     Ok(OrderView {
         id: o.id,
@@ -781,6 +828,7 @@ pub(crate) async fn view_in(
             pays_by_link: false,
             expires_at,
             checking_until,
+            at_bank,
             change,
             bank_transfer,
         },
