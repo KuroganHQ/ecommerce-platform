@@ -19,6 +19,7 @@ import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
+  cameTooLate,
   companyNumbers,
   isErased,
   paymentState,
@@ -283,6 +284,7 @@ const reasonText = (reason: NonNullable<ReturnType<typeof refundReason>>) =>
 
 export function Refunds(props: Data) {
   const note = (id: string) => props.data.invoices.find((i) => i.id === id)?.number;
+  const changePaid = () => props.data.attempts.some((a) => a.edit_id && a.status === "succeeded");
   return (
     <Card id="refunds" class={afterDelivery} title={t("fulfillment.refunds")} padding="none">
       <ul class="divide-y divide-border">
@@ -294,6 +296,12 @@ export function Refunds(props: Data) {
                   <span class="figures font-semibold text-heading">{viewMoney(refund.amount)}</span>
                   <FulfillmentState value={refund.status} />
                 </p>
+                <Show when={refund.owed}>
+                  <p>
+                    {t("orderItems.owed")}{" "}
+                    <Show when={changePaid()}>{t("orderItems.othersWait")}</Show>
+                  </p>
+                </Show>
                 <Show when={refundReason(refund)}>
                   {(reason) => <p class="break-words">{reasonText(reason())}</p>}
                 </Show>
@@ -710,8 +718,8 @@ export function Payment(props: Data & { cash?: CashStep }) {
           .filter((tx) => tx.attempt_id === due.id)
           .map((came) => ({ due, came })),
       );
-  const gap = (came: number, due: number) =>
-    props.data.order.exception === "late_payment" ? undefined : transferGap(came, due);
+  const gap = (came: number, due: Schemas["Attempt"]) =>
+    cameTooLate(props.data, due) ? undefined : transferGap(came, due.amount_minor);
   return (
     <Card class={afterDelivery} title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
@@ -729,7 +737,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
               <>
                 <dt>{t("orders.received")}</dt>
                 <dd class="figures">{orderMoney(props.data.order, came.amount_minor)}</dd>
-                <Show when={gap(came.amount_minor, due.amount_minor)}>
+                <Show when={gap(came.amount_minor, due)}>
                   {(gap) => (
                     <dd class="figures col-span-2 text-xs text-muted-foreground">
                       {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}

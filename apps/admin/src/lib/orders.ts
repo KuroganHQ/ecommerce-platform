@@ -175,11 +175,10 @@ export function archivedStatus(label: string): TextKey | undefined {
 }
 
 export function refundAction(
-  refund: Pick<Schemas["RefundView"], "status" | "credit_note_id" | "edit_id">,
+  refund: Pick<Schemas["RefundView"], "status" | "owed">,
 ): "check" | "retry" | undefined {
   if (refund.status === "pending") return "check";
-  const owed = refund.credit_note_id || refund.edit_id;
-  return refund.status === "failed" && owed ? "retry" : undefined;
+  return refund.owed ? "retry" : undefined;
 }
 
 export function refundReason(
@@ -220,6 +219,13 @@ export function cancelledOutcome(
     ? "paid"
     : "to_return";
 }
+
+export const cameTooLate = (
+  data: { order: Pick<Schemas["OrderView"], "exception">; attempts: readonly Schemas["Attempt"][] },
+  attempt: Schemas["Attempt"] | undefined,
+) =>
+  data.order.exception === "late_payment" &&
+  (Boolean(attempt?.edit_id) || !data.attempts.some((a) => a.edit_id));
 
 export function transferGap(came: number, expected: number) {
   if (came === expected) return undefined;
@@ -325,20 +331,21 @@ export interface ItemsChange {
   to: number;
 }
 
-type StoredChange = Partial<Record<"added" | "removed" | "before" | "after", unknown>>;
+const read = (of: unknown, name: string): unknown =>
+  typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined;
 
 function itemsChange(totals: unknown, items: unknown = totals): ItemsChange | undefined {
-  if (typeof totals !== "object" || totals === null) return undefined;
-  const from: unknown = Reflect.get(totals, "old_total_minor");
-  const to: unknown = Reflect.get(totals, "new_total_minor");
+  const [from, to] = [read(totals, "old_total_minor"), read(totals, "new_total_minor")];
   if (typeof from !== "number" || typeof to !== "number") return undefined;
-  const stored = (typeof items === "object" && items !== null ? items : {}) as StoredChange;
-  const list = (of: unknown) => (Array.isArray(of) ? pieces(of as Schemas["ChangedItem"][]) : []);
+  const list = (name: string) => {
+    const stored = read(items, name);
+    return Array.isArray(stored) ? pieces(stored) : [];
+  };
   return {
-    added: list(stored.added),
-    removed: list(stored.removed),
-    before: list(stored.before),
-    after: list(stored.after),
+    added: list("added"),
+    removed: list("removed"),
+    before: list("before"),
+    after: list("after"),
     from,
     to,
   };
@@ -370,22 +377,17 @@ export function timeline(data: {
   const asked = (edit: unknown) =>
     edit === undefined
       ? undefined
-      : data.events.find(
-          (e) =>
-            e.kind === "change_waiting" &&
-            (e.data as { edit_id?: unknown } | null)?.edit_id === edit,
-        );
+      : data.events.find((e) => e.kind === "change_waiting" && read(e.data, "edit_id") === edit);
   const lateFor = (event: Schemas["OrderEventView"]) => {
     const earlier = data.events.slice(0, data.events.indexOf(event));
     const cancelled = earlier.some(
-      (e) => e.kind === "status_changed" && (e.data as { to?: unknown } | null)?.to === "cancelled",
+      (e) => e.kind === "status_changed" && read(e.data, "to") === "cancelled",
     );
     const ended = earlier.some((e) => e.kind === "change_expired" || e.kind === "change_dropped");
     return ended && !cancelled ? "late_change_payment" : "late_payment";
   };
   const entry = (event: Schemas["OrderEventView"]): TimelineEntry | TimelineEntry[] | undefined => {
-    const field = (name: string, of: unknown = event.data): unknown =>
-      typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined;
+    const field = (name: string, of: unknown = event.data) => read(of, name);
     const text = (name: string, of?: unknown) => {
       const value = field(name, of);
       return typeof value === "string" && value ? value : undefined;
@@ -442,7 +444,11 @@ export function timeline(data: {
             amount: second ? undefined : only?.amount_minor,
             transfers: came.transfers,
             gap:
-              amount && data.order.exception !== "late_payment"
+              amount &&
+              !cameTooLate(
+                data,
+                data.attempts.find((a) => a.id === field("attempt_id")),
+              )
                 ? transferGap(came.amount_minor, amount)
                 : undefined,
           });

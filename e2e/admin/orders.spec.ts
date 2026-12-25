@@ -283,6 +283,7 @@ test("a transfer of another amount is told as it came and sent back by hand", as
   await page.unrouteAll();
 
   await changedOrder((data) => {
+    data.order.status = "cancelled";
     data.order.exception = "late_payment";
     data.exception_money = {
       amount: czk(80_000),
@@ -311,6 +312,7 @@ test("checking a refund never asks for a payout, trying again does", async () =>
     data.refunds = [
       {
         ...{ id: "r1", amount: data.order.total, status, credit_note_id: "n1" },
+        owed: status === "failed",
         ...{ created_by: "test", created_at: new Date().toISOString() },
       },
     ];

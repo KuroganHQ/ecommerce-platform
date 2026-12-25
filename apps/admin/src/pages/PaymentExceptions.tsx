@@ -34,7 +34,8 @@ export function problemText(
   order: Pick<Schemas["OrderView"], "exception" | "status">,
   money: Schemas["ExceptionMoney"],
 ): string {
-  const late = order.status === "cancelled" ? "late_payment" : "late_change";
+  const unpaid = order.status === "cancelled" || order.status === "pending";
+  const late = unpaid ? "late_payment" : "late_change";
   const kind = order.exception === "duplicate_payment" ? "duplicate_payment" : late;
   const onItsWay =
     money.on_its_way.amount_minor > 0

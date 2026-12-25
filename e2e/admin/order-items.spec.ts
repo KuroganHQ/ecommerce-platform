@@ -95,6 +95,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     previews: [] as Change[],
     posts: [] as { key?: string; shop?: string; body: Record<string, unknown> }[],
     drops: [] as { edit: string; shop?: string }[],
+    retries: [] as string[],
     made: new Map<string, unknown>(),
     refuse: undefined as Answer | undefined,
     refuseAction: undefined as Answer | undefined,
@@ -298,6 +299,11 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
           available: 5,
         })),
       });
+    const [, retried] = /^\/refunds\/([^/]+)\/retry$/.exec(path) ?? [];
+    if (retried) {
+      state.retries.push(retried);
+      return ok({ id: retried, status: "succeeded" });
+    }
     const [, id, action] = /^\/orders\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     const order = orders.find((o) => o.id === id);
     if (path === "/markets")
@@ -788,40 +794,127 @@ test("a label, a refund and a cancellation refused by the shop say why in plain 
   await expect(asked.getByRole("alert")).toContainText("The customer is just paying.");
 });
 
-test("what came by bank transfer stays on the page beside the payments for changes", async ({
-  page,
-}) => {
-  const server = await open(page, { at: "/orders" });
-  server.order.method = "bank_transfer";
+const received = (page: Page) =>
+  page.locator("dt", { hasText: "Received" }).locator("xpath=following-sibling::dd[1]");
+
+function payments(method: string, change?: { status: string; came?: number }, first = 70_000) {
   const attempt = (id: string, status: string, amount_minor: number, edit_id?: string) => ({
     id,
     status,
     amount_minor,
     edit_id,
+    method,
     order_id: "o1",
-    method: "bank_transfer",
     currency: "CZK",
     created_at: "2026-12-20T10:00:00Z",
-    variable_symbol: "1001",
+    variable_symbol: method === "bank_transfer" ? "1001" : null,
   });
   const came = (attempt_id: string, amount_minor: number) => ({
     attempt_id,
     amount_minor,
     transfers: [{ booked_on: "2026-12-21", amount_minor }],
   });
-  server.order.more = {
+  return {
     attempts: [
       attempt("a1", "succeeded", 70_000),
-      attempt("a2", "succeeded", 15_000, "e1"),
-      attempt("a3", "expired", 9_900, "e2"),
+      ...(change ? [attempt("a2", change.status, 15_000, "e1")] : []),
     ],
-    transfers: [came("a1", 70_000), came("a2", 15_000)],
+    transfers:
+      method === "bank_transfer"
+        ? [came("a1", first), ...(change?.came ? [came("a2", change.came)] : [])]
+        : [],
+  };
+}
+
+for (const [what, change, amounts] of [
+  ["no change", undefined, [700]],
+  ["a waiting change", { status: "pending" }, [700]],
+  ["a paid change", { status: "succeeded", came: 15_000 }, [700, 150]],
+  ["a dropped or lapsed change", { status: "expired" }, [700]],
+] as const)
+  test(`with ${what} the payment card says what came in`, async ({ page }) => {
+    const server = await open(page, { at: "/orders" });
+    server.order.method = "bank_transfer";
+    server.order.more = payments("bank_transfer", change);
+    if (change?.status === "pending") server.order.waiting = waits();
+    await follow(page, "/orders/o1");
+    await expect(received(page)).toHaveText(amounts.map(kc));
+    const second = server.orders[1];
+    if (second) second.more = payments("stripe", change);
+    await follow(page, "/orders/o2");
+    await expect(page.getByRole("heading", { name: /1002/, level: 1 })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("Card (Stripe)Paid");
+    expect(await received(page).count()).toBe(0);
+  });
+
+test("an accepted shortfall stays on the page when money for a change came too late", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.method = "bank_transfer";
+  server.order.more = payments("bank_transfer", { status: "succeeded", came: 14_000 }, 69_000);
+  server.order.exception = "late_payment";
+  await follow(page, "/orders/o1");
+  await expect(received(page)).toHaveText([kc(690), kc(140)]);
+  await expect(page.getByText(/10\.00 shortfall accepted/)).toHaveCount(1);
+  await expect(page.getByText(/shortfall accepted/)).toHaveCount(1);
+});
+
+const refund = (id: string, status: string, owed: boolean, amount: number) => ({
+  id,
+  status,
+  owed,
+  amount: money(amount),
+  reason: "Broken",
+  credit_note_id: "n1",
+  created_by: "u1",
+  created_at: "2026-12-23T10:00:00Z",
+});
+const refunds = (page: Page) => page.locator("#refunds").getByRole("listitem");
+
+test("a failed part of a refund is still owed, says what waits for it, and is tried again once", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.more = {
+    ...payments("stripe", { status: "succeeded" }),
+    refunds: [refund("r1", "succeeded", false, 7_900), refund("r2", "failed", true, 20_000)],
   };
   await follow(page, "/orders/o1");
-  const received = page
-    .locator("dt", { hasText: "Received" })
-    .locator("xpath=following-sibling::dd[1]");
-  await expect(received).toHaveText([kc(700), kc(150)]);
+  const failed = refunds(page).nth(1);
+  await expect(failed).toContainText("This money is still owed to the customer.");
+  await expect(failed).toContainText(
+    "Other refunds, cancelling the order and cheaper changes wait",
+  );
+  await expect(refunds(page).first()).not.toContainText("still owed");
+  await expectAccessible(page, "a failed refund", { within: "#refunds" });
+  server.order.more = {
+    ...server.order.more,
+    refunds: [
+      refund("r1", "succeeded", false, 7_900),
+      refund("r2", "failed", false, 20_000),
+      refund("r3", "succeeded", false, 20_000),
+    ],
+  };
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(refunds(page)).toHaveCount(3);
+  await expect(page.locator("#refunds")).not.toContainText("still owed");
+  await expect(page.locator("#refunds").getByRole("button")).toHaveCount(0);
+  expect(server.retries).toEqual(["r2"]);
+});
+
+test("with one payment nothing waits for a failed refund, and staff without the right only read it", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders", role: "employee" });
+  server.order.more = {
+    ...payments("stripe"),
+    refunds: [refund("r1", "failed", true, 20_000)],
+  };
+  await follow(page, "/orders/o1");
+  await expect(refunds(page)).toContainText("This money is still owed to the customer.");
+  await expect(refunds(page)).not.toContainText("wait");
+  await expect(refunds(page).getByRole("button")).toHaveCount(0);
 });
 
 test("money for a change that ended is not said to follow a cancelled order", async ({ page }) => {
@@ -909,6 +1002,24 @@ for (const [lang, title, drop, keep, done, paid] of [
     await expect(page.getByRole("main")).toBeFocused();
     expect(server.drops).toHaveLength(1);
   });
+
+test("money that comes too late for an unpaid order nobody changed reads as before", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.paid = false;
+  server.order.exception = "late_payment";
+  server.order.more = {
+    exception_money: {
+      amount: money(70_000),
+      to_return: money(70_000),
+      on_its_way: money(0),
+      by_hand: false,
+    },
+  };
+  await follow(page, "/orders/o1");
+  await expect(page.getByRole("main")).toContainText("came after the order was cancelled");
+});
 
 test("a bank transfer asks for the account, and a refused one is named there", async ({ page }) => {
   const server = await open(page);

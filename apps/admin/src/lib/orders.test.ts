@@ -304,13 +304,11 @@ describe("assigning a transfer to a cancelled order", () => {
 });
 
 describe("refund action", () => {
-  const credited = "n1";
-  it("only a failed refund is tried again, a pending one is asked about", () => {
-    expect(refundAction({ status: "pending" })).toBe("check");
-    expect(refundAction({ status: "failed", credit_note_id: credited })).toBe("retry");
-    expect(refundAction({ status: "failed", edit_id: "e1" })).toBe("retry");
-    expect(refundAction({ status: "failed" })).toBeUndefined();
-    expect(refundAction({ status: "succeeded", credit_note_id: credited })).toBeUndefined();
+  it("only a failed refund that is still owed is tried again, a pending one is asked about", () => {
+    expect(refundAction({ status: "pending", owed: false })).toBe("check");
+    expect(refundAction({ status: "failed", owed: true })).toBe("retry");
+    expect(refundAction({ status: "failed", owed: false })).toBeUndefined();
+    expect(refundAction({ status: "succeeded", owed: false })).toBeUndefined();
   });
 });
 
