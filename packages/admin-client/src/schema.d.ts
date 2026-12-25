@@ -20189,7 +20189,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy */
+            /** @description carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | point_takes_no_payment | points_not_allowed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy */
             422: {
                 headers: {
                     [name: string]: unknown;
