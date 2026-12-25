@@ -41044,6 +41044,7 @@
           "stripe",
           "payu",
           "tatrapay",
+          "besteron",
           "bank_transfer",
           "cod",
           "fake"

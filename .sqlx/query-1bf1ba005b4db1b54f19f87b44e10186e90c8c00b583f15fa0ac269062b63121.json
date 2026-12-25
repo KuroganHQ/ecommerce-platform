@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT check_banks FROM carrier_accounts WHERE carrier = 'besteron'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "check_banks",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_banks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1bf1ba005b4db1b54f19f87b44e10186e90c8c00b583f15fa0ac269062b63121"
+}

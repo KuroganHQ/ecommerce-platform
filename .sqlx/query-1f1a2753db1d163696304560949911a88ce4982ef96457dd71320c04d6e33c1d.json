@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts\n               WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL\n                 AND status <> 'pending' AND created_at < now() - interval '12 hours') AS \"old!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "old!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1f1a2753db1d163696304560949911a88ce4982ef96457dd71320c04d6e33c1d"
+}

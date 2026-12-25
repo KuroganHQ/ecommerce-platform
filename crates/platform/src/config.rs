@@ -688,6 +688,9 @@ pub struct PaymentsConfig {
     pub paypal_notify_url: Option<Url>,
     /// `BESTERON_API_URL`: Besteron, with `SERVICE` where its services differ (`gate`, `passive`).
     pub besteron_api_url: String,
+    /// `BESTERON_NOTIFY_URL`: the public address of `/webhooks/besteron`. Unset: nobody can pay
+    /// with Besteron.
+    pub besteron_notify_url: Option<Url>,
 }
 
 impl PaymentsConfig {
@@ -721,6 +724,7 @@ impl PaymentsConfig {
         let payu_notify_url = public("PAYU_NOTIFY_URL")?;
         let tatrapay_return_url = public("TATRAPAY_RETURN_URL")?;
         let paypal_notify_url = public("PAYPAL_NOTIFY_URL")?;
+        let besteron_notify_url = public("BESTERON_NOTIFY_URL")?;
         let besteron_api_url = get(lookup, "BESTERON_API_URL")
             .unwrap_or_else(|| "https://SERVICE.besteron.com/api/v1".into());
         let gate = Url::parse(&besteron_api_url.replace("SERVICE", "gate"));
@@ -792,6 +796,7 @@ impl PaymentsConfig {
             paypal_api_url,
             paypal_notify_url,
             besteron_api_url,
+            besteron_notify_url,
         })
     }
 }

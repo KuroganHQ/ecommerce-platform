@@ -53,7 +53,7 @@ async fn stand_in(passive: StatusCode) -> (String, Asked) {
 fn besteron_at(c: &mut Ctx, url: &str) {
     c.s.checkout = Arc::new(Settings {
         payments: Payments {
-            besteron: Some(Besteron::new(url).unwrap()),
+            besteron: Some(Besteron::new(url, None).unwrap()),
             ..c.s.checkout.payments.clone()
         },
         packeta: None,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE payment_attempts SET asked_at = now(), chosen_at = coalesce(chosen_at, $2),\n               authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())\n                                    ELSE authorized_at END,\n               ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END\n           WHERE method = 'tatrapay' AND provider_ref = $1 AND final_at IS NULL\n           RETURNING edit_id, $3 AND authorized_at = now() AS \"first_authorised!\"",
+  "query": "UPDATE payment_attempts SET asked_at = now(), chosen_at = coalesce(chosen_at, $2),\n               authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())\n                                    ELSE authorized_at END,\n               ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END\n           WHERE method = $5 AND provider_ref = $1 AND final_at IS NULL\n           RETURNING edit_id, $3 AND authorized_at = now() AS \"first_authorised!\"",
   "describe": {
     "columns": [
       {
@@ -26,7 +26,8 @@
         "Text",
         "Timestamptz",
         "Bool",
-        "Timestamptz"
+        "Timestamptz",
+        "Text"
       ]
     },
     "nullable": [
@@ -34,5 +35,5 @@
       null
     ]
   },
-  "hash": "b5af8d6cc04b505be6ac10346d505329cd54c916f707d8aa1d1acc3b9227e3fe"
+  "hash": "3d8ff35112d954d1273682d77b595ea8223595a65115854da29fb5d9dc9361bc"
 }

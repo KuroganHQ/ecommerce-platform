@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::besteron_stand_in::BesteronStub;
 use crate::common::*;
 use crate::payments;
 use crate::paypal_stand_in::PaypalStub;
@@ -261,6 +262,7 @@ pub(crate) struct Ctx {
     pub(crate) payu: PayuStub,
     pub(crate) tatra: TatraStub,
     pub(crate) paypal: PaypalStub,
+    pub(crate) besteron: BesteronStub,
     pub(crate) pay: payments::Ctx,
 }
 
@@ -289,6 +291,7 @@ pub(crate) async fn setup_shop(db: PgPool, slug: &str, stripe_account: &str) -> 
         payu: PayuStub::default(),
         tatra: TatraStub::default(),
         paypal: PaypalStub::default(),
+        besteron: BesteronStub::default(),
         pay,
     };
     let mut tx = c.tx().await;

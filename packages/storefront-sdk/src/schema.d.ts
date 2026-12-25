@@ -1659,7 +1659,7 @@ export interface components {
             width: number;
         };
         AtBank: {
-            /** @description The payment was accepted and the money is on its way. */
+            /** @description The bank accepted the payment and the money is on its way. */
             accepted: boolean;
             /**
              * Format: date-time
@@ -2413,7 +2413,7 @@ export interface components {
             main: components["schemas"]["MenuItem"][];
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "besteron" | "bank_transfer" | "cod" | "fake";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */

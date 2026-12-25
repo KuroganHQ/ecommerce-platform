@@ -131,6 +131,7 @@ fn checkout_settings(
             )?),
             besteron: Some(commerce::payments::besteron::Besteron::new(
                 &p.besteron_api_url,
+                p.besteron_notify_url.as_ref().map(|url| url.as_str()),
             )?),
             secrets,
         },

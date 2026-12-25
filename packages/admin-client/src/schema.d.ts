@@ -10042,7 +10042,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "tatrapay" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "besteron" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}

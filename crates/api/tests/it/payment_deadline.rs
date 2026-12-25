@@ -39,6 +39,8 @@ impl Ctx {
             let id = payment(&order)["provider_ref"].as_str().unwrap();
             self.paypal.expects_a_question(id);
         }
+        self.besteron
+            .expects_the_question_of_an_opened_link(payment(&order));
         let (status, body) = self.open_form(&placed, last_attempt(&order)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let order = self.order(placed.id).await;

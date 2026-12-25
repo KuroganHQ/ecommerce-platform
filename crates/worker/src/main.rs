@@ -202,6 +202,10 @@ fn fulfillment(
             )?),
             besteron: Some(commerce::payments::besteron::Besteron::new(
                 &payments.besteron_api_url,
+                payments
+                    .besteron_notify_url
+                    .as_ref()
+                    .map(|url| url.as_str()),
             )?),
             secrets: secrets.clone(),
         },

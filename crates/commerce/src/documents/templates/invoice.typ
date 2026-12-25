@@ -50,6 +50,7 @@
   payu: "PayU",
   tatrapay: "TatraPay",
   paypal: "PayPal",
+  besteron: "Besteron",
   cod: tr("Dobírka", "Dobierka", "Cash on delivery"),
   fake: tr("Testovací platba", "Testovacia platba", "Test payment"),
 ).at(d.payment_method)

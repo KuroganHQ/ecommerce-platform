@@ -12,7 +12,7 @@ use accounts::AccountCheck;
 
 use crate::carriers::{CarrierKind, Carriers, Field, Module};
 use crate::money::Currency;
-use crate::payments::{self, MethodKind, Payments, paypal, besteron, payu, tatrapay};
+use crate::payments::{self, MethodKind, Payments, besteron, paypal, payu, tatrapay};
 use crate::tax::EU_COUNTRIES;
 
 const PAYMENT_CURRENCIES: &[Currency] = &[
@@ -148,7 +148,7 @@ pub async fn list(
                 ModuleKind::Payu => payments.available(MethodKind::Payu),
                 ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
                 ModuleKind::Paypal => payments.available(MethodKind::Paypal),
-                ModuleKind::Besteron => false,
+                ModuleKind::Besteron => payments.available(MethodKind::Besteron),
             },
             account_version,
             settings,
@@ -157,7 +157,10 @@ pub async fn list(
                     .tatrapay
                     .as_ref()
                     .and_then(|bank| bank.return_url()),
-                ModuleKind::Carrier(_) | ModuleKind::Payu | ModuleKind::Paypal | ModuleKind::Besteron => None,
+                ModuleKind::Carrier(_)
+                | ModuleKind::Payu
+                | ModuleKind::Paypal
+                | ModuleKind::Besteron => None,
             }
             .map(str::to_owned),
         });

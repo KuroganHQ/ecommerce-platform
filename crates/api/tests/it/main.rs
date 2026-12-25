@@ -11,6 +11,8 @@ mod alt_texts;
 mod analytics_webhooks;
 mod audit_log;
 mod besteron_module;
+mod besteron_payments;
+mod besteron_stand_in;
 mod brand;
 mod carrier_modules;
 mod catalog;

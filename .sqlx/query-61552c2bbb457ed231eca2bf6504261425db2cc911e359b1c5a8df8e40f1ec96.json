@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET ask_at = now() + interval '24 hours'\n             WHERE id = $1 AND final_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61552c2bbb457ed231eca2bf6504261425db2cc911e359b1c5a8df8e40f1ec96"
+}
