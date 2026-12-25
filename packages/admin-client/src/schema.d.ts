@@ -6809,6 +6809,11 @@ export interface components {
              * @description From when a customer who left without paying may start a new payment; absent once accepted.
              */
             again_from?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the order waits for accepted money; absent before that.
+             */
+            expected_until?: string | null;
         };
         Attempt: {
             /** Format: int64 */

@@ -1225,6 +1225,7 @@ export const en = {
     editAddress: "Edit address",
     customerNote: "Note from the customer",
     payUntil: "Will be cancelled if not paid by {{date}}.",
+    moneyUntil: "The bank accepted the payment. We wait for the money until {{date}}.",
     checkingUntil:
       "The time to pay is over. We are asking the payment provider whether the money arrived, until {{date}} at the latest.",
     pdf: "PDF",
@@ -1339,7 +1340,7 @@ export const en = {
     payment_attempt_created: "New payment started: {{method}}",
     payment_succeeded: "Paid {{amount}}: {{method}}",
     payment_failed: "Payment of {{amount}} failed: {{method}}",
-    payment_authorized: "Payment authorized",
+    payment_authorized: "Money on its way",
     payment_expired: "Not paid in time",
     payment_reminder_sent: "Payment reminder sent",
     refund_reversed: "A refund did not go through, the customer is still owed the money",
@@ -1451,7 +1452,7 @@ export const en = {
   paymentStatuses: {
     unpaid: "Unpaid",
     on_delivery: "Pays on delivery",
-    authorized: "Authorized",
+    authorized: "Money on its way",
     paid: "Paid",
     partially_refunded: "Partly refunded",
     refunded: "Refunded",
@@ -5586,7 +5587,7 @@ export const en = {
     tatrapay_return_url:
       "In the developer portal of Tatra banka, add exactly this return address to your application. Without it no payment starts. It can take about an hour before the bank accepts a new address.",
     tatrapay_open_notes:
-      "Customers can also pay by QR code. That money can come after the order was cancelled: you see it as a late payment and return it by hand. When you import bank statements, money from TatraPay stays among the unmatched payments, because its orders are already paid.",
+      "Tatra banka returns no money through TatraPay: you send refunds from your bank yourself, and the shop records them. Customers can also pay by QR code. That money can come after the order was cancelled: you see it as a late payment and return it by hand. When you import bank statements, money from TatraPay stays among the unmatched payments, because its orders are already paid.",
     tatrapay_client_id_label: "Client ID",
     tatrapay_client_id_help:
       "In the developer portal of Tatra banka, open your application and copy the Client ID. The bank also calls it API key.",

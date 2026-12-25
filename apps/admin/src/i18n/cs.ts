@@ -1214,6 +1214,7 @@ export const cs: Dictionary = {
     editAddress: "Upravit adresu",
     customerNote: "Poznámka od zákazníka",
     payUntil: "Pokud nebude zaplacena do {{date}}, zruší se.",
+    moneyUntil: "Banka platbu přijala. Na peníze čekáme do {{date}}.",
     checkingUntil:
       "Čas na zaplacení vypršel. Zjišťujeme u platební brány, zda peníze dorazily, nejpozději do {{date}}.",
     pdf: "PDF",
@@ -1328,7 +1329,7 @@ export const cs: Dictionary = {
     payment_attempt_created: "Nová platba zahájena: {{method}}",
     payment_succeeded: "Zaplaceno {{amount}}: {{method}}",
     payment_failed: "Platba {{amount}} selhala: {{method}}",
-    payment_authorized: "Platba autorizována",
+    payment_authorized: "Peníze na cestě",
     payment_expired: "Nezaplaceno včas",
     payment_reminder_sent: "Odeslána připomínka platby",
     refund_reversed: "Vrácení peněz neprošlo, zákazníkovi je stále dlužíte",
@@ -1438,7 +1439,7 @@ export const cs: Dictionary = {
   paymentStatuses: {
     unpaid: "Nezaplaceno",
     on_delivery: "Platba při převzetí",
-    authorized: "Autorizováno",
+    authorized: "Peníze na cestě",
     paid: "Zaplaceno",
     partially_refunded: "Částečně vráceno",
     refunded: "Peníze vráceny",
@@ -5544,7 +5545,7 @@ export const cs: Dictionary = {
     tatrapay_return_url:
       "Na vývojářském portálu Tatra banky přidejte ke své aplikaci přesně tuto návratovou adresu. Bez ní se nezačne žádná platba. Než banka novou adresu přijme, může to trvat asi hodinu.",
     tatrapay_open_notes:
-      "Zákazníci mohou platit i přes QR kód. Tyto peníze mohou přijít až po zrušení objednávky: uvidíte je jako opožděnou platbu a vrátíte je ručně. Když importujete bankovní výpisy, peníze z TatraPay zůstanou mezi nespárovanými platbami, protože jejich objednávky už jsou zaplacené.",
+      "Tatra banka přes TatraPay peníze nevrací: vrácené částky posíláte ze své banky sami a obchod je zaznamená. Zákazníci mohou platit i přes QR kód. Tyto peníze mohou přijít až po zrušení objednávky: uvidíte je jako opožděnou platbu a vrátíte je ručně. Když importujete bankovní výpisy, peníze z TatraPay zůstanou mezi nespárovanými platbami, protože jejich objednávky už jsou zaplacené.",
     tatrapay_client_id_label: "ID klienta (Client ID)",
     tatrapay_client_id_help:
       "Na vývojářském portálu Tatra banky otevřete svou aplikaci a zkopírujte Client ID. Banka mu říká také API key.",

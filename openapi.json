@@ -30443,6 +30443,14 @@
             ],
             "format": "date-time",
             "description": "From when a customer who left without paying may start a new payment; absent once accepted."
+          },
+          "expected_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when the order waits for accepted money; absent before that."
           }
         }
       },
