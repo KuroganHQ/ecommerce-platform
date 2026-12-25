@@ -899,7 +899,7 @@ async fn track_one(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let s = sqlx::query!(
-        "SELECT order_id, carrier, carrier_ref, status FROM shipments WHERE id = $1",
+        "SELECT order_id, carrier, carrier_ref, tracking_number, status FROM shipments WHERE id = $1",
         shipment_id
     )
     .fetch_one(&mut *tx)
@@ -912,7 +912,9 @@ async fn track_one(
     };
     let account = carriers::account(&mut tx, carriers, kind).await?;
     tx.commit().await?;
-    let (state, text) = carriers.track(&account, &carrier_ref).await?;
+    let (state, text) = carriers
+        .track(&account, &carrier_ref, s.tracking_number.as_deref())
+        .await?;
 
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     orders::lock(&mut tx, s.order_id).await?;

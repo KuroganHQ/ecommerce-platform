@@ -728,11 +728,12 @@ impl Carriers {
         &self,
         account: &Account,
         carrier_ref: &str,
+        number: Option<&str>,
     ) -> Result<(Tracked, String), Error> {
         match account.carrier {
             CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
             CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
-            CarrierKind::Gls => gls::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Gls => gls::track(self, &account.settings, number).await,
         }
     }
 }
