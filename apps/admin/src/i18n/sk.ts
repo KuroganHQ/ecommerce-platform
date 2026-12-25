@@ -5598,6 +5598,11 @@ export const sk: Dictionary = {
     besteron_methods_label: "Platobné metódy vo vašej zmluve",
     besteron_methods_help:
       "Besteron nám nepovie, ktoré metódy máte v zmluve. Zaškrtnite len tie, zákazníci uvidia presne to, čo zaškrtnete.",
+    besteron_result_passed:
+      "{{carrier}} oba kľúče prijal (overené {{date}}). Nepovie nám, ktoré platobné metódy máte v zmluve, zaškrtnuté metódy si preto skontrolujte sami.",
+    besteron_result_refused: "{{carrier}} odmietol {{part}} ({{date}})",
+    besteron_advice_refused:
+      "Zvoľte Zmeniť účet, skopírujte znova Client ID a {{part}} z klientskej zóny Besteronu a uložte. Ak sú správne, opýtajte sa Besteronu, či má váš účet zapnuté rozhranie.",
     besteron_card: "Karta",
     payu_result_passed:
       "{{carrier}} tieto kľúče prijíma (overené {{date}}). Druhý kľúč a menu platobných miest sa takto overiť nedá.",

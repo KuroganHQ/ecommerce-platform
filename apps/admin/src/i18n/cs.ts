@@ -5569,6 +5569,11 @@ export const cs: Dictionary = {
     besteron_methods_label: "Platební metody ve vaší smlouvě",
     besteron_methods_help:
       "Besteron nám neřekne, které metody máte ve smlouvě. Zaškrtněte jen ty, zákazníci uvidí přesně to, co zaškrtnete.",
+    besteron_result_passed:
+      "{{carrier}} oba klíče přijal (ověřeno {{date}}). Neřekne nám, které platební metody máte ve smlouvě, zaškrtnuté metody si proto zkontrolujte sami.",
+    besteron_result_refused: "{{carrier}} odmítl {{part}} ({{date}})",
+    besteron_advice_refused:
+      "Zvolte Změnit účet, zkopírujte znovu Client ID a {{part}} z klientské zóny Besteronu a uložte. Jsou-li správně, zeptejte se Besteronu, zda má váš účet zapnuté rozhraní.",
     besteron_card: "Karta",
     payu_result_passed:
       "{{carrier}} tyto klíče přijímá (ověřeno {{date}}). Druhý klíč a měnu platebních míst takto ověřit nejde.",

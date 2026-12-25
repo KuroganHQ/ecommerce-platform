@@ -32,6 +32,7 @@ import {
   nameOf,
   nextStep,
   otherSteps,
+  refusedPart,
   say,
   useModules,
   useStripe,
@@ -371,7 +372,7 @@ function State(props: { module: Module; checking: boolean }) {
   const params = () => ({
     carrier: nameOf(props.module),
     date: props.module.check ? formatDateTime(props.module.check.at) : "",
-    part: props.module.check?.part ?? "",
+    part: refusedPart(props.module),
     banks: (props.module.check?.banks ?? []).join(", "),
   });
   const tell = (key: string) => say(props.module, key, params());

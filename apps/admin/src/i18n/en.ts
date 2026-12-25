@@ -5611,6 +5611,11 @@ export const en = {
     besteron_methods_label: "Payment methods in your contract",
     besteron_methods_help:
       "Besteron does not tell us which methods your contract has. Tick only those, customers will see exactly what you tick.",
+    besteron_result_passed:
+      "{{carrier}} accepts both keys (checked {{date}}). It does not tell us which payment methods your contract has, so check your ticks yourself.",
+    besteron_result_refused: "{{carrier}} refused the {{part}} ({{date}})",
+    besteron_advice_refused:
+      "Choose Change the account, copy the Client ID and the {{part}} again from the client zone of Besteron, and save. If they are right, ask Besteron whether its interface is enabled for your account.",
     besteron_card: "Card",
     payu_result_passed:
       "{{carrier}} accepts these keys (checked {{date}}). The second key and the currency of each point of sale cannot be checked this way.",
