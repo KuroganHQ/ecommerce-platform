@@ -144,6 +144,9 @@ function Row(props: {
       </div>
       <p class="text-sm">{aboutOf(props.module)}</p>
       <p class="text-sm text-muted-foreground">{coverage(props.module)}</p>
+      <Show when={props.module.key === "besteron" && props.module.open_to_customers}>
+        <p class="text-sm">{t("modules.besteron_open_notes")}</p>
+      </Show>
       <Show when={props.module.return_url}>
         {(address) => (
           <>

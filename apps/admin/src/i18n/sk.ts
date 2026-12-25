@@ -824,6 +824,8 @@ export const sk: Dictionary = {
     about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24.",
     about_payu:
       "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
+    about_besteron:
+      "Platba tlačidlom slovenskej alebo českej banky či kartou, na stránke Besteronu.",
     about_tatrapay:
       "Platba z bankového účtu na stránke Tatra banky, aj z ďalších slovenských bánk.",
     about_paypal: "Platba účtom PayPal alebo kartou na stránke PayPalu.",
@@ -941,6 +943,9 @@ export const sk: Dictionary = {
     unavailable_stripe_onboarding: "Najprv potrebuje dokončený účet Stripe.",
     unavailable_payu_off: "Najprv treba zapnúť PayU medzi dopravcami a platbami.",
     unavailable_payu_currency: "Váš účet PayU nemá platobné miesto pre menu tohto trhu.",
+    unavailable_besteron_off: "Najprv treba zapnúť Besteron medzi dopravcami a platbami.",
+    unavailable_besteron_currency:
+      "Žiadna z metód zaškrtnutých pri Besterone neprijíma menu tohto trhu.",
     unavailable_tatrapay_off: "Najprv treba zapnúť TatraPay medzi dopravcami a platbami.",
     unavailable_tatrapay_currency: "TatraPay prijíma len eurá a tento trh má inú menu.",
     unavailable_paypal_off: "Najprv treba zapnúť PayPal medzi dopravcami a platbami.",
@@ -1108,6 +1113,7 @@ export const sk: Dictionary = {
     fake: "Testovacia platba",
     stripe: "Online platba (Stripe)",
     payu: "PayU",
+    besteron: "Besteron",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bankový prevod",
@@ -2283,6 +2289,8 @@ export const sk: Dictionary = {
     carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     payu_open_payments:
       "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
+    besteron_open_payments:
+      "Platba cez tento účet Besteron môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Besteron oznámi výsledok, najneskôr o 8 dní.",
     tatrapay_open_payments:
       "Platba cez tento účet TatraPay môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Tatra banka oznámi výsledok, najneskôr o 8 dní.",
     paypal_open_payments:
@@ -5303,6 +5311,7 @@ export const sk: Dictionary = {
     paymentHint: {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
       payu: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
+      besteron: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       tatrapay: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       paypal: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
@@ -5339,6 +5348,7 @@ export const sk: Dictionary = {
     sent: {
       stripe: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       payu: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
+      besteron: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       tatrapay: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       paypal: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       bank_transfer: "Na {{email}} sme poslali objednávku s QR kódom na platbu.",
@@ -5458,12 +5468,12 @@ export const sk: Dictionary = {
     title: "Dopravcovia a platby",
     description: "Čo môže obchod ponúknuť v pokladni a či to beží.",
     adminOnly:
-      "Nastaviť, zapnúť a vypnúť dopravcu, PayU, TatraPay a PayPal môže len vlastník alebo administrátor.",
+      "Nastaviť, zapnúť a vypnúť dopravcu, PayU, TatraPay, PayPal a Besteron môže len vlastník alebo administrátor.",
     carriers: "Dopravcovia",
     carriersDesc: "Nastavte svoj účet u dopravcu, overte ho a dopravcu zapnite.",
     payments: "Platobné metódy",
     paymentsDesc:
-      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU, TatraPay a PayPal priamo tu.",
+      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU, TatraPay, PayPal a Besteron priamo tu.",
     paymentSettings: "Nastavenie platieb",
     stripeOffers: "Čo ponúka váš účet Stripe",
     offer_offered: "Ponúka sa",
@@ -5588,6 +5598,10 @@ export const sk: Dictionary = {
     besteron_name: "Besteron",
     besteron_about:
       "Platby tlačidlami slovenských a českých bánk a kartou, na stránke Besteronu. Potrebujete zmluvu s Besteronom. Zákazníci si Besteron zatiaľ vybrať nemôžu: tu môžete svoj účet nastaviť a overiť. Vznikol podľa dokumentácie Besteronu a žiadna platba ním ešte neprešla.",
+    besteron_open_about:
+      "Platby tlačidlami slovenských a českých bánk a kartou, na stránke Besteronu. Potrebujete zmluvu s Besteronom. Vznikol podľa dokumentácie Besteronu a na skutočnom účte ho nikto neskúsil: skôr než sa naň spoľahnete, urobte sami jednu skutočnú platbu.",
+    besteron_open_notes:
+      "Peniaze sa vracajú ručne: posielate ich zo svojej banky sami a obchod ich zaznamená. Platbu treba dokončiť do 15 minút, potom zákazník začne novú. Peniaze môžu prísť aj po zrušení objednávky: uvidíte ich ako neskorú platbu a vrátite ručne. Pri importe bankových výpisov zostanú peniaze z Besteronu medzi nespárovanými platbami.",
     besteron_client_id_label: "Client ID (CID)",
     besteron_client_id_help:
       "Len číslice. Prihláste sa do klientskej zóny Besteronu a otvorte Integration.",
