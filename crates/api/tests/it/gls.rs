@@ -812,6 +812,32 @@ async fn a_parcel_gls_sends_back_is_told_to_staff_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_returned_parcel_delivered_to_the_sender_is_not_delivered(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    c.label(&path).await;
+    let handed = status(1_798_000_000, "1", "Předáno GLS");
+    c.track(json!([handed])).await;
+    let back = status(1_798_000_100, "23", "Vráceno odesílateli");
+    let left = status(1_798_000_200, "2", "Opustilo depo");
+    let home = status(1_798_000_300, "5", "Doručeno");
+    for list in [
+        json!([home, left, back, handed]),
+        json!([handed, back, left]),
+    ] {
+        let order = c.track(list).await;
+        assert_eq!(order["order"]["fulfillment_status"], "shipped");
+        assert_eq!(order["order"]["payment"]["status"], "unpaid");
+        assert_eq!(
+            order["shipments"][0]["carrier_status"],
+            "23 Vráceno odesílateli"
+        );
+        let told = order.to_string().matches("\"carrier_exception\"").count();
+        assert_eq!(told, 1, "{order}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn gls_collects_cash_up_to_its_limit(db: PgPool) {
     let (c, _, path) = Ctx::ready(db).await;
     c.run("UPDATE orders SET payment_method = 'cod', total_minor = 6000100")
