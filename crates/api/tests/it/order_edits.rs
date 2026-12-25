@@ -239,8 +239,12 @@ pub(crate) struct Placed {
 }
 
 pub(crate) async fn setup(db: PgPool) -> Ctx {
+    setup_shop(db, "pay", "acct_1").await
+}
+
+pub(crate) async fn setup_shop(db: PgPool, slug: &str, stripe_account: &str) -> Ctx {
     let stripe = StripeStub::default();
-    let mut pay = payments::setup(db).await;
+    let mut pay = payments::setup_shop(db, slug).await;
     pay.s.checkout = Arc::new(commerce::checkout::Settings {
         payments: Payments {
             stripe: Some(stripe.client(StripeMode::Simulator).await),
@@ -266,10 +270,16 @@ pub(crate) async fn setup(db: PgPool) -> Ctx {
     )
     .await
     .unwrap();
-    for sql in [
+    sqlx::query(
         "INSERT INTO stripe_accounts (tenant_id, account_id, livemode, charges_enabled,
              details_submitted, card_payments)
-         SELECT DISTINCT tenant_id, 'acct_1', false, true, true, 'active' FROM markets",
+         SELECT DISTINCT tenant_id, $1, false, true, true, 'active' FROM markets",
+    )
+    .bind(stripe_account)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    for sql in [
         "UPDATE variants SET weight_g = 1000",
         r#"UPDATE shipping_methods SET weight_tiers = '[{"up_to_g": 5000, "price_minor": 7900}]'"#,
     ] {

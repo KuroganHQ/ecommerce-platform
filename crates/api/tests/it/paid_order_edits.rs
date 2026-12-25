@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use commerce::invoicing::document::{Document, DocumentKind};
 use commerce::invoicing::{self, Issued};
-use commerce::payments::{self, Outcome};
+use commerce::payments::{self, MethodKind, Outcome};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -23,7 +23,8 @@ impl Ctx {
     async fn pay(&self, placed: &Placed) {
         let order = self.order(placed.id).await;
         let attempt = last_attempt(&order);
-        if order["order"]["payment"]["method"] == "stripe" {
+        let method = order["order"]["payment"]["method"].as_str().unwrap();
+        if MethodKind::parse(method).unwrap().is_online() {
             let (status, body) = self.open_form(placed, attempt).await;
             assert_eq!(status, StatusCode::OK, "{body}");
         }
