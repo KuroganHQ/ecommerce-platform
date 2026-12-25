@@ -57,7 +57,7 @@ pub const SKIPPED_TABLES: &[&str] = &[
 
 /// Columns removed besides every `bytea` column (and the bodies and unsubscribe URLs of
 /// `email_messages`, which hold live sign-in links and subscriber capability tokens).
-const SKIPPED_COLUMNS: &[&str] = &["password_hash"];
+const SKIPPED_COLUMNS: &[&str] = &["password_hash", "payment_link"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

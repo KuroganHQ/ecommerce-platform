@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at), '[]') AS \"v!\"\n           FROM payment_attempts p WHERE p.order_id = ANY($1)",
+  "query": "SELECT coalesce(jsonb_agg(to_jsonb(p) - 'payment_link' ORDER BY p.created_at), '[]') AS \"v!\"\n           FROM payment_attempts p WHERE p.order_id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "107c71e214d180d654b42430863b99fda6c06f8d54fd818b420d7453929bf07a"
+  "hash": "46d002cb035efa583deaaa783d472fc01355489a38950ddf2bd6187c0bf5d8fe"
 }

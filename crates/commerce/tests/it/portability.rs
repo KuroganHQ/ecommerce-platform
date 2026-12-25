@@ -481,6 +481,21 @@ account@example.com,2023-05-01,old shop,,
     );
 }
 
+async fn leaves_to_pay(c: &Ctx, order: Uuid) {
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency,
+                                       payment_link)
+         VALUES ($1, $2, 'stripe', 'failed', 100, 'CZK', 'https://bank.example/pay?key=signed')",
+    )
+    .bind(c.shop.tenant)
+    .bind(order)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
     let c = setup(db).await;
@@ -490,6 +505,8 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
         "email,name\nanna@example.com,Anna\n",
     )
     .await;
+    let order = finished_order(&c, "anna@example.com").await;
+    leaves_to_pay(&c, order).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     sqlx::query("UPDATE customers SET password_hash = '$argon2id$v=19$secret'")
         .execute(&mut *tx)
@@ -588,6 +605,7 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
         "another tenant's data leaked"
     );
     assert!(!all.contains("argon2id") && !all.contains("password_hash"));
+    assert!(all.contains(&order.to_string()) && !all.contains("key=signed"));
     assert!(
         !all.contains("confirm_token_hash") && !all.contains("\\\\x"),
         "bytea leaked"
@@ -708,6 +726,7 @@ async fn access_and_erasure_of_a_data_subject(db: PgPool) {
     )
     .await;
     let order = finished_order(&c, "anna@example.com").await;
+    leaves_to_pay(&c, order).await;
     let open =
         testkit::storefront::raw_order(&c.runtime, &c.shop, c.shop.cz, "CZK", 100, 1, "processing")
             .await;
@@ -773,6 +792,8 @@ async fn access_and_erasure_of_a_data_subject(db: PgPool) {
     assert_eq!(doc["customer"]["email"], "anna@example.com");
     assert!(doc["customer"].get("password_hash").is_none());
     assert_eq!(doc["orders"].as_array().unwrap().len(), 2);
+    assert!(!doc["payments"].as_array().unwrap().is_empty());
+    assert!(!doc["payments"].to_string().contains("key=signed"));
     assert_eq!(doc["orders"][0]["addresses"][0]["city"], "Praha");
     assert_eq!(doc["archived_orders"][0]["number"], "OLD-1");
     assert_eq!(doc["invoices"].as_array().unwrap().len(), 1);
