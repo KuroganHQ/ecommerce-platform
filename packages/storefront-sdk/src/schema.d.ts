@@ -1749,7 +1749,7 @@ export interface components {
             tags: string[];
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -2351,6 +2351,8 @@ export interface components {
         ListedPoint: components["schemas"]["PickupPoint"] & {
             hours: components["schemas"]["OpeningHours"][];
             kind: components["schemas"]["PointKind"];
+            /** @description The customer opens this box with the carrier's app only. */
+            needs_app: boolean;
         };
         /** @description A category page or search results. */
         ListingPage: {

@@ -32133,6 +32133,7 @@
           "ppl",
           "gls_address",
           "inpost_address",
+          "inpost_point",
           "dpd_cz_address",
           "gls_point",
           "dpd_cz_point",
@@ -39936,7 +39937,8 @@
             "type": "object",
             "required": [
               "kind",
-              "hours"
+              "hours",
+              "needs_app"
             ],
             "properties": {
               "hours": {
@@ -39947,6 +39949,10 @@
               },
               "kind": {
                 "$ref": "#/components/schemas/PointKind"
+              },
+              "needs_app": {
+                "type": "boolean",
+                "description": "The customer opens this box with the carrier's app only."
               }
             }
           }
