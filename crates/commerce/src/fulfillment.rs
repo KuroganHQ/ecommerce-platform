@@ -235,12 +235,17 @@ async fn shipment_request(
     weight_g: Option<i64>,
 ) -> Result<ShipmentRequest, Error> {
     let o = sqlx::query!(
-        "SELECT number, email, phone, currency, total_minor, payment_method, pickup_point
+        "SELECT number, email, phone, currency, total_minor, payment_method, payment_status,
+                pickup_point
          FROM orders WHERE id = $1",
         order_id
     )
     .fetch_one(&mut **tx)
     .await?;
+    let settled = matches!(
+        o.payment_status.as_str(),
+        "paid" | "partially_refunded" | "refunded"
+    );
     let a = sqlx::query!(
         "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses
          WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END LIMIT 1",
@@ -280,7 +285,7 @@ async fn shipment_request(
             .and_then(|p| p.get("id"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        cod_minor: (o.payment_method == "cod").then_some(o.total_minor),
+        cod_minor: (o.payment_method == "cod" && !settled).then_some(o.total_minor),
         value_minor: o.total_minor,
         currency: o.currency,
         weight_g: weight,

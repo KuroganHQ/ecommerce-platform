@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT number, email, phone, currency, total_minor, payment_method, pickup_point\n         FROM orders WHERE id = $1",
+  "query": "SELECT number, email, phone, currency, total_minor, payment_method, payment_status,\n                pickup_point\n         FROM orders WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "payment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "pickup_point",
         "type_info": "Jsonb",
         "origin": {
@@ -93,8 +104,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "3bd01e789c42290b4cfc75e300a83352a11f52bbae4efe08a8cd6d64f01d03d0"
+  "hash": "bbd5865954e9c13ddace7d089c07e85e6f093c99dac277c6c4a31bc59e691662"
 }
