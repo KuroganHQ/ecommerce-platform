@@ -177,8 +177,9 @@ pub async fn came_back(db: &sqlx::PgPool, payment: &str) -> Result<Option<String
     let mut tx = platform::db::tenant_tx(db, known.tenant).await?;
     let due = sqlx::query_scalar!(
         r#"UPDATE payment_attempts
-           SET ask_at = least(ask_at, greatest(now(), asked_at + interval '20 seconds'))
-           WHERE id = $1 AND ask_at IS NOT NULL RETURNING ask_at <= now() AS "due!""#,
+           SET ask_at = greatest(now(), asked_at + interval '20 seconds')
+           WHERE id = $1 AND ask_at > greatest(now(), asked_at + interval '20 seconds')
+           RETURNING ask_at <= now() AS "due!""#,
         known.attempt
     )
     .fetch_optional(&mut *tx)

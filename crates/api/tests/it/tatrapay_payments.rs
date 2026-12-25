@@ -515,3 +515,27 @@ async fn a_cancelled_payment_frees_the_account_at_once(db: PgPool) {
     let (status, body) = c.pay.admin(account, &c.pay.owner).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_return_address_keeps_nothing_of_invented_payments_and_one_question_of_a_real_one(
+    db: PgPool,
+) {
+    let c = shop(&db).await;
+    let (_, _, real) = started(&c).await;
+    let kept = async || {
+        let sql = "SELECT (SELECT count(*) FROM platform.provider_events)
+                        + (SELECT count(*) FROM queue.jobs)";
+        sqlx::query_scalar::<_, i64>(sql).fetch_one(&db).await
+    };
+    let before = kept().await.unwrap();
+    for _ in 0..100 {
+        let invented = format!("paymentId={}", Uuid::new_v4());
+        assert_eq!(c.returns_with(&invented).await.1, None);
+    }
+    assert_eq!(kept().await.unwrap(), before);
+    for _ in 0..100 {
+        c.returns_with(&format!("paymentId={real}")).await;
+    }
+    assert_eq!(kept().await.unwrap(), before + 1);
+    assert_eq!(*c.tatra.unexpected_reads.lock().unwrap(), 0);
+}
