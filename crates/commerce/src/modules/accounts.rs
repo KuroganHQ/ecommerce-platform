@@ -139,7 +139,8 @@ pub async fn configure(
     };
     let moved = |p: &&payu::connection::Awaited| {
         let key = payu::pos_key(&p.currency);
-        stored.0.get(&key) != settings.0.get(&key)
+        let had = stored.0.get(&key);
+        had.is_some() && had != settings.0.get(&key)
     };
     if let Some(payment) = in_use.iter().find(moved) {
         return Err(payu::connection::in_use(payment));

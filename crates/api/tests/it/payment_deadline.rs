@@ -591,10 +591,10 @@ async fn staff_cancel_asks_once_and_cancels_in_any_case(db: PgPool) {
     }
 }
 
-const PAYU_ACCOUNT: &str = "/admin/v1/modules/payu/account";
+pub(crate) const PAYU_ACCOUNT: &str = "/admin/v1/modules/payu/account";
 
 impl Ctx {
-    async fn removes_payu(&self) -> (StatusCode, Value) {
+    pub(crate) async fn removes_payu(&self) -> (StatusCode, Value) {
         self.pay
             .admin(Call::delete(PAYU_ACCOUNT), &self.pay.owner)
             .await

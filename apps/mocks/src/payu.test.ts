@@ -100,3 +100,65 @@ test("an order is paid on its page, and the shop gets a signed message", async (
   });
   expect(refused.headers.get("location")).toBe(`${order.continueUrl}?error=501`);
 });
+
+test("a refund waits until it is finished or cancelled on its page", async () => {
+  const { access_token } = (await (await authorize({})).json()) as { access_token: string };
+  const headers = { authorization: `Bearer ${access_token}`, "content-type": "application/json" };
+  const messages = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+  const made = await app.request("/payu/api/v2_1/orders", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      merchantPosId: "145227",
+      customerIp: "203.0.113.7",
+      description: "Shop 1",
+      currencyCode: "CZK",
+      totalAmount: "20800",
+      products: [{ name: "Shop 1", unitPrice: "20800", quantity: "1" }],
+      extOrderId: "r-1",
+      notifyUrl: "http://shop.test/notify",
+      continueUrl: "http://shop.test/o/1",
+    }),
+  });
+  const { orderId } = (await made.json()) as { orderId: string };
+  const path = `/payu/api/v2_1/orders/${orderId}/refunds`;
+  const refund = async (extRefundId: string, amount: string) => {
+    const body = JSON.stringify({ refund: { description: "1", extRefundId, amount } });
+    const answer = await app.request(path, { method: "POST", headers, body });
+    const { refund, status } = (await answer.json()) as {
+      refund?: { refundId: string; status: string };
+      status: { codeLiteral?: string };
+    };
+    return refund ?? status.codeLiteral;
+  };
+  const presses = (body: string) =>
+    app.request(`/payu/pay/${orderId}/refunds`, { method: "POST", body });
+  expect(await refund("a", "100")).toBe("TRANS_NOT_ENDED");
+  await app.request(`/payu/pay/${orderId}`, { method: "POST", body: "does=pay" });
+
+  const first = await refund("a", "7900");
+  expect(first).toMatchObject({ extRefundId: "a", amount: "7900", status: "PENDING" });
+  expect(await refund("a", "7900")).toEqual(first);
+  expect(await refund("a", "1")).toBe("REFUND_IDEMPOTENCY_MISMATCH");
+  expect(await refund("b", "12901")).toBe("AMOUNT_TO_BIG");
+  const { refundId } = first as { refundId: string };
+  messages.mockClear();
+  await presses(`cancel=${refundId}`);
+  const [, sent] = messages.mock.calls[0] ?? [];
+  expect(JSON.parse(String(sent?.body))).toMatchObject({
+    orderId,
+    refund: { extRefundId: "a", status: "CANCELED" },
+  });
+  expect(await refund("a", "7900")).toMatchObject({ refundId, status: "CANCELED" });
+
+  await presses("balance=1");
+  expect(await refund("c", "20800")).toBe("NO_BALANCE");
+  await presses("balance=1");
+  const all = (await refund("c", "20800")) as { refundId: string };
+  await presses(`quiet=${all.refundId}`);
+  expect(messages).toHaveBeenCalledTimes(1);
+  expect(await refund("d", "1")).toBe("PAID");
+  const list = await app.request(path, { headers });
+  const { refunds } = (await list.json()) as { refunds: { status: string }[] };
+  expect(refunds.map((r) => r.status)).toEqual(["CANCELED", "FINALIZED"]);
+});

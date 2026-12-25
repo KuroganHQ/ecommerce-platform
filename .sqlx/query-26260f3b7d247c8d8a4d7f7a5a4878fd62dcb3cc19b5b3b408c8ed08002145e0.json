@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts a\n             WHERE method = 'payu' AND provider_ref = $1 AND currency = $2\n               AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM refunds r\n                   WHERE r.id = $3 AND r.attempt_id = a.id))) AS \"ours!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ours!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "26260f3b7d247c8d8a4d7f7a5a4878fd62dcb3cc19b5b3b408c8ed08002145e0"
+}

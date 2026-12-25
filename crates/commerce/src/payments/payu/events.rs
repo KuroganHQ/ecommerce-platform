@@ -5,10 +5,12 @@ use platform::db::TenantTx;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::connection::{Connection, is_final, is_open, text};
-use crate::payments::events::{Message, PaymentReport, Processed, payment_reported, store};
+use super::connection::{Connection, is_final, is_open, refund_status, text};
+use crate::payments::events::{
+    Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported, store,
+};
 use crate::payments::provider::ProviderKind;
-use crate::payments::{Outcome, Payments};
+use crate::payments::{Outcome, Payments, RefundStatus};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const STATUSES: [&str; 5] = [
@@ -62,36 +64,74 @@ pub async fn receive(
         code: "invalid_event",
         detail: "the message is not JSON".into(),
     })?;
-    let order = &body["order"];
-    let status = text(order, "status").filter(|status| STATUSES.contains(status));
-    let (Some(id), Some(status)) = (text(order, "orderId"), status) else {
+    let Some(news) = News::of(&body) else {
         return Ok(false);
     };
-    if !is_ours(db, tenant, id, currency).await? {
+    if !is_ours(db, tenant, &news, currency).await? {
         return Ok(false);
     }
+    let News {
+        payment,
+        refund,
+        status,
+    } = news;
+    let (about, kind, payload) = match refund {
+        Some(refund) => (
+            format!("{payment}:{refund}"),
+            "refund",
+            json!({ "orderId": payment, "extRefundId": refund }),
+        ),
+        None => (payment.to_owned(), "order", json!({ "orderId": payment })),
+    };
     let message = Message {
-        id: format!("{tenant}:{currency}:{id}:{status}"),
-        kind: format!("order.{status}"),
+        id: format!("{tenant}:{currency}:{about}:{status}"),
+        kind: format!("{kind}.{status}"),
         account: Some(format!("{tenant}:{currency}")),
         livemode: payments.payu.as_ref().is_some_and(super::PayU::livemode),
-        payload: json!({ "orderId": id }),
+        payload,
     };
     store(db, ProviderKind::Payu, message).await
+}
+
+struct News<'a> {
+    payment: &'a str,
+    refund: Option<Uuid>,
+    status: &'a str,
+}
+
+impl<'a> News<'a> {
+    fn of(body: &'a Value) -> Option<Self> {
+        if let Some(refund) = body.get("refund") {
+            return Some(Self {
+                payment: text(body, "orderId")?,
+                refund: Some(text(refund, "extRefundId")?.parse().ok()?),
+                status: text(refund, "status").filter(|s| ["FINALIZED", "CANCELED"].contains(s))?,
+            });
+        }
+        let order = &body["order"];
+        Some(Self {
+            payment: text(order, "orderId")?,
+            refund: None,
+            status: text(order, "status").filter(|s| STATUSES.contains(s))?,
+        })
+    }
 }
 
 async fn is_ours(
     db: &sqlx::PgPool,
     tenant: Uuid,
-    payment: &str,
+    news: &News<'_>,
     currency: &str,
 ) -> Result<bool, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let ours = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
-             WHERE method = 'payu' AND provider_ref = $1 AND currency = $2) AS "ours!""#,
-        payment,
-        currency
+        r#"SELECT EXISTS (SELECT 1 FROM payment_attempts a
+             WHERE method = 'payu' AND provider_ref = $1 AND currency = $2
+               AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM refunds r
+                   WHERE r.id = $3 AND r.attempt_id = a.id))) AS "ours!""#,
+        news.payment,
+        currency,
+        news.refund
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -117,6 +157,16 @@ pub(crate) async fn confirmed(
     tx.commit().await?;
     let connection = connection.ok_or_else(gone)?;
     let id = text(&message.payload, "orderId").unwrap_or_default();
+    if let Some(refund) = refund_of(&message.payload) {
+        let found = connection.read_refund(id, currency, refund).await?;
+        let ended = found.filter(|r| refund_status(r) != RefundStatus::Pending);
+        let ended = ended.ok_or_else(|| Error::Conflict {
+            code: "refund_pending",
+            detail: "PayU does not show the end of the refund yet".into(),
+        })?;
+        message.payload["refund"] = ended;
+        return Ok(message);
+    }
     let order = connection.read_and_receive(id, currency).await?;
     if message.kind == "order.COMPLETED" && is_open(&order) {
         return Err(Error::Conflict {
@@ -128,7 +178,25 @@ pub(crate) async fn confirmed(
     Ok(message)
 }
 
+fn refund_of(payload: &Value) -> Option<Uuid> {
+    text(payload, "extRefundId")?.parse().ok()
+}
+
 pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Processed, Error> {
+    if let Some(refund_id) = refund_of(&message.payload) {
+        let refund = &message.payload["refund"];
+        let amount = text(refund, "amount").and_then(|a| a.parse().ok());
+        let report = RefundReport {
+            refund_id: Some(refund_id),
+            reference: text(refund, "refundId").unwrap_or_default(),
+            payment: text(&message.payload, "orderId").unwrap_or_default(),
+            amount_minor: amount.unwrap_or_default(),
+            currency: text(refund, "currencyCode").unwrap_or_default(),
+            status: refund_status(refund),
+            made_at: None,
+        };
+        return refund_reported(tx, ProviderKind::Payu, report).await;
+    }
     let order = &message.payload;
     let outcome = match text(order, "status") {
         Some("COMPLETED") => Outcome::Succeeded,

@@ -49,7 +49,7 @@ use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
 use events::Message;
-use provider::{Cancel, Connection, Payout, ProviderKind, Sent, Start};
+use provider::{Cancel, Connection, Payout, ProviderKind, Repay, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1393,22 +1393,24 @@ async fn settle_with_provider(
     let internal = |detail: &str| Error::Internal(detail.into());
     let provider = paid.method.provider();
     let provider = provider.ok_or_else(|| internal("pending refund without a provider"))?;
-    let connection = match provider {
-        ProviderKind::Payu => None,
-        ProviderKind::Stripe => {
-            let connection = provider.connect(&mut tx, payments).await?;
-            Some(connection.ok_or_else(unavailable)?)
-        }
-    };
+    let connection = provider.connect(&mut tx, payments).await?;
+    let connection = connection.ok_or_else(unavailable)?;
     let payment = paid.provider_ref;
     let payment = payment.ok_or_else(|| internal("payment without the provider's reference"))?;
+    let order_number = sqlx::query_scalar!("SELECT number FROM orders WHERE id = $1", r.order_id)
+        .fetch_one(&mut *tx)
+        .await?;
     tx.commit().await?;
+    let repay = Repay {
+        payment,
+        currency: paid.currency,
+        refund_id,
+        amount_minor: r.amount_minor,
+        order_number,
+    };
     // A refund the provider already knows (a lost response) is reconciled instead of being sent
     // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
-    let known = match &connection {
-        Some(connection) => connection.find_refund(&payment, refund_id).await?,
-        None => None,
-    };
+    let known = connection.find_refund(&repay).await?;
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
         Some(found) => Ok(Sent::Accepted(found)),
@@ -1417,13 +1419,7 @@ async fn settle_with_provider(
             let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
             return refund_row(&mut tx, refund_id).await;
         }
-        None => {
-            let amount = r.amount_minor;
-            match &connection {
-                Some(connection) => connection.refund(&payment, refund_id, amount).await,
-                None => Ok(Sent::Refused("not possible through PayU yet".into())),
-            }
-        }
+        None => connection.refund(&repay).await,
     };
     let name = provider.name();
     let (status, provider_ref, outcome) = match result {
@@ -1436,6 +1432,17 @@ async fn settle_with_provider(
                 Err(Error::Conflict {
                     code: "refund_rejected",
                     detail: "the payment provider rejected the refund".into(),
+                }),
+            )
+        }
+        Ok(Sent::NoBalance) => {
+            tracing::warn!(refund = %refund_id, name, "the balance is too low for the refund");
+            (
+                RefundStatus::Failed,
+                None,
+                Err(Error::Conflict {
+                    code: "refund_no_balance",
+                    detail: format!("the balance at {name} is too low for the refund"),
                 }),
             )
         }

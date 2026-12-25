@@ -2241,12 +2241,14 @@ export const cs: Dictionary = {
     carrier_not_checked: "Nejprve ověřte spojení s dopravcem.",
     carrier_account_changed: "Účet mezitím někdo změnil. Otevřete ho znovu.",
     payu_open_payments:
-      "Platba přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
+      "Platba nebo vrácení peněz přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
     address_locked: "Adresa je uzamčena, protože existuje štítek.",
     country_change_not_allowed: "Zemi doručení nelze změnit.",
     invalid_refund: "Zkontrolujte vybraná množství a poplatky.",
     invoice_pending: "Faktura se ještě vystavuje. Vrácení platby zkuste později.",
     refund_rejected: "Poskytovatel platby odmítl vrácení peněz.",
+    refund_no_balance:
+      "Na vašem účtu u poskytovatele platby není dost peněz na toto vrácení. Doplňte je tam a zkuste to znovu.",
     nothing_to_refund: "Již není co vrátit.",
     goods_not_back: "Nejprve přijměte zboží nebo zaznamenejte doklad o odeslání.",
     already_received: "Toto zboží již bylo přijato.",

@@ -240,6 +240,7 @@ export function actorName(e: Pick<Entry, "actor" | "actor_email">, me: string | 
   if (e.actor_email) return e.actor_email;
   if (e.actor === "platform") return t("audit.platform");
   if (e.actor === "stripe") return "Stripe";
+  if (e.actor === "payu") return "PayU";
   return isAutomatic(e.actor) ? t("audit.automatic") : t("audit.former");
 }
 

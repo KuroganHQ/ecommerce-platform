@@ -1,4 +1,4 @@
-import type { Schemas } from "./api.ts";
+import { ApiError, type Schemas } from "./api.ts";
 
 export interface RefundForm {
   quantities: string[];
@@ -7,6 +7,11 @@ export interface RefundForm {
   reason: string;
   iban: string;
 }
+
+const refundRefusals = ["refund_no_balance", "refund_rejected"] as const;
+
+export const refundRefusalOf = (error: unknown) =>
+  error instanceof ApiError ? refundRefusals.find((code) => code === error.code) : undefined;
 
 export function needsRefundIban(method: string): boolean {
   return method === "bank_transfer" || method === "cod";

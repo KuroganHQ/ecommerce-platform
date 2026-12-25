@@ -45,9 +45,18 @@ pub(crate) struct Payout {
     pub status: RefundStatus,
 }
 
+pub(crate) struct Repay {
+    pub payment: String,
+    pub currency: String,
+    pub refund_id: Uuid,
+    pub amount_minor: i64,
+    pub order_number: i64,
+}
+
 pub(crate) enum Sent {
     Accepted(Payout),
     Refused(String),
+    NoBalance,
 }
 
 impl MethodKind {
@@ -177,28 +186,17 @@ impl Connection {
         }
     }
 
-    pub async fn refund(
-        &self,
-        payment: &str,
-        refund_id: Uuid,
-        amount_minor: i64,
-    ) -> Result<Sent, Error> {
+    pub async fn refund(&self, r: &Repay) -> Result<Sent, Error> {
         match self {
-            Self::Stripe(c) => c.refund(payment, refund_id, amount_minor).await,
-            Self::Payu(_) => Ok(Sent::Refused(
-                "refunds through PayU are not possible yet".into(),
-            )),
+            Self::Stripe(c) => c.refund(&r.payment, r.refund_id, r.amount_minor).await,
+            Self::Payu(c) => c.refund(r).await,
         }
     }
 
-    pub async fn find_refund(
-        &self,
-        payment: &str,
-        refund_id: Uuid,
-    ) -> Result<Option<Payout>, Error> {
+    pub async fn find_refund(&self, r: &Repay) -> Result<Option<Payout>, Error> {
         match self {
-            Self::Stripe(c) => c.find_refund(payment, refund_id).await,
-            Self::Payu(_) => Ok(None),
+            Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await,
+            Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await,
         }
     }
 }

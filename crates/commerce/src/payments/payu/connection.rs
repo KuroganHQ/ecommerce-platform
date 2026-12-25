@@ -15,11 +15,22 @@ use crate::carriers::read_capped;
 use crate::modules::accounts;
 use crate::orders;
 use crate::payments::events::Message;
-use crate::payments::provider::{Cancel, Start};
-use crate::payments::{AttemptStatus, NextAction, Payments, attempt, not_pending};
+use crate::payments::provider::{Cancel, Payout, Repay, Sent, Start};
+use crate::payments::{AttemptStatus, NextAction, Payments, RefundStatus, attempt, not_pending};
 
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
 const LOOKS: usize = 100;
+const REFUSES_A_REFUND: [&str; 9] = [
+    "AMOUNT_TO_BIG",
+    "AMOUNT_TO_SMALL",
+    "REMAINING_TRANS_AMOUNT_TOO_SMALL",
+    "PAID",
+    "REFUND_DISABLED",
+    "REFUND_TO_OFTEN",
+    "TRANS_NOT_ENDED",
+    "TRANS_BILLING_ENTRIES_NOT_COMPLETED",
+    "TRANS_TOO_OLD",
+];
 
 pub(crate) struct Connection {
     client: PayU,
@@ -36,6 +47,30 @@ pub(crate) fn text<'a>(v: &'a Value, field: &str) -> Option<&'a str> {
 
 pub(crate) fn is_open(order: &Value) -> bool {
     !matches!(text(order, "status"), Some("COMPLETED" | "CANCELED"))
+}
+
+pub(crate) fn refund_status(refund: &Value) -> RefundStatus {
+    match text(refund, "status") {
+        Some("FINALIZED") => RefundStatus::Succeeded,
+        Some("CANCELED") => RefundStatus::Failed,
+        _ => RefundStatus::Pending,
+    }
+}
+
+fn payout(refund: &Value) -> Result<Payout, Error> {
+    let reference =
+        text(refund, "refundId").ok_or_else(|| unavailable("a refund without a number"))?;
+    Ok(Payout {
+        reference: reference.to_owned(),
+        status: refund_status(refund),
+    })
+}
+
+fn path_of(payment: &str) -> Result<String, Error> {
+    if payment.is_empty() || !payment.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(Error::Internal("stored PayU order id".into()));
+    }
+    Ok(format!("/{payment}"))
 }
 
 impl Connection {
@@ -127,10 +162,7 @@ impl Connection {
     /// Without automatic receipt PayU holds a paid order in WAITING_FOR_CONFIRMATION until the
     /// shop takes the money.
     pub async fn read_and_receive(&self, payment: &str, currency: &str) -> Result<Value, Error> {
-        if payment.is_empty() || !payment.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return Err(Error::Internal("stored PayU order id".into()));
-        }
-        let path = format!("/{payment}");
+        let path = path_of(payment)?;
         let order = self.look(&path, currency).await?;
         if text(&order, "status") != Some("WAITING_FOR_CONFIRMATION") {
             return Ok(order);
@@ -146,6 +178,51 @@ impl Connection {
             Some(order) if status == 200 => Ok(order.clone()),
             _ => Err(unavailable(&format!("HTTP {status} for an order"))),
         }
+    }
+
+    pub async fn refund(&self, r: &Repay) -> Result<Sent, Error> {
+        let path = format!("{}/refunds", path_of(&r.payment)?);
+        let refund = json!({"refund": {
+            "description": r.order_number.to_string(),
+            "amount": r.amount_minor.to_string(),
+            "extRefundId": r.refund_id,
+        }});
+        let (status, made) = self
+            .call(&r.currency, Method::POST, &path, Some(refund))
+            .await?;
+        if status == 200 {
+            return Ok(Sent::Accepted(payout(&made["refund"])?));
+        }
+        match made.pointer("/status/codeLiteral").and_then(Value::as_str) {
+            Some("NO_BALANCE") => Ok(Sent::NoBalance),
+            Some(no) if REFUSES_A_REFUND.contains(&no) => Ok(Sent::Refused(no.to_owned())),
+            _ => Err(unavailable(&format!("HTTP {status} for a refund"))),
+        }
+    }
+
+    pub async fn find_refund(
+        &self,
+        payment: &str,
+        currency: &str,
+        refund_id: Uuid,
+    ) -> Result<Option<Payout>, Error> {
+        let refund = self.read_refund(payment, currency, refund_id).await?;
+        refund.as_ref().map(payout).transpose()
+    }
+
+    pub async fn read_refund(
+        &self,
+        payment: &str,
+        currency: &str,
+        refund_id: Uuid,
+    ) -> Result<Option<Value>, Error> {
+        let path = format!("{}/refunds", path_of(payment)?);
+        let (status, body) = self.call(currency, Method::GET, &path, None).await?;
+        let refunds = body["refunds"].as_array().filter(|_| status == 200);
+        let refunds = refunds.ok_or_else(|| unavailable(&format!("HTTP {status} for refunds")))?;
+        let ours = refund_id.to_string();
+        let ours = |r: &&Value| text(r, "extRefundId") == Some(&ours);
+        Ok(refunds.iter().find(ours).cloned())
     }
 
     /// PayU also cancels an order whose customer is at the bank, and the bank still sends the
@@ -266,15 +343,19 @@ pub(crate) struct Awaited {
     until: DateTime<Utc>,
 }
 
-/// PayU documents 14 days as the longest time a started transfer stays open.
+/// PayU documents 14 days as the longest time a started transfer stays open, and none for a refund.
 pub(crate) async fn awaited(tx: &mut TenantTx) -> Result<Vec<Awaited>, Error> {
     Ok(sqlx::query_as!(
         Awaited,
-        r#"SELECT currency, max(coalesce(expires_at, created_at)) + interval '14 days' AS "until!"
-           FROM payment_attempts
-           WHERE method = 'payu' AND final_at IS NULL AND status <> 'succeeded'
-             AND (status = 'pending' OR provider_ref IS NOT NULL)
-             AND coalesce(expires_at, created_at) > now() - interval '14 days'
+        r#"SELECT currency AS "currency!", max(since) + interval '14 days' AS "until!"
+           FROM (SELECT currency, coalesce(expires_at, created_at) AS since FROM payment_attempts
+                 WHERE method = 'payu' AND final_at IS NULL AND status <> 'succeeded'
+                   AND (status = 'pending' OR provider_ref IS NOT NULL)
+                 UNION ALL
+                 SELECT r.currency, r.created_at FROM refunds r
+                 JOIN payment_attempts a ON a.id = r.attempt_id
+                 WHERE a.method = 'payu' AND r.status = 'pending') waiting
+           WHERE since > now() - interval '14 days'
            GROUP BY currency"#
     )
     .fetch_all(&mut **tx)
@@ -295,7 +376,10 @@ pub(crate) async fn is_final(tx: &mut TenantTx, payment: &str) -> Result<(), Err
 pub(crate) fn in_use(payment: &Awaited) -> Error {
     Error::ConflictOn {
         code: "payu_open_payments",
-        detail: format!("a PayU payment in {} is not final yet", payment.currency),
+        detail: format!(
+            "a PayU payment or refund in {} is not final yet",
+            payment.currency
+        ),
         field: payment.until.to_rfc3339(),
     }
 }

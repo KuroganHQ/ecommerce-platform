@@ -65,7 +65,7 @@
   "order_confirmation.discount": "Zľava",
   "order_confirmation.intro": "Ďakujeme za nákup v obchode {shop}. Objednávku sme prijali, tu je jej zhrnutie.",
   "order_confirmation.pay_button": "Zaplatiť objednávku",
-  "order_confirmation.pay_until": "Zaplaťte prosím kartou do {date}. Tlačidlo nižšie otvorí stránku s platbou, prihlasovať sa nemusíte. Nezaplatenú objednávku potom zrušíme.",
+  "order_confirmation.pay_until": "Zaplaťte prosím do {date}. Tlačidlo nižšie otvorí stránku s platbou, prihlasovať sa nemusíte. Nezaplatenú objednávku potom zrušíme.",
   "order_confirmation.payment": "Platba",
   "order_confirmation.payment_fee": "Poplatok za platbu",
   "order_confirmation.pickup_point": "Výdajné miesto",

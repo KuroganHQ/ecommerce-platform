@@ -907,7 +907,8 @@ pub async fn retry(
 
 /// The durable backstop of a refund ([`FINALIZE_JOB`]): a refund left `pending` by a
 /// crash before its submission is submitted (or reconciled) first, then the refund is
-/// finalized. Without the provider's key the job retries rather than finalize an unpaid refund.
+/// finalized. Without the provider's key or account the job retries rather than finalize an unpaid
+/// refund.
 pub async fn resume(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -928,14 +929,8 @@ pub async fn resume(
     if r.finalized_at.is_some() {
         return Ok(());
     }
-    let method = MethodKind::parse(&r.method)?;
-    if let Some(provider) = method.provider().filter(|_| r.status == "pending") {
-        if !payments_cfg.available(method) {
-            let name = provider.name();
-            return Err(Error::Unavailable(format!(
-                "{name} is not configured: the pending refund waits"
-            )));
-        }
+    let provider = MethodKind::parse(&r.method)?.provider();
+    if provider.is_some() && r.status == "pending" {
         // Submitted (or reconciled): an unknown outcome stays pending for the webhooks, a
         // rejection is `failed`; both are finalized below. Anything else retries the job.
         match payments::retry_refund(db, payments_cfg, tenant_id, refund_id).await {
@@ -1322,7 +1317,7 @@ pub(crate) async fn exception_money(
 /// that money was invoiced) and resolves its exception once every such payment is fully
 /// refunded (succeeded refunds only). Each payout is recorded with its backstop job in one
 /// transaction; a repeated call resubmits payouts still pending and returns what failed.
-/// `409 no_open_exception` otherwise.
+/// `409 no_open_exception` otherwise, `409 refund_no_balance` when the provider lacks the money.
 pub async fn refund_exception(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -1380,15 +1375,25 @@ pub async fn refund_exception(
             submit.push(id);
         }
     }
+    let mut no_balance = None;
     for id in &submit {
         // An unknown outcome stays pending (webhooks, the backstop); a rejection is `failed`.
         match payments::retry_refund(db, payments_cfg, tenant_id, *id).await {
+            Err(
+                e @ Error::Conflict {
+                    code: "refund_no_balance",
+                    ..
+                },
+            ) => no_balance = Some(e),
             Ok(_) | Err(Error::Unavailable(_) | Error::Conflict { .. }) => {}
             Err(e) => return Err(e),
         }
         if let Err(e) = resume(db, payments_cfg, urls, tenant_id, *id).await {
             tracing::info!(refund = %id, error = %e, "exception refund not final yet");
         }
+    }
+    if let Some(e) = no_balance {
+        return Err(e);
     }
 
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;

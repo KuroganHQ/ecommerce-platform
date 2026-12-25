@@ -3,6 +3,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
+import { refundRefusalOf } from "../lib/fulfillment.ts";
 import { tenantKey } from "../lib/me.ts";
 import { plainRefusalOf } from "../lib/order-items.ts";
 import { labelProblemOf } from "../lib/orders.ts";
@@ -72,6 +73,8 @@ export function problemText(error: unknown) {
   const known = plainRefusalOf(error);
   if (known) return t(`orderItems.refused.${known}`);
   if (!(error instanceof ApiError)) return errorMessage(error);
+  const refund = refundRefusalOf(error);
+  if (refund) return t(`errors.${refund}`);
   const label = labelProblemOf(error);
   const value = error.field ?? "–";
   if (label)

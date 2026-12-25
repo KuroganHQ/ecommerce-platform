@@ -299,7 +299,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   await expect(rows().first()).toContainText("Refund on its way");
   await page.goto(`/orders/${id}`);
   await expect(
-    main().getByText("The refund of CZK 500.00 is on its way, waiting for the card processor."),
+    main().getByText("The refund of CZK 500.00 is on its way, waiting for the payment provider."),
   ).toBeVisible();
   await expect(main()).toContainText("For the second payment");
   await expect(main()).not.toContainText(/was refunded|still to be refunded/);
@@ -745,7 +745,7 @@ test("bank transfers show where they came from, can be found and lead to their d
   await expect(from("Payer 5")).not.toContainText("Expected");
   const group = (name: string) => page.getByRole("region", { name });
   await expect(group("Needs you").getByRole("article")).toHaveCount(8);
-  await expect(group("Waiting for the card processor").getByRole("article")).toContainText(
+  await expect(group("Waiting for the payment provider").getByRole("article")).toContainText(
     "Travels",
   );
   await expect(group("Ready to close").getByRole("article")).toContainText("Returned");
