@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { adRoutes } from "./ads.ts";
 import { cnbRoutes } from "./cnb.ts";
 import { fioRoutes } from "./fio.ts";
+import { glsRoutes } from "./gls.ts";
 import { packetaRoutes } from "./packeta.ts";
 import { packetaApiRoutes } from "./packeta-api.ts";
 import { pplRoutes } from "./ppl.ts";
@@ -10,7 +11,7 @@ import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
 /**
- * Local stand-ins for third-party APIs (Packeta, PPL, ČNB, bank, ad platforms, DNS).
+ * Local stand-ins for third-party APIs (Packeta, PPL, GLS, ČNB, bank, ad platforms, DNS).
  * The real mock endpoints arrive with the work packages that call them.
  */
 export const app = new Hono();
@@ -20,6 +21,7 @@ app.get("/healthz", (c) => c.json({ status: "ok" }));
 packetaRoutes(app);
 packetaApiRoutes(app);
 pplRoutes(app);
+glsRoutes(app);
 cnbRoutes(app);
 fioRoutes(app);
 viesRoutes(app);

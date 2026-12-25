@@ -259,6 +259,16 @@ pub async fn list(
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
+    .filter(|r| {
+        let known = Carrier::parse(&r.carrier).is_ok();
+        if !known {
+            tracing::warn!(
+                carrier = r.carrier,
+                "stored shipping method is not known to this version"
+            );
+        }
+        known
+    })
     .map(Row::into_method)
     .collect()
 }

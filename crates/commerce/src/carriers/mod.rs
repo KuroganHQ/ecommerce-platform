@@ -485,12 +485,10 @@ pub async fn check(
 }
 
 pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
-    sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
+    let keys = sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
         .fetch_all(&mut **tx)
-        .await?
-        .iter()
-        .map(|c| parse_kind(c))
-        .collect()
+        .await?;
+    Ok(keys.iter().filter_map(|key| known(key)).collect())
 }
 
 pub async fn set_enabled(
@@ -551,7 +549,8 @@ pub async fn states(
         .fetch_all(&mut **tx)
         .await?
         .into_iter()
-        .map(|r| {
+        .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
+        .map(|(carrier, r)| {
             let check = match (r.check_result, r.checked_at) {
                 (Some(result), Some(at)) => Some(AccountCheck {
                     result: CheckResult::parse(&result)?,
@@ -560,7 +559,7 @@ pub async fn states(
                 _ => None,
             };
             let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
-            Ok((parse_kind(&r.carrier)?, (check, settings)))
+            Ok((carrier, (check, settings)))
         })
         .collect()
 }
@@ -678,9 +677,12 @@ impl Carriers {
     }
 }
 
-/// Carrier kind from a stored name.
-pub fn parse_kind(s: &str) -> Result<CarrierKind, Error> {
-    CarrierKind::parse(s).ok_or_else(|| Error::Internal(format!("unknown carrier {s}")))
+fn known(key: &str) -> Option<CarrierKind> {
+    let carrier = CarrierKind::parse(key);
+    if carrier.is_none() {
+        tracing::warn!(key, "stored carrier is not known to this version");
+    }
+    carrier
 }
 
 /// Reads a response body up to `max` bytes (larger answers are refused while streaming, never
@@ -736,6 +738,47 @@ mod tests {
         assert_eq!(decimal(12_900), "129.00");
         assert_eq!(decimal(5), "0.05");
         assert_eq!(decimal(-150), "-1.50");
+    }
+
+    fn codes<T: utoipa::PartialSchema>() -> Vec<String> {
+        let schema = serde_json::to_value(T::schema()).unwrap();
+        serde_json::from_value(schema["enum"].clone()).unwrap()
+    }
+
+    #[test]
+    fn every_service_code_but_personal_pickup_belongs_to_one_carrier() {
+        for code in codes::<shipping::Carrier>() {
+            let service = shipping::Carrier::parse(&code).unwrap();
+            assert_eq!(service.as_str(), code);
+            let owners: Vec<_> = CarrierKind::ALL
+                .into_iter()
+                .filter(|c| c.module().services.contains(&service))
+                .collect();
+            if service == shipping::Carrier::PersonalPickup {
+                assert!(owners.is_empty());
+            } else {
+                assert_eq!(owners.len(), 1, "{code}: {owners:?}");
+                assert!(code.starts_with(owners[0].as_str()), "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_carrier_is_listed_and_names_its_sender() {
+        for key in codes::<CarrierKind>() {
+            let carrier = CarrierKind::parse(&key).unwrap_or_else(|| panic!("{key}: not in ALL"));
+            let module = carrier.module();
+            assert!(
+                module.fields.contains(&SENDER_LABEL),
+                "{key}: its account needs a sender"
+            );
+            for other in CarrierKind::ALL {
+                assert!(
+                    other == carrier || !other.as_str().starts_with(&key),
+                    "{key} starts {other:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,87 @@
+import { createHash } from "node:crypto";
+import { beforeEach, expect, test } from "vitest";
+import { app } from "./app.ts";
+
+const login = {
+  Username: "demo@gls.example",
+  Password: [...createHash("sha512").update("demo-gls").digest()],
+};
+const post = (path: string, body: unknown) =>
+  app.request(`/gls/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+interface Answer {
+  ErrorCode: number;
+  Labels: number[];
+  ParcelInfoList: { ParcelId: number }[];
+  PrintDataInfoList: object[];
+  SuccessfullyDeletedList: { ParcelId: number }[];
+  PrepareLabelsError: { ErrorCode: number }[];
+  GetPrintedLabelsErrorList: { ErrorCode: number }[];
+}
+const call = async (method: string, body: object = {}) => {
+  const service = method === "GetDeliveryPoints" ? "MasterDataService" : "ParcelService";
+  const res = await post(`cz/${service}.svc/json/${method}`, { ...login, ...body });
+  return { status: res.status, body: (res.ok ? await res.json() : {}) as Partial<Answer> };
+};
+const place = {
+  Name: "Jana Nováková",
+  Street: "Dlouhá",
+  HouseNumber: "12",
+  City: "Praha",
+  ZipCode: "110 00",
+  CountryIsoCode: "CZ",
+};
+const parcel = (change: object = {}) => ({
+  WebshopEngine: "test",
+  ParcelList: [
+    {
+      ClientNumber: 100000001,
+      ClientReference: "1001-a",
+      PickupAddress: place,
+      DeliveryAddress: place,
+      ...change,
+    },
+  ],
+});
+const print = (id: number) =>
+  call("GetPrintedLabels", { ParcelIdList: [id], TypeOfPrinter: "Thermo" });
+let id = 0;
+beforeEach(async () => {
+  id = (await call("PrepareLabels", parcel())).body.ParcelInfoList?.[0]?.ParcelId ?? 0;
+});
+
+test("a label is made once and gone after deleting", async () => {
+  const printed = await print(id);
+  expect(Buffer.from(printed.body.Labels ?? []).toString()).toContain("%PDF");
+  expect(printed.body.PrintDataInfoList?.[0]).toMatchObject({ ParcelId: id });
+  expect((await print(id)).body.GetPrintedLabelsErrorList?.[0]?.ErrorCode).toBe(18);
+  const gone = await call("DeleteLabels", { ParcelIdList: [id] });
+  expect(gone.body.SuccessfullyDeletedList?.[0]?.ParcelId).toBe(id);
+  expect((await print(id)).body.GetPrintedLabelsErrorList?.[0]?.ErrorCode).toBe(4);
+});
+
+test("a wrong login, client number or address is refused", async () => {
+  const wrong = { ...login, Password: [1] };
+  const path = "cz/MasterDataService.svc/json/GetDeliveryPoints";
+  expect((await post(path, wrong)).status).toBe(401);
+  expect((await call("GetDeliveryPoints")).body.ErrorCode).toBe(0);
+  for (const [change, code] of [
+    [{ ClientNumber: 2 }, 27],
+    [{ DeliveryAddress: { ...place, City: "" } }, 13],
+    [{ DeliveryAddress: { ...place, HouseNumber: "12a" } }, 13],
+  ] as const) {
+    const { body } = await call("PrepareLabels", parcel(change));
+    expect(body.PrepareLabelsError?.[0]?.ErrorCode).toBe(code);
+  }
+});
+
+test("the next answer can be an error, or lost after the work was done", async () => {
+  await post("_next/GetPrintedLabels", { error: 6 });
+  expect((await print(id)).body.GetPrintedLabelsErrorList?.[0]?.ErrorCode).toBe(6);
+  await post("_next/GetPrintedLabels", { lose: true });
+  expect((await print(id)).status).toBe(502);
+  expect((await print(id)).body.GetPrintedLabelsErrorList?.[0]?.ErrorCode).toBe(18);
+});
