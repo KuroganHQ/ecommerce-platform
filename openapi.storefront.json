@@ -11543,6 +11543,7 @@
         "type": "string",
         "enum": [
           "stripe",
+          "payu",
           "bank_transfer",
           "cod",
           "fake"
