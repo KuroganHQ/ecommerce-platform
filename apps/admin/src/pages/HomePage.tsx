@@ -138,6 +138,7 @@ function Editor(props: { start: Home }) {
   const previewKey = tenantKey("home-preview");
   const versionsKey = tenantKey("home-versions");
   const testsKey = tenantKey("experiments");
+  const comparedKeys = [tenantKey("experiment"), tenantKey("home-live")];
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { can } = useMembership();
@@ -408,6 +409,7 @@ function Editor(props: { start: Home }) {
         return true;
       });
       if (!live) return;
+      liveChanged();
       setOldDraft(false);
       setUnpublished(false);
       if (open) showToast({ title: t("homePage.published"), closeLabel: t("common.close") });
@@ -446,11 +448,15 @@ function Editor(props: { start: Home }) {
         return true;
       });
       if (!done) return;
+      liveChanged();
       if (open) showToast({ title: t("homePage.restored"), closeLabel: t("common.close") });
       await versions.refetch();
     },
     onError: failed,
   }));
+  const liveChanged = () => {
+    for (const queryKey of comparedKeys) void qc.invalidateQueries({ queryKey });
+  };
   const creation = submission();
   const test = createMutation(() => ({
     mutationFn: async () => {

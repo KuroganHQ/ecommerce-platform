@@ -34,6 +34,7 @@ interface Shop {
   products?: string[];
   missing?: (page: Content) => { section: string; locale: string }[];
   versions?: object[];
+  old?: { id: string; page: Content };
   lost?: Section[] | "unknown";
   storefront?: (page: Content, locale: string, path: string) => string;
   saves: (Content & { revision: Revision })[];
@@ -213,6 +214,16 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
           expires_at: new Date(Date.now() + 3_600_000).toISOString(),
         });
       }
+      case `POST /home/versions/${s.old?.id}/restore`: {
+        s.live = s.old?.page ?? s.live;
+        s.revision = { live: nextId(), draft: null };
+        return route.fulfill({ headers: cors, status: 204 });
+      }
+      case `POST /themes/revisions/${THEMES[0]}/preview`:
+        return json({
+          url: `${protocol}//preview-1--cz.localhost:${port}/?preview_token=t`,
+          expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        });
       case "GET /home/versions":
         return json({ items: s.versions ?? [] });
       case "GET /themes/revisions":
@@ -873,9 +884,9 @@ for (const [locale, send, table, rowsShown] of [
     [
       /^Main banner: Léto\s*changed$/,
       /^Blog: Čtení\s*moved$/,
-      /^Products: Chosen by the shop\s*added$/,
+      /^Products: Chosen by the shop \(section 4\)\s*added$/,
       /^Text and picture: Naše dílna\s*changed$/,
-      /^Products: Chosen by the shop\s*removed$/,
+      /^Products: Chosen by the shop \(section 3\)\s*removed$/,
       /^Picked for you\s*removed$/,
     ],
   ],
@@ -944,10 +955,13 @@ test("what is typed last is in the test, and a late answer leaves another page a
   await button(page, TEST_IT).press("Enter");
   await expect.poll(() => s.asked.length).toBe(1);
   expect(last(s)?.hero.title).toEqual({ cs: "Na poslední chvíli" });
-  await openPage(page, "Analytics", "Experiments");
+  await openPage(page, "Products");
+  const answered = page.waitForResponse((r) => r.status() === 201);
   answer();
-  await expect(page.getByRole("link", { name: "home", exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/experiments$/);
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
 });
 
 test("a running test of the page locks publishing, not the draft", async ({ page }) => {
@@ -1011,6 +1025,42 @@ for (const changed of [false, true])
     await expect(compared(page)).toHaveCount(0);
     await expect(page.getByText("Main banner: Léto · Blog: Čtení")).toBeVisible();
   });
+
+test("a stopped test knows a page published or put back since", async ({ page }) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  s.old = { id: nextId(), page: standard("Starší") };
+  const shown = { ...s.old.page, author_email: null, published_at: WHEN };
+  s.versions = [
+    { ...shown, id: nextId(), number: 2 },
+    { ...shown, id: s.old.id, number: 1 },
+  ];
+  const warns = async (rows: number) => {
+    await page.evaluate(() => history.go(-2));
+    await expect(compared(page).getByRole("row")).toHaveCount(rows);
+    await button(page, "Publish it for everyone").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Publishing takes those changes back");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  };
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await expect(compared(page).getByRole("row")).toHaveCount(2);
+  await openPage(page, "Online store", "Home page");
+  await button(page, "Publish").click();
+  await expect(page.getByText("The home page is live.")).toBeVisible();
+  s.liveChanged = true;
+  await warns(7);
+
+  await openPage(page, "Online store", "Home page");
+  await page.getByText("Earlier versions", { exact: true }).click();
+  await button(page, /^Put back the version/).click();
+  await expect(page.getByText("The earlier version is live again.")).toBeVisible();
+  await warns(2);
+});
 
 test("a test of the page the shop already has says so", async ({ page }) => {
   const s = withDraft(differing());

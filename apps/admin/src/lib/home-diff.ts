@@ -21,23 +21,22 @@ export function homeDifferences(tested: HomeContent, live: HomeContent) {
   ];
   const place = (s: Section) => before.findIndex((x) => x.id === s.id);
   const inPlace = longestRun(now.map(place).filter((at) => at >= 0));
-  const compared = now.map((section) => {
-    const at = place(section);
-    const old = before[at];
+  const compared = now.map((section, i) => {
+    const was = place(section);
+    const old = before[was];
     const how: Difference[] = [];
     if (!old) how.push("added");
     else {
-      if (!inPlace.has(at)) how.push("moved");
+      if (!inPlace.has(was)) how.push("moved");
       if (ordered(section) !== ordered(old)) how.push("changed");
     }
-    return { section, how };
+    return { section, how, at: i + 2 };
   });
-  const gone = before.filter((s) => !now.some((x) => x.id === s.id));
+  const gone = before
+    .map((section, i) => ({ section, how: ["removed"] as Difference[], at: i + 2 }))
+    .filter(({ section }) => !now.some((x) => x.id === section.id));
   return {
     hero: ordered(tested.hero) !== ordered(live.hero),
-    sections: [
-      ...compared.filter(({ how }) => how.length > 0),
-      ...gone.map((section) => ({ section, how: ["removed"] as Difference[] })),
-    ],
+    sections: [...compared.filter(({ how }) => how.length > 0), ...gone],
   };
 }

@@ -31,6 +31,16 @@ describe("what a tested home page changes", () => {
     expect(found(page(a, hidden), page(a))).toEqual([]);
   });
 
+  it("says where a section stands, a removed one on the live page, the banner being the first", () => {
+    const at = (tested: HomeContent, live: HomeContent) =>
+      homeDifferences(tested, live).sections.map(({ section, at }) => [section.id, at]);
+    const hidden = blog("x", { hidden: true });
+    expect(at(page(a, hidden, d, c), page(a, b, c))).toEqual([
+      ["d", 3],
+      ["b", 3],
+    ]);
+  });
+
   it("sees no difference in the order of languages", () => {
     const live = { hero: { title: { cs: "Jaro", sk: "Jar" } }, sections: [a] };
     const same = { hero: { title: { sk: "Jar", cs: "Jaro" } }, sections: [a] };

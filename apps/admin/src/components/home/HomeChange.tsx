@@ -9,10 +9,11 @@ import { tenantKey } from "../../lib/me.ts";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { headingOf, nameOf, typeName } from "./names.ts";
 
+type Section = HomeContent["sections"][number];
+
 const heroName = (hero: HomeContent["hero"]) =>
   [typeName("hero"), headingOf(hero.title ?? {}, contentLocales())].filter(Boolean).join(": ");
-const nameOfSection = (s: HomeContent["sections"][number]) =>
-  nameOf(sectionForm(s), contentLocales());
+const nameOfSection = (s: Section) => nameOf(sectionForm(s), contentLocales());
 
 export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
   const live = createQuery(() => ({
@@ -23,10 +24,16 @@ export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
   const rows = createMemo(() => {
     if (props.promoted || !live.data) return undefined;
     const { hero, sections } = homeDifferences(props.tested, live.data);
+    const both = [...props.tested.sections, ...live.data.sections].filter((s) => !s.hidden);
+    const label = (s: Section, at: number) => {
+      const name = nameOfSection(s);
+      const shared = both.some((x) => x.id !== s.id && nameOfSection(x) === name);
+      return shared ? t("experiments.home.at", { name, position: at }) : name;
+    };
     const first = { name: heroName(props.tested.hero), how: ["changed"] as Difference[] };
     return [
       ...(hero ? [first] : []),
-      ...sections.map(({ section, how }) => ({ name: nameOfSection(section), how })),
+      ...sections.map(({ section, how, at }) => ({ name: label(section, at), how })),
     ];
   });
   const all = () =>
