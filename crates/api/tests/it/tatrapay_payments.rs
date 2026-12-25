@@ -246,6 +246,9 @@ async fn coming_back_again_and_again_asks_the_bank_once(db: PgPool) {
         after,
         "asked less than 20 seconds ago"
     );
+    let soon = "SELECT ask_at - asked_at <= interval '20 seconds' FROM payment_attempts";
+    let soon: bool = sqlx::query_scalar(soon).fetch_one(&db).await.unwrap();
+    assert!(soon, "but asked as soon as the 20 seconds are over");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

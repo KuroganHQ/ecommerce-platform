@@ -175,15 +175,15 @@ pub async fn came_back(db: &sqlx::PgPool, payment: &str) -> Result<Option<String
         return Ok(None);
     };
     let mut tx = platform::db::tenant_tx(db, known.tenant).await?;
-    let sooner = sqlx::query!(
-        "UPDATE payment_attempts SET ask_at = now()
-         WHERE id = $1 AND ask_at IS NOT NULL
-           AND (asked_at IS NULL OR asked_at < now() - interval '20 seconds')",
+    let due = sqlx::query_scalar!(
+        r#"UPDATE payment_attempts
+           SET ask_at = least(ask_at, greatest(now(), asked_at + interval '20 seconds'))
+           WHERE id = $1 AND ask_at IS NOT NULL RETURNING ask_at <= now() AS "due!""#,
         known.attempt
     )
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    if sooner.rows_affected() == 1 {
+    if due == Some(true) {
         let payload = json!({ "attempt_id": known.attempt });
         let mut job = platform::queue::NewJob::new(ASK_JOB, payload);
         job.tenant_id = Some(known.tenant);
