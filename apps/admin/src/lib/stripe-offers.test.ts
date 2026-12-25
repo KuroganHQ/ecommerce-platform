@@ -22,9 +22,12 @@ test.each([
     [["offered", ["card", "apple_pay", "google_pay", "blik", "p24"]]],
   ],
   [
-    "nothing is offered while the account cannot take payments",
+    "nothing is offered while the account cannot take payments, and what Stripe checks waits",
     { ready: false, capabilities: { card_payments: "pending", blik_payments: "active" } },
-    [["unfinished", ["card", "apple_pay", "google_pay", "blik", "p24"]]],
+    [
+      ["waiting", cards],
+      ["unfinished", ["blik", "p24"]],
+    ],
   ],
   [
     "an account whose report we do not hold is not known",

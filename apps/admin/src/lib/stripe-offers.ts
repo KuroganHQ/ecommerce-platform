@@ -18,9 +18,9 @@ export function stripeOffers(
   account: Pick<Schemas["StripeAccount"], "ready" | "capabilities">,
 ): [Offer, Way[]][] {
   const offer = (way: Way): Offer => {
-    if (!account.ready) return "unfinished";
-    if (!Object.keys(account.capabilities).length) return "unknown";
     const said = account.capabilities[reportedAs[way]] ?? "inactive";
+    if (!account.ready) return said === "pending" ? "waiting" : "unfinished";
+    if (!Object.keys(account.capabilities).length) return "unknown";
     if (said === "active") return "offered";
     if (said === "pending") return "waiting";
     return said === "inactive" ? "off" : "unknown";
