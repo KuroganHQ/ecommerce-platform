@@ -505,7 +505,7 @@ function ExperimentDetail(props: { id: string }) {
   }));
   const askToPromote = () => {
     setConfirm("promote");
-    reread.mutate();
+    if (experiment()?.change.kind === "home") reread.mutate();
   };
 
   const experiment = () => detail.data?.experiment;
@@ -737,6 +737,7 @@ function ExperimentDetail(props: { id: string }) {
                 onOpenChange={(o) => !o && setConfirm(undefined)}
                 title={promote(e()).title}
                 description={promoteQuestion(d())}
+                liveDescription={e().change.kind === "home"}
                 confirmLabel={reread.isError ? t("common.retry") : promote(e()).label}
                 cancelLabel={t("common.cancel")}
                 pending={action.isPending || reread.isPending || nextTheme.isFetching}
