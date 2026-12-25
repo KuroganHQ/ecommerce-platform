@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.provider_events SET event_id = event_id || ':' || id\n         WHERE provider = 'besteron' AND event_id = $1 AND processed_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d2126958f92a8bf9e1d32e279c05a86b347b945a55c271b51ba6da79ed083561"
+}

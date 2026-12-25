@@ -233,6 +233,18 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
     Ok(processed)
 }
 
+/// When it runs out again, that is news and not the same word once more.
+pub(crate) async fn not_over_after_all(tx: &mut TenantTx, payment: &str) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE platform.provider_events SET event_id = event_id || ':' || id
+         WHERE provider = 'besteron' AND event_id = $1 AND processed_at IS NOT NULL",
+        format!("{payment}:{TIMEOUTED}")
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// The ticked methods, as the last check stored them beside the sealed keys.
 pub(crate) async fn ways(
     tx: &mut TenantTx,

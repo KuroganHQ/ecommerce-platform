@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT order_id, created_at, chosen_at FROM payment_attempts\n         WHERE method = $2 AND provider_ref = $1",
+  "query": "SELECT order_id, coalesce(asked_since, created_at) AS \"started!\", chosen_at\n           FROM payment_attempts WHERE method = $2 AND provider_ref = $1",
   "describe": {
     "columns": [
       {
@@ -16,14 +16,9 @@
       },
       {
         "ordinal": 1,
-        "name": "created_at",
+        "name": "started!",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "payment_attempts",
-            "name": "created_at"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 2,
@@ -45,9 +40,9 @@
     },
     "nullable": [
       false,
-      false,
+      null,
       true
     ]
   },
-  "hash": "8495776703dbcd56591430a4a65ae6fda545c8f20b37b6d078cd040ed8238c82"
+  "hash": "9f1fccb81b2fc4efd3083559728542442494dad08d81322aa762c15594857573"
 }

@@ -30,10 +30,10 @@ pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
 }
 
-fn next_question(created_at: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
+fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
     let now = Utc::now();
     let just_chosen = chosen_at.is_some_and(|at| now - at < Duration::minutes(2));
-    match now - created_at {
+    match now - started {
         _ if just_chosen => Some(Duration::minutes(1)),
         age if age < Duration::hours(1) => Some(Duration::minutes(5)),
         age if age < Duration::days(1) => Some(Duration::hours(1)),
@@ -52,7 +52,8 @@ pub(crate) trait Asked {
 pub(crate) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
     sqlx::query!(
-        "UPDATE payment_attempts SET started_from = $2, ask_at = now() + interval '5 minutes'
+        "UPDATE payment_attempts SET started_from = $2, asked_since = now(),
+             ask_at = now() + interval '5 minutes'
          WHERE id = $1 AND status = 'pending' AND provider_ref IS NULL",
         start.attempt_id,
         start.checkout_origin
@@ -161,23 +162,27 @@ pub(crate) async fn heard(
     }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let a = sqlx::query!(
-        "SELECT order_id, created_at, chosen_at FROM payment_attempts
-         WHERE method = $2 AND provider_ref = $1",
+        r#"SELECT order_id, coalesce(asked_since, created_at) AS "started!", chosen_at
+           FROM payment_attempts WHERE method = $2 AND provider_ref = $1"#,
         payment,
         provider.as_str()
     )
     .fetch_one(&mut *tx)
     .await?;
     let mut order = orders::lock(&mut tx, a.order_id).await?;
-    let chosen_at = a.chosen_at.or((seen != State::New).then(Utc::now));
-    let next = next_question(a.created_at, chosen_at).map(|wait| Utc::now() + wait);
+    let from = match provider {
+        ProviderKind::Besteron => a.started,
+        _ => Utc::now(),
+    };
+    let chosen_at = a.chosen_at.or((seen != State::New).then_some(from));
+    let next = next_question(a.started, chosen_at).map(|wait| Utc::now() + wait);
     let known = sqlx::query!(
         r#"UPDATE payment_attempts SET asked_at = now(), chosen_at = coalesce(chosen_at, $2),
                authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())
                                     ELSE authorized_at END,
                ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END
            WHERE method = $5 AND provider_ref = $1 AND final_at IS NULL
-           RETURNING edit_id, $3 AND authorized_at = now() AS "first_authorised!""#,
+           RETURNING edit_id, status, $3 AND authorized_at = now() AS "first_authorised!""#,
         payment,
         chosen_at,
         seen == State::Authorised,
@@ -186,6 +191,9 @@ pub(crate) async fn heard(
     )
     .fetch_optional(&mut *tx)
     .await?;
+    if provider == ProviderKind::Besteron && known.as_ref().is_some_and(|a| a.status != "pending") {
+        besteron::connection::not_over_after_all(&mut tx, payment).await?;
+    }
     let first = known.is_some_and(|a| a.first_authorised && a.edit_id.is_none());
     let owes = matches!(order.payment_status.as_str(), "unpaid" | "failed");
     if first && owes && order.status == "pending" {
@@ -204,8 +212,8 @@ pub async fn ask_now(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
-        "SELECT created_at, chosen_at FROM payment_attempts
-         WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+        r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at
+           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE"#,
         attempt_id
     )
     .fetch_optional(&mut *tx)
@@ -228,7 +236,7 @@ pub async fn ask_now(
         }
         return Ok(());
     }
-    let next = next_question(due.created_at, due.chosen_at).map(|wait| Utc::now() + wait);
+    let next = next_question(due.started, due.chosen_at).map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
         attempt_id,

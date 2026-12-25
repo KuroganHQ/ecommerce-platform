@@ -1,18 +1,13 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT created_at, chosen_at FROM payment_attempts\n         WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "created_at",
+        "name": "started!",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "payment_attempts",
-            "name": "created_at"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 1,
@@ -32,9 +27,9 @@
       ]
     },
     "nullable": [
-      false,
+      null,
       true
     ]
   },
-  "hash": "1d6f721e6f9182ce26764e8118f74c9bceed202ff36cb3c9afc7eff3950bbd4f"
+  "hash": "71738bd776bed76e266b12bac9555822a5cb8b6331e3fe49f8524a85b6ec052e"
 }
