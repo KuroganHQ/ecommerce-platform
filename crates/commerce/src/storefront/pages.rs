@@ -266,7 +266,7 @@ pub async fn shop(
             label: crate::checkout::payment_name(ctx, &m),
         })
         .collect();
-    let carriers = crate::shipping::active(tx, ctx.market.id)
+    let carriers = crate::shipping::offered(tx, ctx.market.id)
         .await?
         .into_iter()
         .map(|m| CarrierMark {

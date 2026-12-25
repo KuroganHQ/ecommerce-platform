@@ -73,6 +73,7 @@ export function checkoutProblem(m: M, code: string | null): string {
     case "legal_consent_required":
       return t(m, "checkout.required_legal");
     case "checkout_incomplete":
+    case "unknown_shipping_method":
     case "pickup_point_required":
     case "cod_not_allowed":
     case "shipping_unavailable":
@@ -157,14 +158,26 @@ export default function CheckoutForm(
   async function put(path: string, body: unknown): Promise<boolean> {
     setSaving(true);
     setError("");
-    const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
-    setSaving(false);
-    if (r.ok && r.data) {
-      setView(r.data);
-      return true;
+    try {
+      const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
+      if (r.ok && r.data) {
+        setView(r.data);
+        return true;
+      }
+      if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
+      if (r.code === "unknown_shipping_method" || r.code === "cod_not_allowed") await refresh();
+      return false;
+    } finally {
+      setSaving(false);
     }
-    if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
-    return false;
+  }
+
+  async function refresh() {
+    const fresh = await call<CheckoutView>("GET", "/_p/checkout");
+    if (!fresh.ok || !fresh.data) return;
+    const offered = fresh.data.shipping_methods;
+    if (!offered.some((s) => s.id === pendingPickup())) setPendingPickup(null);
+    setView(fresh.data);
   }
 
   async function chooseShipping(s: ShippingOption) {
@@ -233,10 +246,8 @@ export default function CheckoutForm(
     setPlacing(false);
     pending = unknownOutcome(r) ? p : null;
     setError(checkoutProblem(m, r.code));
-    if (r.code === "cart_changed" || r.code === "price_changed") {
-      const fresh = await call<CheckoutView>("GET", "/_p/checkout");
-      if (fresh.ok && fresh.data) setView(fresh.data);
-    }
+    if (["cart_changed", "price_changed", "checkout_incomplete"].includes(r.code ?? ""))
+      await refresh();
   }
 
   function unplaceable(v: CheckoutView): string | null {
@@ -286,6 +297,11 @@ export default function CheckoutForm(
       }));
     if (!ok) return setPlacing(false);
     const now = view();
+    const gone = unplaceable(now);
+    if (gone) {
+      setPlacing(false);
+      return setError(gone);
+    }
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
     if (now.totals.total.formatted !== shown) {
       setPlacing(false);

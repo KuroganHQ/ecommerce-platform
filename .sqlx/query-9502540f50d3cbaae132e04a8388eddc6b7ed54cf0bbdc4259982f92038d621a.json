@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT credentials, sender_label FROM carrier_accounts WHERE carrier = $1",
+  "query": "SELECT credentials, sender_label, check_result FROM carrier_accounts\n         WHERE carrier = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "sender_label"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "check_result",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_result"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "53903de088469307f2fb851be186120cd576475ca37a660efe6a21fba9c9e4f7"
+  "hash": "9502540f50d3cbaae132e04a8388eddc6b7ed54cf0bbdc4259982f92038d621a"
 }

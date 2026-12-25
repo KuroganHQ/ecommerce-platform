@@ -389,3 +389,20 @@ test("PPL rejects malformed JSON and invalid label settings without partial impo
     ).toMatchObject([{ trackAndTrace: { phase } }]);
   }
 });
+
+test("each carrier has one well-formed account it refuses", async () => {
+  expect(await xml("packetStatus", "<packetId>0</packetId>", "f".repeat(32))).toContain(
+    "IncorrectApiPasswordFault",
+  );
+  expect(await xml("packetStatus", "<packetId>0</packetId>")).toContain("PacketIdFault");
+  const response = await app.request("/ppl/login/getAccessToken", {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: "demo-ppl",
+      client_secret: "refused-secret",
+      scope: "myapi2",
+    }),
+  });
+  expect(response.status).toBe(401);
+});

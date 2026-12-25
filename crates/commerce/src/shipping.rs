@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
+use crate::carriers::{self, CarrierKind};
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
 use crate::tax;
@@ -277,27 +278,26 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ShippingMethod, Error> {
     .into_method()
 }
 
-/// The market's active methods (what checkout offers).
-pub async fn active(tx: &mut TenantTx, market_id: Uuid) -> Result<Vec<ShippingMethod>, Error> {
+pub async fn offered(tx: &mut TenantTx, market_id: Uuid) -> Result<Vec<ShippingMethod>, Error> {
+    let on = carriers::enabled(tx).await?;
     Ok(list(tx, Some(market_id))
         .await?
         .into_iter()
-        .filter(|m| m.active)
+        .filter(|m| m.active && CarrierKind::of(m.carrier).is_none_or(|c| on.contains(&c)))
         .collect())
 }
 
-/// The lowest free-shipping threshold among the market's active methods (the theme's
+/// The lowest free-shipping threshold among the methods the market offers (the theme's
 /// free-delivery progress bar).
 pub async fn lowest_free_threshold(
     tx: &mut TenantTx,
     market_id: Uuid,
 ) -> Result<Option<i64>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT min(free_over_minor) FROM shipping_methods WHERE market_id = $1 AND active",
-        market_id
-    )
-    .fetch_one(&mut **tx)
-    .await?)
+    Ok(offered(tx, market_id)
+        .await?
+        .iter()
+        .filter_map(|m| m.free_over_minor)
+        .min())
 }
 
 pub async fn counter_recording(tx: &mut TenantTx) -> Result<Option<CounterRecording>, Error> {

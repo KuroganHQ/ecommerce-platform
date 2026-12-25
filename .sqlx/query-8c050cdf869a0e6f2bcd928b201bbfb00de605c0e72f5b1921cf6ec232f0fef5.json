@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "carrier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "carrier"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sender_label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "sender_label"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "check_result",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_result"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "checked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "8c050cdf869a0e6f2bcd928b201bbfb00de605c0e72f5b1921cf6ec232f0fef5"
+}

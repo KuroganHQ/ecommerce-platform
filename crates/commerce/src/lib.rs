@@ -37,6 +37,7 @@ pub mod link_access;
 pub mod marketing;
 pub mod markets;
 pub mod media;
+pub mod modules;
 pub mod money;
 pub mod notifications;
 pub mod ops;

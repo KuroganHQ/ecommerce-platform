@@ -3270,7 +3270,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Stores a carrier's API credentials (sealed; never returned). Admin with a fresh login.\nPacketa: `api_password`; PPL: `client_id` + `client_secret`.",
+        "summary": "Stores a carrier's API credentials (sealed; never returned). Admin with a fresh login.\nPacketa: `api_password`; PPL: `client_id` + `client_secret`. A carrier that is off is checked\nwith the stored account and switched on when it passes.",
         "operationId": "put_carrier",
         "parameters": [
           {
@@ -3322,6 +3322,16 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "carrier_account_unreachable (saved, but off)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9354,6 +9364,282 @@
             "description": "Deleted"
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/modules": {
+      "get": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Every payment method and carrier, with the shop's state of each.",
+        "operationId": "list_modules",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/modules/{carrier}/account": {
+      "put": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Stores a carrier's account. Secrets are sealed and never returned; an empty one keeps the\nstored value. The new account has to be checked again.",
+        "operationId": "put_module_account",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "carrier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CarrierKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_carrier_account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/modules/{carrier}/check": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Asks the carrier whether it accepts the stored account and stores the answer with its time.",
+        "operationId": "check_module",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "carrier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CarrierKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "carrier_not_configured, carrier_account_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/modules/{carrier}/enabled": {
+      "put": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Switches a carrier on or off for new orders. On needs a passed check of the present account;\norders placed before keep their label and tracking either way.",
+        "operationId": "switch_module",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "carrier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CarrierKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "carrier_not_configured, carrier_not_checked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27751,6 +28037,23 @@
         },
         "additionalProperties": false
       },
+      "AccountCheck": {
+        "type": "object",
+        "description": "The last connection check of the stored account.",
+        "required": [
+          "result",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckResult"
+          }
+        }
+      },
       "AccountCode": {
         "type": "object",
         "required": [
@@ -30168,6 +30471,8 @@
               "shipping_method.counter_recording_confirmed",
               "carrier_account.updated",
               "carrier_account.removed",
+              "carrier_account.switched_on",
+              "carrier_account.switched_off",
               "brand.name_updated",
               "email_branding.update",
               "email_text.update",
@@ -32211,6 +32516,14 @@
           "tax_profile",
           "legal_pages",
           "gpsr"
+        ]
+      },
+      "CheckResult": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "refused",
+          "unreachable"
         ]
       },
       "CheckSpec": {
@@ -36054,6 +36367,41 @@
           }
         }
       },
+      "Field": {
+        "type": "object",
+        "description": "One account field of a module. Its name and help are translations by `key`.",
+        "required": [
+          "key",
+          "kind",
+          "secret",
+          "required",
+          "min_length",
+          "max_length"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind"
+          },
+          "max_length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "min_length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Stored encrypted and never returned; sent empty, the stored value stays."
+          }
+        }
+      },
       "FieldChange": {
         "type": "object",
         "required": [
@@ -36074,6 +36422,13 @@
             "description": "Empty when there was no value. Amounts have a decimal point."
           }
         }
+      },
+      "FieldKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "password"
+        ]
       },
       "FieldRef": {
         "type": "object",
@@ -40280,6 +40635,145 @@
             "description": "The id of the section."
           }
         }
+      },
+      "ModuleAccountInput": {
+        "type": "object",
+        "description": "Values by field key, as the module's `fields` describe them.",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ModuleGroup": {
+        "type": "string",
+        "enum": [
+          "payment",
+          "delivery"
+        ]
+      },
+      "ModuleList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleState"
+            }
+          }
+        }
+      },
+      "ModuleState": {
+        "type": "object",
+        "description": "Names and help texts are translations by `key`.",
+        "required": [
+          "key",
+          "group",
+          "services",
+          "countries",
+          "currencies",
+          "fields",
+          "can_check",
+          "test_mode",
+          "set_up",
+          "enabled",
+          "settings"
+        ],
+        "properties": {
+          "can_check": {
+            "type": "boolean",
+            "description": "Whether the connection can be checked."
+          },
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountCheck",
+                "description": "The last check of the present account; absent when it was not checked since it changed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the shop has it switched on. Cash on delivery can be on while no offered shipping\nmethod allows it."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "description": "The fields of its account, in the order of the form."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ModuleGroup"
+          },
+          "key": {
+            "type": "string"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codes of the payment or shipping methods it offers."
+          },
+          "set_up": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "description": "The stored values of the fields that are not secret.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "test_mode": {
+            "type": "boolean",
+            "description": "Whether the merchant can choose a test mode here. False for Stripe: the installation\nfixes its mode."
+          }
+        }
+      },
+      "ModuleSwitch": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "MoneyView": {
         "type": "object",

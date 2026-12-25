@@ -10,7 +10,7 @@
 pub mod packeta;
 pub mod ppl;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -25,11 +25,71 @@ use uuid::Uuid;
 
 use crate::audit;
 use crate::markets::invalid;
+use crate::money::Currency;
+use crate::shipping;
 
 /// Per carrier API call.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 /// Label PDFs larger than this are refused (a label is a few kB).
 pub(crate) const MAX_LABEL_BYTES: usize = 5 * 1024 * 1024;
+
+/// One account field of a module. Its name and help are translations by `key`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Field {
+    pub key: &'static str,
+    pub kind: FieldKind,
+    /// Stored encrypted and never returned; sent empty, the stored value stays.
+    pub secret: bool,
+    pub required: bool,
+    pub min_length: usize,
+    pub max_length: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Password,
+}
+
+pub(crate) const SENDER_LABEL: Field = Field {
+    key: "sender_label",
+    kind: FieldKind::Text,
+    secret: false,
+    required: true,
+    min_length: 1,
+    max_length: 100,
+};
+
+pub struct Module {
+    pub key: &'static str,
+    pub services: &'static [shipping::Carrier],
+    pub countries: &'static [&'static str],
+    pub currencies: &'static [Currency],
+    pub fields: &'static [Field],
+    pub test_mode: bool,
+    pub(crate) normalize: fn(&mut Settings) -> Result<(), &'static str>,
+    pub(crate) public_key: fn(&Settings) -> Option<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct Settings(BTreeMap<String, String>);
+
+impl Settings {
+    pub(crate) fn get(&self, key: &str) -> &str {
+        self.0.get(key).map_or("", String::as_str)
+    }
+
+    pub(crate) fn set(&mut self, key: &str, value: String) {
+        self.0.insert(key.to_owned(), value);
+    }
+}
+
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Settings(..)")
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -41,25 +101,25 @@ pub enum CarrierKind {
 impl CarrierKind {
     pub const ALL: [Self; 2] = [Self::Packeta, Self::Ppl];
 
-    pub fn as_str(self) -> &'static str {
+    pub fn module(self) -> &'static Module {
         match self {
-            Self::Packeta => "packeta",
-            Self::Ppl => "ppl",
+            Self::Packeta => &packeta::MODULE,
+            Self::Ppl => &ppl::MODULE,
         }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.module().key
     }
 
     fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|c| c.as_str() == s)
     }
 
-    /// The account a shipping method's carrier uses (`None`: no carrier, personal pickup).
-    pub fn of(method: crate::shipping::Carrier) -> Option<Self> {
-        use crate::shipping::Carrier as C;
-        match method {
-            C::PacketaPickup | C::PacketaHome => Some(Self::Packeta),
-            C::Ppl => Some(Self::Ppl),
-            C::PersonalPickup => None,
-        }
+    pub fn of(method: shipping::Carrier) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.module().services.contains(&method))
     }
 }
 
@@ -153,22 +213,38 @@ impl Carriers {
 // ---------------------------------------------------------------------------------------
 // Accounts
 
-/// Decrypted credentials (never serialized to clients).
-#[derive(Clone, Serialize, Deserialize)]
-pub enum Credentials {
-    Packeta {
-        api_password: String,
-    },
-    Ppl {
-        client_id: String,
-        client_secret: String,
-    },
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckResult {
+    Passed,
+    /// The carrier answered that it does not accept the account.
+    Refused,
+    /// The carrier gave no usable answer.
+    Unreachable,
 }
 
-impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Credentials(..)")
+impl CheckResult {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Refused => "refused",
+            Self::Unreachable => "unreachable",
+        }
     }
+
+    fn parse(s: &str) -> Result<Self, Error> {
+        [Self::Passed, Self::Refused, Self::Unreachable]
+            .into_iter()
+            .find(|r| r.as_str() == s)
+            .ok_or_else(|| Error::Internal(format!("unknown check result {s}")))
+    }
+}
+
+/// The last connection check of the stored account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AccountCheck {
+    pub result: CheckResult,
+    pub at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -195,6 +271,20 @@ pub struct CarrierAccountInput {
     #[serde(default)]
     pub client_secret: Option<String>,
     pub sender_label: String,
+}
+
+impl CarrierAccountInput {
+    pub fn into_values(self) -> BTreeMap<String, String> {
+        [
+            ("api_password", self.api_password),
+            ("client_id", self.client_id),
+            ("client_secret", self.client_secret),
+            ("sender_label", Some(self.sender_label)),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+        .collect()
+    }
 }
 
 fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
@@ -227,76 +317,74 @@ pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
         .collect())
 }
 
-/// Stores (replaces) a carrier's credentials (audited; the secret itself never is).
+fn settings_from(
+    module: &Module,
+    mut values: BTreeMap<String, String>,
+    stored: &Settings,
+) -> Result<Settings, Error> {
+    let refuse = |detail: String| invalid("invalid_carrier_account", detail);
+    let mut settings = Settings::default();
+    for f in module.fields {
+        let sent = values.remove(f.key).unwrap_or_default();
+        let mut value = sent.trim();
+        if value.is_empty() && f.secret {
+            value = stored.get(f.key);
+        }
+        if value.is_empty() && !f.required {
+            continue;
+        }
+        if !(f.min_length..=f.max_length).contains(&value.chars().count()) {
+            return Err(refuse(format!(
+                "{}: {}-{} characters",
+                f.key, f.min_length, f.max_length
+            )));
+        }
+        settings.set(f.key, value.to_owned());
+    }
+    if let Some(key) = values.keys().next() {
+        return Err(refuse(format!("{key}: not a field of this carrier")));
+    }
+    (module.normalize)(&mut settings).map_err(|detail| refuse(detail.to_owned()))?;
+    Ok(settings)
+}
+
 pub async fn configure(
     tx: &mut TenantTx,
     carriers: &Carriers,
     actor: &str,
     carrier: CarrierKind,
-    input: &CarrierAccountInput,
-) -> Result<CarrierAccount, Error> {
-    let label = input.sender_label.trim();
-    if label.is_empty() || label.chars().count() > 100 {
-        return Err(invalid(
-            "invalid_carrier_account",
-            "sender_label: 1-100 characters",
-        ));
-    }
-    let (creds, public_key) = match carrier {
-        CarrierKind::Packeta => {
-            let pw = input.api_password.as_deref().unwrap_or_default().trim();
-            if pw.len() != 32 || !pw.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(invalid(
-                    "invalid_carrier_account",
-                    "api_password: the 32-character Packeta API password",
-                ));
-            }
-            let pw = pw.to_ascii_lowercase();
-            (
-                Credentials::Packeta {
-                    api_password: pw.clone(),
-                },
-                Some(pw[..16].to_owned()),
-            )
-        }
-        CarrierKind::Ppl => {
-            let id = input.client_id.as_deref().unwrap_or_default().trim();
-            let secret = input.client_secret.as_deref().unwrap_or_default().trim();
-            let id_ok = (3..=100).contains(&id.len())
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-            if !id_ok || !(8..=500).contains(&secret.len()) {
-                return Err(invalid(
-                    "invalid_carrier_account",
-                    "client_id and client_secret of the PPL CPL API are required",
-                ));
-            }
-            (
-                Credentials::Ppl {
-                    client_id: id.to_owned(),
-                    client_secret: secret.to_owned(),
-                },
-                None,
-            )
-        }
+    values: BTreeMap<String, String>,
+) -> Result<(), Error> {
+    let module = carrier.module();
+    let keeps_a_secret = module
+        .fields
+        .iter()
+        .any(|f| f.secret && values.get(f.key).is_none_or(|v| v.trim().is_empty()));
+    let stored = match stored_for_update(tx, carrier).await? {
+        Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, carrier)?,
+        _ => Settings::default(),
     };
-    let plain = serde_json::to_vec(&creds).map_err(|e| Error::Internal(e.to_string()))?;
+    let mut settings = settings_from(module, values, &stored)?;
+    let public_key = (module.public_key)(&settings);
+    let sender_label = settings.0.remove(SENDER_LABEL.key).unwrap_or_default();
+    let sealed = serde_json::to_vec(&HashMap::from([(format!("{carrier:?}"), settings.0)]))
+        .map_err(|e| Error::Internal(e.to_string()))?;
     let sealed = carriers
         .secrets()?
-        .seal(&plain, &aad(tx.tenant_id(), carrier));
+        .seal(&sealed, &aad(tx.tenant_id(), carrier));
     sqlx::query!(
         "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,
              updated_by)
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
              public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
-             updated_by = EXCLUDED.updated_by, updated_at = now()",
+             updated_by = EXCLUDED.updated_by, updated_at = now(),
+             check_result = NULL, checked_at = NULL",
         tx.tenant_id(),
-        carrier.as_str(),
+        module.key,
         sealed,
         public_key,
-        label,
+        sender_label,
         actor
     )
     .execute(&mut **tx)
@@ -306,21 +394,22 @@ pub async fn configure(
         actor,
         "carrier_account.updated",
         "carrier_account",
-        Some(carrier.as_str()),
-        &json!({ "carrier": carrier, "sender_label": label }),
+        Some(module.key),
+        &json!({ "carrier": carrier, "sender_label": sender_label }),
     )
     .await?;
-    accounts(tx)
-        .await?
-        .into_iter()
-        .find(|a| a.carrier == carrier)
-        .ok_or(Error::NotFound)
+    Ok(())
 }
 
-/// Removes a carrier's credentials (audited).
 pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Result<(), Error> {
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
+        carrier.as_str()
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM enabled_carriers WHERE carrier = $1",
         carrier.as_str()
     )
     .execute(&mut **tx)
@@ -337,12 +426,67 @@ pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Res
     Ok(())
 }
 
-/// A carrier account ready to call: credentials + sender label.
 #[derive(Debug, Clone)]
 pub struct Account {
     pub carrier: CarrierKind,
-    pub credentials: Credentials,
-    pub sender_label: String,
+    settings: Settings,
+}
+
+struct Stored {
+    credentials: Vec<u8>,
+    sender_label: String,
+    check_result: Option<String>,
+}
+
+impl Stored {
+    fn open(
+        &self,
+        tenant: Uuid,
+        carriers: &Carriers,
+        carrier: CarrierKind,
+    ) -> Result<Settings, Error> {
+        let plain = carriers
+            .secrets()?
+            .open(&self.credentials, &aad(tenant, carrier))
+            .map_err(|e| Error::Internal(e.to_string()))?;
+        let secrets: HashMap<String, BTreeMap<String, String>> =
+            serde_json::from_slice(&plain).map_err(|e| Error::Internal(e.to_string()))?;
+        let mut settings = Settings(secrets.into_values().flatten().collect());
+        settings.set(SENDER_LABEL.key, self.sender_label.clone());
+        Ok(settings)
+    }
+}
+
+async fn stored(tx: &mut TenantTx, carrier: CarrierKind) -> Result<Option<Stored>, Error> {
+    Ok(sqlx::query_as!(
+        Stored,
+        "SELECT credentials, sender_label, check_result FROM carrier_accounts
+         WHERE carrier = $1",
+        carrier.as_str()
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+async fn stored_for_update(
+    tx: &mut TenantTx,
+    carrier: CarrierKind,
+) -> Result<Option<Stored>, Error> {
+    Ok(sqlx::query_as!(
+        Stored,
+        "SELECT credentials, sender_label, check_result FROM carrier_accounts
+         WHERE carrier = $1 FOR UPDATE",
+        carrier.as_str()
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+fn not_configured(carrier: CarrierKind) -> Error {
+    Error::Conflict {
+        code: "carrier_not_configured",
+        detail: format!("set up the {} account first", carrier.as_str()),
+    }
 }
 
 /// The tenant's account for `carrier`. `409 carrier_not_configured` without one.
@@ -351,27 +495,134 @@ pub async fn account(
     carriers: &Carriers,
     carrier: CarrierKind,
 ) -> Result<Account, Error> {
-    let row = sqlx::query!(
-        "SELECT credentials, sender_label FROM carrier_accounts WHERE carrier = $1",
-        carrier.as_str()
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(|| Error::Conflict {
-        code: "carrier_not_configured",
-        detail: format!("set up the {} account first", carrier.as_str()),
-    })?;
-    let plain = carriers
-        .secrets()?
-        .open(&row.credentials, &aad(tx.tenant_id(), carrier))
-        .map_err(|e| Error::Internal(e.to_string()))?;
-    let credentials: Credentials =
-        serde_json::from_slice(&plain).map_err(|e| Error::Internal(e.to_string()))?;
+    let stored = stored(tx, carrier)
+        .await?
+        .ok_or_else(|| not_configured(carrier))?;
     Ok(Account {
         carrier,
-        credentials,
-        sender_label: row.sender_label,
+        settings: stored.open(tx.tenant_id(), carriers, carrier)?,
     })
+}
+
+pub async fn check(
+    db: &sqlx::PgPool,
+    carriers: &Carriers,
+    tenant_id: Uuid,
+    carrier: CarrierKind,
+) -> Result<CheckResult, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let stored = stored(&mut tx, carrier)
+        .await?
+        .ok_or_else(|| not_configured(carrier))?;
+    tx.commit().await?;
+    let settings = stored.open(tenant_id, carriers, carrier)?;
+    let result = match carriers.check(carrier, &settings).await {
+        Ok(()) => CheckResult::Passed,
+        Err(Error::Validation { .. }) => CheckResult::Refused,
+        Err(Error::Unavailable(_)) => CheckResult::Unreachable,
+        Err(e) => return Err(e),
+    };
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let same_account = sqlx::query!(
+        "UPDATE carrier_accounts SET check_result = $3, checked_at = now()
+         WHERE carrier = $1 AND credentials = $2",
+        carrier.as_str(),
+        stored.credentials,
+        result.as_str()
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    tx.commit().await?;
+    if !same_account {
+        return Err(Error::Conflict {
+            code: "carrier_account_changed",
+            detail: "the account changed during the check; check it again".into(),
+        });
+    }
+    Ok(result)
+}
+
+pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
+    sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(|c| parse_kind(c))
+        .collect()
+}
+
+pub async fn set_enabled(
+    tx: &mut TenantTx,
+    actor: &str,
+    carrier: CarrierKind,
+    on: bool,
+) -> Result<(), Error> {
+    if enabled(tx).await?.contains(&carrier) == on {
+        return Ok(());
+    }
+    if on {
+        let account = stored_for_update(tx, carrier)
+            .await?
+            .ok_or_else(|| not_configured(carrier))?;
+        if account.check_result.as_deref() != Some(CheckResult::Passed.as_str()) {
+            return Err(Error::Conflict {
+                code: "carrier_not_checked",
+                detail: "check the connection of the present account first".into(),
+            });
+        }
+        sqlx::query!(
+            "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, $2)
+             ON CONFLICT DO NOTHING",
+            tx.tenant_id(),
+            carrier.as_str()
+        )
+        .execute(&mut **tx)
+        .await?;
+    } else {
+        sqlx::query!(
+            "DELETE FROM enabled_carriers WHERE carrier = $1",
+            carrier.as_str()
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    audit::record(
+        tx,
+        actor,
+        if on {
+            "carrier_account.switched_on"
+        } else {
+            "carrier_account.switched_off"
+        },
+        "carrier_account",
+        Some(carrier.as_str()),
+        &json!({ "carrier": carrier }),
+    )
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn states(
+    tx: &mut TenantTx,
+) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
+    sqlx::query!("SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts")
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| {
+            let check = match (r.check_result, r.checked_at) {
+                (Some(result), Some(at)) => Some(AccountCheck {
+                    result: CheckResult::parse(&result)?,
+                    at,
+                }),
+                _ => None,
+            };
+            let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
+            Ok((parse_kind(&r.carrier)?, (check, settings)))
+        })
+        .collect()
 }
 
 /// The tenant's Packeta widget key, if configured.
@@ -445,35 +696,32 @@ pub enum Tracked {
 }
 
 impl Carriers {
+    async fn check(&self, carrier: CarrierKind, settings: &Settings) -> Result<(), Error> {
+        match carrier {
+            CarrierKind::Packeta => packeta::check(self, settings).await,
+            CarrierKind::Ppl => ppl::check(self, settings).await,
+        }
+    }
+
     /// Phase 1: announces the shipment. `Err(Validation)`: the carrier refused it (nothing
     /// exists there); any other error leaves the outcome unknown.
     pub async fn announce(
         &self,
         account: &Account,
-        method: crate::shipping::Carrier,
+        method: shipping::Carrier,
         req: &ShipmentRequest,
     ) -> Result<Announced, Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::announce(self, api_password, &account.sender_label, method, req).await
-            }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::announce(self, client_id, client_secret, req).await,
+        match account.carrier {
+            CarrierKind::Packeta => packeta::announce(self, &account.settings, method, req).await,
+            CarrierKind::Ppl => ppl::announce(self, &account.settings, req).await,
         }
     }
 
     /// Phase 2: the label (and final references) of an announced shipment; repeatable.
     pub async fn label(&self, account: &Account, announced: &Announced) -> Result<Label, Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::label(self, api_password, announced).await
-            }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::label(self, client_id, client_secret, announced).await,
+        match account.carrier {
+            CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
+            CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
         }
     }
 
@@ -483,14 +731,9 @@ impl Carriers {
         account: &Account,
         carrier_ref: &str,
     ) -> Result<(Tracked, String), Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::track(self, api_password, carrier_ref).await
-            }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::track(self, client_id, client_secret, carrier_ref).await,
+        match account.carrier {
+            CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
         }
     }
 }

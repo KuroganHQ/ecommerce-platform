@@ -18,11 +18,42 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Announced, Carriers, Label, MAX_LABEL_BYTES, ShipmentRequest, TIMEOUT, Tracked, decimal,
+    Announced, Carriers, Field, FieldKind, Label, MAX_LABEL_BYTES, Module, SENDER_LABEL, Settings,
+    ShipmentRequest, TIMEOUT, Tracked, decimal,
 };
+use crate::money::Currency;
 use crate::shipping::Carrier;
 
 const NAME: &str = "Packeta";
+const PASSWORD: &str = "api_password";
+
+pub(crate) const MODULE: Module = Module {
+    key: "packeta",
+    services: &[Carrier::PacketaPickup, Carrier::PacketaHome],
+    countries: &["CZ", "SK"],
+    currencies: &[Currency::Czk, Currency::Eur],
+    fields: &[
+        Field {
+            key: PASSWORD,
+            kind: FieldKind::Password,
+            secret: true,
+            required: true,
+            min_length: 32,
+            max_length: 32,
+        },
+        SENDER_LABEL,
+    ],
+    test_mode: false,
+    normalize: |s| {
+        let password = s.get(PASSWORD).to_ascii_lowercase();
+        if !password.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("api_password: the 32-character Packeta API password");
+        }
+        s.set(PASSWORD, password);
+        Ok(())
+    },
+    public_key: |s| s.get(PASSWORD).get(..16).map(str::to_owned),
+};
 
 /// Packeta home-delivery carriers ("Zásilkovna domů") by destination country.
 fn home_carrier(country: &str) -> Option<&'static str> {
@@ -77,7 +108,7 @@ fn el(name: &str, value: &str) -> String {
     format!("<{name}>{}</{name}>", escape(value))
 }
 
-async fn call(c: &Carriers, body: String) -> Result<String, Error> {
+async fn post(c: &Carriers, body: String) -> Result<String, Error> {
     let res = c
         .http
         .post(&c.packeta_url)
@@ -92,7 +123,11 @@ async fn call(c: &Carriers, body: String) -> Result<String, Error> {
     }
     // A base64 label is the largest answer.
     let bytes = super::read_capped(NAME, res, MAX_LABEL_BYTES * 2).await?;
-    let text = String::from_utf8(bytes).map_err(|_| super::unavailable(NAME, "not UTF-8"))?;
+    String::from_utf8(bytes).map_err(|_| super::unavailable(NAME, "not UTF-8"))
+}
+
+async fn call(c: &Carriers, body: String) -> Result<String, Error> {
+    let text = post(c, body).await?;
     match text_of(&text, "status").as_deref() {
         Some("ok") => Ok(text),
         Some("fault") => {
@@ -108,6 +143,26 @@ async fn call(c: &Carriers, body: String) -> Result<String, Error> {
     }
 }
 
+fn status_request(password: &str, packet_id: &str) -> String {
+    format!(
+        "<packetStatus>{}{}</packetStatus>",
+        el("apiPassword", password),
+        el("packetId", packet_id)
+    )
+}
+
+/// Packeta reports a wrong password for every method, so this asks for a packet that does not
+/// exist.
+pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
+    let text = post(c, status_request(s.get(PASSWORD), "0")).await?;
+    let fault = text_of(&text, "fault").unwrap_or_default();
+    match (text_of(&text, "status").as_deref(), fault.as_str()) {
+        (Some("ok"), _) | (Some("fault"), "PacketIdFault") => Ok(()),
+        (Some("fault"), "IncorrectApiPasswordFault") => Err(super::rejected(NAME, fault)),
+        _ => Err(super::unavailable(NAME, "unexpected response")),
+    }
+}
+
 /// Splits "Jana Nováková" into Packeta's name/surname (single words go to both).
 fn split_name(full: &str) -> (String, String) {
     let full = full.trim();
@@ -119,8 +174,7 @@ fn split_name(full: &str) -> (String, String) {
 
 pub(crate) async fn announce(
     c: &Carriers,
-    password: &str,
-    sender: &str,
+    s: &Settings,
     method: Carrier,
     req: &ShipmentRequest,
 ) -> Result<Announced, Error> {
@@ -156,7 +210,7 @@ pub(crate) async fn announce(
         "weight",
         &format!("{:.3}", req.weight_g as f64 / 1000.0),
     ));
-    attrs.push(el("eshop", sender));
+    attrs.push(el("eshop", s.get(SENDER_LABEL.key)));
     if method != Carrier::PacketaPickup {
         attrs.push(el("street", &req.street));
         attrs.push(el("city", &req.city));
@@ -164,7 +218,7 @@ pub(crate) async fn announce(
     }
     let body = format!(
         "<createPacket>{}<packetAttributes>{}</packetAttributes></createPacket>",
-        el("apiPassword", password),
+        el("apiPassword", s.get(PASSWORD)),
         attrs.concat()
     );
     let created = call(c, body).await?;
@@ -185,7 +239,7 @@ fn tracking_url(barcode: &str) -> String {
 
 pub(crate) async fn label(
     c: &Carriers,
-    password: &str,
+    s: &Settings,
     announced: &Announced,
 ) -> Result<Label, Error> {
     let id = &announced.carrier_ref;
@@ -197,7 +251,7 @@ pub(crate) async fn label(
         c,
         format!(
             "<packetLabelPdf>{}{}<format>A6 on A6</format><offset>0</offset></packetLabelPdf>",
-            el("apiPassword", password),
+            el("apiPassword", s.get(PASSWORD)),
             el("packetId", id)
         ),
     )
@@ -230,18 +284,10 @@ pub(crate) fn map_status(code: u32) -> Tracked {
 
 pub(crate) async fn track(
     c: &Carriers,
-    password: &str,
+    s: &Settings,
     packet_id: &str,
 ) -> Result<(Tracked, String), Error> {
-    let res = call(
-        c,
-        format!(
-            "<packetStatus>{}{}</packetStatus>",
-            el("apiPassword", password),
-            el("packetId", packet_id)
-        ),
-    )
-    .await?;
+    let res = call(c, status_request(s.get(PASSWORD), packet_id)).await?;
     let code: u32 = text_of(&res, "statusCode")
         .and_then(|s| s.trim().parse().ok())
         .ok_or_else(|| super::unavailable(NAME, "no statusCode"))?;

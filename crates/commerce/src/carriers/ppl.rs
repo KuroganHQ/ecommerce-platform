@@ -14,9 +14,55 @@ use platform::Error;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Announced, Carriers, Label, MAX_LABEL_BYTES, ShipmentRequest, TIMEOUT, Tracked};
+use super::{
+    Announced, Carriers, Field, FieldKind, Label, MAX_LABEL_BYTES, Module, SENDER_LABEL, Settings,
+    ShipmentRequest, TIMEOUT, Tracked,
+};
+use crate::money::Currency;
+use crate::shipping::Carrier;
 
 const NAME: &str = "PPL";
+const CLIENT_ID: &str = "client_id";
+const CLIENT_SECRET: &str = "client_secret";
+
+pub(crate) const MODULE: Module = Module {
+    key: "ppl",
+    services: &[Carrier::Ppl],
+    countries: &["CZ"],
+    currencies: &[Currency::Czk],
+    fields: &[
+        Field {
+            key: CLIENT_ID,
+            kind: FieldKind::Text,
+            secret: true,
+            required: true,
+            min_length: 3,
+            max_length: 100,
+        },
+        Field {
+            key: CLIENT_SECRET,
+            kind: FieldKind::Password,
+            secret: true,
+            required: true,
+            min_length: 8,
+            max_length: 500,
+        },
+        SENDER_LABEL,
+    ],
+    test_mode: false,
+    normalize: |s| {
+        let id = s.get(CLIENT_ID);
+        if id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            Ok(())
+        } else {
+            Err("client_id: letters, digits, - and _")
+        }
+    },
+    public_key: |_| None,
+};
 /// Batch processing is asynchronous at PPL; poll this often, 1 s apart.
 const BATCH_POLLS: u32 = 10;
 
@@ -26,10 +72,19 @@ struct Token {
     expires_in: Option<i64>,
 }
 
-async fn token(c: &Carriers, id: &str, secret: &str) -> Result<String, Error> {
-    if let Some(t) = c.cached_ppl_token(id, secret) {
-        return Ok(t);
+async fn token(c: &Carriers, s: &Settings) -> Result<String, Error> {
+    match c.cached_ppl_token(s.get(CLIENT_ID), s.get(CLIENT_SECRET)) {
+        Some(t) => Ok(t),
+        None => new_token(c, s).await,
     }
+}
+
+pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
+    new_token(c, s).await.map(|_| ())
+}
+
+async fn new_token(c: &Carriers, s: &Settings) -> Result<String, Error> {
+    let (id, secret) = (s.get(CLIENT_ID), s.get(CLIENT_SECRET));
     let res = c
         .http
         .post(format!("{}/login/getAccessToken", c.ppl_url))
@@ -87,11 +142,10 @@ fn same_origin(base: &str, url: &str) -> bool {
 /// Phase 1: submits the batch; its location is the reference until the label phase.
 pub(crate) async fn announce(
     c: &Carriers,
-    id: &str,
-    secret: &str,
+    s: &Settings,
     req: &ShipmentRequest,
 ) -> Result<Announced, Error> {
-    let bearer = token(c, id, secret).await?;
+    let bearer = token(c, s).await?;
     let mut shipment = json!({
         "referenceId": req.reference,
         "productType": if req.cod_minor.is_some() { "PRID" } else { "PRIV" },
@@ -175,8 +229,7 @@ fn tracking_url(number: &str) -> String {
 /// only from the API's own origin; no redirects are followed).
 pub(crate) async fn label(
     c: &Carriers,
-    id: &str,
-    secret: &str,
+    s: &Settings,
     announced: &Announced,
 ) -> Result<Label, Error> {
     let location = announced
@@ -184,7 +237,7 @@ pub(crate) async fn label(
         .strip_prefix(BATCH)
         .filter(|l| batch_path(l))
         .ok_or_else(|| super::unavailable(NAME, "not a batch reference"))?;
-    let bearer = token(c, id, secret).await?;
+    let bearer = token(c, s).await?;
     let mut item = None;
     for attempt in 0..BATCH_POLLS {
         if attempt > 0 {
@@ -269,11 +322,10 @@ pub(crate) fn map_phase(phase: &str) -> Tracked {
 
 pub(crate) async fn track(
     c: &Carriers,
-    id: &str,
-    secret: &str,
+    s: &Settings,
     number: &str,
 ) -> Result<(Tracked, String), Error> {
-    let bearer = token(c, id, secret).await?;
+    let bearer = token(c, s).await?;
     let res = c
         .http
         .get(

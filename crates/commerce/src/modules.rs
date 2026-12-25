@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+
+use platform::Error;
+use platform::db::TenantTx;
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::carriers::{self, AccountCheck, CarrierKind, Field};
+use crate::money::Currency;
+use crate::payments::{self, MethodKind, Payments};
+use crate::tax::EU_COUNTRIES;
+
+const PAYMENT_CURRENCIES: &[Currency] = &[
+    Currency::Czk,
+    Currency::Dkk,
+    Currency::Eur,
+    Currency::Huf,
+    Currency::Pln,
+    Currency::Ron,
+    Currency::Sek,
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ModuleGroup {
+    Payment,
+    Delivery,
+}
+
+/// Names and help texts are translations by `key`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ModuleState {
+    pub key: &'static str,
+    pub group: ModuleGroup,
+    /// Codes of the payment or shipping methods it offers.
+    pub services: Vec<&'static str>,
+    pub countries: &'static [&'static str],
+    pub currencies: &'static [Currency],
+    /// The fields of its account, in the order of the form.
+    pub fields: &'static [Field],
+    /// Whether the connection can be checked.
+    pub can_check: bool,
+    /// Whether the merchant can choose a test mode here. False for Stripe: the installation
+    /// fixes its mode.
+    pub test_mode: bool,
+    pub set_up: bool,
+    /// The last check of the present account; absent when it was not checked since it changed.
+    pub check: Option<AccountCheck>,
+    /// Whether the shop has it switched on. Cash on delivery can be on while no offered shipping
+    /// method allows it.
+    pub enabled: bool,
+    /// The stored values of the fields that are not secret.
+    pub settings: BTreeMap<String, String>,
+}
+
+pub async fn list(tx: &mut TenantTx, payments: &Payments) -> Result<Vec<ModuleState>, Error> {
+    let mut out = payment_modules(tx, payments).await?;
+    let mut states = carriers::states(tx).await?;
+    let on = carriers::enabled(tx).await?;
+    for carrier in CarrierKind::ALL {
+        let module = carrier.module();
+        let state = states.remove(&carrier);
+        let set_up = state.is_some();
+        let (check, settings) = state.unwrap_or_default();
+        out.push(ModuleState {
+            key: module.key,
+            group: ModuleGroup::Delivery,
+            services: module.services.iter().map(|s| s.as_str()).collect(),
+            countries: module.countries,
+            currencies: module.currencies,
+            fields: module.fields,
+            can_check: true,
+            test_mode: module.test_mode,
+            set_up,
+            check,
+            enabled: on.contains(&carrier),
+            settings,
+        });
+    }
+    Ok(out)
+}
+
+async fn payment_modules(
+    tx: &mut TenantTx,
+    payments: &Payments,
+) -> Result<Vec<ModuleState>, Error> {
+    let mut methods = Vec::new();
+    for market in crate::markets::list(tx).await? {
+        methods.extend(payments::methods(tx, payments, market.id).await?);
+    }
+    let of = |kind: MethodKind| methods.iter().filter(move |m| m.kind == kind);
+    Ok([
+        MethodKind::Stripe,
+        MethodKind::BankTransfer,
+        MethodKind::Cod,
+    ]
+    .into_iter()
+    .map(|kind| ModuleState {
+        key: kind.as_str(),
+        group: ModuleGroup::Payment,
+        services: vec![kind.as_str()],
+        countries: &EU_COUNTRIES,
+        currencies: PAYMENT_CURRENCIES,
+        fields: &[],
+        can_check: false,
+        test_mode: false,
+        set_up: of(kind).any(|m| m.available),
+        check: None,
+        enabled: of(kind).any(|m| m.available && m.enabled),
+        settings: BTreeMap::new(),
+    })
+    .collect())
+}
+
+pub async fn carrier(
+    tx: &mut TenantTx,
+    payments: &Payments,
+    carrier: CarrierKind,
+) -> Result<ModuleState, Error> {
+    list(tx, payments)
+        .await?
+        .into_iter()
+        .find(|m| m.key == carrier.as_str())
+        .ok_or(Error::NotFound)
+}
