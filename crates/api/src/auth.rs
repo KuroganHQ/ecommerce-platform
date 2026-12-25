@@ -8,6 +8,7 @@
 //! `X-Tenant-Id` is re-checked on every request through `platform.staff_membership`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::FromRequestParts;
@@ -57,9 +58,9 @@ pub struct StaffAuth {
     validation: Validation,
     ttl: Duration,
     retry_interval: Duration,
-    cache: RwLock<KeyCache>,
+    cache: Arc<RwLock<KeyCache>>,
     /// Single flight: one JWKS fetch at a time.
-    refresh: Mutex<()>,
+    refresh: Arc<Mutex<()>>,
 }
 
 impl StaffAuth {
@@ -87,8 +88,8 @@ impl StaffAuth {
             validation,
             ttl,
             retry_interval,
-            cache: RwLock::new(KeyCache::default()),
-            refresh: Mutex::new(()),
+            cache: Arc::default(),
+            refresh: Arc::default(),
         }
     }
 
@@ -122,7 +123,7 @@ impl StaffAuth {
             }
         }
 
-        let _single_flight = self.refresh.lock().await;
+        let single_flight = Arc::clone(&self.refresh).lock_owned().await;
         // Every fetch, successful or not, counts against the throttle: neither unknown kids
         // nor an auth outage can make each request wait on a JWKS fetch.
         let fetch = {
@@ -135,21 +136,28 @@ impl StaffAuth {
             wanted && allowed
         };
         if fetch {
-            // No cache lock held here: requests with known, fresh keys are not blocked.
-            let fetched = self.fetch().await;
-            let mut cache = self.cache.write().await;
-            match fetched {
-                Ok(keys) => {
-                    cache.keys = keys;
-                    cache.fetched_at = Some(Instant::now());
-                    cache.last_failed = false;
+            let ask = self.http.get(self.jwks_url.clone());
+            let cache = Arc::clone(&self.cache);
+            let load = tokio::spawn(async move {
+                let _single_flight = single_flight;
+                // No cache lock held here: requests with known, fresh keys are not blocked.
+                let fetched = fetch_keys(ask).await;
+                let mut cache = cache.write().await;
+                match fetched {
+                    Ok(keys) => {
+                        cache.keys = keys;
+                        cache.fetched_at = Some(Instant::now());
+                        cache.last_failed = false;
+                    }
+                    Err(e) => {
+                        // Keep serving known keys while the auth service is unreachable.
+                        tracing::warn!(error = %e, "JWKS refresh failed");
+                        cache.last_failed = true;
+                    }
                 }
-                Err(e) => {
-                    // Keep serving known keys while the auth service is unreachable.
-                    tracing::warn!(error = %e, "JWKS refresh failed");
-                    cache.last_failed = true;
-                }
-            }
+            });
+            load.await
+                .map_err(|e| Error::Internal(format!("JWKS refresh: {e}")))?;
         }
         let cache = self.cache.read().await;
         match cache.keys.get(kid) {
@@ -158,27 +166,25 @@ impl StaffAuth {
             None => Err(invalid_token()),
         }
     }
+}
 
-    async fn fetch(&self) -> Result<HashMap<String, DecodingKey>, String> {
-        let set: JwkSet = self
-            .http
-            .get(self.jwks_url.clone())
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|e| e.to_string())?
-            .json()
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(set
-            .keys
-            .iter()
-            .filter_map(|jwk| {
-                let kid = jwk.common.key_id.clone()?;
-                DecodingKey::from_jwk(jwk).ok().map(|key| (kid, key))
-            })
-            .collect())
-    }
+async fn fetch_keys(ask: reqwest::RequestBuilder) -> Result<HashMap<String, DecodingKey>, String> {
+    let set: JwkSet = ask
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(set
+        .keys
+        .iter()
+        .filter_map(|jwk| {
+            let kid = jwk.common.key_id.clone()?;
+            DecodingKey::from_jwk(jwk).ok().map(|key| (kid, key))
+        })
+        .collect())
 }
 
 fn is_fresh(at: Option<Instant>, max_age: Duration) -> bool {
