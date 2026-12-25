@@ -55,16 +55,23 @@ pub(crate) struct Payout {
 
 pub(crate) struct Repay {
     pub payment: String,
+    /// The ID of the money itself where the provider gives it one (PayPal).
+    pub capture: Option<String>,
     pub currency: String,
     pub refund_id: Uuid,
     pub amount_minor: i64,
     pub order_number: i64,
+    pub recorded_at: DateTime<Utc>,
 }
 
 pub(crate) enum Sent {
     Accepted(Payout),
     Refused(String),
     NoBalance,
+    /// Refused for a reason staff can act on, by the code of its words.
+    No(&'static str),
+    /// Only a look into the provider's own pages tells whether the refund was made.
+    LookThere,
 }
 
 impl MethodKind {
@@ -236,9 +243,7 @@ impl Connection {
             Self::Tatrapay(_) => Ok(Sent::Refused(
                 "TatraPay returns no money: send it from your bank".into(),
             )),
-            Self::Paypal(_) => Ok(Sent::Refused(
-                "refunds through PayPal are not possible yet".into(),
-            )),
+            Self::Paypal(c) => c.refund(r).await,
         }
     }
 
@@ -246,7 +251,8 @@ impl Connection {
         match self {
             Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await,
             Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await,
-            Self::Tatrapay(_) | Self::Paypal(_) => Ok(None),
+            Self::Tatrapay(_) => Ok(None),
+            Self::Paypal(c) => c.find_refund(&r.payment, r.refund_id).await,
         }
     }
 }

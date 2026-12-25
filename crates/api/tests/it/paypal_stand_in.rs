@@ -298,6 +298,9 @@ async fn capture(
     let unit = &mut order["purchase_units"][0];
     let taken = json!({"id": format!("C{id}"), "status": status, "amount": unit["amount"]});
     unit["payments"] = json!({ "captures": [taken] });
+    if status == "PENDING" {
+        unit["payments"]["captures"][0]["status_details"] = json!({"reason": "UNILATERAL"});
+    }
     if matches!(
         does,
         Capture::CompletesWithoutAnswer | Capture::WaitsWithoutAnswer

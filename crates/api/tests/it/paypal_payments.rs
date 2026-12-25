@@ -629,7 +629,17 @@ async fn a_pending_capture_pays_nothing_and_holds_the_order_for_7_days(db: PgPoo
         let asked = c.paypal.asked()[0];
         assert_eq!(c.deadline(placed.id).await, 0);
         assert_eq!(c.paypal.asked()[0], asked, "the plan of questions asks");
-        let order = c.order(placed.id).await["order"]["payment"].clone();
+        let order = c.order(placed.id).await;
+        let held = |e: &&Value| e["kind"] == "payment_held";
+        let held: Vec<_> = order["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(held)
+            .collect();
+        assert_eq!(held.len(), 1, "told once");
+        assert_eq!(held[0]["data"]["reason"], "UNILATERAL");
+        let order = order["order"]["payment"].clone();
         assert_eq!(order["at_bank"]["accepted"], true, "nobody is asked to pay");
         let until = order["checking_until"].as_str().unwrap().parse();
         let until: chrono::DateTime<chrono::Utc> = until.unwrap();

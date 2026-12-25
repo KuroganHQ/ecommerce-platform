@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use reqwest::Method;
@@ -10,9 +11,9 @@ use super::settle::{self, Seen, amount, seen};
 use super::{MODULE, PayPal, unavailable};
 use crate::carriers::decimal;
 use crate::modules::{ModuleKind, accounts};
-use crate::payments::provider::Start;
+use crate::payments::provider::{Payout, Repay, Sent, Start};
 use crate::payments::start::{self, Made, Turn};
-use crate::payments::{NextAction, Payments};
+use crate::payments::{NextAction, Payments, RefundStatus};
 
 const ORDERS: &str = "/v2/checkout/orders";
 const MAX_DESCRIPTION: usize = 127;
@@ -23,6 +24,44 @@ const FINAL_REFUSALS: [&str; 5] = [
     "PAYER_ACTION_REQUIRED",
     "TRANSACTION_REFUSED",
 ];
+
+const REFUSES_A_REFUND: [&str; 8] = [
+    "CAPTURE_FULLY_REFUNDED",
+    "MAX_NUMBER_OF_REFUNDS_EXCEEDED",
+    "PARTIAL_REFUND_NOT_ALLOWED",
+    "PAYEE_ACCOUNT_LOCKED_OR_CLOSED",
+    "PAYEE_ACCOUNT_RESTRICTED",
+    "REFUND_AMOUNT_EXCEEDED",
+    "REFUND_CAPTURE_CURRENCY_MISMATCH",
+    "REFUND_NOT_ALLOWED",
+];
+
+/// PayPal protects a repeated request ID for 6 hours.
+fn is_protected(recorded_at: DateTime<Utc>) -> bool {
+    Utc::now() - recorded_at < Duration::hours(1)
+}
+
+pub(super) fn refund_status(refund: &Value) -> RefundStatus {
+    match refund["status"].as_str() {
+        Some("COMPLETED") => RefundStatus::Succeeded,
+        Some("FAILED" | "CANCELLED") => RefundStatus::Failed,
+        _ => RefundStatus::Pending,
+    }
+}
+
+fn payout(refund: &Value) -> Result<Payout, Error> {
+    let reference = refund["id"].as_str();
+    let reference = reference.ok_or_else(|| unavailable("a refund without an ID"))?;
+    Ok(Payout {
+        reference: reference.to_owned(),
+        status: refund_status(refund),
+    })
+}
+
+fn issue(answer: &Value) -> &str {
+    let issue = answer.pointer("/details/0/issue");
+    issue.and_then(Value::as_str).unwrap_or("-")
+}
 
 pub(crate) struct Connection {
     client: PayPal,
@@ -82,12 +121,53 @@ impl Connection {
         if matches!(status, 200 | 201) {
             return Ok(order);
         }
-        let issue = order.pointer("/details/0/issue").and_then(Value::as_str);
-        let issue = issue.unwrap_or("-");
+        let issue = issue(&order);
         if status == 422 && FINAL_REFUSALS.contains(&issue) {
             return Ok(json!({ "id": payment, "refused": issue }));
         }
         Err(unavailable(&format!("no capture, HTTP {status}, {issue}")))
+    }
+
+    pub async fn find_refund(
+        &self,
+        payment: &str,
+        refund_id: Uuid,
+    ) -> Result<Option<Payout>, Error> {
+        let order = self.read(payment).await?.unwrap_or_default();
+        let ours = |r: &&Value| settle::number_of(r) == Some(refund_id);
+        settle::refunds(&order).find(ours).map(payout).transpose()
+    }
+
+    /// A refund PayPal does not list is sent, once for each of our numbers. Of an order it no
+    /// longer shows nobody knows: such a refund is sent only while PayPal keeps its number.
+    pub async fn refund(&self, r: &Repay) -> Result<Sent, Error> {
+        if !is_protected(r.recorded_at) && self.read(&r.payment).await?.is_none() {
+            return Ok(Sent::LookThere);
+        }
+        let capture = r.capture.as_deref().filter(|id| settle::is_id(id));
+        let capture = capture.ok_or_else(|| Error::Internal("no PayPal capture ID".into()))?;
+        let path = format!("/v2/payments/captures/{capture}/refund");
+        let once = r.refund_id.to_string();
+        let refund = json!({
+            "custom_id": r.refund_id,
+            "amount": {"currency_code": r.currency, "value": decimal(r.amount_minor)},
+        });
+        let request = Some((once.as_str(), &refund));
+        let (status, made) = self.call(Method::POST, &path, request).await?;
+        if matches!(status, 200 | 201) {
+            let asked = Some((r.amount_minor, r.currency.as_str()));
+            if amount(&made["amount"]) != asked {
+                return Err(unavailable("a refund of another amount under our number"));
+            }
+            return Ok(Sent::Accepted(payout(&made)?));
+        }
+        match (status, issue(&made)) {
+            (422, "REFUND_FAILED_INSUFFICIENT_FUNDS") => Ok(Sent::NoBalance),
+            (422, "REFUND_TIME_LIMIT_EXCEEDED") => Ok(Sent::No("refund_too_late")),
+            (422, "TRANSACTION_DISPUTED") => Ok(Sent::No("refund_disputed")),
+            (422, no) if REFUSES_A_REFUND.contains(&no) => Ok(Sent::Refused(no.to_owned())),
+            (_, other) => Err(unavailable(&format!("no refund, HTTP {status}, {other}"))),
+        }
     }
 
     pub async fn start(&self, db: &sqlx::PgPool, start: &Start) -> Result<NextAction, Error> {
@@ -200,7 +280,10 @@ pub(crate) async fn every_payment_is_final(tx: &mut TenantTx) -> Result<(), Erro
         r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
                WHERE method = 'paypal' AND provider_ref IS NOT NULL AND final_at IS NULL
                  AND (status = 'pending' OR (capture_asked_at IS NOT NULL
-                                             AND ask_at IS NOT NULL))) AS "open!""#
+                                             AND ask_at IS NOT NULL)))
+           OR EXISTS (SELECT 1 FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id
+               WHERE a.method = 'paypal' AND r.status = 'pending'
+                 AND r.created_at > now() - interval '8 days') AS "open!""#
     )
     .fetch_one(&mut **tx)
     .await?;

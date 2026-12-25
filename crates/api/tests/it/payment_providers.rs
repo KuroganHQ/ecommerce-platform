@@ -78,6 +78,11 @@ impl StandIn {
         Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
     }
 
+    /// Without PayPal: who agrees after the deadline is not charged.
+    fn that_charge_after_the_deadline() -> impl Iterator<Item = (&'static str, Self)> {
+        Self::that_refund().filter(|(_, provider)| !matches!(provider, Self::Paypal))
+    }
+
     fn that_report_refunds_made_there() -> impl Iterator<Item = (&'static str, Self)> {
         Self::all().filter(|(_, provider)| matches!(provider, Self::Stripe))
     }
@@ -798,7 +803,7 @@ async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn money_after_the_deadline_is_a_late_payment_and_goes_back(db: PgPool) {
-    for (method, provider) in StandIn::that_refund() {
+    for (method, provider) in StandIn::that_charge_after_the_deadline() {
         let c = provider.shop(&db, method).await;
         let placed = c.place(method).await;
         let attempt = last_attempt(&c.order(placed.id).await);

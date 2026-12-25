@@ -1534,16 +1534,23 @@ async fn settle_with_provider(
     let connection = connection.ok_or_else(unavailable)?;
     let payment = paid.provider_ref;
     let payment = payment.ok_or_else(|| internal("payment without the provider's reference"))?;
-    let order_number = sqlx::query_scalar!("SELECT number FROM orders WHERE id = $1", r.order_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let sold = sqlx::query!(
+        "SELECT o.number, a.capture_id, r.created_at FROM refunds r
+         JOIN payment_attempts a ON a.id = r.attempt_id JOIN orders o ON o.id = a.order_id
+         WHERE r.id = $1",
+        refund_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     let repay = Repay {
         payment,
+        capture: sold.capture_id,
         currency: paid.currency,
         refund_id,
         amount_minor: r.amount_minor,
-        order_number,
+        order_number: sold.number,
+        recorded_at: sold.created_at,
     };
     // A refund the provider already knows (a lost response) is reconciled instead of being sent
     // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
@@ -1582,6 +1589,19 @@ async fn settle_with_provider(
                     detail: format!("the balance at {name} is too low for the refund"),
                 }),
             )
+        }
+        Ok(Sent::No(code)) => {
+            tracing::warn!(refund = %refund_id, name, code, "the provider rejected the refund");
+            let detail = format!("{name} refused the refund");
+            let no = Error::Conflict { code, detail };
+            (RefundStatus::Failed, None, Err(no))
+        }
+        Ok(Sent::LookThere) => {
+            let ask = Error::Conflict {
+                code: "refund_look_there",
+                detail: format!("{name} no longer shows whether the refund was made"),
+            };
+            (RefundStatus::Pending, None, Err(ask))
         }
         Err(e) => {
             tracing::warn!(refund = %refund_id, name, error = %e, "refund outcome unknown");

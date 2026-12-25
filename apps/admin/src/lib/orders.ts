@@ -276,6 +276,9 @@ const entryKeys = [
   "payment_succeeded",
   "payment_failed",
   "payment_authorized",
+  "payment_held",
+  "payment_held_unconfirmed",
+  "payment_held_currency",
   "payment_expired",
   "payment_reminder_sent",
   "refund_reversed",
@@ -311,7 +314,16 @@ const entryKeys = [
 ] as const;
 type EntryKey = (typeof entryKeys)[number];
 
+/** PayPal's reasons to hold a payment that a merchant can remove. */
+const heldFor: Record<string, EntryKey> = {
+  UNILATERAL: "payment_held_unconfirmed",
+  RECEIVING_PREFERENCE_MANDATES_MANUAL_ACTION: "payment_held_currency",
+};
+
 const warnings: readonly EntryKey[] = [
+  "payment_held",
+  "payment_held_unconfirmed",
+  "payment_held_currency",
   "payment_failed",
   "refund_reversed",
   "carrier_exception",
@@ -458,6 +470,8 @@ export function timeline(data: {
         return undefined;
       case "payment_attempt_created":
         return make("payment_attempt_created", { method });
+      case "payment_held":
+        return make(heldFor[text("reason") ?? ""] ?? "payment_held");
       case "payment_succeeded":
       case "payment_failed": {
         if (method === "cod") return undefined;

@@ -21,7 +21,7 @@ impl Ctx {
     async fn made_by(&self, order: Uuid) -> Vec<(i64, String, String)> {
         sqlx::query_as(
             "SELECT amount_minor, status, coalesce(reason, '-') FROM refunds WHERE order_id = $1
-             ORDER BY created_at, id",
+             ORDER BY reason NULLS FIRST, amount_minor",
         )
         .bind(order)
         .fetch_all(&mut *self.tx().await)
@@ -131,6 +131,35 @@ async fn an_old_order_paypal_no_longer_shows_is_never_refunded_twice(db: PgPool)
         }
         c.paypal.forgets_orders(false);
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn money_that_came_after_the_order_was_cancelled_goes_back(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let placed = c.place("paypal").await;
+    let paid = payment(&c.order(placed.id).await).clone();
+    let (order, attempt) = (
+        paid["provider_ref"].as_str().unwrap(),
+        paid["id"].as_str().unwrap().parse().unwrap(),
+    );
+    c.paypal.is_captured_without_an_answer(order);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    c.paypal.ends(order, "COMPLETED");
+    c.paypal_is_asked(attempt).await.unwrap();
+    let late = c.order(placed.id).await;
+    assert_eq!(late["order"]["exception"], "late_payment");
+    let url = format!("/admin/v1/orders/{}/exception/refund", placed.id);
+    *c.paypal.refunds_are.lock().unwrap() = "REFUND_FAILED_INSUFFICIENT_FUNDS";
+    let (status, body) = c.as_owner(&url, json!({})).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("refund_no_balance"))
+    );
+    PAYPAL.answers_refunds_with(&c, DONE);
+    let (status, body) = c.as_owner(&url, json!({})).await;
+    assert!(status.is_success(), "{status} {body}");
+    assert_eq!(c.paid_back(placed.id).await, [20_800]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
