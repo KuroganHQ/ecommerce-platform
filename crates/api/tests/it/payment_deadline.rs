@@ -33,7 +33,8 @@ impl Ctx {
     async fn order_with_open_form(&self, method: &str) -> (Placed, String) {
         let placed = self.place(method).await;
         let order = self.order(placed.id).await;
-        self.tatra.is_asked_when_opened(payment(&order));
+        self.tatra
+            .expects_the_question_of_an_opened_link(payment(&order));
         let (status, body) = self.open_form(&placed, last_attempt(&order)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let order = self.order(placed.id).await;

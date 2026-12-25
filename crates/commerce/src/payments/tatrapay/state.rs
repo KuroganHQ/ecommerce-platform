@@ -2,7 +2,6 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
-    /// Nothing is chosen: the link works and the payment can be cancelled.
     New,
     Waiting,
     Authorised,
@@ -11,7 +10,7 @@ pub(crate) enum State {
 }
 
 /// The authorisation can still say "method selected" when the money is on its way, so the status
-/// of the transfer counts first. A value we do not know is waiting, never paid or refused.
+/// of the transfer counts first.
 pub(crate) fn state(answer: &Value) -> State {
     let text = |field: &str| answer.get(field).and_then(Value::as_str);
     match (text("authorizationStatus"), text("status")) {

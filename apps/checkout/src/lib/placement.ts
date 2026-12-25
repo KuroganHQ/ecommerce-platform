@@ -54,8 +54,7 @@ export function unknownOutcome(r: Result<unknown>): boolean {
   return !r.ok && (r.code === "network" || r.status >= 500 || r.code === "idempotency_in_progress");
 }
 
-/** After a placement: to the provider's page, or to the order page. */
-export function goOn(placed: PlacedOrder) {
+export function openPaymentOrOrder(placed: PlacedOrder) {
   const action = placed.payment.action;
   if (action?.type === "redirect") leaveToPay(action.url, placed.confirmation_url);
   else location.assign(placed.confirmation_url);

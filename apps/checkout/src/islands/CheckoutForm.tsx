@@ -23,7 +23,7 @@ import { call } from "../lib/client";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
-  goOn,
+  openPaymentOrOrder,
   type Placement,
   sendPlacement,
   unknownOutcome,
@@ -291,7 +291,7 @@ export default function CheckoutForm(
   async function submit(p: Placement) {
     const r = await sendPlacement(p);
     if (r.ok && r.data) {
-      goOn(r.data);
+      openPaymentOrOrder(r.data);
       return;
     }
     if (r.code === "stale_page") return;

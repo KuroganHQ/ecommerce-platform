@@ -1,5 +1,4 @@
-//! TatraPay sends no messages, so we ask: when the customer comes back, twice more in the next
-//! minutes, then at the pace Tatra banka recommends, until its answer is final.
+//! TatraPay sends no messages, so we ask, at the pace Tatra banka recommends.
 
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
@@ -19,11 +18,10 @@ use crate::payments::{AttemptStatus, Outcome, Payments, apply_outcome, attempt};
 pub const ASK_JOB: &str = "payments.tatrapay_ask";
 pub const ASK_ALL_JOB: &str = "payments.tatrapay_ask_all";
 const ASKED_AT_ONCE: usize = 8;
-/// A customer who chose a bank and left may start a new payment after this.
-const LEFT_AFTER: Duration = Duration::minutes(15);
+const NEW_PAYMENT_AFTER: Duration = Duration::minutes(15);
 
 pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
-    chosen_at + LEFT_AFTER
+    chosen_at + NEW_PAYMENT_AFTER
 }
 
 pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
@@ -40,8 +38,7 @@ pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<()
     Ok(())
 }
 
-/// Asks once and records the answer. `409 payment_at_bank` unless the link still works.
-pub(super) async fn ask(
+pub(super) async fn link_must_still_work(
     db: &sqlx::PgPool,
     tenant: Uuid,
     attempt_id: Uuid,
@@ -110,7 +107,6 @@ async fn look(
     Ok(seen)
 }
 
-/// The job of one question. Two at the same moment ask once.
 pub async fn ask_now(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -164,8 +160,6 @@ pub async fn ask_due(db: &sqlx::PgPool, payments: &Payments, max: i32) -> Result
     }
 }
 
-/// Where the browser goes when the bank sends it back: only to the shop it came from. The payment
-/// id proves nothing, it makes us ask sooner, at most every 20 seconds.
 pub async fn came_back(db: &sqlx::PgPool, payment: &str) -> Result<Option<String>, Error> {
     let Ok(payment) = payment.parse::<Uuid>() else {
         return Ok(None);
@@ -205,8 +199,6 @@ pub async fn came_back(db: &sqlx::PgPool, payment: &str) -> Result<Option<String
     Ok(shop.map(|shop| format!("{shop}/payment-return?paymentId={payment}")))
 }
 
-/// Before a new payment after a customer left the bank's page: the bank is asked once more, and a
-/// payment it has accepted stops the new one.
 pub async fn give_up_left(
     db: &sqlx::PgPool,
     payments: &Payments,

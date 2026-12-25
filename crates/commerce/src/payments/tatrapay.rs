@@ -67,7 +67,7 @@ pub enum Checked {
     Unreachable,
 }
 
-/// The bank confirms a payment without its amount: only what is in here can say so.
+/// The bank confirms a payment without its amount.
 pub(crate) struct NotTold(());
 
 type Tokens = HashMap<[u8; 32], (String, Instant)>;
@@ -131,7 +131,6 @@ impl TatraPay {
         request.bearer_auth(token).header("X-Request-ID", id)
     }
 
-    /// `None`: the bank refuses the keys. A token is good for a day.
     async fn token(&self, client_id: &str, client_secret: &str) -> Result<Option<String>, Error> {
         let key = account_key(client_id, client_secret);
         if let Ok(tokens) = self.tokens.lock()
@@ -208,8 +207,8 @@ fn banks(methods: &[Value]) -> Vec<String> {
         let currencies = m["supportedCurrency"].as_array();
         currencies.is_none_or(|list| list.iter().any(|c| c == Currency::Eur.code()))
     };
-    let transfer = methods.iter().filter(|m| method_named(m, TRANSFER));
-    let transfer = transfer.filter(in_euros).next();
+    let mut transfer = methods.iter().filter(|m| method_named(m, TRANSFER));
+    let transfer = transfer.find(in_euros);
     let banks = transfer.and_then(|m| m["allowedBankProviders"].as_array());
     let names = banks.into_iter().flatten();
     let names = names.filter_map(|bank| bank["providerName"].as_str());

@@ -63,7 +63,6 @@ impl Ctx {
         });
     }
 
-    /// Runs the question that is due, and what follows from its answer.
     pub(crate) async fn bank_is_asked(&self, attempt: Uuid) {
         let due = "UPDATE payment_attempts SET ask_at = now() WHERE id = $1 AND ask_at IS NOT NULL";
         self.sql(due, attempt).await;

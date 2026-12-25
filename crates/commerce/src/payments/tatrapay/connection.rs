@@ -14,7 +14,6 @@ use crate::payments::provider::{Cancel, Start};
 use crate::payments::start::{self, Made, Turn};
 use crate::payments::{NextAction, Payments};
 
-/// The banks whose customers can pay, as the last check of the account listed them.
 pub(crate) async fn banks(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
     let banks =
         sqlx::query_scalar!("SELECT check_banks FROM carrier_accounts WHERE carrier = 'tatrapay'");
@@ -73,7 +72,8 @@ impl Connection {
         loop {
             let link = match start::turn(db, start).await? {
                 Turn::Link(link) => {
-                    questions::ask(db, start.tenant_id, start.attempt_id, self).await?;
+                    questions::link_must_still_work(db, start.tenant_id, start.attempt_id, self)
+                        .await?;
                     Some(link)
                 }
                 Turn::Mine(number) => {
@@ -146,8 +146,7 @@ impl Connection {
         Ok(Answer { state, said })
     }
 
-    /// The bank cancels only a payment nobody has started to pay. What counts is its status after
-    /// that, never the answer to the cancel.
+    /// The bank cancels only a payment nobody has started to pay.
     pub async fn cancel(&self, payment: &str, tenant: Uuid) -> Result<Cancel, Error> {
         let mut answer = self.status(payment).await?;
         if answer.state == State::New {

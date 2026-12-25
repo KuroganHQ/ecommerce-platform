@@ -27,8 +27,9 @@ enum Step {
     NotNow,
 }
 
-/// An order is given up 24 hours after its deadline, but one whose money is on its way not before
-/// 7 days after the bank first said so.
+const GIVEN_UP_AFTER: Duration = Duration::hours(24);
+const MONEY_ARRIVES_WITHIN: Duration = Duration::days(7);
+
 pub(crate) async fn last_call(
     tx: &mut TenantTx,
     order_id: Uuid,
@@ -36,8 +37,8 @@ pub(crate) async fn last_call(
     deadline: DateTime<Utc>,
 ) -> Result<DateTime<Utc>, Error> {
     let authorised = authorised_at(tx, order_id, edit_id).await?;
-    let usual = deadline + Duration::hours(24);
-    Ok(authorised.map_or(usual, |at| usual.max(at + Duration::days(7))))
+    let usual = deadline + GIVEN_UP_AFTER;
+    Ok(authorised.map_or(usual, |at| usual.max(at + MONEY_ARRIVES_WITHIN)))
 }
 
 async fn authorised_at(

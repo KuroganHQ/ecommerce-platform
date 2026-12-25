@@ -112,8 +112,7 @@ impl MethodKind {
         }
     }
 
-    /// Set up on the page of carriers and payments.
-    fn is_module(self) -> bool {
+    fn is_set_up_in_modules(self) -> bool {
         matches!(self, Self::Payu | Self::Tatrapay)
     }
 
@@ -428,7 +427,7 @@ pub async fn methods(
     let has_bank_account = bank::account(tx, market_id).await?.is_some();
     let mut out = Vec::new();
     let known = MethodKind::ALL.into_iter();
-    for kind in known.filter(|k| !k.is_module() || payments.available(*k)) {
+    for kind in known.filter(|k| !k.is_set_up_in_modules() || payments.available(*k)) {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
@@ -473,7 +472,7 @@ pub async fn configure(
     input: &PaymentMethodInput,
 ) -> Result<PaymentMethod, Error> {
     input.validate(kind)?;
-    if kind.is_module() && !payments.available(kind) {
+    if kind.is_set_up_in_modules() && !payments.available(kind) {
         return Err(Error::NotFound);
     }
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)

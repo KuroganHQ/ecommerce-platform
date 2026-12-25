@@ -131,8 +131,6 @@ struct FromTheBank {
     payment_id: String,
 }
 
-/// Where Tatra banka sends the customer's browser (`TATRAPAY_RETURN_URL`). It goes on to the shop
-/// the payment was started from; whatever is not a payment of ours gets the same plain page.
 async fn back_from_tatrapay(
     State(s): State<AppState>,
     query: Result<Query<FromTheBank>, QueryRejection>,

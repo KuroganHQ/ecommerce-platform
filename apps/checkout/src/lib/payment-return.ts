@@ -12,7 +12,6 @@ function kept(): Kept {
   }
 }
 
-/** The bank sends the customer back with the payment only: this browser knows which order it is. */
 export function leaveToPay(link: string, orderPage: string) {
   const payment = new URL(link, location.href).searchParams.get("paymentId");
   if (payment) {

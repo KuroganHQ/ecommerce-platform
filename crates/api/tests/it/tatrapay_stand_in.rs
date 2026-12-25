@@ -1,5 +1,4 @@
-//! TatraPayPlus as its sandbox answered on 2026-12-25: every start makes a payment of its own, a
-//! cancel works only while nothing is chosen, and the status names no amount.
+//! TatraPayPlus makes a new payment for every start, a repeated one too (sandbox, 2026-12-25).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -52,8 +51,7 @@ impl TatraStub {
         TatraPay::new(&url, Some(RETURN)).unwrap()
     }
 
-    /// A link is given out again only after a question.
-    pub(crate) fn is_asked_when_opened(&self, attempt: &Value) {
+    pub(crate) fn expects_the_question_of_an_opened_link(&self, attempt: &Value) {
         if attempt["method"] == "tatrapay" {
             let id = attempt["provider_ref"].as_str().unwrap().to_owned();
             self.expected_reads.lock().unwrap().push(id);
@@ -66,7 +64,6 @@ impl TatraStub {
         word.unwrap().to_owned()
     }
 
-    /// An empty status leaves it out, as for a payment by QR code.
     pub(crate) fn becomes(&self, id: &str, (authorisation, status): (&str, &str)) {
         let mut answer = json!({ "authorizationStatus": authorisation });
         if authorisation != "NEW" {

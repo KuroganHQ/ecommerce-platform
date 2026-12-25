@@ -15,7 +15,6 @@ pub(crate) struct Made {
 }
 
 pub(crate) enum Turn {
-    /// This start asks the provider, with this number.
     Mine(i32),
     Link(String),
 }
@@ -25,8 +24,6 @@ enum Claim {
     Taken,
 }
 
-/// Of starts at the same moment one asks the provider, the others wait for its link. A start
-/// without an answer is made again under the next number.
 pub(crate) async fn turn(db: &sqlx::PgPool, start: &Start) -> Result<Turn, Error> {
     for _ in 0..LOOKS {
         match claim(db, start).await? {
@@ -37,7 +34,6 @@ pub(crate) async fn turn(db: &sqlx::PgPool, start: &Start) -> Result<Turn, Error
     Err(Error::Unavailable("another start is under way".into()))
 }
 
-/// The link, or `None` when another start took this turn over.
 pub(crate) async fn store(
     db: &sqlx::PgPool,
     start: &Start,

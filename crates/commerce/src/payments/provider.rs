@@ -76,7 +76,6 @@ impl MethodKind {
         }
     }
 
-    /// In the customer's words: `Card payment, Apple Pay, BLIK`, or the banks of a contract.
     pub(crate) async fn ways(
         self,
         tx: &mut TenantTx,

@@ -63,7 +63,6 @@ impl StandIn {
         })
     }
 
-    /// Tatra banka confirms a payment without its amount.
     pub(crate) fn that_name_the_amount() -> impl Iterator<Item = (&'static str, Self)> {
         Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
     }
@@ -443,7 +442,6 @@ impl StandIn {
 
 pub(crate) struct Said {
     pub(crate) new: bool,
-    /// None when the payment was settled before anybody told us.
     event: Option<Uuid>,
 }
 

@@ -3,9 +3,8 @@ import type { Context, Hono } from "hono";
 
 /**
  * TatraPayPlus stand-in, shapes from the bank's specification 1.6.1 and its documentation at
- * https://developer.tatrabanka.sk. Its sandbox was seen to answer wrong keys and unknown tokens
- * as here, and to take every payment through these states. How it lists the methods of a contract
- * without bank transfers is not documented.
+ * https://developer.tatrabanka.sk. How it lists the methods of a contract without bank transfers
+ * is not documented.
  */
 const REFUSED_SECRET = "f".repeat(32);
 const WITHOUT_TRANSFERS = "l7cardsonly";
@@ -13,7 +12,6 @@ const LIFETIME_S = 86_400;
 const MAX_TOKENS = 1_000;
 const MAX_PAYMENTS = 10_000;
 const PAGE = process.env.TATRAPAY_PAGE_URL ?? "http://mocks.localhost:8080/tatrapay";
-/** What each button of the bank's page leaves behind. */
 const ENDS = {
   pay: ["AUTH_DONE", "ACCC"],
   refuse: ["AUTH_DONE", "RJCT"],
@@ -141,7 +139,6 @@ export function tatrapayRoutes(app: Hono) {
 <form method="post">${button("pay", "Pay")}${button("refuse", "Refuse")}${button("wait", "Pay, the money comes later")}${button("leave", "Choose a bank and leave")}</form></html>`,
     );
   });
-  /** Also moves on a payment whose page is closed, as the customer's bank would. */
   app.post("/tatrapay/v1/auth", async (c) => {
     const paymentId = c.req.query("paymentId") ?? "";
     const payment = payments.get(paymentId);
