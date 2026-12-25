@@ -1447,8 +1447,8 @@ export interface paths {
         put?: never;
         /**
          * Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes
-         *     its theme revision or look, or stores its hero copy, and stops the experiment if it still
-         *     runs. An experiment promoted before is returned as it is.
+         *     its theme revision, look or home page, or stores its hero copy, and stops the experiment if
+         *     it still runs. An experiment promoted before is returned as it is.
          */
         post: operations["promote_experiment"];
         delete?: never;
@@ -8460,6 +8460,12 @@ export interface components {
                 };
             };
         } | {
+            hero: components["schemas"]["HomeHero"];
+            /** @enum {string} */
+            kind: "home";
+            /** @description The sections under the hero. */
+            sections: components["schemas"]["HomeSection"][];
+        } | {
             /** @enum {string} */
             kind: "component";
         };
@@ -8467,6 +8473,11 @@ export interface components {
         ExperimentDetail: {
             experiment: components["schemas"]["Experiment"];
             hero_now?: components["schemas"]["HeroCopy"] | null;
+            /**
+             * @description Only for a `home` change: the live page changed after the test was made, and promoting takes
+             *     that change back.
+             */
+            home_changed?: boolean | null;
             readout?: components["schemas"]["Readout"] | null;
         };
         /**
@@ -8896,7 +8907,7 @@ export interface components {
             subtitle?: components["schemas"]["BTreeMap"] | null;
             title?: components["schemas"]["BTreeMap"] | null;
         };
-        /** @description The running A/B test that changes the hero, which locks it; the other sections stay open. */
+        /** @description The running A/B test that changes the hero or the whole home page. */
         HeroTest: {
             /** Format: uuid */
             id: string;
@@ -8932,6 +8943,7 @@ export interface components {
             /** @description The live hero. */
             hero: components["schemas"]["HomeHero"];
             hero_test?: components["schemas"]["HeroTest"] | null;
+            home_test?: components["schemas"]["HeroTest"] | null;
             /**
              * @description Of the draft, else of the live page; hidden sections are left out. Shoppers see another
              *     language there.
@@ -10046,6 +10058,11 @@ export interface components {
             /** @enum {string} */
             kind: "look";
             look: components["schemas"]["NewLook"];
+        } | {
+            /** Format: uuid */
+            draft: string;
+            /** @enum {string} */
+            kind: "home";
         } | {
             /** @enum {string} */
             kind: "ai_run";
@@ -16939,7 +16956,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, idempotency_conflict, idempotency_in_progress */
+            /** @description experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, home_draft_changed, idempotency_conflict, idempotency_in_progress */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16948,7 +16965,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look */
+            /** @description invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look, invalid_home, home_picture_undescribed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17076,7 +17093,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look */
+            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17133,7 +17150,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17142,7 +17159,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description cookie_policy_outdated, invalid_look, unreadable_look */
+            /** @description cookie_policy_outdated, invalid_look, unreadable_look, invalid_home, home_picture_undescribed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17582,7 +17599,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description home_draft_changed, hero_test_running */
+            /** @description home_draft_changed, hero_test_running, home_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17652,7 +17669,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description hero_test_running */
+            /** @description hero_test_running, home_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;

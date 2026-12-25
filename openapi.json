@@ -6241,7 +6241,7 @@
             }
           },
           "409": {
-            "description": "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, idempotency_conflict, idempotency_in_progress",
+            "description": "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, home_draft_changed, idempotency_conflict, idempotency_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6251,7 +6251,7 @@
             }
           },
           "422": {
-            "description": "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look",
+            "description": "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look, invalid_home, home_picture_undescribed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6383,7 +6383,7 @@
         "tags": [
           "experiments"
         ],
-        "summary": "Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes\nits theme revision or look, or stores its hero copy, and stops the experiment if it still\nruns. An experiment promoted before is returned as it is.",
+        "summary": "Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes\nits theme revision, look or home page, or stores its hero copy, and stops the experiment if\nit still runs. An experiment promoted before is returned as it is.",
         "operationId": "promote_experiment",
         "parameters": [
           {
@@ -6445,7 +6445,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look",
+            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6523,7 +6523,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look",
+            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6533,7 +6533,7 @@
             }
           },
           "422": {
-            "description": "cookie_policy_outdated, invalid_look, unreadable_look",
+            "description": "cookie_policy_outdated, invalid_look, unreadable_look, invalid_home, home_picture_undescribed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7219,7 +7219,7 @@
         "responses": {
           "204": {},
           "409": {
-            "description": "home_draft_changed, hero_test_running",
+            "description": "home_draft_changed, hero_test_running, home_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7323,7 +7323,7 @@
             }
           },
           "409": {
-            "description": "hero_test_running",
+            "description": "hero_test_running, home_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35659,6 +35659,32 @@
           },
           {
             "type": "object",
+            "required": [
+              "hero",
+              "sections",
+              "kind"
+            ],
+            "properties": {
+              "hero": {
+                "$ref": "#/components/schemas/HomeHero"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "home"
+                ]
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/HomeSection"
+                },
+                "description": "The sections under the hero."
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Theme code renders the arm (`experimentArm()`); it can be stopped, not promoted.",
             "required": [
               "kind"
@@ -35694,6 +35720,13 @@
                 "type": "null"
               }
             ]
+          },
+          "home_changed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only for a `home` change: the live page changed after the test was made, and promoting takes\nthat change back."
           },
           "readout": {
             "oneOf": [
@@ -37151,7 +37184,7 @@
       },
       "HeroTest": {
         "type": "object",
-        "description": "The running A/B test that changes the hero, which locks it; the other sections stay open.",
+        "description": "The running A/B test that changes the hero or the whole home page.",
         "required": [
           "id",
           "name"
@@ -37269,7 +37302,19 @@
           "hero_test": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/HeroTest"
+                "$ref": "#/components/schemas/HeroTest",
+                "description": "It locks the hero; the other sections stay open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home_test": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeroTest",
+                "description": "It tests another home page: a draft can be saved, but not published."
               },
               {
                 "type": "null"
@@ -40813,6 +40858,26 @@
               },
               "look": {
                 "$ref": "#/components/schemas/NewLook"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The saved draft of the home page, checked like a draft that is published. It stays the draft.",
+            "required": [
+              "draft",
+              "kind"
+            ],
+            "properties": {
+              "draft": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "home"
+                ]
               }
             }
           },
