@@ -954,6 +954,32 @@ async fn a_transfer_after_expiry_is_a_late_payment_without_restock(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_order_of_an_unknown_carrier_does_not_stop_the_reminders_of_others(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "remind").await;
+    let first = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET created_at = now() - make_interval(hours => CASE WHEN id = $1 THEN 74 ELSE 73 END)")
+        .bind(first.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE orders SET shipping_method_snapshot =
+             jsonb_set(shipping_method_snapshot, '{carrier}', '\"owl_nest\"')
+         WHERE id = (SELECT order_id FROM payment_attempts WHERE id = $1)",
+    )
+    .bind(first.attempt_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let sent = checkout::send_payment_reminders(&runtime, &PublicUrls::default(), 10).await;
+    assert_eq!(sent.unwrap(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn reminders_on_day_three_and_six_while_the_window_is_open(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "remind").await;

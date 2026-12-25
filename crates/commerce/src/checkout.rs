@@ -1567,7 +1567,13 @@ pub async fn send_payment_reminders(
         else {
             continue;
         };
-        let o = orders::view(&mut tx, order_id).await?;
+        let o = match orders::view(&mut tx, order_id).await {
+            Err(Error::Internal(error)) => {
+                tracing::warn!(%order_id, %error, "payment reminder left out");
+                continue;
+            }
+            o => o?,
+        };
         let market = sqlx::query_scalar!("SELECT market_id FROM orders WHERE id = $1", order_id)
             .fetch_one(&mut *tx)
             .await?;
