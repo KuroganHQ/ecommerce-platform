@@ -86,7 +86,7 @@ pub struct BankAccountRef {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PaymentInfo {
-    /// `stripe`, `bank_transfer`, `cod`, `fake`.
+    /// The payment method of the order.
     pub method: String,
     /// The order number (A25).
     pub variable_symbol: String,
