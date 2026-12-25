@@ -504,6 +504,42 @@ async fn a_purchase_whose_answer_is_lost_is_never_sent_again(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn only_inposts_word_about_the_parcel_ends_the_doubt_about_a_purchase(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("buy", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.shipment(1, |s| s.views_still_unpaid = 2);
+    let refused_account = async |between: &str| {
+        let mut other = account();
+        other["token"] = json!("other-token");
+        c.save(other).await;
+        let refused = c.label(&path).await;
+        assert_eq!(code(&refused), (422, "carrier_login_refused"), "{between}");
+        assert_eq!(
+            c.noted(&id, "1").await,
+            "carrier_state_unknown",
+            "{between}"
+        );
+        c.save(account()).await;
+    };
+
+    refused_account("after the lost answer").await;
+    c.next("show", Next::RequestLost);
+    let silent = c.label(&path).await;
+    assert_eq!(about_parcel(&silent), ("carrier_state_unknown", "1"));
+    refused_account("after a silent InPost").await;
+    c.run("UPDATE shipments SET carrier_status = NULL, updated_at = now() - interval '1 hour'")
+        .await;
+    refused_account("after a process that died").await;
+
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_parcel_never_offered_for_sale_is_bought_by_the_next_click(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     c.next("show", Next::AnswerLost);

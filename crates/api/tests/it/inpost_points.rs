@@ -171,7 +171,11 @@ async fn a_shopper_finds_a_point_and_the_label_goes_to_it(db: PgPool) {
     assert_eq!(sent["receiver"]["address"], Value::Null);
     assert_eq!(sent["receiver"]["email"], "jan@example.test");
     assert_eq!(sent["receiver"]["phone"], "888000000");
-    assert_eq!(sent["cod"], sent["insurance"]);
+    let total = orders["items"][0]["total"]["amount_minor"]
+        .as_f64()
+        .unwrap();
+    let cash = json!({"amount": total / 100.0, "currency": "PLN"});
+    assert_eq!((&sent["cod"], &sent["insurance"]), (&cash, &cash));
     p.c.track(&id, "ready_to_pickup").await;
     let order = p.c.track(&id, "delivered").await;
     assert_eq!(order["order"]["fulfillment_status"], "delivered");
@@ -187,20 +191,30 @@ async fn a_postcode_a_code_and_a_town_are_asked_for_once_each(db: PgPool) {
         "pop-waw902",
         "zielona góra",
         "zielona góra",
+        "Kostrzyn nad Odrą",
+        "kostrzyn nad odrą",
+        "bielsko-biała",
     ] {
         p.found(&cart, q).await;
     }
     let near = "type=parcel_locker&relative_post_code=00-718\
                 &sort_by=distance_to_relative_point&max_distance=50000&limit=20&per_page=20";
-    let town = "type=parcel_locker&city=Zielona+G%C3%B3ra&per_page=20";
-    assert_eq!(p.asked(), [near, "name=POP-WAW902", town]);
+    let towns = [
+        "Zielona+G%C3%B3ra",
+        "Kostrzyn+nad+Odr%C4%85",
+        "Bielsko-Bia%C5%82a",
+    ];
+    let towns = towns.map(|town| format!("type=parcel_locker&city={town}&per_page=20"));
+    let asked = p.asked();
+    assert_eq!(asked[..2], [near, "name=POP-WAW902"]);
+    assert_eq!(asked[2..], towns);
     let nearby = p.search(&cart, "00-719").await.1;
     assert_eq!(
         (&nearby["nearby"], &nearby["total"]),
         (&json!(true), &json!(3))
     );
     assert_eq!(code(&p.search(&cart, "x").await), (422, "invalid_search"));
-    assert_eq!(p.asked().len(), 4);
+    assert_eq!(p.asked().len(), 6);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -220,6 +234,28 @@ async fn cash_is_taken_only_where_a_point_takes_payment(db: PgPool) {
     let order = p.phone_order("POP-WAW902").await;
     let refused = p.c.phone.preview(&order).await;
     assert_eq!(code(&refused), (422, "cod_not_at_this_point"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_point_that_stopped_taking_payment_gets_only_a_paid_parcel(db: PgPool) {
+    let p = Points::ready(db).await;
+    let (status, body) = p.c.place(&p.phone_order(LOCKER).await, "phone").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["order_id"].as_str().unwrap();
+    let path = format!("/admin/v1/orders/{id}/shipment");
+    p.change(LOCKER, "payment_available", json!(false));
+    let refused = p.c.label(&path).await;
+    assert_eq!(code(&refused), (422, "point_takes_no_payment"));
+    assert!(refused.1["field"].as_str().unwrap().contains(LOCKER));
+    assert_eq!(p.c.calls("create"), 0);
+
+    p.c.run("UPDATE orders SET payment_status = 'paid'").await;
+    p.c.next("create", Next::Refused("carrier_unavailable"));
+    let refused = p.c.label(&path).await;
+    assert_eq!(code(&refused), (422, "points_not_allowed"));
+    let made = p.c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    assert_eq!(p.sent()["cod"], Value::Null);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

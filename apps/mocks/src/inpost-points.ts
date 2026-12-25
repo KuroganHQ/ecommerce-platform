@@ -40,8 +40,8 @@ const point = (
 });
 
 const points = [
-  point("WAW901M", ["Warszawa", "00-718", "Wzorcowa", "87A"]),
   point("WAW902APP", ["Warszawa", "00-728", "Testowa", "8"], { needsApp: true }),
+  point("WAW901M", ["Warszawa", "00-718", "Wzorcowa", "87A"]),
   point("POP-WAW902", ["Warszawa", "00-732", "Próbna", "10"], { shop: "WZÓR", pays: false }),
   point("POP-WAW903", ["Warszawa", "00-732", "Próbna", "12"], { shop: "TEST", collects: false }),
   point("WAW904M", ["Warszawa", "02-677", "Długa", "12"]),

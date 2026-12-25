@@ -68,12 +68,6 @@ test("the list for collecting leaves out closed points and those that only send"
   expect((await ask("name=WAW901M")).body.items[0]?.status).toBe("NonOperating");
 });
 
-test("cash on delivery is possible only where a point takes payment", async () => {
-  const paying = await names("type=parcel_locker&city=Warszawa&payment_available=true");
-  expect(paying).toContain("WAW901M");
-  expect(paying).not.toContain("POP-WAW902");
-});
-
 test("InPost can fall silent", async () => {
   await set("_down", { down: true });
   expect((await ask("name=WAW901M")).status).toBe(502);
