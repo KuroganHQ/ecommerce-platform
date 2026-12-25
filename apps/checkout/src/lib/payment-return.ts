@@ -12,16 +12,18 @@ function kept(): Kept {
   }
 }
 
+function rememberIfPossible(payment: string, orderPage: string) {
+  const list = [...kept(), [payment, orderPage]].slice(-MOST);
+  try {
+    localStorage.setItem(KEPT, JSON.stringify(list));
+  } catch {
+    return;
+  }
+}
+
 export function leaveToPay(link: string, orderPage: string) {
   const payment = new URL(link, location.href).searchParams.get("paymentId");
-  if (payment) {
-    const list = [...kept(), [payment, new URL(orderPage, location.href).pathname]].slice(-MOST);
-    try {
-      localStorage.setItem(KEPT, JSON.stringify(list));
-    } catch {
-      // Storage unavailable: the return page points to the link in the e-mail.
-    }
-  }
+  if (payment) rememberIfPossible(payment, new URL(orderPage, location.href).pathname);
   location.assign(link);
 }
 

@@ -52,9 +52,8 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     const timer = setTimeout(watch.start, wait + 1000);
     onCleanup(() => clearTimeout(timer));
   });
-  // The server does not know the customer's time zone.
-  const [inBrowser, setInBrowser] = createSignal(false);
-  onMount(() => setInBrowser(true));
+  const [timeZoneKnown, setTimeZoneKnown] = createSignal(false);
+  onMount(() => setTimeZoneKnown(true));
   onMount(async () => {
     if (p().method === "cod" || p().method === "bank_transfer") return;
     watch.start();
@@ -103,7 +102,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const message = () => {
     const note = confirming() && open() ? "order.payment_confirming" : paymentNote(p());
     const from = againFrom();
-    if (from && !inBrowser()) return null;
+    if (from && !timeZoneKnown()) return null;
     const at = { hour: "2-digit", minute: "2-digit" } as const;
     const time = from ? new Date(from).toLocaleTimeString(document.documentElement.lang, at) : "";
     return note && t(m, note, { time });
