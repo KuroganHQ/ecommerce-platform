@@ -1,6 +1,6 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefront-sdk/types";
-import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
 import { paymentNote } from "../lib/payment-note";
 import { afterNewAttempt, leaveToPay } from "../lib/payment-return";
@@ -46,12 +46,6 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     reload: loadAgain,
   });
   const againFrom = () => p().at_bank?.again_from;
-  createEffect(() => {
-    const wait = Date.parse(againFrom() ?? "") - Date.now();
-    if (!(wait > 0)) return;
-    const timer = setTimeout(watch.start, wait + 1000);
-    onCleanup(() => clearTimeout(timer));
-  });
   const [timeZoneKnown, setTimeZoneKnown] = createSignal(false);
   onMount(() => setTimeZoneKnown(true));
   onMount(async () => {

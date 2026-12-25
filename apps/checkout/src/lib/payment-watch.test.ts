@@ -90,3 +90,15 @@ test("the page loads again once the difference of a change is paid", async () =>
   expect(p.reload).toHaveBeenCalledOnce();
   expect(p.read).toHaveBeenCalledTimes(2);
 });
+
+const atBank = { ...payment("old"), at_bank: { accepted: false } } as OrderPayment;
+
+test("a payment at the bank is watched for an hour, after 3 minutes twice a minute", async () => {
+  const p = page(Array(1_000).fill(atBank), atBank);
+  await vi.advanceTimersByTimeAsync(3 * 60_000);
+  expect(p.read).toHaveBeenCalledTimes(90);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(p.read).toHaveBeenCalledTimes(92);
+  await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+  expect(p.read).toHaveBeenCalledTimes(90 + 57 * 2);
+});
