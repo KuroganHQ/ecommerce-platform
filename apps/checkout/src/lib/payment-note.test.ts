@@ -25,6 +25,14 @@ describe("payment note", () => {
     expect(paymentNote({ ...waits, attempt })).toBe("order.payment_failed");
   });
 
+  it("says first that we are finding out about the payment once the time to pay is over", () => {
+    const over = { method: "stripe", checking_until: "2026-12-26T09:30:00Z" } as const;
+    expect(paymentNote({ ...over, status: "unpaid" })).toBe("order.payment_checking");
+    expect(paymentNote({ ...over, status: "failed" })).toBe("order.payment_checking");
+    const change = { id: "c" } as NonNullable<OrderPayment["change"]>;
+    expect(paymentNote({ ...over, status: "paid", change })).toBe("order.payment_checking");
+  });
+
   it("says what an open or finished payment needs", () => {
     expect(paymentNote({ status: "paid", method: "cod" })).toBe("order.payment_paid");
     expect(paymentNote({ status: "unpaid", method: "cod" })).toBe("order.cod_note");

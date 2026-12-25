@@ -157,10 +157,21 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 {(state) => <Badge tone="warning">{t(`returnStates.${state()}`)}</Badge>}
               </Show>
             </span>
-            <Show when={order().status === "pending" && order().payment.expires_at}>
+            <Show
+              when={order().payment.checking_until}
+              fallback={
+                <Show when={order().status === "pending" && order().payment.expires_at}>
+                  {(until) => (
+                    <span class="text-balance">
+                      {t("orders.payUntil", { date: formatDateTime(until()) })}
+                    </span>
+                  )}
+                </Show>
+              }
+            >
               {(until) => (
                 <span class="text-balance">
-                  {t("orders.payUntil", { date: formatDateTime(until()) })}
+                  {t("orders.checkingUntil", { date: formatDateTime(until()) })}
                 </span>
               )}
             </Show>

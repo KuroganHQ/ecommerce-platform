@@ -313,6 +313,7 @@
   "order.payment_status.unpaid": "Unpaid",
   "order.payment_waiting": "Waiting for the payment to be confirmed…",
   "order.payment_confirming": "Your bank is confirming the payment. Do not pay again. It can take a while, and you will find the result on this page later.",
+  "order.payment_checking": "The time to pay is over. We are finding out whether your payment arrived. Do not pay again; you will find the result on this page.",
   "order.payment_not_loaded": "The payment could not be loaded. Open this order again later. Do not order again.",
   "order.pickup_point": "Pickup point",
   "order.placed_at": "Placed",

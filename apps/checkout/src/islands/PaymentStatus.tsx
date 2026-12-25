@@ -28,6 +28,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const [confirming, setConfirming] = createSignal(false);
   const base = `/_p/orders/${props.order}`;
   const open = () =>
+    !p().checking_until &&
     p().attempt?.status === "pending" &&
     (Boolean(p().change) || p().status === "unpaid" || p().status === "authorized");
 
