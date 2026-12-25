@@ -3,7 +3,7 @@ import { labelPdf } from "./pdf.ts";
 
 /**
  * DPD Czechia GeoAPI stand-in, written from https://geoapi.dpd.cz/v1/openapi and
- * https://geoapi.dpd.cz/public-docs/docs/basic-flows. DPD lists no error codes, so all but
+ * https://geoapi.dpd.cz/public-docs/docs/basic-flows, tracking from /v2/openapi. DPD lists no error codes, so all but
  * the one for a missing key are made up here.
  */
 const KEY = "demo-dpd";
@@ -16,10 +16,11 @@ interface Parcel {
   reference: string;
   lines: string;
   isPrinted: boolean;
+  events: object[];
 }
 const parcels = new Map<string, Parcel>();
 let nextId = 1;
-const OPERATIONS = ["me", "create", "label"];
+const OPERATIONS = ["me", "create", "label", "track"];
 interface Next {
   status?: number;
   lose?: boolean;
@@ -60,6 +61,18 @@ function wrongFields(shipment: Record<string, unknown>, at: number) {
     refuse("receiver -> address -> country", "Required");
   if (record(shipment.services).notification && !filled(contact.phone) && !filled(contact.email))
     refuse("receiver -> info -> contact", "Phone or email is required");
+  const { cashOnDelivery } = record(shipment.services);
+  if (cashOnDelivery) {
+    const cash = record(cashOnDelivery);
+    const currency = record(address.country).isoAlpha2 === "SK" ? "EUR" : "CZK";
+    if (
+      cash.currency !== currency ||
+      cash.payment !== "CashOrCard" ||
+      !(Number(cash.amountCents) > 0) ||
+      String(cash.variableSymbol ?? "").length > 10
+    )
+      refuse("services -> cashOnDelivery", "Invalid cash on delivery");
+  }
   if (!Array.isArray(shipment.parcels) || shipment.parcels.length !== 1)
     refuse("parcels", "One parcel is required");
   return wrong;
@@ -93,6 +106,7 @@ async function create(c: Context) {
         reference: String(record(shipment.references).ref1 ?? ""),
         lines: printedLines(record(shipment.receiver)),
         isPrinted: false,
+        events: [],
       };
       parcels.set(parcel.number, parcel);
       return {
@@ -115,6 +129,13 @@ async function label(c: Context) {
   parcel.isPrinted = true;
   const pdf = labelPdf("DPD (mock)", parcel.number, parcel.lines);
   return c.body(pdf.toString("base64"), 200, { "content-type": "application/pdf" });
+}
+
+function track(c: Context) {
+  const parcel = parcels.get(c.req.param("number") ?? "");
+  if (!parcel) return problem(c, 404, "ParcelNotFoundError");
+  const parcelInfo = { parcelId: parcel.id, parcelNumber: parcel.number };
+  return c.json({ parcelInfo, parcelEvents: parcel.events });
 }
 
 function me(c: Context) {
@@ -151,6 +172,19 @@ export function dpdCzRoutes(app: Hono) {
   app.get("/dpd-cz/v1/me", (c) => answer(c, "me", () => me(c)));
   app.post("/dpd-cz/v1/shipments", (c) => answer(c, "create", () => create(c)));
   app.post("/dpd-cz/v1/parcels/:number/labels", (c) => answer(c, "label", () => label(c)));
+  app.get("/dpd-cz/v2/parcels/:number/tracking", (c) => answer(c, "track", () => track(c)));
+  app.post("/dpd-cz/_parcels/:number/events", async (c) => {
+    const parcel = parcels.get(c.req.param("number"));
+    if (!parcel || parcel.events.length >= 100) return c.json({ error: "Unknown parcel" }, 404);
+    const { statusCode, back } = record(await c.req.json().catch(() => null));
+    parcel.events.push({
+      id: String(parcel.events.length + 1),
+      status: { statusCode: String(statusCode), description: `Stav ${statusCode}` },
+      service: { code: back === true ? "300" : "327" },
+      createdAt: new Date(Date.now() + parcel.events.length).toISOString(),
+    });
+    return c.json(parcel);
+  });
   app.get("/dpd-cz/_parcels", (c) => c.json([...parcels.values()]));
   app.post("/dpd-cz/_next/:operation", async (c) => {
     const operation = c.req.param("operation");

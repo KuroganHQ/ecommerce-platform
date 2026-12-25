@@ -157,7 +157,7 @@ impl CarrierKind {
             Self::Packeta | Self::Ppl => true,
             Self::Gls => gls::cash_currency(country) == currency,
             Self::Inpost => country == "PL" && currency == Currency::Pln.code(),
-            Self::DpdCz => false,
+            Self::DpdCz => dpd_cz::cash_currency(country) == currency,
         }
     }
 
@@ -492,7 +492,7 @@ impl Carriers {
             CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
             CarrierKind::Gls => gls::track(self, &account.settings, number).await,
             CarrierKind::Inpost => inpost::track(self, &account.settings, carrier_ref).await,
-            CarrierKind::DpdCz => Ok(dpd_cz::track()),
+            CarrierKind::DpdCz => dpd_cz::track(self, &account.settings, carrier_ref).await,
         }
     }
 }

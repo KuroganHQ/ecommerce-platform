@@ -24,6 +24,7 @@ const ADDRESS: &str = "address_id";
 /// DPD cuts a longer name, street or town of the recipient on its PDF label.
 const PRINTED: usize = 31;
 const MAX_DETAIL: usize = 35;
+const MAX_WEIGHT_G: i64 = 31_500;
 
 const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field {
     Field {
@@ -88,6 +89,14 @@ fn told(code: &'static str, detail: &str) -> Error {
     }
 }
 
+fn limit(code: &'static str, detail: &str, limit: &str) -> Error {
+    Error::Field {
+        code,
+        detail: format!("{NAME}: {detail}"),
+        field: limit.to_owned(),
+    }
+}
+
 fn name_refused() -> Error {
     told("dpd_name_refused", "the name of the recipient was refused")
 }
@@ -133,7 +142,7 @@ async fn send(
     let mut key = HeaderValue::from_str(s.get(API_KEY))
         .map_err(|_| Error::Internal("stored DPD key".into()))?;
     key.set_sensitive(true);
-    let url = format!("{}/v1/{path}", c.dpd_cz_url);
+    let url = format!("{}/{path}", c.dpd_cz_url);
     let req = match body {
         Some(body) => c.http.post(url).json(body),
         None => c.http.get(url),
@@ -195,7 +204,7 @@ struct OwnAddress {
 
 /// DPD repeats the key in this answer, so nothing of it goes into an error or a log.
 pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
-    let answer = send(c, s, "me", None, 1024 * 1024)
+    let answer = send(c, s, "v1/me", None, 1024 * 1024)
         .await?
         .map_err(|_| super::rejected(NAME, "the account was refused"))?;
     let address = address_id(s)?;
@@ -274,6 +283,34 @@ fn address(req: &ShipmentRequest) -> Result<Value, Error> {
     Ok(address)
 }
 
+pub(crate) fn cash_currency(country: &str) -> &'static str {
+    match country {
+        "SK" => "EUR",
+        _ => "CZK",
+    }
+}
+
+fn cash(req: &ShipmentRequest, minor: i64) -> Result<Value, Error> {
+    let currency = cash_currency(&req.country);
+    if req.currency != currency {
+        let detail = format!("cash on delivery there is in {currency}");
+        return Err(told("cod_currency_refused", &detail));
+    }
+    let (amount, max, words) = match currency {
+        "EUR" => (minor, 250_000, "2\u{a0}500 EUR"),
+        _ => ((minor + 50) / 100 * 100, 5_000_000, "50\u{a0}000 CZK"),
+    };
+    if amount > max {
+        let detail = "more than DPD collects in cash";
+        return Err(limit("cod_over_limit", detail, words));
+    }
+    let mut cash = json!({ "amountCents": amount, "currency": currency, "payment": "CashOrCard" });
+    if req.reference.len() <= 10 && req.reference.bytes().all(|b| b.is_ascii_digit()) {
+        cash["variableSymbol"] = json!(req.reference);
+    }
+    Ok(cash)
+}
+
 #[derive(Deserialize)]
 struct Created {
     parcels: Vec<CreatedParcel>,
@@ -298,8 +335,9 @@ pub(crate) async fn announce(
     if !MODULE.countries.contains(&req.country.as_str()) {
         return Err(super::rejected(NAME, "delivers to Czechia and Slovakia"));
     }
-    if req.cod_minor.is_some() {
-        return Err(super::rejected(NAME, "cash on delivery is not possible"));
+    if req.weight_g > MAX_WEIGHT_G {
+        let detail = "too heavy for DPD";
+        return Err(limit("parcel_too_heavy", detail, "31\u{a0}500 g"));
     }
     let name = req.company.as_deref().unwrap_or(&req.recipient_name);
     let words: Vec<_> = name.split_whitespace().collect();
@@ -314,6 +352,10 @@ pub(crate) async fn announce(
     if let Some(phone) = req.phone.as_deref().filter(|p| !p.trim().is_empty()) {
         info["contact"]["phone"] = json!(phone);
     }
+    let mut services = json!({ "notification": true });
+    if let Some(minor) = req.cod_minor {
+        services["cashOnDelivery"] = cash(req, minor)?;
+    }
     let body = json!([{
         "customer": { "dsw": s.get(CUSTOMER) },
         "shipmentType": "Standard",
@@ -324,9 +366,9 @@ pub(crate) async fn announce(
             "weightGrams": req.weight_g,
             "references": { "ref1": req.reference },
         }],
-        "services": { "notification": true },
+        "services": services,
     }]);
-    let answer = send(c, s, "shipments", Some(&body), 256 * 1024)
+    let answer = send(c, s, "v1/shipments", Some(&body), 256 * 1024)
         .await?
         .map_err(|problem| refusal(&problem))?;
     let created: Vec<Created> = parse(&answer)?;
@@ -353,7 +395,7 @@ pub(crate) async fn label(
         "printType": "PDF",
         "printProperties": { "pageSize": "A6", "labelsPerPage": 1 },
     });
-    let path = format!("parcels/{number}/labels");
+    let path = format!("v1/parcels/{number}/labels");
     let answer = send(c, s, &path, Some(&body), MAX_LABEL_BYTES)
         .await?
         .map_err(|problem| carrier_refused(format!("{}, {number}", problem.code)))?;
@@ -383,8 +425,69 @@ pub(crate) fn delete() -> Error {
     super::rejected(NAME, "cannot cancel a label")
 }
 
-pub(crate) fn track() -> (Tracked, String) {
-    (Tracked::Announced, String::new())
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tracking {
+    parcel_events: Vec<Event>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Event {
+    status: Status,
+    created_at: String,
+    service: Option<Service>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    status_code: String,
+    description: String,
+}
+
+#[derive(Deserialize)]
+struct Service {
+    code: String,
+}
+
+impl Event {
+    /// GeoAPI lists no codes. These stand in DPD Czechia's guide to its older Product API, 2019.
+    fn state(&self) -> Option<Tracked> {
+        let service = self.service.as_ref().map(|s| s.code.as_str());
+        match (self.status.status_code.as_str(), service) {
+            (_, Some("298" | "299" | "300" | "301")) => Some(Tracked::Returned),
+            ("13", _) => Some(Tracked::Delivered),
+            ("02" | "03" | "04" | "05" | "06" | "08" | "09" | "10" | "14" | "18" | "23", _) => {
+                Some(Tracked::InTransit)
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(crate) async fn track(
+    c: &Carriers,
+    s: &Settings,
+    number: &str,
+) -> Result<(Tracked, String), Error> {
+    let path = format!("v2/parcels/{number}/tracking");
+    let answer = send(c, s, &path, None, 1024 * 1024)
+        .await?
+        .map_err(|problem| refusal(&problem))?;
+    let events = parse::<Tracking>(&answer)?.parcel_events;
+    for event in events.iter().filter(|e| e.state().is_none()) {
+        let code = &event.status.status_code;
+        tracing::warn!(code, "DPD reports a status we do not know");
+    }
+    let has = |state| events.iter().any(|e| e.state() == Some(state));
+    let state = [Tracked::Returned, Tracked::Delivered, Tracked::InTransit]
+        .into_iter()
+        .find(|state| has(*state))
+        .unwrap_or(Tracked::Announced);
+    let words = events.iter().max_by_key(|e| &e.created_at);
+    let words = words.map_or("", |e| e.status.description.as_str());
+    Ok((state, words.chars().take(200).collect()))
 }
 
 #[cfg(test)]
