@@ -182,9 +182,9 @@ async fn a_success_between_the_answer_and_the_second_lock_wins(db: PgPool) {
     for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
-        let paid = c.says(provider, placed.id, News::Paid);
+        let paid = Box::pin(c.says(provider, placed.id, News::Paid));
         let expired = provider
-            .after_cancel_before_answer(&c, &reference, c.expire(), paid)
+            .after_cancel_before_answer(&c, &reference, Box::pin(c.expire()), paid)
             .await;
         assert_eq!(expired, 0);
         assert_eq!(c.order_payment_exception(placed.id).await, PAID);
