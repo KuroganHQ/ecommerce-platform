@@ -21,9 +21,8 @@ const NAME: &str = "DPD";
 const API_KEY: &str = "api_key";
 const CUSTOMER: &str = "customer_number";
 const ADDRESS: &str = "address_id";
-/// DPD cuts a longer name, street or town of the recipient on its PDF label.
+/// DPD cuts a longer line of the recipient on its PDF label.
 const PRINTED: usize = 31;
-const MAX_DETAIL: usize = 35;
 const MAX_WEIGHT_G: i64 = 31_500;
 
 const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field {
@@ -249,7 +248,7 @@ fn street_lines(line: &str) -> Option<(String, Option<String>, Option<String>)> 
     let is_number = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit()) && !w.ends_with('.');
     let at = 1 + words.iter().skip(1).position(is_number)?;
     let (street, rest) = (words[..at].join(" "), words[at + 1..].join(" "));
-    (fits(&street) && fits(words[at]) && rest.chars().count() <= MAX_DETAIL).then(|| {
+    (fits(&street) && fits(words[at]) && fits(&rest)).then(|| {
         let number = words[at].trim_end_matches(',').to_owned();
         (
             street,
@@ -530,6 +529,7 @@ mod tests {
                 some("17. listopadu", "1790/5", Some("vchod C, 3. patro")),
             ),
             ("Náměstí Československých legionářů 12, byt 4", None),
+            ("Dlhá 12, zadný vchod cez dvorček, byt 1234", None),
             ("Náměstí Prezidenta Masaryka Prvního", None),
             ("28 pluku", Some(("28 pluku".into(), None, None))),
         ] {
