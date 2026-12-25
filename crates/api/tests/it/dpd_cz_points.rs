@@ -65,7 +65,9 @@ impl Points {
             Ok::<_, StatusCode>(axum::Json(json!({"code": 200, "data": {"items": items}})))
         };
         let single = |Query(q): Query<HashMap<String, String>>| async move {
-            let items = one()?;
+            let mut items = one()?;
+            let abroad = q.get("crossboarder").is_some_and(|c| c == "1");
+            items.retain(|p| abroad || p["country_id"] == 203);
             let found = items.into_iter().find(|p| p["id"] == q["id"].as_str());
             Ok::<_, StatusCode>(axum::Json(match found {
                 Some(point) => json!({"code": 200, "data": point}),
@@ -184,4 +186,24 @@ async fn a_closed_point_of_dpd_is_refused_and_an_outage_costs_only_the_cash(db: 
         (422, "cod_not_at_this_point")
     );
     assert_eq!(c.place(&cart, "k").await.0, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_slovak_point_of_dpd_is_chosen_and_ordered(db: PgPool) {
+    let (c, _points) = setup(db).await;
+    c.delivers_to_slovakia_too().await;
+    let cart = c.cart(None).await;
+    let home = json!({"billing": {"name": "Jana Nováková", "street": "Dlhá 12",
+                      "city": "Košice", "postal_code": "040 01", "country": "SK"}});
+    assert_eq!(c.put(&cart, "addresses", home).await.0, StatusCode::OK);
+    let mut point = gls_points::chosen(SLOVAK);
+    point["country"] = json!("SK");
+    let choice = json!({"method_id": c.point, "pickup_point": point});
+    let slovak = c.put(&cart, "shipping", choice).await;
+    assert_eq!(slovak.0, StatusCode::OK, "{}", slovak.1);
+    assert_eq!(c.pay(&cart, "bank_transfer").await.0, StatusCode::OK);
+    let placed = c.place(&cart, "k").await;
+    assert_eq!(placed.0, StatusCode::CREATED, "{}", placed.1);
+    let stored = c.stored().await;
+    assert_eq!([&stored["id"], &stored["country"]], [SLOVAK, "SK"]);
 }

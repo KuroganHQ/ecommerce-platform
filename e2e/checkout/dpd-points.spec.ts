@@ -30,7 +30,9 @@ test("a shopper orders to a DPD box and pays cash there, without a phone number"
   await expect(box).toContainText("Nonstop");
   await box.click();
   await expect(page.getByTestId("pickup-point")).toContainText("Zkušební 12");
-  await page.getByRole("radio", { name: /Dobírka/ }).check();
+  const cash = page.getByRole("radio", { name: /Dobírka/ });
+  await expect(cash).toHaveAccessibleName(/V boxu DPD zaplatíte online/);
+  await cash.check();
   await acceptAndPlace(page);
   await page.waitForURL(/\/o\//);
   expect(sql(`SELECT pickup_point->>'id' FROM orders WHERE email = '${EMAIL}'`)).toBe("CZ90002");

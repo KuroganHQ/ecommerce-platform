@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 struct Dpd {
     items: Vec<Value>,
     lists: usize,
-    singles: usize,
     down: bool,
 }
 
@@ -95,9 +94,13 @@ async fn serve(items: Vec<Value>, timing: Timing) -> (PickupPoints, Shared) {
         )
     };
     let single = move |Query(q): Query<HashMap<String, String>>| async move {
-        let mut dpd = one.lock().unwrap();
-        dpd.singles += 1;
-        let found = dpd.items.iter().find(|p| p["id"] == q["id"].as_str());
+        let dpd = one.lock().unwrap();
+        let abroad = q.get("crossboarder").is_some_and(|c| c == "1");
+        let mut asked = dpd
+            .items
+            .iter()
+            .filter(|p| abroad || p["country_id"] == 203);
+        let found = asked.find(|p| p["id"] == q["id"].as_str());
         let missing = json!({"status": "error", "code": 404, "message": "Parcel shop not found"});
         let body = found.map_or(missing, |p| json!({"status": "ok", "code": 200, "data": p}));
         answer(&dpd, body)
@@ -199,12 +202,15 @@ async fn one_point_is_asked_for_itself_and_never_loads_the_list() {
     let items = vec![
         point("CZ10001", &[]),
         point("CZ10003", &[("pickup_allowed", json!(0))]),
+        point("SK10001", &[]),
     ];
     let (points, dpd) = serve(items, Timing::dpd_cz()).await;
     let Lookup::Known(known) = points.find("CZ", "CZ10001").await else {
         panic!("not found")
     };
     assert_eq!(known.place.street, "Vzorová 67/3");
+    let slovak = points.find("SK", "SK10001").await;
+    assert!(matches!(slovak, Lookup::Known(p) if p.place.country == "SK"));
     for (country, id) in [
         ("CZ", "CZ10003"),
         ("CZ", "CZ99999"),

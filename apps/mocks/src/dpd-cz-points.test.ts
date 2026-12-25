@@ -28,7 +28,9 @@ test("the list has the points of one country, Czechia without a number", async (
 });
 
 test("one point is found by its ID, closes, and the server can fail", async () => {
-  const one = (id: string) => get(`GetParcelShopById?id=${id}`);
+  const one = (id: string) => get(`GetParcelShopById?id=${id}&crossboarder=1`);
+  expect((await get("GetParcelShopById?id=SK90001")).body.code, "only Czechia").toBe(404);
+  expect((await get("GetParcelShopById?id=CZ90001")).body.code).toBe(200);
   expect((await one("SK90001")).body).toMatchObject({ code: 200, data: { id: "SK90001" } });
   const unknown = await one("CZ1");
   expect([unknown.status, unknown.body.code]).toEqual([200, 404]);

@@ -181,7 +181,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn put(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn put(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
         let path = format!("/storefront/v1/checkout/{step}");
         self.step(cart, Call::put(&path, body)).await
     }
@@ -198,7 +198,7 @@ impl Ctx {
         cart
     }
 
-    async fn delivers_to_slovakia_too(&self) {
+    pub(crate) async fn delivers_to_slovakia_too(&self) {
         let mut tx = platform::db::tenant_tx(&self.runtime, self.phone.shop.tenant)
             .await
             .unwrap();
