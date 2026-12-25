@@ -13,6 +13,7 @@ mod checkout_access;
 mod consent;
 mod customers;
 mod domains;
+mod dpd_points;
 mod e_invoice;
 mod experiment_estimate;
 mod experiment_guardrails;
