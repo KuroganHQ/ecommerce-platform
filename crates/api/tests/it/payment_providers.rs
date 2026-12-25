@@ -132,6 +132,10 @@ impl StandIn {
             while *arrived.lock().unwrap() < all {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
+            if matches!(self, Self::Payu) {
+                let second_start_gets_to_its_wait = Duration::from_millis(500);
+                tokio::time::sleep(second_start_gets_to_its_wait).await;
+            }
             drop(held);
         };
         tokio::join!(starts, answer).0
