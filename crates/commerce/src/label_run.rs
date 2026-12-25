@@ -137,7 +137,7 @@ impl Run<'_> {
         if let Some(parcel) = &self.parcel
             && let Err(e) = self.carriers.delete(self.account, parcel).await
         {
-            tracing::warn!(shipment = %self.shipment, error = %e, "parcel of a cancelled label is still at the carrier");
+            return crate::fulfillment::parcel_left(self.shipment, parcel, &e);
         }
         Error::Conflict {
             code: "label_cancelled",

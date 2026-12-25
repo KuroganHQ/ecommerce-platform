@@ -343,10 +343,12 @@ async fn cancel_order(
     } else {
         parse_json(&body)?
     };
-    let shipment = in_tx(&s, staff.tenant_id, async |tx| {
-        fulfillment::live(tx, id).await
-    })
-    .await?;
+    let last_cancelled = || {
+        in_tx(&s, staff.tenant_id, async |tx| {
+            fulfillment::last_cancelled(tx, id).await
+        })
+    };
+    let before = last_cancelled().await?.map(|p| p.id);
     let outcome = refunds::cancel(
         &s.db,
         &s.checkout.payments,
@@ -356,10 +358,17 @@ async fn cancel_order(
         id,
         &input,
     )
-    .await?;
-    if let (Some(c), Some(shipment)) = (&s.carriers, &shipment) {
-        fulfillment::withdraw_parcel(&s.db, c, staff.tenant_id, shipment).await?;
-    }
+    .await;
+    let withdrawn = async {
+        let cancelled = last_cancelled().await?.filter(|p| Some(p.id) != before);
+        if let (Some(c), Some(cancelled)) = (&s.carriers, &cancelled) {
+            fulfillment::withdraw_parcel(&s.db, c, staff.tenant_id, cancelled).await?;
+        }
+        Ok::<_, Error>(())
+    };
+    let withdrawn = withdrawn.await;
+    let outcome = outcome?;
+    withdrawn?;
     Ok(Json(outcome))
 }
 

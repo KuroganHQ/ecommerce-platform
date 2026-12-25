@@ -113,7 +113,7 @@ pub async fn shipments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Shipment
 }
 
 /// The order's live (non-cancelled) shipment.
-pub async fn live(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<ShipmentView>, Error> {
+pub(crate) async fn live(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<ShipmentView>, Error> {
     Ok(shipments(tx, order_id)
         .await?
         .into_iter()
@@ -553,6 +553,15 @@ pub async fn cancel_label(
     Ok(s)
 }
 
+pub async fn last_cancelled(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+) -> Result<Option<ShipmentView>, Error> {
+    let mut all = shipments(tx, order_id).await?;
+    all.retain(|s| s.status == ShipmentStatus::Cancelled);
+    Ok(all.pop())
+}
+
 pub async fn withdraw_parcel(
     db: &sqlx::PgPool,
     carriers: &Carriers,
@@ -563,20 +572,26 @@ pub async fn withdraw_parcel(
     let (Some(kind), Some(parcel)) = (kind, &cancelled.carrier_ref) else {
         return Ok(());
     };
-    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let account = carriers::account(&mut tx, carriers, kind).await?;
-    tx.commit().await?;
-    let Err(e) = carriers.delete(&account, parcel).await else {
-        return Ok(());
+    let deleted = async {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let account = carriers::account(&mut tx, carriers, kind).await?;
+        tx.commit().await?;
+        carriers.delete(&account, parcel).await
     };
-    tracing::warn!(shipment = %cancelled.id, error = %e, "parcel of a cancelled label is still at the carrier");
-    Err(Error::Conflict {
+    deleted
+        .await
+        .map_err(|e| parcel_left(cancelled.id, parcel, &e))
+}
+
+pub(crate) fn parcel_left(shipment: Uuid, parcel: &str, e: &Error) -> Error {
+    tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
+    Error::Conflict {
         code: "parcel_left_at_carrier",
         detail: format!(
             "the label is cancelled here, but the carrier still has the parcel: delete parcel \
              {parcel} in its portal"
         ),
-    })
+    }
 }
 
 // ---------------------------------------------------------------------------------------
