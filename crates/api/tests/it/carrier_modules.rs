@@ -356,6 +356,7 @@ async fn only_an_admin_with_a_fresh_login_changes_carriers_of_their_own_shop(db:
     c.save("packeta", account(GOOD)).await;
     c.check("packeta").await;
     c.switch("packeta", true).await;
+    c.switch("packeta", false).await;
     let neighbour = sign(&claims("neighbour"));
     let (_, body, _) = Call::get("/admin/v1/modules")
         .token(&neighbour)
@@ -365,6 +366,7 @@ async fn only_an_admin_with_a_fresh_login_changes_carriers_of_their_own_shop(db:
     for m in body["items"].as_array().unwrap() {
         assert_eq!(m["settings"], json!({}));
         assert_eq!(m["check"], Value::Null);
+        assert_eq!(m["enabled"], m["group"] == "delivery", "as before");
     }
 }
 

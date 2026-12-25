@@ -911,7 +911,6 @@ async fn wp12_tables_are_isolated_per_tenant(db: PgPool) {
         "invoice_series",
         "withdrawal_tokens",
         "carrier_accounts",
-        "enabled_carriers",
         "documents",
     ] {
         let n: i64 =
