@@ -1659,7 +1659,7 @@ export interface components {
             width: number;
         };
         AtBank: {
-            /** @description The bank accepted the payment and the money is on its way. */
+            /** @description The payment was accepted and the money is on its way. */
             accepted: boolean;
             /**
              * Format: date-time

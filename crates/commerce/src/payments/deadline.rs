@@ -7,9 +7,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{
-    OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments, take_agreed,
-};
+use super::{OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments, take_agreed};
 use crate::storefront::PublicUrls;
 use crate::{checkout, order_edits, orders};
 

@@ -255,7 +255,7 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await expect(atBank).toBeVisible();
   const again = page.url();
   await page.getByRole("button", { name: "Pay, the money comes later" }).click();
-  await says(/peniaze sú na ceste. Neplaťte znova/).toBeVisible({ timeout: 90_000 });
+  await says(/peniaze sú na ceste. Neplaťte, prosím, znova/).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: /Zaplatiť|Pokračovať/ })).toHaveCount(0);
   await page.request.post(again, { form: { does: "pay" } });
   await expect(status).toHaveText("Zaplatené", { timeout: 150_000 });

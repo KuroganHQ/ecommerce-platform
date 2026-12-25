@@ -339,7 +339,7 @@
   "order.payment_waiting": "Čakáme na potvrdenie platby…",
   "order.payment_confirming": "Banka platbu potvrdzuje. Neplaťte znova. Môže to chvíľu trvať, výsledok nájdete neskôr na tejto stránke.",
   "order.payment_at_bank": "Platba môže v banke ešte prebiehať. Ak ste ju nedokončili, od {time} môžete zaplatiť znova.",
-  "order.payment_accepted": "Banka platbu prijala a peniaze sú na ceste. Neplaťte znova. Keď prídu, objednávku potvrdíme.",
+  "order.payment_accepted": "Platba bola prijatá a peniaze sú na ceste. Neplaťte, prosím, znova. Keď prídu, objednávku potvrdíme.",
   "payment_return.title": "Overujeme vašu platbu",
   "payment_return.text": "Stav objednávky nájdete cez odkaz v e-maile, ktorý sme vám poslali po objednaní.",
   "order.payment_checking": "Čas na zaplatenie vypršal. Zisťujeme, či vaša platba dorazila. Neplaťte znova, výsledok nájdete na tejto stránke.",

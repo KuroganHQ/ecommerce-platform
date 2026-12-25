@@ -26,7 +26,16 @@ impl Ctx {
         let secrets = Arc::new(SecretBox::new(&[5; 32]));
         let nowhere = || "http://127.0.0.1:1/x".to_owned();
         let sealed = Some(secrets.clone());
-        let carriers = Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), sealed).unwrap();
+        let carriers = Carriers::new(
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            sealed,
+        )
+        .unwrap();
         let account = [("client_id", "shop"), ("client_secret", "good")]
             .map(|(key, value)| (key.to_owned(), value.to_owned()))
             .into();

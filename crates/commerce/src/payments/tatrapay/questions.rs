@@ -14,9 +14,7 @@ use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::paypal::{self, settle::settle};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{
-    AttemptStatus, MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, is_final,
-};
+use crate::payments::{MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
 
 pub const ASK_JOB: &str = "payments.ask";
 pub const ASK_ALL_JOB: &str = "payments.ask_all";
