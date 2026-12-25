@@ -523,6 +523,12 @@ async fn check_editable(tx: &mut TenantTx, o: &OrderRow, agreed: &Agreed) -> Res
         _ => {}
     }
     let paid = is_paid(o);
+    if o.payment_status == "authorized" {
+        return Err(conflict(
+            "payment_on_its_way",
+            "the money for the order is on its way; wait until it is paid or fails",
+        ));
+    }
     if !paid && !matches!(o.payment_status.as_str(), "unpaid" | "failed") {
         return Err(conflict("order_refunded", "the money already went back"));
     }

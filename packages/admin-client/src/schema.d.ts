@@ -19815,7 +19815,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderEditPreview"];
                 };
             };
-            /** @description change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
+            /** @description change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported */
             409: {
                 headers: {
                     [name: string]: unknown;

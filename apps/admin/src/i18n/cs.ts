@@ -5344,6 +5344,8 @@ export const cs: Dictionary = {
       order_cancelled: "Objednávka je zrušená.",
       order_shipped: "Zásilka už odešla.",
       order_refunded: "Peníze se už zákazníkovi vrátily.",
+      payment_on_its_way:
+        "Peníze od zákazníka jsou na cestě. Počkejte, až bude objednávka zaplacená nebo platba selže.",
       cash_collected: "Dobírka je už vybraná. Místo toho vraťte peníze nebo objednávku zrušte.",
       label_exists: "Objednávka má štítek zásilky. Nejdřív štítek zrušte.",
       invoice_pending: "Faktura k objednávce se právě vystavuje. Zkuste to za chvíli.",

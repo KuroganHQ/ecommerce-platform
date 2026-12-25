@@ -5384,6 +5384,8 @@ export const en = {
       order_cancelled: "The order is cancelled.",
       order_shipped: "The parcel has already left.",
       order_refunded: "The money already went back to the customer.",
+      payment_on_its_way:
+        "The customer's money is on its way. Wait until the order is paid or the payment fails.",
       cash_collected: "The cash was already collected. Refund or cancel the order instead.",
       label_exists: "The order has a parcel label. Cancel the label first.",
       invoice_pending: "An invoice of this order is just being issued. Try again in a moment.",

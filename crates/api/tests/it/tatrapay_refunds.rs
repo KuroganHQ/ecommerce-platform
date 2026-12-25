@@ -98,6 +98,14 @@ async fn the_order_says_until_when_it_waits_for_accepted_money(db: PgPool) {
     assert_eq!(expected().await, None, "chosen, not accepted");
     c.bank_says(attempt, &reference, ("AUTH_DONE", "ACSP"))
         .await;
+    let changes = without(&c.order(placed.id).await, 0);
+    c.refused(
+        placed.id,
+        &changes,
+        StatusCode::CONFLICT,
+        "payment_on_its_way",
+    )
+    .await;
     let week = Duration::days(7) - Duration::minutes(5)..=Duration::days(7);
     assert!(week.contains(&expected().await.unwrap()));
     let over = "UPDATE orders SET payment_expires_at = now() - interval '2 days' WHERE id = $1";

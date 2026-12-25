@@ -63,6 +63,7 @@ const refusals = [
   "order_cancelled",
   "order_shipped",
   "order_refunded",
+  "payment_on_its_way",
   "cash_collected",
   "label_exists",
   "invoice_pending",
