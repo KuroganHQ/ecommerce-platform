@@ -14,7 +14,7 @@ interface Parcel {
   id: number;
   number: string;
   reference: string;
-  recipient: string;
+  lines: string;
   isPrinted: boolean;
 }
 const parcels = new Map<string, Parcel>();
@@ -65,6 +65,16 @@ function wrongFields(shipment: Record<string, unknown>, at: number) {
   return wrong;
 }
 
+/** The PDF has 31 characters for each line of the receiver. */
+function printedLines(receiver: Record<string, unknown>) {
+  const { name1, name2 } = record(receiver.info);
+  const { street, houseNumber, additionalInfo, city } = record(receiver.address);
+  return [name1, name2, street, houseNumber, additionalInfo, city]
+    .filter(filled)
+    .map((line) => String(line).slice(0, 31))
+    .join("\n");
+}
+
 async function create(c: Context) {
   const body: unknown = await c.req.json().catch(() => null);
   if (!Array.isArray(body) || !body.length || parcels.size + body.length > MAX_PARCELS)
@@ -81,7 +91,7 @@ async function create(c: Context) {
         id,
         number: `1381${String(id).padStart(10, "0")}`,
         reference: String(record(shipment.references).ref1 ?? ""),
-        recipient: String(record(record(shipment.receiver).info).name1),
+        lines: printedLines(record(shipment.receiver)),
         isPrinted: false,
       };
       parcels.set(parcel.number, parcel);
@@ -103,7 +113,7 @@ async function label(c: Context) {
   if (printType !== "PDF" || pageSize !== "A6" || labelsPerPage !== 1)
     return problem(c, 400, "ValidationError");
   parcel.isPrinted = true;
-  const pdf = labelPdf("DPD (mock)", parcel.number, parcel.recipient);
+  const pdf = labelPdf("DPD (mock)", parcel.number, parcel.lines);
   return c.body(pdf.toString("base64"), 200, { "content-type": "application/pdf" });
 }
 

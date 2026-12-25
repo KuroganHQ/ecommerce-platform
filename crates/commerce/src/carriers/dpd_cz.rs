@@ -21,7 +21,9 @@ const NAME: &str = "DPD";
 const API_KEY: &str = "api_key";
 const CUSTOMER: &str = "customer_number";
 const ADDRESS: &str = "address_id";
-const MAX_LINE: usize = 35;
+/// DPD cuts a longer name, street or town of the recipient on its PDF label.
+const PRINTED: usize = 31;
+const MAX_DETAIL: usize = 35;
 
 const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field {
     Field {
@@ -86,18 +88,38 @@ fn told(code: &'static str, detail: &str) -> Error {
     }
 }
 
-fn address_refused() -> Error {
-    told("parcel_address_refused", "check the address of the order")
+fn name_refused() -> Error {
+    told("dpd_name_refused", "the name of the recipient was refused")
+}
+
+fn street_refused() -> Error {
+    told("dpd_street_refused", "the street was refused")
+}
+
+fn city_refused() -> Error {
+    told("dpd_city_refused", "the town was refused")
+}
+
+fn postcode_refused() -> Error {
+    told("dpd_postcode_refused", "the postcode was refused")
 }
 
 fn refusal(problem: &Problem) -> Error {
-    if problem.path().contains("receiver") {
-        return address_refused();
+    match problem.path().rsplit(" -> ").next().unwrap_or_default() {
+        _ if !problem.path().contains("receiver") => carrier_refused(problem.code.clone()),
+        "name1" | "name2" => name_refused(),
+        "street" | "houseNumber" | "additionalInfo" => street_refused(),
+        "city" => city_refused(),
+        "postalCode" => postcode_refused(),
+        _ => told("dpd_recipient_refused", "the recipient was refused"),
     }
+}
+
+fn carrier_refused(why: String) -> Error {
     Error::Field {
         code: "carrier_refused",
         detail: format!("{NAME} refused the parcel"),
-        field: problem.code.chars().take(60).collect(),
+        field: why,
     }
 }
 
@@ -129,7 +151,11 @@ async fn send(
         401 | 403 => Err(told("carrier_login_refused", "the account was refused")),
         408 | 409 | 429 | 500.. => Err(super::unavailable(NAME, format!("HTTP {status}"))),
         _ => {
-            let problem: Problem = serde_json::from_slice(&answer).unwrap_or_default();
+            let mut problem: Problem = serde_json::from_slice(&answer).unwrap_or_default();
+            if problem.code.is_empty() {
+                problem.code = status.to_string();
+            }
+            problem.code.truncate(problem.code.floor_char_boundary(60));
             let (code, path) = (&problem.code, problem.path());
             tracing::warn!(status, code, path, "DPD refused a request");
             Ok(Err(problem))
@@ -191,48 +217,61 @@ fn address_id(s: &Settings) -> Result<i64, Error> {
     id.map_err(|_| Error::Internal("stored DPD address".into()))
 }
 
-fn two_lines(text: &str) -> Option<(String, Option<String>)> {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let fits = |s: &str| s.chars().count() <= MAX_LINE;
-    if fits(&text) {
-        return Some((text, None));
-    }
-    let (first, rest) = text
-        .rmatch_indices(' ')
-        .map(|(at, _)| text.split_at(at))
-        .find(|(first, _)| fits(first))?;
-    let rest = rest.trim_start();
-    fits(rest).then(|| (first.to_owned(), Some(rest.to_owned())))
+fn fits(line: &str) -> bool {
+    line.chars().count() <= PRINTED
 }
 
-fn address(req: &ShipmentRequest) -> Option<Value> {
-    let line = req.street.trim();
-    let (line, house) = match line.rsplit_once(char::is_whitespace) {
-        Some((street, house))
-            if line.chars().count() > MAX_LINE
-                && house.starts_with(|c: char| c.is_ascii_digit()) =>
-        {
-            (street, Some(house))
-        }
-        _ => (line, None),
-    };
-    let (street, more) = two_lines(line)?;
+fn two_lines(words: &[&str]) -> Option<(String, Option<String>)> {
+    let (first, rest) = (1..=words.len())
+        .rev()
+        .map(|n| (words[..n].join(" "), words[n..].join(" ")))
+        .find(|(first, _)| fits(first))?;
+    fits(&rest).then(|| (first, Some(rest).filter(|rest| !rest.is_empty())))
+}
+
+/// Street, house number and the rest. A line DPD prints whole goes as it is; which word of a
+/// longer one is the house number is never guessed from its place at the end.
+fn street_lines(line: &str) -> Option<(String, Option<String>, Option<String>)> {
+    let words: Vec<_> = line.split_whitespace().collect();
+    let line = words.join(" ");
+    if fits(&line) {
+        return Some((line, None, None));
+    }
+    let is_number = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit()) && !w.ends_with('.');
+    let at = 1 + words.iter().skip(1).position(is_number)?;
+    let (street, rest) = (words[..at].join(" "), words[at + 1..].join(" "));
+    (fits(&street) && fits(words[at]) && rest.chars().count() <= MAX_DETAIL).then(|| {
+        let number = words[at].trim_end_matches(',').to_owned();
+        (
+            street,
+            Some(number),
+            Some(rest).filter(|rest| !rest.is_empty()),
+        )
+    })
+}
+
+fn address(req: &ShipmentRequest) -> Result<Value, Error> {
+    let (street, number, detail) = street_lines(&req.street).ok_or_else(street_refused)?;
+    let city = req.city.trim();
+    if !fits(city) {
+        return Err(city_refused());
+    }
     let postcode: String = req.postal_code.split_whitespace().collect();
-    if req.city.chars().count() > MAX_LINE || !(3..=7).contains(&postcode.len()) {
-        return None;
+    if !(3..=7).contains(&postcode.len()) {
+        return Err(postcode_refused());
     }
     let mut address = json!({
         "street": street,
-        "city": req.city,
+        "city": city,
         "postalCode": postcode,
         "country": { "isoAlpha2": req.country },
     });
-    for (key, value) in [("houseNumber", house), ("additionalInfo", more.as_deref())] {
+    for (key, value) in [("houseNumber", number), ("additionalInfo", detail)] {
         if let Some(value) = value {
             address[key] = json!(value);
         }
     }
-    Some(address)
+    Ok(address)
 }
 
 #[derive(Deserialize)]
@@ -263,7 +302,8 @@ pub(crate) async fn announce(
         return Err(super::rejected(NAME, "cash on delivery is not possible"));
     }
     let name = req.company.as_deref().unwrap_or(&req.recipient_name);
-    let (name1, name2) = two_lines(name).ok_or_else(address_refused)?;
+    let words: Vec<_> = name.split_whitespace().collect();
+    let (name1, name2) = two_lines(&words).ok_or_else(name_refused)?;
     let mut info = json!({
         "name1": name1,
         "contact": { "person": req.recipient_name, "email": req.email },
@@ -278,7 +318,7 @@ pub(crate) async fn announce(
         "customer": { "dsw": s.get(CUSTOMER) },
         "shipmentType": "Standard",
         "sender": { "it4emId": address_id(s)? },
-        "receiver": { "info": info, "address": address(req).ok_or_else(address_refused)? },
+        "receiver": { "info": info, "address": address(req)? },
         "references": { "ref1": super::gls::reference(req) },
         "parcels": [{
             "weightGrams": req.weight_g,
@@ -316,7 +356,7 @@ pub(crate) async fn label(
     let path = format!("parcels/{number}/labels");
     let answer = send(c, s, &path, Some(&body), MAX_LABEL_BYTES)
         .await?
-        .map_err(|problem| refusal(&problem))?;
+        .map_err(|problem| carrier_refused(format!("{}, {number}", problem.code)))?;
     Ok(Label {
         carrier_ref: number.clone(),
         tracking_number: number.clone(),
@@ -352,16 +392,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn breaks_a_long_line_at_a_word_and_refuses_what_two_lines_do_not_hold() {
+    fn a_name_breaks_at_a_word_into_two_printed_lines() {
+        let lines = |name: &str| two_lines(&name.split_whitespace().collect::<Vec<_>>());
         let two = |a: &str, b: &str| Some((a.to_owned(), Some(b.to_owned())));
-        let line = "Dlouhý název společnosti s ručením omezeným";
         assert_eq!(
-            two_lines(line),
-            two("Dlouhý název společnosti s ručením", "omezeným")
+            lines("Dlouhý název společnosti s ručením omezeným"),
+            two("Dlouhý název společnosti s", "ručením omezeným")
         );
-        assert_eq!(two_lines(" Jana  Nová "), Some(("Jana Nová".into(), None)));
-        assert_eq!(two_lines(&"x".repeat(36)), None);
-        assert_eq!(two_lines(&"slovo ".repeat(13)), None);
+        assert_eq!(lines(" Jana  Nová "), Some(("Jana Nová".into(), None)));
+        assert_eq!(lines(&"x".repeat(32)), None);
+        assert_eq!(lines(&"slovo ".repeat(11)), None);
+    }
+
+    #[test]
+    fn a_long_street_is_split_only_at_a_number_that_is_surely_one() {
+        let some = |s: &str, n: &str, d: Option<&str>| {
+            Some((s.to_owned(), Some(n.to_owned()), d.map(str::to_owned)))
+        };
+        for (line, sent) in [
+            (
+                "Dlouhá 12, byt 4",
+                Some(("Dlouhá 12, byt 4".into(), None, None)),
+            ),
+            (
+                "náměstí Prezidenta Masaryka 123/45",
+                some("náměstí Prezidenta Masaryka", "123/45", None),
+            ),
+            (
+                "Náměstí 28. října 1234/56a, byt 4",
+                some("Náměstí 28. října", "1234/56a", Some("byt 4")),
+            ),
+            (
+                "17. listopadu 1790/5, vchod C, 3. patro",
+                some("17. listopadu", "1790/5", Some("vchod C, 3. patro")),
+            ),
+            ("Náměstí Československých legionářů 12, byt 4", None),
+            ("Náměstí Prezidenta Masaryka Prvního", None),
+            ("28 pluku", Some(("28 pluku".into(), None, None))),
+        ] {
+            assert_eq!(street_lines(line), sent, "{line}");
+        }
     }
 
     #[test]

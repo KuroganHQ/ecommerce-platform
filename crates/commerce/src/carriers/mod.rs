@@ -175,6 +175,14 @@ impl CarrierKind {
         }
     }
 
+    /// Its parcel counts from the print on. The others take an unprinted one back.
+    pub(crate) fn forgets_an_unprinted_parcel(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost => false,
+            Self::DpdCz => true,
+        }
+    }
+
     pub(crate) fn after_a_cancellation_not_taken_back(self) -> (&'static str, &'static str) {
         match self {
             Self::Packeta | Self::Ppl | Self::Gls => (
