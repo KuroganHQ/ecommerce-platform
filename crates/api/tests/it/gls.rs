@@ -51,6 +51,9 @@ impl Gls {
                 if parcel["ClientNumber"] != 100_000_001 {
                     return json!({"ParcelInfoList": [], "PrepareLabelsError": error(27)});
                 }
+                if parcel["Content"].as_str().is_none_or(str::is_empty) {
+                    return json!({"ParcelInfoList": [], "PrepareLabelsError": error(33)});
+                }
                 self.last_id += 1;
                 let reference = parcel["ClientReference"].as_str().unwrap().to_owned();
                 let info = json!({"ClientReference": reference, "ParcelId": self.last_id});
@@ -440,14 +443,13 @@ async fn what_gls_cannot_take_is_refused_and_can_be_put_right(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_lost_answer_never_leaves_two_labels_or_a_dead_one(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
-    c.next(PREPARE, Next::Lost);
-    assert_eq!(c.label(&path).await.0, StatusCode::SERVICE_UNAVAILABLE);
-    c.next(PRINT, Next::Lost);
-    assert_eq!(c.label(&path).await.0, StatusCode::SERVICE_UNAVAILABLE);
-    c.next(DELETE, Next::Lost);
-    assert_eq!(c.label(&path).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    for method in [PREPARE, PRINT, DELETE] {
+        c.next(method, Next::Lost);
+        assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    }
     let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
     assert_eq!(detail["actions"]["create_label"], true);
+    assert_eq!(detail["shipments"][0]["carrier_status"], "label_not_loaded");
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_and_its_parcel(&id).await;
@@ -455,16 +457,24 @@ async fn a_lost_answer_never_leaves_two_labels_or_a_dead_one(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_label_gls_will_not_give_back_is_never_doubled(db: PgPool) {
-    let (c, _, path) = Ctx::ready(db).await;
+    let (c, id, path) = Ctx::ready(db).await;
     c.next(PRINT, Next::Lost);
     c.label(&path).await;
     c.next(DELETE, Next::Refused(6));
     let stuck = c.label(&path).await;
     assert_eq!(code(&stuck), (409, "label_lost_at_carrier"));
+    assert_eq!(stuck.1["field"], "1", "the parcel to delete");
+    c.next(DELETE, Next::Refused(6));
+    let many = json!({"kind": "labels", "order_ids": [id]});
+    let many = c.ok(Call::post("/admin/v1/documents", many)).await;
+    let failure = &many["failures"][0];
+    assert_eq!(failure["code"], "label_lost_at_carrier");
+    assert_eq!(failure["field"], "1");
     assert_eq!(c.calls(PREPARE), 1, "no second parcel on a guess");
     c.next(DELETE, Next::Refused(6));
     let cancelled = c.admin(Call::delete(&path)).await;
     assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
+    assert_eq!(cancelled.1["field"], "1");
     let again = c.label(&path).await;
     assert_eq!(again.0, StatusCode::CREATED, "{}", again.1);
 }
@@ -549,6 +559,28 @@ async fn cancelling_takes_the_parcel_back_at_gls(db: PgPool) {
     let cancel = format!("/admin/v1/orders/{id}/cancel");
     c.ok(Call::post(&cancel, json!({}))).await;
     assert!(c.gls.lock().unwrap().parcels.is_empty(), "with its order");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn gls_is_not_sold_where_it_does_not_deliver(db: PgPool) {
+    let (c, _, _) = Ctx::ready(db).await;
+    c.run("UPDATE markets SET country_codes = '{CZ,AT}'").await;
+    let methods = c.ok(Call::get("/admin/v1/shipping-methods")).await;
+    let methods = methods["items"].as_array().unwrap();
+    let gls = methods.iter().find(|m| m["carrier"] == "gls_address");
+    let mut order = c.phone.order("cod");
+    order["shipping"] = json!({"method_id": gls.unwrap()["id"]});
+    let offers = |checkout: &Value| checkout.to_string().contains("gls_address");
+    let (_, home) = c.phone.preview(&order).await;
+    assert!(offers(&home), "{home}");
+    let total = home["checkout"]["totals"]["total"]["amount_minor"].as_i64();
+
+    order["addresses"]["billing"]["country"] = json!("AT");
+    order["addresses"]["billing"]["postal_code"] = json!("1010");
+    let (_, abroad) = c.phone.preview(&order).await;
+    assert!(!offers(&abroad), "{abroad}");
+    let (status, body, _) = c.phone.create(&order, total.unwrap(), "abroad").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
