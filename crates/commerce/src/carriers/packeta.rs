@@ -47,7 +47,10 @@ pub(crate) const MODULE: Module = Module {
     normalize: |s| {
         let password = s.get(PASSWORD).to_ascii_lowercase();
         if !password.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err((PASSWORD, "the 32-character Packeta API password"));
+            return Err(super::refused(
+                PASSWORD,
+                "the 32-character Packeta API password",
+            ));
         }
         s.set(PASSWORD, password);
         Ok(())

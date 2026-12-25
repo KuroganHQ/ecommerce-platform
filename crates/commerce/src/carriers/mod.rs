@@ -68,8 +68,7 @@ pub struct Module {
     pub currencies: &'static [Currency],
     pub fields: &'static [Field],
     pub test_mode: bool,
-    /// Refuses with the key of the field and the reason.
-    pub(crate) normalize: fn(&mut Settings) -> Result<(), (&'static str, &'static str)>,
+    pub(crate) normalize: fn(&mut Settings) -> Result<(), Error>,
     pub(crate) public_key: fn(&Settings) -> Option<String>,
 }
 
@@ -252,12 +251,15 @@ fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
     format!("carrier:{tenant}:{}", carrier.as_str()).into_bytes()
 }
 
+pub(crate) fn refused(field: &str, detail: impl Into<String>) -> Error {
+    invalid("invalid_carrier_account", detail).in_field(field)
+}
+
 fn settings_from(
     module: &Module,
     mut values: BTreeMap<String, String>,
     stored: &Settings,
 ) -> Result<Settings, Error> {
-    let refuse = |detail: String| invalid("invalid_carrier_account", detail);
     let mut settings = Settings::default();
     for f in module.fields {
         let sent = values.remove(f.key).unwrap_or_default();
@@ -269,17 +271,20 @@ fn settings_from(
             continue;
         }
         if !(f.min_length..=f.max_length).contains(&value.chars().count()) {
-            return Err(
-                refuse(format!("{}-{} characters", f.min_length, f.max_length)).in_field(f.key),
-            );
+            return Err(refused(
+                f.key,
+                format!("{}-{} characters", f.min_length, f.max_length),
+            ));
         }
         settings.set(f.key, value.to_owned());
     }
     if let Some(key) = values.keys().next() {
-        return Err(refuse(format!("{key}: not a field of this carrier")));
+        return Err(invalid(
+            "invalid_carrier_account",
+            format!("{key}: not a field of this carrier"),
+        ));
     }
-    (module.normalize)(&mut settings)
-        .map_err(|(field, detail)| refuse(detail.to_owned()).in_field(field))?;
+    (module.normalize)(&mut settings)?;
     Ok(settings)
 }
 

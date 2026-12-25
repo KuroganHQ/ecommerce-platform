@@ -15,7 +15,6 @@ export function useModules() {
   }));
 }
 
-/** The keys come from the server; `every_module_has_its_texts_in_the_admin` proves the texts exist. */
 const text = (key: string) => t(key as TextKey);
 
 export const carrierName = (key: string) => text(`modules.${key}_name`);
