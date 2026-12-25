@@ -124,6 +124,12 @@ describe("the clean order page renders by the grant or by the placing checkout (
     }
     expectPlatformHeaders(res, "order page", "same-origin-allow-popups");
   });
+
+  test("a refused order page keeps the strict opener rule", async () => {
+    const res = await send(`${FRESH}/o/${ORDER_ID}`, NAVIGATE);
+    expect(res.status).toBe(404);
+    expectPlatformHeaders(res, "refused order page");
+  });
 });
 
 describe("the order page's API forwards only the credential its page token belongs to (C4)", () => {
