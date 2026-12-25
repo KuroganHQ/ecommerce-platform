@@ -12,7 +12,7 @@ use accounts::AccountCheck;
 
 use crate::carriers::{CarrierKind, Carriers, Field, Module};
 use crate::money::Currency;
-use crate::payments::{self, MethodKind, Payments, payu, tatrapay};
+use crate::payments::{self, MethodKind, Payments, paypal, payu, tatrapay};
 use crate::tax::EU_COUNTRIES;
 
 const PAYMENT_CURRENCIES: &[Currency] = &[
@@ -36,6 +36,7 @@ pub enum ModuleKind {
     Carrier(CarrierKind),
     Payu,
     Tatrapay,
+    Paypal,
 }
 
 impl From<CarrierKind> for ModuleKind {
@@ -47,7 +48,7 @@ impl From<CarrierKind> for ModuleKind {
 impl ModuleKind {
     pub fn all() -> impl Iterator<Item = Self> {
         let carriers = CarrierKind::ALL.into_iter().map(Self::Carrier);
-        carriers.chain([Self::Payu, Self::Tatrapay])
+        carriers.chain([Self::Payu, Self::Tatrapay, Self::Paypal])
     }
 
     pub fn module(self) -> &'static Module {
@@ -55,13 +56,14 @@ impl ModuleKind {
             Self::Carrier(carrier) => carrier.module(),
             Self::Payu => &payu::MODULE,
             Self::Tatrapay => &tatrapay::MODULE,
+            Self::Paypal => &paypal::MODULE,
         }
     }
 
     fn group(self) -> ModuleGroup {
         match self {
             Self::Carrier(_) => ModuleGroup::Delivery,
-            Self::Payu | Self::Tatrapay => ModuleGroup::Payment,
+            Self::Payu | Self::Tatrapay | Self::Paypal => ModuleGroup::Payment,
         }
     }
 
@@ -143,6 +145,7 @@ pub async fn list(
                 ModuleKind::Carrier(_) => true,
                 ModuleKind::Payu => payments.available(MethodKind::Payu),
                 ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
+                ModuleKind::Paypal => payments.available(MethodKind::Paypal),
             },
             account_version,
             settings,
@@ -151,7 +154,7 @@ pub async fn list(
                     .tatrapay
                     .as_ref()
                     .and_then(|bank| bank.return_url()),
-                ModuleKind::Carrier(_) | ModuleKind::Payu => None,
+                ModuleKind::Carrier(_) | ModuleKind::Payu | ModuleKind::Paypal => None,
             }
             .map(str::to_owned),
         });

@@ -8797,7 +8797,7 @@
         "properties": {
           "accepted": {
             "type": "boolean",
-            "description": "The bank accepted the payment and the money is on its way."
+            "description": "The payment was accepted and the money is on its way."
           },
           "again_from": {
             "type": [
@@ -11580,6 +11580,7 @@
           "stripe",
           "payu",
           "tatrapay",
+          "paypal",
           "bank_transfer",
           "cod",
           "fake"

@@ -8,16 +8,16 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use axum::routing::get;
+use axum::routing::{MethodRouter, get, post};
 use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::sns::SnsEnvelope;
-use commerce::payments::{self, FakeEvent, payu, stripe, tatrapay};
+use commerce::payments::{self, FakeEvent, paypal, payu, stripe, tatrapay};
 use platform::Error;
 use platform::db::tenant_tx;
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(stripe_webhook))
         .routes(routes!(payu_webhook))
         .route(TATRAPAY_RETURN, get(back_from_tatrapay))
+        .route(PAYPAL, paypal_hints())
         .routes(routes!(ses_webhook))
 }
 
@@ -148,6 +149,22 @@ const NOT_OURS: &str = "<!doctype html><html lang=\"sk\"><meta charset=\"utf-8\"
     <meta name=\"viewport\" content=\"width=device-width\"><title>TatraPay</title>\
     <p>Stav objednávky nájdete v odkaze v e-maile z obchodu.</p>\
     <p lang=\"en\">You will find your order through the link in the e-mail from the shop.</p>";
+
+const PAYPAL: &str = "/webhooks/paypal/{tenant}/{random}";
+const PAYPAL_MESSAGE_BYTES: usize = 64 * 1024;
+
+fn paypal_hints() -> MethodRouter<AppState> {
+    post(paypal_hint).layer(DefaultBodyLimit::max(PAYPAL_MESSAGE_BYTES))
+}
+
+async fn paypal_hint(
+    State(s): State<AppState>,
+    Path((tenant, random)): Path<(Uuid, String)>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    paypal::settle::hint(&s.db, tenant, &random, &body).await?;
+    Ok(StatusCode::OK)
+}
 
 /// Verifies and applies a fake provider event. The tenant comes from the signed body; the
 /// attempt must belong to it and match the amount and currency.

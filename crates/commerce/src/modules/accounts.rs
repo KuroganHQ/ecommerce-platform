@@ -14,7 +14,7 @@ use crate::audit;
 use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
-use crate::payments::{payu, tatrapay};
+use crate::payments::{paypal, payu, tatrapay};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -47,8 +47,9 @@ impl CheckResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AccountCheck {
     pub result: CheckResult,
-    /// The part of the account that was refused: the currency of a point of sale, or
-    /// `BANK_TRANSFER` when the contract has no bank transfers.
+    /// The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
+    /// when the contract has no bank transfers, or `ADDRESSES` when the PayPal app has no room for
+    /// ours.
     pub part: Option<String>,
     /// The banks customers can pay from under the contract (TatraPay).
     pub banks: Vec<String>,
@@ -96,11 +97,24 @@ fn settings_from(
     Ok(settings)
 }
 
+fn has_client_id(kind: ModuleKind) -> bool {
+    matches!(kind, ModuleKind::Tatrapay | ModuleKind::Paypal)
+}
+
+async fn every_payment_is_final(tx: &mut TenantTx, kind: ModuleKind) -> Result<(), Error> {
+    match kind {
+        ModuleKind::Tatrapay => tatrapay::connection::every_payment_is_final(tx).await,
+        ModuleKind::Paypal => paypal::connection::every_payment_is_final(tx).await,
+        ModuleKind::Carrier(_) | ModuleKind::Payu => Ok(()),
+    }
+}
+
 fn sealed_name(kind: ModuleKind) -> String {
     match kind {
         ModuleKind::Carrier(carrier) => format!("{carrier:?}"),
         ModuleKind::Payu => "Payu".into(),
         ModuleKind::Tatrapay => "Tatrapay".into(),
+        ModuleKind::Paypal => "Paypal".into(),
     }
 }
 
@@ -111,7 +125,7 @@ pub async fn configure(
     kind: impl Into<ModuleKind>,
     version: Option<DateTime<Utc>>,
     values: BTreeMap<String, String>,
-) -> Result<(), Error> {
+) -> Result<Option<paypal::Left>, Error> {
     let kind = kind.into();
     let module = kind.module();
     let stored = stored_for_update(tx, kind).await?;
@@ -128,17 +142,19 @@ pub async fn configure(
         .filter(|f| f.secret || f.group.is_some());
     let reads_stored = kept_when_blank.any(blank);
     let in_use = match kind {
-        ModuleKind::Carrier(_) | ModuleKind::Tatrapay => Vec::new(),
+        ModuleKind::Carrier(_) | ModuleKind::Tatrapay | ModuleKind::Paypal => Vec::new(),
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
-        Some(s) if reads_stored || !in_use.is_empty() || kind == ModuleKind::Tatrapay => {
+        Some(s) if reads_stored || !in_use.is_empty() || has_client_id(kind) => {
             s.open(tx.tenant_id(), carriers.secrets()?, kind)?
         }
         _ => Settings::default(),
     };
     let mut settings = match kind {
-        ModuleKind::Carrier(_) | ModuleKind::Tatrapay => settings_from(module, values, &stored)?,
+        ModuleKind::Carrier(_) | ModuleKind::Tatrapay | ModuleKind::Paypal => {
+            settings_from(module, values, &stored)?
+        }
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
     let moved = |p: &&payu::connection::Awaited| {
@@ -149,9 +165,19 @@ pub async fn configure(
     if let Some(payment) = in_use.iter().find(moved) {
         return Err(payu::connection::in_use(payment));
     }
-    let other_client = stored.0.get("client_id") != settings.0.get("client_id");
-    if kind == ModuleKind::Tatrapay && other_client {
-        tatrapay::connection::every_payment_is_final(tx).await?;
+    let had = stored.0.get("client_id");
+    let other_client = had.is_some() && had != settings.0.get("client_id");
+    if other_client {
+        every_payment_is_final(tx, kind).await?;
+    }
+    let left = left_at_provider(tx, carriers, kind).await?;
+    let same_app = |left: &paypal::Left| {
+        left.account.get(paypal::CLIENT_ID).map(String::as_str)
+            == Some(settings.get(paypal::CLIENT_ID))
+    };
+    let left = left.filter(|left| !same_app(left));
+    if left.is_some() {
+        store_address(tx, None).await?;
     }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
@@ -187,6 +213,50 @@ pub async fn configure(
         &json!({ "carrier": module.key, "sender_label": sender_label }),
     )
     .await?;
+    Ok(left)
+}
+
+/// What has to be removed at the provider once the stored account is gone. An account that cannot
+/// be opened any more leaves its address there.
+pub async fn left_at_provider(
+    tx: &mut TenantTx,
+    carriers: &Carriers,
+    kind: ModuleKind,
+) -> Result<Option<paypal::Left>, Error> {
+    if kind != ModuleKind::Paypal {
+        return Ok(None);
+    }
+    let (Some(stored), Some(address)) = (stored_for_update(tx, kind).await?, address(tx).await?)
+    else {
+        return Ok(None);
+    };
+    let account = stored.open(tx.tenant_id(), carriers.secrets()?, kind);
+    let account = account
+        .inspect_err(|e| tracing::warn!(error = %e, "PayPal account not opened"))
+        .unwrap_or_default();
+    Ok(Some(paypal::Left {
+        account: account.0,
+        address,
+    }))
+}
+
+async fn address(tx: &mut TenantTx) -> Result<Option<String>, Error> {
+    let id = sqlx::query_scalar!(
+        "SELECT hook_id FROM carrier_accounts WHERE carrier = $1",
+        ModuleKind::Paypal.as_str()
+    );
+    Ok(id.fetch_optional(&mut **tx).await?.flatten())
+}
+
+async fn store_address(tx: &mut TenantTx, new: Option<&paypal::Address>) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE carrier_accounts SET hook_id = $2, hook_hash = $3 WHERE carrier = $1",
+        ModuleKind::Paypal.as_str(),
+        new.map(|a| a.id.as_str()),
+        new.map(|a| a.hash.as_slice())
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -201,9 +271,7 @@ pub async fn remove(
     {
         return Err(payu::connection::in_use(payment));
     }
-    if kind == ModuleKind::Tatrapay {
-        tatrapay::connection::every_payment_is_final(tx).await?;
-    }
+    every_payment_is_final(tx, kind).await?;
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
         kind.as_str()
@@ -304,9 +372,11 @@ pub async fn check(
     let stored = stored(&mut tx, kind)
         .await?
         .ok_or_else(|| not_configured(kind))?;
+    let known = address(&mut tx).await?;
     tx.commit().await?;
     let settings = stored.open(tenant_id, carriers.secrets()?, kind)?;
     let mut banks = Vec::new();
+    let mut registered = None;
     let (result, part) = match kind {
         ModuleKind::Carrier(kind) => match carriers.check(kind, &settings).await {
             Ok(()) => (CheckResult::Passed, None),
@@ -337,6 +407,20 @@ pub async fn check(
                 tatrapay::Checked::Unreachable => (CheckResult::Unreachable, None),
             }
         }
+        ModuleKind::Paypal => {
+            let paypal = payments.paypal.as_ref();
+            let paypal =
+                paypal.ok_or_else(|| Error::Unavailable("PayPal is not configured".into()))?;
+            match paypal.check(&settings.0, tenant_id, known.as_deref()).await {
+                paypal::Checked::Passed(new) => {
+                    registered = new;
+                    (CheckResult::Passed, None)
+                }
+                paypal::Checked::Refused => (CheckResult::Refused, None),
+                paypal::Checked::NoRoom => (CheckResult::Refused, Some(paypal::ADDRESSES)),
+                paypal::Checked::Unreachable => (CheckResult::Unreachable, None),
+            }
+        }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let same_account = sqlx::query!(
@@ -353,6 +437,9 @@ pub async fn check(
     .await?
     .rows_affected()
         > 0;
+    if same_account && registered.is_some() {
+        store_address(&mut tx, registered.as_ref()).await?;
+    }
     tx.commit().await?;
     if !same_account {
         return Err(Error::Conflict {

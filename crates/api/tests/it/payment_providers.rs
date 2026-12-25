@@ -24,6 +24,7 @@ pub(crate) enum StandIn {
     Stripe,
     Payu,
     Tatrapay,
+    Paypal,
 }
 
 #[derive(Clone, Copy)]
@@ -51,6 +52,7 @@ impl StandIn {
             MethodKind::Stripe => Some(Self::Stripe),
             MethodKind::Payu => Some(Self::Payu),
             MethodKind::Tatrapay => Some(Self::Tatrapay),
+            MethodKind::Paypal => Some(Self::Paypal),
             MethodKind::BankTransfer | MethodKind::Cod | MethodKind::Fake => None,
         }
     }
@@ -64,11 +66,16 @@ impl StandIn {
     }
 
     pub(crate) fn that_name_the_amount() -> impl Iterator<Item = (&'static str, Self)> {
-        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+        Self::that_cancel().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+    }
+
+    /// Without PayPal, whose payment ends without a call: nothing is paid until we take it.
+    pub(crate) fn that_cancel() -> impl Iterator<Item = (&'static str, Self)> {
+        Self::all().filter(|(_, provider)| !matches!(provider, Self::Paypal))
     }
 
     fn that_refund() -> impl Iterator<Item = (&'static str, Self)> {
-        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+        Self::that_cancel().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
     }
 
     fn that_report_refunds_made_there() -> impl Iterator<Item = (&'static str, Self)> {
@@ -82,6 +89,7 @@ impl StandIn {
             Self::Stripe => {}
             Self::Payu => c.has_payu(&["czk"]).await,
             Self::Tatrapay => c.has_tatrapay().await,
+            Self::Paypal => c.has_paypal().await,
         }
         c.offers(method, true).await;
         self.answers_refunds_with(&c, DONE);
@@ -99,7 +107,7 @@ impl StandIn {
                     other => other,
                 }
             }
-            Self::Tatrapay => {}
+            Self::Tatrapay | Self::Paypal => {}
         }
     }
 
@@ -121,7 +129,7 @@ impl StandIn {
                 "TRANS_BILLING_ENTRIES_NOT_COMPLETED",
                 "TRANS_TOO_OLD",
             ],
-            Self::Tatrapay => &[],
+            Self::Tatrapay | Self::Paypal => &[],
         }
     }
 
@@ -141,7 +149,7 @@ impl StandIn {
                 "503",
                 "",
             ],
-            Self::Tatrapay => &[],
+            Self::Tatrapay | Self::Paypal => &[],
         }
     }
 
@@ -152,7 +160,7 @@ impl StandIn {
                 known.insert(refund.to_string(), amount);
             }
             Self::Payu => c.payu.took_the_refund(payment, refund, amount, "FINALIZED"),
-            Self::Tatrapay => {}
+            Self::Tatrapay | Self::Paypal => {}
         }
     }
 
@@ -164,14 +172,14 @@ impl StandIn {
                 let amounts = refunds.iter().map(|r| r["amount"].as_str().unwrap());
                 amounts.map(|a| a.parse().unwrap()).collect()
             }
-            Self::Tatrapay => Vec::new(),
+            Self::Tatrapay | Self::Paypal => Vec::new(),
         }
     }
 
     fn first_starts_that_arrive(self) -> usize {
         match self {
             Self::Stripe => 2,
-            Self::Payu | Self::Tatrapay => 1,
+            Self::Payu | Self::Tatrapay | Self::Paypal => 1,
         }
     }
 
@@ -181,6 +189,7 @@ impl StandIn {
             Self::Stripe => c.stripe.held.write().await,
             Self::Payu => c.payu.held.write().await,
             Self::Tatrapay => c.tatra.held.write().await,
+            Self::Paypal => c.paypal.held.write().await,
         };
         let all = self.starts(c) + n;
         let answer = async {
@@ -201,6 +210,7 @@ impl StandIn {
             Self::Stripe => c.stripe.keys.lock().unwrap().len(),
             Self::Payu => c.payu.orders.lock().unwrap().len(),
             Self::Tatrapay => c.tatra.payments.lock().unwrap().len(),
+            Self::Paypal => c.paypal.orders.lock().unwrap().len(),
         }
     }
 
@@ -214,6 +224,8 @@ impl StandIn {
             Self::Tatrapay => c
                 .tatra
                 .becomes(payment, if paying { PAYING } else { ("NEW", "") }),
+            Self::Paypal if paying => c.paypal.is_captured_without_an_answer(payment),
+            Self::Paypal => c.paypal.ends(payment, "DECLINED"),
         }
     }
 
@@ -222,6 +234,7 @@ impl StandIn {
             Self::Stripe => c.stripe.becomes(payment, "succeeded"),
             Self::Payu => c.payu.becomes(payment, "COMPLETED"),
             Self::Tatrapay => c.tatra.becomes(payment, ("AUTH_DONE", "ACCC")),
+            Self::Paypal => c.paypal.ends(payment, "COMPLETED"),
         }
     }
 
@@ -230,6 +243,7 @@ impl StandIn {
             Self::Stripe => *c.stripe.starts.lock().unwrap(),
             Self::Payu => *c.payu.starts.lock().unwrap(),
             Self::Tatrapay => c.tatra.started.lock().unwrap().len(),
+            Self::Paypal => c.paypal.sent.lock().unwrap().len(),
         }
     }
 
@@ -238,6 +252,7 @@ impl StandIn {
             Self::Stripe => *c.stripe.cancels.lock().unwrap(),
             Self::Payu => *c.payu.unexpected_reads.lock().unwrap(),
             Self::Tatrapay => *c.tatra.unexpected_reads.lock().unwrap(),
+            Self::Paypal => c.paypal.asked()[0],
         }
     }
 
@@ -252,6 +267,7 @@ impl StandIn {
             Self::Stripe => c.stripe.status(payment) == "canceled",
             Self::Payu => c.payu.status(payment) == "CANCELED",
             Self::Tatrapay => c.tatra.authorisation(payment) == "CANCELLED_BY_TPP",
+            Self::Paypal => unreachable!("PayPal cancels nothing"),
         };
         let release = async {
             for _ in 0..1_000 {
@@ -271,6 +287,7 @@ impl StandIn {
             Self::Stripe => *c.stripe.refused_param.lock().unwrap() = refuses.then_some("amount"),
             Self::Payu => *c.payu.refuses_starts.lock().unwrap() = refuses,
             Self::Tatrapay => *c.tatra.refuses_starts.lock().unwrap() = refuses,
+            Self::Paypal => *c.paypal.refuses_starts.lock().unwrap() = refuses,
         }
     }
 
@@ -283,6 +300,7 @@ impl StandIn {
             Self::Stripe => &c.stripe.trouble,
             Self::Payu => &c.payu.trouble,
             Self::Tatrapay => &c.tatra.trouble,
+            Self::Paypal => &c.paypal.trouble,
         };
         *trouble.lock().unwrap() = how.map(|how| match how {
             Cancelling::Down => Trouble::Down,
@@ -301,6 +319,7 @@ impl StandIn {
             Self::Stripe => c.stripe.held.write().await,
             Self::Payu => c.payu.held.write().await,
             Self::Tatrapay => c.tatra.held.write().await,
+            Self::Paypal => c.paypal.held.write().await,
         };
         let answer = async {
             release.await;
@@ -321,7 +340,7 @@ impl StandIn {
                 assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
                 return;
             }
-            Self::Tatrapay => unreachable!("only refunds ask"),
+            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
         };
         sqlx::raw_sql(grant).execute(db).await.unwrap();
         let mut tx = c.tx().await;
@@ -334,7 +353,7 @@ impl StandIn {
         let sql = match self {
             Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
             Self::Payu => unreachable!("an account of PayU is either there or not"),
-            Self::Tatrapay => unreachable!("only refunds ask"),
+            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
         };
         let mut tx = c.tx().await;
         sqlx::query(sql).execute(&mut *tx).await.unwrap();
@@ -351,7 +370,7 @@ impl StandIn {
                 payu: None,
                 ..payments.clone()
             },
-            Self::Tatrapay => unreachable!("only refunds ask"),
+            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
         }
     }
 
@@ -434,6 +453,24 @@ impl StandIn {
                     .await;
                 let (new, event) = (known == 0, Said::recorded(c, &message).await);
                 return Said { new, event };
+            }
+            Self::Paypal => {
+                let id = attempt["provider_ref"].as_str().unwrap();
+                match news {
+                    News::Paid => c.paypal.ends(id, "COMPLETED"),
+                    News::Declined => c.paypal.ends(id, "DECLINED"),
+                    News::Refund(..) => unreachable!("refunds are a slice of their own"),
+                }
+                let attempt = attempt["id"].as_str().unwrap().parse().unwrap();
+                let open = c.paypal_may_still_answer(attempt).await;
+                if open {
+                    c.paypal.expects_a_question(id);
+                }
+                c.paypal_writes(attempt, id).await;
+                return Said {
+                    new: open,
+                    event: None,
+                };
             }
         };
         Said::of(c, &message, new).await
@@ -722,7 +759,7 @@ async fn money_after_the_deadline_is_a_late_payment_and_goes_back(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_change_is_dropped_only_when_its_payment_is_surely_cancelled(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let asked = c.ask_for_more(id, &c.one_more()).await;

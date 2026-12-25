@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT method, provider_ref AS \"reference!\", currency FROM payment_attempts\n           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2\n             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL\n             AND final_at IS NULL ORDER BY id",
+  "query": "SELECT id, method, provider_ref AS \"reference!\", currency FROM payment_attempts\n           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2\n             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL\n             AND final_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "method",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "reference!",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "currency",
         "type_info": "Text",
         "origin": {
@@ -45,9 +56,10 @@
     },
     "nullable": [
       false,
+      false,
       true,
       false
     ]
   },
-  "hash": "c4366087da520621f15599e46699ed55bfa13182d1f4a83b5ff54a45db745ff9"
+  "hash": "0ddab665578fa7bb0cbcc94b31e2309828f199620095a3fe0b30da8d80433506"
 }

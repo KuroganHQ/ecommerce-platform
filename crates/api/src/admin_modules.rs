@@ -5,8 +5,10 @@ use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use commerce::modules::{self, ModuleKind, ModuleState, accounts};
+use commerce::payments::paypal::Left;
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -47,6 +49,12 @@ pub struct ModuleAccountInput {
 #[serde(deny_unknown_fields)]
 pub struct ModuleSwitch {
     pub enabled: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ModuleDisconnected {
+    /// Our address may still be registered at the provider: it did not answer or refused the keys.
+    pub address_left: bool,
 }
 
 fn module_for(
@@ -120,14 +128,16 @@ async fn put_module_account(
     let input: ModuleAccountInput = parse_json(&body)?;
     let c = carriers_of(&s)?;
     let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let left = in_tx(&s, staff.tenant_id, async |tx| {
         accounts::configure(tx, c, actor, kind, input.account_version, input.settings).await
     })
     .await?;
+    forget(&s, left).await;
     state_of(&s, &staff, kind).await
 }
 
-/// Deletes a module's account and switches it off.
+/// Deletes a module's account and switches it off. `200` instead of `204` when the provider did
+/// not take our address off its list.
 #[utoipa::path(
     delete,
     path = "/admin/v1/modules/{key}/account",
@@ -135,6 +145,7 @@ async fn put_module_account(
     security(("staff_jwt" = [])),
     params(TenantHeader, ("key" = String, Path, description = "The `key` of a module with fields")),
     responses(
+        (status = 200, body = ModuleDisconnected),
         (status = 204),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
@@ -145,14 +156,30 @@ async fn disconnect_module(
     staff: TenantStaff,
     State(s): State<AppState>,
     path: Result<Path<String>, PathRejection>,
-) -> Result<StatusCode, Error> {
+) -> Result<Response, Error> {
     let kind = module_for(&staff, path)?;
     let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
-        accounts::remove(tx, actor, kind).await
+    let left = in_tx(&s, staff.tenant_id, async |tx| {
+        let left = match &s.carriers {
+            Some(c) => accounts::left_at_provider(tx, c, kind).await?,
+            None => None,
+        };
+        accounts::remove(tx, actor, kind).await?;
+        Ok(left)
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    if forget(&s, left).await {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    Ok(Json(ModuleDisconnected { address_left: true }).into_response())
+}
+
+async fn forget(s: &AppState, left: Option<Left>) -> bool {
+    match (left, &s.checkout.payments.paypal) {
+        (None, _) => true,
+        (Some(left), Some(paypal)) => paypal.forget(&left).await,
+        (Some(_), None) => false,
+    }
 }
 
 /// Asks the carrier or payment provider whether it accepts the stored account and stores the

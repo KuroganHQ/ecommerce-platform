@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET provider_ref = NULL, payment_link = NULL\n         WHERE id = $1 AND status = 'pending' AND capture_asked_at IS NULL AND final_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f3f152e753a4dce0ad9fe617ec66ba08a7fd6e0d645fc84eebaf47945c993fb"
+}

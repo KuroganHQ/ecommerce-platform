@@ -7,7 +7,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments};
+use super::{OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments, take_agreed};
 use crate::storefront::PublicUrls;
 use crate::{checkout, order_edits, orders};
 
@@ -154,6 +154,7 @@ async fn step(
             return Ok(Step::NotNow);
         }
         tx.commit().await?;
+        take_agreed(db, cfg, tenant_id, &open).await?;
         cancel_payments(db, cfg, tenant_id, &open).await?;
         cancelled = open;
     }

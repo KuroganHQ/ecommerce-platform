@@ -826,6 +826,7 @@ export const sk: Dictionary = {
       "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
     about_tatrapay:
       "Platba z bankového účtu na stránke Tatra banky, aj z ďalších slovenských bánk.",
+    about_paypal: "Platba účtom PayPal alebo kartou na stránke PayPalu.",
     toModules: "Na dopravcov a platby",
     about_bank_transfer: "Zákazník pošle peniaze na váš bankový účet.",
     about_cod:
@@ -942,6 +943,8 @@ export const sk: Dictionary = {
     unavailable_payu_currency: "Váš účet PayU nemá platobné miesto pre menu tohto trhu.",
     unavailable_tatrapay_off: "Najprv treba zapnúť TatraPay medzi dopravcami a platbami.",
     unavailable_tatrapay_currency: "TatraPay prijíma len eurá a tento trh má inú menu.",
+    unavailable_paypal_off: "Najprv treba zapnúť PayPal medzi dopravcami a platbami.",
+    unavailable_paypal_currency: "PayPal neprijíma menu tohto trhu.",
     codState: "Peniaze",
     tender: "Ako zákazník zaplatil",
     collector: "Kto má peniaze",
@@ -1106,6 +1109,7 @@ export const sk: Dictionary = {
     stripe: "Online platba (Stripe)",
     payu: "PayU",
     tatrapay: "TatraPay",
+    paypal: "PayPal",
     bank_transfer: "Bankový prevod",
     cod: "Dobierka",
   },
@@ -1225,7 +1229,7 @@ export const sk: Dictionary = {
     editAddress: "Upraviť adresu",
     customerNote: "Poznámka od zákazníka",
     payUntil: "Ak nebude zaplatená do {{date}}, zruší sa.",
-    moneyUntil: "Banka platbu prijala. Na peniaze čakáme do {{date}}.",
+    moneyUntil: "Platba bola prijatá. Na peniaze čakáme do {{date}}.",
     checkingUntil:
       "Čas na zaplatenie vypršal. Zisťujeme u platobnej brány, či peniaze dorazili, najneskôr do {{date}}.",
     pdf: "PDF",
@@ -2276,6 +2280,8 @@ export const sk: Dictionary = {
       "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
     tatrapay_open_payments:
       "Platba cez tento účet TatraPay môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Tatra banka oznámi výsledok, najneskôr o 8 dní.",
+    paypal_open_payments:
+      "Platba cez tento účet PayPal ešte nie je uzavretá. Client ID budete môcť zmeniť a účet odpojiť, keď sa skončí, najneskôr o 8 dní.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
@@ -5287,6 +5293,7 @@ export const sk: Dictionary = {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
       payu: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       tatrapay: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
+      paypal: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
       cod: "Objednávka sa hneď potvrdí.",
     },
@@ -5322,6 +5329,7 @@ export const sk: Dictionary = {
       stripe: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       payu: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       tatrapay: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
+      paypal: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       bank_transfer: "Na {{email}} sme poslali objednávku s QR kódom na platbu.",
       cod: "Na {{email}} sme poslali potvrdenie objednávky. Zákazník platí pri prevzatí.",
     },
@@ -5439,12 +5447,12 @@ export const sk: Dictionary = {
     title: "Dopravcovia a platby",
     description: "Čo môže obchod ponúknuť v pokladni a či to beží.",
     adminOnly:
-      "Nastaviť, zapnúť a vypnúť dopravcu, PayU a TatraPay môže len vlastník alebo administrátor.",
+      "Nastaviť, zapnúť a vypnúť dopravcu, PayU, TatraPay a PayPal môže len vlastník alebo administrátor.",
     carriers: "Dopravcovia",
     carriersDesc: "Nastavte svoj účet u dopravcu, overte ho a dopravcu zapnite.",
     payments: "Platobné metódy",
     paymentsDesc:
-      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU a TatraPay priamo tu.",
+      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU, TatraPay a PayPal priamo tu.",
     paymentSettings: "Nastavenie platieb",
     stripeOffers: "Čo ponúka váš účet Stripe",
     offer_offered: "Ponúka sa",
@@ -5591,6 +5599,26 @@ export const sk: Dictionary = {
       "{{carrier}}: účet je platný, ale nie pre bankové prevody ({{date}})",
     tatrapay_advice_no_transfers:
       "Požiadajte Tatra banku, aby do vašej zmluvy pridala bankové prevody. Potom overte pripojenie znova.",
+    paypal_name: "PayPal",
+    paypal_about:
+      "Platba účtom PayPal alebo kartou na stránke PayPalu. Potrebujete vlastný firemný účet PayPal. Vo forintoch to nejde, lebo PayPal berie len celé. Zákazníci si PayPal zatiaľ nemôžu vybrať, zatiaľ si tu môžete nastaviť a overiť svoj účet.",
+    paypal_open_about:
+      "Platba účtom PayPal alebo kartou na stránke PayPalu. Potrebujete vlastný firemný účet PayPal. Vo forintoch to nejde, lebo PayPal berie len celé. So skutočným účtom PayPal to ešte nebolo vyskúšané.",
+    paypal_client_id_label: "Client ID",
+    paypal_client_id_help:
+      "Na developer.paypal.com prepnite na Live, otvorte Apps & Credentials a svoju aplikáciu, alebo ju vytvorte, a skopírujte Client ID.",
+    paypal_client_secret_label: "Client secret",
+    paypal_client_secret_help: "V rovnakej aplikácii v PayPale, ako client secret.",
+    paypal_result_passed:
+      "{{carrier}} tieto kľúče prijíma (overené {{date}}). Či je váš účet PayPal overený a berie všetky meny, sa takto zistiť nedá.",
+    paypal_result_refused: "{{carrier}} kľúče odmietol ({{date}})",
+    paypal_advice_refused:
+      "Zvoľte Zmeniť účet, skopírujte znova Client ID a Client secret z rovnakej aplikácie v PayPale a uložte. Kľúče zo Sandboxu tu nefungujú.",
+    paypal_result_no_room: "{{carrier}} kľúče prijíma, ale nemá miesto pre našu adresu ({{date}})",
+    paypal_advice_no_room:
+      "O platbách nám PayPal píše na adresu, ktorú má uloženú vo vašej aplikácii. Do jednej sa ich zmestí 10 a tá vaša je plná. Zmažte v nej v časti Webhooks adresu, ktorú nepotrebujete, alebo pre tento obchod vytvorte novú aplikáciu. Potom pripojenie overte znova.",
+    paypal_address_left:
+      "Tu je účet zmazaný. PayPal nepotvrdil, že odobral našu adresu, takže možno zostala vo vašej aplikácii v PayPale v časti Webhooks. Ničomu neprekáža a môžete ju tam zmazať.",
     pay_result_none: "{{carrier}}: účet zatiaľ nikto neoveril",
     payu_result_refused: "{{carrier}}: platobné miesto pre {{part}} bolo odmietnuté ({{date}})",
     pay_result_unreachable: "{{carrier}} neodpovedá ({{date}})",

@@ -325,6 +325,10 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       out, it falls back to a local address and the API does not start in production. Each merchant
       adds that exact address to their application at Tatra banka, which can need about an hour to
       accept it. Refunds are sent from the merchant's own bank.
+- [ ] **PayPal**: set `PAYPAL_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/paypal`. With `docker-compose.yml` an empty value keeps PayPal off; left out, it
+      falls back to a local address and the API does not start in production. Our server registers
+      it at PayPal, with an ending of its own for each merchant.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

@@ -499,7 +499,7 @@ pub struct AttemptView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AtBank {
-    /// The bank accepted the payment and the money is on its way.
+    /// The payment was accepted and the money is on its way.
     pub accepted: bool,
     /// From when a customer who left without paying may start a new payment; absent once accepted.
     pub again_from: Option<DateTime<Utc>>,

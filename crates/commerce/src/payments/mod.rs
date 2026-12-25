@@ -19,6 +19,7 @@ pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
 mod lzma;
+pub mod paypal;
 pub mod payu;
 pub mod provider;
 pub mod qr;
@@ -59,6 +60,7 @@ pub enum MethodKind {
     Stripe,
     Payu,
     Tatrapay,
+    Paypal,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -68,11 +70,12 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Fake,
         Self::Stripe,
         Self::Payu,
         Self::Tatrapay,
+        Self::Paypal,
         Self::BankTransfer,
         Self::Cod,
     ];
@@ -82,6 +85,7 @@ impl MethodKind {
             Self::Stripe => "stripe",
             Self::Payu => "payu",
             Self::Tatrapay => "tatrapay",
+            Self::Paypal => "paypal",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -99,7 +103,7 @@ impl MethodKind {
     /// 7 days); cash on delivery has none.
     pub fn default_timeout_minutes(self) -> Option<i32> {
         match self {
-            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Fake => Some(60),
+            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Paypal | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
         }
@@ -107,7 +111,7 @@ impl MethodKind {
 
     pub fn is_online(self) -> bool {
         match self {
-            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Fake => true,
+            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Paypal | Self::Fake => true,
             Self::BankTransfer | Self::Cod => false,
         }
     }
@@ -115,7 +119,7 @@ impl MethodKind {
     pub fn returned_by_hand(self) -> bool {
         match self {
             Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay => true,
-            Self::Stripe | Self::Payu => false,
+            Self::Stripe | Self::Payu | Self::Paypal => false,
         }
     }
 
@@ -124,7 +128,7 @@ impl MethodKind {
     }
 
     fn is_set_up_in_modules(self) -> bool {
-        matches!(self, Self::Payu | Self::Tatrapay)
+        matches!(self, Self::Payu | Self::Tatrapay | Self::Paypal)
     }
 
     pub fn is_cod(self) -> bool {
@@ -150,6 +154,7 @@ pub struct Payments {
     pub stripe: Option<stripe::Stripe>,
     pub payu: Option<payu::PayU>,
     pub tatrapay: Option<tatrapay::TatraPay>,
+    pub paypal: Option<paypal::PayPal>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -161,6 +166,7 @@ impl std::fmt::Debug for Payments {
             .field("stripe", &self.stripe)
             .field("payu", &self.payu)
             .field("tatrapay", &self.tatrapay)
+            .field("paypal", &self.paypal)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
@@ -178,6 +184,10 @@ impl Payments {
             MethodKind::Tatrapay => {
                 let bank = self.tatrapay.as_ref();
                 bank.is_some_and(tatrapay::TatraPay::takes_payments)
+            }
+            MethodKind::Paypal => {
+                let paypal = self.paypal.as_ref();
+                paypal.is_some_and(paypal::PayPal::takes_payments)
             }
         }
     }
@@ -449,6 +459,9 @@ pub async fn methods(
                 MethodKind::Payu => payu::connection::not_ready(tx, payments, market_id).await?,
                 MethodKind::Tatrapay => {
                     tatrapay::connection::not_ready(tx, payments, market_id).await?
+                }
+                MethodKind::Paypal => {
+                    paypal::connection::not_ready(tx, payments, market_id).await?
                 }
                 MethodKind::Cod | MethodKind::Fake => None,
             }
@@ -759,7 +772,7 @@ pub async fn init(
             provider_ref: format!("vs_{}", a.variable_symbol.clone().unwrap_or_default()),
             action: NextAction::None,
         },
-        MethodKind::Stripe | MethodKind::Payu | MethodKind::Tatrapay => {
+        MethodKind::Stripe | MethodKind::Payu | MethodKind::Tatrapay | MethodKind::Paypal => {
             let start = Start {
                 tenant_id,
                 order_id: a.order_id,
@@ -779,6 +792,7 @@ pub async fn init(
                 Connection::Stripe(c) => c.start(&start, a.provider_ref.as_deref()).await?,
                 Connection::Payu(c) => return c.start(db, &start).await,
                 Connection::Tatrapay(c) => return c.start(db, &start).await,
+                Connection::Paypal(c) => return c.start(db, &start).await,
             }
         }
     };
@@ -819,6 +833,7 @@ fn unavailable() -> Error {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OpenPayment {
+    attempt: Uuid,
     provider: ProviderKind,
     reference: String,
     currency: String,
@@ -830,7 +845,7 @@ pub(crate) async fn open_payments(
     edit_id: Option<Uuid>,
 ) -> Result<Vec<OpenPayment>, Error> {
     let rows = sqlx::query!(
-        r#"SELECT method, provider_ref AS "reference!", currency FROM payment_attempts
+        r#"SELECT id, method, provider_ref AS "reference!", currency FROM payment_attempts
            WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2
              AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL
              AND final_at IS NULL ORDER BY id"#,
@@ -843,6 +858,7 @@ pub(crate) async fn open_payments(
     for r in rows {
         if let Some(provider) = MethodKind::parse(&r.method)?.provider() {
             open.push(OpenPayment {
+                attempt: r.id,
                 provider,
                 reference: r.reference,
                 currency: r.currency,
@@ -928,6 +944,23 @@ pub(crate) fn at_bank() -> Error {
         code: "payment_at_bank",
         detail: "the bank already has this payment".into(),
     }
+}
+
+/// Takes the money of those who agreed in time. Only PayPal waits for us to do it.
+pub(crate) async fn take_agreed(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    open: &[OpenPayment],
+) -> Result<(), Error> {
+    for payment in open.iter().filter(|p| p.provider == ProviderKind::Paypal) {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        let paypal = paypal.ok_or_else(unavailable)?;
+        paypal::settle::settle(db, &paypal, tenant_id, payment.attempt).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn cancel_payments(

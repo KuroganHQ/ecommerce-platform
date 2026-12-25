@@ -52,7 +52,10 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     if (p().method === "cod" || p().method === "bank_transfer") return;
     watch.start();
     const attempt = p().attempt;
-    if (p().method !== "stripe" || !p().can_pay || !open() || !attempt) return;
+    if (!p().can_pay || !open() || !attempt) return;
+    if (agreedAtPayPal(p().method, location.search))
+      await call("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
+    if (p().method !== "stripe") return;
     // Idempotent (A10): the same intent comes back; its client secret mounts the element.
     const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
     if (r.ok && r.data?.action?.type === "none") setConfirming(true);
@@ -183,7 +186,11 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
 }
 
 const leavesThePage = (method: OrderPayment["method"]) =>
-  method === "fake" || method === "payu" || method === "tatrapay";
+  method === "fake" || method === "payu" || method === "tatrapay" || method === "paypal";
+
+/** PayPal names the payer on the way back only when they agreed; we still have to take the money. */
+const agreedAtPayPal = (method: OrderPayment["method"], search: string) =>
+  method === "paypal" && new URLSearchParams(search).has("PayerID");
 
 type StripeAction = Extract<NextAction, { type: "stripe" }>;
 

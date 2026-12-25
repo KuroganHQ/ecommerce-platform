@@ -49,6 +49,7 @@
   stripe: tr("Kartou online", "Kartou online", "Card"),
   payu: "PayU",
   tatrapay: "TatraPay",
+  paypal: "PayPal",
   cod: tr("Dobírka", "Dobierka", "Cash on delivery"),
   fake: tr("Testovací platba", "Testovacia platba", "Test payment"),
 ).at(d.payment_method)

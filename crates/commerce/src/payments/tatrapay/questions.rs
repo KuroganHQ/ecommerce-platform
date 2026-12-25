@@ -12,8 +12,9 @@ use super::connection::Connection;
 use super::state::{State, state};
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
+use crate::payments::paypal::{self, settle::settle};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
+use crate::payments::{MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
 
 pub const ASK_JOB: &str = "payments.ask";
 pub const ASK_ALL_JOB: &str = "payments.ask_all";
@@ -144,6 +145,21 @@ pub async fn ask_now(
     let Some(due) = due else {
         return Ok(());
     };
+    if attempt(&mut tx, attempt_id).await?.method == MethodKind::Paypal {
+        sqlx::query!(
+            "UPDATE payment_attempts SET asked_at = now() WHERE id = $1",
+            attempt_id
+        )
+        .execute(&mut *tx)
+        .await?;
+        paypal::settle::plan_next_question(&mut tx, attempt_id).await?;
+        let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        if let Some(paypal) = paypal {
+            settle(db, &paypal, tenant, attempt_id).await?;
+        }
+        return Ok(());
+    }
     let next = next_question(due.created_at, due.chosen_at).map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
@@ -179,7 +195,7 @@ pub async fn ask_due(db: &sqlx::PgPool, payments: &Payments, max: i32) -> Result
             running.spawn(async move {
                 if let Err(e) = ask_now(&db, &payments, d.tenant, d.attempt).await {
                     tracing::info!(tenant = %d.tenant, attempt = %d.attempt, error = %e,
-                        "TatraPay is asked again later");
+                        "a provider is asked again later");
                 }
             });
         }

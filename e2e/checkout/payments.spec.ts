@@ -151,6 +151,56 @@ test("PayU: declined, given up, continued by the same link and paid", async ({ b
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
+test("PayPal: left, paid on the way back, refused, then agreed and closed", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const settings = { client_id: `shop-${run}`, client_secret: "good" };
+  const { items } = await adminApi<{ items: { id: string; code: string }[] }>(
+    admin,
+    "GET",
+    "/markets",
+  );
+  const offer = `/markets/${items.find((m) => m.code === "cz")?.id}/payment-methods/paypal`;
+  await adminApi(admin, "PUT", "/modules/paypal/account", { settings });
+  await adminApi(admin, "POST", "/modules/paypal/check");
+  await adminApi(admin, "PUT", "/modules/paypal/enabled", { enabled: true });
+  await adminApi(admin, "PUT", offer, { enabled: true });
+
+  const page = await newPage(browser);
+  const status = page.getByTestId("payment-status");
+  const atPayPal = page.getByRole("heading", { name: "PayPal (test)" });
+  const place = async (name: string) => {
+    await toCheckout(page, CZ, "tricko-henley");
+    await fillContactAndAddress(page, `${name}-${run}@example.test`);
+    await page.getByRole("radio", { name: /na adresu/ }).check();
+    await page.getByRole("radio", { name: "PayPal" }).check();
+    await acceptAndPlace(page);
+    await expect(atPayPal).toBeVisible();
+  };
+
+  await place("paypal");
+  const link = page.url();
+  await page.getByRole("button", { name: "Back to the shop" }).click();
+  await expect(status).toHaveText("Nezaplaceno");
+  await expectAccessible(page, "an order to be paid at PayPal");
+  await page.getByRole("button", { name: "Pokračovat k platbě" }).click();
+  await expect(atPayPal).toBeVisible();
+  expect(page.url()).toBe(link);
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(status).toHaveText("Zaplaceno", { timeout: 20_000 });
+
+  await place("paypal-2");
+  await page.getByRole("button", { name: "Pay with a card that is refused" }).click();
+  await expect(status).toHaveText("Platba se nezdařila", { timeout: 20_000 });
+  const order = page.url();
+  await page.getByRole("button", { name: "Zaplatit znovu" }).click();
+  await expect(atPayPal).toBeVisible();
+  await page.getByRole("button", { name: "Pay and close the page" }).click();
+  await expect(page.getByText("The shop was told")).toBeVisible();
+  await page.goto(order.split("?")[0] ?? order);
+  await expect(status).toHaveText("Zaplaceno", { timeout: 40_000 });
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
+
 async function offerTatrapay(): Promise<string> {
   const settings = { client_id: "l7demo", client_secret: "good" };
   const { items } = await adminApi<{ items: { id: string; currency: string }[] }>(
@@ -205,7 +255,7 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await expect(atBank).toBeVisible();
   const again = page.url();
   await page.getByRole("button", { name: "Pay, the money comes later" }).click();
-  await says(/peniaze sú na ceste. Neplaťte znova/).toBeVisible({ timeout: 90_000 });
+  await says(/peniaze sú na ceste. Neplaťte, prosím, znova/).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: /Zaplatiť|Pokračovať/ })).toHaveCount(0);
   await page.request.post(again, { form: { does: "pay" } });
   await expect(status).toHaveText("Zaplatené", { timeout: 150_000 });
