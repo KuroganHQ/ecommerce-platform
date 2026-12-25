@@ -135,6 +135,13 @@ async fn started(c: &Ctx) -> (Placed, Uuid, String) {
 
 const PAID: [&str; 2] = ["confirmed", "paid"];
 
+async fn ran_out_a_day_ago(db: &PgPool, id: &str) {
+    let heard = "UPDATE platform.provider_events SET received_at = now() - interval '25 hours'
+                 WHERE provider = 'besteron' AND event_id = $1 || ':Timeouted'";
+    let heard = sqlx::query(heard).bind(id).execute(db).await.unwrap();
+    assert_eq!(heard.rows_affected(), 1);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_customer_pays_on_besterons_page_and_comes_back_to_the_shop(db: PgPool) {
     let c = shop(&db).await;
@@ -274,8 +281,15 @@ async fn a_payment_that_ran_out_frees_the_order_and_is_asked_about_once_more(db:
     assert_eq!(other.code(), "besteron_open_payments");
     c.saves_besteron("1234567890", BANK).await.unwrap();
 
-    let old = "UPDATE payment_attempts SET created_at = now() - interval '25 hours' WHERE id = $1";
-    c.sql(old, attempt).await;
+    c.gets(&format!("/webhooks/besteron?transactionId={id}"))
+        .await;
+    c.bank_is_asked(attempt).await;
+    assert_eq!(
+        c.asks_at(attempt).await,
+        Some(24),
+        "the message brings no word nearer"
+    );
+    ran_out_a_day_ago(&db, &id).await;
     c.bank_is_asked(attempt).await;
     assert_eq!(
         c.asks_at(attempt).await,
@@ -301,6 +315,51 @@ async fn money_after_the_payment_ran_out_pays_the_order_or_is_late(db: PgPool) {
         c.order(placed.id).await["order"]["exception"],
         "late_payment"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_transfer_on_its_way_that_runs_out_holds_nothing_and_is_asked_about_once_more(
+    db: PgPool,
+) {
+    let c = shop(&db).await;
+    let on_its_way = [json!("pending"), json!("authorized")];
+    let to_be_paid = [json!("pending"), json!("failed")];
+    for expired in [false, true] {
+        let (placed, attempt, id) = started(&c).await;
+        let old =
+            "UPDATE payment_attempts SET created_at = now() - interval '3 days' WHERE id = $1";
+        c.sql(old, attempt).await;
+        for time in ["first", "again"] {
+            let waits = c
+                .besteron_says(attempt, &id, "WaitingForConfirmation", BANK)
+                .await;
+            assert_eq!(waits, on_its_way, "{time}");
+            let over = c.besteron_says(attempt, &id, "Timeouted", BANK).await;
+            assert_eq!(over, to_be_paid, "{time}");
+            assert_eq!(c.page_of(&placed).await["can_retry"], true, "{time}");
+            assert_eq!(c.asks_at(attempt).await, Some(24), "{time}");
+        }
+        let other = c.saves_besteron("999", BANK).await.unwrap_err();
+        assert_eq!(other.code(), "besteron_open_payments");
+        if expired {
+            let past =
+                "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1";
+            c.sql(past, placed.id).await;
+            assert_eq!(c.expiry_runs().await, 1);
+        }
+
+        ran_out_a_day_ago(&db, &id).await;
+        let paid = c.besteron_says(attempt, &id, "Completed", BANK).await;
+        let exception = c.order(placed.id).await["order"]["exception"].clone();
+        if expired {
+            assert_eq!(paid, ["cancelled", "paid"]);
+            assert_eq!(exception, "late_payment");
+        } else {
+            assert_eq!((paid, exception), (PAID.map(|s| json!(s)), Value::Null));
+        }
+        assert_eq!(c.asks_at(attempt).await, None);
+    }
+    c.saves_besteron("999", BANK).await.unwrap();
 }
 
 #[sqlx::test(migrations = "../../migrations")]
