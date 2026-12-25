@@ -10,7 +10,7 @@ use commerce::feeds::{export, import};
 use commerce::insights;
 use commerce::media::{self, Processed};
 use commerce::notifications::{self, Step};
-use commerce::payments::{bank, stripe};
+use commerce::payments::{bank, events};
 use commerce::portability::{export as data_export, imports as data_imports};
 use commerce::pricing::intervals;
 use commerce::search::{self, Meili, index::Rebuilt};
@@ -263,7 +263,7 @@ pub fn all(
         .register(PAYMENTS_EXPIRE, move |ctx, job| {
             payments_expire(ctx, job, urls4.clone())
         })
-        .register(stripe::EVENT_JOB, provider_event)
+        .register(events::EVENT_JOB, provider_event)
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
         })
@@ -423,7 +423,7 @@ async fn provider_event(ctx: Ctx, job: Job) -> Result<(), JobError> {
         .and_then(serde_json::Value::as_str)
         .and_then(|s| s.parse::<Uuid>().ok())
         .ok_or_else(|| JobError::Permanent("provider event job without id".into()))?;
-    match stripe::process_event(&ctx.db, id).await {
+    match events::process_event(&ctx.db, id).await {
         Ok(outcome) => {
             tracing::info!(event = %id, ?outcome, "provider event processed");
             Ok(())

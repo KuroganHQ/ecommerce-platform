@@ -16,6 +16,7 @@
 
 pub mod bank;
 pub mod cod;
+pub mod events;
 mod lzma;
 pub mod provider;
 pub mod qr;
