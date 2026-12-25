@@ -15,6 +15,18 @@ interface OrderAnswer {
   details: { issue: string }[];
   purchase_units: { payments?: { captures: { status: string; amount: { value: string } }[] } }[];
 }
+interface RefundAnswer {
+  id: string;
+  status: string;
+  amount: { value: string };
+  details?: { issue: string }[];
+  purchase_units: {
+    payments?: {
+      captures: { id: string; status: string }[];
+      refunds?: { custom_id?: string; amount: { value: string } }[];
+    };
+  }[];
+}
 const app = new Hono();
 paypalRoutes(app);
 
@@ -133,4 +145,68 @@ test("money moves only by a capture, once, and only after the customer agreed", 
   expect(await stateOf()).toBe("PENDING");
   await control({ ends: "COMPLETED" });
   expect(await stateOf()).toBe("COMPLETED");
+});
+
+test("a refund: once for each number, in parts, never more than is left", async () => {
+  const bearer = await tokenOf("refunds");
+  const call = async (method: string, path: string, sent?: object, request = "") => {
+    const res = await app.request(`/paypal/v2/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${bearer}`, "paypal-request-id": request },
+      ...(sent ? { body: JSON.stringify(sent) } : {}),
+    });
+    return { status: res.status, body: (await res.json()) as RefundAnswer };
+  };
+  const back = { return_url: "https://s.test/o/1", cancel_url: "https://s.test/o/1" };
+  const { id } = (
+    await call("POST", "checkout/orders", {
+      purchase_units: [{ amount: { currency_code: "EUR", value: "5.00" } }],
+      payment_source: { paypal: { experience_context: back } },
+    })
+  ).body;
+  const control = (body: object) =>
+    app.request(`/paypal/_orders/${id}`, { method: "POST", body: JSON.stringify(body) });
+  await control({ agrees: "pay" });
+  await call("POST", `checkout/orders/${id}/capture`, {});
+  const payments = async () =>
+    (await call("GET", `checkout/orders/${id}`)).body.purchase_units[0]?.payments;
+  const capture = (await payments())?.captures[0]?.id ?? "";
+  const refund = (value: string, number: string, currency_code = "EUR") =>
+    call(
+      "POST",
+      `payments/captures/${capture}/refund`,
+      { amount: { currency_code, value }, custom_id: number },
+      number,
+    );
+  const issue = async (...sent: Parameters<typeof refund>) =>
+    (await refund(...sent)).body.details?.[0]?.issue;
+
+  const first = await refund("2.00", "a");
+  expect([first.status, first.body.status, first.body.amount.value]).toEqual([
+    201,
+    "COMPLETED",
+    "2.00",
+  ]);
+  const again = await refund("3.00", "a");
+  expect([again.status, again.body.id, again.body.amount.value]).toEqual([
+    200,
+    first.body.id,
+    "2.00",
+  ]);
+  expect(await issue("1.00", "b", "CZK")).toBe("REFUND_CAPTURE_CURRENCY_MISMATCH");
+  expect(await issue("3.01", "c")).toBe("REFUND_AMOUNT_EXCEEDED");
+  await control({ refunds: "REFUND_FAILED_INSUFFICIENT_FUNDS" });
+  expect(await issue("1.00", "d")).toBe("REFUND_FAILED_INSUFFICIENT_FUNDS");
+  await control({ refunds: "PENDING" });
+  expect((await refund("1.00", "e")).body.status).toBe("PENDING");
+  await control({ refunds: "", refunded_there: "2.00" });
+  expect(await issue("0.01", "f")).toBe("CAPTURE_FULLY_REFUNDED");
+  const now = await payments();
+  expect(now?.captures[0]?.status).toBe("REFUNDED");
+  expect(now?.refunds?.map((r) => [r.custom_id, r.amount.value])).toEqual([
+    ["a", "2.00"],
+    ["e", "1.00"],
+    [undefined, "2.00"],
+  ]);
+  expect((await call("POST", "payments/captures/X/refund", {}, "g")).status).toBe(404);
 });

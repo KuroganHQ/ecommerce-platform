@@ -24,18 +24,26 @@ interface Hook {
 const tokens = new Map<string, { expires: number; client: string; weak: boolean }>();
 const apps = new Map<string, Hook[]>();
 
+interface Money {
+  currency_code: string;
+  value: string;
+}
 interface Capture {
   id: string;
   status: string;
-  amount: object;
+  amount: Money;
+}
+interface Refund extends Capture {
+  custom_id?: string;
+  links: { rel: string; href: string }[];
 }
 interface Order {
   id: string;
   intent: string;
   status: string;
   purchase_units: {
-    amount: { currency_code: string; value: string };
-    payments?: { captures: Capture[] };
+    amount: Money;
+    payments?: { captures: Capture[]; refunds?: Refund[] };
   }[];
   links: { rel: string; href: string }[];
 }
@@ -45,6 +53,8 @@ interface Kept {
   back: string;
   left: string;
   captured: string;
+  refunds: string;
+  refunded: Map<string, Refund>;
   order: Order;
 }
 const orders = new Map<string, Kept>();
@@ -88,10 +98,42 @@ function ownOrder(c: Context): Kept | Response {
   return kept?.client === client ? kept : refuse(c, 404, "RESOURCE_NOT_FOUND");
 }
 
-async function tell({ client, order }: Kept, event_type = "CHECKOUT.ORDER.APPROVED") {
+const cents = ({ value }: Money) => Math.round(Number(value) * 100);
+
+/** The refund, or why it is not possible. The message about one names only the capture. */
+async function giveBack(kept: Kept, amount: Money, custom_id?: string): Promise<Refund | string> {
+  const payments = kept.order.purchase_units[0]?.payments;
+  const capture = payments?.captures[0];
+  if (!payments || !capture) return "PENDING_CAPTURE";
+  payments.refunds ??= [];
+  const left = cents(capture.amount) - payments.refunds.reduce((n, r) => n + cents(r.amount), 0);
+  if (left === 0) return "CAPTURE_FULLY_REFUNDED";
+  if (amount.currency_code !== capture.amount.currency_code)
+    return "REFUND_CAPTURE_CURRENCY_MISMATCH";
+  if (cents(amount) > left) return "REFUND_AMOUNT_EXCEEDED";
+  if (kept.refunds && kept.refunds !== "PENDING") return kept.refunds;
+  const up = `https://api.paypal.test/v2/payments/captures/${capture.id}`;
+  const refund: Refund = {
+    id: newId(),
+    status: kept.refunds || "COMPLETED",
+    amount,
+    ...(custom_id ? { custom_id } : {}),
+    links: [{ rel: "up", href: up }],
+  };
+  payments.refunds.push(refund);
+  capture.status = cents(amount) === left ? "REFUNDED" : "PARTIALLY_REFUNDED";
+  await tell(kept, "PAYMENT.CAPTURE.REFUNDED", refund);
+  return refund;
+}
+
+async function tell(
+  { client, order }: Kept,
+  event_type = "CHECKOUT.ORDER.APPROVED",
+  refund?: Refund,
+) {
   const capture = order.purchase_units[0]?.payments?.captures[0];
   const about = { ...capture, supplementary_data: { related_ids: { order_id: order.id } } };
-  const resource = capture ? about : order;
+  const resource = refund ?? (capture ? about : order);
   const body = JSON.stringify({ id: `WH-${newId()}`, event_type, resource });
   for (const { url } of apps.get(client) ?? [])
     await fetch(url, {
@@ -172,7 +214,8 @@ export function paypalRoutes(app: Hono) {
       links: [{ rel: "payer-action", href: `${PAGE}/checkoutnow?token=${id}` }],
     };
     const { return_url: back, cancel_url: left } = how;
-    orders.set(id, { client, request, back, left, captured: "", order });
+    const kept = { client, request, back, left, captured: "", refunds: "", refunded: new Map() };
+    orders.set(id, { ...kept, order });
     return c.json(order, 201);
   });
   app.get("/paypal/v2/checkout/orders/:id", (c) => {
@@ -192,11 +235,36 @@ export function paypalRoutes(app: Hono) {
     return c.json(order, 201);
   });
 
-  /** Tests only: the customer agrees and nobody tells the shop, or a held payment ends. */
+  app.post("/paypal/v2/payments/captures/:id/refund", async (c) => {
+    const client = clientOf(c);
+    if (client instanceof Response) return client;
+    const kept = [...orders.values()].find(
+      ({ client: owner, order }) =>
+        owner === client &&
+        order.purchase_units[0]?.payments?.captures[0]?.id === c.req.param("id"),
+    );
+    if (!kept) return refuse(c, 404, "RESOURCE_NOT_FOUND");
+    const request = c.req.header("paypal-request-id") ?? "";
+    const known = kept.refunded.get(request);
+    if (known && request) return c.json(known, 200);
+    const { amount, custom_id } = await c.req.json().catch(() => ({}));
+    const refund = await giveBack(kept, amount, custom_id);
+    if (typeof refund === "string") return refuseOrder(c, refund);
+    kept.refunded.set(request, refund);
+    return c.json(refund, 201);
+  });
+
+  /**
+   * Tests only: the customer agrees and nobody tells the shop, a held payment ends, the next
+   * refunds are refused or stay `PENDING`, somebody refunds in PayPal itself.
+   */
   app.post("/paypal/_orders/:id", async (c) => {
     const kept = orders.get(c.req.param("id"));
     if (!kept) return c.notFound();
-    const { agrees, ends } = (await c.req.json()) as { agrees?: string; ends?: string };
+    const { agrees, ends, refunds, refunded_there } = (await c.req.json()) as Record<
+      string,
+      string | undefined
+    >;
     const capture = kept.order.purchase_units[0]?.payments?.captures[0];
     if (agrees && Object.hasOwn(CAPTURED, agrees)) {
       kept.order.status = "APPROVED";
@@ -206,6 +274,9 @@ export function paypalRoutes(app: Hono) {
       capture.status = ends;
       await tell(kept, `PAYMENT.CAPTURE.${ends}`);
     }
+    if (refunds !== undefined) kept.refunds = refunds;
+    if (refunded_there && capture)
+      await giveBack(kept, { ...capture.amount, value: refunded_there });
     return c.json(kept.order);
   });
 
