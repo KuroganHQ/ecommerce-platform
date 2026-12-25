@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::I18n;
 use crate::experiments;
-use crate::storefront::home_sections::{EmptyReason, HomeSectionContent};
+use crate::storefront::home_sections::EmptyReason;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
 use crate::storefront::{self, PublicUrls};
 use crate::themes;
@@ -396,28 +396,29 @@ async fn by_market(
     Ok(pages)
 }
 
-async fn seen_by_shoppers(
+async fn seen_ids(
     tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
     shown: Shown,
-) -> Result<Vec<Vec<HomeSectionContent>>, Error> {
-    let supported = themes::supported_sections(tx, None).await?;
-    let (hero, sections) = page(tx, shown).await?;
-    let visible: BTreeSet<String> = [HomeSection::hero(hero)]
-        .into_iter()
-        .chain(sections)
-        .filter(|s| supported.iter().any(|name| name == s.kind.name()))
-        .map(|s| s.id)
-        .collect();
-    let pages = by_market(tx, &PublicUrls::default(), Utc::now(), shown, true).await?;
+    every_language: bool,
+) -> Result<BTreeSet<String>, Error> {
+    let pages = by_market(tx, urls, now, shown, every_language).await?;
     Ok(pages
         .into_iter()
-        .map(|(_, page, _)| {
-            let sections = page.sections.into_iter();
-            sections
-                .filter(|s| visible.contains(&s.id))
-                .map(|s| s.content)
-                .collect()
-        })
+        .flat_map(|(_, page, _)| page.sections)
+        .map(|s| s.id)
+        .collect())
+}
+
+async fn seen_by_somebody(tx: &mut TenantTx, shown: Shown) -> Result<Vec<HomeSection>, Error> {
+    let supported = themes::supported_sections(tx, None).await?;
+    let seen = seen_ids(tx, &PublicUrls::default(), Utc::now(), shown, true).await?;
+    let (hero, sections) = page(tx, shown).await?;
+    Ok([HomeSection::hero(hero)]
+        .into_iter()
+        .chain(sections)
+        .filter(|s| seen.contains(&s.id) && supported.iter().any(|name| name == s.kind.name()))
         .collect())
 }
 
@@ -457,12 +458,7 @@ pub(crate) async fn lost_sections(
     if lost.is_empty() {
         return Ok(lost);
     }
-    let seen: BTreeSet<String> = by_market(tx, urls, now, Shown::Live, false)
-        .await?
-        .into_iter()
-        .flat_map(|(_, page, _)| page.sections)
-        .map(|s| s.id)
-        .collect();
+    let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
     lost.retain(|s| seen.contains(&s.id));
     Ok(lost)
 }
@@ -659,7 +655,7 @@ pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<Teste
     }
     let page = stored(tx, Shown::DraftOrLive).await?;
     sections::check_publishable(tx, &page.sections()).await?;
-    if seen_by_shoppers(tx, Shown::DraftOrLive).await? == seen_by_shoppers(tx, Shown::Live).await? {
+    if seen_by_somebody(tx, Shown::DraftOrLive).await? == seen_by_somebody(tx, Shown::Live).await? {
         return Err(Error::Conflict {
             code: "nothing_to_test",
             detail: "shoppers would see the same page; change something they see".into(),
