@@ -711,6 +711,23 @@ const ended = (edit_id: string) => ({
 const history = (page: Page, text: string) =>
   page.getByRole("listitem").filter({ has: page.getByText(text, { exact: true }) });
 
+test("a colleague's change that waits already is a refusal in the dialog, and the page shows it", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText(kc(150));
+  server.order.waiting = waits();
+  server.order.version += 1;
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("waits for the customer's payment");
+  await expect(quantity(page, "Cap")).toHaveValue("1");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(banner(page)).toContainText("+ 1 × Cap, Blue");
+  await expect(opener(page)).toHaveCount(0);
+});
+
 test("the history names each change with who, when, items and totals", async ({ page }) => {
   const server = await open(page, { at: "/orders" });
   const { before: _before, after: _after, edit_id: _edit, ...old } = summary("");
