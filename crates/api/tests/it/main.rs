@@ -55,6 +55,7 @@ mod storefront;
 mod stripe_methods;
 mod tatrapay_module;
 mod tatrapay_payments;
+mod tatrapay_refunds;
 mod tatrapay_stand_in;
 mod themes;
 mod todo;

@@ -14,7 +14,7 @@ export const refundRefusalOf = (error: unknown) =>
   error instanceof ApiError ? refundRefusals.find((code) => code === error.code) : undefined;
 
 export function needsRefundIban(method: string): boolean {
-  return method === "bank_transfer" || method === "cod";
+  return method === "bank_transfer" || method === "cod" || method === "tatrapay";
 }
 
 export function refundInput(

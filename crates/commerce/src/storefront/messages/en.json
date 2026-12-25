@@ -329,7 +329,7 @@
   "order.payment_failed": "The payment failed. You can try again.",
   "order.payment_paid": "Payment received. Thank you!",
   "order.payment_retry": "Pay again",
-  "order.payment_status.authorized": "Payment authorized",
+  "order.payment_status.authorized": "Money on its way",
   "order.payment_status.expired": "Payment time ran out",
   "order.payment_status.failed": "Payment failed",
   "order.payment_status.paid": "Paid",

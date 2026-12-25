@@ -329,7 +329,7 @@
   "order.payment_failed": "Platba sa nepodarila. Môžete to skúsiť znova.",
   "order.payment_paid": "Platba je prijatá. Ďakujeme!",
   "order.payment_retry": "Zaplatiť znova",
-  "order.payment_status.authorized": "Platba autorizovaná",
+  "order.payment_status.authorized": "Peniaze sú na ceste",
   "order.payment_status.expired": "Čas na platbu vypršal",
   "order.payment_status.failed": "Platba sa nepodarila",
   "order.payment_status.paid": "Zaplatené",

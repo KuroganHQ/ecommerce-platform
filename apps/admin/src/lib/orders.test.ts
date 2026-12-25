@@ -29,6 +29,7 @@ import {
   timeline,
   transferGap,
   vatReasonKey,
+  waitsFor,
   withdrawalSteps,
 } from "./orders.ts";
 
@@ -792,5 +793,35 @@ describe("company order", () => {
       "DPH se účtovala, protože dopravce nepotvrdil, že výdejní místo je v zemi doručení.",
       "DPH sa účtovala, pretože dopravca nepotvrdil, že výdajné miesto je v krajine doručenia.",
     ]);
+  });
+});
+
+describe("what an unpaid order waits for", () => {
+  const expires_at = "2026-12-26T10:00:00Z";
+  const payment = { expires_at } as Schemas["PaymentView"];
+  const atBank = (more: object) => ({ ...payment, at_bank: { accepted: false, ...more } });
+
+  it("is cancelled at the deadline, or asked about after it", () => {
+    expect(waitsFor({ status: "pending", payment })).toEqual(["orders.payUntil", expires_at]);
+    expect(waitsFor({ status: "confirmed", payment })).toBeUndefined();
+    const checking_until = "2026-12-27T10:00:00Z";
+    expect(waitsFor({ status: "pending", payment: { ...payment, checking_until } })).toEqual([
+      "orders.checkingUntil",
+      checking_until,
+    ]);
+    expect(waitsFor({ status: "pending", payment: atBank({}) })).toEqual([
+      "orders.payUntil",
+      expires_at,
+    ]);
+  });
+
+  it("waits longer for money the bank has accepted, before and after the deadline", () => {
+    const expected_until = "2027-01-01T10:00:00Z";
+    const accepted = atBank({ accepted: true, expected_until });
+    for (const checking_until of [undefined, expected_until])
+      expect(waitsFor({ status: "pending", payment: { ...accepted, checking_until } })).toEqual([
+        "orders.moneyUntil",
+        expected_until,
+      ]);
   });
 });

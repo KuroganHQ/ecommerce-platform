@@ -320,6 +320,11 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       with the application fee on the connected account; webhooks signature-verified; an
       `account.updated` capability loss disables the payment method. Verify: Stripe dashboard
       test payments + webhook delivery log.
+- [ ] **TatraPay**: set `TATRAPAY_RETURN_URL` to the public https address of the API plus
+      `/webhooks/tatrapay/return`. With `docker-compose.yml` an empty value keeps TatraPay off; left
+      out, it falls back to a local address and the API does not start in production. Each merchant
+      adds that exact address to their application at Tatra banka, which can need about an hour to
+      accept it. Refunds are sent from the merchant's own bank.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

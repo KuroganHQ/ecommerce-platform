@@ -112,6 +112,17 @@ impl MethodKind {
         }
     }
 
+    pub fn returned_by_hand(self) -> bool {
+        match self {
+            Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay => true,
+            Self::Stripe | Self::Payu => false,
+        }
+    }
+
+    pub fn needs_iban(self) -> bool {
+        self.returned_by_hand() && self != Self::Fake
+    }
+
     fn is_set_up_in_modules(self) -> bool {
         matches!(self, Self::Payu | Self::Tatrapay)
     }
@@ -1361,7 +1372,7 @@ pub(crate) async fn record_refund(
             detail: format!("at most {left} can be refunded"),
         });
     }
-    let manual = paid.method.provider().is_none();
+    let manual = paid.method.returned_by_hand();
     let id = crate::id::new_id();
     let status = if manual {
         RefundStatus::Succeeded

@@ -503,6 +503,8 @@ pub struct AtBank {
     pub accepted: bool,
     /// From when a customer who left without paying may start a new payment; absent once accepted.
     pub again_from: Option<DateTime<Utc>>,
+    /// Until when the order waits for accepted money; absent before that.
+    pub expected_until: Option<DateTime<Utc>>,
 }
 
 impl AtBank {
@@ -511,6 +513,7 @@ impl AtBank {
         Some(Self {
             accepted: false,
             again_from: Some(again),
+            expected_until: None,
         })
     }
 }
@@ -744,9 +747,14 @@ pub(crate) async fn view_in(
             .await?
             .is_some();
     let at_bank = if on_its_way {
+        let expected_until = match expires_at {
+            Some(e) => Some(deadline::last_call(tx, id, edit_id, e).await?),
+            None => None,
+        };
         Some(AtBank {
             accepted: true,
             again_from: None,
+            expected_until,
         })
     } else {
         pending.and_then(AtBank::undecided)

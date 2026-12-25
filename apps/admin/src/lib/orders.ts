@@ -30,6 +30,16 @@ export function paymentState(o: Omit<Facts, "fulfillment_status">): {
   return { key: o.payment_status, tone: paymentTones[o.payment_status] };
 }
 
+export function waitsFor({
+  status,
+  payment,
+}: Pick<Schemas["OrderView"], "status" | "payment">): [TextKey, string] | undefined {
+  const { at_bank, checking_until, expires_at } = payment;
+  if (at_bank?.expected_until) return ["orders.moneyUntil", at_bank.expected_until];
+  if (checking_until) return ["orders.checkingUntil", checking_until];
+  return status === "pending" && expires_at ? ["orders.payUntil", expires_at] : undefined;
+}
+
 export type ShippingKey =
   | "waiting"
   | "to_ship"

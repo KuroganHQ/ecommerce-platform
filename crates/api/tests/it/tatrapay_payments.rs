@@ -72,7 +72,12 @@ impl Ctx {
             .unwrap();
     }
 
-    async fn bank_says(&self, attempt: Uuid, id: &str, answer: (&str, &str)) -> [Value; 2] {
+    pub(crate) async fn bank_says(
+        &self,
+        attempt: Uuid,
+        id: &str,
+        answer: (&str, &str),
+    ) -> [Value; 2] {
         self.tatra.becomes(id, answer);
         self.bank_is_asked(attempt).await;
         self.pay.process_events().await;
@@ -107,7 +112,7 @@ impl Ctx {
         (status, to, body)
     }
 
-    async fn expiry_runs(&self) -> usize {
+    pub(crate) async fn expiry_runs(&self) -> usize {
         let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
         payments::expire_due(db, cfg, &PublicUrls::default(), 100)
             .await
@@ -150,7 +155,7 @@ async fn questions_waiting(db: &PgPool) -> i64 {
     sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
 }
 
-async fn started(c: &Ctx) -> (Placed, Uuid, String) {
+pub(crate) async fn started(c: &Ctx) -> (Placed, Uuid, String) {
     let placed = c.place("tatrapay").await;
     let order = c.order(placed.id).await;
     let id = payment(&order)["provider_ref"].as_str().unwrap().to_owned();
@@ -277,8 +282,8 @@ async fn a_link_leads_to_the_bank_only_while_nothing_is_chosen(db: PgPool) {
     assert_eq!(state, [json!("pending"), json!("authorized")]);
     let page = c.payment_page(&placed).await;
     assert_eq!(
-        page["at_bank"],
-        json!({"accepted": true, "again_from": null})
+        (&page["at_bank"]["accepted"], &page["at_bank"]["again_from"]),
+        (&json!(true), &Value::Null)
     );
     let state = c.bank_says(attempt, &id, ("AUTH_DONE", "RJCT")).await;
     assert_eq!(state, [json!("pending"), json!("failed")]);

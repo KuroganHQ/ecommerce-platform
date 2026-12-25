@@ -213,6 +213,7 @@ export function RefundDialog(props: {
               />
               <TextField
                 label={t("fulfillment.iban")}
+                description={requireIban() ? t("orderItems.ibanHint") : undefined}
                 required={requireIban()}
                 value={form().iban}
                 onChange={(iban) => set({ iban })}
