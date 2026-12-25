@@ -702,8 +702,8 @@ pub(crate) async fn view_in(
     let owed = edit_id.is_some() || status == OrderStatus::Pending;
     let mut checking_until = None;
     if let Some(e) = expires_at.filter(|e| owed && *e <= Utc::now()) {
-        let awaited = deadline::awaited_payments(tx, id, edit_id, e).await?;
-        checking_until = (!awaited.is_empty()).then(|| deadline::last_call(e));
+        let started = payments::open_payments(tx, id, edit_id).await?;
+        checking_until = (!started.is_empty()).then(|| deadline::last_call(e));
     }
     let change = change.map(|w| w.view(currency, locale));
     let owes = status == OrderStatus::Pending

@@ -5,8 +5,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, Placed, SLOW, Trouble, last_attempt, setup, setup_shop, waiting};
-use crate::payment_providers::{News, StandIn, payment};
+use crate::order_edits::{Ctx, Placed, SLOW, last_attempt, setup_shop, waiting};
+use crate::payment_providers::{Cancelling, News, StandIn, payment};
 use crate::waiting_order_edits::change_of;
 
 const OVERDUE: &str =
@@ -86,8 +86,8 @@ const EXPIRED: [&str; 3] = ["cancelled", "expired", "-"];
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_success_while_the_order_waits_pays_it_without_an_exception(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, _) = c.overdue(method).await;
         c.says(provider, placed.id, News::Paid).await;
         assert_eq!(c.order_payment_exception(placed.id).await, PAID);
@@ -99,8 +99,8 @@ async fn a_success_while_the_order_waits_pays_it_without_an_exception(db: PgPool
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_success_after_the_24_hours_is_a_late_payment(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, _) = c.order_with_open_form(method).await;
         c.sql(A_DAY_OVER, placed.id).await;
         c.says(provider, placed.id, News::Paid).await;
@@ -109,9 +109,34 @@ async fn a_success_after_the_24_hours_is_a_late_payment(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_failure_while_the_order_waits_does_not_expire_it_yet(db: PgPool) {
-    let c = setup(db).await;
+async fn nobody_is_asked_to_pay_between_the_24_hours_and_the_next_run(db: PgPool) {
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
+        let changed = c.sell(method).await;
+        let asked = c.ask_for_more(changed, &c.one_more()).await;
+        c.open_from_email(last_attempt(&asked)).await;
+        c.time_runs_out(&db, changed).await;
+        let over = "UPDATE order_edits SET expires_at = expires_at - interval '24 hours'
+             WHERE order_id = $1 AND status = 'waiting'";
+        c.sql(over, changed).await;
+        let (placed, _) = c.order_with_open_form(method).await;
+        c.sql(A_DAY_OVER, placed.id).await;
+        for id in [changed, placed.id] {
+            let payment = c.order(id).await["order"]["payment"].clone();
+            assert!(payment["checking_until"].is_string(), "{payment}");
+        }
+        assert_eq!(c.expire().await, 2);
+        for id in [changed, placed.id] {
+            let payment = c.order(id).await["order"]["payment"].clone();
+            assert_eq!(payment["checking_until"], Value::Null);
+        }
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failure_while_the_order_waits_does_not_expire_it_yet(db: PgPool) {
+    for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, _) = c.overdue(method).await;
         c.says(provider, placed.id, News::Declined).await;
         assert_eq!(
@@ -127,8 +152,8 @@ async fn a_failure_while_the_order_waits_does_not_expire_it_yet(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn paid_at_the_provider_when_we_ask_pays_the_order_once(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         provider.customer_has_paid(&c, &reference);
         assert_eq!(c.expire().await, 0);
@@ -144,8 +169,8 @@ async fn paid_at_the_provider_when_we_ask_pays_the_order_once(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_success_between_the_answer_and_the_second_lock_wins(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let paid = c.says(provider, placed.id, News::Paid);
         let expired = provider
@@ -158,8 +183,8 @@ async fn a_success_between_the_answer_and_the_second_lock_wins(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn two_workers_ask_once_and_expire_once(db: PgPool) {
-    let c = setup(db.clone()).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, _) = c.overdue(method).await;
         let mut busy = c.tx().await;
         sqlx::query("SELECT FROM orders WHERE id = $1 FOR UPDATE")
@@ -181,8 +206,8 @@ async fn two_workers_ask_once_and_expire_once(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn staff_cancel_while_the_provider_is_asked(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let staff = async {
             let (status, body) = c.cancel(placed.id).await;
@@ -200,8 +225,8 @@ async fn staff_cancel_while_the_provider_is_asked(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_crash_after_cancelled_is_repeated_and_ends_the_same(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let never = std::future::pending::<()>();
         let crash = tokio::time::timeout(
@@ -219,8 +244,8 @@ async fn a_crash_after_cancelled_is_repeated_and_ends_the_same(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_start_that_was_on_its_way_at_the_deadline_gives_no_payable_order(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         provider.refuses_to_start(&c, true);
         let placed = c.place(method).await;
         provider.refuses_to_start(&c, false);
@@ -256,8 +281,8 @@ async fn a_start_that_was_on_its_way_at_the_deadline_gives_no_payable_order(db: 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_order_waits_while_the_customer_pays_or_the_provider_is_silent(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let reserved = c.reserved().await;
         assert_ne!(reserved, [0, 0]);
@@ -280,7 +305,7 @@ async fn an_order_waits_while_the_customer_pays_or_the_provider_is_silent(db: Pg
             assert_eq!(shown["can_retry"], false);
         }
 
-        provider.has_trouble(&c, Some(Trouble::Down));
+        provider.has_trouble(&c, Some(Cancelling::Down));
         c.sql(TIME_TO_ASK, placed.id).await;
         assert_eq!(c.expire().await, 0);
         assert_eq!(c.order_payment_exception(placed.id).await, WAITS);
@@ -298,8 +323,8 @@ async fn an_order_waits_while_the_customer_pays_or_the_provider_is_silent(db: Pg
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn without_a_started_payment_it_expires_at_the_deadline(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         provider.refuses_to_start(&c, true);
         for method in [method, "bank_transfer"] {
             let placed = c.place(method).await;
@@ -318,9 +343,9 @@ async fn without_a_started_payment_it_expires_at_the_deadline(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_silent_provider_does_not_hold_up_other_orders(db: PgPool) {
-    let c = setup(db.clone()).await;
     for (method, provider) in StandIn::all() {
-        provider.has_trouble(&c, Some(Trouble::Down));
+        let c = provider.shop(&db, method).await;
+        provider.has_trouble(&c, Some(Cancelling::Down));
         for _ in 0..2 {
             let (waiting, _) = c.order_with_open_form(method).await;
             let longer = "UPDATE orders SET payment_expires_at = now() - interval '1 hour'
@@ -340,7 +365,7 @@ async fn a_silent_provider_does_not_hold_up_other_orders(db: PgPool) {
             c.open_from_email(last_attempt(&asked)).await;
             c.time_runs_out(&db, id).await;
         }
-        provider.has_trouble(&c, Some(Trouble::Down));
+        provider.has_trouble(&c, Some(Cancelling::Down));
         assert_eq!(c.expire_up_to(1).await, 0);
         assert_eq!(c.expire_up_to(1).await, 1);
     }
@@ -348,9 +373,9 @@ async fn a_silent_provider_does_not_hold_up_other_orders(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
-    let c = setup(db.clone()).await;
     let other_shop = setup_shop(db.clone(), "other", "acct_2").await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let change = other_shop.sell("bank_transfer").await;
         other_shop
             .ask_for_more(change, &other_shop.one_more())
@@ -363,7 +388,7 @@ async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db: 
             orders.push(c.overdue(method).await.0.id);
         }
 
-        provider.has_trouble(&c, Some(Trouble::Slow));
+        provider.has_trouble(&c, Some(Cancelling::Slow));
         let started = std::time::Instant::now();
         assert_eq!(c.expire().await, 1);
         assert!(started.elapsed() < std::time::Duration::from_secs(20) + SLOW);
@@ -382,8 +407,8 @@ async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db: 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_last_question_does_not_reach_past_the_24_hours(db: PgPool) {
-    let c = setup(db.clone()).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let asked = c.ask_for_more(id, &c.one_more()).await;
         c.open_from_email(last_attempt(&asked)).await;
@@ -420,8 +445,8 @@ async fn the_last_question_does_not_reach_past_the_24_hours(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: PgPool) {
-    let c = setup(db.clone()).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let id = c.sell("bank_transfer").await;
         c.ask_for_more(id, &c.one_more()).await;
         c.time_runs_out(&db, id).await;
@@ -447,8 +472,8 @@ async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: P
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_paid_answer_for_another_amount_changes_nothing(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let other =
             "UPDATE payment_attempts SET amount_minor = amount_minor + 1 WHERE order_id = $1";
@@ -461,8 +486,8 @@ async fn a_paid_answer_for_another_amount_changes_nothing(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_change_waits_and_expires_like_an_order(db: PgPool) {
-    let c = setup(db.clone()).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         for paid in [false, true] {
             let id = c.sell(method).await;
             let asked = c.ask_for_more(id, &c.one_more()).await;
@@ -499,7 +524,6 @@ async fn a_change_waits_and_expires_like_an_order(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db: PgPool) {
-    let c = setup(db.clone()).await;
     let visible = async || -> Vec<Uuid> {
         let orders = sqlx::query_scalar("SELECT id FROM orders WHERE status <> 'pending'");
         orders.fetch_all(&db).await.unwrap()
@@ -510,6 +534,7 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
         .unwrap();
     assert_eq!(owner, "app_owner");
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let was_asked = c.sell(method).await;
         c.sql(ASKED_JUST_NOW, was_asked).await;
         let id = c.sell(method).await;
@@ -518,7 +543,7 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
         c.time_runs_out(&db, id).await;
         assert!(visible().await.is_empty());
 
-        provider.has_trouble(&c, Some(Trouble::Down));
+        provider.has_trouble(&c, Some(Cancelling::Down));
         assert_eq!(c.expire().await, 0);
         assert_eq!(visible().await, [id]);
         let written = sqlx::query("UPDATE orders SET notes = 'x'").execute(&db);
@@ -530,10 +555,10 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn staff_cancel_asks_once_and_cancels_in_any_case(db: PgPool) {
-    let c = setup(db).await;
     for (method, provider) in StandIn::all() {
+        let c = provider.shop(&db, method).await;
         let mut asked = 0;
-        for (trouble, paid) in [(None, false), (Some(Trouble::Down), false), (None, true)] {
+        for (trouble, paid) in [(None, false), (Some(Cancelling::Down), false), (None, true)] {
             let (placed, reference) = c.order_with_open_form(method).await;
             if paid {
                 provider.customer_has_paid(&c, &reference);
