@@ -35,7 +35,7 @@ import {
 import { download } from "../../lib/portability.ts";
 import { useMarkets } from "../../lib/queries.ts";
 import { claims } from "../../lib/session.ts";
-import { ApiProblem } from "../CheckoutSettings.tsx";
+import { ApiProblem, problemText } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
 import { BeforeAndAfter, ChangedItems } from "./ChangedItems.tsx";
@@ -278,9 +278,7 @@ export function Shipments(props: Data) {
                     </Show>
                   }
                 >
-                  {(task) => (
-                    <p>{t(`errors.${task()}`, { parcel: shipment.carrier_ref ?? "–" })}</p>
-                  )}
+                  {(task) => <p>{problemText(task())}</p>}
                 </Show>
                 <p class="text-muted-foreground">
                   {shipment.delivered_at

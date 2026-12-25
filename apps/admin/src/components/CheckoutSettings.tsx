@@ -73,7 +73,8 @@ export function problemText(error: unknown) {
   if (known) return t(`orderItems.refused.${known}`);
   if (!(error instanceof ApiError)) return errorMessage(error);
   const label = labelProblemOf(error);
-  if (label) return t(`errors.${label}`, { parcel: error.field ?? "–" });
+  const value = error.field ?? "–";
+  if (label) return t(`errors.${label}`, { parcel: value, limit: value, number: value });
   return error.detail ?? errorMessage(error);
 }
 

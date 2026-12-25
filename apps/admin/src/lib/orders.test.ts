@@ -35,12 +35,15 @@ it("has a text in every language for each problem with a label", () => {
 
 it("keeps on the shipment what staff have to do, but asks for no label after a cancellation", () => {
   const task = (status: Schemas["ShipmentStatus"], carrier_status: string | null) =>
-    labelTask({ status, carrier_status });
-  expect(task("creating", "label_not_loaded")).toBe("label_not_loaded");
+    labelTask({ status, carrier_status, carrier_ref: "7001" });
+  expect(task("creating", "label_not_loaded")).toMatchObject({ code: "label_not_loaded" });
   expect(task("cancelled", "label_not_loaded")).toBeUndefined();
-  expect(task("cancelled", "parcel_left_at_carrier")).toBe("parcel_left_at_carrier");
-  expect(task("shipped", "On the way")).toBeUndefined();
-  expect(task("creating", null)).toBeUndefined();
+  const left = { code: "parcel_left_at_carrier", field: "7001" };
+  expect(task("cancelled", "parcel_left_at_carrier")).toMatchObject(left);
+  const limit = { code: "cod_over_limit", field: "60\u00a0000 CZK" };
+  expect(task("cancelled", "cod_over_limit:60\u00a0000 CZK")).toMatchObject(limit);
+  for (const words of ["5 Doručeno", "GLS: no delivery to AT", null])
+    expect(task("shipped", words)).toBeUndefined();
 });
 
 const facts = {

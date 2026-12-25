@@ -535,11 +535,23 @@ export const labelProblems = [
   "label_not_loaded",
   "label_lost_at_carrier",
   "parcel_left_at_carrier",
+  "parcel_address_refused",
+  "client_number_refused",
+  "carrier_too_busy",
+  "carrier_login_refused",
+  "carrier_refused",
+  "cod_currency_refused",
+  "cod_over_limit",
 ] as const;
 
-export const labelTask = (shipment: Pick<Schemas["ShipmentView"], "status" | "carrier_status">) => {
-  const code = labelProblems.find((problem) => problem === shipment.carrier_status);
-  return code === "label_not_loaded" && shipment.status !== "creating" ? undefined : code;
+export const labelTask = (
+  shipment: Pick<Schemas["ShipmentView"], "status" | "carrier_status" | "carrier_ref">,
+) => {
+  const [code = "", ...value] = (shipment.carrier_status ?? "").split(":");
+  const about = value.join(":") || shipment.carrier_ref || undefined;
+  const task = new ApiError(0, code, undefined, about);
+  const over = code === "label_not_loaded" && shipment.status !== "creating";
+  return labelProblemOf(task) && !over ? task : undefined;
 };
 
 export const labelProblemOf = (error: unknown) =>
