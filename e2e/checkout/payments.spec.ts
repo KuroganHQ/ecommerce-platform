@@ -150,7 +150,7 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   browser,
 }) => {
   test.setTimeout(240_000);
-  const settings = { client_id: `l7${run}`, client_secret: "good" };
+  const settings = { client_id: "l7demo", client_secret: "good" };
   const { items } = await adminApi<{ items: { id: string; currency: string }[] }>(
     admin,
     "GET",
@@ -186,7 +186,7 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await says(/Ak ste ju nedokončili, od \d{1,2}:\d{2}/).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: "Pokračovať k platbe" })).toHaveCount(0);
   await expectAccessible(page, "an order whose payment is at the bank");
-  await page.request.post(link, { form: { does: "pay" }, maxRedirects: 0 });
+  await page.request.post(link, { form: { does: "pay" } });
   await expect(status).toHaveText("Zaplatené", { timeout: 150_000 });
 
   await place("tatrapay-2");
@@ -194,9 +194,12 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await expect(status).toHaveText("Platba sa nepodarila", { timeout: 90_000 });
   await page.getByRole("button", { name: "Zaplatiť znova" }).click();
   await expect(atBank).toBeVisible();
+  const again = page.url();
   await page.getByRole("button", { name: "Pay, the money comes later" }).click();
   await says(/peniaze sú na ceste. Neplaťte znova/).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: /Zaplatiť|Pokračovať/ })).toHaveCount(0);
+  await page.request.post(again, { form: { does: "pay" } });
+  await expect(status).toHaveText("Zaplatené", { timeout: 150_000 });
 
   const elsewhere = await newPage(browser, "sk-SK");
   await elsewhere.goto(`${checkoutOf(SK)}/payment-return${new URL(link).search}`);
