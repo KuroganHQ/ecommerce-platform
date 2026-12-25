@@ -28,6 +28,7 @@ pub enum Carrier {
     PacketaPickup,
     PacketaHome,
     Ppl,
+    GlsAddress,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -38,6 +39,7 @@ impl Carrier {
             Self::PacketaPickup => "packeta_pickup",
             Self::PacketaHome => "packeta_home",
             Self::Ppl => "ppl",
+            Self::GlsAddress => "gls_address",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -47,6 +49,7 @@ impl Carrier {
             "packeta_pickup" => Self::PacketaPickup,
             "packeta_home" => Self::PacketaHome,
             "ppl" => Self::Ppl,
+            "gls_address" => Self::GlsAddress,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })

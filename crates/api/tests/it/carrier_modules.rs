@@ -65,6 +65,7 @@ fn carriers_at(url: &str) -> commerce::carriers::Carriers {
         format!("{url}/packeta"),
         format!("{url}/validate"),
         format!("{url}/ppl"),
+        format!("{url}/gls/COUNTRY"),
         Some(Arc::new(SecretBox::new(&[5; 32]))),
     )
     .unwrap()

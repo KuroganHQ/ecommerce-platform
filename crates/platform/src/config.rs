@@ -573,6 +573,8 @@ pub struct FulfillmentConfig {
     pub packeta_validate_url: Url,
     /// `PPL_API_URL`: the PPL CPL API base (OAuth + shipments).
     pub ppl_api_url: Url,
+    /// `GLS_API_URL`: the MyGLS API, `COUNTRY` where the country of the account goes.
+    pub gls_api_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
     /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
@@ -603,6 +605,8 @@ impl FulfillmentConfig {
                 "https://widget.packeta.com/v6/pps/api/widget/v1/validate",
             )?,
             ppl_api_url: or("PPL_API_URL", "https://api.dhl.com/ecs/ppl/myapi2")?,
+            gls_api_url: get(lookup, "GLS_API_URL")
+                .unwrap_or_else(|| "https://api.mygls.COUNTRY".into()),
             cnb_rates_url: or(
                 "CNB_RATES_URL",
                 "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt",

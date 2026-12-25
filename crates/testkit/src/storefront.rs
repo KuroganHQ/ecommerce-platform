@@ -166,7 +166,7 @@ pub async fn shop(runtime: &PgPool, slug: &str) -> Shop {
         .unwrap();
     }
     sqlx::query(
-        "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, 'packeta'), ($1, 'ppl')",
+        "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, 'packeta'), ($1, 'ppl'), ($1, 'gls')",
     )
     .bind(tenant)
     .execute(&mut *tx)

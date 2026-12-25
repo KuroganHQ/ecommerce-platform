@@ -33,6 +33,7 @@ pub mod idempotency;
 pub mod insights;
 pub mod inventory;
 pub mod invoicing;
+mod label_run;
 pub mod link_access;
 pub mod marketing;
 pub mod markets;

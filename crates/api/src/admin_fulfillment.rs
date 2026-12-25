@@ -174,7 +174,7 @@ async fn create_label(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
-/// Voids the shipment before dispatch.
+/// Voids the shipment before dispatch, and takes the parcel back at a carrier that allows it.
 #[utoipa::path(
     delete,
     path = "/admin/v1/orders/{id}/shipment",
@@ -183,7 +183,7 @@ async fn create_label(
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
-        (status = 409, description = "no_shipment | already_shipped", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "no_shipment | already_shipped | parcel_left_at_carrier (cancelled here only)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_label(
@@ -193,10 +193,13 @@ async fn cancel_label(
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
     let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let cancelled = in_tx(&s, staff.tenant_id, async |tx| {
         fulfillment::cancel_label(tx, actor, id).await
     })
     .await?;
+    if let Some(c) = &s.carriers {
+        fulfillment::withdraw_parcel(&s.db, c, staff.tenant_id, &cancelled).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -324,7 +327,7 @@ async fn returned_to_sender(
     responses(
         (status = 200, body = CancelOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier (the order is cancelled)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_order(
@@ -340,18 +343,24 @@ async fn cancel_order(
     } else {
         parse_json(&body)?
     };
-    Ok(Json(
-        refunds::cancel(
-            &s.db,
-            &s.checkout.payments,
-            &s.public_urls,
-            staff.tenant_id,
-            &staff.user.user_id,
-            id,
-            &input,
-        )
-        .await?,
-    ))
+    let shipment = in_tx(&s, staff.tenant_id, async |tx| {
+        fulfillment::live(tx, id).await
+    })
+    .await?;
+    let outcome = refunds::cancel(
+        &s.db,
+        &s.checkout.payments,
+        &s.public_urls,
+        staff.tenant_id,
+        &staff.user.user_id,
+        id,
+        &input,
+    )
+    .await?;
+    if let (Some(c), Some(shipment)) = (&s.carriers, &shipment) {
+        fulfillment::withdraw_parcel(&s.db, c, staff.tenant_id, shipment).await?;
+    }
+    Ok(Json(outcome))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

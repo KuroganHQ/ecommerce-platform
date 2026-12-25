@@ -293,6 +293,7 @@ async fn serve() -> anyhow::Result<()> {
             fulfillment.packeta_api_url.to_string(),
             fulfillment.packeta_validate_url.to_string(),
             fulfillment.ppl_api_url.to_string(),
+            fulfillment.gls_api_url.clone(),
             checkout.payments.secrets.clone(),
         )?),
         vies: commerce::vies::Vies::new(&fulfillment.vies_api_url)?,
