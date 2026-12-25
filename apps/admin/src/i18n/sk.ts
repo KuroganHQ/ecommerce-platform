@@ -821,7 +821,7 @@ export const sk: Dictionary = {
     about_fake: "Na vyskúšanie objednávok: objednávka prejde bez akýchkoľvek peňazí.",
     about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24.",
     about_payu:
-      "Bankové tlačidlá ako TatraPay a SporoPay, karta a BLIK. Zákazník platí na stránke PayU.",
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
     toModules: "Na dopravcov a platby",
     about_bank_transfer: "Zákazník pošle peniaze na váš bankový účet.",
     about_cod:
@@ -5511,9 +5511,9 @@ export const sk: Dictionary = {
     oneCurrency: "Vyplňte aspoň jednu menu.",
     payu_name: "PayU",
     payu_about:
-      "Bankové tlačidlá ako TatraPay a SporoPay, karta a BLIK. Platí sa na stránke PayU. Zákazníci si PayU zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočným účtom PayU to ešte nebolo vyskúšané.",
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU. Zákazníci si PayU zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočným účtom PayU to ešte nebolo vyskúšané.",
     payu_open_about:
-      "Bankové tlačidlá ako TatraPay a SporoPay, karta a BLIK. Platí sa na stránke PayU. So skutočným účtom PayU to ešte nebolo vyskúšané.",
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU. So skutočným účtom PayU to ešte nebolo vyskúšané.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Len číslice. Prihláste sa do PayU, otvorte svoj obchod a jeho platobné miesto (POS) pre túto menu. PayU ho volá aj client_id. Ak v tejto mene nepredávate, nechajte všetky tri polia prázdne. Keď vymažete uložené POS ID, mena sa odoberie aj s kľúčmi.",

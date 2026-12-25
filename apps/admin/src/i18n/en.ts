@@ -818,7 +818,7 @@ export const en = {
     about_fake: "For trying out orders: an order goes through without any money.",
     about_stripe: "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24.",
     about_payu:
-      "Bank buttons such as TatraPay and SporoPay, card and BLIK. The customer pays on PayU's page.",
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
     toModules: "To carriers and payments",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
@@ -5523,9 +5523,9 @@ export const en = {
     oneCurrency: "Fill in at least one currency.",
     payu_name: "PayU",
     payu_about:
-      "Bank buttons such as TatraPay and SporoPay, card and BLIK, paid on PayU's page. Customers cannot choose PayU yet: for now you can set up your account here and check it. It was not tried with a real PayU account yet.",
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU. Customers cannot choose PayU yet: for now you can set up your account here and check it. It was not tried with a real PayU account yet.",
     payu_open_about:
-      "Bank buttons such as TatraPay and SporoPay, card and BLIK, paid on PayU's page. It was not tried with a real PayU account yet.",
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU. It was not tried with a real PayU account yet.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Digits only. Sign in to PayU, open your shop and its point of sale for this currency. PayU also calls it client_id. If you do not sell in this currency, leave all three fields empty. Emptying a saved POS ID removes the currency with its keys.",

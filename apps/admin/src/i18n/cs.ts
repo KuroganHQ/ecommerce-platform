@@ -811,7 +811,7 @@ export const cs: Dictionary = {
     about_fake: "Na vyzkoušení objednávek: objednávka projde bez jakýchkoli peněz.",
     about_stripe: "Karta, Apple Pay, Google Pay a ve zlotých také BLIK a Przelewy24.",
     about_payu:
-      "Bankovní tlačítka jako TatraPay a SporoPay, karta a BLIK. Zákazník platí na stránce PayU.",
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU.",
     toModules: "Na dopravce a platby",
     about_bank_transfer: "Zákazník pošle peníze na váš bankovní účet.",
     about_cod:
@@ -5483,9 +5483,9 @@ export const cs: Dictionary = {
     oneCurrency: "Vyplňte aspoň jednu měnu.",
     payu_name: "PayU",
     payu_about:
-      "Bankovní tlačítka jako TatraPay a SporoPay, karta a BLIK. Platí se na stránce PayU. Zákazníci si PayU zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU. Zákazníci si PayU zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
     payu_open_about:
-      "Bankovní tlačítka jako TatraPay a SporoPay, karta a BLIK. Platí se na stránce PayU. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Jen číslice. Přihlaste se do PayU, otevřete svůj obchod a jeho platební místo (POS) pro tuto měnu. PayU mu říká také client_id. Pokud v této měně neprodáváte, nechte všechna tři pole prázdná. Když vymažete uložené POS ID, měna se odebere i s klíči.",
