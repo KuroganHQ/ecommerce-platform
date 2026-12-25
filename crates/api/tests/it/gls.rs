@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use commerce::carriers::Carriers;
 use object_store::ObjectStoreExt;
 use platform::crypto::SecretBox;
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ use sqlx::PgPool;
 use tokio::sync::Notify;
 
 use crate::common::*;
-use crate::manual_orders;
+use crate::{manual_orders, order_edits};
 
 const PREPARE: &str = "PrepareLabels";
 const PRINT: &str = "GetPrintedLabels";
@@ -132,6 +133,7 @@ async fn stand_in() -> (String, Shared) {
 }
 
 struct Ctx {
+    db: PgPool,
     phone: manual_orders::Ctx,
     runtime: PgPool,
     owner: String,
@@ -143,22 +145,20 @@ fn account() -> Value {
            "password": "good-password", "sender_label": "Demo"})
 }
 
+fn carriers(url: &str) -> Carriers {
+    let key = Some(Arc::new(SecretBox::new(&[5; 32])));
+    let gls = format!("{url}/COUNTRY");
+    Carriers::new(url.into(), url.into(), url.into(), gls, key).unwrap()
+}
+
 async fn setup(db: PgPool) -> Ctx {
     let runtime = testkit::runtime_pool(&db, 4).await;
-    let mut phone = manual_orders::setup(db).await;
+    let mut phone = manual_orders::setup(db.clone()).await;
     let (url, gls) = stand_in().await;
-    phone.s.carriers = Some(
-        commerce::carriers::Carriers::new(
-            url.clone(),
-            url.clone(),
-            url.clone(),
-            format!("{url}/COUNTRY"),
-            Some(Arc::new(SecretBox::new(&[5; 32]))),
-        )
-        .unwrap(),
-    );
+    phone.s.carriers = Some(carriers(&url));
     testkit::staff(&runtime, phone.shop.tenant, "owner", "owner").await;
     Ctx {
+        db,
         phone,
         runtime,
         owner: sign(&claims("owner")),
@@ -264,6 +264,23 @@ impl Ctx {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("{method} was not called {times} times");
+    }
+
+    async fn until_waiting(&self, times: i64) {
+        for _ in 0..200 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&self.db)
+            .await
+            .unwrap();
+            if waiting >= times {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{times} are not waiting for a lock");
     }
 
     async fn one_label_and_its_parcel(&self, id: &str) -> Value {
@@ -532,4 +549,83 @@ async fn cancelling_takes_the_parcel_back_at_gls(db: PgPool) {
     let cancel = format!("/admin/v1/orders/{id}/cancel");
     c.ok(Call::post(&cancel, json!({}))).await;
     assert!(c.gls.lock().unwrap().parcels.is_empty(), "with its order");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_label_finished_while_its_order_is_cancelled_is_taken_back(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    let gate = Arc::new(Notify::new());
+    c.next(PREPARE, Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called(PREPARE, 1).await;
+        c.run("UPDATE orders SET payment_method = 'cod'").await;
+        let mut busy = platform::db::tenant_tx(&c.runtime, c.phone.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("SELECT 1 FROM orders FOR UPDATE")
+            .execute(&mut *busy)
+            .await
+            .unwrap();
+        let release = async {
+            c.until_waiting(1).await;
+            gate.notify_one();
+            c.until_waiting(2).await;
+            busy.commit().await.unwrap();
+        };
+        let cancel = format!("/admin/v1/orders/{id}/cancel");
+        let call = Call::post(&cancel, json!({}));
+        tokio::join!(c.admin(call), release).0
+    };
+    let (made, cancelled) = tokio::join!(c.label(&path), cancel);
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    assert_eq!(cancelled.0, StatusCode::OK, "{}", cancelled.1);
+    assert!(c.gls.lock().unwrap().parcels.is_empty(), "taken back");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_that_stays_at_gls_is_always_told(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    let gate = Arc::new(Notify::new());
+    c.next(PRINT, Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called(PRINT, 1).await;
+        c.next(DELETE, Next::Refused(6));
+        let cancelled = c.admin(Call::delete(&path)).await;
+        c.next(DELETE, Next::Refused(6));
+        gate.notify_one();
+        cancelled
+    };
+    let (made, cancelled) = tokio::join!(c.label(&path), cancel);
+    assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
+    assert_eq!(code(&made), (409, "parcel_left_at_carrier"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_label_cancelled_without_the_account_tells_of_its_parcel(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    c.ok(Call::delete("/admin/v1/carriers/gls")).await;
+    let cancelled = c.admin(Call::delete(&path)).await;
+    assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_goes_back_even_when_the_refund_is_refused(db: PgPool) {
+    let mut c = order_edits::setup(db).await;
+    let (url, gls) = stand_in().await;
+    c.pay.s.carriers = Some(carriers(&url));
+    let settings = json!({ "settings": account() });
+    let save = Call::put("/admin/v1/modules/gls/account", settings);
+    let (status, body) = c.pay.admin(save, &c.pay.owner).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = c.sell("stripe").await;
+    c.issue(id).await;
+    let parcel =
+        "INSERT INTO shipments (tenant_id, order_id, carrier, status, carrier_ref, created_by)
+         SELECT tenant_id, id, 'gls_address', 'creating', '7', 't' FROM orders WHERE id = $1";
+    c.sql(parcel, id).await;
+    gls.lock().unwrap().parcels.insert(7, Parcel::default());
+    *c.stripe.refunds_are.lock().unwrap() = "failed";
+    assert_eq!(code(&c.cancel(id).await), (409, "refund_rejected"));
+    assert!(gls.lock().unwrap().parcels.is_empty(), "taken back");
 }
