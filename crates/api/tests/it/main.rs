@@ -19,6 +19,7 @@ mod content;
 mod customers;
 mod domains;
 mod dpd_cz;
+mod dpd_cz_points;
 mod experiments;
 mod feeds;
 mod flows;
