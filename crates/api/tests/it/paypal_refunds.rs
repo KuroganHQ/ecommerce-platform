@@ -150,12 +150,14 @@ async fn money_that_came_after_the_order_was_cancelled_goes_back(db: PgPool) {
     let late = c.order(placed.id).await;
     assert_eq!(late["order"]["exception"], "late_payment");
     let url = format!("/admin/v1/orders/{}/exception/refund", placed.id);
-    *c.paypal.refunds_are.lock().unwrap() = "REFUND_FAILED_INSUFFICIENT_FUNDS";
-    let (status, body) = c.as_owner(&url, json!({})).await;
-    assert_eq!(
-        (status, &body["code"]),
-        (CONFLICT, &json!("refund_no_balance"))
-    );
+    for (answer, code) in [
+        ("REFUND_FAILED_INSUFFICIENT_FUNDS", "refund_no_balance"),
+        ("REFUND_TIME_LIMIT_EXCEEDED", "refund_too_late"),
+    ] {
+        *c.paypal.refunds_are.lock().unwrap() = answer;
+        let (status, body) = c.as_owner(&url, json!({})).await;
+        assert_eq!((status, &body["code"]), (CONFLICT, &json!(code)));
+    }
     PAYPAL.answers_refunds_with(&c, DONE);
     let (status, body) = c.as_owner(&url, json!({})).await;
     assert!(status.is_success(), "{status} {body}");

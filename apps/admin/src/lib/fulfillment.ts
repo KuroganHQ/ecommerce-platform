@@ -8,7 +8,13 @@ export interface RefundForm {
   iban: string;
 }
 
-const refundRefusals = ["refund_no_balance", "refund_rejected"] as const;
+const refundRefusals = [
+  "refund_no_balance",
+  "refund_rejected",
+  "refund_too_late",
+  "refund_disputed",
+  "refund_look_there",
+] as const;
 
 export const refundRefusalOf = (error: unknown) =>
   error instanceof ApiError ? refundRefusals.find((code) => code === error.code) : undefined;
