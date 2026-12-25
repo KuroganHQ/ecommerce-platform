@@ -6335,6 +6335,7 @@ export interface components {
              */
             exception_resolved_at?: string | null;
             invoices: components["schemas"]["InvoiceSummary"][];
+            label_cash?: components["schemas"]["LabelCash"] | null;
             line_products: components["schemas"]["LineProduct"][];
             /** Format: uuid */
             market_id: string;
@@ -9515,6 +9516,12 @@ export interface components {
             items: components["schemas"]["JobInfo"][];
             /** Format: int64 */
             next_cursor?: number | null;
+        };
+        /** @description The cash on delivery the order's open parcel was sent with. */
+        LabelCash: {
+            cash?: components["schemas"]["MoneyView"] | null;
+            /** @description The courier would collect more than the customer still owes. */
+            too_much: boolean;
         };
         LabelFailure: {
             code: string;

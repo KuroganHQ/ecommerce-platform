@@ -1231,8 +1231,20 @@ export const en = {
     keepOrder: "Keep the order",
     keepLabel: "Keep the label",
     weightHint: "Leave empty to use the weights of the products.",
-    collectHint: "The customer paid on delivery. The order will be marked as paid.",
+    collectHint:
+      "Choose how the customer paid and who has the money. The order will be marked as paid.",
     remitHint: "The carrier sent you the money it collected.",
+    labelCash: {
+      collects: "The courier will still collect {{amount}}",
+      unknown: "The courier may still ask for cash",
+      replace:
+        "The customer owes nothing. Cancel the label and create a new one. Do not hand over the parcel with the old label.",
+      afterSaving:
+        "After you mark the order as paid, cancel the label and create a new one. Do not hand over the parcel with the old label.",
+      check:
+        "The amount on this label was not saved here. Check it with the carrier, or cancel the label and create a new one.",
+      left: "The parcel has already left. Ask the carrier to remove the cash on delivery.",
+    },
     steps: {
       start_processing: "Start processing",
       create_label: "Create label",
@@ -2250,6 +2262,8 @@ export const en = {
     carrier_bank_account_missing:
       "InPost does not have your bank account number, which cash on delivery needs. Fill it in in Manager Paczek, then cancel this label and create a new one.",
     parcel_too_heavy: "The parcel is too heavy for the carrier. The highest weight is {{limit}}.",
+    parcel_keeps_cash:
+      "The customer has already paid, but the parcel with the ID {{parcel}} may still ask for cash and the carrier did not take it back. Do not use its label if you have it. Cancel the label here and create a new one.",
     carrier_not_configured: "Configure the carrier in settings first.",
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
