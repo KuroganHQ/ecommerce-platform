@@ -228,6 +228,7 @@ pub(crate) async fn announce(
             "ClientNumber": client,
             "ClientReference": reference(req),
             "Count": 1,
+            "Content": req.reference,
             "PickupAddress": address(sender, sender,
                 [&from.street, &from.city, &from.postal_code, &from.country],
                 &from.phone, &from.email),
@@ -292,7 +293,6 @@ pub(crate) async fn label(
     let id = parcel_id(&announced.carrier_ref)?;
     let body = json!({
         "ParcelIdList": [id],
-        "PrintPosition": 1,
         "ShowPrintDialog": false,
         "TypeOfPrinter": "Thermo",
     });
