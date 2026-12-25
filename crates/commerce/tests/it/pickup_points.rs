@@ -180,8 +180,9 @@ async fn answers_twenty_points_and_the_number_of_all() {
 #[tokio::test]
 async fn a_point_has_its_kind_hours_and_whether_it_takes_cash() {
     let points = Server::start().await.points(Timing::default());
-    let Lookup::Known(ListedPoint { place, kind, hours }) =
-        points.find("CZ", "CZ10000-PSHOP901").await
+    let Lookup::Known(ListedPoint {
+        place, kind, hours, ..
+    }) = points.find("CZ", "CZ10000-PSHOP901").await
     else {
         panic!("not found");
     };
