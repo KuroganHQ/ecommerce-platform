@@ -138,8 +138,9 @@ async fn put_carrier(
             CheckResult::Refused => {
                 return Err(Error::Validation {
                     code: "carrier_account_refused",
-                    detail: "The account is saved, but the carrier is switched off: it does not accept these \
-                             credentials.".into(),
+                    detail: "The account is saved, but the carrier is switched off: it does not \
+                             accept these credentials."
+                        .into(),
                 });
             }
             CheckResult::Unreachable => {

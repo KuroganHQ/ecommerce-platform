@@ -278,7 +278,6 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ShippingMethod, Error> {
     .into_method()
 }
 
-/// What the market offers new orders: its active methods whose carrier is switched on.
 pub async fn offered(tx: &mut TenantTx, market_id: Uuid) -> Result<Vec<ShippingMethod>, Error> {
     let on = carriers::enabled(tx).await?;
     Ok(list(tx, Some(market_id))

@@ -1,6 +1,3 @@
-//! Every payment method and carrier the platform knows, with what a shop has done with it.
-//! Payments are read only here.
-
 use std::collections::BTreeMap;
 
 use platform::Error;

@@ -1,6 +1,3 @@
-//! Payment methods and carriers as modules: one list, and a carrier's account, connection check
-//! and on/off switch. Staff see the list; changes need an admin with a fresh login (A9).
-
 use std::collections::BTreeMap;
 
 use axum::Json;

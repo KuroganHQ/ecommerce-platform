@@ -3,9 +3,6 @@
 //! validation. Credentials are per tenant, sealed with `SecretBox` (AAD
 //! `carrier:<tenant>:<carrier>`) and never returned by the API.
 //!
-//! A carrier is one module here: the `Module` it describes itself with, and its `check`,
-//! `announce`, `label` and `track`.
-//!
 //! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`), never tenant
 //! input, so the plain HTTP client is used (not the SSRF-safe fetcher); locally they point to
 //! `apps/mocks`, which serves the same request/response shapes.
@@ -55,7 +52,6 @@ pub enum FieldKind {
     Password,
 }
 
-/// The name the shop is known by on labels: the one value that is stored open.
 pub(crate) const SENDER_LABEL: Field = Field {
     key: "sender_label",
     kind: FieldKind::Text,
@@ -65,7 +61,6 @@ pub(crate) const SENDER_LABEL: Field = Field {
     max_length: 100,
 };
 
-/// What a carrier says about itself.
 pub struct Module {
     pub key: &'static str,
     pub services: &'static [shipping::Carrier],
@@ -73,14 +68,10 @@ pub struct Module {
     pub currencies: &'static [Currency],
     pub fields: &'static [Field],
     pub test_mode: bool,
-    /// The carrier's own rule for values that fit their fields: normalizes them, or says what
-    /// is wrong.
-    pub(crate) accept: fn(&mut Settings) -> Result<(), &'static str>,
-    /// The key browsers may see, for a carrier with a widget.
+    pub(crate) normalize: fn(&mut Settings) -> Result<(), &'static str>,
     pub(crate) public_key: fn(&Settings) -> Option<String>,
 }
 
-/// The values of an account by field key, secrets included.
 #[derive(Clone, Default)]
 pub struct Settings(BTreeMap<String, String>);
 
@@ -125,7 +116,6 @@ impl CarrierKind {
         Self::ALL.into_iter().find(|c| c.as_str() == s)
     }
 
-    /// The carrier behind a shipping method (`None`: personal pickup).
     pub fn of(method: shipping::Carrier) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -327,7 +317,6 @@ pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
         .collect())
 }
 
-/// Fits `values` to the module's fields. An empty secret takes its value from `stored`.
 fn settings_from(
     module: &Module,
     mut values: BTreeMap<String, String>,
@@ -355,12 +344,10 @@ fn settings_from(
     if let Some(key) = values.keys().next() {
         return Err(refuse(format!("{key}: not a field of this carrier")));
     }
-    (module.accept)(&mut settings).map_err(|detail| refuse(detail.to_owned()))?;
+    (module.normalize)(&mut settings).map_err(|detail| refuse(detail.to_owned()))?;
     Ok(settings)
 }
 
-/// Stores (replaces) a carrier's account (audited; its secrets never are). A new account is
-/// unchecked; whether the carrier is on does not change.
 pub async fn configure(
     tx: &mut TenantTx,
     carriers: &Carriers,
@@ -380,7 +367,6 @@ pub async fn configure(
     let mut settings = settings_from(module, values, &stored)?;
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key).unwrap_or_default();
-    // `{"Packeta": {"api_password": ..}}`: the version before the modules reads it too.
     let sealed = serde_json::to_vec(&HashMap::from([(format!("{carrier:?}"), settings.0)]))
         .map_err(|e| Error::Internal(e.to_string()))?;
     let sealed = carriers
@@ -415,7 +401,6 @@ pub async fn configure(
     Ok(())
 }
 
-/// Removes a carrier's account and switches the carrier off (audited).
 pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Result<(), Error> {
     sqlx::query!(
         "WITH off AS (DELETE FROM enabled_carriers WHERE carrier = $1)
@@ -436,7 +421,6 @@ pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Res
     Ok(())
 }
 
-/// A carrier account ready to call.
 #[derive(Debug, Clone)]
 pub struct Account {
     pub carrier: CarrierKind,
@@ -501,10 +485,6 @@ pub async fn account(
     })
 }
 
-// ---------------------------------------------------------------------------------------
-// Check, on and off
-
-/// Asks the carrier whether it accepts the stored account and records the answer.
 pub async fn check(
     db: &sqlx::PgPool,
     carriers: &Carriers,
@@ -524,8 +504,7 @@ pub async fn check(
         Err(e) => return Err(e),
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    // The ciphertext is new at every save, so it names the account that was checked.
-    let done = sqlx::query!(
+    let same_account = sqlx::query!(
         "UPDATE carrier_accounts SET check_result = $3, checked_at = now()
          WHERE carrier = $1 AND credentials = $2",
         carrier.as_str(),
@@ -533,9 +512,11 @@ pub async fn check(
         result.as_str()
     )
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected()
+        > 0;
     tx.commit().await?;
-    if done.rows_affected() == 0 {
+    if !same_account {
         return Err(Error::Conflict {
             code: "carrier_account_changed",
             detail: "the account changed during the check; check it again".into(),
@@ -544,7 +525,6 @@ pub async fn check(
     Ok(result)
 }
 
-/// The carriers whose shipping methods new orders are offered.
 pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
     sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
         .fetch_all(&mut **tx)
@@ -554,8 +534,6 @@ pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
         .collect()
 }
 
-/// Switches a carrier on or off for new orders (audited). On needs a passed check of the
-/// present account.
 pub async fn set_enabled(
     tx: &mut TenantTx,
     actor: &str,
@@ -607,7 +585,6 @@ pub async fn set_enabled(
     Ok(())
 }
 
-/// The stored check and the values that may be shown, by carrier.
 pub(crate) async fn states(
     tx: &mut TenantTx,
 ) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
@@ -700,7 +677,6 @@ pub enum Tracked {
 }
 
 impl Carriers {
-    /// Asks the carrier whether it accepts an account. `Err(Validation)`: it does not.
     async fn check(&self, carrier: CarrierKind, settings: &Settings) -> Result<(), Error> {
         match carrier {
             CarrierKind::Packeta => packeta::check(self, settings).await,

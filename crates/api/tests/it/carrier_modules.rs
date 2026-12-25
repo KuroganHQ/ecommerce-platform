@@ -1,6 +1,3 @@
-//! Carrier modules through the HTTP API: a shop saves its account, checks it at the carrier
-//! (a stand-in here), switches the carrier on and off, and what that does to its orders.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +21,6 @@ struct Ctx {
     _jwks: Jwks,
 }
 
-/// Packeta and PPL as their documentation describes them, for one good account each.
 async fn carrier_stand_in() -> String {
     let packeta = |body: String| async move {
         let fault = |name: &str| {
@@ -83,7 +79,6 @@ fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
     (status.as_u16(), body["code"].as_str().unwrap_or_default())
 }
 
-/// A shop that has not set up any carrier yet.
 async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;

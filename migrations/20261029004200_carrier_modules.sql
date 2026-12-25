@@ -24,7 +24,6 @@ ALTER TABLE shipments
 
 CREATE POLICY shop211_move ON carrier_accounts FOR SELECT TO app_owner USING (true);
 CREATE POLICY shop211_move ON shipping_methods FOR SELECT TO app_owner USING (true);
--- Checkout offers a method today even when the shop has no account at its carrier.
 INSERT INTO enabled_carriers (tenant_id, carrier)
 SELECT tenant_id, carrier FROM carrier_accounts
 UNION

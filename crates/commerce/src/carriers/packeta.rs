@@ -44,7 +44,7 @@ pub(crate) const MODULE: Module = Module {
         SENDER_LABEL,
     ],
     test_mode: false,
-    accept: |s| {
+    normalize: |s| {
         let password = s.get(PASSWORD).to_ascii_lowercase();
         if !password.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("api_password: the 32-character Packeta API password");
@@ -108,8 +108,7 @@ fn el(name: &str, value: &str) -> String {
     format!("<{name}>{}</{name}>", escape(value))
 }
 
-/// The answer to a request, faults included.
-async fn ask(c: &Carriers, body: String) -> Result<String, Error> {
+async fn post(c: &Carriers, body: String) -> Result<String, Error> {
     let res = c
         .http
         .post(&c.packeta_url)
@@ -128,7 +127,7 @@ async fn ask(c: &Carriers, body: String) -> Result<String, Error> {
 }
 
 async fn call(c: &Carriers, body: String) -> Result<String, Error> {
-    let text = ask(c, body).await?;
+    let text = post(c, body).await?;
     match text_of(&text, "status").as_deref() {
         Some("ok") => Ok(text),
         Some("fault") => {
@@ -152,10 +151,10 @@ fn status_request(password: &str, packet_id: &str) -> String {
     )
 }
 
-/// Asks for the state of a packet that does not exist: Packeta reports a wrong password for
-/// every method, and the unknown packet only to an account it accepts.
+/// Packeta reports a wrong password for every method, so this asks for a packet that does not
+/// exist.
 pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
-    let text = ask(c, status_request(s.get(PASSWORD), "0")).await?;
+    let text = post(c, status_request(s.get(PASSWORD), "0")).await?;
     let fault = text_of(&text, "fault").unwrap_or_default();
     match (text_of(&text, "status").as_deref(), fault.as_str()) {
         (Some("ok"), _) | (Some("fault"), "PacketIdFault") => Ok(()),

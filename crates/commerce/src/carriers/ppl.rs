@@ -50,7 +50,7 @@ pub(crate) const MODULE: Module = Module {
         SENDER_LABEL,
     ],
     test_mode: false,
-    accept: |s| {
+    normalize: |s| {
         let id = s.get(CLIENT_ID);
         if id
             .bytes()
@@ -79,7 +79,6 @@ async fn token(c: &Carriers, s: &Settings) -> Result<String, Error> {
     }
 }
 
-/// A new token, never the cached one: PPL may have closed the account since.
 pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
     new_token(c, s).await.map(|_| ())
 }
