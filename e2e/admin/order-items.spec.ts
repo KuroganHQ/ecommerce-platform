@@ -602,6 +602,7 @@ test("a drop while the customer is just paying says so, and the change still wai
   await expect(answer(page)).toBeFocused();
   server.refuse = undefined;
   await answer(page).click();
+  await expect(question(page)).toHaveCount(0);
   await expect(banner(page)).toHaveCount(0);
 });
 
@@ -641,6 +642,7 @@ for (const [what, arrived] of [
     }
     await expect(question(page).getByRole("alert")).toContainText("The change still waits.");
     await answer(page).click();
+    await expect(question(page)).toHaveCount(0);
     await expect(banner(page)).toHaveCount(0);
     expect(server.drops).toHaveLength(2);
   });
@@ -1150,7 +1152,7 @@ test("a refund stays about the items staff see when the order changes meanwhile"
   ];
   server.order.waiting = undefined;
   await page.clock.runFor(16_000);
-  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByText("CAP-1", { exact: true })).toBeAttached();
   await expect(hoodie).toHaveValue("1");
   await page.getByRole("dialog").getByLabel("Reason").fill("Broken");
   await page.clock.runFor(1_000);
