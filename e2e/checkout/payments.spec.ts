@@ -304,6 +304,62 @@ test("TatraPay with the checkout on the shop's own address: back at the order, a
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
+test("Besteron: declined, continued by the same link, on its way from the bank, then paid", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const settings = {
+    client_id: "123456",
+    payment_key: "demo-payment-key",
+    api_key: "demo-api-key",
+    methods: "TATRSKBX,GIBACZPX,CARD",
+  };
+  const { items } = await adminApi<{ items: { id: string; code: string }[] }>(
+    admin,
+    "GET",
+    "/markets",
+  );
+  const offer = `/markets/${items.find((m) => m.code === "cz")?.id}/payment-methods/besteron`;
+  await adminApi(admin, "PUT", "/modules/besteron/account", { settings });
+  await adminApi(admin, "POST", "/modules/besteron/check");
+  await adminApi(admin, "PUT", "/modules/besteron/enabled", { enabled: true });
+  await adminApi(admin, "PUT", offer, { enabled: true });
+
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `besteron-${run}@example.test`);
+  await page.getByRole("radio", { name: /na adresu/ }).check();
+  const option = page.getByRole("radio", { name: /Besteron/ });
+  await expect(option).toHaveAccessibleName(/Česká spořitelna/);
+  await expect(option).not.toHaveAccessibleName(/Tatra banka/);
+  await option.check();
+  await acceptAndPlace(page);
+  const atBesteron = page.getByRole("heading", { name: "Besteron (test)" });
+  await expect(atBesteron).toBeVisible();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
+  const status = page.getByTestId("payment-status");
+  await expect(status).toHaveText("Platba se nezdařila", { timeout: 90_000 });
+  await page.getByRole("button", { name: "Zaplatit znovu" }).click();
+  await expect(atBesteron).toBeVisible();
+  const link = page.url();
+  await page.getByRole("button", { name: "Back to the shop" }).click();
+  await page.getByRole("button", { name: "Pokračovat k platbě" }).click();
+  await expect(atBesteron).toBeVisible();
+  expect(page.url()).toBe(link);
+  await page.getByLabel("Method").selectOption("GIBACZPX");
+  await page.getByRole("button", { name: "Go to the bank" }).click();
+  await page.getByRole("button", { name: "Back to the shop" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: /peníze jsou na cestě. Neplaťte znovu/ }),
+  ).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
+  await expectAccessible(page, "an order whose money comes from Besteron");
+  await page.request.post(link, { form: { does: "pay", method: "GIBACZPX" } });
+  await expect(status).toHaveText("Zaplaceno", { timeout: 150_000 });
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
+
 test("Stripe simulator: declined, retried, paid; a redelivered event changes nothing", async ({
   browser,
 }) => {
