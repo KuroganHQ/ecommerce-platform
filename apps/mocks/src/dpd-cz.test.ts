@@ -91,6 +91,14 @@ test("a shipment DPD cannot take is refused with the path of the field", async (
     400,
     "0 -> receiver -> info -> contact",
   ]);
+  const reached = (phone: string) => ({
+    receiver: { ...receiver, info: { ...info, contact: { phone } } },
+  });
+  expect((await create(reached("1".repeat(31)))).status).toBe(200);
+  expect(await refusedAt(reached("1".repeat(32)))).toEqual([
+    400,
+    "0 -> receiver -> info -> contact -> phone",
+  ]);
   expect(await refusedAt({ customer: { dsw: "10987654321" } })).toEqual([401, undefined]);
   expect(await refusedAt({ sender: { it4emId: 1 } })).toEqual([400, "0 -> sender"]);
 });

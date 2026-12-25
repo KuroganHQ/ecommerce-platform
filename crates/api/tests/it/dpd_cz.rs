@@ -515,8 +515,7 @@ async fn dpd_gets_the_whole_address_and_a_refusal_can_be_put_right(db: PgPool) {
     assert_eq!(info["contact"]["phone"], "+420 777 123 456");
     assert_eq!(
         sent["receiver"]["address"],
-        json!({"street": "Náměstí 28. října", "houseNumber": "1234/56a",
-               "additionalInfo": "byt 4, 2. patro", "city": "Praha", "postalCode": "11000",
+        json!({"street": "Náměstí 28. října 1234/56a", "additionalInfo": "byt 4, 2. patro", "city": "Praha", "postalCode": "11000",
                "country": {"isoAlpha2": "CZ"}})
     );
     assert!(sent["parcels"][0]["weightGrams"].as_i64().unwrap() >= 100);
@@ -524,6 +523,29 @@ async fn dpd_gets_the_whole_address_and_a_refusal_can_be_put_right(db: PgPool) {
     let attempt = sent["references"]["ref1"].as_str().unwrap();
     assert!(attempt.starts_with(order) && attempt.len() > order.len());
     assert_eq!(c.shipments(&id).await.len(), 6);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_numbered_street_stays_whole_and_a_phone_dpd_cannot_take_stays_out(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.run(
+        "UPDATE order_addresses SET street = 'Námestie 1 mája 16, vchod B, byt 4',
+             city = 'Bratislava', postal_code = '811 06', country = 'SK', phone = NULL",
+    )
+    .await;
+    c.run("UPDATE orders SET phone = '+420 222 123 456 / +420 777 123 456'")
+        .await;
+    let answer = c.label(&path).await;
+    assert_eq!(answer.0, StatusCode::CREATED, "{}", answer.1);
+    let receiver = &c.sent("create").pop().unwrap()[0]["receiver"];
+    assert_eq!(
+        receiver["address"],
+        json!({"street": "Námestie 1 mája 16", "additionalInfo": "vchod B, byt 4",
+               "city": "Bratislava", "postalCode": "81106", "country": {"isoAlpha2": "SK"}})
+    );
+    let contact = &receiver["info"]["contact"];
+    assert_eq!(contact["phone"], Value::Null);
+    assert!(contact["email"].as_str().unwrap().contains('@'));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -539,7 +561,7 @@ async fn what_does_not_fit_on_the_label_is_named_and_never_sent(db: PgPool) {
             "dpd_street_refused",
         ),
         (
-            "UPDATE order_addresses SET street = 'Náměstí Československých legionářů u kostela 12'",
+            "UPDATE order_addresses SET street = 'náměstí Prezidenta Masaryka 123/45'",
             "dpd_street_refused",
         ),
         (
