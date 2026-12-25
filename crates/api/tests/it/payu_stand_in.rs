@@ -26,6 +26,7 @@ pub(crate) struct PayuStub {
     pub(crate) unexpected_reads: Arc<Mutex<usize>>,
     pub(crate) expected_reads: Arc<Mutex<Vec<String>>>,
     pub(crate) received: Arc<Mutex<usize>>,
+    cut_off: Arc<Mutex<Vec<String>>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
 }
 
@@ -53,6 +54,11 @@ impl PayuStub {
     }
 
     pub(crate) fn becomes(&self, id: &str, status: &str) {
+        let cut_off = self.cut_off.lock().unwrap().iter().any(|o| o == id);
+        assert!(
+            !cut_off,
+            "cancelled while the customer paid: the money is gone"
+        );
         self.orders.lock().unwrap().get_mut(id).unwrap()["status"] = json!(status);
     }
 }
@@ -114,8 +120,13 @@ async fn read(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
 
 async fn cancel(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
     s.expected_reads.lock().unwrap().push(id.clone());
-    if s.status(&id) != "COMPLETED" {
-        s.becomes(&id, "CANCELED");
+    match s.status(&id).as_str() {
+        "NEW" => s.becomes(&id, "CANCELED"),
+        "PENDING" => {
+            s.becomes(&id, "CANCELED");
+            s.cut_off.lock().unwrap().push(id.clone());
+        }
+        _ => {}
     }
     drop(s.held.read().await);
     if *s.trouble.lock().unwrap() == Some(Trouble::CancelsWithoutAnswer) {

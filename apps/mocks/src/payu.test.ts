@@ -78,4 +78,25 @@ test("an order is paid on its page, and the shop gets a signed message", async (
   const { orders } = (await seen.json()) as { orders: Record<string, unknown>[] };
   expect(orders[0]).toMatchObject({ status: "COMPLETED", totalAmount: "20800" });
   expect(orders[0]).not.toHaveProperty("redirectUri");
+
+  const status = async (id = "") => {
+    const read = await app.request(`/payu/api/v2_1/orders/${id}`, { headers });
+    return ((await read.json()) as { orders: { status: string }[] }).orders[0]?.status;
+  };
+  const second = (await (await create({ extOrderId: "a-2" })).json()) as Record<string, string>;
+  const does = (what: string) =>
+    app.request(new URL(second.redirectUri ?? "").pathname, { method: "POST", body: what });
+  await does("does=bank");
+  expect(await status(second.orderId)).toBe("PENDING");
+  const its = `/payu/api/v2_1/orders/${second.orderId}`;
+  expect((await app.request(its, { method: "DELETE", headers })).status).toBe(200);
+  await does("does=pay");
+  expect(await status(second.orderId), "the bank paid, PayU keeps it cancelled").toBe("CANCELED");
+
+  const third = (await (await create({ extOrderId: "a-3" })).json()) as Record<string, string>;
+  const refused = await app.request(new URL(third.redirectUri ?? "").pathname, {
+    method: "POST",
+    body: "does=decline",
+  });
+  expect(refused.headers.get("location")).toBe(`${order.continueUrl}?error=501`);
 });

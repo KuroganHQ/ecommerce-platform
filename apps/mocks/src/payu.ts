@@ -103,24 +103,30 @@ export function payuRoutes(app: Hono) {
 
   app.get("/payu/pay/:id", (c) => {
     const order = orders.get(c.req.param("id"));
-    if (order?.status !== "NEW") return c.html("<h1>PayU (test)</h1><p>Closed.</p>");
+    if (order?.status !== "NEW" && order?.status !== "PENDING")
+      return c.html("<h1>PayU (test)</h1><p>Closed.</p>");
     const button = (does: string, label: string) =>
       `<button name="does" value="${does}">${label}</button> `;
     const amount = `${Number(order.totalAmount) / 100} ${String(order.currencyCode)}`;
     return c.html(
       `<!doctype html><html lang="en"><title>PayU (test)</title><h1>PayU (test)</h1><p>${amount}</p>
-<form method="post">${button("pay", "Pay")}${button("decline", "Decline")}${button("quiet", "Pay, but send no message")}${button("back", "Back to the shop")}</form></html>`,
+<form method="post">${button("pay", "Pay")}${button("decline", "Decline")}${button("quiet", "Pay, but send no message")}${button("bank", "Go to the bank")}${button("back", "Back to the shop")}</form></html>`,
     );
   });
   app.post("/payu/pay/:id", async (c) => {
     const order = orders.get(c.req.param("id"));
     if (!order) return c.notFound();
     const does = new URLSearchParams(await c.req.text()).get("does");
-    if (order.status === "NEW" && does !== "back") {
+    if (does === "bank") {
+      if (order.status === "NEW") order.status = "PENDING";
+      return c.redirect(`${PAGE}/pay/${order.orderId}`, 303);
+    }
+    if ((order.status === "NEW" || order.status === "PENDING") && does !== "back") {
       order.status = does === "decline" ? "CANCELED" : "COMPLETED";
       if (does !== "quiet") await notify(order);
     }
-    return c.redirect(String(order.continueUrl), 303);
+    const failed = does === "decline" ? "?error=501" : "";
+    return c.redirect(`${order.continueUrl}${failed}`, 303);
   });
 }
 

@@ -166,10 +166,20 @@ async fn a_start_whose_answer_is_lost_is_made_again_with_one_link(db: PgPool) {
     assert_eq!(c.open_form(&placed, attempt).await, first);
     assert_eq!(c.payu.orders.lock().unwrap().len(), 2);
 
-    c.says_declined(&placed.id).await;
     let url = format!("{}/payment-attempts", placed.page);
-    let again = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
-    let (status, body, _) = c.pay.sf(again).await;
+    let pay_again = async || {
+        let call = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
+        let (status, body, _) = c.pay.sf(call).await;
+        (status, body)
+    };
+    c.payu.becomes("PAYU2", "PENDING");
+    let (status, body) = pay_again().await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "retry_not_allowed");
+    assert_eq!(c.payu.status("PAYU2"), "PENDING");
+
+    c.says_declined(&placed.id).await;
+    let (status, body) = pay_again().await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["action"]["url"], "https://payu.test/pay/PAYU3");
 }

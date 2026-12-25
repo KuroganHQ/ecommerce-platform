@@ -318,6 +318,9 @@ async fn an_order_waits_while_the_customer_pays_or_the_provider_is_silent(db: Pg
         assert_eq!(c.order_payment_exception(placed.id).await, EXPIRED);
         assert_eq!(c.reserved().await, [0, 0]);
         assert_eq!(c.page(&placed).await["checking_until"], Value::Null);
+        provider.has_trouble(&c, None);
+        c.says(provider, placed.id, News::Paid).await;
+        assert_eq!(c.order_payment_exception(placed.id).await, LATE);
     }
 }
 
@@ -575,6 +578,13 @@ async fn staff_cancel_asks_once_and_cancels_in_any_case(db: PgPool) {
             assert_eq!(status, "cancelled");
             assert_eq!(exception, if paid { "late_payment" } else { "-" });
         }
+        provider.has_trouble(&c, None);
+        let (placed, reference) = c.order_with_open_form(method).await;
+        provider.customer_is_paying(&c, &reference, true);
+        let (status, body) = c.cancel(placed.id).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        c.says(provider, placed.id, News::Paid).await;
+        assert_eq!(c.order_payment_exception(placed.id).await, LATE);
         assert_eq!(c.reserved().await, [0, 0]);
     }
 }
