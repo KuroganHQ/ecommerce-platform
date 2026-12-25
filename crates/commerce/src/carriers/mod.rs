@@ -3,8 +3,8 @@
 //! validation. Credentials are per tenant, sealed with `SecretBox` (AAD
 //! `carrier:<tenant>:<carrier>`) and never returned by the API.
 //!
-//! A carrier is one module here: its line in `carrier_kinds!`, the `Module` it describes itself
-//! with, and its `check`, `announce`, `label` and `track`.
+//! A carrier is one module here: the `Module` it describes itself with, and its `check`,
+//! `announce`, `label` and `track`.
 //!
 //! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`), never tenant
 //! input, so the plain HTTP client is used (not the SSRF-safe fetcher); locally they point to
@@ -55,7 +55,7 @@ pub enum FieldKind {
     Password,
 }
 
-/// The name the shop is known by on labels.
+/// The name the shop is known by on labels: the one value that is stored open.
 pub(crate) const SENDER_LABEL: Field = Field {
     key: "sender_label",
     kind: FieldKind::Text,
@@ -100,65 +100,37 @@ impl std::fmt::Debug for Settings {
     }
 }
 
-macro_rules! carrier_kinds {
-    ($($kind:ident => $module:ident,)+) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-        #[serde(rename_all = "snake_case")]
-        pub enum CarrierKind { $($kind),+ }
-
-        impl CarrierKind {
-            pub const ALL: &'static [Self] = &[$(Self::$kind),+];
-
-            pub fn module(self) -> &'static Module {
-                match self { $(Self::$kind => &$module::MODULE),+ }
-            }
-
-            pub fn as_str(self) -> &'static str {
-                self.module().key
-            }
-
-            fn parse(s: &str) -> Option<Self> {
-                Self::ALL.iter().copied().find(|c| c.as_str() == s)
-            }
-
-            /// The carrier behind a shipping method (`None`: personal pickup).
-            pub fn of(method: shipping::Carrier) -> Option<Self> {
-                Self::ALL.iter().copied().find(|c| c.module().services.contains(&method))
-            }
-
-            async fn check(self, c: &Carriers, s: &Settings) -> Result<(), Error> {
-                match self { $(Self::$kind => $module::check(c, s).await),+ }
-            }
-
-            async fn announce(
-                self,
-                c: &Carriers,
-                s: &Settings,
-                method: shipping::Carrier,
-                req: &ShipmentRequest,
-            ) -> Result<Announced, Error> {
-                match self { $(Self::$kind => $module::announce(c, s, method, req).await),+ }
-            }
-
-            async fn label(self, c: &Carriers, s: &Settings, a: &Announced) -> Result<Label, Error> {
-                match self { $(Self::$kind => $module::label(c, s, a).await),+ }
-            }
-
-            async fn track(
-                self,
-                c: &Carriers,
-                s: &Settings,
-                carrier_ref: &str,
-            ) -> Result<(Tracked, String), Error> {
-                match self { $(Self::$kind => $module::track(c, s, carrier_ref).await),+ }
-            }
-        }
-    };
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CarrierKind {
+    Packeta,
+    Ppl,
 }
 
-carrier_kinds! {
-    Packeta => packeta,
-    Ppl => ppl,
+impl CarrierKind {
+    pub const ALL: [Self; 2] = [Self::Packeta, Self::Ppl];
+
+    pub fn module(self) -> &'static Module {
+        match self {
+            Self::Packeta => &packeta::MODULE,
+            Self::Ppl => &ppl::MODULE,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.module().key
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == s)
+    }
+
+    /// The carrier behind a shipping method (`None`: personal pickup).
+    pub fn of(method: shipping::Carrier) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.module().services.contains(&method))
+    }
 }
 
 /// PPL access tokens per credential (SHA-256 of client id + secret), with their expiry. Keyed
@@ -331,7 +303,7 @@ fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
 
 pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
     let rows = sqlx::query!(
-        "SELECT carrier, public_key, settings ->> 'sender_label' AS sender_label, updated_at,
+        "SELECT carrier, public_key, sender_label, updated_at,
                 (SELECT max(s.created_at) FROM shipments s
                  WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL
                    AND s.created_at >= a.updated_at) AS last_label_at
@@ -340,14 +312,14 @@ pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
     .fetch_all(&mut **tx)
     .await?;
     Ok(CarrierKind::ALL
-        .iter()
-        .map(|&c| {
+        .into_iter()
+        .map(|c| {
             let row = rows.iter().find(|r| r.carrier == c.as_str());
             CarrierAccount {
                 carrier: c,
                 configured: row.is_some(),
                 public_key: row.and_then(|r| r.public_key.clone()),
-                sender_label: row.and_then(|r| r.sender_label.clone()),
+                sender_label: row.map(|r| r.sender_label.clone()),
                 updated_at: row.map(|r| r.updated_at),
                 last_label_at: row.and_then(|r| r.last_label_at),
             }
@@ -405,30 +377,28 @@ pub async fn configure(
         Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, carrier)?,
         _ => Settings::default(),
     };
-    let settings = settings_from(module, values, &stored)?;
+    let mut settings = settings_from(module, values, &stored)?;
     let public_key = (module.public_key)(&settings);
-    let (secret, open): (BTreeMap<_, _>, BTreeMap<_, _>) = settings
-        .0
-        .into_iter()
-        .partition(|(key, _)| module.fields.iter().any(|f| f.key == key && f.secret));
-    let json = |e: serde_json::Error| Error::Internal(e.to_string());
-    let plain = serde_json::to_vec(&HashMap::from([(module.key, secret)])).map_err(json)?;
+    let sender_label = settings.0.remove(SENDER_LABEL.key).unwrap_or_default();
+    // `{"Packeta": {"api_password": ..}}`: the version before the modules reads it too.
+    let sealed = serde_json::to_vec(&HashMap::from([(format!("{carrier:?}"), settings.0)]))
+        .map_err(|e| Error::Internal(e.to_string()))?;
     let sealed = carriers
         .secrets()?
-        .seal(&plain, &aad(tx.tenant_id(), carrier));
+        .seal(&sealed, &aad(tx.tenant_id(), carrier));
     sqlx::query!(
-        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, settings,
+        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,
              updated_by)
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
-             public_key = EXCLUDED.public_key, settings = EXCLUDED.settings,
+             public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
              updated_by = EXCLUDED.updated_by, updated_at = now(),
              check_result = NULL, checked_at = NULL",
         tx.tenant_id(),
         module.key,
         sealed,
         public_key,
-        serde_json::to_value(&open).map_err(json)?,
+        sender_label,
         actor
     )
     .execute(&mut **tx)
@@ -439,7 +409,7 @@ pub async fn configure(
         "carrier_account.updated",
         "carrier_account",
         Some(module.key),
-        &json!({ "carrier": carrier, "sender_label": open.get("sender_label") }),
+        &json!({ "carrier": carrier, "sender_label": sender_label }),
     )
     .await?;
     Ok(())
@@ -475,7 +445,7 @@ pub struct Account {
 
 struct Stored {
     credentials: Vec<u8>,
-    settings: serde_json::Value,
+    sender_label: String,
     check_result: Option<String>,
 }
 
@@ -490,20 +460,18 @@ impl Stored {
             .secrets()?
             .open(&self.credentials, &aad(tenant, carrier))
             .map_err(|e| Error::Internal(e.to_string()))?;
-        let json = |e: serde_json::Error| Error::Internal(e.to_string());
         let secrets: HashMap<String, BTreeMap<String, String>> =
-            serde_json::from_slice(&plain).map_err(json)?;
-        let mut all: BTreeMap<String, String> =
-            serde_json::from_value(self.settings.clone()).map_err(json)?;
-        all.extend(secrets.into_values().flatten());
-        Ok(Settings(all))
+            serde_json::from_slice(&plain).map_err(|e| Error::Internal(e.to_string()))?;
+        let mut settings = Settings(secrets.into_values().flatten().collect());
+        settings.set(SENDER_LABEL.key, self.sender_label.clone());
+        Ok(settings)
     }
 }
 
 async fn stored(tx: &mut TenantTx, carrier: CarrierKind) -> Result<Option<Stored>, Error> {
     Ok(sqlx::query_as!(
         Stored,
-        "SELECT credentials, settings, check_result FROM carrier_accounts
+        "SELECT credentials, sender_label, check_result FROM carrier_accounts
          WHERE carrier = $1",
         carrier.as_str()
     )
@@ -549,41 +517,31 @@ pub async fn check(
         .ok_or_else(|| not_configured(carrier))?;
     tx.commit().await?;
     let settings = stored.open(tenant_id, carriers, carrier)?;
-    let result = match carrier.check(carriers, &settings).await {
+    let result = match carriers.check(carrier, &settings).await {
         Ok(()) => CheckResult::Passed,
         Err(Error::Validation { .. }) => CheckResult::Refused,
         Err(Error::Unavailable(_)) => CheckResult::Unreachable,
         Err(e) => return Err(e),
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let same_account = record_check(&mut tx, carrier, &stored.credentials, result).await?;
+    // The ciphertext is new at every save, so it names the account that was checked.
+    let done = sqlx::query!(
+        "UPDATE carrier_accounts SET check_result = $3, checked_at = now()
+         WHERE carrier = $1 AND credentials = $2",
+        carrier.as_str(),
+        stored.credentials,
+        result.as_str()
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
-    if !same_account {
+    if done.rows_affected() == 0 {
         return Err(Error::Conflict {
             code: "carrier_account_changed",
             detail: "the account changed during the check; check it again".into(),
         });
     }
     Ok(result)
-}
-
-/// `credentials` is a fresh ciphertext at every save, so it names the account that was checked.
-async fn record_check(
-    tx: &mut TenantTx,
-    carrier: CarrierKind,
-    credentials: &[u8],
-    result: CheckResult,
-) -> Result<bool, Error> {
-    let done = sqlx::query!(
-        "UPDATE carrier_accounts SET check_result = $3, checked_at = now()
-         WHERE carrier = $1 AND credentials = $2",
-        carrier.as_str(),
-        credentials,
-        result.as_str()
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(done.rows_affected() > 0)
 }
 
 /// The carriers whose shipping methods new orders are offered.
@@ -607,7 +565,7 @@ pub async fn set_enabled(
     if enabled(tx).await?.contains(&carrier) == on {
         return Ok(());
     }
-    let action = if on {
+    if on {
         let account = stored(tx, carrier)
             .await?
             .ok_or_else(|| not_configured(carrier))?;
@@ -625,7 +583,6 @@ pub async fn set_enabled(
         )
         .execute(&mut **tx)
         .await?;
-        "carrier.switched_on"
     } else {
         sqlx::query!(
             "DELETE FROM enabled_carriers WHERE carrier = $1",
@@ -633,12 +590,15 @@ pub async fn set_enabled(
         )
         .execute(&mut **tx)
         .await?;
-        "carrier.switched_off"
-    };
+    }
     audit::record(
         tx,
         actor,
-        action,
+        if on {
+            "carrier_account.switched_on"
+        } else {
+            "carrier_account.switched_off"
+        },
         "carrier_account",
         Some(carrier.as_str()),
         &json!({ "carrier": carrier }),
@@ -651,7 +611,7 @@ pub async fn set_enabled(
 pub(crate) async fn states(
     tx: &mut TenantTx,
 ) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
-    sqlx::query!("SELECT carrier, settings, check_result, checked_at FROM carrier_accounts")
+    sqlx::query!("SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts")
         .fetch_all(&mut **tx)
         .await?
         .into_iter()
@@ -663,8 +623,7 @@ pub(crate) async fn states(
                 }),
                 _ => None,
             };
-            let settings = serde_json::from_value(r.settings)
-                .map_err(|e| Error::Internal(format!("stored carrier settings: {e}")))?;
+            let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
             Ok((parse_kind(&r.carrier)?, (check, settings)))
         })
         .collect()
@@ -741,6 +700,14 @@ pub enum Tracked {
 }
 
 impl Carriers {
+    /// Asks the carrier whether it accepts an account. `Err(Validation)`: it does not.
+    async fn check(&self, carrier: CarrierKind, settings: &Settings) -> Result<(), Error> {
+        match carrier {
+            CarrierKind::Packeta => packeta::check(self, settings).await,
+            CarrierKind::Ppl => ppl::check(self, settings).await,
+        }
+    }
+
     /// Phase 1: announces the shipment. `Err(Validation)`: the carrier refused it (nothing
     /// exists there); any other error leaves the outcome unknown.
     pub async fn announce(
@@ -749,18 +716,18 @@ impl Carriers {
         method: shipping::Carrier,
         req: &ShipmentRequest,
     ) -> Result<Announced, Error> {
-        account
-            .carrier
-            .announce(self, &account.settings, method, req)
-            .await
+        match account.carrier {
+            CarrierKind::Packeta => packeta::announce(self, &account.settings, method, req).await,
+            CarrierKind::Ppl => ppl::announce(self, &account.settings, req).await,
+        }
     }
 
     /// Phase 2: the label (and final references) of an announced shipment; repeatable.
     pub async fn label(&self, account: &Account, announced: &Announced) -> Result<Label, Error> {
-        account
-            .carrier
-            .label(self, &account.settings, announced)
-            .await
+        match account.carrier {
+            CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
+            CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
+        }
     }
 
     /// The parcel's state: ours + the carrier's text.
@@ -769,10 +736,10 @@ impl Carriers {
         account: &Account,
         carrier_ref: &str,
     ) -> Result<(Tracked, String), Error> {
-        account
-            .carrier
-            .track(self, &account.settings, carrier_ref)
-            .await
+        match account.carrier {
+            CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
+        }
     }
 }
 
@@ -853,90 +820,5 @@ mod tests {
         );
         // Another tenant with the same client id but not the secret gets nothing.
         assert_eq!(c.cached_ppl_token("shared-id", "guessed-secret"), None);
-    }
-
-    /// A carrier that exists only here: its own code and one line make it a whole module.
-    #[allow(dead_code)]
-    mod a_further_carrier {
-        use super::super::*;
-
-        mod owl {
-            use super::*;
-
-            pub const MODULE: Module = Module {
-                key: "owl",
-                services: &[shipping::Carrier::PersonalPickup],
-                countries: &["PL"],
-                currencies: &[Currency::Pln],
-                fields: &[Field {
-                    key: "nest",
-                    kind: FieldKind::Text,
-                    secret: true,
-                    required: true,
-                    min_length: 2,
-                    max_length: 9,
-                }],
-                test_mode: true,
-                accept: |s| {
-                    let nest = s.get("nest").to_uppercase();
-                    s.set("nest", nest);
-                    Ok(())
-                },
-                public_key: |_| None,
-            };
-
-            pub async fn check(_: &Carriers, s: &Settings) -> Result<(), Error> {
-                match s.get("nest") {
-                    "OAK" => Ok(()),
-                    _ => Err(rejected("Owl", "no such nest")),
-                }
-            }
-
-            pub async fn announce(
-                _: &Carriers,
-                _: &Settings,
-                _: shipping::Carrier,
-                _: &ShipmentRequest,
-            ) -> Result<Announced, Error> {
-                Err(Error::NotFound)
-            }
-
-            pub async fn label(_: &Carriers, _: &Settings, _: &Announced) -> Result<Label, Error> {
-                Err(Error::NotFound)
-            }
-
-            pub async fn track(
-                _: &Carriers,
-                s: &Settings,
-                r: &str,
-            ) -> Result<(Tracked, String), Error> {
-                Ok((Tracked::InTransit, format!("{r} from {}", s.get("nest"))))
-            }
-        }
-
-        carrier_kinds! {
-            Ppl => ppl,
-            Owl => owl,
-        }
-
-        #[tokio::test]
-        async fn needs_its_code_and_one_line() {
-            let c = Carriers::new(String::new(), String::new(), String::new(), None).unwrap();
-            let owl = CarrierKind::parse("owl").unwrap();
-            assert_eq!(
-                CarrierKind::of(shipping::Carrier::PersonalPickup),
-                Some(owl)
-            );
-            let account = |nest: &str| {
-                let values = BTreeMap::from([("nest".to_owned(), nest.to_owned())]);
-                settings_from(owl.module(), values, &Settings::default())
-            };
-            assert!(account("").is_err() && account("much too long").is_err());
-            let oak = account(" oak ").unwrap();
-            assert!(owl.check(&c, &oak).await.is_ok());
-            assert!(owl.check(&c, &account("elm").unwrap()).await.is_err());
-            let (state, text) = owl.track(&c, &oak, "1").await.unwrap();
-            assert_eq!((state, text.as_str()), (Tracked::InTransit, "1 from OAK"));
-        }
     }
 }

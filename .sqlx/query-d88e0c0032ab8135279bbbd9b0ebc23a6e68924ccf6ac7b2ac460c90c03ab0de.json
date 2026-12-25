@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT carrier, public_key, settings ->> 'sender_label' AS sender_label, updated_at,\n                (SELECT max(s.created_at) FROM shipments s\n                 WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL\n                   AND s.created_at >= a.updated_at) AS last_label_at\n         FROM carrier_accounts a",
+  "query": "SELECT carrier, public_key, sender_label, updated_at,\n                (SELECT max(s.created_at) FROM shipments s\n                 WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL\n                   AND s.created_at >= a.updated_at) AS last_label_at\n         FROM carrier_accounts a",
   "describe": {
     "columns": [
       {
@@ -29,7 +29,12 @@
         "ordinal": 2,
         "name": "sender_label",
         "type_info": "Text",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "sender_label"
+          }
+        }
       },
       {
         "ordinal": 3,
@@ -55,10 +60,10 @@
     "nullable": [
       false,
       true,
-      null,
+      false,
       false,
       null
     ]
   },
-  "hash": "cef30216b8dc3c0a7b88c0e31092d71e9e965bfd814ad7752734e2f46942c10e"
+  "hash": "d88e0c0032ab8135279bbbd9b0ebc23a6e68924ccf6ac7b2ac460c90c03ab0de"
 }

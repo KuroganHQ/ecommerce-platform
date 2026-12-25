@@ -111,6 +111,7 @@ async fn list_carriers(
         (status = 200, body = CarrierAccount),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "carrier_account_unreachable (saved, but off)", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -137,13 +138,17 @@ async fn put_carrier(
             CheckResult::Refused => {
                 return Err(Error::Validation {
                     code: "carrier_account_refused",
-                    detail: "saved, but the carrier does not accept this account".into(),
+                    detail: "The account is saved, but the carrier is switched off: it does not accept these \
+                             credentials.".into(),
                 });
             }
             CheckResult::Unreachable => {
-                return Err(Error::Unavailable(
-                    "saved, but the carrier could not be reached to check the account".into(),
-                ));
+                return Err(Error::Conflict {
+                    code: "carrier_account_unreachable",
+                    detail: "The account is saved, but the carrier is switched off: it could not \
+                             be reached for a check. Save again later."
+                        .into(),
+                });
             }
         }
     }

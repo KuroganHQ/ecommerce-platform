@@ -144,7 +144,6 @@ fn same_origin(base: &str, url: &str) -> bool {
 pub(crate) async fn announce(
     c: &Carriers,
     s: &Settings,
-    _: Carrier,
     req: &ShipmentRequest,
 ) -> Result<Announced, Error> {
     let bearer = token(c, s).await?;

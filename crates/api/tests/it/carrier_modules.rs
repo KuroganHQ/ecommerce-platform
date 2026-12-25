@@ -210,6 +210,23 @@ async fn an_account_is_saved_from_the_described_fields_and_keeps_its_secrets_to_
     assert_eq!(saved["check"], Value::Null);
     assert_eq!(c.check("ppl").await["result"], "passed", "the stored keys");
 
+    let mut tx = platform::db::tenant_tx(&c.s.db, c.shop.tenant)
+        .await
+        .unwrap();
+    let sealed: Vec<u8> = sqlx::query_scalar("SELECT credentials FROM carrier_accounts")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let aad = format!("carrier:{}:ppl", c.shop.tenant);
+    let opened = SecretBox::new(&[5; 32])
+        .open(&sealed, aad.as_bytes())
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&opened).unwrap(),
+        json!({"Ppl": {"client_id": "shop-id", "client_secret": "good-secret"}}),
+        "as the version before the modules reads it"
+    );
+
     for path in [
         "/admin/v1/modules",
         "/admin/v1/carriers",
@@ -263,23 +280,36 @@ async fn a_check_tells_a_refusal_from_a_carrier_that_does_not_answer(db: PgPool)
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_present_carrier_page_switches_a_carrier_on_once_the_carrier_accepts_it(db: PgPool) {
-    let c = setup(db).await;
-    let put = async |password: &str| {
+    let mut c = setup(db).await;
+    let put = async |c: &Ctx, password: &str| {
         c.admin(Call::put("/admin/v1/carriers/packeta", account(password)))
             .await
     };
-    assert_eq!(code(&put(WRONG).await), (422, "carrier_account_refused"));
+    assert_eq!(
+        code(&put(&c, WRONG).await),
+        (422, "carrier_account_refused")
+    );
     let packeta = c.module("packeta").await;
     assert_eq!(packeta["enabled"], false);
     assert_eq!(packeta["check"]["result"], "refused");
 
-    let (status, saved) = put(GOOD).await;
+    c.s.carriers = Some(carriers_at("http://127.0.0.1:1"));
+    let answer = put(&c, GOOD).await;
+    assert_eq!(code(&answer), (409, "carrier_account_unreachable"));
+    let packeta = c.module("packeta").await;
+    assert_eq!(
+        (&packeta["set_up"], &packeta["enabled"]),
+        (&json!(true), &json!(false))
+    );
+
+    c.s.carriers = Some(carriers_at(&carrier_stand_in().await));
+    let (status, saved) = put(&c, GOOD).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["public_key"], "0123456789abcdef");
     assert_eq!(saved["sender_label"], "Demo");
     assert_eq!(c.module("packeta").await["enabled"], true);
 
-    let (status, saved) = put(WRONG).await;
+    let (status, saved) = put(&c, WRONG).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let packeta = c.module("packeta").await;
     assert_eq!(packeta["enabled"], true, "sales go on");
@@ -509,10 +539,10 @@ async fn shops_from_before_the_modules_keep_their_carriers(db: PgPool) {
         (of("packeta"), of("ppl"))
     };
     let off = (false, None, false);
-    let passed = Some("passed".to_owned());
     assert_eq!(
         modules(with_account).await,
-        ((true, passed, true), off.clone())
+        ((true, None, true), off.clone()),
+        "nobody has asked the carrier yet"
     );
     assert_eq!(
         modules(only_method).await,

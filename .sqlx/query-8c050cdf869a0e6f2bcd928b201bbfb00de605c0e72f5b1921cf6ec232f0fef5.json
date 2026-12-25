@@ -1,27 +1,27 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT credentials, settings, check_result FROM carrier_accounts\n         WHERE carrier = $1",
+  "query": "SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "credentials",
-        "type_info": "Bytea",
+        "name": "carrier",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "carrier_accounts",
-            "name": "credentials"
+            "name": "carrier"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "settings",
-        "type_info": "Jsonb",
+        "name": "sender_label",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "carrier_accounts",
-            "name": "settings"
+            "name": "sender_label"
           }
         }
       },
@@ -35,18 +35,28 @@
             "name": "check_result"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "checked_at"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Text"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "81c81978df15fb5c3d3da062a0f1db91c46b3db86abe58578cf56c34556e46c8"
+  "hash": "8c050cdf869a0e6f2bcd928b201bbfb00de605c0e72f5b1921cf6ec232f0fef5"
 }

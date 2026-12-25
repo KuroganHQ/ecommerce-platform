@@ -46,7 +46,7 @@ pub async fn list(tx: &mut TenantTx, payments: &Payments) -> Result<Vec<ModuleSt
     let mut out = payment_modules(tx, payments).await?;
     let mut states = carriers::states(tx).await?;
     let on = carriers::enabled(tx).await?;
-    for &carrier in CarrierKind::ALL {
+    for carrier in CarrierKind::ALL {
         let module = carrier.module();
         let state = states.remove(&carrier);
         let set_up = state.is_some();

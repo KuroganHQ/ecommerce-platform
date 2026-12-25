@@ -233,7 +233,7 @@ export default function CheckoutForm(
     setPlacing(false);
     pending = unknownOutcome(r) ? p : null;
     setError(checkoutProblem(m, r.code));
-    if (r.code === "cart_changed" || r.code === "price_changed") {
+    if (["cart_changed", "price_changed", "checkout_incomplete"].includes(r.code ?? "")) {
       const fresh = await call<CheckoutView>("GET", "/_p/checkout");
       if (fresh.ok && fresh.data) setView(fresh.data);
     }
@@ -286,6 +286,11 @@ export default function CheckoutForm(
       }));
     if (!ok) return setPlacing(false);
     const now = view();
+    const gone = unplaceable(now);
+    if (gone) {
+      setPlacing(false);
+      return setError(gone);
+    }
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
     if (now.totals.total.formatted !== shown) {
       setPlacing(false);

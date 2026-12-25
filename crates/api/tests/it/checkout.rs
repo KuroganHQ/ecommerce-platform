@@ -1922,3 +1922,48 @@ async fn a_switched_off_carrier_leaves_open_carts_new_carts_and_the_shop_pages(d
     let (_, shop, _) = c.call(Call::get("/storefront/v1/shop")).await;
     assert_eq!(shop["trust"]["carriers"], json!([]));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_in_the_moment_of_switching_off_is_placed_whole_or_refused(db: PgPool) {
+    let c = setup(db).await;
+    let owner = sign(&claims("owner"));
+    for round in ["1", "2", "3", "4"] {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, 'packeta')
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(c.shop.tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let cart = c.checkout_cart().await;
+        let view = c.fill(&cart).await;
+        let place = Call::post(
+            "/storefront/v1/checkout/place-order",
+            Ctx::place_body(&view),
+        );
+        let off = Call::put(
+            "/admin/v1/modules/packeta/enabled",
+            json!({"enabled": false}),
+        );
+        let off = off.token(&owner).tenant(c.shop.tenant).send(&c.s);
+        let ((status, placed, _), (switched, _, _)) =
+            tokio::join!(c.checkout(&cart, place.key(round)), off);
+        assert_eq!(switched, StatusCode::OK);
+        if status == StatusCode::CREATED {
+            let order = c.order(&token_of(&placed["confirmation_url"])).await;
+            assert_eq!(order["shipping"]["pickup_point"]["id"], "4321");
+            assert_eq!(
+                order["total"]["amount_minor"],
+                view["totals"]["total"]["amount_minor"]
+            );
+        } else {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{placed}");
+            assert_eq!(placed["code"], "checkout_incomplete");
+        }
+    }
+}
