@@ -2415,6 +2415,9 @@ export const sk: Dictionary = {
     invalid_tax_number: "Zadajte platné DIČ (10 číslic).",
     invalid_vat_number: "Zadajte IČ DPH s predponou krajiny, napríklad SK1234567890.",
     pickup_point_country: "Výdajné miesto je v inej krajine ako adresa doručenia. Vyberte iné.",
+    pickup_point_gone: "Toto výdajné miesto už neprijíma balíky. Vyberte iné.",
+    cod_not_at_this_point:
+      "Na tomto výdajnom mieste sa nedá platiť dobierkou. Vyberte inú platbu alebo iné miesto.",
     invalid_pickup_point: "Toto výdajné miesto sa použiť nedá. Vyberte iné.",
     checkout_incomplete: "V objednávke ešte niečo chýba.",
     shipping_unavailable: "Touto dopravou sa objednávka poslať nedá. Vyberte inú.",
@@ -5208,6 +5211,20 @@ export const sk: Dictionary = {
     mapUnreadable:
       "Mapa poslala výdajné miesto, ktoré obchod nevie použiť. Vyberte iné miesto alebo inú dopravu.",
     mapUnavailable: "Mapa výdajných miest nie je pre tento obchod nastavená.",
+    points: {
+      search: "Mesto, ulica alebo PSČ výdajného miesta",
+      found: "Nájdených výdajných miest: {{count}}.",
+      more: "Zobrazené {{shown}} z {{count}} výdajných miest. Doplňte ulicu alebo PSČ.",
+      nearby: "Na PSČ {{postcode}} žiadne výdajné miesto nie je. Tieto sú najbližšie.",
+      none: "Nič sme nenašli. Skúste mesto alebo PSČ.",
+      failed:
+        "Zoznam výdajných miest sa teraz nedá načítať. Skúste to znova alebo zvoľte inú dopravu.",
+      retry: "Skúsiť znova",
+      shop: "Obchod",
+      box: "Box",
+      nonstop: "nonstop",
+      noCash: "bez platby na dobierku",
+    },
     paymentHint: {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
@@ -5233,6 +5250,7 @@ export const sk: Dictionary = {
       billing_address: "adresa",
       shipping_method: "doprava",
       pickup_point: "výdajné miesto",
+      phone: "telefón",
       payment_method: "platba",
     },
     noDomain: "Tento trh ešte nemá funkčnú adresu obchodu, preto preň objednávku vytvoriť nejde.",

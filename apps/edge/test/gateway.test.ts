@@ -941,6 +941,12 @@ describe("checkout, order page and fake gateway (WP10)", () => {
       "x-tenant": "t-demo",
       "x-shop-origin": "http://demo.localhost:8280",
     });
+    const query = "?method_id=m-1&country=CZ&q=praha%204";
+    const points = await get(`${checkout}/_p/checkout/pickup-points${query}`, { cookie });
+    expect(points.status).toBe(200);
+    expect(api.calls.at(-1)?.url).toBe(
+      `http://api.test/storefront/v1/checkout/pickup-points${query}`,
+    );
     const view = await get(`${checkout}/_p/checkout`, { cookie });
     expect(await view.json()).toMatchObject({ cart_seen: "checkouttoken_000000000001" });
   });

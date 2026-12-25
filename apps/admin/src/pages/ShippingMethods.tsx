@@ -35,9 +35,7 @@ import {
   shippingInput,
 } from "../lib/shipping-form.ts";
 
-const carriers = (Object.keys(en.carriers) as Schemas["Carrier"][]).filter(
-  (carrier) => carrier !== "gls_point",
-);
+const carriers = Object.keys(en.carriers) as Schemas["Carrier"][];
 type Market = Schemas["Market"];
 type Method = Schemas["ShippingMethod"];
 type Target = Method | "new";

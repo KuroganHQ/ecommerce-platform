@@ -16,6 +16,7 @@ import { ItemRow } from "../components/order/ItemRow.tsx";
 import { CustomerCards } from "../components/order/NewOrderCustomer.tsx";
 import { ItemSearch } from "../components/order/OrderSearch.tsx";
 import { PickupMap } from "../components/order/PickupMap.tsx";
+import { PickupPoints } from "../components/order/PickupPoints.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, languageInText, t } from "../i18n/index.ts";
@@ -47,13 +48,17 @@ const parts = [
   "billing_address",
   "shipping_method",
   "pickup_point",
+  "phone",
   "payment_method",
 ] as const;
 
+const noMethod: Partial<Draft> = { method_id: null, needs_point: false, point: null };
 const noLongerOffered: Record<string, Partial<Draft>> = {
-  unknown_shipping_method: { method_id: null, needs_point: false, point: null },
+  unknown_shipping_method: noMethod,
   unknown_payment_method: { payment: null },
   cod_not_allowed: { payment: null },
+  cod_not_at_this_point: { payment: null },
+  pickup_point_gone: { point: null },
 };
 
 const problemText = (error: unknown) =>
@@ -177,9 +182,19 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   let alertBox: HTMLDivElement | undefined;
   let pointChoice: HTMLDivElement | undefined;
 
-  createEffect(() => {
-    if (preview.data) setShown(preview.data);
-  });
+  createEffect(
+    on(
+      () => preview.data,
+      (fresh) => {
+        if (!fresh) return;
+        setShown(fresh);
+        const { method_id } = draft;
+        if (!method_id || fresh.checkout.shipping_methods.some((m) => m.id === method_id)) return;
+        setDropped(t("errors.unknown_shipping_method"));
+        choose(noMethod);
+      },
+    ),
+  );
   createEffect(on(asked, () => setNotice(undefined), { defer: true }));
   const parcelCountry = () => (draft.elsewhere ? draft.delivery : draft.billing).country;
   createEffect(
@@ -202,6 +217,14 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   });
   const refused = (code: string) => (refusal() === code ? errorMessage(preview.error) : undefined);
 
+  const phoneProblem = () => {
+    const view = checkout();
+    if (!tried() || !view?.missing.includes("phone")) return undefined;
+    if (view.shipping_method_id !== draft.method_id) return undefined;
+    if ((view.phone ?? "") !== draft.phone.trim()) return undefined;
+    return t(view.phone ? "errors.phone_not_polish" : "errors.phone_required");
+  };
+
   const market = () => props.markets.find((m) => m.id === draft.market_id) ?? props.first;
   const checkout = () => shown()?.checkout;
   const exempt = () => checkout()?.vat_decision.treatment === "intra_eu_exempt";
@@ -209,6 +232,9 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     checkout()?.cart.lines.find((l) => l.variant_id === variantId);
   const short = (variantId: string) => shown()?.short.find((l) => l.variant_id === variantId);
   const methods = () => (checkout()?.shipping_methods ?? []).filter((m) => m.price != null);
+  const pickup = () => methods().find((m) => m.id === draft.method_id && m.needs_pickup_point);
+  const pointList = () => (pickup()?.has_point_list ? pickup() : undefined);
+  const pointMap = () => (pickup() && !pointList() ? checkout()?.packeta : undefined);
   const payments = () => (checkout()?.payment_methods ?? []).filter((p) => p.selectable);
   const settled = () => !preview.isFetching && JSON.stringify(input()) === JSON.stringify(asked());
 
@@ -283,8 +309,17 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       const { street, city } = draft[group];
       if (!street.trim() && !city.trim()) setDraft(group, "country", next.country_codes[0] ?? "");
     }
-    choose({ market_id: id, method_id: null, needs_point: false, point: null, payment: null });
+    choose({ market_id: id, ...noMethod, payment: null });
     notFilled();
+  };
+
+  const pointChosen = (point: Draft["point"]) => {
+    setMapOpen(false);
+    if (point) {
+      setDropped("");
+      choose({ point });
+    }
+    setTimeout(() => pointChoice?.querySelector("button")?.focus());
   };
 
   const missing = createMemo(() => {
@@ -435,6 +470,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           countries={checkout()?.ship_to_countries ?? market().country_codes}
           tried={tried()}
           refused={refused}
+          phoneProblem={phoneProblem()}
           loading={loading() !== undefined}
           onPick={(person) => void pickCustomer(person)}
           onType={setDraft}
@@ -471,13 +507,14 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                         choose({
                           method_id: id,
                           needs_point: method()?.needs_pickup_point ?? false,
+                          point: null,
                         });
                       }}
                     />
                   );
                 }}
               </For>
-              <Show when={draft.needs_point}>
+              <Show when={pickup()}>
                 <div
                   ref={pointChoice}
                   class="flex flex-wrap items-center gap-3 rounded-md bg-subtle p-3 text-sm"
@@ -487,7 +524,10 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                       {(p) => <span>{`${p().name}, ${p().street}, ${p().zip} ${p().city}`}</span>}
                     </Show>
                   </p>
-                  <Show when={checkout()?.packeta} fallback={<p>{t("newOrder.mapUnavailable")}</p>}>
+                  <Show
+                    when={pointList() ?? pointMap()}
+                    fallback={<p>{t("newOrder.mapUnavailable")}</p>}
+                  >
                     <Button onClick={() => setMapOpen(true)}>
                       {t(draft.point ? "newOrder.changePoint" : "newOrder.choosePoint")}
                     </Button>
@@ -638,19 +678,26 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
         </Card>
       </div>
 
-      <Show when={mapOpen() && checkout()?.packeta}>
+      <Show when={mapOpen() && pointList()}>
+        {(method) => (
+          <PickupPoints
+            marketId={draft.market_id}
+            methodId={method().id}
+            country={parcelCountry()}
+            postcode={(draft.elsewhere ? draft.delivery : draft.billing).postal_code}
+            onClose={pointChosen}
+          />
+        )}
+      </Show>
+      <Show when={mapOpen() && pointMap()}>
         {(widget) => (
           <PickupMap
             widget={widget()}
             country={parcelCountry()}
             onClose={({ point, unreadable }) => {
+              if (!unreadable) return pointChosen(point);
               setMapOpen(false);
-              if (point) {
-                setDropped("");
-                choose({ point });
-              }
-              if (unreadable) return stop("error", t("newOrder.mapUnreadable"));
-              setTimeout(() => pointChoice?.querySelector("button")?.focus());
+              stop("error", t("newOrder.mapUnreadable"));
             }}
           />
         )}

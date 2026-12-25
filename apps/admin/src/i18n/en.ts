@@ -2421,6 +2421,9 @@ export const en = {
     invalid_vat_number: "Enter the VAT number with its country prefix, such as CZ12345678.",
     pickup_point_country:
       "The pickup point is in another country than the delivery address. Choose another one.",
+    pickup_point_gone: "This pickup point no longer takes parcels. Choose another one.",
+    cod_not_at_this_point:
+      "This pickup point takes no cash on delivery. Choose another payment or another point.",
     invalid_pickup_point: "This pickup point cannot be used. Choose another one.",
     checkout_incomplete: "Something is still missing in the order.",
     shipping_unavailable: "This shipping method cannot carry the order. Choose another one.",
@@ -5218,6 +5221,20 @@ export const en = {
     mapUnreadable:
       "The map sent a pickup point the shop cannot use. Choose another point or another shipping method.",
     mapUnavailable: "The map of pickup points is not set up for this shop.",
+    points: {
+      search: "Town, street or postcode of the pickup point",
+      found: "Pickup points found: {{count}}.",
+      more: "Showing {{shown}} of {{count}} pickup points. Add a street or a postcode.",
+      nearby: "There is no pickup point at {{postcode}}. These are the nearest.",
+      none: "Nothing found. Try the town or the postcode.",
+      failed:
+        "The list of pickup points cannot be loaded now. Try again or choose another shipping method.",
+      retry: "Try again",
+      shop: "Shop",
+      box: "Parcel box",
+      nonstop: "open 24/7",
+      noCash: "no cash on delivery",
+    },
     paymentHint: {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
@@ -5242,6 +5259,7 @@ export const en = {
       billing_address: "address",
       shipping_method: "shipping",
       pickup_point: "pickup point",
+      phone: "phone number",
       payment_method: "payment",
     },
     noDomain:

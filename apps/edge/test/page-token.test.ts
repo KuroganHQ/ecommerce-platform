@@ -228,6 +228,19 @@ describe("the same-origin checkout API takes the page token of the request's own
     expect(JSON.stringify(api.calls), "the API never receives the token").not.toContain(TOKEN);
   });
 
+  test("a search for pickup points keeps its query, other reads drop theirs", async () => {
+    const headers = { cookie: COOKIE, "x-page-token": TOKEN };
+    const query = "?method_id=m-1&country=CZ&q=N%C3%A1chod%20%261";
+    expect((await call(gw, `/_p/checkout/pickup-points${query}`, headers)).status).toBe(200);
+    expect(api.calls.at(-1)).toMatchObject({
+      method: "GET",
+      url: `http://api.test/storefront/v1/checkout/pickup-points${query}`,
+      headers: { "x-cart-token": CAP },
+    });
+    await call(gw, `/_p/checkout${query}`, headers);
+    expect(api.calls.at(-1)?.url).toBe("http://api.test/storefront/v1/checkout");
+  });
+
   test("the shop's JSON place-order is closed", async () => {
     const body = JSON.stringify({ version: 3, total_minor: 10000, notes: "Zvonit dvakrát" });
     const res = await call(

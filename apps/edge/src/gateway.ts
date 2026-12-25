@@ -199,13 +199,13 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
 
 /** Checkout operations on the checkout origin (`/_p/checkout/*`, WP10, spec §8.2). */
 const CHECKOUT_OPS: { method: string; path: RegExp }[] = [
-  { method: "GET", path: /^$/ },
+  { method: "GET", path: /^(\/pickup-points)?$/ },
   { method: "PUT", path: /^\/(contact|addresses|shipping|payment)$/ },
   { method: "POST", path: /^\/place-order$/ },
 ];
 
 const SAME_ORIGIN_CHECKOUT_OPS: { method: string; path: RegExp }[] = [
-  { method: "GET", path: /^$/ },
+  { method: "GET", path: /^(\/pickup-points)?$/ },
   { method: "PUT", path: /^\/(shipping|payment)$/ },
 ];
 
@@ -973,8 +973,9 @@ export function createGateway(opts: GatewayOptions) {
     }
     // A20: place-order links a consented visitor's purchase to their analytics session and
     // (WP20) to the ad platforms; the API resolves both consents from its records.
+    const query = rest === "/pickup-points" ? new URL(req.url).search : "";
     const res = await upstream(
-      new Request(`${opts.apiOrigin}/storefront/v1${apiPath}${rest}`, {
+      new Request(`${opts.apiOrigin}/storefront/v1${apiPath}${rest}${query}`, {
         method: req.method,
         headers: apiHeaders(site, {
           ...(body ? { "content-type": "application/json" } : {}),
