@@ -75,7 +75,7 @@ impl StandIn {
     }
 
     fn that_refund() -> impl Iterator<Item = (&'static str, Self)> {
-        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+        Self::that_cancel().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
     }
 
     fn that_report_refunds_made_there() -> impl Iterator<Item = (&'static str, Self)> {
