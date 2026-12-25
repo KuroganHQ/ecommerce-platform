@@ -146,7 +146,9 @@ async fn a_failure_while_the_order_waits_does_not_expire_it_yet(db: PgPool) {
         assert_eq!(c.page(&placed).await["can_retry"], false);
         assert_eq!(c.expire().await, 1);
         assert_eq!(c.order_payment_exception(placed.id).await, EXPIRED);
-        assert_eq!(provider.times_asked_to_cancel(&c), 1);
+        let may_still_be_paid = matches!(provider, StandIn::Stripe);
+        let asked = provider.times_asked_to_cancel(&c);
+        assert_eq!(asked, usize::from(may_still_be_paid));
     }
 }
 
