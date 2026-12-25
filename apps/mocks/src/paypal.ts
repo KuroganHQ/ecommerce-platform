@@ -24,11 +24,19 @@ interface Hook {
 const tokens = new Map<string, { expires: number; client: string; weak: boolean }>();
 const apps = new Map<string, Hook[]>();
 
+interface Capture {
+  id: string;
+  status: string;
+  amount: object;
+}
 interface Order {
   id: string;
   intent: string;
   status: string;
-  purchase_units: { amount: { currency_code: string; value: string }; payments?: object }[];
+  purchase_units: {
+    amount: { currency_code: string; value: string };
+    payments?: { captures: Capture[] };
+  }[];
   links: { rel: string; href: string }[];
 }
 interface Kept {
@@ -80,12 +88,11 @@ function ownOrder(c: Context): Kept | Response {
   return kept?.client === client ? kept : refuse(c, 404, "RESOURCE_NOT_FOUND");
 }
 
-async function tell({ client, order }: Kept) {
-  const body = JSON.stringify({
-    id: `WH-${newId()}`,
-    event_type: "CHECKOUT.ORDER.APPROVED",
-    resource: order,
-  });
+async function tell({ client, order }: Kept, event_type = "CHECKOUT.ORDER.APPROVED") {
+  const capture = order.purchase_units[0]?.payments?.captures[0];
+  const about = { ...capture, supplementary_data: { related_ids: { order_id: order.id } } };
+  const resource = capture ? about : order;
+  const body = JSON.stringify({ id: `WH-${newId()}`, event_type, resource });
   for (const { url } of apps.get(client) ?? [])
     await fetch(url, {
       method: "POST",
@@ -183,6 +190,23 @@ export function paypalRoutes(app: Hono) {
     order.status = "COMPLETED";
     unit.payments = { captures: [{ id: newId(), status, amount: unit.amount }] };
     return c.json(order, 201);
+  });
+
+  /** Tests only: the customer agrees and nobody tells the shop, or a held payment ends. */
+  app.post("/paypal/_orders/:id", async (c) => {
+    const kept = orders.get(c.req.param("id"));
+    if (!kept) return c.notFound();
+    const { agrees, ends } = (await c.req.json()) as { agrees?: string; ends?: string };
+    const capture = kept.order.purchase_units[0]?.payments?.captures[0];
+    if (agrees && Object.hasOwn(CAPTURED, agrees)) {
+      kept.order.status = "APPROVED";
+      kept.captured = CAPTURED[agrees as keyof typeof CAPTURED];
+    }
+    if (ends && capture) {
+      capture.status = ends;
+      await tell(kept, `PAYMENT.CAPTURE.${ends}`);
+    }
+    return c.json(kept.order);
   });
 
   app.get("/paypal/checkoutnow", (c) => {

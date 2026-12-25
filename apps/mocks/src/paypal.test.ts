@@ -13,7 +13,7 @@ interface OrderAnswer {
   id: string;
   status: string;
   details: { issue: string }[];
-  purchase_units: { payments: { captures: { status: string; amount: { value: string } }[] } }[];
+  purchase_units: { payments?: { captures: { status: string; amount: { value: string } }[] } }[];
 }
 const app = new Hono();
 paypalRoutes(app);
@@ -110,7 +110,7 @@ test("money moves only by a capture, once, and only after the customer agreed", 
   expect(await agree(id, "pay")).toContain(`token=${id}&PayerID=`);
   expect((await call("GET", `/${id}`)).body.status).toBe("APPROVED");
   const taken = await call("POST", `/${id}/capture`, {});
-  const capture = taken.body.purchase_units[0]?.payments.captures[0];
+  const capture = taken.body.purchase_units[0]?.payments?.captures[0];
   expect([taken.status, capture?.status, capture?.amount.value]).toEqual([
     201,
     "COMPLETED",
@@ -121,4 +121,16 @@ test("money moves only by a capture, once, and only after the customer agreed", 
   await agree(refused, "decline");
   expect(await issue(refused)).toBe("INSTRUMENT_DECLINED");
   expect((await call("GET", `/${refused}`)).body.status).toBe("APPROVED");
+
+  const held = (await call("POST", "", order("5.00"), "c")).body.id;
+  const control = (body: object) =>
+    app.request(`/paypal/_orders/${held}`, { method: "POST", body: JSON.stringify(body) });
+  await control({ agrees: "hold" });
+  const stateOf = async () =>
+    (await call("GET", `/${held}`)).body.purchase_units[0]?.payments?.captures[0]?.status;
+  expect(await stateOf()).toBeUndefined();
+  await call("POST", `/${held}/capture`, {});
+  expect(await stateOf()).toBe("PENDING");
+  await control({ ends: "COMPLETED" });
+  expect(await stateOf()).toBe("COMPLETED");
 });
