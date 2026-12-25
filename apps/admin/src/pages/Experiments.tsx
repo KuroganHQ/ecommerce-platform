@@ -502,7 +502,6 @@ function ExperimentDetail(props: { id: string }) {
         detail.refetch({ throwOnError: true }),
         qc.refetchQueries({ queryKey: tenantKey("home-live") }, { throwOnError: true }),
       ]),
-    onError: () => setConfirm(undefined),
   }));
   const askToPromote = () => {
     setConfirm("promote");
@@ -554,6 +553,19 @@ function ExperimentDetail(props: { id: string }) {
       title: t("experiments.actions.promoteHeroTitle"),
       body: t("experiments.actions.promoteHeroBody"),
     };
+  };
+
+  const promoteQuestion = (d: Detail) => {
+    if (reread.isPending) return t("common.loading");
+    if (reread.isError) return t("experiments.actions.promoteUnchecked");
+    return [
+      say(readoutMessage(d, locale())),
+      promote(d.experiment).body,
+      lostSections(nextTheme),
+      d.experiment.status === "running" ? t("experiments.actions.promoteStops") : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   };
 
   const decide = () => (
@@ -650,7 +662,7 @@ function ExperimentDetail(props: { id: string }) {
           const e = () => d().experiment;
           return (
             <div class="flex flex-col gap-4">
-              <Show when={reread.error ?? action.error}>
+              <Show when={action.error}>
                 {(err) => (
                   <Alert tone="error">
                     {errorMessage(err())}
@@ -724,18 +736,11 @@ function ExperimentDetail(props: { id: string }) {
                 open={confirm() === "promote" && canPromote(e())}
                 onOpenChange={(o) => !o && setConfirm(undefined)}
                 title={promote(e()).title}
-                description={[
-                  say(readoutMessage(d(), locale())),
-                  promote(e()).body,
-                  lostSections(nextTheme),
-                  e().status === "running" ? t("experiments.actions.promoteStops") : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                confirmLabel={promote(e()).label}
+                description={promoteQuestion(d())}
+                confirmLabel={reread.isError ? t("common.retry") : promote(e()).label}
                 cancelLabel={t("common.cancel")}
                 pending={action.isPending || reread.isPending || nextTheme.isFetching}
-                onConfirm={() => action.mutate("promote")}
+                onConfirm={() => (reread.isError ? reread.mutate() : action.mutate("promote"))}
               />
             </div>
           );

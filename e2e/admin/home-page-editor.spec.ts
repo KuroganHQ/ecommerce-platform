@@ -1087,6 +1087,7 @@ test("the question about the winner reads the test again before it can be answer
   const dialog = page.getByRole("dialog");
   const yes = dialog.getByRole("button", { name: "Publish it for everyone" });
   await expect(yes).toBeDisabled();
+  await expect(dialog).toContainText("Loading…");
   answer();
   await expect(yes).toBeEnabled();
   await expect(dialog).toContainText("Publishing takes those changes back");
@@ -1097,8 +1098,12 @@ test("the question about the winner reads the test again before it can be answer
   await button(page, "Publish it for everyone").click();
   await expect(yes).toBeDisabled();
   answer("lost");
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText("It no longer exists.")).toBeVisible();
+  await expect(dialog).toContainText("It could not be checked whether anything changed");
+  await expect(yes).toBeHidden();
+  s.reading = undefined;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(yes).toBeEnabled();
+  await expect(dialog).toContainText("Publishing takes those changes back");
 });
 
 test("a test of the page the shop already has says so", async ({ page }) => {
