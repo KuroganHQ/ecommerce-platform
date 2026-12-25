@@ -608,37 +608,38 @@ function Editor(props: { start: Home }) {
 
   const point = (place: PreviewPlace, named: string) => {
     if (replacing() || leaving()) return;
-    const shown = pictureMarket();
-    const spoken = named || shown?.default_locale;
-    const type = place.kind === "section" && typeAt(place.id);
-    const languages = {
-      locale: locale() ?? "",
-      marketLocale: market()?.default_locale ?? "",
+    const notice = (about: Pointed) => {
+      setPointed(about);
+      focus("#home-pointed :is(a, button)")?.focus();
     };
-    if (place.kind === "logo" || place.kind === "menu") {
-      setPointed(undefined);
-      openBeside({ ...place, ...languages });
-    } else if ((place.kind === "page" || place.kind === "post") && place.slug) {
-      setPointed(undefined);
-      openBeside({ ...place, ...languages, slug: place.slug });
-    } else if (
-      place.kind === "section" &&
-      type &&
-      shown &&
-      spoken &&
-      shown.locales.includes(spoken)
-    ) {
+    const shown = pictureMarket();
+    const spoken = named || shown?.default_locale || "";
+    const languages = shown?.locales.includes(spoken) && {
+      locale: spoken,
+      marketLocale: shown.default_locale,
+    };
+    if (place.kind === "section") {
+      const type = typeAt(place.id);
+      if (!type || !languages) return notice({ kind: "theme", where: "home" });
       setPointed(undefined);
       asked(() => {
         showBeside(undefined);
-        setView({ market: shown.id, locale: spoken });
+        setView({ market: preview.data?.market, locale: spoken });
         setPointedSection(place.id);
         goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
       });
-    } else {
-      setPointed(place.kind === "section" ? { kind: "theme", where: "home" } : place);
-      focus("#home-pointed :is(a, button)")?.focus();
-    }
+    } else if (place.kind === "logo") {
+      setPointed(undefined);
+      openBeside(place);
+    } else if (place.kind === "menu") {
+      if (!languages) return notice({ kind: "theme", where: "other" });
+      setPointed(undefined);
+      openBeside({ ...place, ...languages });
+    } else if ((place.kind === "page" || place.kind === "post") && place.slug) {
+      if (!languages) return notice({ kind: "theme", where: "other" });
+      setPointed(undefined);
+      openBeside({ ...place, ...languages, slug: place.slug });
+    } else notice(place);
   };
   const aiUsage = useAiUsage();
   const adviceOn = (place: Pointed): Advice => {

@@ -2358,6 +2358,77 @@ test("a menu entry is chosen by its words too, in the header, the footer and the
   await expect(dialog, "somebody moved the entries meanwhile").toHaveCount(0);
 });
 
+test("an entry for the home page belongs to its menu, not to the logo", async ({ page }) => {
+  const s = shopWithPages();
+  s.menus = { main: [link("Trika", "/c/trika")], footer: [link("Domů", "/")] };
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  await shown
+    .locator("#drawer ul")
+    .last()
+    .evaluate((list) => {
+      list.replaceWith(...Array.from(list.querySelectorAll("a")));
+    });
+  await shown.getByRole("button", { name: "Menu" }).click();
+  await shown.locator("#drawer").getByRole("link", { name: "Domů" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit entry" }).getByRole("textbox", { name: /Czech/ }),
+  ).toHaveValue("Domů");
+  await page.keyboard.press("Escape");
+  await shown.locator("header").getByRole("link", { name: "Demo" }).click();
+  await expect(besideTitle(page, "Name and logo")).toBeVisible();
+});
+
+test("a page and a menu open in the language of the picture that was clicked", async ({ page }) => {
+  const s = shopWithPages();
+  const about = s.pages?.[0]?.translations;
+  about?.push({ locale: "en", title: "About us", slug: "about", blocks: [] });
+  s.menus = {
+    main: [{ ...link("O nás", "/pages/o-nas"), label_i18n: { cs: "O nás", en: "About" } }],
+    footer: [],
+  };
+  await open(page, [s]);
+  await speakIn(page, "cs", "en");
+  await editable(page);
+  const shown = inFrame(page);
+  const top = shown.getByRole("heading", { level: 1 });
+  await page.getByText("Browse", { exact: true }).click();
+  await shown.getByRole("link", { name: "English" }).click();
+  await expect(shown.locator("html")).toHaveAttribute("lang", "en");
+  await browseTo(page, shown.locator("header").getByRole("link", { name: "About" }), "About us");
+  await top.click();
+  await expect(title(page)).toBeFocused();
+  await expect(title(page)).toHaveValue("About us");
+  await title(page).fill("Our story");
+  await expect(top).toHaveText("Our story");
+  await title(page).fill("About us");
+  await beside(page).getByRole("tab", { name: "Czech" }).click();
+  await expect(title(page)).toHaveValue("O nás");
+  await shown.locator("header").getByRole("link", { name: "About" }).click();
+  await page
+    .getByRole("dialog", { name: "Discard unsaved changes?" })
+    .getByRole("button", { name: "Discard changes" })
+    .click();
+  const entry = page.getByRole("dialog", { name: "Edit entry" });
+  await expect(entry.getByRole("textbox", { name: /English/ })).toHaveValue("About");
+});
+
+test("a page in a language the market does not offer opens no editor", async ({ page }) => {
+  const s = shopWithPages();
+  s.menus = { main: [link("Trika", "/c/trika")], footer: [] };
+  await open(page, [s]);
+  await editable(page);
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "English" }).click();
+  await expect(inFrame(page).locator("html")).toHaveAttribute("lang", "en");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await inFrame(page).locator("header").getByRole("link", { name: "Trika" }).click();
+  await expect(page.getByTestId("pointed")).toContainText("There is no field for this here");
+  await expect(beside(page)).toHaveCount(0);
+});
+
 test("an entry is not chosen in a menu somebody switched to meanwhile", async ({ page }) => {
   const s = shopWithPages();
   s.menus = {

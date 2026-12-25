@@ -21,20 +21,24 @@ const EDIT = `
   };
   const onThisPage = (a) => a.getAttribute("href").startsWith("#");
   const squash = (text) => text.replace(/\\s+/g, " ").trim();
-  const entryOf = (a) => {
+  const entriesAt = (a) => {
     const words = squash(a.textContent);
-    const entries = ["main", "footer"].flatMap((menu) => {
+    return ["main", "footer"].flatMap((menu) => {
       const top = shop?.menus[menu] ?? [];
       return top.flatMap((entry, i) => [
         { ...entry, menu, at: [i], of: [top.length] },
         ...entry.children.map((child, j) => ({ ...child, menu, at: [i, j], of: [top.length, entry.children.length] })),
       ]);
-    }).filter(({ href }) => new URL(href, location.href).href === a.href);
+    }).filter(({ href }) => new URL(href, location.href).href === a.href)
+      .map((entry) => ({ ...entry, words, fits: squash(entry.label) === words }));
+  };
+  const entryOf = (a) => {
+    const entries = entriesAt(a);
     if (!entries.length) return;
-    const named = entries.filter(({ label }) => squash(label) === words);
+    const named = entries.filter(({ fits }) => fits);
     const near = a.closest("footer") ? "footer" : "main";
     const known = named.length ? named : entries;
-    const { menu, at, of } = known.find((entry) => entry.menu === near) ?? known[0];
+    const { menu, at, of, words } = known.find((entry) => entry.menu === near) ?? known[0];
     return named.length === 1 ? { kind: "menu", menu, at, of, words } : { kind: "menu", menu };
   };
 
@@ -79,7 +83,7 @@ const EDIT = `
     const control = el.closest("header, footer") ? "[popovertarget]" : "a, button, input, select, textarea, label";
     if (!leaves && el.closest(control)) return;
     if (!leaves) return [{ kind: el.textContent.trim() === shop?.name ? "logo" : "theme" }, el];
-    if (leadsTo(link) === "/" && !link.closest("li")) return [{ kind: "logo" }, link];
+    if (leadsTo(link) === "/" && !link.closest("li") && !entriesAt(link).some(({ fits }) => fits)) return [{ kind: "logo" }, link];
     return [entryOf(link) ?? behind(leadsTo(link)), link];
   };
 
