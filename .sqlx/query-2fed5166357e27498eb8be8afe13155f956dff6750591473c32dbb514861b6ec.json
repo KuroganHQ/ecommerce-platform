@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id AS order_id, o.number::text AS \"number!\", c.email AS \"email!\",\n                  (o.payment_method IN ('stripe', 'fake')\n                   AND o.payment_status IN ('unpaid', 'failed', 'expired')) AS \"payment_due!\",\n                  EXISTS (SELECT 1 FROM checkout_placements p\n                          WHERE p.cart_id = c.id AND p.as_guest) AS \"placed_as_guest!\"\n           FROM orders o JOIN carts c ON c.id = o.cart_id\n           WHERE o.cart_id = $1 AND c.email IS NOT NULL",
+  "query": "SELECT o.id AS order_id, o.number::text AS \"number!\", c.email AS \"email!\",\n                  (o.payment_method = ANY($2)\n                   AND o.payment_status IN ('unpaid', 'failed', 'expired')) AS \"payment_due!\",\n                  EXISTS (SELECT 1 FROM checkout_placements p\n                          WHERE p.cart_id = c.id AND p.as_guest) AS \"placed_as_guest!\"\n           FROM orders o JOIN carts c ON c.id = o.cart_id\n           WHERE o.cart_id = $1 AND c.email IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -46,7 +46,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "TextArray"
       ]
     },
     "nullable": [
@@ -57,5 +58,5 @@
       null
     ]
   },
-  "hash": "614b6451bd4346c732c63808e8eb0e0c5d61b348d865c7508be329833538c2a4"
+  "hash": "2fed5166357e27498eb8be8afe13155f956dff6750591473c32dbb514861b6ec"
 }

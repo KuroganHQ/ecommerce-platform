@@ -1474,11 +1474,7 @@ async fn tell_customer(
     let refund = shown.refund.as_ref().map(|back| {
         let amount = Money::new(back.amount_minor, o.currency).format(Locale::from_tag(&o.locale));
         json!({ "amount": amount, "iban": iban.as_deref().unwrap_or_default(),
-                "method": match (method, &iban) {
-                    (MethodKind::Stripe, _) => "card",
-                    (_, Some(_)) => "bank",
-                    _ => "other",
-                } })
+                "method": method.refunded_to(iban.as_deref()) })
     });
     let pays_online = unpaid && method.is_online();
     let token = if pays_online {

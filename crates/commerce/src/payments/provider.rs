@@ -63,6 +63,17 @@ impl MethodKind {
     }
 }
 
+impl MethodKind {
+    /// Where refunded money arrives, in the words of the e-mails.
+    pub(crate) fn refunded_to(self, iban: Option<&str>) -> &'static str {
+        match self {
+            Self::Stripe => "card",
+            Self::BankTransfer | Self::Cod | Self::Fake if iban.is_some() => "bank",
+            Self::BankTransfer | Self::Cod | Self::Fake => "other",
+        }
+    }
+}
+
 impl ProviderKind {
     pub const ALL: [Self; 1] = [Self::Stripe];
 
