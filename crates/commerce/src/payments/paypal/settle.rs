@@ -84,19 +84,7 @@ pub(super) async fn start_over(db: &sqlx::PgPool, start: &Start) -> Result<(), E
     Ok(())
 }
 
-pub(crate) async fn settle(
-    db: &sqlx::PgPool,
-    paypal: &Connection,
-    tenant: Uuid,
-    attempt_id: Uuid,
-) -> Result<Seen, Error> {
-    let payment = payment_of(db, tenant, attempt_id).await?;
-    let mut order = paypal.read(&payment).await?.unwrap_or_default();
-    if seen(&order) == Seen::Agreed && may_capture(db, tenant, attempt_id).await? {
-        order = paypal.capture(&payment).await?;
-    }
-    let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    apply_order(&mut tx, &payment, &order).await?;
+pub(crate) async fn plan_next_question(tx: &mut TenantTx, attempt_id: Uuid) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = CASE
              WHEN final_at IS NOT NULL THEN NULL
@@ -113,8 +101,25 @@ pub(crate) async fn settle(
          WHERE id = $1",
         attempt_id
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+pub(crate) async fn settle(
+    db: &sqlx::PgPool,
+    paypal: &Connection,
+    tenant: Uuid,
+    attempt_id: Uuid,
+) -> Result<Seen, Error> {
+    let payment = payment_of(db, tenant, attempt_id).await?;
+    let mut order = paypal.read(&payment).await?.unwrap_or_default();
+    if seen(&order) == Seen::Agreed && may_capture(db, tenant, attempt_id).await? {
+        order = paypal.capture(&payment).await?;
+    }
+    let mut tx = platform::db::tenant_tx(db, tenant).await?;
+    apply_order(&mut tx, &payment, &order).await?;
+    plan_next_question(&mut tx, attempt_id).await?;
     tx.commit().await?;
     Ok(seen(&order))
 }

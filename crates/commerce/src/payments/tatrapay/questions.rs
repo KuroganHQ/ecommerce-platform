@@ -145,6 +145,21 @@ pub async fn ask_now(
     let Some(due) = due else {
         return Ok(());
     };
+    if attempt(&mut tx, attempt_id).await?.method == MethodKind::Paypal {
+        sqlx::query!(
+            "UPDATE payment_attempts SET asked_at = now() WHERE id = $1",
+            attempt_id
+        )
+        .execute(&mut *tx)
+        .await?;
+        paypal::settle::plan_next_question(&mut tx, attempt_id).await?;
+        let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        if let Some(paypal) = paypal {
+            settle(db, &paypal, tenant, attempt_id).await?;
+        }
+        return Ok(());
+    }
     let next = next_question(due.created_at, due.chosen_at).map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
@@ -153,14 +168,6 @@ pub async fn ask_now(
     )
     .execute(&mut *tx)
     .await?;
-    if attempt(&mut tx, attempt_id).await?.method == MethodKind::Paypal {
-        let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
-        tx.commit().await?;
-        if let Some(paypal) = paypal.filter(|_| mine.rows_affected() == 1) {
-            settle(db, &paypal, tenant, attempt_id).await?;
-        }
-        return Ok(());
-    }
     let bank = Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
     let Some(bank) = bank else {
