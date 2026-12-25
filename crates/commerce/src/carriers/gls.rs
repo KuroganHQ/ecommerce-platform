@@ -415,6 +415,14 @@ impl ParcelStatus {
         let end = digits.find(|c: char| !c.is_ascii_digit());
         digits[..end.unwrap_or(digits.len())].parse().unwrap_or(0)
     }
+
+    fn code(&self) -> &str {
+        self.code.trim_start_matches('0')
+    }
+
+    fn state(&self) -> Tracked {
+        state(self.code())
+    }
 }
 
 fn state(code: &str) -> Tracked {
@@ -446,15 +454,18 @@ pub(crate) async fn track(
     if let Some(e) = refusal(answer.errors) {
         return Err(super::unavailable(NAME, e));
     }
-    let Some(last) = answer
-        .list
-        .and_then(|l| l.into_iter().max_by_key(ParcelStatus::at))
-    else {
+    let list = answer.list.unwrap_or_default();
+    let back = |s: &&ParcelStatus| s.state() == Tracked::Returned;
+    let returned = list.iter().filter(back).max_by_key(|s| s.at());
+    let Some(last) = returned.or_else(|| list.iter().max_by_key(|s| s.at())) else {
         return Ok((Tracked::Announced, String::new()));
     };
-    let code = last.code.trim_start_matches('0');
-    let text = format!("{code} {}", last.text.unwrap_or_default());
-    Ok((state(code), text.trim().chars().take(200).collect()))
+    let text = format!(
+        "{} {}",
+        last.code(),
+        last.text.as_deref().unwrap_or_default()
+    );
+    Ok((last.state(), text.trim().chars().take(200).collect()))
 }
 
 #[cfg(test)]
