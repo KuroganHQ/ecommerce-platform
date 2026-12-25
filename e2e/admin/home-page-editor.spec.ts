@@ -2324,6 +2324,58 @@ test("the same address in another language is another text", async ({ page }) =>
   await expect(title(page)).toBeFocused();
 });
 
+test("the same address in another market is another page", async ({ page }) => {
+  const s = shopWithPages();
+  s.menus = { main: [link("Kontakt", "/pages/kontakt")], footer: [] };
+  const help = (id: string, locale: string, text: string): ShopPage => ({
+    id,
+    kind: "page",
+    translations: [{ locale, title: text, slug: "kontakt", blocks: [] }],
+  });
+  const czech = help(ABOUT, "cs", "Česká pomoc");
+  const slovak = help(POST, "sk", "Slovenská pomoc");
+  s.pages = [czech, slovak];
+  await open(page, [s]);
+  await page.route("**/admin/v1/markets", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        items: [
+          {
+            id: CZ,
+            name: "Czechia",
+            is_default: true,
+            default_locale: "cs",
+            locales: ["cs", "en"],
+          },
+          { id: SK, name: "Slovakia", default_locale: "sk", locales: ["sk", "en"] },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  const shown = inFrame(page);
+  const top = shown.getByRole("heading", { level: 1 });
+  const inEnglish = async (heading: string) => {
+    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("en");
+    await expect(shown.locator("html")).toHaveAttribute("lang", "en");
+    await editable(page);
+    await browseTo(page, shown.locator("header").getByRole("link", { name: "Kontakt" }), heading);
+    await top.click();
+    await expect(title(page)).toBeFocused();
+  };
+  await inEnglish("Česká pomoc");
+  await expect(title(page)).toHaveValue("Česká pomoc");
+  s.pages = [slovak, czech];
+  await page.getByLabel("Market", { exact: true }).selectOption({ label: "Slovakia" });
+  await expect(shown.locator("html")).toHaveAttribute("lang", "sk");
+  await inEnglish("Slovenská pomoc");
+  await expect(title(page)).toHaveValue("Slovenská pomoc");
+  await title(page).fill("Pomoc");
+  await beside(page).locator("button[type=submit]").click();
+  await expect.poll(() => s.puts).toEqual([`/pages/${POST}`]);
+});
+
 test("a menu entry is chosen by its words too, in the header, the footer and the drawer", async ({
   page,
 }) => {

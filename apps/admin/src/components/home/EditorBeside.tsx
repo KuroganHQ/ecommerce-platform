@@ -28,7 +28,7 @@ export type BesidePlace = { kind: "logo" } | (MenuPlace & Languages) | TextPlace
 
 const isText = (place: BesidePlace): place is TextPlace =>
   place.kind === "page" || place.kind === "post";
-const textKey = ({ slug, locale }: TextPlace) => `${locale}/${slug}`;
+const textKey = ({ slug, locale, marketLocale }: TextPlace) => `${marketLocale}/${locale}/${slug}`;
 
 export const sameEditor = (a: BesidePlace, b: BesidePlace) =>
   a.kind === b.kind && (!isText(a) || !isText(b) || textKey(a) === textKey(b));
