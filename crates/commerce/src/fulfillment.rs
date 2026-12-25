@@ -335,10 +335,11 @@ pub async fn create_label(
     // Resume a shipment the carrier already accepted, or start a new one.
     let (id, mut announced) = match live(&mut tx, order_id).await? {
         Some(s) if once && s.status == ShipmentStatus::Creating => {
-            claim = Some(label_run::claim(&mut tx, s.id).await?);
+            let claimed = label_run::claim(&mut tx, s.id).await?;
+            claim = Some(claimed.at);
             (
                 s.id,
-                s.carrier_ref.map(|carrier_ref| carriers::Announced {
+                claimed.parcel.map(|carrier_ref| carriers::Announced {
                     carrier_ref,
                     tracking_number: None,
                     tracking_url: None,
@@ -356,7 +357,7 @@ pub async fn create_label(
             ),
             None => {
                 return Err(Error::Conflict {
-                    code: "label_in_progress",
+                    code: "label_unconfirmed",
                     detail: "the carrier has not confirmed the shipment; check its portal, then \
                              cancel the label and retry"
                         .into(),
@@ -537,7 +538,13 @@ pub async fn cancel_label(
             detail: "the parcel has left; it can no longer be cancelled".into(),
         });
     }
-    set_shipment(tx, s.id, ShipmentStatus::Cancelled).await?;
+    let parcel = sqlx::query_scalar!(
+        "UPDATE shipments SET status = 'cancelled', updated_at = now() WHERE id = $1
+         RETURNING carrier_ref",
+        s.id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     if s.status == ShipmentStatus::LabelCreated {
         apply_fulfillment(tx, order_id, FulfillmentCommand::CancelLabel, actor).await?;
     }
@@ -549,7 +556,11 @@ pub async fn cancel_label(
         actor,
     )
     .await?;
-    Ok(s)
+    Ok(ShipmentView {
+        status: ShipmentStatus::Cancelled,
+        carrier_ref: parcel,
+        ..s
+    })
 }
 
 pub async fn last_cancelled(
@@ -592,9 +603,11 @@ pub(crate) async fn withdrawn(
     let noted = async {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
         sqlx::query!(
-            "UPDATE shipments SET carrier_status = $2 WHERE id = $1 AND status = 'cancelled'",
+            "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
+             WHERE id = $1 AND status = 'cancelled'",
             shipment,
-            deleted.is_err().then_some(LEFT)
+            deleted.is_err().then_some(LEFT),
+            parcel
         )
         .execute(&mut *tx)
         .await?;

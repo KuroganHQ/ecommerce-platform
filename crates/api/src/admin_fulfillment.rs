@@ -144,7 +144,7 @@ async fn start_processing(
     responses(
         (status = 201, body = ShipmentView),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "order_not_ready | label_exists | label_in_progress | carrier_not_configured", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "carrier_rejected", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, description = "the carrier is unavailable", body = platform::Problem, content_type = "application/problem+json"),
     )

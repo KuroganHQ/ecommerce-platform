@@ -12,13 +12,19 @@ use crate::shipping::Carrier;
 const NOT_LOADED: &str = "label_not_loaded";
 const CLAIM: Duration = TIMEOUT.saturating_mul(3);
 
-pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<DateTime<Utc>, Error> {
-    sqlx::query_scalar!(
+pub(crate) struct Claimed {
+    pub at: DateTime<Utc>,
+    pub parcel: Option<String>,
+}
+
+pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<Claimed, Error> {
+    sqlx::query_as!(
+        Claimed,
         "UPDATE shipments SET updated_at = clock_timestamp(), carrier_status = NULL
          WHERE id = $1 AND status = 'creating'
            AND (carrier_status IS NOT NULL
                 OR updated_at < clock_timestamp() - make_interval(secs => $2))
-         RETURNING updated_at",
+         RETURNING updated_at AS at, carrier_ref AS parcel",
         shipment,
         CLAIM.as_secs_f64()
     )

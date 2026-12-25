@@ -11037,7 +11037,7 @@
             }
           },
           "409": {
-            "description": "order_not_ready | label_exists | label_in_progress | carrier_not_configured",
+            "description": "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured",
             "content": {
               "application/problem+json": {
                 "schema": {

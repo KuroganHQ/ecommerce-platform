@@ -19964,7 +19964,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description order_not_ready | label_exists | label_in_progress | carrier_not_configured */
+            /** @description order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured */
             409: {
                 headers: {
                     [name: string]: unknown;
