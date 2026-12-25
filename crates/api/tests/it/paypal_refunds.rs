@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -5,7 +7,9 @@ use uuid::Uuid;
 
 use crate::common::*;
 use crate::order_edits::Ctx;
-use crate::payment_providers::{ACCEPTED, CONFLICT, DONE, NOTHING, News, SILENT, StandIn, payment};
+use crate::payment_providers::{
+    ACCEPTED, CONFLICT, DONE, NOTHING, News, REFUSED, SILENT, StandIn, payment,
+};
 
 const PAYPAL: StandIn = StandIn::Paypal;
 const ACCOUNT: &str = "/admin/v1/modules/paypal/account";
@@ -31,6 +35,11 @@ impl Ctx {
 
     fn refunds_asked(&self) -> Vec<(String, Value)> {
         std::mem::take(&mut *self.paypal.refunds_asked.lock().unwrap())
+    }
+
+    fn numbers_asked(&self) -> Vec<Uuid> {
+        let asked = self.refunds_asked().into_iter();
+        asked.map(|(number, _)| number.parse().unwrap()).collect()
     }
 }
 
@@ -205,4 +214,100 @@ async fn a_waiting_refund_keeps_the_account_for_8_days(db: PgPool) {
     .await;
     let (status, body) = removes().await;
     assert!(status.is_success(), "{status} {body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_repeat_after_a_no_has_its_own_number_and_after_no_answer_the_same(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, paid, _) = c.sold().await;
+    PAYPAL.answers_refunds_with(&c, ACCEPTED);
+    let (status, failed) = c.return_shipping(id).await;
+    assert_eq!(status, StatusCode::CREATED);
+    PAYPAL
+        .says(&c, "", &paid, News::Refund(failed, REFUSED))
+        .await;
+    assert_eq!(c.refunds(id).await, [(7_900, "failed".into())]);
+    PAYPAL.answers_refunds_with(&c, DONE);
+    let (status, body) = c.retry(failed).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(id).await, [7_900]);
+    let sent = c.numbers_asked();
+    assert_eq!(sent, c.refund_ids(id).await);
+    assert_eq!((sent.len(), sent[0]), (2, failed));
+
+    let (refused, ..) = c.sold().await;
+    PAYPAL.answers_refunds_with(&c, REFUSED);
+    assert_eq!(c.return_shipping(refused).await.0, CONFLICT);
+    PAYPAL.answers_refunds_with(&c, DONE);
+    assert_eq!(c.return_shipping(refused).await.0, StatusCode::CREATED);
+    let sent = c.numbers_asked();
+    assert_eq!(sent, c.refund_ids(refused).await);
+    assert_eq!(sent.len(), 2);
+
+    let (silent, _, order) = c.sold().await;
+    PAYPAL.answers_refunds_with(&c, NOTHING);
+    let (status, waiting) = c.return_shipping(silent).await;
+    assert_eq!(status, SILENT);
+    assert!(c.job(waiting).await.is_err());
+    assert_eq!(c.numbers_asked(), [waiting; 2]);
+    c.paypal
+        .has_refunded(&order, Some(waiting), 7_900, "COMPLETED");
+    c.job(waiting).await.unwrap();
+    assert!(c.numbers_asked().is_empty(), "found there, not sent again");
+    assert_eq!(c.paid_back(silent).await, [7_900]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_message_may_come_before_the_answer_to_the_refund(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, paid, order) = c.sold().await;
+    let finishes = async {
+        let arrived = || !c.paypal.refunds_asked.lock().unwrap().is_empty();
+        for _ in 0..1_000 {
+            if arrived() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(arrived(), "PayPal was never asked for the refund");
+        let refund = c.refund_ids(id).await[0];
+        c.paypal
+            .has_refunded(&order, Some(refund), 7_900, "COMPLETED");
+        c.paypal_writes_of_refunds(&paid).await;
+        assert_eq!(c.paid_back(id).await, [7_900]);
+    };
+    let asks = c.return_shipping(id);
+    let (status, _) = PAYPAL.hold_answers_until(&c, finishes, asks).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(c.refunds(id).await, [(7_900, "succeeded".into())]);
+    assert_eq!(c.payment_status(id).await, "partially_refunded");
+    assert_eq!(c.documents(id).await.len(), 2);
+    assert_eq!(c.told_about_refunds().await.len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_waits_for_its_account_to_be_entered_again(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, ..) = c.sold().await;
+    let (status, body) = c.pay.admin(Call::delete(ACCOUNT), &c.pay.owner).await;
+    assert!(status.is_success(), "{status} {body}");
+    let (status, refund) = c.return_shipping(id).await;
+    assert_eq!(status, SILENT);
+    let enters = async |client: &str| {
+        let settings = json!({"settings": {"client_id": client, "client_secret": "good"}});
+        c.pay
+            .admin(Call::put(ACCOUNT, settings), &c.pay.owner)
+            .await
+    };
+    let (status, body) = enters("shop").await;
+    assert!(status.is_success(), "{status} {body}");
+    let (status, body) = enters("another").await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("paypal_open_payments"))
+    );
+    c.job(refund).await.unwrap();
+    c.job(refund).await.unwrap();
+    assert_eq!(c.numbers_asked(), [refund]);
+    assert_eq!(c.paid_back(id).await, [7_900]);
 }
