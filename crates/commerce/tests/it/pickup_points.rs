@@ -237,12 +237,20 @@ async fn leaves_out_what_cannot_take_a_parcel_or_is_not_a_point() {
             "/hours",
             json!([[1, "soon", "late"], [9, "08:00", "12:00"], "?"]),
         ),
+        with(record(11), "/contact/postalCode", json!("07")),
         json!("not a point"),
     ]);
     let points = server.points(Timing::default());
     let found = points.search("SK", "Poprad").await.unwrap();
-    assert_eq!(ids(&found), ["SK05801-PLOCKER001", "SK05801-PLOCKER010"]);
+    let kept = [
+        "SK05801-PLOCKER001",
+        "SK05801-PLOCKER010",
+        "SK05801-PLOCKER011",
+    ];
+    assert_eq!(ids(&found), kept);
     assert!(found.points[1].hours.is_empty());
+    assert_eq!(points.search("SK", "07").await.unwrap().total, 1);
+    assert_eq!(points.search("SK", "08").await.unwrap().total, 0);
 }
 
 #[tokio::test]
@@ -328,7 +336,7 @@ async fn without_a_list_the_search_says_so_and_waits_before_the_next_try() {
     let server = Server::start().await;
     server.fails();
     let points = server.points(Timing {
-        retry_after: Duration::from_millis(300),
+        retry_after: Duration::from_secs(1),
         ..Timing::default()
     });
     for _ in 0..3 {
@@ -337,7 +345,7 @@ async fn without_a_list_the_search_says_so_and_waits_before_the_next_try() {
     }
     assert_eq!(server.asked(), 1);
     server.answer.lock().unwrap().status = StatusCode::OK;
-    tokio::time::sleep(Duration::from_millis(350)).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(points.search("SK", "Kosice").await.unwrap().total, 3);
 }
 
@@ -370,7 +378,7 @@ async fn an_empty_or_much_shorter_list_does_not_replace_the_one_held() {
 async fn a_point_is_refused_only_by_a_young_list() {
     let server = Server::start().await;
     let points = server.points(Timing {
-        refuse_within: Duration::from_millis(300),
+        refuse_within: Duration::from_secs(1),
         ..Timing::default()
     });
     server.serves(&(1..=3).map(record).collect::<Vec<_>>());
@@ -380,7 +388,7 @@ async fn a_point_is_refused_only_by_a_young_list() {
     assert_eq!(points.find("SK", new).await, Lookup::Gone);
     assert_eq!(server.asked(), 1);
 
-    tokio::time::sleep(Duration::from_millis(350)).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(id_of(&points.find("SK", new).await), Some(new));
     assert_eq!(points.find("SK", old).await, Lookup::Gone);
     assert_eq!(server.asked(), 2);
