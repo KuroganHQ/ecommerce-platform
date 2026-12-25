@@ -5598,6 +5598,20 @@ export const en = {
     payu_second_key_label: "Second key",
     payu_second_key_help:
       "32 characters. In the same place, as Second key (MD5). The check cannot find out whether it is right, so copy it with care.",
+    besteron_name: "Besteron",
+    besteron_about:
+      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. Customers cannot choose Besteron yet: for now you can set up your account here and check it. It was built from Besteron's documents and no payment was ever made with it.",
+    besteron_client_id_label: "Client ID (CID)",
+    besteron_client_id_help:
+      "Digits only. Sign in to the client zone of Besteron and open Integration.",
+    besteron_payment_key_label: "Payment Key",
+    besteron_payment_key_help: "In the same place, as Payment Key. It starts payments.",
+    besteron_api_key_label: "API Key",
+    besteron_api_key_help: "In the same place, as API Key. It asks how a payment ended.",
+    besteron_methods_label: "Payment methods in your contract",
+    besteron_methods_help:
+      "Besteron does not tell us which methods your contract has. Tick only those, customers will see exactly what you tick.",
+    besteron_card: "Card",
     payu_result_passed:
       "{{carrier}} accepts these keys (checked {{date}}). The second key and the currency of each point of sale cannot be checked this way.",
     tatrapay_name: "TatraPay",

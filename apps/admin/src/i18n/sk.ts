@@ -5585,6 +5585,20 @@ export const sk: Dictionary = {
     payu_second_key_label: "Druhý kľúč",
     payu_second_key_help:
       "32 znakov. Na rovnakom mieste ako Druhý kľúč (MD5). Overenie nezistí, či je správny, preto ho skopírujte pozorne.",
+    besteron_name: "Besteron",
+    besteron_about:
+      "Platby tlačidlami slovenských a českých bánk a kartou, na stránke Besteronu. Potrebujete zmluvu s Besteronom. Zákazníci si Besteron zatiaľ vybrať nemôžu: tu môžete svoj účet nastaviť a overiť. Vznikol podľa dokumentácie Besteronu a žiadna platba ním ešte neprešla.",
+    besteron_client_id_label: "Client ID (CID)",
+    besteron_client_id_help:
+      "Len číslice. Prihláste sa do klientskej zóny Besteronu a otvorte Integration.",
+    besteron_payment_key_label: "Payment Key",
+    besteron_payment_key_help: "Na rovnakom mieste, ako Payment Key. Zakladá platby.",
+    besteron_api_key_label: "API Key",
+    besteron_api_key_help: "Na rovnakom mieste, ako API Key. Pýta sa, ako platba dopadla.",
+    besteron_methods_label: "Platobné metódy vo vašej zmluve",
+    besteron_methods_help:
+      "Besteron nám nepovie, ktoré metódy máte v zmluve. Zaškrtnite len tie, zákazníci uvidia presne to, čo zaškrtnete.",
+    besteron_card: "Karta",
     payu_result_passed:
       "{{carrier}} tieto kľúče prijíma (overené {{date}}). Druhý kľúč a menu platobných miest sa takto overiť nedá.",
     tatrapay_name: "TatraPay",
