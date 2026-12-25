@@ -243,6 +243,34 @@ describe("same-origin platform pages answer top-level navigations only (C1)", ()
     expect(post.headers.get("allow")).toBe("GET, HEAD");
   });
 
+  describe("/payment-return, where a bank sends the browser back to", () => {
+    const FROM_THE_BANK = { ...NAVIGATE, "sec-fetch-site": "cross-site" };
+
+    test("is a page on the shop's own address and gets no credential", async () => {
+      const back = `${FRESH}/payment-return?paymentId=1`;
+      for (const headers of [{ cookie: COOKIE }, {}] as Record<string, string>[]) {
+        const res = await get(back, { ...FROM_THE_BANK, ...headers });
+        expect(res.status).toBe(200);
+        expectPlatformHeaders(res, back);
+        const html = await res.text();
+        expect(html).toContain('<p role="status">restarted</p>');
+        expect(html).not.toContain(TOKEN);
+        expect(workerHeaderNames(html)).toEqual(["x-platform-ctx"]);
+      }
+      const posted = await get(back, FROM_THE_BANK, { method: "POST" });
+      expect(posted.status).toBe(405);
+    });
+
+    test("is reached from the checkout address the shop had before", async () => {
+      const old = await get("http://checkout.fresh.localhost:8280/payment-return?paymentId=1", {
+        ...FROM_THE_BANK,
+      });
+      const location = old.headers.get("location") ?? "";
+      expect(location).toBe(`${FRESH}/payment-return?paymentId=1`);
+      expect((await get(location, FROM_THE_BANK)).status).toBe(200);
+    });
+  });
+
   test("POST to /checkout is 405 with the platform headers", async () => {
     const res = await get(
       `${FRESH}/checkout`,
