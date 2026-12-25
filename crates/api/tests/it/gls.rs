@@ -594,6 +594,45 @@ async fn gls_is_not_sold_where_it_does_not_deliver(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn cash_is_sold_only_where_gls_collects_the_money_of_the_market(db: PgPool) {
+    let (c, _, _) = Ctx::ready(db).await;
+    c.run("UPDATE markets SET country_codes = '{CZ,SK}'").await;
+    let list = c.ok(Call::get("/admin/v1/shipping-methods")).await;
+    let list = list["items"].as_array().unwrap();
+    let gls = list.iter().find(|m| m["carrier"] == "gls_address").unwrap();
+    let to = |country: &str| {
+        let mut order = c.phone.order("cod");
+        order["shipping"] = json!({"method_id": gls["id"]});
+        order["addresses"]["billing"]["country"] = json!(country);
+        order
+    };
+    let mut totals = Vec::new();
+    for (country, sold) in [("CZ", true), ("SK", false)] {
+        let mut order = to(country);
+        order.as_object_mut().unwrap().remove("payment");
+        let (status, shown) = c.phone.preview(&order).await;
+        assert_eq!(status, StatusCode::OK, "{shown}");
+        let checkout = &shown["checkout"];
+        for m in checkout["shipping_methods"].as_array().unwrap() {
+            let expected = sold || m["carrier"] != "gls_address";
+            assert_eq!(m["cod_allowed"], expected, "{country}: {m}");
+        }
+        let ways = checkout["payment_methods"].as_array().unwrap();
+        let cod = ways.iter().find(|p| p["kind"] == "cod").unwrap();
+        assert_eq!(cod["selectable"], sold, "{country}");
+        totals.push(
+            checkout["totals"]["total"]["amount_minor"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    let (status, body, _) = c.phone.create(&to("SK"), totals[1], "slovak").await;
+    assert_eq!(code(&(status, body)), (422, "cod_not_allowed"));
+    let (status, body, _) = c.phone.create(&to("CZ"), totals[0], "czech").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_label_finished_while_its_order_is_cancelled_is_taken_back(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     let gate = Arc::new(Notify::new());
@@ -915,6 +954,7 @@ async fn staff_can_tell_what_gls_wants_corrected(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     for (number, told, field) in [
         (13, "parcel_address_refused", None),
+        (14, "carrier_login_refused", None),
         (23, "parcel_address_refused", None),
         (27, "client_number_refused", None),
         (31, "carrier_too_busy", None),
