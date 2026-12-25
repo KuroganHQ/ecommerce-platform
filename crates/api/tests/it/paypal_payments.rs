@@ -157,7 +157,7 @@ impl Ctx {
             .unwrap()
     }
 
-    async fn starts_again(&self, placed: &Placed) -> (StatusCode, Value) {
+    pub(crate) async fn starts_again(&self, placed: &Placed) -> (StatusCode, Value) {
         let url = format!("{}/payment-attempts", placed.page);
         let call = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
         let (status, body, _) = self.pay.sf(call).await;

@@ -100,13 +100,6 @@ impl Ctx {
         self.pay.sf(call).await.1["payment"].clone()
     }
 
-    async fn starts_again(&self, placed: &Placed) -> (StatusCode, Value) {
-        let url = format!("{}/payment-attempts", placed.page);
-        let call = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
-        let (status, body, _) = self.pay.sf(call).await;
-        (status, body)
-    }
-
     async fn gets(&self, url: &str) -> (StatusCode, Option<String>, String) {
         let (status, body, res) = Call::get(url).send_text(&self.pay.s).await;
         let to = res.headers().get("location");
@@ -281,14 +274,12 @@ async fn a_payment_that_ran_out_frees_the_order_and_is_asked_about_once_more(db:
     assert_eq!(other.code(), "besteron_open_payments");
     c.saves_besteron("1234567890", BANK).await.unwrap();
 
-    c.gets(&format!("/webhooks/besteron?transactionId={id}"))
-        .await;
-    c.bank_is_asked(attempt).await;
-    assert_eq!(
-        c.asks_at(attempt).await,
-        Some(24),
-        "the message brings no word nearer"
-    );
+    for repeats in ["besteron", "besteron/return"] {
+        c.gets(&format!("/webhooks/{repeats}?transactionId={id}"))
+            .await;
+        c.bank_is_asked(attempt).await;
+        assert_eq!(c.asks_at(attempt).await, Some(24), "{repeats}");
+    }
     ran_out_a_day_ago(&db, &id).await;
     c.bank_is_asked(attempt).await;
     assert_eq!(
@@ -338,6 +329,9 @@ async fn a_transfer_on_its_way_that_runs_out_holds_nothing_and_is_asked_about_on
             assert_eq!(over, to_be_paid, "{time}");
             assert_eq!(c.page_of(&placed).await["can_retry"], true, "{time}");
             assert_eq!(c.asks_at(attempt).await, Some(24), "{time}");
+            if time == "first" {
+                ran_out_a_day_ago(&db, &id).await;
+            }
         }
         let other = c.saves_besteron("999", BANK).await.unwrap_err();
         assert_eq!(other.code(), "besteron_open_payments");
@@ -377,6 +371,31 @@ async fn a_transfer_on_its_way_holds_the_order_and_a_busy_card_does_not(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_link_opened_a_day_after_the_change_has_its_whole_time(db: PgPool) {
+    let c = shop(&db).await;
+    let placed = c.place("besteron").await;
+    let attempt = last_attempt(&c.change(placed.id, c.one_more()).await);
+    let old = "UPDATE payment_attempts SET created_at = now() - interval '1 day' WHERE id = $1";
+    c.sql(old, attempt).await;
+    assert_eq!(c.open_form(&placed, attempt).await.0, StatusCode::OK);
+    let id = "SELECT provider_ref FROM payment_attempts WHERE id = $1";
+    let id = sqlx::query_scalar::<_, String>(id).bind(attempt);
+    let id = &id.fetch_one(&db).await.unwrap();
+    *c.besteron.stays_open.lock().unwrap() = true;
+    c.bank_is_asked(attempt).await;
+    assert_eq!(
+        c.asks_at(attempt).await,
+        Some(0),
+        "every 5 minutes at first"
+    );
+    for _ in 0..2 {
+        c.besteron_says(attempt, id, "Timeouted", "").await;
+        assert_eq!(c.asks_at(attempt).await, Some(24));
+    }
+    assert_eq!(c.besteron_says(attempt, id, "Completed", BANK).await, PAID);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_word_heard_twice_before_it_is_worked_through_frees_nothing(db: PgPool) {
     let c = shop(&db).await;
     let (first, attempt, id) = started(&c).await;
@@ -408,6 +427,35 @@ async fn another_payment_starts_only_after_besterons_word_or_its_time(db: PgPool
     let (status, body) = c.starts_again(&placed).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(c.besteron.started.lock().unwrap().len(), 2);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_besteron_never_ends_is_over_by_its_own_time(db: PgPool) {
+    let c = shop(&db).await;
+    *c.besteron.stays_open.lock().unwrap() = true;
+    for (minutes, over) in [(14, false), (17, true)] {
+        let (placed, attempt, id) = started(&c).await;
+        let start = chrono::Utc::now() - chrono::Duration::minutes(minutes);
+        c.besteron
+            .change(&id, "createdAt", json!(start.to_rfc3339()));
+        let mut tx = c.tx().await;
+        sqlx::query("UPDATE payment_attempts SET asked_since = $2 WHERE id = $1")
+            .bind(attempt)
+            .bind(start)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        c.bank_is_asked(attempt).await;
+        assert_eq!(c.page_of(&placed).await["can_retry"], over, "{minutes}");
+        let (status, body) = c.starts_again(&placed).await;
+        let expected = if over {
+            StatusCode::CREATED
+        } else {
+            StatusCode::CONFLICT
+        };
+        assert_eq!(status, expected, "{minutes}: {body}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
