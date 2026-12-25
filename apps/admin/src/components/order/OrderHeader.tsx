@@ -1,4 +1,15 @@
-import { Badge, Button, buttonClass, Dialog, Icon, Menu, showToast, TextField } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Checkbox,
+  Dialog,
+  Icon,
+  Menu,
+  SelectField,
+  showToast,
+  TextField,
+} from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
@@ -10,6 +21,9 @@ import {
   labelProblemOf,
   type OrderStep,
   orderSteps,
+  PARCEL_SIZES,
+  type ParcelSize,
+  paidLabel,
   paymentState,
   shippingState,
 } from "../../lib/orders.ts";
@@ -20,7 +34,7 @@ import { RefundDialog, RefundResult } from "./RefundDialog.tsx";
 import { customerName, LabelDownload, labelReady, useFulfillmentRefresh } from "./shared.tsx";
 import { WithdrawalActions } from "./WithdrawalList.tsx";
 
-const asks = ["create_label", "returned_to_sender", "cancel"] as const;
+const asks = ["create_label", "cancel_label", "returned_to_sender", "cancel"] as const;
 type Question = (typeof asks)[number];
 const question = (step: OrderStep): Question | undefined => asks.find((ask) => ask === step);
 
@@ -34,6 +48,8 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
   const [asked, setAsked] = createSignal<Question>();
   const [refunding, setRefunding] = createSignal(false);
   const [weight, setWeight] = createSignal("");
+  const [size, setSize] = createSignal<ParcelSize>();
+  const [lookedAt, setLookedAt] = createSignal<string>();
   const [reason, setReason] = createSignal("");
   const [iban, setIban] = createSignal("");
   const [outcome, setOutcome] = createSignal<Schemas["RefundOutcome"]>();
@@ -62,6 +78,8 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     return open.some((w) => !w.goods_received_at) ? "waiting" : undefined;
   };
 
+  const blocking = () =>
+    props.data.shipments.find((s) => s.blocks_new_label)?.carrier_ref ?? undefined;
   const run = createMutation(() => ({
     mutationFn: async (step: Exclude<OrderStep, "refund" | CashStep>) => {
       const params = { header: tenantHeader(), path: { id: order().id } };
@@ -72,7 +90,11 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
           return unwrap(
             api.POST("/admin/v1/orders/{id}/shipment", {
               params,
-              body: { weight_g: weight().trim() ? Number(weight()) : undefined },
+              body: {
+                weight_g: weight().trim() ? Number(weight()) : undefined,
+                parcel_size: size(),
+                confirmed_parcel: lookedAt(),
+              },
             }),
           );
         case "cancel_label":
@@ -106,17 +128,21 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
       void refresh();
     },
     onError: (error) => {
-      if (labelProblemOf(error)) setAsked(undefined);
+      const problem = labelProblemOf(error);
+      if (problem && !(problem === "cancelled_label_maybe_paid" && asked() === "create_label"))
+        setAsked(undefined);
       void refresh();
     },
   }));
   const start = (step: Exclude<OrderStep, CashStep>) => {
     run.reset();
-    const ask = question(step);
+    const ask = step === "cancel_label" && !paid() ? undefined : question(step);
     if (step === "refund") setRefunding(true);
     else if (!ask) run.mutate(step);
     else {
       setWeight("");
+      setSize(undefined);
+      setLookedAt(undefined);
       setReason("");
       setIban("");
       setAsked(ask);
@@ -129,10 +155,29 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     needsRefundIban(order().payment.method) &&
     ["paid", "partially_refunded"].includes(order().payment.status);
   const formId = createUniqueId();
+  const keep = () => {
+    if (asked() === "cancel") return t("orders.keepOrder");
+    return asked() === "cancel_label" ? t("orders.keepLabel") : t("common.cancel");
+  };
+  const paid = () => paidLabel(props.data.shipments);
+  const mayCreate = () => validWeight() && lookedAt() === blocking();
   const confirmation = (): string | undefined => {
+    const label = paid();
+    const maybe = label && t("fulfillment.maybePaidLabel", { parcel: label.parcel });
     switch (asked()) {
+      case "create_label":
+        return blocking() && !run.error
+          ? t("errors.cancelled_label_maybe_paid", { parcel: blocking() ?? "" })
+          : undefined;
+      case "cancel_label":
+        return label?.certain ? t("fulfillment.paidLabelConfirm") : maybe;
       case "cancel":
-        return t("fulfillment.cancelConfirm");
+        return [
+          t("fulfillment.cancelConfirm"),
+          label?.certain ? t("fulfillment.paidLabelStays") : maybe,
+        ]
+          .filter(Boolean)
+          .join(" ");
       case "returned_to_sender":
         return t("fulfillment.returnedConfirm");
       default:
@@ -261,14 +306,14 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
         footer={
           <>
             <Button disabled={run.isPending} onClick={() => setAsked(undefined)}>
-              {asked() === "cancel" ? t("orders.keepOrder") : t("common.cancel")}
+              {keep()}
             </Button>
             <Button
               type="submit"
               form={formId}
               variant={asked() === "cancel" ? "danger" : "confirm"}
               loading={run.isPending}
-              disabled={asked() === "create_label" && !validWeight()}
+              disabled={asked() === "create_label" && !mayCreate()}
             >
               {stepLabel(asked() ?? "create_label")}
             </Button>
@@ -282,7 +327,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
             event.preventDefault();
             const step = asked();
             if (!step || run.isPending) return;
-            if (step === "create_label" && !validWeight()) return;
+            if (step === "create_label" && !mayCreate()) return;
             if (step === "cancel" && requireIban() && !iban().trim()) return;
             run.mutate(step);
           }}
@@ -300,6 +345,26 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 el.step = "1";
               }}
             />
+            <Show when={order().shipping?.carrier.startsWith("inpost_") && !paid()}>
+              <SelectField
+                label={t("fulfillment.parcelSize")}
+                value={size() ?? ""}
+                options={[
+                  { value: "", label: t("fulfillment.usualParcelSize") },
+                  ...PARCEL_SIZES.map((s) => ({ value: s, label: t(`modules.parcelSizes.${s}`) })),
+                ]}
+                onChange={(v) => setSize(PARCEL_SIZES.find((s) => s === v))}
+              />
+            </Show>
+            <Show when={blocking()}>
+              {(parcel) => (
+                <Checkbox
+                  label={t("fulfillment.lookedAtInPost", { parcel: parcel() })}
+                  checked={lookedAt() === parcel()}
+                  onChange={(yes) => setLookedAt(yes ? parcel() : undefined)}
+                />
+              )}
+            </Show>
           </Show>
           <Show when={asked() === "cancel"}>
             <TextField

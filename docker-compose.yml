@@ -348,6 +348,7 @@ services:
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
@@ -417,6 +418,7 @@ services:
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       CNB_RATES_URL: ${CNB_RATES_URL:-http://mocks:4010/cnb/denni_kurz.txt}
       # Dev only (WP20): every ad-platform call goes to the vendor mocks (ignored unless
       # APP_ENV=dev).

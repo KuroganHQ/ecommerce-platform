@@ -536,6 +536,7 @@ export const labelProblems = [
   "label_lost_at_carrier",
   "parcel_left_at_carrier",
   "parcel_address_refused",
+  "recipient_refused",
   "client_number_refused",
   "carrier_too_busy",
   "carrier_login_refused",
@@ -543,17 +544,55 @@ export const labelProblems = [
   "cod_currency_refused",
   "cod_over_limit",
   "pickup_point_closed",
+  "paid_label_left_at_carrier",
+  "cancelled_label_maybe_paid",
+  "carrier_state_unknown",
+  "polish_phone_needed",
+  "polish_postcode_needed",
+  "carrier_contract_missing",
+  "carrier_payment_due",
+  "carrier_bank_account_missing",
+  "parcel_too_heavy",
 ] as const;
 
-export const labelTask = (
-  shipment: Pick<Schemas["ShipmentView"], "status" | "carrier_status" | "carrier_ref">,
-) => {
+type Noted = Pick<
+  Schemas["ShipmentView"],
+  "status" | "carrier_status" | "carrier_ref" | "blocks_new_label"
+>;
+
+const problemNoted = (code: string, field: string | null | undefined) =>
+  new ApiError(0, code, undefined, field ?? undefined);
+
+export const labelTask = (shipment: Noted) => {
   const [code = "", ...value] = (shipment.carrier_status ?? "").split(":");
-  const about = value.join(":") || shipment.carrier_ref || undefined;
-  const task = new ApiError(0, code, undefined, about);
-  const over = code === "label_not_loaded" && shipment.status !== "creating";
-  return labelProblemOf(task) && !over ? task : undefined;
+  const task = problemNoted(code, value.join(":") || shipment.carrier_ref);
+  const createAgain = code === "label_not_loaded" || code === "carrier_state_unknown";
+  if (labelProblemOf(task) && !(createAgain && shipment.status !== "creating")) return task;
+  return shipment.blocks_new_label
+    ? problemNoted("cancelled_label_maybe_paid", shipment.carrier_ref)
+    : undefined;
 };
+
+const notesOfOurs: string[] = [...labelProblems, "parcel_taken_back", "parcel_confirmed_by_staff"];
+
+export const carrierWords = ({ carrier_status }: Pick<Noted, "carrier_status">) =>
+  carrier_status && !notesOfOurs.includes(carrier_status.split(":")[0] ?? "")
+    ? carrier_status
+    : undefined;
 
 export const labelProblemOf = (error: unknown) =>
   error instanceof ApiError ? labelProblems.find((code) => code === error.code) : undefined;
+
+export const PARCEL_SIZES = ["A", "B", "C"] as const;
+export type ParcelSize = (typeof PARCEL_SIZES)[number];
+
+export function paidLabel(
+  shipments: Pick<Schemas["ShipmentView"], "carrier" | "status" | "carrier_ref">[],
+) {
+  const label = shipments.find(
+    (s) => s.carrier.startsWith("inpost_") && ["creating", "label_created"].includes(s.status),
+  );
+  return label?.carrier_ref
+    ? { parcel: label.carrier_ref, certain: label.status === "label_created" }
+    : undefined;
+}

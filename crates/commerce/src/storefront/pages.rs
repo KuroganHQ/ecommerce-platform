@@ -266,7 +266,7 @@ pub async fn shop(
             label: crate::checkout::payment_name(ctx, &m),
         })
         .collect();
-    let carriers = crate::shipping::offered(tx, ctx.market.id, None)
+    let carriers = crate::shipping::offered(tx, &ctx.market, None)
         .await?
         .into_iter()
         .map(|m| CarrierMark {
@@ -307,7 +307,7 @@ pub async fn shop(
             text_version: crate::consent::TEXT_VERSION.into(),
             preferences_url: links.href(PlatformLink::Consent),
         },
-        free_shipping_threshold: crate::shipping::lowest_free_threshold(tx, ctx.market.id)
+        free_shipping_threshold: crate::shipping::lowest_free_threshold(tx, &ctx.market)
             .await?
             .map(|t| ctx.money(t)),
         tracking: Tracking {

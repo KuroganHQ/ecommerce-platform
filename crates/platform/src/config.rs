@@ -575,6 +575,8 @@ pub struct FulfillmentConfig {
     pub ppl_api_url: Url,
     /// `GLS_API_URL`: the MyGLS API, `COUNTRY` where the country of the account goes.
     pub gls_api_url: String,
+    /// `INPOST_API_URL`: the InPost ShipX API.
+    pub inpost_api_url: String,
     pub gls_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
@@ -608,6 +610,8 @@ impl FulfillmentConfig {
             ppl_api_url: or("PPL_API_URL", "https://api.dhl.com/ecs/ppl/myapi2")?,
             gls_api_url: get(lookup, "GLS_API_URL")
                 .unwrap_or_else(|| "https://api.mygls.COUNTRY".into()),
+            inpost_api_url: get(lookup, "INPOST_API_URL")
+                .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
             gls_points_url: get(lookup, "GLS_POINTS_URL").unwrap_or_else(|| {
                 "https://map.gls-hungary.com/data/deliveryPoints/COUNTRY.json".into()
             }),

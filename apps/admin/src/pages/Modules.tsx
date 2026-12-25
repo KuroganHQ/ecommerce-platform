@@ -35,6 +35,7 @@ import {
   useModules,
   useStripe,
 } from "../lib/modules.ts";
+import { PARCEL_SIZES } from "../lib/orders.ts";
 import { nothingKnown, stripeOffers } from "../lib/stripe-offers.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
 
@@ -422,7 +423,7 @@ function AccountForm(props: {
     const set = (v: string) => setTyped({ ...typed(), [f.key]: v });
     return (
       <Show
-        when={f.kind !== "country" && f.kind}
+        when={(f.kind === "text" || f.kind === "password") && f.kind}
         fallback={
           <SelectField
             ref={ref}
@@ -431,10 +432,20 @@ function AccountForm(props: {
             required={f.required}
             disabled={props.pending}
             value={value(f)}
-            options={[
-              { value: "", label: t("modules.chooseCountry") },
-              ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
-            ]}
+            options={
+              f.kind === "country"
+                ? [
+                    { value: "", label: t("modules.chooseCountry") },
+                    ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
+                  ]
+                : [
+                    { value: "", label: t("modules.chooseParcelSize") },
+                    ...PARCEL_SIZES.map((s) => ({
+                      value: s,
+                      label: t(`modules.parcelSizes.${s}`),
+                    })),
+                  ]
+            }
             onChange={set}
             error={problem(f)}
           />

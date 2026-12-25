@@ -8,6 +8,15 @@ export const cs: Dictionary = {
     weightInvalid: "Zadejte kladný celý počet gramů.",
     returnedConfirm: "Nedoručená zásilka je zpět u vás. Zboží se vrátí na sklad.",
     cancelConfirm: "Zrušit tuto objednávku? Zaplacená objednávka bude refundována s dobropisem.",
+    paidLabelConfirm:
+      "InPost zaplacený štítek zrušit neumí. Zruší se jen tady a nový štítek pro tuto objednávku zaplatíte znovu.",
+    paidLabelStays: "Štítek InPost je zaplacený a InPost ho zrušit neumí.",
+    maybePaidLabel:
+      "Štítek InPost s ID {{parcel}} už může být zaplacený. Po zrušení ho tady nepůjde načíst.",
+    lookedAtInPost:
+      "Zásilku s ID {{parcel}} mám u InPostu ověřenou a chci nový štítek. Platí se znovu.",
+    parcelSize: "Velikost balíku",
+    usualParcelSize: "Obvyklá velikost z účtu",
     reason: "Důvod",
     iban: "IBAN pro vrácení platby",
     preview: "Náhled vrácení platby",
@@ -771,6 +780,7 @@ export const cs: Dictionary = {
     packeta_home: "Zásilkovna (Packeta) – na adresu",
     ppl: "PPL",
     gls_address: "GLS – na adresu",
+    inpost_address: "InPost – kurýr na adresu",
     gls_point: "GLS – výdejní místo nebo box",
     personal_pickup: "Osobní odběr",
   },
@@ -1197,6 +1207,7 @@ export const cs: Dictionary = {
     refundTo: "Na účet {{iban}}",
     moreActions: "Další akce",
     keepOrder: "Ponechat objednávku",
+    keepLabel: "Ponechat štítek",
     weightHint: "Když pole necháte prázdné, použijí se hmotnosti produktů.",
     collectHint: "Zákazník zaplatil při převzetí. Objednávka se označí jako zaplacená.",
     remitHint: "Dopravce vám poslal vybrané peníze.",
@@ -2177,6 +2188,25 @@ export const cs: Dictionary = {
       "Dopravce má štítek, který se nepodařilo načíst. Smažte na portálu dopravce zásilku s ID {{parcel}}. Potom zrušte štítek tady a vytvořte ho znovu.",
     parcel_left_at_carrier:
       "Tady je zrušeno, ale dopravce zásilku stále má. Smažte na portálu dopravce zásilku s ID {{parcel}}.",
+    paid_label_left_at_carrier:
+      "Tady je zrušeno, ale InPost zaplacený štítek zrušit neumí. Zničte ho. Nový štítek stojí znovu.",
+    cancelled_label_maybe_paid:
+      "Tady je zrušeno, ale štítek může být u InPostu zaplacený. Než vytvoříte nový, najděte u InPostu zásilku s ID {{parcel}}.",
+    carrier_state_unknown:
+      "Nevíme, jestli má InPost pro tuto objednávku zaplacený štítek. Vytvořte štítek znovu za několik minut, použije se stejná zásilka. Když to nepomůže, najděte u InPostu zásilku s ID {{parcel}}.",
+    recipient_refused:
+      "InPost údaje příjemce nepřijal. Zkontrolujte v objednávce jeho adresu, PSČ, telefon a e-mail a vytvořte štítek znovu.",
+    polish_phone_needed:
+      "InPost potřebuje polské telefonní číslo příjemce s 9 číslicemi. Opravte ho v objednávce a vytvořte štítek znovu.",
+    polish_postcode_needed:
+      "InPost potřebuje polské PSČ, například 02-677. Opravte adresu v objednávce a vytvořte štítek znovu.",
+    carrier_contract_missing:
+      "Účet u dopravce nemá kurýrní smlouvu. Domluvte ji s dopravcem, u InPostu potom vygenerujte nový token se zákaznickým číslem ze smlouvy.",
+    carrier_payment_due:
+      "Dopravce štítek nevydal: máte u něj nezaplacenou fakturu nebo prázdný kredit. Zaplaťte a vytvořte štítek znovu.",
+    carrier_bank_account_missing:
+      "Pro dobírku chybí u InPostu číslo vašeho bankovního účtu. Doplňte ho v Manageru Paczek, potom tento štítek zrušte a vytvořte nový.",
+    parcel_too_heavy: "Balík je na dopravce těžký. Nejvyšší hmotnost je {{limit}}.",
     carrier_not_configured: "Nejprve nastavte dopravce v nastavení.",
     carrier_rejected: "Dopravce odmítl zásilku. Zkontrolujte adresu a hmotnost.",
     carrier_unavailable: "Dopravce není dostupný. Zkuste to později.",
@@ -2360,6 +2390,8 @@ export const cs: Dictionary = {
       "Některý zákazník si u tohoto trhu hlídá cenu v původní měně. V administraci to zrušit nejde. Měnu půjde změnit, až hlídání skončí.",
     cod_not_allowed: "Dobírka s touto dopravou není možná. Vyberte jinou platbu.",
     ship_to_not_allowed: "Do této země obchod nedoručuje.",
+    phone_required: "Dopravce potřebuje pro tuto dopravu telefon zákazníka.",
+    phone_not_polish: "InPost doručuje jen s polským telefonním číslem.",
     unknown_shipping_method: "Tuto dopravu už obchod nenabízí. Vyberte jinou.",
     unknown_payment_method: "Tuto platbu už obchod nenabízí. Vyberte jinou.",
     unknown_customer: "Tento zákazník už neexistuje.",
@@ -5439,5 +5471,22 @@ export const cs: Dictionary = {
     pay_disconnectTitle: "Odpojit {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet se smaže i s klíči a {{carrier}} se zároveň vypne. Pokud ho budete chtít znovu používat, zadáte klíče znovu.",
+    chooseParcelSize: "Vyberte velikost",
+    parcelSizes: {
+      A: "A – do 8 × 38 × 64 cm",
+      B: "B – do 19 × 38 × 64 cm",
+      C: "C – do 41 × 38 × 64 cm",
+    },
+    inpost_name: "InPost",
+    inpost_about:
+      "Doručení na adresu v Polsku, pro objednávky v PLN. Potřebujete kurýrní smlouvu s InPostem a balíky předáváte v Polsku. Každý štítek je placený a InPost ho už nezruší. Se skutečným účtem InPost jsme to zatím nezkoušeli. Dobírka jde do 5 000 PLN.",
+    inpost_organization_id_label: "Číslo organizace",
+    inpost_organization_id_help: "V Manageru Paczek: Moje konto → API → Ustawienia organizacji.",
+    inpost_token_label: "Token",
+    inpost_token_help:
+      "Nejdřív v Manageru Paczek vyplňte adresu firmy a fakturační údaje: Moje konto → Dane. Potom Moje konto → API → API ShipX → Generuj, potom Pokaż token. Při vytváření zadejte zákaznické číslo z kurýrní smlouvy. Ověření spojení smlouvu nezkontroluje, chyba se ukáže až u prvního štítku.",
+    inpost_parcel_size_label: "Obvyklá velikost balíku",
+    inpost_parcel_size_help:
+      "Rozměry, které InPostu pošleme u každého balíku. Odesílatele si InPost vezme z vašeho účtu.",
   },
 };
