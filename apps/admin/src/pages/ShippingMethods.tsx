@@ -85,10 +85,15 @@ export default function ShippingMethods() {
   );
 }
 
-const State = (props: { active: boolean }) => (
-  <Badge tone={props.active ? "success" : "neutral"}>
-    {t(props.active ? "shipping.offered" : "shipping.notOffered")}
-  </Badge>
+const STATES = {
+  offered: { tone: "success", label: "shipping.offered" },
+  notOffered: { tone: "neutral", label: "shipping.notOffered" },
+  loading: { tone: "neutral", label: "common.loading" },
+  notKnown: { tone: "warning", label: "modules.notKnown" },
+} as const;
+
+const State = (props: { of: keyof typeof STATES }) => (
+  <Badge tone={STATES[props.of].tone}>{t(STATES[props.of].label)}</Badge>
 );
 
 function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
@@ -101,6 +106,11 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
     m.active
       ? modules.data?.items.find((module) => module.services.includes(m.carrier) && !module.enabled)
       : undefined;
+  const stateOf = (m: Method) => {
+    if (!m.active || switchedOff(m)) return "notOffered";
+    if (modules.data || m.carrier === "personal_pickup") return "offered";
+    return modules.isError ? "notKnown" : "loading";
+  };
   const [deleting, setDeleting] = createSignal<Method>();
   const money = (n: number) => formatMoney(n, props.market.currency, locale());
   const fee = (n: number) => (n === 0 ? t("shipping.free") : money(n));
@@ -164,6 +174,16 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
       <div class="mb-4 empty:hidden">
         <ApiProblem error={remove.error} />
       </div>
+      <Show when={modules.isError && !modules.data}>
+        <Alert
+          class="mb-4"
+          tone="warning"
+          live
+          actions={<Button onClick={() => modules.refetch()}>{t("common.retry")}</Button>}
+        >
+          {t("modules.notRead")}
+        </Alert>
+      </Show>
       <QueryState query={methods}>
         {(data) => (
           <Show
@@ -221,14 +241,14 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                               <Price of={m} />
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
-                              <State active={m.active && !switchedOff(m)} />
+                              <State of={stateOf(m)} />
                               <span class="figures">
                                 {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
                               </span>
                             </div>
                           </td>
                           <td class={`${tdClass} ${wide}`}>
-                            <State active={m.active && !switchedOff(m)} />
+                            <State of={stateOf(m)} />
                           </td>
                           <td class={`${tdClass} figures text-right ${wide}`}>
                             {m.cod_allowed ? codFee(m) : t("shipping.noCod")}

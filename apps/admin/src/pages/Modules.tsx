@@ -144,7 +144,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       queryKey,
       (list) => list && { items: list.items.map((m) => (m.key === changed.key ? changed : m)) },
     );
-    return changed;
+    void qc.invalidateQueries({ queryKey });
   };
   const check = async () =>
     show(await unwrap(api.POST("/admin/v1/modules/{carrier}/check", { params })));
@@ -156,12 +156,13 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
     await show(
       await unwrap(api.PUT("/admin/v1/modules/{carrier}/account", { params, body: { settings } })),
     );
-    if ((await check()).check?.result === "passed") setOpen(false);
+    setOpen(false);
+    await check();
   };
   const disconnect = async () => {
     await unwrap(api.DELETE("/admin/v1/carriers/{carrier}", { params }));
     setOpen(false);
-    await qc.invalidateQueries({ queryKey });
+    await show({ ...props.module, set_up: false, check: null, enabled: false, settings: {} });
   };
   const work = createMutation(() => ({
     mutationFn: async (step: { run: () => Promise<unknown>; action: Action }) => step.run(),

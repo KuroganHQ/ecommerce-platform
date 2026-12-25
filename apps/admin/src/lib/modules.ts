@@ -43,8 +43,8 @@ export function badges(m: Module): { tone: Tone; label: string }[] {
 
 export function nextStep(m: Module): Action {
   if (!m.set_up || m.check?.result === "refused") return "change";
-  if (m.enabled) return "switchOff";
-  return m.check?.result === "passed" ? "switchOn" : "check";
+  if (m.check?.result !== "passed") return "check";
+  return m.enabled ? "switchOff" : "switchOn";
 }
 
 export function otherSteps(m: Module): Action[] {
