@@ -838,6 +838,25 @@ async fn a_returned_parcel_delivered_to_the_sender_is_not_delivered(db: PgPool) 
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_status_that_comes_after_the_cancellation_wipes_no_note(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    let gate = Arc::new(Notify::new());
+    c.next(STATUSES, Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called(STATUSES, 1).await;
+        c.next(DELETE, Next::Refused(6));
+        let cancelled = c.admin(Call::delete(&path)).await;
+        assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
+        gate.notify_one();
+    };
+    let back = json!([status(1_798_000_000, "23", "Returned to sender")]);
+    let (order, ()) = tokio::join!(c.track(back), cancel);
+    assert_eq!(c.told(&id).await, "cancelled parcel_left_at_carrier 1");
+    assert!(!order.to_string().contains("\"carrier_exception\""));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn gls_collects_cash_up_to_its_limit(db: PgPool) {
     let (c, _, path) = Ctx::ready(db).await;
     c.run("UPDATE orders SET payment_method = 'cod', total_minor = 6000100")
