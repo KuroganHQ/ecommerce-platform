@@ -5610,9 +5610,9 @@ export const en = {
       "32 characters. In the same place, as Second key (MD5). The check cannot find out whether it is right, so copy it with care.",
     besteron_name: "Besteron",
     besteron_about:
-      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. Customers cannot choose Besteron yet: for now you can set up your account here and check it. It was built from Besteron's documents and no payment was ever made with it. Besteron's test environment knows card payments only: how payments with bank buttons run, we know from the documents alone.",
+      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. Customers cannot choose Besteron yet: for now you can set up your account here and check it. It was built from Besteron's documents and no payment was ever made with it. Besteron's test environment is described for card payments only: how payments with bank buttons run, we know from the documents alone.",
     besteron_open_about:
-      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. It was built from Besteron's documents and was never tried with a real account: before you rely on it, make one real payment yourself. Besteron's test environment knows card payments only: how payments with bank buttons run, we know from the documents alone.",
+      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. It was built from Besteron's documents and was never tried with a real account: before you rely on it, make one real payment yourself. Besteron's test environment is described for card payments only: how payments with bank buttons run, we know from the documents alone.",
     besteron_open_notes:
       "Refunds are made by hand: you send them from your bank yourself, and the shop records them. A payment has to be finished within 15 minutes, then the customer starts a new one. Money can still come after the order was cancelled: you see it as a late payment and return it by hand. When you import bank statements, money from Besteron stays among the unmatched payments.",
     besteron_client_id_label: "Client ID (CID)",

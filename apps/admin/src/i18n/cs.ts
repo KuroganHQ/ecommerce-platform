@@ -5567,9 +5567,9 @@ export const cs: Dictionary = {
       "32 znaků. Na stejném místě jako Druhý klíč (MD5). Ověření nepozná, jestli je správný, zkopírujte ho proto pečlivě.",
     besteron_name: "Besteron",
     besteron_about:
-      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Zákazníci si Besteron zatím vybrat nemohou: tady můžete svůj účet nastavit a ověřit. Vznikl podle dokumentace Besteronu a žádná platba jím ještě neprošla. Testovací prostředí Besteronu umí jen platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
+      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Zákazníci si Besteron zatím vybrat nemohou: tady můžete svůj účet nastavit a ověřit. Vznikl podle dokumentace Besteronu a žádná platba jím ještě neprošla. Testovací prostředí Besteronu je popsané jen pro platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
     besteron_open_about:
-      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Vznikl podle dokumentace Besteronu a na skutečném účtu ho nikdo nezkusil: než se na něj spolehnete, udělejte sami jednu skutečnou platbu. Testovací prostředí Besteronu umí jen platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
+      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Vznikl podle dokumentace Besteronu a na skutečném účtu ho nikdo nezkusil: než se na něj spolehnete, udělejte sami jednu skutečnou platbu. Testovací prostředí Besteronu je popsané jen pro platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
     besteron_open_notes:
       "Peníze se vracejí ručně: posíláte je ze své banky sami a obchod je zaznamená. Platbu je třeba dokončit do 15 minut, potom zákazník začne novou. Peníze mohou přijít i po zrušení objednávky: uvidíte je jako pozdní platbu a vrátíte ručně. Při importu bankovních výpisů zůstanou peníze z Besteronu mezi nespárovanými platbami.",
     besteron_client_id_label: "Client ID (CID)",
