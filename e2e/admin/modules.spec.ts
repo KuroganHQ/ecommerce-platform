@@ -291,7 +291,7 @@ async function open(
     if (path === "/markets/m1/bank-account") return send(problem(404, "not_found"));
     if (path === "/shipping-methods")
       return ok({
-        items: ["packeta_pickup", "ppl", "personal_pickup"].map((kind) => ({
+        items: ["packeta_pickup", "ppl", "inpost_address", "personal_pickup"].map((kind) => ({
           id: kind,
           market_id: "m1",
           carrier: kind,
@@ -910,6 +910,28 @@ test("the shipping methods say that a carrier is off and lead to it", async ({ p
   await expect(page).toHaveURL(/\/settings\/modules#module-packeta$/);
   await expect(page.getByRole("heading", { name: "Packeta", exact: true })).toBeFocused();
 });
+
+for (const [lang, state, words] of [
+  ["cs", "Nenabízí se", "InPost bere jen objednávky v PLN"],
+  ["sk", "Neponúka sa", "InPost berie len objednávky v PLN"],
+  ["en", "Not offered", "InPost takes orders in PLN only"],
+] as const)
+  test(`a market in another currency is not offered InPost and says why, in ${lang}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const before = (shop: Shop) => {
+      running(shop.inpost);
+      running(shop.ppl);
+    };
+    await open(page, { at: "/settings/shipping", lang, before });
+    const method = (kind: string) => page.getByRole("row").filter({ hasText: `By ${kind}` });
+    await expect(method("inpost_address")).toContainText(state);
+    await expect(method("inpost_address")).toContainText(words);
+    await expect(method("ppl")).not.toContainText(state);
+    await expect(method("ppl")).not.toContainText("PLN");
+    await expectAccessible(page, `InPost in another currency, ${lang}`);
+  });
 
 test("the shipping methods claim nothing before the state of the carriers is known", async ({
   page,

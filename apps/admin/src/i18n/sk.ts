@@ -5425,6 +5425,8 @@ export const sk: Dictionary = {
     refusedValue:
       "Hodnota obsahuje znaky, ktoré do nej nepatria. Skopírujte ju znova z opísaného miesta.",
     methodOff: "{{carrier}}: dopravca je vypnutý, takže sa tento spôsob zákazníkom neponúka.",
+    methodCurrency:
+      "{{carrier}} berie len objednávky v {{currency}}, takže sa tento spôsob zákazníkom na tomto trhu neponúka.",
     notKnown: "Nie je známe",
     notRead:
       "Nepodarilo sa zistiť, ktorí dopravcovia sú zapnutí, takže stav niektorých spôsobov dopravy nie je známy.",

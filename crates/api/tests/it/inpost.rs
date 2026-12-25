@@ -886,8 +886,11 @@ async fn what_inpost_cannot_take_is_refused_and_can_be_put_right(db: PgPool) {
         assert_eq!(code(&refused), (422, why), "{key}");
         assert!(!refused.1.to_string().contains("Kowalski"));
     }
-    c.next("buy", Next::Refused("debt_collection"));
-    assert_eq!(code(&c.label(&path).await), (422, "carrier_payment_due"));
+    for key in ["debt_collection", "transaction_failed"] {
+        c.next("buy", Next::Refused(key));
+        let refused = c.label(&path).await;
+        assert_eq!(code(&refused), (422, "carrier_payment_due"), "{key}");
+    }
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_of_one_paid_parcel(&id).await;

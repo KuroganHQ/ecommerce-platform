@@ -164,7 +164,7 @@ fn refusal(id: &str, key: String) -> Error {
             "carrier_contract_missing",
             "the account has no courier contract",
         ),
-        "debt_collection" => payment_due(),
+        "debt_collection" | "transaction_failed" => payment_due(),
         "access_forbidden" => login_refused(),
         _ => Error::Field {
             code: "carrier_refused",

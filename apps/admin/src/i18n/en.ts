@@ -5435,6 +5435,8 @@ export const en = {
     refusedValue:
       "This value contains characters that do not belong there. Copy it again from the place described here.",
     methodOff: "{{carrier}} is switched off, so customers are not offered this method.",
+    methodCurrency:
+      "{{carrier}} takes orders in {{currency}} only, so customers in this market are not offered this method.",
     notKnown: "Not known",
     notRead:
       "We could not find out which carriers are switched on, so the state of some methods is not known.",

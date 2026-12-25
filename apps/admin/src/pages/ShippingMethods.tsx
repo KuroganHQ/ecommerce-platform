@@ -108,8 +108,17 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
     m.active
       ? modules.data?.items.find((module) => module.services.includes(m.carrier) && !module.enabled)
       : undefined;
+  const otherCurrency = (m: Method) =>
+    m.active
+      ? modules.data?.items.find(
+          (module) =>
+            module.key === "inpost" &&
+            module.services.includes(m.carrier) &&
+            !module.currencies.some((c) => c === props.market.currency),
+        )
+      : undefined;
   const stateOf = (m: Method) => {
-    if (!m.active || switchedOff(m)) return "notOffered";
+    if (!m.active || switchedOff(m) || otherCurrency(m)) return "notOffered";
     if (modules.data || m.carrier === "personal_pickup") return "offered";
     return modules.isError ? "notKnown" : "loading";
   };
@@ -236,6 +245,16 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                                   >
                                     {t("modules.toCarrier", { carrier: moduleName(module()) })}
                                   </A>
+                                </p>
+                              )}
+                            </Show>
+                            <Show when={otherCurrency(m)}>
+                              {(module) => (
+                                <p class="mt-1 text-sm text-warning-700">
+                                  {t("modules.methodCurrency", {
+                                    carrier: moduleName(module()),
+                                    currency: module().currencies.join(", "),
+                                  })}
                                 </p>
                               )}
                             </Show>
