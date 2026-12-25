@@ -78,7 +78,6 @@ type Version = Schemas["HomeVersion"];
 interface Picture {
   url: string;
   market: string | undefined;
-  locale: string | undefined;
 }
 
 const PAGES = {
@@ -499,15 +498,13 @@ function Editor(props: { start: Home }) {
         return {
           url: `${url}&at=${at ?? "live"}#${untrack(opened) ?? ""}`,
           market: in_,
-          locale: l,
         };
       },
       staleTime: LINK_FRESH_MS,
       placeholderData: (before: Picture | undefined) => before,
     };
   });
-  const pictureIsChosen = () =>
-    preview.data?.market === market()?.id && preview.data?.locale === locale();
+  const pictureMarket = () => markets.data?.items.find((m) => m.id === preview.data?.market);
 
   const [editing, setEditing] = createSignal(true);
   const [pointed, setPointed] = createSignal<Elsewhere>();
@@ -517,29 +514,33 @@ function Editor(props: { start: Home }) {
     const type = find(id)?.type;
     return type && supported(type) ? type : undefined;
   };
-  const point = (place: PreviewPlace) => {
-    if (replacing() || !pictureIsChosen()) return;
+  const point = (place: PreviewPlace, named: string) => {
+    if (replacing()) return;
+    const shown = pictureMarket();
+    const spoken = named || shown?.default_locale;
     const type = place.kind === "section" && typeAt(place.id);
-    if (place.kind === "section" && type) {
+    if (place.kind === "section" && type && shown && spoken && shown.locales.includes(spoken)) {
+      setView({ market: shown.id, locale: spoken });
       setPointed(undefined);
       setPointedSection(place.id);
-      goTo({ section: place.id, field: fieldAt(type, place.part), locale: locale() });
+      goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
     } else {
       setPointed(place.kind === "section" ? { kind: "theme" } : place);
       focus("#home-pointed a")?.focus();
     }
   };
   const typed = createMemo(() => {
-    if (!pictureIsChosen()) return [];
     const [now, saved] = [form(), pageForm(server())];
-    return previewTexts(
+    const spoken = locale() ?? "";
+    const texts = previewTexts(
       {
         hero: locked() ? saved.hero : now.hero,
         sections: now.sections.filter((s) => supported(s.type)),
       },
       saved,
-      locale() ?? "",
+      spoken,
     );
+    return { locale: spoken, marketLocale: pictureMarket()?.default_locale ?? "", texts };
   });
 
   const emptyIn = (id: string) => {
@@ -945,7 +946,7 @@ function Editor(props: { start: Home }) {
             />
           </div>
           <p data-testid="preview-state" class="mb-3 text-sm text-muted-foreground">
-            {t(unpublished() ? "homePage.previewDraft" : "homePage.previewLive")}{" "}
+            {t(changed() ? "homePage.previewDraft" : "homePage.previewLive")}{" "}
             {t(editing() ? "homePage.editHint" : "homePage.previewLinks")}
           </p>
           <Show when={pointed()}>

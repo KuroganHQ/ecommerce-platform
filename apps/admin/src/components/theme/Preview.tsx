@@ -44,8 +44,8 @@ interface Shown {
   url: string | undefined;
   tokens?: TokenGroups;
   editing?: boolean;
-  texts?: PreviewText[];
-  onPlace?: (place: PreviewPlace) => void;
+  texts?: { locale: string; marketLocale: string; texts: PreviewText[] };
+  onPlace?: (place: PreviewPlace, locale: string) => void;
 }
 
 function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
@@ -53,7 +53,9 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   const sent = new Set<string>();
   const typed = () => {
     const place = (text: PreviewText) => `${text.id}.${text.part}`;
-    const texts = (props.texts ?? []).filter((text) => text.changed || sent.has(place(text)));
+    const texts = (props.texts?.texts ?? []).filter(
+      (text) => text.changed || sent.has(place(text)),
+    );
     for (const text of texts) sent.add(place(text));
     return texts.map(({ id, part, text }) => ({ id, part, text }));
   };
@@ -67,7 +69,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
     // A theme can send this without a click, so it counts only while the person is in the frame.
     if (data?.type !== "edit-place" || !props.editing || document.activeElement !== frame()) return;
     const place = readPlace(data.place);
-    if (place) props.onPlace?.(place);
+    if (place) props.onPlace?.(place, String(data.locale ?? ""));
   };
   window.addEventListener("message", pageAsks);
   onCleanup(() => window.removeEventListener("message", pageAsks));
@@ -81,7 +83,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
   tell(() => {
     const texts = page() ? typed() : [];
-    return texts.length ? { type: "edit-text", texts } : undefined;
+    return texts.length ? { type: "edit-text", ...props.texts, texts } : undefined;
   });
 }
 

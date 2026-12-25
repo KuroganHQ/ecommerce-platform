@@ -10,10 +10,9 @@ const groups = Object.entries(TOKEN_GROUPS).map(
 const EDIT = `
   const LOCALE = /^\\/[a-z]{2}(-[A-Z]{2})?(?=\\/|$)/;
   let editing = false, clicks = 0, shop, asked, mark, over;
-  const read = (path) => {
-    const [locale = ""] = LOCALE.exec(location.pathname) ?? [];
-    return fetch(locale + "/_p/public" + path).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
-  };
+  const prefix = () => (LOCALE.exec(location.pathname) ?? [""])[0];
+  const read = (path) =>
+    fetch(prefix() + "/_p/public" + path).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
   const inShop = (path) => path.replace(LOCALE, "").replace(/\\/$/, "") || "/";
   const leadsTo = (a) => {
     const { origin, pathname } = new URL(a.href, location.href);
@@ -76,7 +75,7 @@ const EDIT = `
       const page = await read("/pages/product/" + place.slug);
       place = page ? { kind: "product", id: page.product.id } : { kind: "theme" };
     }
-    if (place && click === clicks) parent.postMessage({ type: "edit-place", place }, admin);
+    if (place && click === clicks) parent.postMessage({ type: "edit-place", place, locale: prefix().slice(1) }, admin);
   };
   const outline = () => {
     const [place, box] = (editing && over && placeOf(over)) || [];
@@ -105,8 +104,8 @@ const EDIT = `
     }
     mark?.togglePopover(false);
   };
-  const show = (texts) => {
-    if (inShop(location.pathname) !== "/") return;
+  const show = ({ texts, locale, marketLocale }) => {
+    if (inShop(location.pathname) !== "/" || (prefix().slice(1) || marketLocale) !== locale) return;
     for (const { id, part, text } of texts) {
       const box = id === "hero" ? document.querySelector("main h1")?.closest("section") : document.getElementById(id);
       const el = {
@@ -126,7 +125,7 @@ ${EDIT}
   addEventListener("message", ({ origin, source, data }) => {
     if (origin !== admin || source !== parent) return;
     if (data?.type === "edit-mode") return edit(data.on === true);
-    if (data?.type === "edit-text") return show(data.texts);
+    if (data?.type === "edit-text") return show(data);
     if (data?.type !== "look-preview") return;
     for (const [group, prefix, allowed] of groups)
       for (const [key, value] of Object.entries(data.tokens?.[group] ?? {}))

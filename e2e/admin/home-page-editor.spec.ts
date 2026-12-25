@@ -1085,7 +1085,7 @@ const conversionThemeMarkup = (page: Content, l: string, path: string) => {
     <nav id="drawer" popover><ul><li><a href="/${l}/pages/doprava">Doprava v menu</a></li></ul></nav>
     <div><ul><li>Vrácení do 30 dnů</li></ul></div>
     <main id="main">${path === "/" ? home : path.startsWith("/pages/") ? text : `<h1>Page ${path}</h1>${card}`}</main>
-    <footer><p>Demo</p><button type="button">Cookies</button> <a href="#">Back to top</a> <a href="/${l}/pages/podminky">Podmínky</a></footer>
+    <footer><p>Demo</p><button type="button">Cookies</button> <a href="#">Back to top</a> <a href="/${l}/pages/podminky">Podmínky</a> <a href="/en">English</a></footer>
     <div><p>Cookies?</p><button type="button" onclick="this.parentElement.remove()">Rozumím</button></div>
   </body></html>`;
 };
@@ -1112,6 +1112,18 @@ const shopWithTheme = () => {
   s.categories = [{ id: "trika", name: "Trika" }];
   s.storefront = conversionThemeMarkup;
   return s;
+};
+const settled = (page: Page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+const speakIn = async (page: Page, ...locales: string[]) => {
+  await page.route("**/admin/v1/markets", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        items: [{ id: CZ, name: "Czechia", is_default: true, default_locale: locales[0], locales }],
+      },
+    }),
+  );
+  await page.reload();
 };
 const inFrame = (page: Page) => page.locator('iframe[title="Preview"]').contentFrame();
 const editable = async (page: Page) => {
@@ -1243,7 +1255,9 @@ test("typing shows in the preview before anything is saved, and as text", async 
   s.hold = new Promise((done) => {
     release = done;
   });
+  await expect(page.getByTestId("preview-state")).toContainText("This is what shoppers see now.");
   await field(page, "hero", "title").fill("<b>Zima</b>");
+  await expect(page.getByTestId("preview-state")).toContainText("Your changes, not published yet.");
   await expect(title).toHaveText("<b>Zima</b>");
   await expect(title.locator("b")).toHaveCount(0);
   await field(page, "hero", "title").fill("");
@@ -1287,7 +1301,9 @@ test("a text put back to the saved one shows again", async ({ page }) => {
   release();
 });
 
-test("a picture of another language takes no clicks and shows no typed texts", async ({ page }) => {
+test("a click in the old picture opens its own language, not the one just chosen", async ({
+  page,
+}) => {
   const s = shopWithTheme();
   s.live.hero.title = { cs: "Léto", sk: "Leto" };
   await open(page, [s]);
@@ -1303,45 +1319,66 @@ test("a picture of another language takes no clicks and shows no typed texts", a
   });
   await button(page, "Main banner Léto").click();
   await page.getByLabel("Market", { exact: true }).selectOption({ label: "Slovakia" });
-  await expect(title, "the old picture is still there").toHaveText("Léto");
-  await title.click();
-  await inFrame(page).locator("footer").click();
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
-  await expect(field(page, "hero", "title")).not.toBeFocused();
-  await expect(page.getByTestId("pointed")).toHaveCount(0);
   await page.locator('[data-section="hero"]').getByRole("tab", { name: "Slovak" }).click();
   await field(page, "hero", "title").fill("Zima");
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
-  await expect(title).toHaveText("Léto");
-  release();
-  await expect(title).toHaveText("Zima");
-  await editable(page);
+  await settled(page);
+  await expect(title, "a Slovak text is not shown in a Czech picture").toHaveText("Léto");
   await title.click();
   await expect(field(page, "hero", "title")).toBeFocused();
-  await expect(field(page, "hero", "title")).toHaveValue("Zima");
+  await expect(field(page, "hero", "title")).toHaveValue("Léto");
+  release();
+  await expect.poll(() => last(s)?.hero.title).toEqual({ cs: "Léto", sk: "Zima" });
+});
+
+test("a page of another language opened in Browse edits that language", async ({ page }) => {
+  const s = shopWithTheme();
+  s.live.hero.title = { cs: "Léto", en: "Summer" };
+  await open(page, [s]);
+  await speakIn(page, "cs", "en");
+  await editable(page);
+  const title = inFrame(page).getByRole("heading", { level: 1 });
+  let release = () => {};
+  s.hold = new Promise((done) => {
+    release = done;
+  });
+  await button(page, "Main banner Léto").click();
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "English" }).click();
+  await expect(title).toHaveText("Summer");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await field(page, "hero", "title").fill("Zima");
+  await settled(page);
+  await expect(title, "a Czech text is not shown on the English page").toHaveText("Summer");
+  await field(page, "hero", "title").fill("Léto");
+
+  await title.click();
+  await expect(field(page, "hero", "title")).toBeFocused();
+  await expect(field(page, "hero", "title")).toHaveValue("Summer");
+  await field(page, "hero", "title").fill("Winter");
+  await expect(title).toHaveText("Winter");
+  release();
+  s.hold = undefined;
+  await expect.poll(() => last(s)?.hero.title).toEqual({ cs: "Léto", en: "Winter" });
+});
+
+test("a language the market does not offer has no field", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "English" }).click();
+  await expect.poll(() => inFrame(page).locator("html").getAttribute("lang")).toBe("en");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await inFrame(page).getByRole("heading", { level: 1 }).click();
+  await expect(page.getByTestId("pointed")).toContainText("There is no field for this here");
 });
 
 test("a language with a region works like the others", async ({ page }) => {
   const s = shopWithTheme();
   s.live.hero.title = { cs: "Léto", "en-GB": "Summer" };
   await open(page, [s]);
-  await page.route("**/admin/v1/markets", (route) =>
-    route.fulfill({
-      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
-      json: {
-        items: [
-          {
-            id: CZ,
-            name: "Czechia",
-            is_default: true,
-            default_locale: "cs",
-            locales: ["cs", "en-GB"],
-          },
-        ],
-      },
-    }),
-  );
-  await page.reload();
+  await speakIn(page, "cs", "en-GB");
   await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("en-GB");
   const title = inFrame(page).getByRole("heading", { level: 1 });
   await expect(title).toHaveText("Summer");
