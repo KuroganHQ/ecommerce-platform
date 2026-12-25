@@ -2,15 +2,16 @@ import { Button, Dialog, SelectField, showToast, TextField } from "@platform/ui"
 import { createMutation } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
-import { api, tenantHeader, unwrap } from "../../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { CashStep } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
+import { LabelCash } from "./LabelCash.tsx";
 import { useFulfillmentRefresh } from "./shared.tsx";
 
 const tenders = ["cash", "card"] as const;
 const collectors = ["carrier", "merchant"] as const;
 
-export function CashAction(props: { orderId: string; step: CashStep; main?: boolean }) {
+export function CashAction(props: { data: Schemas["AdminOrder"]; step: CashStep; main?: boolean }) {
   const refresh = useFulfillmentRefresh();
   const [asked, setAsked] = createSignal<CashStep>();
   const [tender, setTender] = createSignal<(typeof tenders)[number]>("cash");
@@ -19,7 +20,7 @@ export function CashAction(props: { orderId: string; step: CashStep; main?: bool
   const step = () => asked() ?? props.step;
   const save = createMutation(() => ({
     mutationFn: (step: CashStep) => {
-      const params = { header: tenantHeader(), path: { id: props.orderId } };
+      const params = { header: tenantHeader(), path: { id: props.data.order.id } };
       return step === "collect"
         ? unwrap(
             api.POST("/admin/v1/orders/{id}/cod/collect", {
@@ -49,6 +50,8 @@ export function CashAction(props: { orderId: string; step: CashStep; main?: bool
         onClick={() => {
           save.reset();
           setPayout("");
+          const left = ["shipped", "delivered"].includes(props.data.order.status);
+          setCollector(left ? "carrier" : "merchant");
           setAsked(props.step);
         }}
       >
@@ -102,6 +105,9 @@ export function CashAction(props: { orderId: string; step: CashStep; main?: bool
               options={collectors.map((v) => ({ value: v, label: t(`collectors.${v}`) }))}
               onChange={(v) => setCollector(collectors.find((x) => x === v) ?? "carrier")}
             />
+            <Show when={collector() === "merchant"}>
+              <LabelCash data={props.data} saving />
+            </Show>
           </Show>
           <ApiProblem error={save.error} />
         </form>

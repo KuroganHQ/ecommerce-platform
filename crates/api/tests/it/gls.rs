@@ -1242,3 +1242,70 @@ async fn a_lost_label_is_not_printed_with_the_cash_paid_meanwhile(db: PgPool) {
         "the printed parcel {live} asks for cash: {parcel}"
     );
 }
+
+async fn paid_to(c: &Ctx, id: &str, collector: &str) {
+    let path = format!("/admin/v1/orders/{id}/cod/collect");
+    let paid = json!({"tender": "card", "collector": collector});
+    c.ok(Call::post(&path, paid)).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_gls_keeps_is_not_printed_with_the_cash_paid_meanwhile(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    c.next(PRINT, Next::Refused(1000));
+    c.label(&path).await;
+    paid_to(&c, &id, "carrier").await;
+    c.next(DELETE, Next::Refused(6));
+    let kept = c.label(&path).await;
+    assert_eq!(code(&kept), (409, "parcel_keeps_cash"));
+    assert_eq!(kept.1["field"], "1", "the parcel staff must not use");
+    assert_eq!(c.told(&id).await, "creating parcel_keeps_cash 1");
+    assert_eq!((c.calls(PREPARE), c.calls(PRINT)), (1, 1));
+    c.ok(Call::delete(&path)).await;
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    c.one_label_and_its_parcel(&id).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_on_a_parcel_is_told_until_the_courier_can_no_longer_collect_it(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    let told =
+        async || c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await["label_cash"].clone();
+    c.label(&path).await;
+    c.run("UPDATE shipments SET cod_minor = NULL").await;
+    let old = json!({"cash": null, "too_much": false});
+    assert_eq!(told().await, old, "an old label of an order still owed");
+    paid_to(&c, &id, "merchant").await;
+    let old = json!({"cash": null, "too_much": true});
+    assert_eq!(told().await, old, "an old label");
+    c.run("UPDATE orders SET payment_method = 'bank_transfer'")
+        .await;
+    assert_eq!(told().await, Value::Null, "never cash on delivery");
+    c.run("UPDATE orders SET payment_method = 'cod', payment_status = 'refunded'")
+        .await;
+    c.run("UPDATE shipments SET cod_minor = 35700").await;
+    let ship = format!("/admin/v1/orders/{id}/ship");
+    c.ok(Call::post(&ship, json!({}))).await;
+    assert_eq!(told().await["too_much"], true, "on its way");
+    let deliver = format!("/admin/v1/orders/{id}/deliver");
+    c.ok(Call::post(&deliver, json!({}))).await;
+    assert_eq!(told().await, Value::Null, "delivered");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_the_carrier_reports_as_collected_is_its_own(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    c.label(&path).await;
+    let order = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(order["label_cash"]["cash"]["amount_minor"], 35_700);
+    let number = order["order"]["number"].as_str().unwrap();
+    let report = format!("order_number;amount;tender;event\n{number};357,00;card;collected\n");
+    let call = Call::post_raw("/admin/v1/cod-reports", report, "text/csv");
+    assert_eq!(c.ok(call).await["applied"], 1);
+    let order = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(order["order"]["payment"]["status"], "paid");
+    assert_eq!(order["label_cash"], Value::Null);
+}

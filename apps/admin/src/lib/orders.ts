@@ -541,6 +541,7 @@ export const labelProblems = [
   "label_not_loaded",
   "label_lost_at_carrier",
   "parcel_left_at_carrier",
+  "parcel_keeps_cash",
   "parcel_address_refused",
   "recipient_refused",
   "client_number_refused",
@@ -598,6 +599,18 @@ export const carrierWords = ({ carrier_status }: Pick<Noted, "carrier_status">) 
   carrier_status && !notesOfOurs.includes(carrier_status.split(":")[0] ?? "")
     ? carrier_status
     : undefined;
+
+export function labelCashAdvice(
+  data: {
+    order: Pick<Schemas["OrderView"], "status">;
+    label_cash?: Schemas["LabelCash"] | null;
+  },
+  saving: boolean,
+): TextKey {
+  if (data.order.status === "shipped") return "orders.labelCash.left";
+  if (!data.label_cash?.cash) return "orders.labelCash.check";
+  return saving ? "orders.labelCash.afterSaving" : "orders.labelCash.replace";
+}
 
 export const labelProblemOf = (error: unknown) =>
   error instanceof ApiError ? labelProblems.find((code) => code === error.code) : undefined;

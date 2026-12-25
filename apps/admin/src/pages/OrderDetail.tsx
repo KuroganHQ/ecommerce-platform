@@ -2,6 +2,7 @@ import { Alert, Card, type Tone } from "@platform/ui";
 import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
+import { LabelCash } from "../components/order/LabelCash.tsx";
 import { OrderHeader } from "../components/order/OrderHeader.tsx";
 import {
   afterDelivery,
@@ -105,6 +106,7 @@ export default function OrderDetail() {
                       </Alert>
                     )}
                   </Show>
+                  <LabelCash data={data()} />
                   <TakenByStaff data={data()} />
                   <WaitingChange data={data()} />
                   <Show when={data().order.notes}>

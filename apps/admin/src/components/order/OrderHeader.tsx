@@ -254,7 +254,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
               )}
             </Show>
             <Show keyed when={cashStep()}>
-              {(step) => <CashAction main orderId={order().id} step={step} />}
+              {(step) => <CashAction main data={props.data} step={step} />}
             </Show>
             <Menu
               triggerLabel={t("orders.moreActions")}

@@ -229,6 +229,48 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
   await page.context().close();
 });
 
+test("cash on delivery paid in the shop: staff read that the courier still collects it until the label is replaced", async ({
+  browser,
+}) => {
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `label-cash-${run}@example.test`);
+  await page.getByRole("radio", { name: /PPL – kurýr/ }).check();
+  await page.getByRole("radio", { name: /Dobírka/ }).check();
+  await acceptAndPlace(page);
+  await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
+  const o = await order(page, CZ, new URL(page.url()).pathname.slice(3));
+  await page.context().close();
+
+  await openOrder(o.number);
+  await action("Create label", true);
+  const courier = admin.getByText(`The courier will still collect ${adminMoney(o.total)}`);
+  const markAsPaid = admin.getByRole("button", { name: "Mark as paid", exact: true });
+  await expect(markAsPaid).toBeVisible();
+  await expect(courier).toHaveCount(0);
+
+  await markAsPaid.click();
+  const dialog = admin.getByRole("dialog");
+  await expect(dialog.getByLabel("Who has the money")).toHaveValue("merchant");
+  await expect(courier).toBeVisible();
+  await expect(dialog.getByText(/cancel the label and create a new one/)).toBeVisible();
+  await expectAccessible(admin, "mark as paid with an open label");
+  await dialog.getByLabel("Who has the money").selectOption("carrier");
+  await expect(courier).toHaveCount(0);
+  await dialog.getByLabel("Who has the money").selectOption("merchant");
+  await dialog.getByLabel("How the customer paid").selectOption("card");
+  await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(courier).toBeVisible();
+  await expect(admin.getByText(/Do not hand over the parcel with the old label/)).toBeVisible();
+  await moreAction(admin, "Cancel label");
+  await expect(courier).toHaveCount(0);
+  await action("Create label", true);
+  await expect(admin.getByRole("button", { name: "Download label" }).first()).toBeVisible();
+  await expect(courier).toHaveCount(0);
+});
+
 test("an EUR order of the CZ VAT payer is invoiced with the CZK recap at the ČNB rate", async ({
   browser,
 }) => {

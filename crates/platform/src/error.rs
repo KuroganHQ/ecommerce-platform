@@ -162,8 +162,8 @@ pub struct Problem {
     /// Stable machine-readable error code, e.g. `not_found`.
     pub code: String,
     /// The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
-    /// `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
-    /// `payu_open_payments` the time until which a payment may still arrive.
+    /// `label_lost_at_carrier`, `parcel_left_at_carrier` and `parcel_keeps_cash` the carrier's id
+    /// of the parcel; for `payu_open_payments` the time until which a payment may still arrive.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
 }

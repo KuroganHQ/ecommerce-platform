@@ -1082,6 +1082,7 @@ pub struct AdminOrder {
     /// WP12: shipments (labels, tracking), invoices and credit notes, refunds, withdrawals and
     /// what an admin can do now.
     pub shipments: Vec<crate::fulfillment::ShipmentView>,
+    pub label_cash: Option<crate::fulfillment::LabelCash>,
     pub invoices: Vec<crate::invoicing::InvoiceSummary>,
     pub refunds: Vec<crate::refunds::RefundView>,
     pub withdrawals: Vec<crate::withdrawals::Withdrawal>,
@@ -1122,6 +1123,7 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
         transfers: payments::bank::received(tx, &attempt_ids).await?,
         events,
         shipments: crate::fulfillment::shipments(tx, id).await?,
+        label_cash: crate::fulfillment::label_cash(tx, id).await?,
         invoices: crate::invoicing::list_for_order(tx, id).await?,
         refunds: crate::refunds::list(tx, id).await?,
         withdrawals: crate::withdrawals::for_order(tx, id).await?,

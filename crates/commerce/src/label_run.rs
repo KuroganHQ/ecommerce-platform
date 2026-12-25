@@ -56,6 +56,7 @@ pub(crate) struct Run<'a> {
     pub parcel: Option<String>,
     pub asked_for_label: bool,
     pub maybe_bought: bool,
+    pub cash: i64,
 }
 
 impl Run<'_> {
@@ -64,7 +65,7 @@ impl Run<'_> {
             Err(Error::Conflict {
                 code: "label_already_made",
                 ..
-            }) => self.withdraw().await?,
+            }) => self.withdraw("label_lost_at_carrier").await?,
             Err(Error::Conflict {
                 code: "parcel_gone",
                 ..
@@ -96,18 +97,18 @@ impl Run<'_> {
             .await
     }
 
-    async fn withdraw(&mut self) -> Result<(), Error> {
+    pub async fn withdraw(&mut self, refused: &'static str) -> Result<(), Error> {
         let parcel = self.parcel.clone().unwrap_or_default();
         self.renew().await?;
         match self.carriers.delete(self.account, &parcel).await {
             Ok(()) => self.store(None).await,
             Err(e @ Error::Unavailable(_)) => Err(e),
             Err(_) => Err(Error::ConflictOn {
-                code: "label_lost_at_carrier",
+                code: refused,
                 field: parcel.clone(),
                 detail: format!(
-                    "the carrier holds a label that could not be loaded: delete parcel {parcel} \
-                     in its portal, cancel this label here and create it again"
+                    "the carrier did not take parcel {parcel} back: do not use its label, cancel \
+                     it here and create a new one"
                 ),
             }),
         }
@@ -120,12 +121,14 @@ impl Run<'_> {
     async fn store(&mut self, parcel: Option<String>) -> Result<(), Error> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let renewed = sqlx::query_scalar!(
-            "UPDATE shipments SET carrier_ref = $3, updated_at = clock_timestamp()
+            "UPDATE shipments SET carrier_ref = $3, updated_at = clock_timestamp(),
+                 cod_minor = CASE WHEN $3::text IS NULL THEN $4 ELSE cod_minor END
              WHERE id = $1 AND status = 'creating' AND updated_at = $2
              RETURNING updated_at",
             self.shipment,
             self.claim,
-            parcel
+            parcel,
+            self.cash
         )
         .fetch_optional(&mut *tx)
         .await?;
