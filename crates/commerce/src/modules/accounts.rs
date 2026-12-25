@@ -121,7 +121,6 @@ pub async fn configure(
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
     let public_key = (module.public_key)(&settings);
-    // The version before the first module without a sender reads this column as always filled.
     let sender_label = settings.0.remove(SENDER_LABEL.key);
     let sender_label = sender_label.unwrap_or_else(|| module.key.to_owned());
     let sealed = serde_json::to_vec(&HashMap::from([(sealed_name(kind), settings.0)]))
