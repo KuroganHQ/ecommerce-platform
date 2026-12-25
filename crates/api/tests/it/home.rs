@@ -1041,6 +1041,98 @@ async fn an_earlier_version_can_be_put_back(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn every_version_says_which_sections_it_had(db: PgPool) {
+    let c = setup(&db, "home-had").await;
+    let mut hidden = story("s-story");
+    hidden["hidden"] = json!(true);
+    let own = json!([hidden, {"id": "home-blog", "type": "blog", "heading": {"cs": "Čtení"}}]);
+    c.publish(&json!({ "hero": {}, "sections": own })).await;
+    c.publish(&json!({ "hero": {}, "sections": [] })).await;
+
+    let list = c.versions().await;
+    assert_eq!(list[0]["sections"], json!([]));
+    assert_eq!(list[1]["sections"], own);
+    let first: Vec<_> = list[2]["sections"].as_array().unwrap().iter().collect();
+    assert_eq!(first.len(), 6, "the page before its first change");
+    assert_eq!(first[0]["type"], "categories");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_theme_version_names_the_sections_shoppers_would_lose(db: PgPool) {
+    let c = setup(&db, "home-lost").await;
+    default_theme(&c.s, &c.runtime).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "UPDATE platform.theme_artifacts
+         SET sections = '{hero,categories,products,for_you,blog,text_picture}'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let live: Uuid = sqlx::query_scalar("SELECT revision_id FROM theme_active")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let mut versions = Vec::new();
+    for (number, sections) in [(2, None), (3, Some(vec!["hero", "categories"]))] {
+        let artifact = format!("{number:032}");
+        sqlx::query(
+            "INSERT INTO platform.theme_artifacts (id, kind, sections) VALUES ($1, 'theme', $2)",
+        )
+        .bind(&artifact)
+        .bind(sections)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO theme_revisions (tenant_id, number, artifact_id, status, created_by)
+             VALUES ($1, $2, $3, 'ready', 'o') RETURNING id",
+        )
+        .bind(c.shop.tenant)
+        .bind(number)
+        .bind(&artifact)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        versions.push(id);
+    }
+    tx.commit().await.unwrap();
+    let lost = async |version: Uuid| -> Value {
+        let uri = format!("/admin/v1/themes/revisions/{version}");
+        let (status, body) = c.admin(Call::get(&uri)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["lost_sections"].clone()
+    };
+
+    let tiles = json!({"id": "categories", "type": "categories", "layout": "large"});
+    let blog = json!({"id": "home-blog", "type": "blog"});
+    let only_cz = in_market(story("s-cz"), c.shop.cz);
+    let mut hidden = story("s-hidden");
+    hidden["hidden"] = json!(true);
+    let sections = json!([tiles, only_cz, hidden, blog]);
+    c.publish(&json!({ "hero": {}, "sections": sections }))
+        .await;
+    c.save(&json!({ "hero": {}, "sections": [] })).await;
+    assert_eq!(
+        lost(versions[0]).await,
+        json!([tiles, only_cz]),
+        "of the live page, without the hidden one and the blog without posts"
+    );
+    c.post().await;
+    assert_eq!(lost(versions[1]).await, json!([only_cz, blog]));
+    assert_eq!(lost(live).await, json!([]));
+
+    c.sql("UPDATE theme_active SET revision_id = $1", versions[1])
+        .await;
+    assert_eq!(
+        lost(versions[0]).await,
+        json!([tiles]),
+        "shoppers do not see the others today"
+    );
+    assert_eq!(lost(live).await, json!([]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_text_over_its_limit_is_refused(db: PgPool) {
     let c = setup(&db, "home-limits").await;
     for (field, max) in [("title", 80), ("subtitle", 200), ("cta", 30)] {
