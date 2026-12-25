@@ -199,8 +199,8 @@ test("a label InPost or DPD cannot cancel asks before it is cancelled", async ()
     `SELECT carrier, status, carrier_ref FROM shipments WHERE order_id = '${id}' LIMIT 1`,
   ).split("|");
   const set = (...to: (string | undefined)[]) =>
-    sql(`UPDATE shipments SET carrier = '${to[0]}', status = '${to[1]}', carrier_ref = '${to[2]}'
-         WHERE order_id = '${id}'`);
+    sql(`UPDATE shipments SET carrier = '${to[0]}', status = '${to[1]}', carrier_ref = '${to[2]}',
+           carrier_status = NULL WHERE order_id = '${id}'`);
   const dialog = page.getByRole("dialog");
   const asks = async (step: string, words: string) => {
     await moreAction(page, step);

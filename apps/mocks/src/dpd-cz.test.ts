@@ -62,6 +62,17 @@ test("a parcel is only committed by printing, and printed again it keeps its num
   expect((await print("13815000000000")).status).toBe(404);
 });
 
+test("the label shows the lines of the recipient, cut like at DPD", async () => {
+  const { receiver } = order();
+  const info = { ...receiver.info, name2: "Sklad B" };
+  const address = { ...receiver.address, street: "Namesti Prezidenta Masaryka 123/45" };
+  const { body } = await create({ receiver: { info, address: { ...address, houseNumber: "7a" } } });
+  const pdf = Buffer.from((await print(body[0].parcels[0].parcelNumbers.main)).text, "base64");
+  const text = pdf.toString("latin1");
+  expect(text).toContain("(Namesti Prezidenta Masaryka 123)");
+  for (const line of ["(Sklad B)", "(7a)", "(Praha)"]) expect(text).toContain(line);
+});
+
 test("a shipment DPD cannot take is refused with the path of the field", async () => {
   const { receiver } = order();
   const refusedAt = async (change: object) => {

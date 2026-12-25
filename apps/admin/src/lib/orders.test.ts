@@ -12,6 +12,7 @@ import {
   carrierWords,
   companyNumbers,
   daysLeft,
+  dpdLabel,
   isErased,
   labelProblems,
   labelTask,
@@ -87,6 +88,16 @@ it("keeps saying that a cancelled label may be paid, whatever is noted, and hide
   ])
     expect(carrierWords({ carrier_status })).toBeUndefined();
   expect(carrierWords({ carrier_status: "On the way" })).toBe("On the way");
+});
+
+it("knows a DPD label from its first number until it is cancelled or gone", () => {
+  const label = (
+    status: Schemas["ShipmentStatus"],
+    carrier: Schemas["Carrier"] = "dpd_cz_address",
+  ) => dpdLabel([{ carrier, status, carrier_ref: "7" }]);
+  expect([label("creating"), label("label_created")]).toEqual(["7", "7"]);
+  for (const over of ["shipped", "cancelled"] as const) expect(label(over)).toBeUndefined();
+  expect(label("label_created", "inpost_address")).toBeUndefined();
 });
 
 it("tells a label that is paid from one that may be", () => {

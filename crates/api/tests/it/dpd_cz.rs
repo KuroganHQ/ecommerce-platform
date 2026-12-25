@@ -446,43 +446,143 @@ async fn a_label_cancelled_while_it_prints_blocks_too(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn dpd_gets_the_whole_address_and_a_refusal_can_be_put_right(db: PgPool) {
-    let (c, _, path) = Ctx::ready(db).await;
+    let (c, id, path) = Ctx::ready(db).await;
     c.run(
         "UPDATE order_addresses SET company = 'Dlouhý název společnosti s ručením omezeným',
-             name = 'Jana Nováková', street = 'Náměstí Československých legionářů 1234/56a',
+             name = 'Jana Nováková', street = 'Náměstí 28. října 1234/56a, byt 4, 2. patro',
              city = 'Praha', postal_code = '110 00', country = 'CZ', phone = NULL",
     )
     .await;
-    let refused = json!({"code": "Validation", "message": "Jana Nováková",
-                         "description": [{"path": "0 -> receiver -> address -> postalCode",
-                                          "message": "Jana Nováková"}]});
-    c.next("create", Next::Answers(StatusCode::BAD_REQUEST, refused));
-    let answer = c.label(&path).await;
-    assert_eq!(code(&answer), (422, "parcel_address_refused"));
-    assert!(!answer.1.to_string().contains("Jana"), "{}", answer.1);
+    for (at, told) in [
+        ("info -> name1", "dpd_name_refused"),
+        ("address -> additionalInfo", "dpd_street_refused"),
+        ("address -> city", "dpd_city_refused"),
+        ("address -> postalCode", "dpd_postcode_refused"),
+        ("info -> contact", "dpd_recipient_refused"),
+    ] {
+        let at = format!("0 -> receiver -> {at}");
+        let body = json!({"code": "Validation", "message": "Jana Nováková",
+                          "description": [{"path": at, "message": "Jana Nováková"}]});
+        c.next("create", Next::Answers(StatusCode::BAD_REQUEST, body));
+        let answer = c.label(&path).await;
+        assert_eq!(code(&answer), (422, told));
+        assert!(!answer.1.to_string().contains("Jana"), "{}", answer.1);
+    }
     let answer = c.label(&path).await;
     assert_eq!(answer.0, StatusCode::CREATED, "{}", answer.1);
 
-    let sent = &c.sent("create")[1][0];
+    let sent = &c.sent("create").pop().unwrap()[0];
     assert_eq!(sent["shipmentType"], "Standard");
     assert_eq!(sent["customer"], json!({"dsw": "12345678901"}));
     assert_eq!(sent["sender"], json!({"it4emId": 2001}));
     assert_eq!(sent["services"], json!({"notification": true}));
     let info = &sent["receiver"]["info"];
-    assert_eq!(info["name1"], "Dlouhý název společnosti s ručením");
-    assert_eq!(info["name2"], "omezeným");
+    assert_eq!(info["name1"], "Dlouhý název společnosti s");
+    assert_eq!(info["name2"], "ručením omezeným");
     assert_eq!(info["contact"]["person"], "Jana Nováková");
     assert!(info["contact"]["email"].as_str().unwrap().contains('@'));
     assert_eq!(info["contact"]["phone"], "+420 777 123 456");
     assert_eq!(
         sent["receiver"]["address"],
-        json!({"street": "Náměstí Československých legionářů", "houseNumber": "1234/56a",
-               "city": "Praha", "postalCode": "11000", "country": {"isoAlpha2": "CZ"}})
+        json!({"street": "Náměstí 28. října", "houseNumber": "1234/56a",
+               "additionalInfo": "byt 4, 2. patro", "city": "Praha", "postalCode": "11000",
+               "country": {"isoAlpha2": "CZ"}})
     );
     assert!(sent["parcels"][0]["weightGrams"].as_i64().unwrap() >= 100);
     let order = sent["parcels"][0]["references"]["ref1"].as_str().unwrap();
     let attempt = sent["references"]["ref1"].as_str().unwrap();
     assert!(attempt.starts_with(order) && attempt.len() > order.len());
+    assert_eq!(c.shipments(&id).await.len(), 6);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn what_does_not_fit_on_the_label_is_named_and_never_sent(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    for (change, told) in [
+        (
+            "UPDATE order_addresses SET name = repeat('Jana ', 13)",
+            "dpd_name_refused",
+        ),
+        (
+            "UPDATE order_addresses SET name = 'Jana', street = 'Náměstí Prezidenta Masaryka Prvního'",
+            "dpd_street_refused",
+        ),
+        (
+            "UPDATE order_addresses SET street = 'Náměstí Československých legionářů u kostela 12'",
+            "dpd_street_refused",
+        ),
+        (
+            "UPDATE order_addresses SET street = 'Dlouhá 12, byt 4, zadní vchod přes dvůr, zvonek Novák'",
+            "dpd_street_refused",
+        ),
+        (
+            "UPDATE order_addresses SET street = 'Dlouhá 12', city = 'Ves u velmi dlouhého názvu obcí a hor'",
+            "dpd_city_refused",
+        ),
+        (
+            "UPDATE order_addresses SET city = 'Praha', postal_code = '1'",
+            "dpd_postcode_refused",
+        ),
+    ] {
+        c.run(change).await;
+        assert_eq!(code(&c.label(&path).await), (422, told), "{change}");
+        assert_eq!(c.many(&id).await["code"], told, "{change}");
+        let kept = c.shipments(&id).await.pop().unwrap();
+        assert_eq!(kept["carrier_status"], told, "after a reload");
+    }
+    assert!(c.sent("create").is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_print_says_the_number_of_the_parcel(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("label", Next::AnswerLost);
+    c.label(&path).await;
+    for (status, body, field) in [
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"code": "AlreadyPrinted"}),
+            "AlreadyPrinted, 13810000000001",
+        ),
+        (StatusCode::NOT_FOUND, json!({}), "404, 13810000000001"),
+    ] {
+        c.next("label", Next::Answers(status, body));
+        assert_eq!(
+            about_parcel(&c.label(&path).await),
+            ("carrier_refused", field)
+        );
+        let kept = c.shipments(&id).await.pop().unwrap();
+        assert_eq!(kept["carrier_status"], format!("carrier_refused:{field}"));
+        assert_eq!(
+            kept["status"], "creating",
+            "the same parcel can be printed again"
+        );
+    }
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    assert_eq!(c.printed(), [true]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_never_printed_leaves_nothing_to_destroy(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    let gate = Arc::new(Notify::new());
+    c.next("create", Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called("create").await;
+        let cancelled = c.admin(Call::delete(&path)).await;
+        gate.notify_one();
+        cancelled
+    };
+    let (made, cancelled) = tokio::join!(c.label(&path), cancel);
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert_eq!(code(&made), (409, "label_cancelled"));
+    let left = &c.shipments(&id).await[0];
+    assert_eq!(
+        (&left["carrier_status"], &left["blocks_new_label"]),
+        (&Value::Null, &json!(false))
+    );
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    assert_eq!(c.printed(), [false, true]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
