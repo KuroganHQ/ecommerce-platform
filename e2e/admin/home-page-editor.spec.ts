@@ -1106,6 +1106,56 @@ test("the question about the winner reads the test again before it can be answer
   await expect(dialog).toContainText("Publishing takes those changes back");
 });
 
+test("the finished check of the question about the winner is announced, the focus stays", async ({
+  page,
+}) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  s.liveChanged = true;
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  const dialog = page.getByRole("dialog");
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(compared(page)).toBeVisible();
+  for (const [result, words] of [
+    [undefined, "Publishing takes those changes back"],
+    ["lost", "It could not be checked whether anything changed"],
+  ] as const) {
+    let answer = (_?: "lost") => {};
+    s.reading = new Promise((done) => (answer = done));
+    await button(page, "Publish it for everyone").click();
+    const region = await dialog.getByText("Loading…").elementHandle();
+    expect(await region?.getAttribute("aria-live")).toBe("polite");
+    await expect(cancel).toBeFocused();
+    answer(result);
+    await expect(dialog).toContainText(words);
+    expect(await region?.evaluate((el) => el.isConnected && el.textContent)).toContain(words);
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+  }
+});
+
+test("the question about another kind of test does not read the test or the home page again", async ({
+  page,
+}) => {
+  await open(page, [shop("Demo")], "en", `/experiments/${TEST}`);
+  const publish = button(page, "Publish version 2 for everyone");
+  await expect(publish).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const read: string[] = [];
+  page.on("request", (r) => read.push(new URL(r.url()).pathname));
+  await publish.click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
+  ).toBeEnabled();
+  expect(read).not.toContain("/admin/v1/home");
+  expect(read).not.toContain(`/admin/v1/experiments/${TEST}`);
+});
+
 test("a test of the page the shop already has says so", async ({ page }) => {
   const s = withDraft(differing());
   s.made = homeTest(s.live, { status: "stopped", stop_reason: "manual", stopped_at: WHEN });
