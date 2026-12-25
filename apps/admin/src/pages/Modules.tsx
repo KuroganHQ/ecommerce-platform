@@ -1,4 +1,13 @@
-import { Alert, Badge, Button, Card, ConfirmDialog, linkClass, TextField } from "@platform/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  linkClass,
+  SelectField,
+  TextField,
+} from "@platform/ui";
 import { A, useLocation } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Match, onMount, Show, Switch } from "solid-js";
@@ -328,7 +337,7 @@ function AccountForm(props: {
   onCancel: () => void;
 }) {
   const { fields, settings } = props.module;
-  const inputs: Record<string, HTMLInputElement> = {};
+  const inputs: Record<string, HTMLInputElement | HTMLSelectElement> = {};
   const [typed, setTyped] = createSignal<Record<string, string>>({ ...settings });
   const [sent, setSent] = createSignal<Record<string, string>>();
   const value = (f: Field) => typed()[f.key] ?? "";
@@ -359,20 +368,44 @@ function AccountForm(props: {
     >
       <For each={fields}>
         {(f) => (
-          <TextField
-            ref={(el) => {
-              inputs[f.key] = el;
-            }}
-            label={labelOf(props.module, f)}
-            description={help(f)}
-            type={f.kind}
-            autocomplete={f.kind === "password" ? "new-password" : "off"}
-            required={f.required && !keepsStored(props.module, f)}
-            readOnly={props.pending}
-            value={value(f)}
-            onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
-            error={problem(f)}
-          />
+          <Show
+            when={f.kind !== "country" && f.kind}
+            fallback={
+              <SelectField
+                ref={(el) => {
+                  inputs[f.key] = el;
+                }}
+                label={labelOf(props.module, f)}
+                description={help(f)}
+                required={f.required}
+                disabled={props.pending}
+                value={value(f)}
+                options={[
+                  { value: "", label: t("modules.chooseCountry") },
+                  ...props.module.countries.map((c) => ({ value: c, label: countryName(c) })),
+                ]}
+                onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
+                error={problem(f)}
+              />
+            }
+          >
+            {(type) => (
+              <TextField
+                ref={(el) => {
+                  inputs[f.key] = el;
+                }}
+                label={labelOf(props.module, f)}
+                description={help(f)}
+                type={type()}
+                autocomplete={type() === "password" ? "new-password" : "off"}
+                required={f.required && !keepsStored(props.module, f)}
+                readOnly={props.pending}
+                value={value(f)}
+                onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
+                error={problem(f)}
+              />
+            )}
+          </Show>
         )}
       </For>
       <div class="flex flex-wrap gap-2">

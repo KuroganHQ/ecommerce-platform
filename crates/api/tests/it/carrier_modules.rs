@@ -65,6 +65,7 @@ fn carriers_at(url: &str) -> commerce::carriers::Carriers {
         format!("{url}/packeta"),
         format!("{url}/validate"),
         format!("{url}/ppl"),
+        format!("{url}/gls/COUNTRY"),
         Some(Arc::new(SecretBox::new(&[5; 32]))),
     )
     .unwrap()
@@ -456,6 +457,18 @@ async fn a_switched_off_carrier_serves_the_orders_placed_before(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     let (status, body, _) = phone.create(&order, total, "fourth").await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+    let fourth = body["order_id"].as_str().unwrap();
+    let unanswered = "INSERT INTO shipments (tenant_id, order_id, carrier, status, created_by)
+         SELECT tenant_id, id, 'packeta_pickup', 'creating', 't' FROM orders WHERE id = $1::uuid";
+    let insert = sqlx::query(unanswered).bind(fourth);
+    insert.execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let shipment = format!("/admin/v1/orders/{fourth}/shipment");
+    let again = admin(Call::post(&shipment, json!({}))).await;
+    assert_eq!(code(&again), (409, "label_unconfirmed"));
+    assert!(again.1["detail"].as_str().unwrap().contains("portal"));
 }
 
 #[sqlx::test(migrations = false)]

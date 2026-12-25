@@ -103,6 +103,7 @@ export interface SelectFieldProps {
   value: string;
   options: readonly SelectOption[];
   onChange: (value: string) => void;
+  ref?: (el: HTMLSelectElement) => void;
   description?: string;
   error?: string | false | undefined;
   disabled?: boolean;
@@ -124,6 +125,7 @@ export function SelectField(props: SelectFieldProps) {
       </label>
       <div class="relative">
         <select
+          ref={props.ref}
           id={id}
           name={props.name}
           autocomplete={props.autocomplete}

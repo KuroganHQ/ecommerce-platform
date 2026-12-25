@@ -1416,10 +1416,11 @@ impl Seeder<'_> {
             fc.packeta_api_url.to_string(),
             fc.packeta_validate_url.to_string(),
             fc.ppl_api_url.to_string(),
+            fc.gls_api_url.clone(),
             Some(std::sync::Arc::new(platform::crypto::SecretBox::new(&key))),
         )?;
         let mut tx = self.tx(tenant_id).await?;
-        let existing = carriers::states(&mut tx).await?;
+        let existing = carriers::states(&mut tx, None).await?;
         for (kind, account) in [
             (
                 CarrierKind::Packeta,

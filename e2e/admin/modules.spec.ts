@@ -5,7 +5,7 @@ type Answer = { status: number; json?: unknown };
 type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
-  kind: "text" | "password";
+  kind: "text" | "password" | "country";
   secret: boolean;
   required: boolean;
   min_length: number;
@@ -86,6 +86,18 @@ const newShop = () => ({
     fields: [
       secret("client_id", "text", 3, 100),
       secret("client_secret", "password", 8, 500),
+      sender,
+    ],
+  }),
+  gls: carrier("gls", {
+    services: ["gls_address"],
+    countries: ["CZ", "SK", "HU"],
+    currencies: ["CZK", "EUR", "HUF"],
+    fields: [
+      { ...sender, key: "country", kind: "country", min_length: 2, max_length: 2 },
+      { ...sender, key: "client_number" },
+      { ...sender, key: "username" },
+      secret("password", "password", 1, 100),
       sender,
     ],
   }),
@@ -296,6 +308,57 @@ test("a shop without a carrier gets Packeta running by keyboard alone", async ({
     { shop: "a", call: "PUT enabled packeta", body: { enabled: true } },
   ]);
   await expect(page.getByText(GOOD)).toHaveCount(0);
+});
+
+test("GLS is set up by keyboard, its country is chosen from a list", async ({ page }) => {
+  const server = await open(page);
+  const gls = row(page, "GLS");
+  const country = gls.getByLabel("Country of the account");
+  await button(page, "Set up", "GLS").press("Enter");
+  await expect(country).toBeFocused();
+  await expect(country.getByRole("option")).toHaveText([
+    "Choose a country",
+    "Czechia",
+    "Slovakia",
+    "Hungary",
+  ]);
+  await saveAndCheck(page, "GLS");
+  await expect(country).toBeFocused();
+  await expect(country).toHaveAccessibleDescription(/Fill in this field/);
+  expect(server.calls).toEqual([]);
+
+  await page.keyboard.type("Slo");
+  await expect(country).toHaveValue("SK");
+  for (const value of ["100000001", "me@example.test", "secret", "My shop"]) {
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(value);
+  }
+  await expectAccessible(page, "form with a country");
+  server.refuse = {
+    call: "PUT account",
+    answer: problem(422, "invalid_carrier_account", { field: "country" }),
+  };
+  await page.keyboard.press("Enter");
+  await expect(country).toBeFocused();
+  await expect(country).toHaveAccessibleDescription(/do not belong/);
+
+  server.refuse = undefined;
+  await page.keyboard.type("Hun");
+  await saveAndCheck(page, "GLS");
+  await expect(button(page, "Switch on", "GLS")).toBeFocused();
+  expect(server.calls.at(-2)).toEqual({
+    shop: "a",
+    call: "PUT account gls",
+    body: {
+      settings: {
+        country: "HU",
+        client_number: "100000001",
+        username: "me@example.test",
+        password: "secret",
+        sender_label: "My shop",
+      },
+    },
+  });
 });
 
 async function fill(page: Page, of: string, values: Record<string, string>) {

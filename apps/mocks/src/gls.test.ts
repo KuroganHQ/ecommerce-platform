@@ -40,6 +40,7 @@ const parcel = (change: object = {}) => ({
     {
       ClientNumber: 100000001,
       ClientReference: "1001-a",
+      Content: "1001",
       PickupAddress: place,
       DeliveryAddress: place,
       ...change,
@@ -67,9 +68,11 @@ test("a wrong login, client number or address is refused", async () => {
   const wrong = { ...login, Password: [1] };
   const path = "cz/MasterDataService.svc/json/GetDeliveryPoints";
   expect((await post(path, wrong)).status).toBe(401);
-  expect((await call("GetDeliveryPoints")).body.ErrorCode).toBe(0);
+  expect((await call("GetDeliveryPoints")).status).toBe(400);
+  expect((await call("GetDeliveryPoints", { CountryIsoCode: "CZ" })).body.ErrorCode).toBe(0);
   for (const [change, code] of [
     [{ ClientNumber: 2 }, 27],
+    [{ Content: "" }, 33],
     [{ DeliveryAddress: { ...place, City: "" } }, 13],
     [{ DeliveryAddress: { ...place, HouseNumber: "12a" } }, 13],
   ] as const) {

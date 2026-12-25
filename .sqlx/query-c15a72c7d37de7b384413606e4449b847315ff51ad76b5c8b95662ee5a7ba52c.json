@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments SET status = 'cancelled', updated_at = now() WHERE id = $1\n         RETURNING carrier_ref",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "carrier_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "carrier_ref"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c15a72c7d37de7b384413606e4449b847315ff51ad76b5c8b95662ee5a7ba52c"
+}

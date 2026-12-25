@@ -1,12 +1,13 @@
-//! Carrier integrations (spec §10.5): Packeta (REST/XML API) and PPL (CPL API, OAuth client
-//! credentials): shipment creation with the label PDF, tracking, and Packeta pickup-point
+//! Carrier integrations (spec §10.5): Packeta (REST/XML API), PPL (CPL API, OAuth client
+//! credentials) and GLS (MyGLS): shipment creation with the label PDF, tracking, and Packeta pickup-point
 //! validation. Credentials are per tenant, sealed with `SecretBox` (AAD
 //! `carrier:<tenant>:<carrier>`) and never returned by the API.
 //!
-//! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`), never tenant
+//! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`, `GLS_API_URL`), never tenant
 //! input, so the plain HTTP client is used (not the SSRF-safe fetcher); locally they point to
 //! `apps/mocks`, which serves the same request/response shapes.
 
+pub mod gls;
 pub mod packeta;
 pub mod ppl;
 
@@ -24,6 +25,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
+use crate::content::legal::LegalEntity;
 use crate::markets::invalid;
 use crate::money::Currency;
 use crate::shipping;
@@ -50,6 +52,7 @@ pub struct Field {
 pub enum FieldKind {
     Text,
     Password,
+    Country,
 }
 
 pub(crate) const SENDER_LABEL: Field = Field {
@@ -96,15 +99,31 @@ impl std::fmt::Debug for Settings {
 pub enum CarrierKind {
     Packeta,
     Ppl,
+    Gls,
 }
 
 impl CarrierKind {
-    pub const ALL: [Self; 2] = [Self::Packeta, Self::Ppl];
+    pub const ALL: [Self; 3] = [Self::Packeta, Self::Ppl, Self::Gls];
 
     pub fn module(self) -> &'static Module {
         match self {
             Self::Packeta => &packeta::MODULE,
             Self::Ppl => &ppl::MODULE,
+            Self::Gls => &gls::MODULE,
+        }
+    }
+
+    pub(crate) fn labels_once(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => false,
+            Self::Gls => true,
+        }
+    }
+
+    pub(crate) fn delivers_to(self, country: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls => self.module().countries.contains(&country),
         }
     }
 
@@ -135,6 +154,7 @@ pub struct Carriers {
     pub packeta_url: String,
     pub packeta_validate_url: String,
     pub ppl_url: String,
+    pub gls_url: String,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -145,6 +165,7 @@ impl std::fmt::Debug for Carriers {
         f.debug_struct("Carriers")
             .field("packeta_url", &self.packeta_url)
             .field("ppl_url", &self.ppl_url)
+            .field("gls_url", &self.gls_url)
             .field("secrets", &self.secrets.is_some())
             .finish_non_exhaustive()
     }
@@ -157,6 +178,7 @@ impl Carriers {
         packeta_url: String,
         packeta_validate_url: String,
         ppl_url: String,
+        gls_url: String,
         secrets: Option<Arc<SecretBox>>,
     ) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
@@ -169,6 +191,7 @@ impl Carriers {
             packeta_url,
             packeta_validate_url,
             ppl_url: ppl_url.trim_end_matches('/').to_owned(),
+            gls_url,
             secrets,
             ppl_tokens: Arc::default(),
         })
@@ -542,26 +565,50 @@ pub async fn set_enabled(
     Ok(())
 }
 
+/// The check of each stored account, and its values that are not secret.
 pub async fn states(
     tx: &mut TenantTx,
+    carriers: Option<&Carriers>,
 ) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
-    sqlx::query!("SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts")
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
-        .map(|(carrier, r)| {
-            let check = match (r.check_result, r.checked_at) {
-                (Some(result), Some(at)) => Some(AccountCheck {
-                    result: CheckResult::parse(&result)?,
-                    at,
-                }),
-                _ => None,
-            };
-            let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
-            Ok((carrier, (check, settings)))
-        })
-        .collect()
+    let tenant = tx.tenant_id();
+    sqlx::query!(
+        "SELECT carrier, credentials, sender_label, check_result, checked_at
+         FROM carrier_accounts"
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
+    .map(|(carrier, r)| {
+        let check = match (r.check_result, r.checked_at) {
+            (Some(result), Some(at)) => Some(AccountCheck {
+                result: CheckResult::parse(&result)?,
+                at,
+            }),
+            _ => None,
+        };
+        let stored = Stored {
+            credentials: r.credentials,
+            sender_label: r.sender_label,
+            check_result: None,
+        };
+        let mut settings = carriers
+            .and_then(|c| {
+                let opened = stored.open(tenant, c, carrier);
+                opened
+                    .inspect_err(|e| tracing::warn!(?carrier, error = %e, "account not shown"))
+                    .ok()
+            })
+            .unwrap_or_default();
+        settings.set(SENDER_LABEL.key, stored.sender_label);
+        let shown = |key: &str| {
+            let mut fields = carrier.module().fields.iter();
+            fields.any(|f| f.key == key && !f.secret)
+        };
+        settings.0.retain(|key, _| shown(key));
+        Ok((carrier, (check, settings.0)))
+    })
+    .collect()
 }
 
 /// The tenant's Packeta widget key, if configured.
@@ -580,6 +627,8 @@ pub async fn packeta_public_key(tx: &mut TenantTx) -> Result<Option<String>, Err
 /// What a carrier needs to create a shipment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShipmentRequest {
+    pub shipment_id: Uuid,
+    pub sender: LegalEntity,
     /// The order number (the carrier's reference, the COD variable symbol).
     pub reference: String,
     pub recipient_name: String,
@@ -639,6 +688,7 @@ impl Carriers {
         match carrier {
             CarrierKind::Packeta => packeta::check(self, settings).await,
             CarrierKind::Ppl => ppl::check(self, settings).await,
+            CarrierKind::Gls => gls::check(self, settings).await,
         }
     }
 
@@ -653,6 +703,7 @@ impl Carriers {
         match account.carrier {
             CarrierKind::Packeta => packeta::announce(self, &account.settings, method, req).await,
             CarrierKind::Ppl => ppl::announce(self, &account.settings, req).await,
+            CarrierKind::Gls => gls::announce(self, &account.settings, req).await,
         }
     }
 
@@ -661,6 +712,14 @@ impl Carriers {
         match account.carrier {
             CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
             CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
+            CarrierKind::Gls => gls::label(self, &account.settings, announced).await,
+        }
+    }
+
+    pub async fn delete(&self, account: &Account, carrier_ref: &str) -> Result<(), Error> {
+        match account.carrier {
+            CarrierKind::Packeta | CarrierKind::Ppl => Ok(()),
+            CarrierKind::Gls => gls::delete(self, &account.settings, carrier_ref).await,
         }
     }
 
@@ -673,6 +732,7 @@ impl Carriers {
         match account.carrier {
             CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
             CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Gls => gls::track(self, &account.settings, carrier_ref).await,
         }
     }
 }
@@ -787,6 +847,7 @@ mod tests {
             "http://p".into(),
             "http://v".into(),
             "http://ppl".into(),
+            "http://gls".into(),
             None,
         )
         .unwrap_or_else(|e| panic!("{e}"));

@@ -26,6 +26,7 @@ const ERRORS: Record<number, string> = {
   13: "Parcel validation issue",
   18: "Parcel label is already generated",
   23: "The house number cannot be 0",
+  33: "The Content field is required",
   27: "User is not authorized to access to Client",
   34: "Value of TypeOfPrinter is invalid",
 };
@@ -60,6 +61,7 @@ function prepare(body: Record<string, unknown>) {
   const refused = (code: number) => ({ ParcelInfoList: [], PrepareLabelsError: errors(code) });
   if (!list(body.ParcelList).length) return refused(12);
   if (parcel.ClientNumber !== 100000001) return refused(27);
+  if (!filled(parcel.Content)) return refused(33);
   const wrong = addressError(parcel.PickupAddress) ?? addressError(parcel.DeliveryAddress);
   if (wrong) return refused(wrong);
   if (!filled(body.WebshopEngine) || parcels.size >= MAX_PARCELS) return refused(13);
@@ -118,6 +120,8 @@ async function call(c: Context, method: string) {
   if (!COUNTRIES.includes(c.req.param("country") ?? "")) return c.text("Unknown host", 404);
   if (body.Username !== USERNAME || JSON.stringify(body.Password) !== JSON.stringify(PASSWORD))
     return c.text("Unauthorized", 401);
+  if (method === "GetDeliveryPoints" && !filled(body.CountryIsoCode))
+    return c.text("CountryIsoCode is required", 400);
   const now = next.get(method);
   next.delete(method);
   if (now?.error) return c.json(refusal(method, now.error));

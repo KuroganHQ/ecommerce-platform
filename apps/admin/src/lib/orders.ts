@@ -1,6 +1,6 @@
 import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
-import type { Schemas } from "./api.ts";
+import { ApiError, type Schemas } from "./api.ts";
 
 type Facts = Pick<
   Schemas["OrderSummary"],
@@ -527,3 +527,20 @@ export function timeline(data: {
     .filter((e) => e !== undefined)
     .reverse();
 }
+
+export const labelProblems = [
+  "sender_address_missing",
+  "label_in_progress",
+  "label_cancelled",
+  "label_not_loaded",
+  "label_lost_at_carrier",
+  "parcel_left_at_carrier",
+] as const;
+
+export const labelTask = (shipment: Pick<Schemas["ShipmentView"], "status" | "carrier_status">) => {
+  const code = labelProblems.find((problem) => problem === shipment.carrier_status);
+  return code === "label_not_loaded" && shipment.status !== "creating" ? undefined : code;
+};
+
+export const labelProblemOf = (error: unknown) =>
+  error instanceof ApiError ? labelProblems.find((code) => code === error.code) : undefined;

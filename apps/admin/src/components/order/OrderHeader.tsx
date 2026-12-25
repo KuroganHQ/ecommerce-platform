@@ -7,6 +7,7 @@ import { needsRefundIban } from "../../lib/fulfillment.ts";
 import { useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
+  labelProblemOf,
   type OrderStep,
   orderSteps,
   paymentState,
@@ -102,6 +103,10 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     onSuccess: () => {
       setAsked(undefined);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
+      void refresh();
+    },
+    onError: (error) => {
+      if (labelProblemOf(error)) setAsked(undefined);
       void refresh();
     },
   }));

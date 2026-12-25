@@ -4,7 +4,7 @@ import { locale, t } from "../../i18n/index.ts";
 import { ApiError, api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { requestDocument } from "../../lib/documents.ts";
 import { DocumentError, pollDocument } from "../../lib/fulfillment.ts";
-import { ApiProblem } from "../CheckoutSettings.tsx";
+import { ApiProblem, problemText } from "../CheckoutSettings.tsx";
 import { downloadTab, showDownload, useFulfillmentRefresh } from "./shared.tsx";
 
 export function BulkDocuments(props: {
@@ -14,7 +14,7 @@ export function BulkDocuments(props: {
   const [pending, setPending] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal<unknown>();
-  const [failures, setFailures] = createSignal<{ number: string; error: string }[]>([]);
+  const [failures, setFailures] = createSignal<{ number: string; error: ApiError }[]>([]);
   const refresh = useFulfillmentRefresh();
   let controller: AbortController | undefined;
   let tab: Window | undefined;
@@ -46,7 +46,7 @@ export function BulkDocuments(props: {
       setFailures(
         requested.failures.map((f) => ({
           number: orders.find((o) => o.id === f.order_id)?.number ?? f.order_id,
-          error: f.error,
+          error: new ApiError(0, f.code, f.error, f.field ?? undefined),
         })),
       );
       const doc = await pollDocument(
@@ -122,7 +122,7 @@ export function BulkDocuments(props: {
               <For each={failures()}>
                 {(failure) => (
                   <li>
-                    {failure.number}: {failure.error}
+                    {failure.number}: {problemText(failure.error)}
                   </li>
                 )}
               </For>

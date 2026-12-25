@@ -22,6 +22,7 @@ import {
   cameTooLate,
   companyNumbers,
   isErased,
+  labelTask,
   paidBy,
   paymentState,
   refundAction,
@@ -232,7 +233,12 @@ export function Shipments(props: Data) {
                   <span class="font-semibold text-heading">
                     {t(`carriers.${shipment.carrier}`)}
                   </span>
-                  <FulfillmentState value={shipment.status} />
+                  <Show
+                    when={shipment.status === "creating" && labelTask(shipment)}
+                    fallback={<FulfillmentState value={shipment.status} />}
+                  >
+                    <Badge tone="warning">{t("fulfillment.labelMissing")}</Badge>
+                  </Show>
                 </p>
                 <Show when={shipment.tracking_number}>
                   {(number) => (
@@ -256,10 +262,25 @@ export function Shipments(props: Data) {
                     </p>
                   )}
                 </Show>
-                <Show when={shipment.carrier_status}>
-                  <p class="text-muted-foreground">
-                    {t("fulfillment.carrierStatus")}: {shipment.carrier_status}
-                  </p>
+                <Show
+                  when={labelTask(shipment)}
+                  fallback={
+                    <Show
+                      when={
+                        shipment.carrier_status !== "label_not_loaded" && shipment.carrier_status
+                      }
+                    >
+                      {(status) => (
+                        <p class="text-muted-foreground">
+                          {t("fulfillment.carrierStatus")}: {status()}
+                        </p>
+                      )}
+                    </Show>
+                  }
+                >
+                  {(task) => (
+                    <p>{t(`errors.${task()}`, { parcel: shipment.carrier_ref ?? "–" })}</p>
+                  )}
                 </Show>
                 <p class="text-muted-foreground">
                   {shipment.delivered_at

@@ -28,6 +28,7 @@ use crate::carriers::{self, CarrierKind, Carriers, ShipmentRequest, Tracked};
 use crate::checkout::{CheckoutAddress, clean_address};
 use crate::inventory::{self, MovementRef};
 use crate::invoicing;
+use crate::label_run::{self, Run};
 use crate::markets::invalid;
 use crate::notifications::Template;
 use crate::order_edits;
@@ -215,10 +216,22 @@ pub async fn label_of(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<String
     .flatten())
 }
 
+async fn put_label(storage: &Storage, key: &str, label: &carriers::Label) -> Result<(), Error> {
+    storage
+        .private
+        .put(
+            &object_store::path::Path::from(key),
+            label.pdf.clone().into(),
+        )
+        .await?;
+    Ok(())
+}
+
 /// What the carrier needs, from the order.
 async fn shipment_request(
     tx: &mut TenantTx,
     order_id: Uuid,
+    shipment_id: Uuid,
     weight_g: Option<i64>,
 ) -> Result<ShipmentRequest, Error> {
     let o = sqlx::query!(
@@ -250,6 +263,8 @@ async fn shipment_request(
         .max(100),
     };
     Ok(ShipmentRequest {
+        shipment_id,
+        sender: crate::content::legal::entity(tx).await?.entity,
         reference: o.number.to_string(),
         recipient_name: a.name,
         company: a.company,
@@ -310,12 +325,27 @@ pub async fn create_label(
     .fetch_one(&mut *tx)
     .await?;
     let carrier = method_carrier(&snapshot)?;
-    let account = match CarrierKind::of(carrier) {
+    let kind = CarrierKind::of(carrier);
+    let account = match kind {
         Some(kind) => Some(carriers::account(&mut tx, carriers, kind).await?),
         None => None,
     };
+    let once = kind.is_some_and(CarrierKind::labels_once);
+    let mut claim = None;
     // Resume a shipment the carrier already accepted, or start a new one.
     let (id, mut announced) = match live(&mut tx, order_id).await? {
+        Some(s) if once && s.status == ShipmentStatus::Creating => {
+            let claimed = label_run::claim(&mut tx, s.id).await?;
+            claim = Some(claimed.at);
+            (
+                s.id,
+                claimed.parcel.map(|carrier_ref| carriers::Announced {
+                    carrier_ref,
+                    tracking_number: None,
+                    tracking_url: None,
+                }),
+            )
+        }
         Some(s) if s.status == ShipmentStatus::Creating => match s.carrier_ref.clone() {
             Some(carrier_ref) => (
                 s.id,
@@ -327,7 +357,7 @@ pub async fn create_label(
             ),
             None => {
                 return Err(Error::Conflict {
-                    code: "label_in_progress",
+                    code: "label_unconfirmed",
                     detail: "the carrier has not confirmed the shipment; check its portal, then \
                              cancel the label and retry"
                         .into(),
@@ -347,25 +377,50 @@ pub async fn create_label(
                 FulfillmentCommand::CreateLabel,
             )?;
             let id = crate::id::new_id();
-            sqlx::query!(
+            let created = sqlx::query_scalar!(
                 "INSERT INTO shipments (id, tenant_id, order_id, carrier, status, created_by)
-                 VALUES ($1, $2, $3, $4, 'creating', $5)",
+                 VALUES ($1, $2, $3, $4, 'creating', $5) RETURNING updated_at",
                 id,
                 tenant_id,
                 order_id,
                 carrier.as_str(),
                 actor
             )
-            .execute(&mut *tx)
+            .fetch_one(&mut *tx)
             .await?;
+            claim = once.then_some(created);
             (id, None)
         }
     };
-    let req = shipment_request(&mut tx, order_id, input.weight_g).await?;
+    let req = shipment_request(&mut tx, order_id, id, input.weight_g).await?;
     tx.commit().await?;
 
     let mut label = None;
-    if let Some(a) = &account {
+    let mut run = None;
+    if let (Some(account), Some(claim)) = (&account, claim) {
+        let mut r = Run {
+            db,
+            carriers,
+            account,
+            tenant: tenant_id,
+            shipment: id,
+            claim,
+            parcel: announced.take().map(|a| a.carrier_ref),
+        };
+        let printed = async {
+            let l = r.print(carrier, &req).await?;
+            let parcel_key = format!("labels/{tenant_id}/{id}-{}.pdf", l.carrier_ref);
+            put_label(storage, &parcel_key, &l).await?;
+            Ok((l, parcel_key))
+        };
+        match printed.await {
+            Ok(l) => label = Some(l),
+            Err(e) => {
+                return Err(r.failed(e).await?);
+            }
+        }
+        run = Some(r);
+    } else if let Some(a) = &account {
         if announced.is_none() {
             match carriers.announce(a, carrier, &req).await {
                 Ok(ann) => {
@@ -413,13 +468,7 @@ pub async fn create_label(
         // A failure here keeps the reference: the next call resumes with the label.
         let l = carriers.label(a, ann).await?;
         let key = label_key(tenant_id, id);
-        storage
-            .private
-            .put(
-                &object_store::path::Path::from(key.as_str()),
-                l.pdf.clone().into(),
-            )
-            .await?;
+        put_label(storage, &key, &l).await?;
         label = Some((l, key));
     }
 
@@ -428,17 +477,22 @@ pub async fn create_label(
     let updated = sqlx::query!(
         "UPDATE shipments SET status = 'label_created', carrier_ref = $2, tracking_number = $3,
              tracking_url = $4, label_key = $5, carrier_status = NULL, updated_at = now()
-         WHERE id = $1 AND status = 'creating'",
+         WHERE id = $1 AND status = 'creating' AND ($6::timestamptz IS NULL OR updated_at = $6)",
         id,
         label.as_ref().map(|(l, _)| l.carrier_ref.clone()),
         label.as_ref().map(|(l, _)| l.tracking_number.clone()),
         label.as_ref().map(|(l, _)| l.tracking_url.clone()),
-        label.as_ref().map(|(_, k)| k.clone())
+        label.as_ref().map(|(_, k)| k.clone()),
+        run.as_ref().map(|r| r.claim)
     )
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if updated == 0 {
+        if let Some(run) = &run {
+            drop(tx);
+            return Err(run.withdraw_if_cancelled().await);
+        }
         // Cancelled meanwhile by an admin: the carrier's shipment stays orphaned (logged).
         tracing::warn!(shipment = %id, "shipment cancelled while its label was being created");
         return Err(Error::Conflict {
@@ -464,9 +518,12 @@ pub async fn create_label(
     Ok(view)
 }
 
-/// Cancels the live shipment before dispatch (a failed or unwanted label). The carrier-side
-/// packet is not cancelled (M1: cancel it in the carrier's portal if needed).
-pub async fn cancel_label(tx: &mut TenantTx, actor: &str, order_id: Uuid) -> Result<(), Error> {
+/// Cancels the live shipment before dispatch (a failed or unwanted label).
+pub async fn cancel_label(
+    tx: &mut TenantTx,
+    actor: &str,
+    order_id: Uuid,
+) -> Result<ShipmentView, Error> {
     orders::lock(tx, order_id).await?;
     let s = live(tx, order_id).await?.ok_or_else(|| Error::Conflict {
         code: "no_shipment",
@@ -481,7 +538,13 @@ pub async fn cancel_label(tx: &mut TenantTx, actor: &str, order_id: Uuid) -> Res
             detail: "the parcel has left; it can no longer be cancelled".into(),
         });
     }
-    set_shipment(tx, s.id, ShipmentStatus::Cancelled).await?;
+    let parcel = sqlx::query_scalar!(
+        "UPDATE shipments SET status = 'cancelled', updated_at = now() WHERE id = $1
+         RETURNING carrier_ref",
+        s.id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     if s.status == ShipmentStatus::LabelCreated {
         apply_fulfillment(tx, order_id, FulfillmentCommand::CancelLabel, actor).await?;
     }
@@ -492,7 +555,79 @@ pub async fn cancel_label(tx: &mut TenantTx, actor: &str, order_id: Uuid) -> Res
         &json!({ "shipment_id": s.id }),
         actor,
     )
-    .await
+    .await?;
+    Ok(ShipmentView {
+        status: ShipmentStatus::Cancelled,
+        carrier_ref: parcel,
+        ..s
+    })
+}
+
+pub async fn last_cancelled(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+) -> Result<Option<ShipmentView>, Error> {
+    let mut all = shipments(tx, order_id).await?;
+    all.retain(|s| s.status == ShipmentStatus::Cancelled);
+    Ok(all.pop())
+}
+
+pub async fn withdraw_parcel(
+    db: &sqlx::PgPool,
+    carriers: &Carriers,
+    tenant_id: Uuid,
+    cancelled: &ShipmentView,
+) -> Result<(), Error> {
+    let kind = CarrierKind::of(cancelled.carrier).filter(|k| k.labels_once());
+    let (Some(kind), Some(parcel)) = (kind, &cancelled.carrier_ref) else {
+        return Ok(());
+    };
+    let deleted = async {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let account = carriers::account(&mut tx, carriers, kind).await?;
+        tx.commit().await?;
+        carriers.delete(&account, parcel).await
+    };
+    let deleted = deleted.await;
+    withdrawn(db, tenant_id, cancelled.id, parcel, deleted).await
+}
+
+pub(crate) async fn withdrawn(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    shipment: Uuid,
+    parcel: &str,
+    deleted: Result<(), Error>,
+) -> Result<(), Error> {
+    const LEFT: &str = "parcel_left_at_carrier";
+    let noted = async {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        sqlx::query!(
+            "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
+             WHERE id = $1 AND status = 'cancelled'",
+            shipment,
+            deleted.is_err().then_some(LEFT),
+            parcel
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    };
+    if let Err(e) = noted.await {
+        tracing::error!(%shipment, error = %e, "what to do with the parcel is not on the shipment");
+    }
+    let Err(e) = deleted else {
+        return Ok(());
+    };
+    tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
+    Err(Error::ConflictOn {
+        code: LEFT,
+        field: parcel.to_owned(),
+        detail: format!(
+            "the label is cancelled here, but the carrier still has the parcel: delete parcel \
+             {parcel} in its portal"
+        ),
+    })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -963,9 +1098,11 @@ pub async fn actions(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderActions, 
     let shipment = live(tx, order_id).await?;
     let changing = order_edits::waiting(tx, order_id).await?.is_some();
     // A shipment the carrier accepted but whose label is missing resumes (no second one).
-    let resumable = shipment
-        .as_ref()
-        .is_some_and(|s| s.status == ShipmentStatus::Creating && s.carrier_ref.is_some());
+    let resumable = shipment.as_ref().is_some_and(|s| {
+        s.status == ShipmentStatus::Creating
+            && (s.carrier_ref.is_some()
+                || CarrierKind::of(s.carrier).is_some_and(CarrierKind::labels_once))
+    });
     let s = shipment.map(|s| s.status);
     let status = o.status.as_str();
     let open = matches!(status, "pending" | "confirmed" | "processing");

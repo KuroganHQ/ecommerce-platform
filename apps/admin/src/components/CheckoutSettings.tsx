@@ -5,6 +5,7 @@ import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { plainRefusalOf } from "../lib/order-items.ts";
+import { labelProblemOf } from "../lib/orders.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { QueryState } from "./Page.tsx";
 
@@ -67,17 +68,19 @@ export function TranslationFields(props: {
   );
 }
 
+export function problemText(error: unknown) {
+  const known = plainRefusalOf(error);
+  if (known) return t(`orderItems.refused.${known}`);
+  if (!(error instanceof ApiError)) return errorMessage(error);
+  const label = labelProblemOf(error);
+  if (label) return t(`errors.${label}`, { parcel: error.field ?? "–" });
+  return error.detail ?? errorMessage(error);
+}
+
 export function ApiProblem(props: { error: unknown }) {
-  const text = () => {
-    const known = plainRefusalOf(props.error);
-    if (known) return t(`orderItems.refused.${known}`);
-    return props.error instanceof ApiError && props.error.detail
-      ? props.error.detail
-      : errorMessage(props.error);
-  };
   return (
     <Show when={Boolean(props.error)}>
-      <Alert tone="error">{text()}</Alert>
+      <Alert tone="error">{problemText(props.error)}</Alert>
     </Show>
   );
 }

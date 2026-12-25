@@ -9927,7 +9927,7 @@
             }
           },
           "409": {
-            "description": "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected",
+            "description": "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier (the order is cancelled)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11037,7 +11037,7 @@
             }
           },
           "409": {
-            "description": "order_not_ready | label_exists | label_in_progress | carrier_not_configured",
+            "description": "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11077,7 +11077,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Voids the shipment before dispatch.",
+        "summary": "Voids the shipment before dispatch, and takes the parcel back at a carrier that allows it.",
         "operationId": "cancel_label",
         "parameters": [
           {
@@ -11103,7 +11103,7 @@
         "responses": {
           "204": {},
           "409": {
-            "description": "no_shipment | already_shipped",
+            "description": "no_shipment | already_shipped | parcel_left_at_carrier (cancelled here only)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31764,6 +31764,7 @@
           "packeta_pickup",
           "packeta_home",
           "ppl",
+          "gls_address",
           "personal_pickup"
         ]
       },
@@ -31771,7 +31772,8 @@
         "type": "string",
         "enum": [
           "packeta",
-          "ppl"
+          "ppl",
+          "gls"
         ]
       },
       "CarrierMark": {
@@ -36297,7 +36299,8 @@
         "type": "string",
         "enum": [
           "text",
-          "password"
+          "password",
+          "country"
         ]
       },
       "FieldRef": {
@@ -38932,11 +38935,22 @@
         "type": "object",
         "required": [
           "order_id",
-          "error"
+          "error",
+          "code"
         ],
         "properties": {
+          "code": {
+            "type": "string"
+          },
           "error": {
             "type": "string"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As in the problem of a single label."
           },
           "order_id": {
             "type": "string",
@@ -43950,7 +43964,7 @@
               "string",
               "null"
             ],
-            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`."
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel."
           },
           "status": {
             "type": "integer",

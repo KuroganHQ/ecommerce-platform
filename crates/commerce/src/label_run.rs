@@ -1,0 +1,188 @@
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use platform::Error;
+use platform::db::{TenantTx, tenant_tx};
+use uuid::Uuid;
+
+use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT};
+use crate::fulfillment::withdrawn;
+use crate::shipping::Carrier;
+
+const NOT_LOADED: &str = "label_not_loaded";
+const CLAIM: Duration = TIMEOUT.saturating_mul(3);
+
+pub(crate) struct Claimed {
+    pub at: DateTime<Utc>,
+    pub parcel: Option<String>,
+}
+
+pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<Claimed, Error> {
+    sqlx::query_as!(
+        Claimed,
+        "UPDATE shipments SET updated_at = clock_timestamp(), carrier_status = NULL
+         WHERE id = $1 AND status = 'creating'
+           AND (carrier_status IS NOT NULL
+                OR updated_at < clock_timestamp() - make_interval(secs => $2))
+         RETURNING updated_at AS at, carrier_ref AS parcel",
+        shipment,
+        CLAIM.as_secs_f64()
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(in_progress)
+}
+
+fn in_progress() -> Error {
+    Error::Conflict {
+        code: "label_in_progress",
+        detail: "the label is being created".into(),
+    }
+}
+
+pub(crate) struct Run<'a> {
+    pub db: &'a sqlx::PgPool,
+    pub carriers: &'a Carriers,
+    pub account: &'a Account,
+    pub tenant: Uuid,
+    pub shipment: Uuid,
+    pub claim: DateTime<Utc>,
+    pub parcel: Option<String>,
+}
+
+impl Run<'_> {
+    pub async fn print(&mut self, method: Carrier, req: &ShipmentRequest) -> Result<Label, Error> {
+        match self.prepare_and_print(method, req).await {
+            Err(Error::Conflict {
+                code: "label_already_made",
+                ..
+            }) => self.withdraw().await?,
+            Err(Error::Conflict {
+                code: "parcel_gone",
+                ..
+            }) => self.store(None).await?,
+            done => return done,
+        }
+        self.prepare_and_print(method, req).await
+    }
+
+    async fn prepare_and_print(
+        &mut self,
+        method: Carrier,
+        req: &ShipmentRequest,
+    ) -> Result<Label, Error> {
+        if self.parcel.is_none() {
+            self.renew().await?;
+            let new = self.carriers.announce(self.account, method, req).await?;
+            self.store(Some(new.carrier_ref)).await?;
+        }
+        let announced = Announced {
+            carrier_ref: self.parcel.clone().unwrap_or_default(),
+            tracking_number: None,
+            tracking_url: None,
+        };
+        self.renew().await?;
+        self.carriers.label(self.account, &announced).await
+    }
+
+    async fn withdraw(&mut self) -> Result<(), Error> {
+        let parcel = self.parcel.clone().unwrap_or_default();
+        self.renew().await?;
+        match self.carriers.delete(self.account, &parcel).await {
+            Ok(()) => self.store(None).await,
+            Err(e @ Error::Unavailable(_)) => Err(e),
+            Err(_) => Err(Error::ConflictOn {
+                code: "label_lost_at_carrier",
+                field: parcel.clone(),
+                detail: format!(
+                    "the carrier holds a label that could not be loaded: delete parcel {parcel} \
+                     in its portal, cancel this label here and create it again"
+                ),
+            }),
+        }
+    }
+
+    async fn renew(&mut self) -> Result<(), Error> {
+        self.store(self.parcel.clone()).await
+    }
+
+    async fn store(&mut self, parcel: Option<String>) -> Result<(), Error> {
+        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        let renewed = sqlx::query_scalar!(
+            "UPDATE shipments SET carrier_ref = $3, updated_at = clock_timestamp()
+             WHERE id = $1 AND status = 'creating' AND updated_at = $2
+             RETURNING updated_at",
+            self.shipment,
+            self.claim,
+            parcel
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.parcel = parcel;
+        match renewed {
+            Some(claim) => {
+                self.claim = claim;
+                Ok(())
+            }
+            None => Err(self.withdraw_if_cancelled().await),
+        }
+    }
+
+    pub async fn withdraw_if_cancelled(&self) -> Error {
+        let cancelled = async {
+            let mut tx = tenant_tx(self.db, self.tenant).await?;
+            let status =
+                sqlx::query_scalar!("SELECT status FROM shipments WHERE id = $1", self.shipment)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            Ok::<_, Error>(status == "cancelled")
+        };
+        match cancelled.await {
+            Ok(true) => {}
+            Ok(false) => return in_progress(),
+            Err(e) => return e,
+        }
+        if let Some(parcel) = &self.parcel {
+            let deleted = self.carriers.delete(self.account, parcel).await;
+            let (db, tenant, shipment) = (self.db, self.tenant, self.shipment);
+            if let Err(e) = withdrawn(db, tenant, shipment, parcel, deleted).await {
+                return e;
+            }
+        }
+        Error::Conflict {
+            code: "label_cancelled",
+            detail: "the shipment was cancelled while the label was being created".into(),
+        }
+    }
+
+    pub async fn failed(&self, e: Error) -> Result<Error, Error> {
+        let refused = self.parcel.is_none() && matches!(e, Error::Validation { .. });
+        let text = match &e {
+            Error::ConflictOn { code, .. } => (*code).to_owned(),
+            e if refused => e.to_string().chars().take(200).collect(),
+            _ => NOT_LOADED.to_owned(),
+        };
+        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        sqlx::query!(
+            "UPDATE shipments SET carrier_status = $3,
+                 status = CASE WHEN $4 THEN 'cancelled' ELSE status END, updated_at = now()
+             WHERE id = $1 AND status = 'creating' AND updated_at = $2",
+            self.shipment,
+            self.claim,
+            text,
+            refused
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if !matches!(e, Error::Unavailable(_) | Error::Storage(_)) {
+            return Ok(e);
+        }
+        tracing::error!(shipment = %self.shipment, error = %e, "label not loaded");
+        Ok(Error::Conflict {
+            code: NOT_LOADED,
+            detail: "the label could not be loaded: create it again".into(),
+        })
+    }
+}

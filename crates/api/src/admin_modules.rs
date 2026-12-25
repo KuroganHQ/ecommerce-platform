@@ -60,7 +60,7 @@ async fn state_of(
     carrier: CarrierKind,
 ) -> Result<Json<ModuleState>, Error> {
     in_tx(s, staff.tenant_id, async |tx| {
-        modules::carrier(tx, &s.checkout.payments, carrier).await
+        modules::carrier(tx, &s.checkout.payments, s.carriers.as_ref(), carrier).await
     })
     .await
     .map(Json)
@@ -80,7 +80,7 @@ async fn list_modules(
     State(s): State<AppState>,
 ) -> Result<Json<ModuleList>, Error> {
     let items = in_tx(&s, staff.tenant_id, async |tx| {
-        modules::list(tx, &s.checkout.payments).await
+        modules::list(tx, &s.checkout.payments, s.carriers.as_ref()).await
     })
     .await?;
     Ok(Json(ModuleList { items }))

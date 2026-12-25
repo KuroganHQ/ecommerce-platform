@@ -252,6 +252,13 @@ struct State {
     pickup_country: Option<String>,
 }
 
+impl State {
+    fn ship_to(&self) -> Option<&str> {
+        let address = self.shipping.as_ref().or(self.billing.as_ref())?;
+        Some(&address.country)
+    }
+}
+
 async fn state(tx: &mut TenantTx, cart_id: Uuid) -> Result<State, Error> {
     let r = sqlx::query!(
         "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,
@@ -482,7 +489,8 @@ pub async fn set_shipping(
     input: &ShippingInput,
     confirmed_country: Option<&str>,
 ) -> Result<(), Error> {
-    let method = offered_method(tx, ctx, input.method_id)
+    let st = state(tx, cart.id).await?;
+    let method = offered_method(tx, ctx, input.method_id, st.ship_to())
         .await?
         .ok_or_else(|| {
             invalid(
@@ -568,15 +576,16 @@ async fn selected_shipping(
     let Some(id) = st.shipping_method_id else {
         return Ok(None);
     };
-    offered_method(tx, ctx, id).await
+    offered_method(tx, ctx, id, st.ship_to()).await
 }
 
 async fn offered_method(
     tx: &mut TenantTx,
     ctx: &Context,
     id: Uuid,
+    country: Option<&str>,
 ) -> Result<Option<ShippingMethod>, Error> {
-    let offered = shipping::offered(tx, ctx.market.id).await?;
+    let offered = shipping::offered(tx, ctx.market.id, country).await?;
     Ok(offered.into_iter().find(|m| m.id == id))
 }
 
@@ -765,7 +774,7 @@ pub async fn view(
 ) -> Result<CheckoutView, Error> {
     let st = state(tx, cart.id).await?;
     let c = compute(tx, ctx, cart.id, &st).await?;
-    let methods = shipping::offered(tx, ctx.market.id).await?;
+    let methods = shipping::offered(tx, ctx.market.id, st.ship_to()).await?;
     let shipping_methods = methods
         .iter()
         .map(|m| {
@@ -1567,7 +1576,13 @@ pub async fn send_payment_reminders(
         else {
             continue;
         };
-        let o = orders::view(&mut tx, order_id).await?;
+        let o = match orders::view(&mut tx, order_id).await {
+            Err(Error::Internal(error)) => {
+                tracing::warn!(%order_id, %error, "payment reminder left out");
+                continue;
+            }
+            o => o?,
+        };
         let market = sqlx::query_scalar!("SELECT market_id FROM orders WHERE id = $1", order_id)
             .fetch_one(&mut *tx)
             .await?;

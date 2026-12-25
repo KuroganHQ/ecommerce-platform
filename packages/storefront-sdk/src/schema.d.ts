@@ -1732,7 +1732,7 @@ export interface components {
             tags: string[];
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -2693,7 +2693,10 @@ export interface components {
             /** @description Stable machine-readable error code, e.g. `not_found`. */
             code: string;
             detail?: string | null;
-            /** @description The refused section or field, where the route names it, e.g. `s-story.text.sk`. */
+            /**
+             * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
+             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel.
+             */
             field?: string | null;
             /** Format: int32 */
             status: number;
