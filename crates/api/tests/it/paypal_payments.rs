@@ -372,6 +372,39 @@ async fn what_paypal_says_when_staff_cancel_is_kept(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn money_refused_after_staff_cancelled_leaves_no_money_on_its_way(db: PgPool) {
+    let c = shop(&db, "denied").await;
+    let (placed, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::Waits);
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    assert_eq!(c.stands(placed.id).await, ["cancelled", "authorized", "-"]);
+    c.paypal.capture_becomes(&id, "DECLINED");
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.stands(placed.id).await, ["cancelled", "failed", "-"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn paypal_is_heard_after_we_gave_the_payment_up(db: PgPool) {
+    let c = shop(&db, "late").await;
+    let (placed, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::WaitsWithoutAnswer);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    let over = "UPDATE orders SET expiry_next_at = NULL,
+         payment_expires_at = now() - interval '24 hours 1 minute' WHERE id = $1";
+    c.sql(over, placed.id).await;
+    let (db, cfg) = (&c.pay.runtime, &c.pay.s.checkout.payments);
+    let expired = payments::expire_due(db, cfg, &PublicUrls::default(), 100).await;
+    assert_eq!(expired.unwrap(), 1);
+    c.paypal_is_asked(attempt).await.unwrap();
+    let heard = "SELECT authorized_at IS NOT NULL FROM payment_attempts WHERE id = $1";
+    let heard = sqlx::query_scalar::<_, bool>(heard).bind(attempt);
+    assert!(heard.fetch_one(&mut *c.tx().await).await.unwrap());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_refused_payment_is_closed_and_a_new_one_can_be_made(db: PgPool) {
     let c = shop(&db, "refused").await;
     let (placed, attempt, id) = started(&c).await;
@@ -507,12 +540,15 @@ async fn every_message_gets_the_same_answer_and_asks_at_most_every_10_seconds(db
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 
     let before = c.paypal.asked()[0];
-    assert_eq!(c.hears(RANDOM, &approved(&id)).await, right);
-    assert_eq!(jobs().await, 1);
+    for _ in 0..5 {
+        assert_eq!(c.hears(RANDOM, &approved(&id)).await, right);
+    }
+    assert_eq!(jobs().await, 1, "one question is enough");
     for _ in 0..3 {
         c.paypal_writes(attempt, &id).await;
     }
     assert_eq!(c.paypal.asked()[0], before + 1);
+    assert_eq!(jobs().await, 2);
     let later = "SELECT extract(epoch FROM ask_at - now())::bigint FROM payment_attempts";
     let later: Option<i64> = sqlx::query_scalar(later)
         .fetch_one(&mut *c.tx().await)
@@ -553,7 +589,9 @@ async fn a_pending_capture_pays_nothing_and_holds_the_order_for_7_days(db: PgPoo
             "the order says so already"
         );
         assert_eq!(c.stands(placed.id).await, ["pending", "authorized", "-"]);
+        let asked = c.paypal.asked()[0];
         assert_eq!(c.deadline(placed.id).await, 0);
+        assert_eq!(c.paypal.asked()[0], asked, "the plan of questions asks");
         let order = c.order(placed.id).await["order"]["payment"].clone();
         assert_eq!(order["at_bank"]["accepted"], true, "nobody is asked to pay");
         let until = order["checking_until"].as_str().unwrap().parse();
