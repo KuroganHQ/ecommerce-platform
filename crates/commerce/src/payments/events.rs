@@ -1,6 +1,3 @@
-//! Messages of the payment providers: stored once, processed by a job, applied to the attempt or
-//! refund they name. A provider checks the signature and translates; what counts is decided here.
-
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -14,9 +11,7 @@ use crate::payments::{self, AttemptStatus, Outcome, RefundStatus};
 /// Processes one stored provider event (payload `{"id": <provider_events.id>}`).
 pub const EVENT_JOB: &str = "payments.provider_event";
 
-/// A message whose signature was checked.
 pub(crate) struct Message {
-    /// Unique at the provider: the same id again is the same message.
     pub id: String,
     pub kind: String,
     pub account: Option<String>,
@@ -24,7 +19,6 @@ pub(crate) struct Message {
     pub payload: Value,
 }
 
-/// Stores a message and enqueues its processing. `false`: it was stored before.
 pub(crate) async fn store(
     db: &sqlx::PgPool,
     provider: ProviderKind,
@@ -158,7 +152,6 @@ async fn finish(
 pub(crate) struct PaymentReport<'a> {
     pub kind: &'a str,
     pub attempt_id: Uuid,
-    /// The provider's own reference of the payment.
     pub payment: &'a str,
     pub amount_minor: i64,
     pub currency: &'a str,
@@ -188,8 +181,6 @@ pub(crate) async fn payment_reported(
         return Ok(Processed::Rejected(format!("not a {name} attempt")));
     }
     let Some(stored) = a.provider_ref.as_deref() else {
-        // The reference is stored right after the provider makes it, before the customer can pay;
-        // an event racing that write is retried (the job backs off) instead of being lost.
         return Err(Error::Conflict {
             code: "provider_ref_pending",
             detail: "the attempt does not know its payment at the provider yet".into(),
@@ -215,7 +206,6 @@ pub(crate) async fn payment_reported(
 }
 
 pub(crate) struct RefundReport<'a> {
-    /// Our id, unless the refund was made at the provider.
     pub refund_id: Option<Uuid>,
     pub reference: &'a str,
     pub payment: &'a str,
@@ -225,8 +215,6 @@ pub(crate) struct RefundReport<'a> {
     pub made_at: Option<DateTime<Utc>>,
 }
 
-/// Our refund moves to the provider's state; a refund made at the provider (its dashboard)
-/// enters the ledger. The order's payment state then follows the ledger.
 pub(crate) async fn refund_reported(
     tx: &mut TenantTx,
     provider: ProviderKind,

@@ -1,7 +1,3 @@
-//! What a payment provider has to do for an order. A provider is one variant and one folder; the
-//! compiler asks for every answer below. No call here takes a transaction, and every `Err` means
-//! that the outcome is unknown: a refusal is an answer of its own.
-
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -15,12 +11,10 @@ pub enum ProviderKind {
     Stripe,
 }
 
-/// A provider with the shop's present account.
 pub(crate) enum Connection {
     Stripe(stripe::Connection),
 }
 
-/// One attempt to be paid. Starting it again gives the same payment.
 #[derive(Debug, Clone)]
 pub struct Start {
     pub tenant_id: Uuid,
@@ -30,15 +24,12 @@ pub struct Start {
     pub currency: String,
     pub description: String,
     pub platform_fee_bps: i32,
-    /// Relative path on the checkout origin to come back to (the order page).
     pub return_path: String,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
 pub(crate) enum Cancel {
-    /// Nobody can pay it any more.
     Cancelled,
-    /// The customer is paying or has paid.
     TooLate,
 }
 
@@ -49,7 +40,6 @@ pub(crate) struct Payout {
 
 pub(crate) enum Sent {
     Accepted(Payout),
-    /// Surely not made, with the provider's reason.
     Refused(String),
 }
 
@@ -64,7 +54,6 @@ impl MethodKind {
 }
 
 impl MethodKind {
-    /// Where refunded money arrives, in the words of the e-mails.
     pub(crate) fn refunded_to(self, iban: Option<&str>) -> &'static str {
         match self {
             Self::Stripe => "card",
@@ -77,7 +66,6 @@ impl MethodKind {
 impl ProviderKind {
     pub const ALL: [Self; 1] = [Self::Stripe];
 
-    /// Stored with refunds, events and activity.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
@@ -103,7 +91,6 @@ impl ProviderKind {
         }
     }
 
-    /// `None` without a key in this installation or without an account of the shop.
     pub(crate) async fn connect(
         self,
         tx: &mut TenantTx,
@@ -116,7 +103,6 @@ impl ProviderKind {
         })
     }
 
-    /// The shop a message belongs to, by the account it names.
     pub(crate) async fn tenant_of(
         self,
         db: &sqlx::PgPool,
@@ -137,7 +123,6 @@ impl ProviderKind {
         }
     }
 
-    /// Why new payments cannot be taken now.
     pub(crate) async fn not_ready(
         self,
         tx: &mut TenantTx,
@@ -154,10 +139,13 @@ impl ProviderKind {
 }
 
 impl Connection {
-    /// `known` is the reference an earlier start of the attempt stored.
-    pub async fn start(&self, attempt: &Start, known: Option<&str>) -> Result<Intent, Error> {
+    pub async fn start(
+        &self,
+        attempt: &Start,
+        stored_reference: Option<&str>,
+    ) -> Result<Intent, Error> {
         match self {
-            Self::Stripe(c) => c.start(attempt, known).await,
+            Self::Stripe(c) => c.start(attempt, stored_reference).await,
         }
     }
 
@@ -178,7 +166,6 @@ impl Connection {
         }
     }
 
-    /// `None`: the provider surely never got this refund.
     pub async fn find_refund(
         &self,
         payment: &str,

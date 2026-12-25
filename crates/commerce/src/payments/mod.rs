@@ -737,7 +737,6 @@ fn unavailable() -> Error {
     Error::Unavailable("this payment method is not available".into())
 }
 
-/// A payment the customer can still make at its provider.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OpenPayment {
     provider: ProviderKind,
@@ -770,7 +769,6 @@ pub(crate) async fn open_payments(
     Ok(open)
 }
 
-/// Returns once nobody can pay any of them; `409 payment_in_progress` when one is being paid.
 pub(crate) async fn cancel_payments(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1143,8 +1141,7 @@ pub struct RefundDetails {
 
 /// Records a refund of `amount_minor` of a successful attempt under the (locked) order: the
 /// balance is reserved (pending refunds count), bank/COD refunds are recorded as done and
-/// settled. Returns the refund id and whether it was manual (a provider's refund still has to be
-/// submitted with [`submit_refund`] after the commit).
+/// settled.
 pub(crate) async fn record_refund(
     tx: &mut TenantTx,
     order: &mut orders::OrderRow,
@@ -1229,8 +1226,6 @@ pub(crate) async fn record_refund(
     Ok((id, manual))
 }
 
-/// Repeats a `pending` refund at its provider with the same id (after an ambiguous failure or a
-/// crash between recording and sending it).
 pub async fn retry_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1246,8 +1241,6 @@ pub async fn retry_refund(
     submit_refund(db, payments, tenant_id, refund_id).await
 }
 
-/// Asks the provider what became of a `pending` refund. Never sends one, not even a refund the
-/// provider does not know.
 pub(crate) async fn check_refund(
     db: &sqlx::PgPool,
     payments: &Payments,

@@ -25,13 +25,13 @@ impl Connection {
         self.account.ready && self.account.livemode == self.client.livemode()
     }
 
-    pub async fn start(&self, a: &Start, known: Option<&str>) -> Result<Intent, Error> {
+    pub async fn start(&self, a: &Start, stored_reference: Option<&str>) -> Result<Intent, Error> {
         if !self.ready() {
             return Err(unavailable());
         }
         let (s, account) = (&self.client, &self.account.account_id);
         // A stored intent is reused (the idempotency key expires after 24 h).
-        let pi = match known {
+        let pi = match stored_reference {
             Some(id) if s.simulator() => PaymentIntent {
                 id: id.to_owned(),
                 client_secret: None,
@@ -77,7 +77,6 @@ impl Connection {
         let account = &self.account.account_id;
         match self.client.refund(account, intent, amount_minor, id).await {
             Ok(refund) => Ok(Sent::Accepted(payout(refund))),
-            // The client answers `Conflict` only for a definite refusal (see `Stripe::call`).
             Err(Error::Conflict { detail, .. }) => Ok(Sent::Refused(detail)),
             Err(unknown) => Err(unknown),
         }

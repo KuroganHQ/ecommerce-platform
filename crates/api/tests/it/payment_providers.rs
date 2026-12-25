@@ -1,6 +1,3 @@
-//! What every payment provider has to pass, seen from the shop: refused, silent, late, twice and
-//! in the wrong order. A new method does not compile here until it names its stand-in.
-
 use std::sync::Arc;
 
 use axum::http::StatusCode;
@@ -132,7 +129,6 @@ impl StandIn {
         }
     }
 
-    /// Sends a signed message and says whether it was new.
     async fn says(self, c: &Ctx, message: &str, attempt: &Value, news: News) -> bool {
         match self {
             Self::Stripe => {

@@ -537,8 +537,7 @@ pub(crate) async fn prepare(
     })
 }
 
-/// Pays a prepared refund out (a provider outside any transaction; bank/COD were recorded as done)
-/// and finalizes it. A rejected payout is an error and leaves no credit note.
+/// A rejected payout is an error and leaves no credit note.
 pub(crate) async fn complete(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
