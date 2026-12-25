@@ -91,7 +91,6 @@ impl Connection {
     }
 
     pub async fn start(&self, db: &sqlx::PgPool, start: &Start) -> Result<NextAction, Error> {
-        settle::will_be_asked(db, start).await?;
         loop {
             let link = match start::turn(db, start).await? {
                 Turn::Link(link) => {
@@ -105,6 +104,7 @@ impl Connection {
                     }
                 }
                 Turn::Mine(number) => {
+                    settle::will_be_asked(db, start).await?;
                     let made = self.create(start).await;
                     start::store(db, start, number, made).await?
                 }

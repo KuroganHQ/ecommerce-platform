@@ -58,7 +58,7 @@ pub(super) fn seen(order: &Value) -> Seen {
 pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
     sqlx::query!(
-        "UPDATE payment_attempts SET ask_at = now() + interval '2 minutes'
+        "UPDATE payment_attempts SET asked_since = now(), ask_at = now() + interval '2 minutes'
          WHERE id = $1 AND status = 'pending' AND provider_ref IS NULL",
         start.attempt_id
     )
@@ -101,14 +101,14 @@ pub(crate) async fn settle(
         "UPDATE payment_attempts SET ask_at = CASE
              WHEN final_at IS NOT NULL THEN NULL
              WHEN capture_asked_at IS NOT NULL THEN CASE
-                 WHEN created_at > now() - interval '1 hour' THEN now() + interval '5 minutes'
-                 WHEN created_at > now() - interval '1 day' THEN now() + interval '1 hour'
-                 WHEN created_at > now() - interval '8 days' THEN now() + interval '288 minutes'
+                 WHEN asked_since > now() - interval '1 hour' THEN now() + interval '5 minutes'
+                 WHEN asked_since > now() - interval '1 day' THEN now() + interval '1 hour'
+                 WHEN asked_since > now() - interval '8 days' THEN now() + interval '288 minutes'
              END
-             WHEN created_at > now() - interval '10 minutes'
-                 THEN created_at + interval '10 minutes'
-             WHEN created_at > now() - interval '30 minutes'
-                 THEN created_at + interval '30 minutes'
+             WHEN asked_since > now() - interval '10 minutes'
+                 THEN asked_since + interval '10 minutes'
+             WHEN asked_since > now() - interval '30 minutes'
+                 THEN asked_since + interval '30 minutes'
          END
          WHERE id = $1",
         attempt_id
@@ -152,7 +152,8 @@ async fn may_capture(db: &sqlx::PgPool, tenant: Uuid, attempt_id: Uuid) -> Resul
     }
     let marked = sqlx::query!(
         "UPDATE payment_attempts
-         SET capture_asked_at = now(), ask_at = now() + interval '5 minutes'
+         SET capture_asked_at = now(), ask_at = now() + interval '5 minutes',
+             asked_since = CASE WHEN capture_asked_at IS NULL THEN now() ELSE asked_since END
          WHERE id = $1 AND final_at IS NULL
            AND (capture_asked_at IS NULL OR capture_asked_at < now() - interval '1 minute')",
         attempt_id

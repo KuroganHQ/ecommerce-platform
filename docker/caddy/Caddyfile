@@ -62,6 +62,9 @@ http://mocks.localhost {
 	handle /payu/pay/* {
 		reverse_proxy mocks:4010
 	}
+	handle /paypal/checkoutnow {
+		reverse_proxy mocks:4010
+	}
 	handle /tatrapay/v1/auth* {
 		reverse_proxy mocks:4010
 	}

@@ -165,7 +165,8 @@ pub async fn configure(
     if let Some(payment) = in_use.iter().find(moved) {
         return Err(payu::connection::in_use(payment));
     }
-    let other_client = stored.0.get("client_id") != settings.0.get("client_id");
+    let had = stored.0.get("client_id");
+    let other_client = had.is_some() && had != settings.0.get("client_id");
     if other_client {
         every_payment_is_final(tx, kind).await?;
     }

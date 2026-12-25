@@ -1,8 +1,6 @@
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE carrier_accounts
-    DROP CONSTRAINT carrier_accounts_check_part_check,
-    ADD CONSTRAINT carrier_accounts_check_part_check CHECK (check_part ~ '^[A-Z_]{3,20}$'),
     ADD COLUMN hook_id text CHECK (hook_id ~ '^[A-Za-z0-9]{1,64}$'),
     ADD COLUMN hook_hash bytea CHECK (octet_length(hook_hash) = 32),
     ADD CONSTRAINT carrier_accounts_hook_check CHECK ((hook_id IS NULL) = (hook_hash IS NULL));
@@ -24,9 +22,12 @@ ALTER TABLE payment_attempts DROP CONSTRAINT payment_attempts_method_check,
     ADD CONSTRAINT payment_attempts_method_check CHECK
         (method IN ('stripe', 'payu', 'tatrapay', 'paypal', 'bank_transfer', 'cod', 'fake')),
     ADD COLUMN capture_asked_at timestamptz,
+    ADD COLUMN asked_since timestamptz,
     ADD COLUMN capture_id text;
 COMMENT ON COLUMN payment_attempts.capture_asked_at IS
     'When PayPal was last asked to take the money; never set once final_at closed the attempt.';
+COMMENT ON COLUMN payment_attempts.asked_since IS
+    'From when the questions to PayPal are spread: its order was made, later its money asked for.';
 COMMENT ON COLUMN payment_attempts.capture_id IS
     'The ID PayPal gave to the money it took; refunds go by it.';
 
