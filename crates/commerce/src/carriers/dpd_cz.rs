@@ -484,8 +484,11 @@ pub(crate) async fn track(
         .into_iter()
         .find(|state| has(*state))
         .unwrap_or(Tracked::Announced);
-    let words = events.iter().max_by_key(|e| &e.created_at);
-    let words = words.map_or("", |e| e.status.description.as_str());
+    let last = events.iter().max_by_key(|e| &e.created_at);
+    let words = match state {
+        Tracked::Returned => "returned to sender",
+        _ => last.map_or("", |e| e.status.description.as_str()),
+    };
     Ok((state, words.chars().take(200).collect()))
 }
 
