@@ -1,6 +1,7 @@
 import { Alert, Button, Checkbox, Dialog, TextField } from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -32,7 +33,7 @@ export function RefundDialog(props: {
   onClose: () => void;
 }) {
   const refresh = useFulfillmentRefresh();
-  const rows = createMemo(() =>
+  const [rows, setRows] = createSignal(
     props.order.lines.flatMap((line) => {
       if (!props.chosen) return [line];
       const left = props.chosen.lines?.find((l) => l.order_line_id === line.id)?.quantity;
@@ -48,10 +49,13 @@ export function RefundDialog(props: {
   });
   const set = (patch: Partial<RefundForm>) => setForm({ ...form(), ...patch });
   const everything = () =>
-    set({
-      quantities: props.order.lines.map((line) => String(line.quantity)),
-      shipping: props.order.shipping_total.amount_minor > 0,
-      paymentFee: props.order.payment_fee.amount_minor > 0,
+    batch(() => {
+      setRows(props.order.lines);
+      set({
+        quantities: props.order.lines.map((line) => String(line.quantity)),
+        shipping: props.order.shipping_total.amount_minor > 0,
+        paymentFee: props.order.payment_fee.amount_minor > 0,
+      });
     });
   const [preview, setPreview] = createSignal<{ signature: string; plan: Schemas["RefundPlan"] }>();
   const [previewError, setPreviewError] = createSignal<unknown>();

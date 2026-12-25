@@ -115,11 +115,12 @@ async function mailedLink(to: string, since: Date, pattern: RegExp): Promise<str
 export async function expectAccessible(
   page: Page,
   name: string,
-  { withoutFrame }: { withoutFrame?: string } = {},
+  { withoutFrame, within }: { withoutFrame?: string; within?: string } = {},
 ): Promise<void> {
   await expect(page.locator("body"), `${name}: every text got its values`).not.toContainText("{{");
   const scan = new AxeBuilder({ page });
   if (withoutFrame) scan.exclude(`iframe[title="${withoutFrame}"]`);
+  if (within) scan.include(within);
   const result = await scan
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

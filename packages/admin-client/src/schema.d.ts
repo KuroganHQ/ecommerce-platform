@@ -11467,6 +11467,8 @@ export interface components {
             iban?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description The payout failed and can be tried again: the customer still has to get this money. */
+            owed: boolean;
             reason?: string | null;
             /** @description `pending`, `succeeded`, `failed`. */
             status: string;

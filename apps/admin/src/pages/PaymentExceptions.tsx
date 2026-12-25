@@ -31,10 +31,12 @@ import {
 import { orderSide, TxOrigin } from "./BankTransactions.tsx";
 
 export function problemText(
-  exception: string | null | undefined,
+  order: Pick<Schemas["OrderView"], "exception" | "status">,
   money: Schemas["ExceptionMoney"],
 ): string {
-  const kind = exception === "duplicate_payment" ? "duplicate_payment" : "late_payment";
+  const unpaid = order.status === "cancelled" || order.status === "pending";
+  const late = unpaid ? "late_payment" : "late_change";
+  const kind = order.exception === "duplicate_payment" ? "duplicate_payment" : late;
   const onItsWay =
     money.on_its_way.amount_minor > 0
       ? t("pay.onItsWay", { amount: viewMoney(money.on_its_way) })
@@ -179,7 +181,7 @@ function OrderCase(props: { order: Schemas["AdminOrderSummary"] }) {
           <Show when={props.order.exception_money}>
             {(money) => (
               <p>
-                {problemText(props.order.exception, money())}{" "}
+                {problemText(props.order, money())}{" "}
                 <Show when={problemState(money()) === "by_hand"}>
                   <TransferLink number={props.order.number} />
                 </Show>
@@ -201,7 +203,7 @@ function OrderCase(props: { order: Schemas["AdminOrderSummary"] }) {
                 <ResolveOrderException
                   orderId={props.order.id}
                   state={problemState(money())}
-                  text={problemText(props.order.exception, money())}
+                  text={problemText(props.order, money())}
                 />
               </div>
             </>

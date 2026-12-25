@@ -45174,6 +45174,7 @@
           "id",
           "amount",
           "status",
+          "owed",
           "created_by",
           "created_at"
         ],
@@ -45213,6 +45214,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "owed": {
+            "type": "boolean",
+            "description": "The payout failed and can be tried again: the customer still has to get this money."
           },
           "reason": {
             "type": [

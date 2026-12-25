@@ -4,6 +4,7 @@ import { createSignal, For, type JSX, Show } from "solid-js";
 import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { plainRefusalOf } from "../lib/order-items.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { QueryState } from "./Page.tsx";
 
@@ -67,13 +68,16 @@ export function TranslationFields(props: {
 }
 
 export function ApiProblem(props: { error: unknown }) {
+  const text = () => {
+    const known = plainRefusalOf(props.error);
+    if (known) return t(`orderItems.refused.${known}`);
+    return props.error instanceof ApiError && props.error.detail
+      ? props.error.detail
+      : errorMessage(props.error);
+  };
   return (
     <Show when={Boolean(props.error)}>
-      <Alert tone="error">
-        {props.error instanceof ApiError && props.error.detail
-          ? props.error.detail
-          : errorMessage(props.error)}
-      </Alert>
+      <Alert tone="error">{text()}</Alert>
     </Show>
   );
 }

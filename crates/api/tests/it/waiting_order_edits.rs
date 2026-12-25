@@ -854,6 +854,17 @@ impl Ctx {
             .collect()
     }
 
+    async fn owed(&self, id: Uuid) -> Vec<(String, bool)> {
+        let order = self.order(id).await;
+        let refunds = order["refunds"].as_array().unwrap().iter();
+        refunds
+            .map(|r| {
+                let status = r["status"].as_str().unwrap().to_owned();
+                (status, r["owed"] == json!(true))
+            })
+            .collect()
+    }
+
     async fn retry(&self, refund: Uuid) -> (StatusCode, Value) {
         self.as_owner(&format!("/admin/v1/refunds/{refund}/retry"), json!({}))
             .await
@@ -987,6 +998,153 @@ async fn a_failed_part_staff_paid_back_at_stripe_does_not_block_later_refunds(db
     let (status, body) = c.cancel(id).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(c.paid_back(id).await, [35_700, 25_100]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_part_is_owed_until_it_is_paid_again_here_or_at_stripe(db: PgPool) {
+    let c = setup(db).await;
+    for at_stripe in [false, true] {
+        let (id, order) = c.dearer_swap(20_000, 2).await;
+        let paid = order["attempts"].as_array().unwrap().last().unwrap();
+        let intent = paid["provider_ref"].as_str().unwrap();
+        let intent: &'static str = Box::leak(intent.to_owned().into_boxed_str());
+        let one = json!([{"order_line_id": line_id(&order, 1), "quantity": 1}]);
+        *c.stripe.refunds_of_intent_are.lock().unwrap() = Some((intent, "failed"));
+        c.refund(id, json!({"lines": one, "shipping": true})).await;
+        assert_eq!(
+            c.owed(id).await,
+            [("succeeded", false), ("failed", true)].map(owned)
+        );
+        let failed = c.refund_ids(id).await[1];
+        c.retry(failed).await;
+        assert_eq!(
+            c.owed(id).await,
+            [("succeeded", false), ("failed", true), ("failed", false)].map(owned)
+        );
+        *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+        if at_stripe {
+            let by_hand = json!({"id": "re_dashboard", "object": "refund", "amount": 20_000,
+                                 "payment_intent": intent, "currency": "czk",
+                                 "status": "succeeded"});
+            c.stripe_says("refund.created", by_hand).await;
+        } else {
+            assert_eq!(c.retry(failed).await.0, StatusCode::OK);
+        }
+        assert_eq!(
+            c.owed(id).await,
+            [
+                ("succeeded", false),
+                ("failed", false),
+                ("failed", false),
+                ("succeeded", false)
+            ]
+            .map(owned)
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_part_paid_back_at_stripe_is_not_paid_a_second_time(db: PgPool) {
+    let c = setup(db).await;
+    let (id, order) = c.dearer_swap(20_000, 4).await;
+    let paid = order["attempts"].as_array().unwrap().last().unwrap();
+    let intent = paid["provider_ref"].as_str().unwrap();
+    let intent: &'static str = Box::leak(intent.to_owned().into_boxed_str());
+    let one = json!([{"order_line_id": line_id(&order, 1), "quantity": 1}]);
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some((intent, "failed"));
+    c.refund(id, json!({"lines": one, "shipping": true})).await;
+    let failed = c.refund_ids(id).await[1];
+    assert!(c.owed(id).await[1].1);
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+    let by_hand = |id: &str, amount: i64| {
+        json!({"id": id, "object": "refund", "amount": amount, "payment_intent": intent,
+               "currency": "czk", "status": "succeeded"})
+    };
+    c.stripe_says("refund.created", by_hand("re_other", 100))
+        .await;
+    assert!(c.owed(id).await[1].1);
+    c.stripe_says("refund.updated", by_hand("re_same", 20_000))
+        .await;
+    assert!(c.owed(id).await.iter().all(|(_, owed)| !owed));
+    let (status, body) = c.retry(failed).await;
+    assert_eq!((status, &body["code"]), (CONFLICT, &json!("not_retryable")));
+    assert_eq!(c.paid_back(id).await, [7_900, 20_100]);
+    let (status, body) = c.refund(id, json!({"lines": one})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn one_payment_back_at_stripe_settles_one_of_two_failed_refunds(db: PgPool) {
+    let c = setup(db).await;
+    c.price(1, 12_900).await;
+    let id = c.sell("stripe").await;
+    let order = c.order(id).await;
+    let paid = order["attempts"].as_array().unwrap().last().unwrap();
+    let says = |id: &str, status: &str, ours: Value| {
+        json!({"id": id, "object": "refund", "payment_intent": paid["provider_ref"],
+               "amount": 12_900, "currency": "czk", "status": status, "metadata": ours})
+    };
+    for (line, kind) in ["refund.updated", "charge.refund.updated"]
+        .into_iter()
+        .enumerate()
+    {
+        let one = json!([{"order_line_id": line_id(&order, line), "quantity": 1}]);
+        let (status, body) = c.refund(id, json!({"lines": one})).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let ours = json!({"refund_id": body["refund"]["id"]});
+        c.stripe_says(kind, says(&format!("re_{line}"), "failed", ours))
+            .await;
+    }
+    assert_eq!(c.owed(id).await, [("failed", true); 2].map(owned));
+    c.stripe_says(
+        "refund.created",
+        says("re_dashboard", "succeeded", json!({})),
+    )
+    .await;
+    assert_eq!(
+        c.owed(id).await,
+        [("failed", false), ("failed", true), ("succeeded", false)].map(owned)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_older_return_at_stripe_told_late_does_not_pay_a_newer_failed_refund(db: PgPool) {
+    let c = setup(db).await;
+    c.price(1, 12_900).await;
+    let id = c.sell("stripe").await;
+    let order = c.order(id).await;
+    let paid = order["attempts"].as_array().unwrap().last().unwrap();
+    let before = (chrono::Utc::now() - chrono::Duration::minutes(5)).timestamp();
+    let says = |id: &str, status: &str, more: Value| {
+        let mut refund = json!({"id": id, "object": "refund", "amount": 12_900, "currency": "czk",
+                                "payment_intent": paid["provider_ref"], "status": status});
+        let fields = refund.as_object_mut().unwrap();
+        fields.extend(more.as_object().unwrap().clone());
+        refund
+    };
+    let one = json!([{"order_line_id": line_id(&order, 1), "quantity": 1}]);
+    let (_, body) = c.refund(id, json!({"lines": one})).await;
+    let ours = body["refund"]["id"].clone();
+    let failed = says(
+        "re_ours",
+        "failed",
+        json!({"metadata": {"refund_id": ours}}),
+    );
+    c.stripe_says("refund.failed", failed).await;
+    assert_eq!(c.owed(id).await, [("failed", true)].map(owned));
+    let returned = says("re_dashboard", "succeeded", json!({"created": before}));
+    c.stripe_says("refund.created", returned).await;
+    assert_eq!(
+        c.owed(id).await,
+        [("succeeded", false), ("failed", true)].map(owned)
+    );
+    let ours = ours.as_str().unwrap().parse().unwrap();
+    assert_eq!(c.retry(ours).await.0, StatusCode::OK);
+    assert_eq!(c.paid_back(id).await, [25_800]);
+}
+
+fn owned((status, owed): (&str, bool)) -> (String, bool) {
+    (status.to_owned(), owed)
 }
 
 #[sqlx::test(migrations = "../../migrations")]

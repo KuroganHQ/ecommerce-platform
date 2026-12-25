@@ -17,6 +17,7 @@ import {
 import { RefundException } from "../components/order/RefundException.tsx";
 import { useHashTarget, viewMoney } from "../components/order/shared.tsx";
 import { TakenByStaff } from "../components/order/TakenByStaff.tsx";
+import { WaitingChange } from "../components/order/WaitingChange.tsx";
 import { WithdrawalList } from "../components/order/WithdrawalList.tsx";
 import { QueryState } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
@@ -33,9 +34,6 @@ const problemTones: Record<ProblemState, Tone> = {
   returned: "success",
 };
 
-const problem = (order: Schemas["OrderView"], money: Schemas["ExceptionMoney"]) =>
-  problemText(order.exception, money);
-
 export default function OrderDetail() {
   const params = useParams();
   const query = createQuery(() => ({
@@ -47,8 +45,10 @@ export default function OrderDetail() {
         }),
       ),
     refetchOnWindowFocus: "always",
-    refetchInterval: (q) =>
-      q.state.data?.invoices.some((invoice) => !invoice.pdf_ready) ? 5_000 : false,
+    refetchInterval: (q) => {
+      if (q.state.data?.invoices.some((invoice) => !invoice.pdf_ready)) return 5_000;
+      return q.state.data?.order.payment.change ? 15_000 : false;
+    },
   }));
   const { can } = useMembership();
   const steps = (data: Schemas["AdminOrder"]) => orderSteps(data, can("admin"));
@@ -79,7 +79,7 @@ export default function OrderDetail() {
                     {(money) => (
                       <Alert
                         tone={problemTones[problemState(money())]}
-                        title={problem(data().order, money())}
+                        title={problemText(data().order, money())}
                         actions={
                           can("admin") && problemState(money()) !== "on_its_way" ? (
                             <>
@@ -93,7 +93,7 @@ export default function OrderDetail() {
                               <ResolveOrderException
                                 orderId={data().order.id}
                                 state={problemState(money())}
-                                text={problem(data().order, money())}
+                                text={problemText(data().order, money())}
                               />
                             </>
                           ) : undefined
@@ -106,6 +106,7 @@ export default function OrderDetail() {
                     )}
                   </Show>
                   <TakenByStaff data={data()} />
+                  <WaitingChange data={data()} />
                   <Show when={data().order.notes}>
                     {(note) => (
                       <Alert tone="info" title={t("orders.customerNote")}>

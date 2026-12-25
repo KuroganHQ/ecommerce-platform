@@ -19,6 +19,7 @@ import { safeDownloadUrl } from "../../lib/fulfillment.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
+  cameTooLate,
   companyNumbers,
   isErased,
   paymentState,
@@ -35,6 +36,7 @@ import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
+import { BeforeAndAfter, ChangedItems } from "./ChangedItems.tsx";
 import { ChangeItems } from "./ItemsDialog.tsx";
 import {
   adminMoney,
@@ -282,6 +284,7 @@ const reasonText = (reason: NonNullable<ReturnType<typeof refundReason>>) =>
 
 export function Refunds(props: Data) {
   const note = (id: string) => props.data.invoices.find((i) => i.id === id)?.number;
+  const changePaid = () => props.data.attempts.some((a) => a.edit_id && a.status === "succeeded");
   return (
     <Card id="refunds" class={afterDelivery} title={t("fulfillment.refunds")} padding="none">
       <ul class="divide-y divide-border">
@@ -293,6 +296,12 @@ export function Refunds(props: Data) {
                   <span class="figures font-semibold text-heading">{viewMoney(refund.amount)}</span>
                   <FulfillmentState value={refund.status} />
                 </p>
+                <Show when={refund.owed}>
+                  <p>
+                    {t("orderItems.owed")}{" "}
+                    <Show when={changePaid()}>{t("orderItems.othersWait")}</Show>
+                  </p>
+                </Show>
                 <Show when={refundReason(refund)}>
                   {(reason) => <p class="break-words">{reasonText(reason())}</p>}
                 </Show>
@@ -430,6 +439,14 @@ const orderMoney = (order: Schemas["OrderView"], minor: number) =>
 
 export function Timeline(props: Data) {
   const actorName = useActorName();
+  const kept = new Map<string, TimelineEntry>();
+  const entries = () =>
+    timeline(props.data).map((entry) => {
+      const key = JSON.stringify(entry);
+      const same = kept.get(key) ?? entry;
+      kept.set(key, same);
+      return same;
+    });
   const title = (entry: TimelineEntry) =>
     t(`orderEvents.${entry.key}`, {
       amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
@@ -440,7 +457,7 @@ export function Timeline(props: Data) {
     <Card class={afterDelivery} title={t("orders.events")}>
       <OrderNote orderId={props.data.order.id} />
       <ol class="mt-5 flex flex-col">
-        <For each={timeline(props.data)}>
+        <For each={entries()}>
           {(entry) => (
             <li class="relative border-l-2 border-border pb-4 pl-4 text-sm last:border-transparent last:pb-0">
               <span
@@ -477,6 +494,20 @@ export function Timeline(props: Data) {
               </Show>
               <Show when={entry.detail}>
                 {(detail) => <Detail entry={entry} text={detail()} />}
+              </Show>
+              <Show when={entry.change}>
+                {(change) => (
+                  <>
+                    <ChangedItems added={change().added} removed={change().removed} />
+                    <p class="figures">
+                      {t("orderItems.totals", {
+                        before: orderMoney(props.data.order, change().from),
+                        after: orderMoney(props.data.order, change().to),
+                      })}
+                    </p>
+                    <BeforeAndAfter before={change().before} after={change().after} />
+                  </>
+                )}
               </Show>
               <p class="text-xs text-muted-foreground">
                 {actorName(entry)} · <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
@@ -685,15 +716,18 @@ export function Payment(props: Data & { cash?: CashStep }) {
       payment_status: payment().status,
       payment_method: payment().method,
     });
-  const last = () => props.data.attempts.at(-1);
+  const last = () => props.data.attempts.findLast((a) => !a.edit_id);
   const cash = () => props.data.attempts.findLast((a) => a.method === "cod");
-  const transferred = () => props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
-  const gap = () => {
-    const [came, due] = [transferred(), last()];
-    return came && due && props.data.order.exception !== "late_payment"
-      ? transferGap(came.amount_minor, due.amount_minor)
-      : undefined;
-  };
+  const transferred = () =>
+    props.data.attempts
+      .filter((a) => a === last() || (a.edit_id && a.status === "succeeded"))
+      .flatMap((due) =>
+        props.data.transfers
+          .filter((tx) => tx.attempt_id === due.id)
+          .map((came) => ({ due, came })),
+      );
+  const gap = (came: number, due: Schemas["Attempt"]) =>
+    cameTooLate(props.data, due) ? undefined : transferGap(came, due.amount_minor);
   return (
     <Card class={afterDelivery} title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
@@ -706,12 +740,12 @@ export function Payment(props: Data & { cash?: CashStep }) {
             <dt>{t("pay.vs")}</dt>
             <dd class="figures">{last()?.variable_symbol}</dd>
           </Show>
-          <Show when={transferred()}>
-            {(came) => (
+          <For each={transferred()}>
+            {({ came, due }) => (
               <>
                 <dt>{t("orders.received")}</dt>
-                <dd class="figures">{orderMoney(props.data.order, came().amount_minor)}</dd>
-                <Show when={gap()}>
+                <dd class="figures">{orderMoney(props.data.order, came.amount_minor)}</dd>
+                <Show when={gap(came.amount_minor, due)}>
                   {(gap) => (
                     <dd class="figures col-span-2 text-xs text-muted-foreground">
                       {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
@@ -720,7 +754,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
                 </Show>
               </>
             )}
-          </Show>
+          </For>
           <Show when={cash()}>
             {(attempt) => (
               <>

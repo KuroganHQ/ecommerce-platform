@@ -304,13 +304,11 @@ describe("assigning a transfer to a cancelled order", () => {
 });
 
 describe("refund action", () => {
-  const credited = "n1";
-  it("only a failed refund is tried again, a pending one is asked about", () => {
-    expect(refundAction({ status: "pending" })).toBe("check");
-    expect(refundAction({ status: "failed", credit_note_id: credited })).toBe("retry");
-    expect(refundAction({ status: "failed", edit_id: "e1" })).toBe("retry");
-    expect(refundAction({ status: "failed" })).toBeUndefined();
-    expect(refundAction({ status: "succeeded", credit_note_id: credited })).toBeUndefined();
+  it("only a failed refund that is still owed is tried again, a pending one is asked about", () => {
+    expect(refundAction({ status: "pending", owed: false })).toBe("check");
+    expect(refundAction({ status: "failed", owed: true })).toBe("retry");
+    expect(refundAction({ status: "failed", owed: false })).toBeUndefined();
+    expect(refundAction({ status: "succeeded", owed: false })).toBeUndefined();
   });
 });
 
@@ -467,6 +465,99 @@ describe("timeline", () => {
     });
     expect(entry).toMatchObject({ key: "exception_refunded", amount: 158_000 });
     expect(entry?.detail).toBeUndefined();
+  });
+  const piece = (name: string, quantity = 1, options_label = "") => ({
+    sku: name,
+    name,
+    options_label,
+    quantity,
+    total: { amount_minor: 1, currency: "CZK", formatted: "" },
+  });
+  const [shirt, cap] = [piece("Shirt", 2), piece("Cap", 1, "Blue")];
+  const shown = (name: string, quantity: number) => ({ name, quantity });
+  const summary = {
+    edit_id: "e1",
+    added: [cap],
+    removed: [],
+    before: [shirt],
+    after: [shirt, cap],
+    old_total_minor: 20_000,
+    new_total_minor: 35_000,
+    currency: "CZK",
+  };
+  const totals = { edit_id: "e1", old_total_minor: 20_000, new_total_minor: 35_000 };
+
+  it("lists the items and totals before and after a change", () => {
+    const [entry] = timeline({
+      order,
+      events: [event("items_changed", summary)],
+      attempts: [],
+      transfers: [],
+    });
+    expect(entry).toMatchObject({ key: "items_changed", warning: false });
+    expect(entry?.change).toEqual({
+      added: [shown("Cap, Blue", 1)],
+      removed: [],
+      before: [shown("Shirt", 2)],
+      after: [shown("Shirt", 2), shown("Cap, Blue", 1)],
+      from: 20_000,
+      to: 35_000,
+    });
+  });
+  it("shows a change from before the lists were stored with what it has", () => {
+    const { before: _before, after: _after, edit_id: _edit, ...old } = summary;
+    const read = (data: unknown) =>
+      timeline({
+        order,
+        events: [event("items_changed", data)],
+        attempts: [],
+        transfers: [],
+      })[0]?.change;
+    expect(read(old)).toEqual({
+      added: [shown("Cap, Blue", 1)],
+      removed: [],
+      before: [],
+      after: [],
+      from: 20_000,
+      to: 35_000,
+    });
+    expect(read(null)).toBeUndefined();
+    expect(read({})).toBeUndefined();
+  });
+  it("says how a change that waited for money ended, each with its own items", () => {
+    const next = { ...summary, edit_id: "e2", added: [shirt] };
+    const entries = timeline({
+      order,
+      events: [
+        event("change_waiting", summary),
+        event("change_expired", totals),
+        event("change_waiting", next),
+        event("change_dropped", { ...totals, edit_id: "e2" }),
+        event("change_waiting", { ...summary, edit_id: "e3" }),
+        event("items_changed", { ...summary, edit_id: "e3" }),
+        event("items_changed", { ...summary, edit_id: "e4" }),
+      ],
+      attempts: [],
+      transfers: [],
+    });
+    expect(entries.map((e) => [e.key, e.change?.added[0]?.name])).toEqual([
+      ["items_changed", "Cap, Blue"],
+      ["change_paid", "Cap, Blue"],
+      ["change_waiting", "Cap, Blue"],
+      ["change_dropped", "Shirt"],
+      ["change_waiting", "Shirt"],
+      ["change_expired", "Cap, Blue"],
+      ["change_waiting", "Cap, Blue"],
+    ]);
+  });
+  it("money for a change that ended did not come after a cancelled order", () => {
+    const late = event("exception", { exception: "late_payment" });
+    const ended = [event("change_waiting", summary), event("change_expired", totals)];
+    expect(keys([...ended, late])[0]).toBe("late_change_payment");
+    expect(keys([event("status_changed", { to: "cancelled" }), late])[0]).toBe("late_payment");
+    expect(keys([...ended, event("status_changed", { to: "cancelled" }), late])[0]).toBe(
+      "late_payment",
+    );
   });
   it("shows the address before a change", () => {
     const [entry] = timeline({

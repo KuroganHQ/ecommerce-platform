@@ -57,7 +57,6 @@ const itemRefusals = [
 ] as const;
 const refusals = [
   ...itemRefusals,
-  "total_higher",
   "last_item",
   "nothing_to_change",
   "order_changed",
@@ -78,11 +77,27 @@ const refusals = [
   "iban_required",
   "invalid_iban",
   "insufficient_role",
+  "change_waiting",
+  "refund_part_failed",
+  "bank_account_missing",
+  "change_ended",
 ] as const;
 export type Refusal = (typeof refusals)[number];
 
 export const refusalOf = (error: unknown): Refusal | undefined =>
   error instanceof ApiError ? refusals.find((code) => code === error.code) : undefined;
+
+const plainEverywhere: readonly Refusal[] = [
+  "change_waiting",
+  "refund_part_failed",
+  "payment_in_progress",
+  "change_ended",
+];
+
+export const plainRefusalOf = (error: unknown) => {
+  const code = refusalOf(error);
+  return code && plainEverywhere.includes(code) ? code : undefined;
+};
 
 export const itemRefusalOf = (error: unknown) =>
   itemRefusals.find((code) => code === refusalOf(error));
