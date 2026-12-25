@@ -51,6 +51,8 @@ RUN set -eu; \
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:54df941ed0d06a1bd95ef5e0ce391fd8d9f94b64782dc9a60062727849ee3f97 AS runtime
 COPY --from=builder /src/target/release/api /src/target/release/worker /usr/local/bin/
 COPY --from=typst /usr/local/bin/typst /usr/local/bin/typst
+# Without it glibc keeps the memory of every replaced list of pickup points.
+ENV MALLOC_MMAP_THRESHOLD_=131072
 USER nonroot:nonroot
 EXPOSE 8000
 CMD ["/usr/local/bin/api"]
