@@ -4,7 +4,6 @@ use axum::http::StatusCode;
 use commerce::carriers::Carriers;
 use commerce::fulfillment::{self, LabelInput};
 use commerce::invoicing::{Issued, prague};
-use commerce::order_edits as edits;
 use commerce::payments::bank;
 use commerce::payments::statements::{Statement, StatementLine};
 use serde_json::{Value, json};
@@ -97,7 +96,7 @@ impl Ctx {
         status
     }
 
-    async fn time_runs_out(&self, db: &PgPool, id: Uuid) {
+    pub(crate) async fn time_runs_out(&self, db: &PgPool, id: Uuid) {
         sqlx::raw_sql("GRANT UPDATE ON order_edits TO app_runtime")
             .execute(db)
             .await
@@ -105,6 +104,12 @@ impl Ctx {
         let past = "UPDATE order_edits SET expires_at = now() - interval '1 minute'
              WHERE order_id = $1 AND status = 'waiting'";
         self.sql(past, id).await;
+    }
+
+    async fn lapse(&self) -> Result<usize, platform::Error> {
+        let s = &self.pay.s;
+        commerce::payments::expire_due(&self.pay.runtime, &s.checkout.payments, &s.public_urls, 100)
+            .await
     }
 
     pub(crate) async fn drop_change(&self, id: Uuid, edit: &Value) -> (StatusCode, Value) {
@@ -342,10 +347,10 @@ async fn a_change_nobody_pays_lapses_once_and_late_money_goes_back(db: PgPool) {
     let id = c.sell("bank_transfer").await;
     let before = c.order(id).await;
     c.ask_for_more(id, &c.one_more()).await;
-    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 0);
+    assert_eq!(c.lapse().await.unwrap(), 0);
     c.time_runs_out(&db, id).await;
-    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 1);
-    assert_eq!(edits::expire_due(&c.pay.runtime, 100).await.unwrap(), 0);
+    assert_eq!(c.lapse().await.unwrap(), 1);
+    assert_eq!(c.lapse().await.unwrap(), 0);
     let after = c.order(id).await;
     assert_eq!(after["order"]["lines"], before["order"]["lines"]);
     assert_eq!(change_of(&after), &Value::Null);
@@ -391,7 +396,7 @@ async fn staff_drop_a_waiting_change_unless_the_customer_is_paying(db: PgPool) {
     );
 
     assert_eq!(c.open_from_email(attempt).await.0, StatusCode::OK);
-    c.stripe.becomes("pi_3", "succeeded");
+    c.stripe.becomes("pi_3", "processing");
     for (status, body) in [c.drop_change(id, &edit).await, c.cancel(id).await] {
         assert_eq!(
             (status, &body["code"]),
@@ -531,7 +536,7 @@ async fn a_payment_and_the_deadline_or_a_drop_at_the_same_moment_have_one_winner
             if dropped {
                 c.drop_change(id, &edit).await.0
             } else {
-                edits::expire_due(&c.pay.runtime, 100).await.unwrap();
+                c.lapse().await.unwrap();
                 StatusCode::NO_CONTENT
             }
         };

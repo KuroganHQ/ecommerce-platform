@@ -12201,12 +12201,20 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/WaitingChange",
-                "description": "A change of a paid order's items that takes effect once the customer pays the difference.\nWhile it waits, `attempt`, `can_retry`, `expires_at` and `bank_transfer` are about it."
+                "description": "A change of a paid order's items that takes effect once the customer pays the difference.\nWhile it waits, `attempt`, `can_retry`, `expires_at`, `checking_until` and\n`bank_transfer` are about it."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "checking_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set after `expires_at` while the provider is asked about a started payment: no new payment\ncan start, and the order or change expires at this time at the latest."
           },
           "expires_at": {
             "type": [

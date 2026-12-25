@@ -429,6 +429,20 @@ test("an unpaid order names the day it will be cancelled", async () => {
   await page.unrouteAll();
 });
 
+test("an order that waits for its provider says so, and until when", async () => {
+  await changedOrder((data) => {
+    data.order.status = "pending";
+    data.order.payment.status = "unpaid";
+    data.order.payment.expires_at = "2026-12-24T09:30:00Z";
+    data.order.payment.checking_until = "2026-12-25T09:30:00Z";
+  });
+  await page.goto(`/orders/${id}`);
+  const header = main().locator("header");
+  await expect(header).toContainText(/time to pay is over.*until Dec 25, 2026/);
+  await expect(header).not.toContainText("Will be cancelled");
+  await page.unrouteAll();
+});
+
 test("the reason of a cancellation stays with the order", async () => {
   await page.goto(`/orders/${id}`);
   await moreAction(page, "Cancel order");

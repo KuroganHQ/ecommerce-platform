@@ -87,12 +87,14 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
               }
             >
               <ChangedItems added={pieces(now().added)} removed={pieces(now().removed)} />
-              <p class="mt-1">
-                {t("orderItems.waiting.asked", {
-                  amount: viewMoney(now().difference),
-                  date: formatDateTime(now().expires_at),
-                })}
-              </p>
+              <Show when={!props.data.order.payment.checking_until}>
+                <p class="mt-1">
+                  {t("orderItems.waiting.asked", {
+                    amount: viewMoney(now().difference),
+                    date: formatDateTime(now().expires_at),
+                  })}
+                </p>
+              </Show>
               <p class="mt-1">{t("orderItems.waiting.blocked")}</p>
             </Alert>
             <Dialog

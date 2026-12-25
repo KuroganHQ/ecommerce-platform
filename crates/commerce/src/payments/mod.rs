@@ -6,7 +6,7 @@
 //! id is the provider's idempotency key) and hands the client its next action. A failed
 //! attempt leaves the order `pending` with payment `failed`; the customer retries with a new
 //! attempt on the same order ([`retry`]) until the order's payment window closes
-//! (`checkout::expire_due`). Outcomes go through [`apply_outcome`] and the WP9 payment
+//! ([`expire_due`]). Outcomes go through [`apply_outcome`] and the WP9 payment
 //! machine, so a success after expiry is recorded as a late payment (order exception, no
 //! restock).
 //!
@@ -16,6 +16,7 @@
 
 pub mod bank;
 pub mod cod;
+pub(crate) mod deadline;
 pub mod events;
 mod lzma;
 pub mod payu;
@@ -23,6 +24,8 @@ pub mod provider;
 pub mod qr;
 pub mod statements;
 pub mod stripe;
+
+pub use deadline::expire_due;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -44,6 +47,7 @@ use crate::markets::invalid;
 use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
+use events::Message;
 use provider::{Cancel, Payout, ProviderKind, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -783,6 +787,19 @@ pub(crate) async fn open_payments(
     Ok(open)
 }
 
+async fn ask_to_cancel(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    payment: &OpenPayment,
+) -> Result<Cancel, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let connection = payment.provider.connect(&mut tx, payments).await?;
+    tx.commit().await?;
+    let connection = connection.ok_or_else(unavailable)?;
+    connection.cancel(&payment.reference).await
+}
+
 pub(crate) async fn cancel_payments(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -790,15 +807,51 @@ pub(crate) async fn cancel_payments(
     open: &[OpenPayment],
 ) -> Result<(), Error> {
     for payment in open {
-        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-        let connection = payment.provider.connect(&mut tx, payments).await?;
-        tx.commit().await?;
-        let connection = connection.ok_or_else(unavailable)?;
-        match connection.cancel(&payment.reference).await? {
+        match ask_to_cancel(db, payments, tenant_id, payment).await? {
             Cancel::Cancelled => {}
             Cancel::TooLate => return Err(in_progress()),
+            Cancel::AlreadyPaid { success } => {
+                record_paid(db, tenant_id, payment, &success).await?;
+                return Err(in_progress());
+            }
         }
     }
+    Ok(())
+}
+
+pub(crate) async fn cancel_or_collect_paid(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    order_id: Uuid,
+) -> Result<Vec<(OpenPayment, Message)>, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let open = match orders::lock(&mut tx, order_id).await?.status.as_str() {
+        "pending" => open_payments(&mut tx, order_id, None).await?,
+        _ => Vec::new(),
+    };
+    tx.commit().await?;
+    let mut paid = Vec::new();
+    for payment in open {
+        match ask_to_cancel(db, payments, tenant_id, &payment).await {
+            Ok(Cancel::AlreadyPaid { success }) => paid.push((payment, success)),
+            Ok(Cancel::Cancelled | Cancel::TooLate) => {}
+            Err(e) => tracing::warn!(order = %order_id, error = %e, "payment not cancelled"),
+        }
+    }
+    Ok(paid)
+}
+
+pub(crate) async fn record_paid(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    payment: &OpenPayment,
+    message: &Message,
+) -> Result<(), Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let outcome = payment.provider.apply(&mut tx, message).await?;
+    tx.commit().await?;
+    tracing::info!(payment = %payment.reference, ?outcome, "paid when asked to cancel");
     Ok(())
 }
 
@@ -869,17 +922,13 @@ pub async fn apply_outcome(
     let order_id = attempt(tx, attempt_id).await?.order_id;
     // Attempts change only under the order's lock (placement, retries, expiry, outcomes).
     let mut order = orders::lock(tx, order_id).await?;
-    // A deadline that passed counts even before the expiry job ran: the order expires first,
-    // so a success now is a late payment and a failure changes nothing (A10).
-    if order.status == "pending" && order.payment_expires_at.is_some_and(|e| e <= Utc::now()) {
-        orders::event(
-            tx,
-            order.id,
-            "payment_window_closed",
-            &json!({ "expired_at": order.payment_expires_at }),
-            "system",
-        )
-        .await?;
+    let overdue = order.payment_expires_at.filter(|e| *e <= Utc::now());
+    if order.status == "pending"
+        && let Some(e) = overdue
+        && deadline::awaited_payments(tx, order_id, None, e)
+            .await?
+            .is_empty()
+    {
         orders::expire_unpaid(tx, &mut order, "system").await?;
     }
     order_edits::lapse(tx, order_id).await?;

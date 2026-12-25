@@ -51,6 +51,7 @@ function newOrder(id: string, number: string) {
     locked: undefined as string | undefined,
     events: [] as unknown[],
     waiting: undefined as Waiting | undefined,
+    checking_until: null as string | null,
     dropped: [] as string[],
     more: {} as Record<string, unknown>,
     exception: undefined as string | undefined,
@@ -240,6 +241,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
         can_retry: false,
         pays_by_link: false,
         change: o.waiting ?? null,
+        checking_until: o.checking_until,
       },
       shipping: { carrier: "ppl", name: "PPL" },
       ...Object.fromEntries(
@@ -575,6 +577,19 @@ async function openWaiting(page: Page, how: Parameters<typeof open>[1] = {}) {
   await expect(page.getByRole("heading", { name: /1001/, level: 1 })).toBeVisible();
   return server;
 }
+
+test("a waiting change asks for no payment while the provider is asked about it", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.waiting = waits();
+  server.order.checking_until = "2027-01-01T17:30:00Z";
+  await follow(page, "/orders/o1");
+  await expect(banner(page)).toContainText("+ 1 × Cap, Blue");
+  await expect(banner(page)).not.toContainText("The customer has to pay");
+  const header = page.getByRole("main").locator("header");
+  await expect(header).toContainText(/time to pay is over.*until Jan 1, 2027/);
+});
 
 test("a waiting change says what it is, until when, and what it holds up; dropping asks once", async ({
   page,

@@ -32,6 +32,7 @@ pub struct Start {
 pub(crate) enum Cancel {
     Cancelled,
     TooLate,
+    AlreadyPaid { success: Message },
 }
 
 pub(crate) struct Payout {

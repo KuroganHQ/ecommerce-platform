@@ -142,6 +142,19 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
     await expect(simulator).toBeVisible();
     await expect(page.getByText("Banka platbu potvrzuje")).toHaveCount(0);
   }
+  await page.route("**/payment", async (route) => {
+    const response = await route.fetch();
+    const json = { ...(await response.json()), checking_until: "2030-01-01T00:00:00Z" };
+    await route.fulfill({ response, json });
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Čas na zaplacení vypršel. Zjišťujeme" }),
+  ).toContainText("Neplaťte znovu");
+  await expect(simulator).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
+  await expectAccessible(page, "the time to pay is over");
+  await page.unroute("**/payment");
+  await expect(simulator).toBeVisible();
   await simulator.getByRole("button", { name: "Simulovat zamítnutou platbu" }).click();
   // The event goes through the webhook receiver and the worker; the page polls.
   await expect(page.getByTestId("payment-status")).toHaveText("Platba se nezdařila", {

@@ -313,6 +313,7 @@
   "order.payment_status.unpaid": "Nezaplatené",
   "order.payment_waiting": "Čakáme na potvrdenie platby…",
   "order.payment_confirming": "Banka platbu potvrdzuje. Neplaťte znova. Môže to chvíľu trvať, výsledok nájdete neskôr na tejto stránke.",
+  "order.payment_checking": "Čas na zaplatenie vypršal. Zisťujeme, či vaša platba dorazila. Neplaťte znova, výsledok nájdete na tejto stránke.",
   "order.payment_not_loaded": "Platbu sa nepodarilo načítať. Otvorte túto objednávku neskôr znova. Neobjednávajte ešte raz.",
   "order.pickup_point": "Výdajné miesto",
   "order.placed_at": "Objednané",

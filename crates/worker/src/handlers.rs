@@ -141,7 +141,7 @@ pub fn all(
     let sweep_storage = storage.clone();
     let (m1, m3, m4, m5) = (meili.clone(), meili.clone(), meili.clone(), meili);
     let webhooks = extra.webhooks.clone();
-    let wp12 = extra.fulfillment.clone();
+    let (wp12, wp12_expiry) = (extra.fulfillment.clone(), extra.fulfillment.clone());
     let hosts_stripe = extra
         .fulfillment
         .as_ref()
@@ -265,7 +265,7 @@ pub fn all(
             move |ctx, job| campaign_batch(ctx, job, campaign_urls.clone()),
         )
         .register(PAYMENTS_EXPIRE, move |ctx, job| {
-            payments_expire(ctx, job, urls4.clone())
+            payments_expire(ctx, job, wp12_expiry.clone(), urls4.clone())
         })
         .register(events::EVENT_JOB, provider_event)
         .register(PAYMENTS_REMIND, move |ctx, job| {
@@ -1180,15 +1180,18 @@ async fn campaign_batch(ctx: Ctx, job: Job, urls: PublicUrls) -> Result<(), JobE
 
 /// A10: cancels unpaid orders whose payment window closed and releases their stock; the
 /// customer gets the cancellation email (WP12).
-async fn payments_expire(ctx: Ctx, _job: Job, urls: PublicUrls) -> Result<(), JobError> {
-    let expired = commerce::checkout::expire_due(&ctx.db, &urls, 500)
+async fn payments_expire(
+    ctx: Ctx,
+    _job: Job,
+    f: Option<Fulfillment>,
+    urls: PublicUrls,
+) -> Result<(), JobError> {
+    let payments = f.map(|f| f.payments).unwrap_or_default();
+    let expired = commerce::payments::expire_due(&ctx.db, &payments, &urls, 500)
         .await
         .map_err(|e| JobError::Retry(e.to_string()))?;
-    let changes = commerce::order_edits::expire_due(&ctx.db, 500)
-        .await
-        .map_err(|e| JobError::Retry(e.to_string()))?;
-    if expired + changes > 0 {
-        tracing::info!(expired, changes, "unpaid orders and changes expired");
+    if expired > 0 {
+        tracing::info!(expired, "unpaid orders and changes expired");
     }
     Ok(())
 }

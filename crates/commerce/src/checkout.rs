@@ -1677,13 +1677,7 @@ pub async fn order_by_token(tx: &mut TenantTx, token: &str) -> Result<OrderView,
     orders::view(tx, id).await
 }
 
-/// A10 payment timeouts: cancels unpaid orders whose payment window closed, releasing their
-/// stock and coupon. Each order runs in its own tenant transaction. Returns how many expired.
-pub async fn expire_due(
-    db: &sqlx::PgPool,
-    urls: &crate::storefront::PublicUrls,
-    max: i32,
-) -> Result<usize, Error> {
+pub(crate) async fn due_orders(db: &sqlx::PgPool, max: i32) -> Result<Vec<(Uuid, Uuid)>, Error> {
     let due = sqlx::query!(
         r#"SELECT tenant_id AS "tenant_id!", order_id AS "order_id!"
            FROM platform.due_payment_expiries($1)"#,
@@ -1691,36 +1685,23 @@ pub async fn expire_due(
     )
     .fetch_all(db)
     .await?;
-    let mut expired = 0;
-    for d in due {
-        let mut tx = platform::db::tenant_tx(db, d.tenant_id).await?;
-        let mut o = orders::lock(&mut tx, d.order_id).await?;
-        // Re-checked under the lock: a payment may have confirmed it meanwhile.
-        if o.status != "pending" || o.payment_expires_at.is_none_or(|e| e > Utc::now()) {
-            continue;
-        }
-        orders::event(
-            &mut tx,
-            o.id,
-            "payment_window_closed",
-            &json!({ "expired_at": o.payment_expires_at }),
-            "system",
-        )
-        .await?;
-        orders::expire_unpaid(&mut tx, &mut o, "system").await?;
-        // WP12: the customer learns why the order is gone.
-        orders::mail::send(
-            &mut tx,
-            urls,
-            o.id,
-            Template::OrderCancelled,
-            json!({ "reason": "expired", "refund": false }),
-            format!("order_cancelled:{}", o.id),
-            &[],
-        )
-        .await?;
-        tx.commit().await?;
-        expired += 1;
-    }
-    Ok(expired)
+    Ok(due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect())
+}
+
+pub(crate) async fn expire(
+    tx: &mut TenantTx,
+    o: &mut orders::OrderRow,
+    urls: &crate::storefront::PublicUrls,
+) -> Result<(), Error> {
+    orders::expire_unpaid(tx, o, "system").await?;
+    orders::mail::send(
+        tx,
+        urls,
+        o.id,
+        Template::OrderCancelled,
+        json!({ "reason": "expired", "refund": false }),
+        format!("order_cancelled:{}", o.id),
+        &[],
+    )
+    .await
 }

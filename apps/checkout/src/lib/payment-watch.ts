@@ -6,6 +6,8 @@ const MAX_POLLS = 90;
 const awaitsPayment = (p: OrderPayment) =>
   Boolean(p.change) || ["unpaid", "authorized", "failed"].includes(p.status);
 
+const asksForMore = (p: OrderPayment) => p.change && !p.checking_until && p.change.id;
+
 export function watchPayment(o: {
   initial: OrderPayment;
   read: () => Promise<OrderPayment | null>;
@@ -24,7 +26,11 @@ export function watchPayment(o: {
       if (!(awaitsPayment(seen) || lacksName(seen)) || ++polls > MAX_POLLS) return stop();
       const now = await o.read();
       if (!now) return;
-      if (now.attempt?.id === o.initial.attempt?.id && now.change?.id === o.initial.change?.id) {
+      const same =
+        now.attempt?.id === o.initial.attempt?.id &&
+        now.change?.id === o.initial.change?.id &&
+        asksForMore(now) === asksForMore(o.initial);
+      if (same) {
         seen = now;
         return o.show(now);
       }
