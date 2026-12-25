@@ -82,6 +82,34 @@ impl Ctx {
         self.paypal_is_asked_if_due(attempt).await.unwrap();
     }
 
+    /// PayPal's message about a refund names only the capture.
+    pub(crate) async fn paypal_writes_of_refunds(&self, attempt: &Value) {
+        let capture = format!("C{}", attempt["provider_ref"].as_str().unwrap());
+        let attempt = attempt["id"].as_str().unwrap().parse().unwrap();
+        self.sql(
+            "UPDATE payment_attempts SET asked_at = NULL WHERE id = $1",
+            attempt,
+        )
+        .await;
+        self.hears_of_a_refund_of(&capture).await;
+        self.paypal_is_asked_if_due(attempt).await.unwrap();
+    }
+
+    pub(crate) async fn hears_of_a_refund_of(&self, capture: &str) {
+        let up = format!("https://api.paypal.test/v2/payments/captures/{capture}");
+        let body = json!({"id": "WH-2", "event_type": "PAYMENT.CAPTURE.REFUNDED",
+                          "resource": {"id": "R1", "links": [{"rel": "self", "href": "https://x/R1"},
+                                                             {"rel": "up", "href": up}]}});
+        let (status, _) = self.hears(RANDOM, &body.to_string()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    pub(crate) async fn refund_state(&self, refund: Uuid) -> String {
+        let state = "SELECT status FROM refunds WHERE id = $1";
+        let state = sqlx::query_scalar(state).bind(refund);
+        state.fetch_one(&mut *self.tx().await).await.unwrap()
+    }
+
     async fn paypal_is_asked_if_due(&self, attempt: Uuid) -> Result<(), platform::Error> {
         let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
         questions::ask_now(db, cfg, self.pay.shop.tenant, attempt).await

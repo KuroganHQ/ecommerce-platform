@@ -75,7 +75,7 @@ impl StandIn {
     }
 
     fn that_refund() -> impl Iterator<Item = (&'static str, Self)> {
-        Self::that_cancel().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
     }
 
     fn that_report_refunds_made_there() -> impl Iterator<Item = (&'static str, Self)> {
@@ -107,7 +107,15 @@ impl StandIn {
                     other => other,
                 }
             }
-            Self::Tatrapay | Self::Paypal => {}
+            Self::Tatrapay => {}
+            Self::Paypal => {
+                *c.paypal.refunds_are.lock().unwrap() = match answer {
+                    DONE => "COMPLETED",
+                    ACCEPTED => "PENDING",
+                    REFUSED => "REFUND_NOT_ALLOWED",
+                    other => other,
+                }
+            }
         }
     }
 
@@ -129,7 +137,21 @@ impl StandIn {
                 "TRANS_BILLING_ENTRIES_NOT_COMPLETED",
                 "TRANS_TOO_OLD",
             ],
-            Self::Tatrapay | Self::Paypal => &[],
+            Self::Tatrapay => &[],
+            Self::Paypal => &[
+                "FAILED",
+                "CAPTURE_FULLY_REFUNDED",
+                "MAX_NUMBER_OF_REFUNDS_EXCEEDED",
+                "PARTIAL_REFUND_NOT_ALLOWED",
+                "PAYEE_ACCOUNT_LOCKED_OR_CLOSED",
+                "PAYEE_ACCOUNT_RESTRICTED",
+                "REFUND_AMOUNT_EXCEEDED",
+                "REFUND_CAPTURE_CURRENCY_MISMATCH",
+                "REFUND_FAILED_INSUFFICIENT_FUNDS",
+                "REFUND_NOT_ALLOWED",
+                "REFUND_TIME_LIMIT_EXCEEDED",
+                "TRANSACTION_DISPUTED",
+            ],
         }
     }
 
@@ -149,7 +171,20 @@ impl StandIn {
                 "503",
                 "",
             ],
-            Self::Tatrapay | Self::Paypal => &[],
+            Self::Tatrapay => &[],
+            Self::Paypal => &[
+                "PENDING",
+                "A_NEW_REASON",
+                "400",
+                "401",
+                "403",
+                "404",
+                "409",
+                "429",
+                "500",
+                "503",
+                "",
+            ],
         }
     }
 
@@ -160,7 +195,10 @@ impl StandIn {
                 known.insert(refund.to_string(), amount);
             }
             Self::Payu => c.payu.took_the_refund(payment, refund, amount, "FINALIZED"),
-            Self::Tatrapay | Self::Paypal => {}
+            Self::Tatrapay => {}
+            Self::Paypal => c
+                .paypal
+                .has_refunded(payment, Some(refund), amount, "COMPLETED"),
         }
     }
 
@@ -172,7 +210,14 @@ impl StandIn {
                 let amounts = refunds.iter().map(|r| r["amount"].as_str().unwrap());
                 amounts.map(|a| a.parse().unwrap()).collect()
             }
-            Self::Tatrapay | Self::Paypal => Vec::new(),
+            Self::Tatrapay => Vec::new(),
+            Self::Paypal => {
+                let orders: Vec<_> = c.paypal.orders.lock().unwrap().keys().cloned().collect();
+                let refunds = orders.iter().flat_map(|id| c.paypal.refunds_of(id));
+                let amounts =
+                    refunds.map(|r| r["amount"]["value"].as_str().unwrap().replace('.', ""));
+                amounts.map(|a| a.parse().unwrap()).collect()
+            }
         }
     }
 
@@ -334,13 +379,16 @@ impl StandIn {
                 "GRANT DELETE ON stripe_accounts TO app_runtime",
                 "DELETE FROM stripe_accounts",
             ),
-            Self::Payu => {
-                let gone = Call::delete("/admin/v1/modules/payu/account");
+            Self::Payu | Self::Paypal => {
+                let payu = matches!(self, Self::Payu);
+                let module = if payu { "payu" } else { "paypal" };
+                let account = format!("/admin/v1/modules/{module}/account");
+                let gone = Call::delete(&account);
                 let (status, body) = c.pay.admin(gone, &c.pay.owner).await;
-                assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+                assert!(status.is_success(), "{status} {body}");
                 return;
             }
-            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
+            Self::Tatrapay => unreachable!("only refunds ask"),
         };
         sqlx::raw_sql(grant).execute(db).await.unwrap();
         let mut tx = c.tx().await;
@@ -352,8 +400,8 @@ impl StandIn {
     async fn account_is_not_ready(self, c: &Ctx) {
         let sql = match self {
             Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
-            Self::Payu => unreachable!("an account of PayU is either there or not"),
-            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
+            Self::Payu | Self::Paypal => unreachable!("an account is either there or not"),
+            Self::Tatrapay => unreachable!("only refunds ask"),
         };
         let mut tx = c.tx().await;
         sqlx::query(sql).execute(&mut *tx).await.unwrap();
@@ -370,7 +418,11 @@ impl StandIn {
                 payu: None,
                 ..payments.clone()
             },
-            Self::Tatrapay | Self::Paypal => unreachable!("only refunds ask"),
+            Self::Paypal => Payments {
+                paypal: None,
+                ..payments.clone()
+            },
+            Self::Tatrapay => unreachable!("only refunds ask"),
         }
     }
 
@@ -459,7 +511,18 @@ impl StandIn {
                 match news {
                     News::Paid => c.paypal.ends(id, "COMPLETED"),
                     News::Declined => c.paypal.ends(id, "DECLINED"),
-                    News::Refund(..) => unreachable!("refunds are a slice of their own"),
+                    News::Refund(refund, status) => {
+                        let status = match status {
+                            DONE => "COMPLETED",
+                            REFUSED => "FAILED",
+                            _ => "PENDING",
+                        };
+                        c.paypal.refund_becomes(id, refund, status);
+                        let before = c.refund_state(refund).await;
+                        c.paypal_writes_of_refunds(attempt).await;
+                        let new = c.refund_state(refund).await != before;
+                        return Said { new, event: None };
+                    }
                 }
                 let attempt = attempt["id"].as_str().unwrap().parse().unwrap();
                 let open = c.paypal_may_still_answer(attempt).await;
