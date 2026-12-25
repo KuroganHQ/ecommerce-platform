@@ -9,6 +9,7 @@ import {
   archivedLines,
   archivedStatus,
   cancelledOutcome,
+  carrierWords,
   companyNumbers,
   daysLeft,
   isErased,
@@ -17,6 +18,7 @@ import {
   openReturn,
   orderSteps,
   paidBy,
+  paidLabel,
   paymentState,
   problemState,
   refundAction,
@@ -35,15 +37,53 @@ it("has a text in every language for each problem with a label", () => {
 
 it("keeps on the shipment what staff have to do, but asks for no label after a cancellation", () => {
   const task = (status: Schemas["ShipmentStatus"], carrier_status: string | null) =>
-    labelTask({ status, carrier_status, carrier_ref: "7001" });
+    labelTask({ status, carrier_status, carrier_ref: "7001", blocks_new_label: false });
   expect(task("creating", "label_not_loaded")).toMatchObject({ code: "label_not_loaded" });
   expect(task("cancelled", "label_not_loaded")).toBeUndefined();
+  expect(task("creating", "carrier_state_unknown")).toMatchObject({
+    code: "carrier_state_unknown",
+  });
+  expect(task("cancelled", "carrier_state_unknown")).toBeUndefined();
+  const paid = { code: "cancelled_label_maybe_paid", field: "7001" };
+  expect(task("cancelled", "cancelled_label_maybe_paid")).toMatchObject(paid);
   const left = { code: "parcel_left_at_carrier", field: "7001" };
   expect(task("cancelled", "parcel_left_at_carrier")).toMatchObject(left);
   const limit = { code: "cod_over_limit", field: "60\u00a0000 CZK" };
   expect(task("cancelled", "cod_over_limit:60\u00a0000 CZK")).toMatchObject(limit);
   for (const words of ["5 Doručeno", "GLS: no delivery to AT", null])
     expect(task("shipped", words)).toBeUndefined();
+});
+
+it("keeps saying that a cancelled label may be paid, whatever is noted, and hides its own codes", () => {
+  const blocked = (carrier_status: string | null) =>
+    labelTask({ status: "cancelled", carrier_status, carrier_ref: "7001", blocks_new_label: true });
+  const maybe = { code: "cancelled_label_maybe_paid", field: "7001" };
+  for (const noted of [null, "carrier_state_unknown", "Label printed"])
+    expect(blocked(noted)).toMatchObject(maybe);
+  const paid = "paid_label_left_at_carrier";
+  expect(blocked(paid)).toMatchObject({ code: paid });
+  const limit = "cod_over_limit:5\u00a0000 PLN";
+  for (const carrier_status of [
+    "parcel_taken_back",
+    "parcel_confirmed_by_staff",
+    paid,
+    limit,
+    null,
+  ])
+    expect(carrierWords({ carrier_status })).toBeUndefined();
+  expect(carrierWords({ carrier_status: "On the way" })).toBe("On the way");
+});
+
+it("tells a label that is paid from one that may be", () => {
+  const label = (status: "creating" | "label_created" | "cancelled", carrier_ref: string | null) =>
+    paidLabel([{ carrier: "inpost_address", status, carrier_ref }]);
+  expect(label("label_created", "7")).toEqual({ parcel: "7", certain: true });
+  expect(label("creating", "7")).toEqual({ parcel: "7", certain: false });
+  expect(label("creating", null)).toBeUndefined();
+  expect(label("cancelled", "7")).toBeUndefined();
+  expect(
+    paidLabel([{ carrier: "ppl", status: "label_created", carrier_ref: "7" }]),
+  ).toBeUndefined();
 });
 
 const facts = {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)\n         WHERE id = $1 AND status = 'cancelled'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9460952f4e7950afa24ce7adce2eedac13b842d8ac12736eb71d688de386ea71"
+}

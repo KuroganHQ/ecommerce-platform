@@ -6,7 +6,7 @@ type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
   group?: string;
-  kind: "text" | "password" | "country";
+  kind: "text" | "password" | "country" | "parcel_size";
   secret: boolean;
   required: boolean;
   min_length: number;
@@ -119,6 +119,16 @@ const newShop = () => ({
       { ...sender, key: "username" },
       secret("password", "password", 1, 100),
       sender,
+    ],
+  }),
+  inpost: carrier("inpost", {
+    services: ["inpost_address"],
+    countries: ["PL"],
+    currencies: ["PLN"],
+    fields: [
+      { ...sender, key: "organization_id" },
+      secret("token", "password", 1, 1800),
+      { ...sender, key: "parcel_size", kind: "parcel_size", max_length: 1 },
     ],
   }),
   stripe: payment("stripe", true, true),
@@ -281,7 +291,7 @@ async function open(
     if (path === "/markets/m1/bank-account") return send(problem(404, "not_found"));
     if (path === "/shipping-methods")
       return ok({
-        items: ["packeta_pickup", "ppl", "personal_pickup"].map((kind) => ({
+        items: ["packeta_pickup", "ppl", "inpost_address", "personal_pickup"].map((kind) => ({
           id: kind,
           market_id: "m1",
           carrier: kind,
@@ -403,6 +413,27 @@ test("GLS is set up by keyboard, its country is chosen from a list", async ({ pa
         sender_label: "My shop",
       },
     },
+  });
+});
+
+test("InPost is set up by keyboard, with the usual size of a parcel", async ({ page }) => {
+  const server = await open(page);
+  await expect(row(page, "InPost")).toContainText("Poland");
+  await button(page, "Set up", "InPost").press("Enter");
+  await expect(row(page, "InPost").getByLabel("Organization number")).toBeFocused();
+  await page.keyboard.type("1001");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("secret");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("B");
+  await expect(row(page, "InPost").getByLabel("Usual parcel size")).toHaveValue("B");
+  await expectAccessible(page, "form with a parcel size");
+  await saveAndCheck(page, "InPost");
+  await expect(button(page, "Switch on", "InPost")).toBeFocused();
+  expect(server.calls.at(-2)).toEqual({
+    shop: "a",
+    call: "PUT account inpost",
+    body: { settings: { organization_id: "1001", token: "secret", parcel_size: "B" } },
   });
 });
 
@@ -879,6 +910,28 @@ test("the shipping methods say that a carrier is off and lead to it", async ({ p
   await expect(page).toHaveURL(/\/settings\/modules#module-packeta$/);
   await expect(page.getByRole("heading", { name: "Packeta", exact: true })).toBeFocused();
 });
+
+for (const [lang, state, words] of [
+  ["cs", "Nenabízí se", "InPost bere jen objednávky v PLN"],
+  ["sk", "Neponúka sa", "InPost berie len objednávky v PLN"],
+  ["en", "Not offered", "InPost takes orders in PLN only"],
+] as const)
+  test(`a market in another currency is not offered InPost and says why, in ${lang}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const before = (shop: Shop) => {
+      running(shop.inpost);
+      running(shop.ppl);
+    };
+    await open(page, { at: "/settings/shipping", lang, before });
+    const method = (kind: string) => page.getByRole("row").filter({ hasText: `By ${kind}` });
+    await expect(method("inpost_address")).toContainText(state);
+    await expect(method("inpost_address")).toContainText(words);
+    await expect(method("ppl")).not.toContainText(state);
+    await expect(method("ppl")).not.toContainText("PLN");
+    await expectAccessible(page, `InPost in another currency, ${lang}`);
+  });
 
 test("the shipping methods claim nothing before the state of the carriers is known", async ({
   page,

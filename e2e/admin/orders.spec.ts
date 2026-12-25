@@ -194,6 +194,52 @@ test("a parcel the carrier kept is named in words and the order is read again", 
   await page.unroute(address);
 });
 
+test("an InPost label that is or may be paid asks before it is cancelled", async () => {
+  const [carrier, status, ref] = sql(
+    `SELECT carrier, status, carrier_ref FROM shipments WHERE order_id = '${id}' LIMIT 1`,
+  ).split("|");
+  const set = (...to: (string | undefined)[]) =>
+    sql(`UPDATE shipments SET carrier = '${to[0]}', status = '${to[1]}', carrier_ref = '${to[2]}'
+         WHERE order_id = '${id}'`);
+  const dialog = page.getByRole("dialog");
+  const asks = async (step: string, words: string) => {
+    await moreAction(page, step);
+    await expect(dialog).toContainText(words);
+    await expectAccessible(page, words);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  };
+  set("inpost_address", "label_created", "77");
+  await page.goto(`/orders/${id}`);
+  await asks("Cancel label", "you pay again for a new label");
+  await asks("Cancel order", "InPost cannot cancel it");
+  set("inpost_address", "creating", "77");
+  await page.reload();
+  await asks("Cancel label", "The InPost label with the ID 77 may already be paid");
+  await moreAction(page, "Cancel label");
+  await dialog.getByRole("button", { name: "Keep the label" }).click();
+  await expect(dialog).toHaveCount(0);
+  await asks("Cancel order", "The InPost label with the ID 77 may already be paid");
+  set("inpost_address", "cancelled", "77");
+  await page.reload();
+  await expect(main()).toContainText("look at InPost for the parcel with the ID 77");
+  await main().getByRole("button", { name: "Create label" }).click();
+  const create = dialog.getByRole("button", { name: "Create label" });
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /parcel with the ID 77/ }).press("Space");
+  await expect(create).toBeEnabled();
+  await expectAccessible(page, "confirming a cancelled parcel");
+  sql(`INSERT INTO shipments (tenant_id, order_id, carrier, status, carrier_ref, created_by)
+       SELECT tenant_id, order_id, carrier, status, '78', 'test' FROM shipments WHERE order_id = '${id}'`);
+  await create.click();
+  await expect(dialog.getByRole("alert")).toContainText("parcel with the ID 78");
+  await expect(dialog.getByRole("checkbox", { name: /parcel with the ID 78/ })).not.toBeChecked();
+  await expect(create).toBeDisabled();
+  await page.keyboard.press("Escape");
+  sql(`DELETE FROM shipments WHERE order_id = '${id}' AND carrier_ref = '78'`);
+  set(carrier, status, ref);
+});
+
 test("the timeline tells the story in words, newest first, with notes", async () => {
   await page.goto(`/orders/${id}`);
   const timeline = story();

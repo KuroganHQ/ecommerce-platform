@@ -146,7 +146,9 @@ impl Run<'_> {
         if let Some(parcel) = &self.parcel {
             let deleted = self.carriers.delete(self.account, parcel).await;
             let (db, tenant, shipment) = (self.db, self.tenant, self.shipment);
-            if let Err(e) = withdrawn(db, tenant, shipment, parcel, deleted).await {
+            if let Err(e) =
+                withdrawn(db, tenant, self.account.carrier, shipment, parcel, deleted).await
+            {
                 return e;
             }
         }
@@ -157,19 +159,23 @@ impl Run<'_> {
     }
 
     pub async fn failed(&self, e: Error) -> Result<Error, Error> {
-        let refused = self.parcel.is_none();
-        let (refused, text) = match &e {
+        let text = match &e {
             Error::Validation {
                 code: "carrier_rejected",
                 detail,
-            } if refused => (true, detail.chars().take(200).collect()),
-            Error::Validation { code, .. } if refused => (true, (*code).to_owned()),
-            Error::Field { code, field, .. } if refused => (true, format!("{code}:{field}")),
-            Error::ConflictOn { code, .. } => (false, (*code).to_owned()),
-            _ => (false, NOT_LOADED.to_owned()),
+            } if self.parcel.is_none() => detail.chars().take(200).collect(),
+            Error::Validation {
+                code: "carrier_rejected",
+                ..
+            } => NOT_LOADED.to_owned(),
+            Error::Validation { code, .. } | Error::ConflictOn { code, .. } => (*code).to_owned(),
+            Error::Field { code, field, .. } => format!("{code}:{field}"),
+            _ => NOT_LOADED.to_owned(),
         };
+        let refused =
+            self.parcel.is_none() && matches!(e, Error::Validation { .. } | Error::Field { .. });
         let mut tx = tenant_tx(self.db, self.tenant).await?;
-        sqlx::query!(
+        let kept = sqlx::query!(
             "UPDATE shipments SET carrier_status = $3,
                  status = CASE WHEN $4 THEN 'cancelled' ELSE status END, updated_at = now()
              WHERE id = $1 AND status = 'creating' AND updated_at = $2",
@@ -179,9 +185,15 @@ impl Run<'_> {
             refused
         )
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected()
+            > 0;
         tx.commit().await?;
-        if !matches!(e, Error::Unavailable(_) | Error::Storage(_)) {
+        let not_loaded = matches!(e, Error::Unavailable(_) | Error::Storage(_));
+        if !kept && (not_loaded || e.code() == "carrier_state_unknown") {
+            return Ok(self.withdraw_if_cancelled().await);
+        }
+        if !not_loaded {
             return Ok(e);
         }
         tracing::error!(shipment = %self.shipment, error = %e, "label not loaded");

@@ -8,6 +8,15 @@ export const en = {
     returnedConfirm:
       "The undelivered parcel is back with you. The goods will be returned to stock.",
     cancelConfirm: "Cancel this order? A paid order will be refunded with a credit note.",
+    paidLabelConfirm:
+      "InPost cannot cancel a paid label. It is cancelled only here, and you pay again for a new label for this order.",
+    paidLabelStays: "The InPost label is paid and InPost cannot cancel it.",
+    maybePaidLabel:
+      "The InPost label with the ID {{parcel}} may already be paid. Once it is cancelled, it cannot be loaded here any more.",
+    lookedAtInPost:
+      "I looked at InPost for the parcel with the ID {{parcel}} and want a new label. It is paid again.",
+    parcelSize: "Parcel size",
+    usualParcelSize: "The usual size of the account",
     reason: "Reason",
     iban: "Refund IBAN",
     preview: "Refund preview",
@@ -778,6 +787,7 @@ export const en = {
     packeta_home: "Packeta – home delivery",
     ppl: "PPL",
     gls_address: "GLS – home delivery",
+    inpost_address: "InPost – home delivery",
     gls_point: "GLS – pickup point or box",
     personal_pickup: "Personal pickup",
   },
@@ -1206,6 +1216,7 @@ export const en = {
     refundTo: "To account {{iban}}",
     moreActions: "More actions",
     keepOrder: "Keep the order",
+    keepLabel: "Keep the label",
     weightHint: "Leave empty to use the weights of the products.",
     collectHint: "The customer paid on delivery. The order will be marked as paid.",
     remitHint: "The carrier sent you the money it collected.",
@@ -2191,6 +2202,25 @@ export const en = {
       "The carrier has a label that could not be loaded. Delete the parcel with the ID {{parcel}} in the portal of the carrier. Then cancel the label here and create it again.",
     parcel_left_at_carrier:
       "It is cancelled here, but the carrier still has the parcel. Delete the parcel with the ID {{parcel}} in the portal of the carrier.",
+    paid_label_left_at_carrier:
+      "It is cancelled here, but InPost cannot cancel a paid label. Destroy it. A new label costs again.",
+    cancelled_label_maybe_paid:
+      "It is cancelled here, but the label may be paid at InPost. Before you create a new one, look at InPost for the parcel with the ID {{parcel}}.",
+    carrier_state_unknown:
+      "We do not know whether InPost has a paid label for this order. Create the label again in a few minutes, it uses the same parcel. If that does not help, look at InPost for the parcel with the ID {{parcel}}.",
+    recipient_refused:
+      "InPost did not accept the recipient. Check their address, postcode, phone and email in the order and create the label again.",
+    polish_phone_needed:
+      "InPost needs a Polish phone number of the recipient with 9 digits. Correct it in the order and create the label again.",
+    polish_postcode_needed:
+      "InPost needs a Polish postcode, for example 02-677. Correct the address in the order and create the label again.",
+    carrier_contract_missing:
+      "The account at the carrier has no courier contract. Agree on one with the carrier; at InPost, then create a new token with the customer number of the contract.",
+    carrier_payment_due:
+      "The carrier did not issue the label: you have an unpaid invoice or an empty balance there. Pay it and create the label again.",
+    carrier_bank_account_missing:
+      "InPost does not have your bank account number, which cash on delivery needs. Fill it in in Manager Paczek, then cancel this label and create a new one.",
+    parcel_too_heavy: "The parcel is too heavy for the carrier. The highest weight is {{limit}}.",
     carrier_not_configured: "Configure the carrier in settings first.",
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
@@ -2378,6 +2408,8 @@ export const en = {
     cod_not_allowed:
       "Cash on delivery is not possible with this shipping method. Choose another payment.",
     ship_to_not_allowed: "The shop does not deliver to this country.",
+    phone_required: "The carrier needs the customer's phone number for this delivery.",
+    phone_not_polish: "InPost delivers only with a Polish phone number.",
     unknown_shipping_method: "This shipping method is no longer offered. Choose another one.",
     unknown_payment_method: "This payment method is no longer offered. Choose another one.",
     unknown_customer: "This customer no longer exists.",
@@ -5403,6 +5435,8 @@ export const en = {
     refusedValue:
       "This value contains characters that do not belong there. Copy it again from the place described here.",
     methodOff: "{{carrier}} is switched off, so customers are not offered this method.",
+    methodCurrency:
+      "{{carrier}} takes orders in {{currency}} only, so customers in this market are not offered this method.",
     notKnown: "Not known",
     notRead:
       "We could not find out which carriers are switched on, so the state of some methods is not known.",
@@ -5477,6 +5511,23 @@ export const en = {
     pay_disconnectTitle: "Disconnect {{carrier}}?",
     pay_disconnectDesc:
       "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",
+    chooseParcelSize: "Choose a size",
+    parcelSizes: {
+      A: "A – up to 8 × 38 × 64 cm",
+      B: "B – up to 19 × 38 × 64 cm",
+      C: "C – up to 41 × 38 × 64 cm",
+    },
+    inpost_name: "InPost",
+    inpost_about:
+      "Delivery to an address in Poland, for orders in PLN. You need a courier contract with InPost and hand your parcels over in Poland. Every label is paid and InPost cannot cancel it. We have not tried it with a real InPost account yet. Cash on delivery works up to PLN 5,000.",
+    inpost_organization_id_label: "Organization number",
+    inpost_organization_id_help: "In Manager Paczek: Moje konto → API → Ustawienia organizacji.",
+    inpost_token_label: "Token",
+    inpost_token_help:
+      "First fill in the company address and the invoice data in Manager Paczek: Moje konto → Dane. Then Moje konto → API → API ShipX → Generuj, then Pokaż token. Enter the customer number of your courier contract while creating it. The connection check does not test the contract, a mistake shows with the first label.",
+    inpost_parcel_size_label: "Usual parcel size",
+    inpost_parcel_size_help:
+      "The measures we send to InPost for every parcel. InPost takes the sender from your account.",
   },
 };
 

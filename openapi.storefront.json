@@ -2023,7 +2023,7 @@
             }
           },
           "422": {
-            "description": "legal_consent_required | checkout_incomplete | ship_to_not_allowed",
+            "description": "legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9161,6 +9161,7 @@
           "packeta_home",
           "ppl",
           "gls_address",
+          "inpost_address",
           "gls_point",
           "personal_pickup"
         ]

@@ -802,7 +802,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         vat: vat_rows(ctx, &priced),
         vat_total: ctx.money(priced.vat_minor),
         ship_to_country: ship_to,
-        free_shipping_remaining: crate::shipping::lowest_free_threshold(tx, ctx.market.id)
+        free_shipping_remaining: crate::shipping::lowest_free_threshold(tx, &ctx.market)
             .await?
             .map(|t| ctx.money((t - priced.total_minor).max(0))),
     };

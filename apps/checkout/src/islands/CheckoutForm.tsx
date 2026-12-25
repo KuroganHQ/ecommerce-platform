@@ -12,6 +12,7 @@ import {
   type CompanyValues,
   companyInput,
   companyValues,
+  phoneProblem,
   type ReviewChoices,
   regionName,
   reviewFacts,
@@ -81,6 +82,9 @@ export function checkoutProblem(m: M, code: string | null): string {
       return t(m, "checkout.incomplete");
     case "invalid_email":
       return t(m, "account.invalid_email");
+    case "phone_required":
+    case "phone_not_polish":
+      return t(m, `checkout.${code}`);
     case "invalid_address":
     case "invalid_phone":
       return t(m, "address.invalid");
@@ -139,6 +143,7 @@ export default function CheckoutForm(
   const [notice, setNotice] = createSignal("");
   const [touched, setTouched] = createSignal(false);
   let errorAlert: HTMLParagraphElement | undefined;
+  let phoneField: HTMLInputElement | undefined;
   if (refusal) onMount(() => errorAlert?.focus());
   let sent = false;
   /** A placement whose outcome is unknown, replayed as is on the next click. */
@@ -233,6 +238,11 @@ export default function CheckoutForm(
   }
 
   const emailValid = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email().trim());
+  const phoneError = () => {
+    const code = phoneProblem(view());
+    const unchanged = phone().trim() === (view().phone ?? "");
+    return code && touched() && unchanged ? checkoutProblem(m, code) : undefined;
+  };
   const addressesValid = () => complete(billing()) && (!elsewhere() || complete(delivery()));
 
   /** Sends a placement; an unknown outcome keeps it for an exact replay (A12). */
@@ -267,7 +277,8 @@ export default function CheckoutForm(
     }
     if (sent || saving()) return e.preventDefault();
     setError("");
-    const problem = unplaceable(view());
+    const phoneCode = phoneProblem(view());
+    const problem = phoneCode ? checkoutProblem(m, phoneCode) : unplaceable(view());
     if (problem) {
       e.preventDefault();
       return setError(problem);
@@ -297,6 +308,13 @@ export default function CheckoutForm(
       }));
     if (!ok) return setPlacing(false);
     const now = view();
+    const phoneCode = phoneProblem(now);
+    if (phoneCode) {
+      setPlacing(false);
+      setError(checkoutProblem(m, phoneCode));
+      phoneField?.focus();
+      return;
+    }
     const gone = unplaceable(now);
     if (gone) {
       setPlacing(false);
@@ -451,12 +469,17 @@ export default function CheckoutForm(
                   error={touched() && !emailValid() ? t(m, "account.invalid_email") : undefined}
                 />
                 <TextField
-                  label={t(m, "address.phone")}
+                  ref={(field) => {
+                    phoneField = field;
+                  }}
+                  label={t(m, phoneProblem(view()) ? "address.phone_required" : "address.phone")}
                   type="tel"
                   name="tel"
                   autocomplete="tel"
+                  required={phoneProblem(view()) !== null}
                   value={phone()}
                   onChange={setPhone}
+                  error={phoneError()}
                 />
               </div>
             </section>
@@ -578,6 +601,19 @@ export default function CheckoutForm(
                         : t(m, "checkout.pickup_choose")}
                     </Button>
                   </div>
+                </div>
+              )}
+            </Show>
+            <Show when={!isolated && phoneProblem(view())}>
+              {(code) => (
+                <div class="mt-3 grid gap-2 rounded-md bg-muted p-3 text-sm">
+                  <p>{checkoutProblem(m, code())}</p>
+                  <a
+                    href={`/checkout?edit=contact&error=${code()}`}
+                    class="inline-flex h-control items-center justify-self-start text-identity-ink underline"
+                  >
+                    {t(m, "address.edit")}: {t(m, "checkout.contact")}
+                  </a>
                 </div>
               )}
             </Show>

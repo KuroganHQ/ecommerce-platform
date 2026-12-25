@@ -663,7 +663,7 @@ pub(crate) async fn start_payment(
         (status = 400, description = "idempotency_key_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, description = "No checkout cart", body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "legal_consent_required | checkout_incomplete | ship_to_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn place_order(

@@ -20,6 +20,7 @@ import { tenantKey, useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
   cameTooLate,
+  carrierWords,
   companyNumbers,
   isErased,
   labelTask,
@@ -265,11 +266,7 @@ export function Shipments(props: Data) {
                 <Show
                   when={labelTask(shipment)}
                   fallback={
-                    <Show
-                      when={
-                        shipment.carrier_status !== "label_not_loaded" && shipment.carrier_status
-                      }
-                    >
+                    <Show when={carrierWords(shipment)}>
                       {(status) => (
                         <p class="text-muted-foreground">
                           {t("fulfillment.carrierStatus")}: {status()}

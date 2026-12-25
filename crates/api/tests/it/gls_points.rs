@@ -55,7 +55,9 @@ impl Gls {
 
     pub(crate) fn carriers(&self) -> Carriers {
         let nowhere = || "http://127.0.0.1:1".to_owned();
-        self.listed_in(Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), None).unwrap())
+        self.listed_in(
+            Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), nowhere(), None).unwrap(),
+        )
     }
 
     pub(crate) fn listed_in(&self, carriers: Carriers) -> Carriers {

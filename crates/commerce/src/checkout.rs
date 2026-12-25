@@ -275,9 +275,10 @@ impl State {
         Some(&address.country)
     }
 
-    fn has_phone(&self) -> bool {
+    fn phone_refusal(&self, carrier: Carrier) -> Option<(&'static str, &'static str)> {
         let address = self.shipping.as_ref().or(self.billing.as_ref());
-        self.phone.is_some() || address.is_some_and(|a| a.phone.is_some())
+        let address = address.map_or(&None, |a| &a.phone);
+        carrier.phone_refusal(carrier.phone_to_call([address, &self.phone]))
     }
 }
 
@@ -697,7 +698,7 @@ async fn offered_method(
     country: Option<&str>,
     point: Option<&PickupPoint>,
 ) -> Result<Option<ShippingMethod>, Error> {
-    let offered = shipping::offered(tx, ctx.market.id, country).await?;
+    let offered = shipping::offered(tx, &ctx.market, country).await?;
     Ok(offered.into_iter().find(|m| m.id == id).map(|m| {
         let at_a_point = point.is_some() && m.carrier.needs_pickup_point();
         with_cash_in(ctx, m, country.filter(|_| !at_a_point))
@@ -717,7 +718,7 @@ async fn offered(
     ctx: &Context,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
-    let methods = shipping::offered(tx, ctx.market.id, country).await?;
+    let methods = shipping::offered(tx, &ctx.market, country).await?;
     Ok(methods
         .into_iter()
         .map(|m| with_cash_in(ctx, m, country))
@@ -966,7 +967,10 @@ pub async fn view(
         Some(_) if c.shipping_minor.is_none() => missing.push("shipping_method"),
         Some(_) => {}
     }
-    if c.method.as_ref().is_some_and(|m| m.carrier.needs_phone()) && !st.has_phone() {
+    if c.method
+        .as_ref()
+        .is_some_and(|m| st.phone_refusal(m.carrier).is_some())
+    {
         missing.push("phone");
     }
     if st.payment_method.is_none() {
@@ -1252,11 +1256,8 @@ async fn place(
             ));
         }
     }
-    if method.carrier.needs_phone() && !st.has_phone() {
-        return Err(invalid(
-            "phone_required",
-            "the carrier needs a phone number for this delivery",
-        ));
+    if let Some((code, detail)) = st.phone_refusal(method.carrier) {
+        return Err(invalid(code, detail));
     }
     if kind.is_cod()
         && let Some((code, detail)) = cash_refusal(ctx, Some(&method), st.pickup_point.as_ref())

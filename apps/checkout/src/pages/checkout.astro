@@ -9,7 +9,7 @@ import DetailsSummary from "../islands/DetailsSummary";
 import SubmitOnce from "../islands/SubmitOnce";
 import Checkout from "../layouts/Checkout.astro";
 import { checkoutApi, messages, pageToken, shopUrl } from "../lib/api";
-import { checkoutPage } from "../lib/checkout-steps";
+import { checkoutPage, phoneProblem } from "../lib/checkout-steps";
 import { Button } from "../ui.tsx";
 
 const api = checkoutApi(Astro.request);
@@ -97,6 +97,7 @@ const saved = page?.kind === "addresses" ? await api.savedAddresses() : [];
           )}
           {page.kind === "contact" ? (
             <ContactForm
+              phoneMissing={phoneProblem(view) !== null}
               m={m}
               pageToken={token ?? ""}
               values={page.values}

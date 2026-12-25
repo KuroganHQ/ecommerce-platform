@@ -16,6 +16,7 @@ use crate::carriers::CarrierKind;
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
 use crate::modules::accounts;
+use crate::storefront::MarketCtx;
 use crate::tax;
 
 /// Upper bound for a fee (10^8 minor units).
@@ -30,6 +31,7 @@ pub enum Carrier {
     PacketaHome,
     Ppl,
     GlsAddress,
+    InpostAddress,
     GlsPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
@@ -49,6 +51,7 @@ impl Carrier {
             Self::PacketaHome => "packeta_home",
             Self::Ppl => "ppl",
             Self::GlsAddress => "gls_address",
+            Self::InpostAddress => "inpost_address",
             Self::GlsPoint => "gls_point",
             Self::PersonalPickup => "personal_pickup",
         }
@@ -60,6 +63,7 @@ impl Carrier {
             "packeta_home" => Self::PacketaHome,
             "ppl" => Self::Ppl,
             "gls_address" => Self::GlsAddress,
+            "inpost_address" => Self::InpostAddress,
             "gls_point" => Self::GlsPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
@@ -70,7 +74,11 @@ impl Carrier {
         match self {
             Self::PacketaPickup => Pickup::PacketaWidget,
             Self::GlsPoint => Pickup::GlsList,
-            Self::PacketaHome | Self::Ppl | Self::GlsAddress | Self::PersonalPickup => Pickup::None,
+            Self::PacketaHome
+            | Self::Ppl
+            | Self::GlsAddress
+            | Self::InpostAddress
+            | Self::PersonalPickup => Pickup::None,
         }
     }
 
@@ -80,12 +88,36 @@ impl Carrier {
 
     pub fn needs_phone(self) -> bool {
         match self {
-            Self::GlsPoint => true,
+            Self::GlsPoint | Self::InpostAddress => true,
             Self::PacketaPickup
             | Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
             | Self::PersonalPickup => false,
+        }
+    }
+
+    fn takes_phone(self, phone: &str) -> bool {
+        CarrierKind::of(self).is_none_or(|c| c.takes_phone(phone))
+    }
+
+    pub(crate) fn phone_to_call<const N: usize>(self, known: [&Option<String>; N]) -> Option<&str> {
+        let known = || known.into_iter().flatten();
+        let taken = known().find(|p| self.takes_phone(p));
+        taken.or_else(|| known().next()).map(String::as_str)
+    }
+
+    pub(crate) fn phone_refusal(self, phone: Option<&str>) -> Option<(&'static str, &'static str)> {
+        match phone {
+            _ if !self.needs_phone() => None,
+            None => Some((
+                "phone_required",
+                "the carrier needs a phone number for this delivery",
+            )),
+            Some(p) => (!self.takes_phone(p)).then_some((
+                "phone_not_polish",
+                "InPost delivers only with a Polish phone number",
+            )),
         }
     }
 }
@@ -322,17 +354,19 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ShippingMethod, Error> {
 
 pub async fn offered(
     tx: &mut TenantTx,
-    market_id: Uuid,
+    market: &MarketCtx,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
-    Ok(list(tx, Some(market_id))
+    Ok(list(tx, Some(market.id))
         .await?
         .into_iter()
         .filter(|m| {
             m.active
                 && CarrierKind::of(m.carrier).is_none_or(|c| {
-                    on.contains(&c.into()) && country.is_none_or(|to| c.delivers_to(to))
+                    on.contains(&c.into())
+                        && c.sells_in(market.currency)
+                        && country.is_none_or(|to| c.delivers_to(to))
                 })
         })
         .collect())
@@ -342,9 +376,9 @@ pub async fn offered(
 /// free-delivery progress bar).
 pub async fn lowest_free_threshold(
     tx: &mut TenantTx,
-    market_id: Uuid,
+    market: &MarketCtx,
 ) -> Result<Option<i64>, Error> {
-    Ok(offered(tx, market_id, None)
+    Ok(offered(tx, market, None)
         .await?
         .iter()
         .filter_map(|m| m.free_over_minor)

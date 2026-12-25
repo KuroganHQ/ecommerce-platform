@@ -298,6 +298,7 @@ async fn serve() -> anyhow::Result<()> {
                 fulfillment.packeta_validate_url.to_string(),
                 fulfillment.ppl_api_url.to_string(),
                 fulfillment.gls_api_url.clone(),
+                fulfillment.inpost_api_url.clone(),
                 checkout.payments.secrets.clone(),
             )?
             .with_gls_points(&fulfillment.gls_points_url, Default::default()),

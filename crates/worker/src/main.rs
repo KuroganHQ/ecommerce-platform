@@ -172,6 +172,7 @@ fn fulfillment(
             c.packeta_validate_url.to_string(),
             c.ppl_api_url.to_string(),
             c.gls_api_url.clone(),
+            c.inpost_api_url.clone(),
             ops.secrets_key
                 .map(|k| std::sync::Arc::new(platform::crypto::SecretBox::new(&k))),
         )?,

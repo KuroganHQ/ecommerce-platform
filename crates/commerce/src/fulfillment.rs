@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
-use crate::carriers::{self, CarrierKind, Carriers, ShipmentRequest, Tracked};
+use crate::carriers::{self, CarrierKind, Carriers, PAID_LABEL_LEFT, ShipmentRequest, Tracked};
 use crate::checkout::{CheckoutAddress, clean_address};
 use crate::inventory::{self, MovementRef};
 use crate::invoicing;
@@ -77,12 +77,18 @@ pub struct ShipmentView {
     pub tracking_url: Option<String>,
     /// The carrier's last reported state.
     pub carrier_status: Option<String>,
+    /// A cancelled label whose parcel may be paid at the carrier: a new label needs
+    /// `confirmed_parcel` with this `carrier_ref`.
+    pub blocks_new_label: bool,
     /// A label PDF is stored (`GET …/label`).
     pub has_label: bool,
     pub created_at: DateTime<Utc>,
     pub shipped_at: Option<DateTime<Utc>>,
     pub delivered_at: Option<DateTime<Utc>>,
 }
+
+const TAKEN_BACK: &str = "parcel_taken_back";
+const CONFIRMED: &str = "parcel_confirmed_by_staff";
 
 pub async fn shipments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<ShipmentView>, Error> {
     sqlx::query!(
@@ -95,10 +101,20 @@ pub async fn shipments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Shipment
     .await?
     .into_iter()
     .map(|r| {
+        let carrier = Carrier::parse(&r.carrier)?;
+        let status = ShipmentStatus::parse(&r.status)?;
+        let released = [TAKEN_BACK, CONFIRMED]
+            .map(Some)
+            .contains(&r.carrier_status.as_deref());
         Ok(ShipmentView {
             id: r.id,
-            carrier: Carrier::parse(&r.carrier)?,
-            status: ShipmentStatus::parse(&r.status)?,
+            carrier,
+            status,
+            blocks_new_label: status == ShipmentStatus::Cancelled
+                && r.carrier_ref.is_some()
+                && !released
+                && CarrierKind::of(carrier)
+                    .is_some_and(CarrierKind::cancelled_parcel_blocks_a_new_label),
             carrier_ref: r.carrier_ref,
             tracking_number: r.tracking_number,
             tracking_url: r.tracking_url,
@@ -198,6 +214,12 @@ pub struct LabelInput {
     /// Parcel weight in grams; default: the variants' weights (at least 100 g).
     #[serde(default)]
     pub weight_g: Option<i64>,
+    /// InPost only; default: the usual size of the account.
+    #[serde(default)]
+    pub parcel_size: Option<carriers::ParcelSize>,
+    /// Staff looked at the carrier for this parcel of a cancelled label and want a new label.
+    #[serde(default)]
+    pub confirmed_parcel: Option<String>,
 }
 
 /// Private-bucket key of a shipment's label.
@@ -233,7 +255,7 @@ async fn shipment_request(
     order_id: Uuid,
     carrier: Carrier,
     shipment_id: Uuid,
-    weight_g: Option<i64>,
+    input: &LabelInput,
 ) -> Result<ShipmentRequest, Error> {
     let o = sqlx::query!(
         "SELECT number, email, phone, currency, total_minor, payment_method, payment_status,
@@ -261,8 +283,8 @@ async fn shipment_request(
     let billing_phone = addresses
         .next()
         .and_then(|billing| billing.phone)
-        .filter(|_| carrier == Carrier::GlsPoint);
-    let weight = match weight_g {
+        .filter(|_| matches!(carrier, Carrier::GlsPoint | Carrier::InpostAddress));
+    let weight = match input.weight_g {
         Some(w) if (1..=50_000).contains(&w) => w,
         Some(_) => return Err(invalid("invalid_weight", "weight_g must be 1-50000")),
         None => sqlx::query_scalar!(
@@ -275,6 +297,7 @@ async fn shipment_request(
         .await?
         .max(100),
     };
+    let phone = carrier.phone_to_call([&a.phone, &o.phone, &billing_phone]);
     Ok(ShipmentRequest {
         shipment_id,
         sender: crate::content::legal::entity(tx).await?.entity,
@@ -282,7 +305,7 @@ async fn shipment_request(
         recipient_name: a.name,
         company: a.company,
         email: o.email,
-        phone: a.phone.or(o.phone).or(billing_phone),
+        phone: phone.map(str::to_owned),
         street: a.street,
         city: a.city,
         postal_code: a.postal_code,
@@ -297,6 +320,7 @@ async fn shipment_request(
         value_minor: o.total_minor,
         currency: o.currency,
         weight_g: weight,
+        parcel_size: input.parcel_size,
     })
 }
 
@@ -384,6 +408,11 @@ pub async fn create_label(
             });
         }
         None => {
+            let confirmed = input.confirmed_parcel.as_deref();
+            if let Some(next) = confirm_cancelled_parcel(&mut tx, order_id, confirmed).await? {
+                tx.commit().await?;
+                return Err(next);
+            }
             // The fulfillment machine must allow a label now (unfulfilled).
             fulfillment_transition(
                 fulfillment_of(&mut tx, order_id).await?,
@@ -405,7 +434,7 @@ pub async fn create_label(
             (id, None)
         }
     };
-    let req = shipment_request(&mut tx, order_id, carrier, id, input.weight_g).await?;
+    let req = shipment_request(&mut tx, order_id, carrier, id, input).await?;
     tx.commit().await?;
 
     let mut label = None;
@@ -602,45 +631,88 @@ pub async fn withdraw_parcel(
         carriers.delete(&account, parcel).await
     };
     let deleted = deleted.await;
-    withdrawn(db, tenant_id, cancelled.id, parcel, deleted).await
+    withdrawn(db, tenant_id, kind, cancelled.id, parcel, deleted).await
 }
 
 pub(crate) async fn withdrawn(
     db: &sqlx::PgPool,
     tenant_id: Uuid,
+    kind: CarrierKind,
     shipment: Uuid,
     parcel: &str,
     deleted: Result<(), Error>,
 ) -> Result<(), Error> {
-    const LEFT: &str = "parcel_left_at_carrier";
+    let left = deleted.as_ref().err().map(|e| match e {
+        Error::Conflict { code, detail } if *code == PAID_LABEL_LEFT => (*code, detail.as_str()),
+        _ => kind.after_a_cancellation_not_taken_back(),
+    });
     let noted = async {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-        sqlx::query!(
-            "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
-             WHERE id = $1 AND status = 'cancelled'",
-            shipment,
-            deleted.is_err().then_some(LEFT),
-            parcel
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await
+        let taken_back = kind
+            .cancelled_parcel_blocks_a_new_label()
+            .then_some(TAKEN_BACK);
+        let note = left.map(|(code, _)| code).or(taken_back);
+        note_on_cancelled(&mut tx, shipment, parcel, note).await?;
+        Ok::<_, Error>(tx.commit().await?)
     };
     if let Err(e) = noted.await {
         tracing::error!(%shipment, error = %e, "what to do with the parcel is not on the shipment");
     }
-    let Err(e) = deleted else {
+    let (Err(e), Some((code, words))) = (&deleted, left) else {
         return Ok(());
     };
     tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
-    Err(Error::ConflictOn {
-        code: LEFT,
+    Err(parcel_left(code, words, parcel))
+}
+
+fn parcel_left(code: &'static str, words: &str, parcel: &str) -> Error {
+    Error::ConflictOn {
+        code,
         field: parcel.to_owned(),
-        detail: format!(
-            "the label is cancelled here, but the carrier still has the parcel: delete parcel \
-             {parcel} in its portal"
-        ),
-    })
+        detail: format!("the label is cancelled here, but {words} (parcel {parcel})"),
+    }
+}
+
+async fn note_on_cancelled(
+    tx: &mut TenantTx,
+    shipment: Uuid,
+    parcel: &str,
+    note: Option<&str>,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
+         WHERE id = $1 AND status = 'cancelled'",
+        shipment,
+        note,
+        parcel
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn confirm_cancelled_parcel(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    confirmed: Option<&str>,
+) -> Result<Option<Error>, Error> {
+    let mut next = None;
+    for s in shipments(tx, order_id).await? {
+        let (true, Some(parcel), Some(kind)) = (
+            s.blocks_new_label,
+            &s.carrier_ref,
+            CarrierKind::of(s.carrier),
+        ) else {
+            continue;
+        };
+        if confirmed == Some(parcel) {
+            note_on_cancelled(tx, s.id, parcel, Some(CONFIRMED)).await?;
+        } else if next.is_none() {
+            let (code, words) = kind.after_a_cancellation_not_taken_back();
+            next = Some(parcel_left(code, words, parcel));
+        }
+    }
+    Ok(next)
 }
 
 // ---------------------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import {
   checkoutPage,
   companyInput,
   companyLine,
+  phoneProblem,
   regionName,
   reviewFacts,
   vatNote,
@@ -117,6 +118,22 @@ const NOTHING = view();
 const CONTACT = view({ email: "jana@example.test", phone: "+420 601 234 567" });
 const BOTH = view({ email: "jana@example.test", phone: null, billing_address: JANA });
 const ELSEWHERE = view({ ...BOTH, shipping_address: PETR });
+
+test("the phone is asked for only while the server misses one for the chosen delivery", () => {
+  const missing = ["phone"];
+  expect(phoneProblem(view({ missing, phone: null }))).toBe("phone_required");
+  expect(phoneProblem(view({ missing, phone: "+420 777 123 456" }))).toBe("phone_not_polish");
+  expect(phoneProblem(view({ missing: ["payment_method"], phone: "+420 777 123 456" }))).toBeNull();
+});
+
+test.each([
+  ["phone_required", "Zadejte telefon. Dopravce ho pro tuto dopravu potřebuje."],
+  ["phone_not_polish", "InPost doručuje jen s polským telefonním číslem."],
+])("%s is corrected at the phone of the contact step", (code, words) => {
+  const { problem } = checkoutPage(BOTH, at(`?edit=contact&error=${code}`));
+  expect(problem).toMatchObject({ step: "contact", field: "phone" });
+  expect(t(cs, problem?.message ?? "")).toBe(words);
+});
 
 describe("checkoutPage opens one editor from the view, edit and the draft", () => {
   test("a fresh checkout opens contact with blank values", () => {

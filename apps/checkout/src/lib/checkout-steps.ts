@@ -16,6 +16,8 @@ export interface Problem {
 const PROBLEMS: Record<string, Problem> = {
   invalid_email: { step: "contact", field: "email", message: "account.invalid_email" },
   invalid_phone: { step: "contact", field: "phone", message: "address.invalid" },
+  phone_required: { step: "contact", field: "phone", message: "checkout.phone_required" },
+  phone_not_polish: { step: "contact", field: "phone", message: "checkout.phone_not_polish" },
   invalid_address: { step: "addresses", field: null, message: "address.invalid" },
   company_name_required: {
     step: "addresses",
@@ -43,6 +45,11 @@ const PROBLEMS: Record<string, Problem> = {
   placement_failed: { step: null, field: null, message: "checkout.placement_failed" },
 };
 const FAILED: Problem = { step: null, field: null, message: "checkout.details_failed" };
+
+export const phoneProblem = (view: CheckoutView): "phone_required" | "phone_not_polish" | null => {
+  if (!view.missing.includes("phone")) return null;
+  return view.phone ? "phone_not_polish" : "phone_required";
+};
 
 export interface ContactValues {
   email: string;
