@@ -582,6 +582,7 @@ pub struct FulfillmentConfig {
     pub gls_points_url: String,
     /// `DPD_CZ_POINTS_URL`: the pickup points of DPD Czechia, for both countries.
     pub dpd_cz_points_url: String,
+    pub inpost_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
     /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
@@ -618,6 +619,8 @@ impl FulfillmentConfig {
                 .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
             dpd_cz_api_url: get(lookup, "DPD_CZ_API_URL")
                 .unwrap_or_else(|| "https://geoapi.dpd.cz".into()),
+            inpost_points_url: get(lookup, "INPOST_POINTS_URL")
+                .unwrap_or_else(|| "https://api.inpost.pl".into()),
             dpd_cz_points_url: get(lookup, "DPD_CZ_POINTS_URL")
                 .unwrap_or_else(|| "https://pickup.dpd.cz/api".into()),
             gls_points_url: get(lookup, "GLS_POINTS_URL").unwrap_or_else(|| {

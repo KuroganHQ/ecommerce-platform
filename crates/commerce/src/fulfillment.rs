@@ -283,7 +283,12 @@ async fn shipment_request(
     let billing_phone = addresses
         .next()
         .and_then(|billing| billing.phone)
-        .filter(|_| matches!(carrier, Carrier::GlsPoint | Carrier::InpostAddress));
+        .filter(|_| {
+            matches!(
+                carrier,
+                Carrier::GlsPoint | Carrier::InpostAddress | Carrier::InpostPoint
+            )
+        });
     let weight = match input.weight_g {
         Some(w) if (1..=50_000).contains(&w) => w,
         Some(_) => return Err(invalid("invalid_weight", "weight_g must be 1-50000")),

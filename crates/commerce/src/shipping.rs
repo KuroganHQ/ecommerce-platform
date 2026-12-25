@@ -32,6 +32,7 @@ pub enum Carrier {
     Ppl,
     GlsAddress,
     InpostAddress,
+    InpostPoint,
     DpdCzAddress,
     GlsPoint,
     DpdCzPoint,
@@ -51,6 +52,7 @@ pub enum Pickup {
 pub enum PointList {
     Gls,
     DpdCz,
+    Inpost,
 }
 
 impl Carrier {
@@ -61,6 +63,7 @@ impl Carrier {
             Self::Ppl => "ppl",
             Self::GlsAddress => "gls_address",
             Self::InpostAddress => "inpost_address",
+            Self::InpostPoint => "inpost_point",
             Self::DpdCzAddress => "dpd_cz_address",
             Self::GlsPoint => "gls_point",
             Self::DpdCzPoint => "dpd_cz_point",
@@ -75,6 +78,7 @@ impl Carrier {
             "ppl" => Self::Ppl,
             "gls_address" => Self::GlsAddress,
             "inpost_address" => Self::InpostAddress,
+            "inpost_point" => Self::InpostPoint,
             "dpd_cz_address" => Self::DpdCzAddress,
             "gls_point" => Self::GlsPoint,
             "dpd_cz_point" => Self::DpdCzPoint,
@@ -88,6 +92,7 @@ impl Carrier {
             Self::PacketaPickup => Pickup::PacketaWidget,
             Self::GlsPoint => Pickup::List(PointList::Gls),
             Self::DpdCzPoint => Pickup::List(PointList::DpdCz),
+            Self::InpostPoint => Pickup::List(PointList::Inpost),
             Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
@@ -110,7 +115,7 @@ impl Carrier {
 
     pub fn needs_phone(self) -> bool {
         match self {
-            Self::GlsPoint | Self::InpostAddress => true,
+            Self::GlsPoint | Self::InpostAddress | Self::InpostPoint => true,
             Self::PacketaPickup
             | Self::PacketaHome
             | Self::Ppl

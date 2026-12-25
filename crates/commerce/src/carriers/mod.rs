@@ -10,6 +10,7 @@
 pub mod dpd_cz;
 pub mod gls;
 pub mod inpost;
+pub mod inpost_points;
 pub mod packeta;
 pub mod ppl;
 
@@ -20,8 +21,9 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::crypto::SecretBox;
-use platform::db::TenantTx;
+use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -29,7 +31,7 @@ use crate::content::legal::LegalEntity;
 use crate::modules::accounts::{self, refused};
 use crate::money::Currency;
 use crate::orders::PickupPoint;
-use crate::pickup_points::{Lookup, PickupPoints, Timing};
+use crate::pickup_points::{Found, Lookup, PickupPoints, Timing};
 use crate::shipping::{self, PointList};
 
 /// Per carrier API call.
@@ -228,6 +230,7 @@ pub struct Carriers {
     pub dpd_cz_url: String,
     pub gls_points: Option<PickupPoints>,
     pub dpd_cz_points: Option<PickupPoints>,
+    pub inpost_points: Option<inpost_points::InpostPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -273,15 +276,66 @@ impl Carriers {
             dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
             gls_points: None,
             dpd_cz_points: None,
+            inpost_points: None,
             secrets,
             ppl_tokens: Arc::default(),
         })
     }
 
-    pub fn points(&self, list: PointList) -> Option<&PickupPoints> {
+    fn held_points(&self, list: PointList) -> Option<&PickupPoints> {
         match list {
             PointList::Gls => self.gls_points.as_ref(),
             PointList::DpdCz => self.dpd_cz_points.as_ref(),
+            PointList::Inpost => None,
+        }
+    }
+
+    async fn inpost_shop(&self, db: &PgPool, tenant: Uuid) -> Result<Account, Error> {
+        let mut tx = tenant_tx(db, tenant).await?;
+        let account = account(&mut tx, self, CarrierKind::Inpost).await?;
+        tx.commit().await?;
+        Ok(account)
+    }
+
+    pub async fn search_points(
+        &self,
+        db: &PgPool,
+        tenant: Uuid,
+        list: PointList,
+        country: &str,
+        query: &str,
+    ) -> Result<Found, Error> {
+        if let (PointList::Inpost, Some(points)) = (list, &self.inpost_points) {
+            let account = self.inpost_shop(db, tenant).await?;
+            return points.search(tenant, &account.settings, query).await;
+        }
+        let points = self.held_points(list);
+        points
+            .ok_or_else(|| Error::Unavailable("no list of pickup points is configured".into()))?
+            .search(country, query)
+            .await
+    }
+
+    pub async fn find_point(
+        &self,
+        db: &PgPool,
+        tenant: Uuid,
+        list: PointList,
+        point: &PickupPoint,
+    ) -> Lookup {
+        let id = point.id.trim();
+        if let (PointList::Inpost, Some(points)) = (list, &self.inpost_points) {
+            return match self.inpost_shop(db, tenant).await {
+                Ok(account) => points.find(tenant, &account.settings, id).await,
+                Err(_) => Lookup::Unchecked,
+            };
+        }
+        match self.held_points(list) {
+            Some(points) => {
+                let country = point.country.trim().to_ascii_uppercase();
+                points.find(&country, id).await
+            }
+            None => Lookup::Unchecked,
         }
     }
 
@@ -291,18 +345,18 @@ impl Carriers {
         list: PointList,
         point: &PickupPoint,
     ) -> Result<(), Error> {
-        let Some(points) = self.points(list) else {
+        let Some(points) = self.held_points(list) else {
             return Ok(());
         };
-        if points.find(&point.country, &point.id).await != Lookup::Gone {
-            return Ok(());
+        match points.find(&point.country, &point.id).await {
+            Lookup::Gone => Err(point_closed(name, point)),
+            Lookup::Known(_) | Lookup::Unchecked => Ok(()),
         }
-        let which = format!("{}, {}, {}", point.name, point.street, point.city);
-        Err(Error::Field {
-            code: "pickup_point_closed",
-            detail: format!("{name}: this pickup point no longer takes parcels"),
-            field: which.chars().take(150).collect(),
-        })
+    }
+
+    pub fn with_inpost_points(mut self, url: &str) -> Self {
+        self.inpost_points = Some(inpost_points::InpostPoints::new(&self.http, url));
+        self
     }
 
     pub fn with_dpd_cz_points(mut self, url: &str, timing: Timing) -> Self {
@@ -575,6 +629,15 @@ pub(crate) fn rejected(carrier: &str, detail: impl Into<String>) -> Error {
             "{carrier}: {}",
             detail.chars().take(300).collect::<String>()
         ),
+    }
+}
+
+fn point_closed(name: &str, point: &PickupPoint) -> Error {
+    let which = format!("{}, {}, {}", point.name, point.street, point.city);
+    Error::Field {
+        code: "pickup_point_closed",
+        detail: format!("{name}: this pickup point no longer takes parcels"),
+        field: which.chars().take(150).collect(),
     }
 }
 

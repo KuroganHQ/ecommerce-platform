@@ -429,14 +429,15 @@ pub struct PointSearch {
 
 pub(crate) async fn search_points(
     s: &AppState,
+    tenant: Uuid,
     list: PointList,
     country: &str,
     query: &str,
 ) -> Result<Found, Error> {
-    let points = s.carriers.as_ref().and_then(|c| c.points(list));
-    points
+    let carriers = s.carriers.as_ref();
+    carriers
         .ok_or_else(|| Error::Unavailable("no list of pickup points is configured".into()))?
-        .search(country, query)
+        .search_points(&s.db, tenant, list, country, query)
         .await
 }
 
@@ -466,16 +467,13 @@ async fn get_pickup_points(
         checkout::check_point_search(tx, ctx, search.method_id, &search.country).await
     })
     .await?;
-    let found = search_points(&s, list, &search.country, &search.q).await?;
+    let found = search_points(&s, shopper.tenant_id, list, &search.country, &search.q).await?;
     Ok(no_store(Json(found).into_response()))
 }
 
-async fn find_listed(s: &AppState, list: PointList, point: &PickupPoint) -> Lookup {
-    match s.carriers.as_ref().and_then(|c| c.points(list)) {
-        Some(points) => {
-            let country = point.country.trim().to_ascii_uppercase();
-            points.find(&country, point.id.trim()).await
-        }
+async fn find_listed(s: &AppState, tenant: Uuid, list: PointList, point: &PickupPoint) -> Lookup {
+    match &s.carriers {
+        Some(carriers) => carriers.find_point(&s.db, tenant, list, point).await,
         None => Lookup::Unchecked,
     }
 }
@@ -505,12 +503,15 @@ pub(crate) async fn check_point(
         Pickup::PacketaWidget => Ok(verify_pickup_point(s, tenant_id, &point.id)
             .await?
             .map(PointCheck::Country)),
-        Pickup::List(list) => match find_listed(s, list, point).await {
+        Pickup::List(list) => match find_listed(s, tenant_id, list, point).await {
             Lookup::Known(listed) => Ok(Some(PointCheck::Listed(listed.place))),
             Lookup::Gone => Err(Error::Validation {
                 code: POINT_GONE.0,
                 detail: POINT_GONE.1.into(),
             }),
+            Lookup::Unchecked if list == PointList::Inpost => Err(Error::Unavailable(
+                "InPost did not answer whether this point is open".into(),
+            )),
             Lookup::Unchecked => Ok(None),
         },
     }
@@ -529,7 +530,7 @@ async fn check_listed_point(s: &AppState, shopper: &Shopper, token: &str) -> Res
     let Some((cart, list, chosen)) = chosen else {
         return Ok(());
     };
-    match find_listed(s, list, &chosen).await {
+    match find_listed(s, shopper.tenant_id, list, &chosen).await {
         Lookup::Known(now) if now.place != chosen => {
             in_tx(s, shopper.tenant_id, async |tx| {
                 checkout::refresh_point_keeping_version(tx, cart, &now.place).await

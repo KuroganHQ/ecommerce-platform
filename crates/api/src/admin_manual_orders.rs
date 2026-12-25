@@ -140,7 +140,7 @@ async fn find_pickup_points(
     let ctx = context(&s, &mut tx, search.market_id).await?;
     let list = check_point_search(&mut tx, &ctx, search.method_id, &search.country).await?;
     tx.rollback().await?;
-    search_points(&s, list, &search.country, &search.q)
+    search_points(&s, staff.tenant_id, list, &search.country, &search.q)
         .await
         .map(Json)
 }

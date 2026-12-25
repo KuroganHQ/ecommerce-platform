@@ -304,6 +304,7 @@ async fn serve() -> anyhow::Result<()> {
                 checkout.payments.secrets.clone(),
             )?
             .with_gls_points(&fulfillment.gls_points_url, Default::default())
+            .with_inpost_points(&fulfillment.inpost_points_url)
             .with_dpd_cz_points(
                 &fulfillment.dpd_cz_points_url,
                 commerce::pickup_points::Timing::dpd_cz(),

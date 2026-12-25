@@ -20,17 +20,18 @@ use crate::shipping::Carrier;
 
 const NAME: &str = "InPost";
 const ORGANIZATION: &str = "organization_id";
-const TOKEN: &str = "token";
+pub(super) const TOKEN: &str = "token";
 const PARCEL_SIZE: &str = "parcel_size";
-const COUNTRY: &str = "PL";
+pub(super) const COUNTRY: &str = "PL";
 const LABEL_TIMEOUT: Duration = TIMEOUT.saturating_mul(2);
 const MAX_ANSWER_BYTES: usize = 256 * 1024;
 const MAX_CASH_MINOR: i64 = 500_000;
 const MAX_WEIGHT_G: i64 = 50_000;
+const MAX_WEIGHT_AT_A_POINT_G: i64 = 25_000;
 
 pub(crate) const MODULE: Module = Module {
     key: "inpost",
-    services: &[Carrier::InpostAddress],
+    services: &[Carrier::InpostAddress, Carrier::InpostPoint],
     countries: &[COUNTRY],
     currencies: &[Currency::Pln],
     fields: &[
@@ -89,6 +90,14 @@ fn height_mm(size: ParcelSize) -> u32 {
 struct Problem {
     #[serde(default)]
     error: String,
+}
+
+fn template(size: ParcelSize) -> &'static str {
+    match size {
+        ParcelSize::A => "small",
+        ParcelSize::B => "medium",
+        ParcelSize::C => "large",
+    }
 }
 
 fn conflict(code: &'static str, detail: &str) -> Error {
@@ -273,21 +282,17 @@ pub(crate) async fn announce(
         let detail = "more than InPost collects in cash";
         return Err(limit("cod_over_limit", detail, "5\u{a0}000 PLN"));
     }
-    if req.weight_g > MAX_WEIGHT_G {
-        let detail = "too heavy for the courier";
-        return Err(limit("parcel_too_heavy", detail, "50 kg"));
+    let point = req.pickup_point.as_ref();
+    let max_weight = point.map_or(MAX_WEIGHT_G, |_| MAX_WEIGHT_AT_A_POINT_G);
+    if req.weight_g > max_weight {
+        let max = format!("{} kg", max_weight / 1000);
+        return Err(limit("parcel_too_heavy", "too heavy", &max));
     }
     let phone = req.phone.as_deref().and_then(polish_phone);
     let phone = phone.ok_or_else(|| {
         told(
             "polish_phone_needed",
             "a Polish phone number with 9 digits is needed",
-        )
-    })?;
-    let post_code = postcode(&req.postal_code).ok_or_else(|| {
-        told(
-            "polish_postcode_needed",
-            "the postcode has to be like 02-677",
         )
     })?;
     let size = req
@@ -298,8 +303,7 @@ pub(crate) async fn announce(
     let company = req.company.as_deref();
     let company = company.or(name.is_none().then_some(req.recipient_name.as_str()));
     let cash = req.cod_minor.map(pln).transpose()?;
-    let body = json!({
-        "service": "inpost_courier_standard",
+    let mut body = json!({
         "only_choice_of_offer": true,
         "reference": super::gls::reference(req),
         "cod": cash,
@@ -310,19 +314,37 @@ pub(crate) async fn announce(
             "last_name": name.map(|(_, last)| last.trim_start()),
             "email": req.email,
             "phone": phone,
-            "address": {
-                "line1": req.street,
-                "city": req.city,
-                "post_code": post_code,
-                "country_code": COUNTRY,
-            },
         },
-        "parcels": [{
+    });
+    if let Some(point) = point {
+        if let Some(points) = &c.inpost_points
+            && let Ok(None) = points.open(s, &point.id).await
+        {
+            return Err(super::point_closed(NAME, point));
+        }
+        body["service"] = json!("inpost_locker_standard");
+        body["custom_attributes"] = json!({ "target_point": point.id });
+        body["parcels"] = json!([{ "id": "1", "template": template(size) }]);
+    } else {
+        let post_code = postcode(&req.postal_code).ok_or_else(|| {
+            told(
+                "polish_postcode_needed",
+                "the postcode has to be like 02-677",
+            )
+        })?;
+        body["service"] = json!("inpost_courier_standard");
+        body["receiver"]["address"] = json!({
+            "line1": req.street,
+            "city": req.city,
+            "post_code": post_code,
+            "country_code": COUNTRY,
+        });
+        body["parcels"] = json!([{
             "id": "1",
             "dimensions": { "length": 380, "width": 640, "height": height_mm(size), "unit": "mm" },
             "weight": { "amount": req.weight_g.max(1000) as f64 / 1000.0, "unit": "kg" },
-        }],
-    });
+        }]);
+    }
     let path = format!("{}/shipments", organization(s));
     let answer = send(c, s, Method::POST, &path, Some(&body), MAX_ANSWER_BYTES)
         .await?

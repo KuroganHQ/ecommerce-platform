@@ -15,7 +15,7 @@ use crate::checkout::clean_pickup;
 use crate::markets::invalid;
 use crate::orders::PickupPoint;
 
-const SHOWN: usize = 20;
+pub(crate) const SHOWN: usize = 20;
 const ONE_POINT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -45,6 +45,8 @@ pub struct ListedPoint {
     pub place: PickupPoint,
     pub kind: PointKind,
     pub hours: Vec<OpeningHours>,
+    /// The customer opens this box with the carrier's app only.
+    pub needs_app: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -364,6 +366,7 @@ impl Entry {
                 place,
                 kind: record.kind,
                 hours: opening_hours(&record.hours),
+                needs_app: false,
             },
         })
     }
@@ -420,7 +423,7 @@ fn is_time(t: &str) -> bool {
     matches!(t.as_bytes(), [h1, h2, b':', m1, m2] if [h1, h2, m1, m2].iter().all(|d| d.is_ascii_digit()))
 }
 
-fn opening_hours(rows: &[Value]) -> Vec<OpeningHours> {
+pub(crate) fn opening_hours(rows: &[Value]) -> Vec<OpeningHours> {
     let mut hours: Vec<OpeningHours> = Vec::new();
     for (day, times) in rows.iter().filter_map(day) {
         match hours.last_mut() {
