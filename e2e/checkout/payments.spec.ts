@@ -17,20 +17,25 @@ import {
   moreAction,
   openPage,
   run,
+  sql,
   useEnglish,
 } from "../admin/support";
 import { testContext } from "../rate-client";
 import {
   acceptAndPlace,
+  CLEAN_ORDER,
   CZ,
   checkoutOf,
+  chooseCashOnDelivery,
   choosePickupPoint,
   deferHydration,
+  FRESH_SK,
   fillContactAndAddress,
   newPage,
   type OrderModel,
   order,
   SK,
+  sameOriginReview,
   toCheckout,
 } from "./support";
 
@@ -146,10 +151,7 @@ test("PayU: declined, given up, continued by the same link and paid", async ({ b
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
-test("TatraPay: left at the bank, paid there later, refused, then on its way", async ({
-  browser,
-}) => {
-  test.setTimeout(240_000);
+async function offerTatrapay(): Promise<string> {
   const settings = { client_id: "l7demo", client_secret: "good" };
   const { items } = await adminApi<{ items: { id: string; currency: string }[] }>(
     admin,
@@ -161,7 +163,14 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await adminApi(admin, "POST", "/modules/tatrapay/check");
   await adminApi(admin, "PUT", "/modules/tatrapay/enabled", { enabled: true });
   await adminApi(admin, "PUT", offer, { enabled: true });
+  return offer;
+}
 
+test("TatraPay: left at the bank, paid there later, refused, then on its way", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const offer = await offerTatrapay();
   const page = await newPage(browser, "sk-SK");
   const status = page.getByTestId("payment-status");
   const atBank = page.getByRole("heading", { name: "Tatra banka (test)" });
@@ -206,6 +215,42 @@ test("TatraPay: left at the bank, paid there later, refused, then on its way", a
   await expect(elsewhere.getByRole("heading", { name: "Overujeme vašu platbu" })).toBeVisible();
   await expect(elsewhere.getByText("odkaz v e-maile")).toBeVisible();
   await expectAccessible(elsewhere, "back from the bank in another browser");
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
+
+test("TatraPay with the checkout on the shop's own address: back at the order, also past the deadline", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const offer = await offerTatrapay();
+  const page = await newPage(browser, "sk-SK");
+  const email = `tatrapay-own-${run}@example.test`;
+  await sameOriginReview(page, FRESH_SK, email, "tricko-oversize");
+  await chooseCashOnDelivery(page, /na adresu/, /TatraPay/);
+  await acceptAndPlace(page, "Objednať s povinnosťou platby");
+  await page.waitForURL(CLEAN_ORDER);
+  const order = page.url();
+  await page.getByRole("button", { name: "Pokračovať k platbe" }).click();
+  await expect(page.getByRole("heading", { name: "Tatra banka (test)" })).toBeVisible();
+  const link = page.url();
+  await page.getByRole("button", { name: "Pay, the money comes later" }).click();
+  await page.waitForURL(order);
+  const accepted = page.getByRole("status").filter({ hasText: /peniaze sú na ceste/ });
+  await expect(accepted).toBeVisible({ timeout: 90_000 });
+  sql(
+    `UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE email = '${email}'`,
+  );
+  await page.reload();
+  await expect(accepted).toBeVisible();
+  await expectAccessible(page, "money on its way past the deadline");
+
+  const elsewhere = await newPage(browser, "sk-SK");
+  await elsewhere.goto(`${FRESH_SK}/payment-return${new URL(link).search}`);
+  await expect(elsewhere.getByRole("heading", { name: "Overujeme vašu platbu" })).toBeVisible();
+  await expectAccessible(elsewhere, "back from the bank on the shop's own address");
+
+  await page.request.post(link, { form: { does: "pay" } });
+  await expect(page.getByTestId("payment-status")).toHaveText("Zaplatené", { timeout: 150_000 });
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
