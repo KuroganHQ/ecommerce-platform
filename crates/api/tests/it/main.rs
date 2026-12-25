@@ -10,6 +10,7 @@ mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
 mod audit_log;
+mod besteron_module;
 mod brand;
 mod carrier_modules;
 mod catalog;

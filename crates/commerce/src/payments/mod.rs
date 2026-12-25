@@ -15,6 +15,7 @@
 //! ([`cod`], collected by the courier, A16).
 
 pub mod bank;
+pub mod besteron;
 pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
@@ -155,6 +156,7 @@ pub struct Payments {
     pub payu: Option<payu::PayU>,
     pub tatrapay: Option<tatrapay::TatraPay>,
     pub paypal: Option<paypal::PayPal>,
+    pub besteron: Option<besteron::Besteron>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -167,6 +169,7 @@ impl std::fmt::Debug for Payments {
             .field("payu", &self.payu)
             .field("tatrapay", &self.tatrapay)
             .field("paypal", &self.paypal)
+            .field("besteron", &self.besteron)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }

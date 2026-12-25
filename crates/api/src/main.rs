@@ -129,6 +129,9 @@ fn checkout_settings(
                 p.paypal_api_url.as_str(),
                 p.paypal_notify_url.as_ref().map(|url| url.as_str()),
             )?),
+            besteron: Some(commerce::payments::besteron::Besteron::new(
+                &p.besteron_api_url,
+            )?),
             secrets,
         },
         packeta,

@@ -686,6 +686,8 @@ pub struct PaymentsConfig {
     /// `PAYPAL_NOTIFY_URL`: the public address of `/webhooks/paypal`. Unset: nobody can pay with
     /// PayPal.
     pub paypal_notify_url: Option<Url>,
+    /// `BESTERON_API_URL`: Besteron, with `SERVICE` where its services differ (`gate`, `passive`).
+    pub besteron_api_url: String,
 }
 
 impl PaymentsConfig {
@@ -719,6 +721,14 @@ impl PaymentsConfig {
         let payu_notify_url = public("PAYU_NOTIFY_URL")?;
         let tatrapay_return_url = public("TATRAPAY_RETURN_URL")?;
         let paypal_notify_url = public("PAYPAL_NOTIFY_URL")?;
+        let besteron_api_url = get(lookup, "BESTERON_API_URL")
+            .unwrap_or_else(|| "https://SERVICE.besteron.com/api/v1".into());
+        let gate = Url::parse(&besteron_api_url.replace("SERVICE", "gate"));
+        let safe = |url: Url| env != AppEnv::Prod || url.scheme() == "https";
+        if !besteron_api_url.contains("SERVICE") || !gate.is_ok_and(safe) {
+            let expected = "expected an https address with SERVICE in it";
+            return Err(invalid("BESTERON_API_URL", expected));
+        }
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -781,6 +791,7 @@ impl PaymentsConfig {
             tatrapay_return_url,
             paypal_api_url,
             paypal_notify_url,
+            besteron_api_url,
         })
     }
 }
@@ -884,6 +895,24 @@ mod tests {
                 let config = payments(&[(name, address)], env);
                 assert_eq!(config.is_ok(), starts, "{name} {address}");
             }
+        }
+        assert_eq!(none.besteron_api_url, "https://SERVICE.besteron.com/api/v1");
+        for (address, env, starts) in [
+            (
+                "https://SERVICE.snd.besteron.com/api/v1",
+                AppEnv::Prod,
+                true,
+            ),
+            (
+                "http://mocks:4010/besteron/SERVICE/api/v1",
+                AppEnv::Dev,
+                true,
+            ),
+            ("http://SERVICE.besteron.com/api/v1", AppEnv::Prod, false),
+            ("https://gate.besteron.com/api/v1", AppEnv::Prod, false),
+        ] {
+            let config = payments(&[("BESTERON_API_URL", address)], env);
+            assert_eq!(config.is_ok(), starts, "{address}");
         }
 
         let sim = payments(
