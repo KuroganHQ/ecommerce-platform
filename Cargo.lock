@@ -4744,6 +4744,7 @@ dependencies = [
  "idna",
  "indexmap",
  "log",
+ "md-5",
  "num-traits",
  "quanta",
  "rand 0.10.3",
