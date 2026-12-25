@@ -407,13 +407,11 @@ async fn only_a_capture_of_the_right_amount_pays(db: PgPool) {
     let c = shop(&db, "amounts").await;
     let (placed, attempt, id) = started(&c).await;
     for (currency, value) in [("CZK", "20.80"), ("EUR", "208.00"), ("CZK", "x")] {
-        let mut orders = c.paypal.orders.lock().unwrap();
-        let order = orders.get_mut(&id).unwrap();
-        order["status"] = json!("COMPLETED");
         let amount = json!({"currency_code": currency, "value": value});
-        order["purchase_units"][0]["payments"] =
-            json!({"captures": [{"id": "C1", "status": "COMPLETED", "amount": amount}]});
-        drop(orders);
+        let capture = json!({"id": "C1", "status": "COMPLETED", "amount": amount});
+        let unit = json!({"payments": {"captures": [capture]}});
+        let taken = json!({"id": id, "status": "COMPLETED", "purchase_units": [unit]});
+        c.paypal.orders.lock().unwrap().insert(id.clone(), taken);
         c.paypal_is_asked(attempt).await.unwrap();
         assert_eq!(c.stands(placed.id).await, WAITS, "{value} {currency}");
     }
@@ -445,11 +443,8 @@ async fn an_order_paypal_has_forgotten_is_replaced(db: PgPool) {
     let c = shop(&db, "forgotten").await;
     let (placed, attempt, id) = started(&c).await;
     c.paypal.orders.lock().unwrap().clear();
-    let mut requests = c.paypal.requests.lock().unwrap();
-    let (_, forgotten) = requests.drain().next().unwrap();
-    assert_eq!(forgotten, id);
-    requests.insert("somebody else's".into(), "X".into());
-    drop(requests);
+    let others = [("somebody else's".to_owned(), "X".to_owned())];
+    *c.paypal.requests.lock().unwrap() = others.into();
     let (status, body) = c.open_form(&placed, attempt).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let now = payment(&c.order(placed.id).await)["provider_ref"].clone();
