@@ -60,9 +60,9 @@ const EDIT = `
       if (found) return found;
       return link && el.closest("nav") ? [behind(leadsTo(link)), link] : [behind(here), el];
     }
-    if (!el.closest("header, footer") && (!link || onThisPage(link))) return;
-    if (el.closest("[popovertarget]")) return;
-    if (!link) return [{ kind: el.textContent.trim() === shop?.name ? "logo" : "theme" }, el];
+    const leaves = link && !onThisPage(link);
+    if (el.closest("[popovertarget]") || !(leaves || el.closest("header, footer"))) return;
+    if (!leaves) return [{ kind: el.textContent.trim() === shop?.name ? "logo" : "theme" }, el];
     if (leadsTo(link) === "/" && !link.closest("li")) return [{ kind: "logo" }, link];
     return [inMenu(link) ? { kind: "menu" } : behind(leadsTo(link)), link];
   };

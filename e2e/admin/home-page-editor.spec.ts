@@ -1082,7 +1082,7 @@ const conversionThemeMarkup = (page: Content, l: string, path: string) => {
       <nav><ul><li><a href="/${l}/c/trika">Trika</a></li></ul></nav></header>
     <nav id="drawer" popover><ul><li><a href="/${l}/pages/doprava">Doprava v menu</a></li></ul></nav>
     <main id="main">${path === "/" ? home : `<h1>Page ${path}</h1>${card}`}</main>
-    <footer><p>Demo</p><button type="button">Cookies</button><a href="/${l}/pages/podminky">Podmínky</a></footer>
+    <footer><p>Demo</p><button type="button">Cookies</button> <a href="#">Back to top</a> <a href="/${l}/pages/podminky">Podmínky</a></footer>
   </body></html>`;
 };
 
@@ -1184,6 +1184,8 @@ test("what has its own page takes one more press, and nothing in the frame opens
     [footer.getByRole("link", { name: "Podmínky" }), page_],
     [shown.getByRole("heading", { name: "Pro vás" }), none],
     [footer.getByRole("button", { name: "Cookies" }), none],
+    [footer.getByRole("link", { name: "Podmínky" }), page_],
+    [footer.getByRole("link", { name: "Back to top" }), none],
   ];
   const notice = page.getByTestId("pointed");
   for (const [clicked, [text = "", action = "", to = ""]] of places) {
