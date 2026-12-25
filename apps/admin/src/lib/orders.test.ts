@@ -12,6 +12,7 @@ import {
   companyNumbers,
   daysLeft,
   isErased,
+  labelProblems,
   openReturn,
   orderSteps,
   paidBy,
@@ -25,6 +26,11 @@ import {
   vatReasonKey,
   withdrawalSteps,
 } from "./orders.ts";
+
+it("has a text in every language for each problem with a label", () => {
+  for (const dictionary of [en, cs, sk])
+    expect(Object.keys(dictionary.errors)).toEqual(expect.arrayContaining(labelProblems));
+});
 
 const facts = {
   status: "confirmed",

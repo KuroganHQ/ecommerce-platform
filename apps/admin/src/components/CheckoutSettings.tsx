@@ -5,6 +5,7 @@ import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { plainRefusalOf } from "../lib/order-items.ts";
+import { isLabelProblem } from "../lib/orders.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { QueryState } from "./Page.tsx";
 
@@ -71,7 +72,7 @@ export function ApiProblem(props: { error: unknown }) {
   const text = () => {
     const known = plainRefusalOf(props.error);
     if (known) return t(`orderItems.refused.${known}`);
-    return props.error instanceof ApiError && props.error.detail
+    return props.error instanceof ApiError && props.error.detail && !isLabelProblem(props.error)
       ? props.error.detail
       : errorMessage(props.error);
   };

@@ -162,6 +162,31 @@ test("the order shows what was bought, by whom, its state and one next step", as
   await page.keyboard.press("Escape");
 });
 
+test("a parcel the carrier kept is named in words and the order is read again", async () => {
+  const code = "parcel_left_at_carrier";
+  const address = `**/admin/v1/orders/${id}/shipment`;
+  let answered = false;
+  await page.route(address, (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    answered = true;
+    return route.fulfill({
+      status: 409,
+      headers: { "access-control-allow-origin": new URL(page.url()).origin },
+      json: { type: "about:blank", title: code, status: 409, code, detail: `server: ${code}` },
+    });
+  });
+  await page.goto(`/orders/${id}`);
+  const again = page.waitForRequest(
+    (r) => answered && r.method() === "GET" && r.url().endsWith(`/orders/${id}`),
+    { timeout: 5_000 },
+  );
+  await moreAction(page, "Cancel label");
+  await again;
+  await expect(main().getByRole("alert")).toContainText("the carrier still has the parcel");
+  await expect(main()).not.toContainText("server:");
+  await page.unroute(address);
+});
+
 test("the timeline tells the story in words, newest first, with notes", async () => {
   await page.goto(`/orders/${id}`);
   const timeline = story();
