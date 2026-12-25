@@ -2091,7 +2091,8 @@ ${
       unavailable(err, req.url),
     );
     const csp = res.headers.get("content-security-policy");
-    for (const [k, v] of Object.entries(platformPageHeaders(csp))) res.headers.set(k, v);
+    const headers = platformPageHeaders(csp, res.ok && isOrderPage(url.pathname));
+    for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
     if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, res.headers);
     return res;
   }
@@ -2723,7 +2724,8 @@ ${
       // Stripe.js only where a payment can happen: the checkout and the order page.
       stripe: url.pathname === "/" || ORDER_PAGE_RE.test(url.pathname),
     });
-    for (const [k, v] of Object.entries(securityHeaders("checkout", csp))) headers.set(k, v);
+    const pays = r.status === 200 && ORDER_PAGE_RE.test(url.pathname);
+    for (const [k, v] of Object.entries(securityHeaders("checkout", csp, pays))) headers.set(k, v);
     headers.set("cache-control", "no-store");
     // Newsletter pages (WP18) post their forms to this origin: `same-origin` keeps the token
     // from other sites while the browser still sends a real Origin (not `null`) with the form.

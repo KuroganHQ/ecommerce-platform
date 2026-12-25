@@ -104,7 +104,7 @@
   "payment.bank_transfer": "Bank transfer",
   "payment.cod": "Cash on delivery",
   "payment.fake": "Test payment",
-  "payment.stripe": "Card payment",
+  "payment.stripe": "Online payment",
   "payment_reminder.cancel_note": "Unpaid orders are cancelled when the payment period ends.",
   "payment_reminder.heading": "We are waiting for the payment of order {number}",
   "payment_reminder.intro": "Your order at {shop} is still unpaid. If you have already paid, please ignore this email.",
@@ -149,5 +149,11 @@
   "withdrawal_receipt.intro": "{shop} received your withdrawal on {declared_at}. This is your confirmation; the full declaration follows.",
   "withdrawal_receipt.keep": "Keep this email as proof of your withdrawal.",
   "withdrawal_receipt.next": "Please send the goods back to the shop. We will refund you no later than {refund_due}, once we receive the goods or proof that you sent them.",
-  "withdrawal_receipt.subject": "Withdrawal from order {number} received"
+  "withdrawal_receipt.subject": "Withdrawal from order {number} received",
+  "payment.apple_pay": "Apple Pay",
+  "payment.blik": "BLIK",
+  "payment.google_pay": "Google Pay",
+  "payment.p24": "Przelewy24",
+  "payment.card": "Card payment",
+  "order_refunded.method_account": "The money goes back to the bank account you paid from; it usually arrives within a few days."
 }

@@ -312,6 +312,7 @@
   "order.payment_status.refunded": "Refunded",
   "order.payment_status.unpaid": "Unpaid",
   "order.payment_waiting": "Waiting for the payment to be confirmed…",
+  "order.payment_confirming": "Your bank is confirming the payment. You do not have to pay again, this page will change by itself.",
   "order.pickup_point": "Pickup point",
   "order.placed_at": "Placed",
   "order.rounding": "Rounding",
@@ -346,7 +347,7 @@
   "payment.bank_transfer": "Bank transfer",
   "payment.cod": "Cash on delivery",
   "payment.fake": "Test payment",
-  "payment.stripe": "Card payment",
+  "payment.stripe": "Online payment",
   "price.current": "Current price",
   "price.discount": "{percent}% off",
   "price.lowest_30_days": "Lowest price in the 30 days before the discount: {price}",
@@ -501,5 +502,10 @@
   "withdraw.send": "Send confirmation link",
   "withdraw.sent": "If the details match an order, we sent a confirmation link to the email; it is valid for 24 hours.",
   "withdraw.title": "Withdrawal from the contract",
-  "withdraw.too_many": "Too many attempts. Please try again later."
+  "withdraw.too_many": "Too many attempts. Please try again later.",
+  "payment.apple_pay": "Apple Pay",
+  "payment.blik": "BLIK",
+  "payment.google_pay": "Google Pay",
+  "payment.p24": "Przelewy24",
+  "payment.card": "Card payment"
 }

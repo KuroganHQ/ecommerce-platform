@@ -494,6 +494,9 @@ pub struct AttemptView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PaymentView {
     pub method: MethodKind,
+    /// What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,
+    /// `apple_pay`, ...); absent until it says so.
+    pub paid_with: Option<String>,
     pub status: PaymentStatus,
     /// The latest attempt.
     pub attempt: Option<AttemptView>,
@@ -667,7 +670,9 @@ pub(crate) async fn view_in(
     let method = MethodKind::parse(&o.payment_method)?;
     let status: OrderStatus = stored(&o.status)?;
     let payment_status: PaymentStatus = stored(&o.payment_status)?;
-    let latest = payments::attempts(tx, id).await?.pop();
+    let mut attempts = payments::attempts(tx, id).await?;
+    let paid_with = attempts.iter().rev().find_map(|a| a.paid_with.clone());
+    let latest = attempts.pop();
     let bank_transfer = match latest
         .as_ref()
         .filter(|a| a.method == MethodKind::BankTransfer)
@@ -748,6 +753,7 @@ pub(crate) async fn view_in(
             .map_err(bad)?,
         payment: PaymentView {
             method,
+            paid_with,
             status: payment_status,
             attempt: latest.map(|a| AttemptView {
                 id: a.id,

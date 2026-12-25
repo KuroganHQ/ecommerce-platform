@@ -60,6 +60,13 @@ pub async fn simulate_payment(
             "failed",
         ),
     };
+    if outcome == Outcome::Succeeded {
+        let charge = json!({ "object": "charge", "payment_intent": pi,
+            "payment_method_details": { "type": "card" } });
+        let id = format!("evt_sim_{}_charge", a.id.simple());
+        let event = simulated(id, "charge.succeeded", &acc.account_id, charge);
+        deliver(db, stripe, &event).await?;
+    }
     let object = json!({
         "id": pi,
         "object": "payment_intent",
@@ -94,7 +101,8 @@ pub async fn simulate_account(
         "object": "account",
         "charges_enabled": enabled,
         "details_submitted": true,
-        "capabilities": { "card_payments": state, "transfers": state },
+        "capabilities": { "card_payments": state, "blik_payments": state,
+                          "p24_payments": state, "transfers": state },
         "requirements": { "disabled_reason": if enabled { Value::Null } else { json!("requirements.past_due") } },
     });
     let event = simulated(

@@ -24,6 +24,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [action, setAction] = createSignal<NextAction | null>(null);
+  const [confirming, setConfirming] = createSignal(false);
   const base = `/_p/orders/${props.order}`;
   const open = () =>
     p().attempt?.status === "pending" &&
@@ -43,12 +44,13 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     if (p().method === "cod" || p().method === "bank_transfer") return;
     watch.start();
     const attempt = p().attempt;
-    // Back from Stripe's redirect after paying: wait for the webhook, do not offer paying again.
-    const returned = returnedFromProvider(location.search);
-    if (p().method === "stripe" && p().can_pay && open() && attempt && !returned) {
+    if (p().method !== "stripe" || !p().can_pay || !open() || !attempt) return;
+    if (returnedFromProvider(location.search)) setConfirming(true);
+    else {
       // Idempotent (A10): the same intent comes back; its client secret mounts the element.
       const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
-      if (r.ok && r.data?.action) setAction(r.data.action);
+      if (r.ok && r.data?.action?.type === "none") setConfirming(true);
+      else if (r.ok && r.data?.action) setAction(r.data.action);
       else setError(t(m, "checkout.error"));
     }
   });
@@ -87,7 +89,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   }
 
   const message = () => {
-    const note = paymentNote(p());
+    const note = confirming() && open() ? "order.payment_confirming" : paymentNote(p());
     return note && t(m, note);
   };
 
@@ -182,7 +184,7 @@ function StripePayment(props: { m: M; action: StripeAction; onError: (e: string)
     try {
       stripe = await loadStripe(props.action.publishable_key, props.action.account_id);
       elements = stripe.elements({ clientSecret: props.action.client_secret });
-      if (host) elements.create("payment").mount(host);
+      if (host) elements.create("payment", { wallets: { link: "never" } }).mount(host);
       setReady(true);
     } catch {
       props.onError(t(props.m, "checkout.error"));

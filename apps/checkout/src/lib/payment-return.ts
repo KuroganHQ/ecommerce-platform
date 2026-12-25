@@ -1,6 +1,7 @@
 export const returnedFromProvider = (search: string) => {
   const query = new URLSearchParams(search);
-  return query.get("redirect_status") === "succeeded" || query.get("returned") === "1";
+  const status = query.get("redirect_status");
+  return (status !== null && status !== "failed") || query.get("returned") === "1";
 };
 
 export const afterNewAttempt = (href: string) => {

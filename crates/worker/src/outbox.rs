@@ -90,6 +90,7 @@ pub async fn dispatch_batch(db: &PgPool) -> Result<usize, sqlx::Error> {
             queue::enqueue(&mut *tx, &job).await?;
         }
         for job in [
+            commerce::payments::stripe::job_for_event(event.tenant_id, &event.event_type),
             commerce::ai::review_summary::job_for_event(
                 event.tenant_id,
                 &event.event_type,

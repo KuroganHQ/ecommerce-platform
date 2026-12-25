@@ -3,7 +3,10 @@
  * on the checkout page, WP11). Only the calls the Payment Element needs are typed.
  */
 export interface StripeElements {
-  create(type: "payment"): { mount(el: HTMLElement): void };
+  create(
+    type: "payment",
+    options: { wallets: { link: "never" } },
+  ): { mount(el: HTMLElement): void };
 }
 
 export interface StripeJs {

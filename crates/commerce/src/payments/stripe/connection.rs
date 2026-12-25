@@ -35,6 +35,7 @@ impl Connection {
             Some(id) if s.simulator() => PaymentIntent {
                 id: id.to_owned(),
                 client_secret: None,
+                status: None,
             },
             Some(id) => s.retrieve_intent(account, id).await?,
             None => {
@@ -53,6 +54,12 @@ impl Connection {
                 .await?
             }
         };
+        if pi.customer_is_done() {
+            return Ok(Intent {
+                provider_ref: pi.id,
+                action: NextAction::None,
+            });
+        }
         let action = match (s.simulator(), s.publishable_key(), pi.client_secret) {
             (true, _, _) => NextAction::StripeSimulator,
             (false, Some(pk), Some(secret)) => NextAction::Stripe {

@@ -10,7 +10,7 @@ use commerce::feeds::{export, import};
 use commerce::insights;
 use commerce::media::{self, Processed};
 use commerce::notifications::{self, Step};
-use commerce::payments::{bank, events};
+use commerce::payments::{bank, events, stripe};
 use commerce::portability::{export as data_export, imports as data_imports};
 use commerce::pricing::intervals;
 use commerce::search::{self, Meili, index::Rebuilt};
@@ -142,6 +142,10 @@ pub fn all(
     let (m1, m3, m4, m5) = (meili.clone(), meili.clone(), meili.clone(), meili);
     let webhooks = extra.webhooks.clone();
     let wp12 = extra.fulfillment.clone();
+    let hosts_stripe = extra
+        .fulfillment
+        .as_ref()
+        .and_then(|f| f.payments.stripe.clone());
     let ads = extra.ads.clone();
     let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
     let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8) = (
@@ -266,6 +270,10 @@ pub fn all(
         .register(events::EVENT_JOB, provider_event)
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
+        })
+        .register(stripe::ALL_HOSTS_JOB, stripe_hosts_all)
+        .register(stripe::HOSTS_JOB, move |ctx, job| {
+            stripe_hosts(ctx, job, hosts_stripe.clone())
         })
         .register(PAYMENTS_FIO_POLL, move |ctx, job| {
             payments_fio_poll(ctx, job, e4.fio.clone())
@@ -830,6 +838,32 @@ async fn feed_export_all(ctx: Ctx, _job: Job) -> Result<(), JobError> {
         queue::enqueue(&ctx.db, &job).await?;
     }
     tracing::info!(tenants = tenants.len(), "export feed jobs queued");
+    Ok(())
+}
+
+async fn stripe_hosts_all(ctx: Ctx, _job: Job) -> Result<(), JobError> {
+    let tenants = sqlx::query_scalar!("SELECT id FROM platform.tenants WHERE status = 'active'")
+        .fetch_all(&ctx.db)
+        .await?;
+    for tenant in tenants {
+        queue::enqueue(&ctx.db, &stripe::hosts_job(tenant)).await?;
+    }
+    Ok(())
+}
+
+async fn stripe_hosts(ctx: Ctx, job: Job, client: Option<stripe::Stripe>) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("paying hosts without tenant".into()))?;
+    let Some(client) = client else {
+        return Ok(());
+    };
+    let added = stripe::register_hosts(&ctx.db, &client, tenant)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))?;
+    if added > 0 {
+        tracing::info!(%tenant, added, "paying hosts registered at Stripe");
+    }
     Ok(())
 }
 

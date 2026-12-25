@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.status, r.credit_note_id, r.lines AS \"ledger!\", r.withdrawal_id, r.iban,\n                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p\n                      WHERE p.part_of = r.id), 0)::bigint AS \"amount_minor!\"\n           FROM refunds payout\n           JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)\n           JOIN refunds r ON r.id = coalesce(first.part_of, first.id)\n           JOIN payment_attempts a ON a.id = r.attempt_id\n           WHERE payout.id = $1 AND r.lines IS NOT NULL\n             AND NOT EXISTS (SELECT FROM refunds part\n                 WHERE (part.id = r.id OR part.part_of = r.id)\n                   AND NOT EXISTS (SELECT FROM refunds done\n                       WHERE (done.id = part.id OR done.retry_of = part.id)\n                         AND done.status <> 'failed' AND done.finalized_at IS NOT NULL))\n             AND NOT EXISTS (SELECT FROM order_events e WHERE e.order_id = r.order_id\n                 AND e.kind = 'refunded' AND e.data->>'refund_id' = r.id::text)",
+  "query": "SELECT r.id, r.status, r.credit_note_id, r.lines AS \"ledger!\", r.withdrawal_id, r.iban,\n                  a.method, a.paid_with, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p\n                      WHERE p.part_of = r.id), 0)::bigint AS \"amount_minor!\"\n           FROM refunds payout\n           JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)\n           JOIN refunds r ON r.id = coalesce(first.part_of, first.id)\n           JOIN payment_attempts a ON a.id = r.attempt_id\n           WHERE payout.id = $1 AND r.lines IS NOT NULL\n             AND NOT EXISTS (SELECT FROM refunds part\n                 WHERE (part.id = r.id OR part.part_of = r.id)\n                   AND NOT EXISTS (SELECT FROM refunds done\n                       WHERE (done.id = part.id OR done.retry_of = part.id)\n                         AND done.status <> 'failed' AND done.finalized_at IS NOT NULL))\n             AND NOT EXISTS (SELECT FROM order_events e WHERE e.order_id = r.order_id\n                 AND e.kind = 'refunded' AND e.data->>'refund_id' = r.id::text)",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "paid_with",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "paid_with"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "amount_minor!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -100,8 +111,9 @@
       true,
       true,
       false,
+      true,
       null
     ]
   },
-  "hash": "aa9151db08d0839ffb03a8f3aa9dd58e64017dc2e58ae7ea89986f9585a06f57"
+  "hash": "551e98405b30b1b2f266e3a7ee9cd06a09ed429dbe427b968627a08169a749a9"
 }

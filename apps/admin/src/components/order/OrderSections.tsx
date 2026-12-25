@@ -22,6 +22,7 @@ import {
   cameTooLate,
   companyNumbers,
   isErased,
+  paidBy,
   paymentState,
   refundAction,
   refundReason,
@@ -450,7 +451,7 @@ export function Timeline(props: Data) {
   const title = (entry: TimelineEntry) =>
     t(`orderEvents.${entry.key}`, {
       amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
-      method: entry.method ? t(`paymentKinds.${entry.method}`) : "",
+      method: entry.method ? t(paidBy(entry.method, entry.paidWith)) : "",
       number: entry.number ?? "",
     });
   return (
@@ -732,7 +733,9 @@ export function Payment(props: Data & { cash?: CashStep }) {
     <Card class={afterDelivery} title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
         <p class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-heading">{t(`paymentKinds.${payment().method}`)}</span>
+          <span class="font-semibold text-heading">
+            {t(paidBy(payment().method, payment().paid_with))}
+          </span>
           <Badge tone={state().tone}>{t(`paymentStatuses.${state().key}`)}</Badge>
         </p>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 empty:hidden [&_dd]:text-right [&_dd]:break-words [&_dt]:text-muted-foreground">

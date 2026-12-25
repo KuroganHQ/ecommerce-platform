@@ -312,6 +312,7 @@
   "order.payment_status.refunded": "Vrátené",
   "order.payment_status.unpaid": "Nezaplatené",
   "order.payment_waiting": "Čakáme na potvrdenie platby…",
+  "order.payment_confirming": "Banka platbu potvrdzuje. Znova platiť nemusíte, stránka sa sama zmení.",
   "order.pickup_point": "Výdajné miesto",
   "order.placed_at": "Objednané",
   "order.rounding": "Zaokrúhlenie",
@@ -346,7 +347,7 @@
   "payment.bank_transfer": "Bankový prevod",
   "payment.cod": "Dobierka",
   "payment.fake": "Testovacia platba",
-  "payment.stripe": "Platba kartou",
+  "payment.stripe": "Online platba",
   "price.current": "Aktuálna cena",
   "price.discount": "Zľava {percent} %",
   "price.lowest_30_days": "Najnižšia cena za 30 dní pred zľavou: {price}",
@@ -501,5 +502,10 @@
   "withdraw.send": "Poslať potvrdzovací odkaz",
   "withdraw.sent": "Ak údaje zodpovedajú objednávke, poslali sme na e-mail potvrdzovací odkaz. Platí 24 hodín.",
   "withdraw.title": "Odstúpenie od zmluvy",
-  "withdraw.too_many": "Príliš veľa pokusov. Skúste to prosím neskôr."
+  "withdraw.too_many": "Príliš veľa pokusov. Skúste to prosím neskôr.",
+  "payment.apple_pay": "Apple Pay",
+  "payment.blik": "BLIK",
+  "payment.google_pay": "Google Pay",
+  "payment.p24": "Przelewy24",
+  "payment.card": "Platba kartou"
 }

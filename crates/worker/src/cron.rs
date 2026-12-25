@@ -51,6 +51,11 @@ pub const SCHEDULES: &[Schedule] = &[
         kind: handlers::PAYMENTS_REMIND,
         every: Duration::from_secs(3600),
     },
+    Schedule {
+        name: "payments.stripe_hosts",
+        kind: commerce::payments::stripe::ALL_HOSTS_JOB,
+        every: Duration::from_secs(86_400),
+    },
     // Fio allows one request per token every 30 s; ten minutes keeps well clear of it.
     Schedule {
         name: "payments.fio_poll",

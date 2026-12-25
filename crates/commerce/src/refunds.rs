@@ -668,7 +668,7 @@ async fn complete_once_paid_out(
 ) -> Result<(), Error> {
     let Some(r) = sqlx::query!(
         r#"SELECT r.id, r.status, r.credit_note_id, r.lines AS "ledger!", r.withdrawal_id, r.iban,
-                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
+                  a.method, a.paid_with, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
                       WHERE p.part_of = r.id), 0)::bigint AS "amount_minor!"
            FROM refunds payout
            JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)
@@ -728,7 +728,8 @@ async fn complete_once_paid_out(
         actor,
     )
     .await?;
-    let method = MethodKind::parse(&r.method)?.refunded_to(r.iban.as_deref());
+    let method =
+        MethodKind::parse(&r.method)?.refunded_to(r.iban.as_deref(), r.paid_with.as_deref());
     orders::mail::send(
         tx,
         urls,

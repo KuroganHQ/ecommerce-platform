@@ -357,12 +357,20 @@ export interface TimelineEntry {
   actor: string;
   warning: boolean;
   method?: Schemas["MethodKind"];
+  paidWith?: string | null;
   amount?: number;
   gap?: ReturnType<typeof transferGap>;
   transfers?: readonly Schemas["BookedTransfer"][];
   number?: string;
   detail?: string;
   change?: ItemsChange;
+}
+
+const ways = ["card", "apple_pay", "google_pay", "blik", "p24"] as const;
+
+export function paidBy(method: Schemas["MethodKind"], paidWith: string | null | undefined) {
+  const way = ways.find((w) => w === paidWith);
+  return way ? (`paymentWays.${way}` as const) : (`paymentKinds.${method}` as const);
 }
 
 const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
@@ -453,8 +461,13 @@ export function timeline(data: {
                 : undefined,
           });
         }
-        const reference = data.attempts.find((a) => a.id === field("attempt_id"))?.provider_ref;
-        return make(event.kind, { method, amount, detail: reference ?? undefined });
+        const attempt = data.attempts.find((a) => a.id === field("attempt_id"));
+        return make(event.kind, {
+          method,
+          amount,
+          paidWith: attempt?.paid_with,
+          detail: attempt?.provider_ref ?? undefined,
+        });
       }
       case "refunded":
       case "cod_collected":

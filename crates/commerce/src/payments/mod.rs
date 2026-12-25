@@ -98,6 +98,12 @@ impl MethodKind {
     }
 }
 
+pub fn name_key(method: MethodKind, paid_with: Option<&str>) -> String {
+    const NAMED: [&str; 5] = ["apple_pay", "blik", "card", "google_pay", "p24"];
+    let used = paid_with.filter(|word| method.is_online() && NAMED.contains(word));
+    format!("payment.{}", used.unwrap_or(method.as_str()))
+}
+
 // ---------------------------------------------------------------------------------------
 // Gateways
 
@@ -512,6 +518,8 @@ pub struct Attempt {
     pub cod_status: Option<CodStatus>,
     pub tender: Option<Tender>,
     pub collector: Option<cod::Collector>,
+    /// What the customer paid with, as the provider calls it.
+    pub paid_with: Option<String>,
 }
 
 /// One attempt. Attempts change only under their order's row lock (`orders::lock`), so
@@ -519,7 +527,8 @@ pub struct Attempt {
 pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     let r = sqlx::query!(
         "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,
-                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector
+                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,
+                paid_with
          FROM payment_attempts WHERE id = $1",
         id
     )
@@ -551,6 +560,7 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
             .as_deref()
             .map(cod::Collector::parse)
             .transpose()?,
+        paid_with: r.paid_with,
     })
 }
 

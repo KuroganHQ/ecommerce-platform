@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use commerce::checkout::Settings;
 use commerce::orders::PAID_EVENT;
-use commerce::payments::Payments;
+use commerce::payments::{Payments, stripe};
 use commerce::staff_mail;
 use platform::config::StripeMode;
 use serde_json::{Value, json};
@@ -248,5 +248,88 @@ async fn the_account_reports_which_methods_it_has(db: PgPool) {
     assert_eq!(
         body["account"]["capabilities"],
         json!({"card_payments": "active", "blik_payments": "active", "p24_payments": "pending"})
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_hosts_customers_pay_on_are_registered_once(db: PgPool) {
+    let c = with_keys(db).await;
+    let client = c.pay.s.checkout.payments.stripe.clone().unwrap();
+    let (db, tenant) = (c.pay.runtime.clone(), c.pay.shop.tenant);
+    let register = async || stripe::register_hosts(&db, &client, tenant).await;
+    register().await.unwrap();
+    assert!(
+        c.stripe.hosts.lock().unwrap().is_empty(),
+        "never *.localhost"
+    );
+    let account = stripe::account(&mut c.tx().await).await.unwrap().unwrap();
+    assert_eq!(
+        account.capabilities["blik_payments"], "active",
+        "a shop connected before we stored them"
+    );
+
+    let mut tx = c.tx().await;
+    for host in ["one.example", "two.example"] {
+        sqlx::query(
+            "INSERT INTO platform.domains (hostname, tenant_id, market_id) VALUES ($1, $2, $3)",
+        )
+        .bind(host)
+        .bind(tenant)
+        .bind(c.pay.shop.cz)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE platform.domains SET verified_at = now() WHERE hostname = $1")
+            .bind(host)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    *c.stripe.refused_host.lock().unwrap() = Some("checkout.one.example");
+    assert!(register().await.is_err(), "the job tries again");
+    assert_eq!(
+        *c.stripe.hosts.lock().unwrap(),
+        ["checkout.two.example"],
+        "the other one is in"
+    );
+    *c.stripe.refused_host.lock().unwrap() = None;
+    register().await.unwrap();
+    register().await.unwrap();
+    assert_eq!(
+        *c.stripe.hosts.lock().unwrap(),
+        ["checkout.two.example", "checkout.one.example"]
+    );
+
+    let mut tx = c.tx().await;
+    sqlx::query(
+        "UPDATE platform.checkout_origins SET history = 'merchant_attested_never_served',
+             attested_by = 't', attested_at = now(), attestation_version = 1, mode = 'same_origin'
+         WHERE hostname = 'one.example'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    register().await.unwrap();
+    assert!(
+        c.stripe
+            .hosts
+            .lock()
+            .unwrap()
+            .contains(&"one.example".to_owned())
+    );
+
+    c.stripe.hosts.lock().unwrap().clear();
+    let mut tx = c.tx().await;
+    sqlx::query("UPDATE stripe_accounts SET charges_enabled = false")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    register().await.unwrap();
+    assert!(
+        c.stripe.hosts.lock().unwrap().is_empty(),
+        "not before the account is ready"
     );
 }

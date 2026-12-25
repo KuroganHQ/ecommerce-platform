@@ -17,6 +17,7 @@ mod account;
 mod client;
 mod connection;
 mod events;
+mod hosts;
 mod simulator;
 
 pub use account::{StripeAccount, account, refresh_account, start_onboarding};
@@ -24,6 +25,7 @@ pub use client::Stripe;
 pub(super) use connection::Connection;
 pub use events::receive;
 pub(super) use events::{apply, tenant_of};
+pub use hosts::{ALL_HOSTS_JOB, HOSTS_JOB, hosts_job, job_for_event, register_hosts};
 pub use simulator::{simulate_account, simulate_payment};
 
 pub use super::events::{Processed, process_event};

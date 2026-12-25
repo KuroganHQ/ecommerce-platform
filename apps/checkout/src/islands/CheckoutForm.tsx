@@ -609,6 +609,9 @@ export default function CheckoutForm(
                           <span class="tabular-nums">+{p.fee.formatted}</span>
                         </Show>
                       </span>
+                      <Show when={p.ways}>
+                        <span class="text-sm text-muted-foreground">{p.ways}</span>
+                      </Show>
                       <Show when={!p.selectable}>
                         <span class="text-sm text-muted-foreground">
                           {t(m, "checkout.cod_needs_shipping")}
