@@ -720,7 +720,7 @@ async fn a_parcel_moves_by_itself_until_it_is_delivered(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_parcel_brought_back_to_the_shop_is_never_delivered(db: PgPool) {
+async fn a_parcel_brought_back_to_the_shop_is_told_once_and_never_delivered(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     c.label(&path).await;
     c.track(&id, &[("05", "327")]).await;
@@ -728,12 +728,11 @@ async fn a_parcel_brought_back_to_the_shop_is_never_delivered(db: PgPool) {
         &[("05", "327"), ("14", "327"), ("03", "300")][..],
         &[("05", "327"), ("14", "327"), ("03", "300"), ("13", "300")],
     ] {
-        assert_eq!(c.track(&id, back).await.0, "shipped");
+        let now = c.track(&id, back).await;
+        assert_eq!(now, (json!("shipped"), json!("returned to sender")));
         let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
-        let events = detail["events"].as_array().unwrap();
-        assert!(
-            events.iter().any(|e| e["kind"] == "carrier_exception"),
-            "{detail}"
-        );
+        let events = detail["events"].as_array().unwrap().iter();
+        let told = events.filter(|e| e["kind"] == "carrier_exception").count();
+        assert_eq!(told, 1, "{detail}");
     }
 }
