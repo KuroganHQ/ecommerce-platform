@@ -5315,6 +5315,22 @@ export const sk: Dictionary = {
     payments: "Platobné metódy",
     paymentsDesc: "Nastavíte ich a zapnete v nastavení platieb.",
     paymentSettings: "Nastavenie platieb",
+    stripeOffers: "Čo ponúka váš účet Stripe",
+    offer_offered: "Ponúka sa",
+    offer_waiting: "Čaká na Stripe",
+    offer_off: "Neponúka sa",
+    offer_unfinished: "Zatiaľ sa neponúka",
+    offer_unknown: "Nie je známe",
+    offerAdvice_offered:
+      "Apple Pay a Google Pay sa ukážu len na zariadeniach, ktoré ich majú. Metódu môžete v Stripe aj vypnúť.",
+    offerAdvice_waiting:
+      "Stripe kontroluje váš účet. Pozrite sa v Stripe, či od vás niečo nepotrebuje.",
+    offerAdvice_off:
+      "Zapnite ju v Stripe v platobných metódach. Ak tam nie je, Stripe ju vašej firme neponúka.",
+    offerAdvice_unfinished:
+      "Váš účet Stripe zatiaľ nemôže prijímať platby. Ako ho dokončiť, nájdete v nastavení platieb.",
+    offerAdvice_unknown: "Odpoveď od Stripe nemáme. Obnovte stav Stripe v nastavení platieb.",
+    stripeSettings: "Platobné metódy v Stripe",
     coverage: "Krajiny: {{countries}}. Meny: {{currencies}}.",
     wholeEu: "celá EÚ",
     on: "Zapnuté",
