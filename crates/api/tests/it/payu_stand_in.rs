@@ -1,5 +1,6 @@
 //! PayU answers a start with 302 and shows the link only then. The same `extOrderId` with the same
-//! amount gets the same order while it is open, else a refusal.
+//! amount gets the same order while it is open, else a refusal. A cancel always says yes: it also
+//! ends an order somebody is paying at the bank, and leaves a paid one paid.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -18,7 +19,6 @@ pub(crate) const NOTIFY: &str = "http://api.test/webhooks/payu";
 #[derive(Clone, Default)]
 pub(crate) struct PayuStub {
     pub(crate) orders: Arc<Mutex<HashMap<String, Value>>>,
-    pub(crate) at_the_bank: Arc<Mutex<Vec<String>>>,
     pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
     pub(crate) starts: Arc<Mutex<usize>>,
     pub(crate) refuses_starts: Arc<Mutex<bool>>,
@@ -53,7 +53,6 @@ impl PayuStub {
     }
 
     pub(crate) fn becomes(&self, id: &str, status: &str) {
-        self.at_the_bank.lock().unwrap().retain(|o| o != id);
         self.orders.lock().unwrap().get_mut(id).unwrap()["status"] = json!(status);
     }
 }
@@ -115,13 +114,9 @@ async fn read(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
 
 async fn cancel(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
     s.expected_reads.lock().unwrap().push(id.clone());
-    if !["NEW", "PENDING", "CANCELED"].contains(&s.status(&id).as_str())
-        || s.at_the_bank.lock().unwrap().contains(&id)
-    {
-        let status = json!({"status": {"statusCode": "ERROR_ORDER_NOT_CANCELLABLE"}});
-        return (StatusCode::BAD_REQUEST, Json(status));
+    if s.status(&id) != "COMPLETED" {
+        s.becomes(&id, "CANCELED");
     }
-    s.becomes(&id, "CANCELED");
     drop(s.held.read().await);
     if *s.trouble.lock().unwrap() == Some(Trouble::CancelsWithoutAnswer) {
         return DOWN;

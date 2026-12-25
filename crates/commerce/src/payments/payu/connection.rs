@@ -148,9 +148,11 @@ impl Connection {
         }
     }
 
+    /// PayU also cancels an order whose customer is at the bank, and the bank still sends the
+    /// money. So only an order nobody has started to pay is cancelled.
     pub async fn cancel(&self, payment: &str, currency: &str) -> Result<Cancel, Error> {
         let mut order = self.read_and_receive(payment, currency).await?;
-        if is_open(&order) {
+        if text(&order, "status") == Some("NEW") {
             let path = format!("/{payment}");
             self.call(currency, Method::DELETE, &path, None).await?;
             order = self.read_and_receive(payment, currency).await?;

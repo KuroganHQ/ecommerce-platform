@@ -152,11 +152,9 @@ impl StandIn {
         match self {
             Self::Stripe if paying => c.stripe.becomes(payment, "processing"),
             Self::Stripe => c.stripe.becomes(payment, "requires_payment_method"),
-            Self::Payu if paying => {
-                let mut paying = c.payu.at_the_bank.lock().unwrap();
-                paying.push(payment.to_owned());
-            }
-            Self::Payu => c.payu.becomes(payment, "PENDING"),
+            Self::Payu => c
+                .payu
+                .becomes(payment, if paying { "PENDING" } else { "NEW" }),
         }
     }
 

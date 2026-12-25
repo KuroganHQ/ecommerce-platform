@@ -91,9 +91,7 @@ export function payuRoutes(app: Hono) {
   app.delete("/payu/api/v2_1/orders/:id", (c) => {
     const order = ownOrder(c);
     if (!order) return answer(c, 404, "DATA_NOT_FOUND");
-    if (order.status !== "NEW" && order.status !== "CANCELED")
-      return answer(c, 400, "ERROR_ORDER_NOT_CANCELLABLE");
-    order.status = "CANCELED";
+    if (order.status !== "COMPLETED") order.status = "CANCELED";
     return c.json({ orderId: order.orderId, status: { statusCode: "SUCCESS" } });
   });
   app.post("/payu/api/v2_1/orders/:id/captures", (c) => {
