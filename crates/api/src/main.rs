@@ -303,7 +303,11 @@ async fn serve() -> anyhow::Result<()> {
                 fulfillment.dpd_cz_api_url.clone(),
                 checkout.payments.secrets.clone(),
             )?
-            .with_gls_points(&fulfillment.gls_points_url, Default::default()),
+            .with_gls_points(&fulfillment.gls_points_url, Default::default())
+            .with_dpd_cz_points(
+                &fulfillment.dpd_cz_points_url,
+                commerce::pickup_points::Timing::dpd_cz(),
+            ),
         ),
         vies: commerce::vies::Vies::new(&fulfillment.vies_api_url)?,
         checkout,

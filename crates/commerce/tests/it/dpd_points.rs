@@ -86,7 +86,8 @@ async fn serve(items: Vec<Value>, timing: Timing) -> (PickupPoints, Shared) {
     let list = move |Query(q): Query<HashMap<String, String>>| async move {
         let mut dpd = all.lock().unwrap();
         dpd.lists += 1;
-        let of = |p: &&Value| p["country_id"].to_string() == q["country"];
+        let country: u16 = q["country"].parse().unwrap();
+        let of = |p: &&Value| p["country_id"] == country;
         let items: Vec<_> = dpd.items.iter().filter(of).collect();
         answer(
             &dpd,
@@ -107,8 +108,7 @@ async fn serve(items: Vec<Value>, timing: Timing) -> (PickupPoints, Shared) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/api", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let url = format!("{url}/get-all?country=COUNTRY");
-    let points = PickupPoints::new(&reqwest::Client::new(), &url, timing);
+    let points = PickupPoints::dpd_cz(&reqwest::Client::new(), &url, timing);
     (points, dpd)
 }
 
@@ -138,7 +138,7 @@ async fn lists_the_shops_and_boxes_of_both_countries_in_our_words() {
         ),
         json!({"id": "CZ10005", "city": "Tábor"}),
     ];
-    let (points, dpd) = serve(items, Timing::default()).await;
+    let (points, dpd) = serve(items, Timing::dpd_cz()).await;
     let shop = only(&points, "CZ", "praha vzorova").await;
     let place = &shop.place;
     assert_eq!((place.id.as_str(), shop.kind), ("CZ10001", PointKind::Shop));
@@ -200,7 +200,7 @@ async fn one_point_is_asked_for_itself_and_never_loads_the_list() {
         point("CZ10001", &[]),
         point("CZ10003", &[("pickup_allowed", json!(0))]),
     ];
-    let (points, dpd) = serve(items, Timing::default()).await;
+    let (points, dpd) = serve(items, Timing::dpd_cz()).await;
     let Lookup::Known(known) = points.find("CZ", "CZ10001").await else {
         panic!("not found")
     };
@@ -222,7 +222,7 @@ async fn one_point_is_asked_for_itself_and_never_loads_the_list() {
 
 #[tokio::test]
 async fn while_dpd_does_not_answer_a_point_counts_as_the_list_has_it() {
-    let (points, dpd) = serve(vec![point("CZ10001", &[])], Timing::default()).await;
+    let (points, dpd) = serve(vec![point("CZ10001", &[])], Timing::dpd_cz()).await;
     dpd.lock().unwrap().down = true;
     assert_eq!(points.find("CZ", "CZ10001").await, Lookup::Unchecked);
     dpd.lock().unwrap().down = false;
@@ -243,7 +243,7 @@ async fn the_long_czech_list_fits_and_an_endless_one_does_not() {
     };
     let quick = Timing {
         retry_after: Duration::ZERO,
-        ..Timing::default()
+        ..Timing::dpd_cz()
     };
     let (points, _) = serve(padded(21), quick).await;
     only(&points, "CZ", "praha").await;

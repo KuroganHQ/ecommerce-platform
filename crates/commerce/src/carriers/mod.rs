@@ -227,6 +227,7 @@ pub struct Carriers {
     pub inpost_url: String,
     pub dpd_cz_url: String,
     pub gls_points: Option<PickupPoints>,
+    pub dpd_cz_points: Option<PickupPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -271,9 +272,15 @@ impl Carriers {
             inpost_url: inpost_url.trim_end_matches('/').to_owned(),
             dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
             gls_points: None,
+            dpd_cz_points: None,
             secrets,
             ppl_tokens: Arc::default(),
         })
+    }
+
+    pub fn with_dpd_cz_points(mut self, url: &str, timing: Timing) -> Self {
+        self.dpd_cz_points = Some(PickupPoints::dpd_cz(&self.http, url, timing));
+        self
     }
 
     pub fn with_gls_points(mut self, url: &str, timing: Timing) -> Self {
