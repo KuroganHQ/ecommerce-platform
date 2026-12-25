@@ -25,11 +25,11 @@ pub(crate) struct StripeStub {
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
-    trouble: Arc<Mutex<Option<Trouble>>>,
+    pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Trouble {
+pub(crate) enum Trouble {
     CancelsWithoutAnswer,
     Down,
 }
@@ -128,6 +128,10 @@ impl StripeStub {
         }
         if status.is_empty() {
             return (StatusCode::BAD_GATEWAY, Json(Value::Null));
+        }
+        if let Ok(code) = status.parse() {
+            let error = json!({"error": {"code": "refund_not_made"}});
+            return (StatusCode::from_u16(code).unwrap(), Json(error));
         }
         let (id, amount) = (field("refund_id"), field("amount").parse().unwrap());
         assert_eq!(

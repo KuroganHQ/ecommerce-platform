@@ -1,0 +1,499 @@
+//! What every payment provider has to pass, seen from the shop: refused, silent, late, twice and
+//! in the wrong order. A new method does not compile here until it names its stand-in.
+
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use commerce::checkout::{Settings, expire_due};
+use commerce::payments::{self, MethodKind, Payments, stripe};
+use commerce::storefront::PublicUrls;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::common::*;
+use crate::order_edits::{Ctx, Trouble, last_attempt, setup};
+use crate::payments::signed;
+use crate::waiting_order_edits::change_of;
+
+const CONFLICT: StatusCode = StatusCode::CONFLICT;
+const SILENT: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+
+#[derive(Clone, Copy)]
+enum StandIn {
+    Stripe,
+}
+
+#[derive(Clone, Copy)]
+enum News {
+    Paid,
+    Declined,
+    Refund(Uuid, &'static str),
+}
+
+const DONE: &str = "succeeded";
+const ACCEPTED: &str = "pending";
+const REFUSED: &str = "failed";
+const NOTHING: &str = "";
+
+impl StandIn {
+    fn of(method: MethodKind) -> Option<Self> {
+        match method {
+            MethodKind::Stripe => Some(Self::Stripe),
+            MethodKind::BankTransfer | MethodKind::Cod | MethodKind::Fake => None,
+        }
+    }
+
+    fn all() -> impl Iterator<Item = (&'static str, Self)> {
+        MethodKind::ALL
+            .into_iter()
+            .filter_map(|m| Some((m.as_str(), Self::of(m)?)))
+    }
+
+    fn answers_refunds_with(self, c: &Ctx, answer: &'static str) {
+        match self {
+            Self::Stripe => *c.stripe.refunds_are.lock().unwrap() = answer,
+        }
+    }
+
+    fn refusals(self) -> &'static [&'static str] {
+        match self {
+            Self::Stripe => &[
+                "failed", "canceled", "400", "401", "402", "403", "404", "422",
+            ],
+        }
+    }
+
+    fn unclear_answers(self) -> &'static [&'static str] {
+        match self {
+            Self::Stripe => &["pending", "requires_action", "409", "429", "500", "503", ""],
+        }
+    }
+
+    fn took_the_refund_without_answering(self, c: &Ctx, refund: Uuid, amount: i64) {
+        match self {
+            Self::Stripe => {
+                let mut known = c.stripe.refunds.lock().unwrap();
+                known.insert(refund.to_string(), amount);
+            }
+        }
+    }
+
+    fn refunds_sent(self, c: &Ctx) -> Vec<i64> {
+        match self {
+            Self::Stripe => c.stripe.refunds.lock().unwrap().values().copied().collect(),
+        }
+    }
+
+    fn customer_is_paying(self, c: &Ctx, payment: &str, paying: bool) {
+        match self {
+            Self::Stripe if paying => c.stripe.becomes(payment, "processing"),
+            Self::Stripe => c.stripe.becomes(payment, "requires_payment_method"),
+        }
+    }
+
+    fn cancels(self, c: &Ctx, trouble: Trouble) {
+        match self {
+            Self::Stripe => *c.stripe.trouble.lock().unwrap() = Some(trouble),
+        }
+    }
+
+    async fn loses_its_account(self, c: &Ctx, db: &PgPool) {
+        let (grant, delete) = match self {
+            Self::Stripe => (
+                "GRANT DELETE ON stripe_accounts TO app_runtime",
+                "DELETE FROM stripe_accounts",
+            ),
+        };
+        sqlx::raw_sql(grant).execute(db).await.unwrap();
+        let mut tx = c.tx().await;
+        let gone = sqlx::query(delete).execute(&mut *tx).await.unwrap();
+        assert_eq!(gone.rows_affected(), 1);
+        tx.commit().await.unwrap();
+    }
+
+    async fn account_is_not_ready(self, c: &Ctx) {
+        let sql = match self {
+            Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
+        };
+        let mut tx = c.tx().await;
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    fn without_key(self, payments: &Payments) -> Payments {
+        match self {
+            Self::Stripe => Payments {
+                stripe: None,
+                ..payments.clone()
+            },
+        }
+    }
+
+    /// Sends a signed message and says whether it was new.
+    async fn says(self, c: &Ctx, message: &str, attempt: &Value, news: News) -> bool {
+        match self {
+            Self::Stripe => {
+                let (payment, amount) = (&attempt["provider_ref"], &attempt["amount_minor"]);
+                let (kind, object) = match news {
+                    News::Paid | News::Declined => (
+                        if matches!(news, News::Paid) {
+                            "payment_intent.succeeded"
+                        } else {
+                            "payment_intent.payment_failed"
+                        },
+                        json!({"object": "payment_intent", "id": payment, "amount": amount,
+                               "currency": "czk", "metadata": {"attempt_id": attempt["id"]}}),
+                    ),
+                    News::Refund(id, status) => (
+                        "refund.updated",
+                        json!({"object": "refund", "id": format!("re_{id}"), "amount": 7_900,
+                               "payment_intent": payment, "currency": "czk", "status": status,
+                               "metadata": {"refund_id": id}}),
+                    ),
+                };
+                let event = json!({"id": message, "type": kind, "livemode": false,
+                                   "account": "acct_1", "data": {"object": object}})
+                .to_string();
+                let signature = signed(&c.pay, &event);
+                let call = Call::post_raw("/webhooks/stripe", event, "application/json");
+                let call = call.header("stripe-signature", signature);
+                let (status, body, _) = call.send(&c.pay.s).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                body["new"] == json!(true)
+            }
+        }
+    }
+}
+
+fn payment(order: &Value) -> &Value {
+    order["attempts"].as_array().unwrap().last().unwrap()
+}
+
+impl Ctx {
+    async fn payment_status(&self, id: Uuid) -> Value {
+        self.order(id).await["order"]["payment"]["status"].clone()
+    }
+
+    async fn return_shipping(&self, id: Uuid) -> (StatusCode, Uuid) {
+        let (status, _) = self.refund(id, json!({"shipping": true})).await;
+        (status, self.refund_ids(id).await.pop().unwrap())
+    }
+
+    async fn deadline_passes(&self, id: Uuid) {
+        let past =
+            "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1";
+        self.sql(past, id).await;
+        let expired = expire_due(&self.pay.runtime, &PublicUrls::default(), 100).await;
+        assert_eq!(expired.unwrap(), 1);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        provider.answers_refunds_with(&c, REFUSED);
+        assert_eq!(c.return_shipping(id).await.0, CONFLICT);
+        assert_eq!(c.refunds(id).await, [(7_900, "failed".into())]);
+        assert_eq!(c.documents(id).await.len(), 1);
+        assert_eq!(c.payment_status(id).await, "paid");
+        provider.answers_refunds_with(&c, DONE);
+        assert_eq!(c.return_shipping(id).await.0, StatusCode::CREATED);
+        assert_eq!(c.paid_back(id).await, [7_900]);
+        assert_eq!(c.documents(id).await.len(), 2);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_a_clear_no_fails_a_refund_and_anything_unclear_leaves_it_pending(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        let attempt = last_attempt(&c.order(id).await);
+        let failed = provider.refusals().iter().map(|a| (*a, "failed"));
+        let pending = provider.unclear_answers().iter().map(|a| (*a, "pending"));
+        for (answer, expected) in failed.chain(pending) {
+            provider.answers_refunds_with(&c, answer);
+            let (db, tenant) = (&c.pay.runtime, c.pay.shop.tenant);
+            let cfg = &c.pay.s.checkout.payments;
+            let _ = payments::refund(db, cfg, tenant, attempt, 1, None, "t").await;
+            let (_, status) = c.refunds(id).await.pop().unwrap();
+            assert_eq!(status, expected, "answer {answer:?}");
+            assert_eq!(c.payment_status(id).await, "paid", "answer {answer:?}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, refund) = c.return_shipping(id).await;
+        assert_eq!(status, SILENT);
+        assert!(c.job(refund).await.is_err());
+        assert_eq!(c.refunds(id).await, [(7_900, "pending".into())]);
+        assert_eq!(c.documents(id).await.len(), 1);
+        assert_eq!(c.told_about_refunds().await, [""; 0]);
+        assert_eq!(c.payment_status(id).await, "paid");
+
+        provider.took_the_refund_without_answering(&c, refund, 7_900);
+        provider.answers_refunds_with(&c, DONE);
+        c.job(refund).await.unwrap();
+        c.job(refund).await.unwrap();
+        assert_eq!(provider.refunds_sent(&c), [7_900]);
+        assert_eq!(c.paid_back(id).await, [7_900]);
+        assert_eq!(c.documents(id).await.len(), 2);
+        assert_eq!(c.told_about_refunds().await.len(), 1);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_accepted_refund_is_done_or_failed_when_the_provider_says_so(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        provider.answers_refunds_with(&c, ACCEPTED);
+        let (status, refund) = c.return_shipping(id).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(c.refunds(id).await, [(7_900, "pending".into())]);
+        assert_eq!(c.documents(id).await.len(), 2);
+        assert_eq!(c.payment_status(id).await, "paid");
+        let order = c.order(id).await;
+        for (message, status, shown) in [
+            ("done", DONE, "partially_refunded"),
+            ("again", DONE, "partially_refunded"),
+            ("older", ACCEPTED, "partially_refunded"),
+            ("failed", REFUSED, "paid"),
+            ("done late", DONE, "paid"),
+        ] {
+            let news = News::Refund(refund, status);
+            assert!(provider.says(&c, message, payment(&order), news).await);
+            c.pay.process_events().await;
+            assert_eq!(c.payment_status(id).await, shown, "{message}");
+        }
+        assert_eq!(c.refunds(id).await, [(7_900, "failed".into())]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_same_message_and_the_same_start_count_once(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let placed = c.place(method).await;
+        let attempt = last_attempt(&c.order(placed.id).await);
+        let (first, second) =
+            tokio::join!(c.open_form(&placed, attempt), c.open_form(&placed, attempt));
+        assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+        assert_eq!(first, second);
+        let order = c.order(placed.id).await;
+        let reference = &payment(&order)["provider_ref"];
+        assert_eq!(c.open_form(&placed, attempt).await, first);
+        assert_eq!(
+            &payment(&c.order(placed.id).await)["provider_ref"],
+            reference
+        );
+
+        for (message, new) in [("paid", true), ("paid", false), ("paid again", true)] {
+            let said = provider.says(&c, message, payment(&order), News::Paid);
+            assert_eq!(said.await, new, "{message}");
+            c.pay.process_events().await;
+        }
+        let paid = c.order(placed.id).await;
+        assert_eq!(paid["order"]["payment"]["status"], "paid");
+        assert_eq!(paid["order"]["exception"], Value::Null);
+        assert_eq!(paid["attempts"].as_array().unwrap().len(), 1);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let placed = c.place(method).await;
+        let attempt = last_attempt(&c.order(placed.id).await);
+        c.open_form(&placed, attempt).await;
+        let order = c.order(placed.id).await;
+        let refund = News::Refund(Uuid::now_v7(), DONE);
+        provider.says(&c, "refund", payment(&order), refund).await;
+        let event: Uuid = sqlx::query_scalar("SELECT id FROM platform.provider_events")
+            .fetch_one(&c.pay.runtime)
+            .await
+            .unwrap();
+        let too_early = stripe::process_event(&c.pay.runtime, event).await;
+        assert!(too_early.is_err(), "the job tries again: {too_early:?}");
+        assert_eq!(c.payment_status(placed.id).await, "unpaid");
+
+        provider.says(&c, "paid", payment(&order), News::Paid).await;
+        let paid: Uuid =
+            sqlx::query_scalar("SELECT id FROM platform.provider_events WHERE id <> $1")
+                .bind(event)
+                .fetch_one(&c.pay.runtime)
+                .await
+                .unwrap();
+        stripe::process_event(&c.pay.runtime, paid).await.unwrap();
+        provider
+            .says(&c, "declined", payment(&order), News::Declined)
+            .await;
+        c.pay.process_events().await;
+        assert_eq!(c.payment_status(placed.id).await, "partially_refunded");
+        assert_eq!(c.paid_back(placed.id).await, [7_900]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn money_after_the_deadline_is_a_late_payment_and_goes_back(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let placed = c.place(method).await;
+        let attempt = last_attempt(&c.order(placed.id).await);
+        c.open_form(&placed, attempt).await;
+        c.deadline_passes(placed.id).await;
+        let order = c.order(placed.id).await;
+        provider.says(&c, "late", payment(&order), News::Paid).await;
+        c.pay.process_events().await;
+        let late = c.order(placed.id).await;
+        assert_eq!(late["order"]["exception"], "late_payment");
+        assert_eq!(late["order"]["status"], "cancelled");
+
+        provider.answers_refunds_with(&c, DONE);
+        let url = format!("/admin/v1/orders/{}/exception/refund", placed.id);
+        let (status, body) = c.as_owner(&url, json!({})).await;
+        assert!(status.is_success(), "{status} {body}");
+        assert_eq!(provider.refunds_sent(&c), [20_800]);
+        assert_eq!(c.paid_back(placed.id).await, [20_800]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_is_dropped_only_when_its_payment_is_surely_cancelled(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        let asked = c.ask_for_more(id, &c.one_more()).await;
+        let edit = change_of(&asked)["id"].clone();
+        let (status, body) = c.open_from_email(last_attempt(&asked)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order = c.order(id).await;
+        let reference = payment(&order)["provider_ref"].as_str().unwrap();
+
+        provider.customer_is_paying(&c, reference, true);
+        let (status, body) = c.drop_change(id, &edit).await;
+        assert_eq!(
+            (status, &body["code"]),
+            (CONFLICT, &json!("payment_in_progress"))
+        );
+        provider.customer_is_paying(&c, reference, false);
+        provider.cancels(&c, Trouble::Down);
+        assert_eq!(c.drop_change(id, &edit).await.0, SILENT);
+        assert_eq!(change_of(&c.order(id).await)["id"], edit);
+        provider.cancels(&c, Trouble::CancelsWithoutAnswer);
+        assert_eq!(c.drop_change(id, &edit).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(change_of(&c.order(id).await), &Value::Null);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_provider_switched_off_or_not_ready_still_serves_old_orders(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        for ready in [true, false] {
+            let sold = c.sell(method).await;
+            let placed = c.place(method).await;
+            let attempt = last_attempt(&c.order(placed.id).await);
+            c.open_form(&placed, attempt).await;
+            let order = c.order(placed.id).await;
+            let set = |enabled: bool| {
+                let market = c.pay.shop.cz;
+                let url = format!("/admin/v1/markets/{market}/payment-methods/{method}");
+                let c = &c;
+                async move {
+                    let call = Call::put(&url, json!({"enabled": enabled}));
+                    let (status, body) = c.pay.admin(call, &c.pay.owner).await;
+                    assert_eq!(status, StatusCode::OK, "{body}");
+                }
+            };
+            set(false).await;
+            if !ready {
+                provider.account_is_not_ready(&c).await;
+            }
+
+            assert_eq!(c.return_shipping(sold).await.0, StatusCode::CREATED);
+            assert_eq!(c.paid_back(sold).await, [7_900]);
+            let message = format!("declined {ready}");
+            let declined = News::Declined;
+            provider.says(&c, &message, payment(&order), declined).await;
+            c.pay.process_events().await;
+            assert_eq!(c.payment_status(placed.id).await, "failed");
+            let url = format!("{}/payment-attempts", placed.page);
+            let again = Call::post(&url, json!({})).header("x-cart-token", placed.cart.clone());
+            let (status, body, _) = c.pay.sf(again).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            assert_eq!(body["action"].is_null(), !ready, "{body}");
+            c.deadline_passes(placed.id).await;
+            assert_eq!(c.order(placed.id).await["order"]["status"], "cancelled");
+            set(true).await;
+        }
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) {
+    let mut c = setup(db.clone()).await;
+    for (method, provider) in StandIn::all() {
+        let (first, second) = (c.sell(method).await, c.sell(method).await);
+        let with_key = c.pay.s.checkout.clone();
+        c.pay.s.checkout = Arc::new(Settings {
+            payments: provider.without_key(&with_key.payments),
+            packeta: None,
+        });
+        let (status, refund) = c.return_shipping(first).await;
+        assert_eq!(status, SILENT);
+        assert!(c.job(refund).await.is_err());
+        assert_eq!(c.refunds(first).await, [(7_900, "pending".into())]);
+        c.pay.s.checkout = with_key;
+        c.job(refund).await.unwrap();
+        assert_eq!(c.paid_back(first).await, [7_900]);
+
+        provider.loses_its_account(&c, &db).await;
+        let (status, refund) = c.return_shipping(second).await;
+        assert_eq!(status, SILENT);
+        assert!(c.job(refund).await.is_err());
+        assert_eq!(c.refunds(second).await, [(7_900, "pending".into())]);
+        assert_eq!(provider.refunds_sent(&c), [7_900]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn each_part_of_a_refund_goes_back_the_way_its_payment_came(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        c.ask_for_more(id, &c.one_more()).await;
+        c.pay_difference(id).await;
+        c.sql(
+            "UPDATE payment_attempts SET method = 'bank_transfer', variable_symbol = '1',
+                 bank_account_id = (SELECT id FROM bank_accounts LIMIT 1)
+             WHERE order_id = $1 AND edit_id IS NULL AND status = 'succeeded'",
+            id,
+        )
+        .await;
+        c.issue(id).await;
+
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, body) = c.cancel(id).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(c.paid_back(id).await, [35_700, 0]);
+        assert_eq!(c.told_about_refunds().await, [""; 0]);
+        provider.answers_refunds_with(&c, DONE);
+        for refund in c.refund_ids(id).await {
+            c.job(refund).await.unwrap();
+        }
+        assert_eq!(provider.refunds_sent(&c), [14_900]);
+        assert_eq!(c.paid_back(id).await, [35_700, 14_900]);
+        assert_eq!(c.payment_status(id).await, "refunded");
+    }
+}
