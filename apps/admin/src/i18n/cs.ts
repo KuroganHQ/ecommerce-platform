@@ -2106,7 +2106,8 @@ export const cs: Dictionary = {
     no_domain: "Obchod nemá ověřenou doménu pro náhled.",
     invalid_archive: "Archiv byl odmítnut:",
     look_changed: "Podoba obchodu se mezitím změnila.",
-    theme_test_running: "Běží A/B test celého vzhledu. Nejdřív ho ukončete.",
+    theme_test_running: "Běží A/B test barev nebo celého vzhledu. Nejdřív ho ukončete.",
+    nothing_to_test: "Nic se neliší od toho, co zákazníci vidí teď. Nejdřív něco změňte.",
     no_look: "Obchod nemá zveřejněný vzhled, kterému by šly změnit barvy.",
     unreadable_look: "Některé z těchto barev se spolu špatně čtou. Jednu z nich změňte.",
     invalid_look: "Některá hodnota není povolená. Zkontrolujte barvy, písma a zaoblení.",
@@ -4577,6 +4578,7 @@ export const cs: Dictionary = {
       hero: "Text na úvodní stránce",
       theme: "Verze vzhledu {{number}}",
       component: "Část vzhledu",
+      look: "Barvy, písma a zaoblení",
     },
     stopShort: {
       manual: "Zastaveno ručně",
@@ -4670,6 +4672,10 @@ export const cs: Dictionary = {
       promoteHeroTitle: "Zveřejnit nový text pro všechny?",
       promoteThemeBody: "Od teď uvidí verzi vzhledu {{number}} všichni návštěvníci.",
       promoteHeroBody: "Od teď uvidí nový text všichni návštěvníci.",
+      promoteLook: "Zveřejnit novou podobu pro všechny",
+      promoteLookTitle: "Zveřejnit novou podobu pro všechny?",
+      promoteLookBody:
+        "Toto bude běžná podoba vašeho obchodu. Vrátit ji můžete ve Starších verzích na stránce Barvy, písma a zaoblení.",
       promoteStops: "Experiment se zastaví.",
       componentNote:
         "Tato změna je přímo ve vzhledu obchodu, proto ji odsud nejde zveřejnit. Chcete-li ji ponechat, upravte vzhled.",
@@ -4683,6 +4689,12 @@ export const cs: Dictionary = {
     cookieLink: "Otevřít právní údaje",
     textNow: "Teď",
     textNew: "Nový text",
+    look: {
+      value: "Hodnota",
+      new: "Nově",
+      gone: "v této verzi není",
+      same: "Obě verze vypadají stejně: obchod už tyto hodnoty má, nebo je jeho vzhled už nepoužívá.",
+    },
     stoppedOn: "Zastaveno {{date}}",
     estimate: {
       none: "Odhad zatím není možný: za posledních 56 dní nenakoupil nikdo, kdo souhlasil se statistikami.",
@@ -4984,12 +4996,14 @@ export const cs: Dictionary = {
     version: "Podoba {{number}}",
     restoreVersion: "Vrátit podobu {{number}}",
     lockedTitle: "Běží A/B test celého vzhledu",
+    lockedByLookTitle: "Běží A/B test barev, písem a zaoblení",
     locked:
       "Změna by se teď ukázala jen části návštěvníků a zkreslila by výsledek. Barvy, písma a zaoblení půjde změnit, až test {{name}} skončí.",
     overtakenTitle: "Podoba obchodu se mezitím změnila",
     overtaken:
       "Během vašich úprav zveřejnil změny někdo jiný. Vaše změny tu zůstávají. Ostatní hodnoty jsou ty, které jsou teď v obchodě.",
     overtakenAction: "Pokračovat s mými změnami",
+    test: "Vyzkoušet změny v A/B testu",
     versionBrings:
       "Tato verze má jiné barvy, písma nebo zaoblení než teď váš obchod. Přinese si vlastní. Ty současné se vrátí, když se vrátíte k verzi, kterou má obchod teď.",
   },

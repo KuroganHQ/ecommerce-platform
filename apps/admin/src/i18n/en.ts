@@ -2119,7 +2119,8 @@ export const en = {
     no_domain: "The shop has no verified domain to preview on.",
     invalid_archive: "The archive was refused:",
     look_changed: "The look of the shop changed in the meantime.",
-    theme_test_running: "An A/B test of the whole theme is running. End it first.",
+    theme_test_running: "An A/B test of colours or of the whole theme is running. End it first.",
+    nothing_to_test: "Nothing differs from what shoppers see now. Change something first.",
     no_look: "The shop has no live theme whose colours can be changed.",
     unreadable_look: "Some of these colours are hard to read together. Change one of them.",
     invalid_look: "Some value is not allowed. Check colours, fonts and corners.",
@@ -4605,6 +4606,7 @@ export const en = {
       hero: "Text on the home page",
       theme: "Theme version {{number}}",
       component: "Part of the theme",
+      look: "Colours, fonts and corners",
     },
     stopShort: {
       manual: "Stopped by you",
@@ -4699,6 +4701,10 @@ export const en = {
       promoteHeroTitle: "Publish the new text for everyone?",
       promoteThemeBody: "Every visitor will see theme version {{number}} from now on.",
       promoteHeroBody: "Every visitor will see the new text from now on.",
+      promoteLook: "Publish the new look for everyone",
+      promoteLookTitle: "Publish the new look for everyone?",
+      promoteLookBody:
+        "This becomes the normal look of your shop. You can take it back under Earlier versions on the page Colours, fonts and corners.",
       promoteStops: "The experiment stops.",
       componentNote:
         "This change is part of the theme itself, so it cannot be published from here. Change the theme to keep it.",
@@ -4712,6 +4718,12 @@ export const en = {
     cookieLink: "Open legal pages",
     textNow: "Now",
     textNew: "New text",
+    look: {
+      value: "Value",
+      new: "New",
+      gone: "not in this version",
+      same: "Both versions look the same: your shop already has these values, or its theme no longer uses them.",
+    },
     stoppedOn: "Stopped on {{date}}",
     estimate: {
       none: "No estimate is possible yet: in the last 56 days, nobody who agreed to statistics bought anything.",
@@ -5016,12 +5028,14 @@ export const en = {
     version: "Look {{number}}",
     restoreVersion: "Put back look {{number}}",
     lockedTitle: "An A/B test of the whole theme is running",
+    lockedByLookTitle: "An A/B test of colours, fonts and corners is running",
     locked:
       "A change now would reach only some of the visitors and spoil the result. You can change colours, fonts and corners after the test {{name}} ends.",
     overtakenTitle: "The look of the shop changed in the meantime",
     overtaken:
       "Somebody else published while you were editing. Your changes stay here. The other values are the ones that are live now.",
     overtakenAction: "Continue with my changes",
+    test: "Test these changes",
     versionBrings:
       "This version has other colours, fonts or corners than your shop has now. It brings its own. The current ones come back when you go back to the version your shop has now.",
   },
