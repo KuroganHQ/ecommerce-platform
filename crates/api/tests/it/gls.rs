@@ -681,3 +681,72 @@ async fn a_parcel_goes_back_even_when_the_refund_is_refused(db: PgPool) {
     assert_eq!(kept["carrier_status"], "parcel_left_at_carrier");
     assert_eq!(kept["carrier_ref"], "7");
 }
+
+impl Ctx {
+    async fn between(&self, call: Call<'_>, change: &'static str) -> (StatusCode, Value) {
+        let mut busy = platform::db::tenant_tx(&self.runtime, self.phone.shop.tenant)
+            .await
+            .unwrap();
+        let lock = "SELECT 1 FROM shipments WHERE status = 'creating' FOR UPDATE";
+        sqlx::query(lock).execute(&mut *busy).await.unwrap();
+        let change = async {
+            self.until_waiting(1).await;
+            sqlx::query(change).execute(&mut *busy).await.unwrap();
+            busy.commit().await.unwrap();
+        };
+        tokio::join!(self.admin(call), change).0
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_second_run_takes_over_the_parcel_the_first_one_left(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    let gate = Arc::new(Notify::new());
+    c.next(PREPARE, Next::Held(gate.clone()));
+    let second = async {
+        c.until_called(PREPARE, 1).await;
+        c.gls.lock().unwrap().parcels.get_mut(&1).unwrap().number = Some(50_000_000_001);
+        c.run("UPDATE shipments SET updated_at = updated_at - interval '61 seconds'")
+            .await;
+        let left = "UPDATE shipments SET carrier_ref = '1', carrier_status = 'label_not_loaded'";
+        let made = c.between(Call::post(&path, json!({})), left).await;
+        gate.notify_one();
+        made
+    };
+    let (first, second) = tokio::join!(c.label(&path), second);
+    assert_eq!(code(&first), (409, "label_in_progress"));
+    assert_eq!(second.0, StatusCode::CREATED, "{}", second.1);
+    c.one_label_and_its_parcel(&id).await;
+    assert_eq!(c.gls.lock().unwrap().parcels.len(), 1, "the first is gone");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cancelling_takes_back_a_parcel_noted_at_the_last_moment(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.run(
+        "INSERT INTO shipments (tenant_id, order_id, carrier, status, created_by)
+         SELECT tenant_id, id, 'gls_address', 'creating', 't' FROM orders",
+    )
+    .await;
+    c.gls.lock().unwrap().parcels.insert(1, Parcel::default());
+    let noted = "UPDATE shipments SET carrier_ref = '1'";
+    let cancelled = c.between(Call::delete(&path), noted).await;
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert!(c.gls.lock().unwrap().parcels.is_empty(), "taken back");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_known_only_after_the_cancellation_is_named(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    let gate = Arc::new(Notify::new());
+    c.next(PREPARE, Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called(PREPARE, 1).await;
+        c.ok(Call::delete(&path)).await;
+        c.next(DELETE, Next::Refused(6));
+        gate.notify_one();
+    };
+    let (made, ()) = tokio::join!(c.label(&path), cancel);
+    assert_eq!(code(&made), (409, "parcel_left_at_carrier"));
+    assert_eq!(c.told(&id).await, "cancelled parcel_left_at_carrier 1");
+}
