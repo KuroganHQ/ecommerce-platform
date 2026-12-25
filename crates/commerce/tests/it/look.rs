@@ -438,3 +438,30 @@ async fn a_tested_look_is_checked_again_at_its_start_and_when_it_wins(db: PgPool
     assert_eq!(c.test(draft).await.status, Status::Running);
     assert_eq!(c.live().await, darker);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_look_test_that_starts_waits_for_the_theme_version_that_is_going_live(db: PgPool) {
+    let c = setup(&db, "look-ab-race").await;
+    published_cookie_page(&c.runtime, c.tenant).await;
+    let grey = c.changed("colors", "muted-foreground", "#707070").await;
+    let draft = c.draft(grey).await.unwrap().id;
+    let mut darker = tokens("#2448c9", "#333333");
+    darker["colors"]["card"] = json!("#dddddd");
+    c.artifact(CUSTOM, &darker).await;
+    let version = revision(&c.runtime, c.tenant, 9, "ready", Some(CUSTOM)).await;
+
+    let mut publishing = tenant_tx(&c.runtime, c.tenant).await.unwrap();
+    themes::publish(&mut publishing, "o", version)
+        .await
+        .unwrap();
+    let starting = tokio::spawn({
+        let c = c.clone();
+        async move { start(&c.runtime, c.tenant, draft).await }
+    });
+    wait_until_blocked(&db, &starting, 1).await;
+    publishing.commit().await.unwrap();
+
+    let refused = starting.await.unwrap().unwrap_err();
+    assert_eq!(refused.code(), "unreadable_look");
+    assert_eq!(c.test(draft).await.status, Status::Draft);
+}

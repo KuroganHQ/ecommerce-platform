@@ -442,19 +442,20 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
     }
 }
 
-async fn lock_theme_arms(tx: &mut TenantTx) -> Result<(), Error> {
+async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
         .execute(&mut **tx)
         .await?;
-    Ok(())
+    Ok(
+        sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
+            .fetch_optional(&mut **tx)
+            .await?,
+    )
 }
 
 async fn lock_live(tx: &mut TenantTx) -> Result<Live, Error> {
-    lock_theme_arms(tx).await?;
-    let revision = sqlx::query_scalar!("SELECT revision_id FROM theme_active FOR UPDATE")
-        .fetch_optional(&mut **tx)
-        .await?;
+    let revision = lock_active(tx).await?;
     if let Some(test) = running_theme_test(tx).await? {
         return Err(Error::Conflict {
             code: "theme_test_running",
@@ -544,8 +545,7 @@ pub(crate) async fn live_with(
 }
 
 pub(crate) async fn check_changed(tx: &mut TenantTx, changed: &Value) -> Result<(), Error> {
-    lock_theme_arms(tx).await?;
-    let revision = super::active_id(tx).await?;
+    let revision = lock_active(tx).await?;
     let live = live(tx, revision).await?;
     check(&live.look, &fit(&live.look, changed))?;
     Ok(())
