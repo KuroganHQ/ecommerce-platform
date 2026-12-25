@@ -357,13 +357,16 @@ const toggled = (ids: string[], id: string, on: boolean) =>
 
 function CategoryFields(props: PartProps) {
   const tree = useCategoryTree();
-  const options = createMemo(() => {
-    const known = categoryOptions(tree.data?.items ?? [], contentLocales());
-    const gone = props.section.categoryIds.filter(
-      (id) => tree.isSuccess && !known.some((o) => o.value === id),
-    );
-    return [...gone.map((value) => ({ value, label: t("homePage.gone") })), ...known];
-  });
+  const labels = createMemo(
+    () =>
+      new Map(
+        categoryOptions(tree.data?.items ?? [], contentLocales()).map((o) => [o.value, o.label]),
+      ),
+  );
+  const ids = () => [
+    ...props.section.categoryIds.filter((id) => tree.isSuccess && !labels().has(id)),
+    ...labels().keys(),
+  ];
   const max = () => MAX_CATEGORIES[props.section.layout === "small" ? "small" : "large"];
   return (
     <>
@@ -384,14 +387,14 @@ function CategoryFields(props: PartProps) {
         error={props.problem("category_ids")}
       >
         <ul class="flex max-h-64 flex-col gap-2 overflow-y-auto rounded-md border border-border px-3 py-2 empty:hidden">
-          <For each={options()}>
-            {(o) => (
+          <For each={ids()}>
+            {(id) => (
               <li>
                 <Checkbox
-                  label={o.label}
-                  checked={props.section.categoryIds.includes(o.value)}
+                  label={labels().get(id) ?? t("homePage.gone")}
+                  checked={props.section.categoryIds.includes(id)}
                   onChange={(on) =>
-                    props.onChange({ categoryIds: toggled(props.section.categoryIds, o.value, on) })
+                    props.onChange({ categoryIds: toggled(props.section.categoryIds, id, on) })
                   }
                 />
               </li>

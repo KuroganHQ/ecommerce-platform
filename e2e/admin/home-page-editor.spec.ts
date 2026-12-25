@@ -24,6 +24,7 @@ interface Shop {
   supported: string[];
   test?: { id: string; name: string };
   picture?: "processing" | "ready";
+  categories?: { id: string; name: string }[];
   saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
@@ -94,6 +95,14 @@ async function open(page: Page, shops: Shop[]) {
             { id: CZ, name: "Czechia", is_default: true, default_locale: "cs", locales: ["cs"] },
             { id: SK, name: "Slovakia", default_locale: "sk", locales: ["sk", "en"] },
           ],
+        });
+      case "GET /categories":
+        return json({
+          items: (s.categories ?? []).map(({ id, name }) => ({
+            id,
+            children: [],
+            translations: [{ locale: "cs", name, slug: id }],
+          })),
         });
       case "GET /assets":
         return json({
@@ -273,6 +282,10 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
   await expect(page.getByText("The home page is live.")).toBeVisible();
   await expect(saved(page)).toHaveText("Shoppers see all your changes.");
   expect(s.live.sections).toHaveLength(4);
+  await button(page, "Add section").press("Enter");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Add section")).toBeFocused();
 });
 
 test("text typed during a save is saved after it", async ({ page }) => {
@@ -396,6 +409,10 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   await field.focus();
   await page.keyboard.type(" a víc");
   await expect(field, "nothing can be typed into a draft that is going away").toHaveValue("Omyl");
+  await page.locator("button", { hasText: "Add section" }).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await expect(page.getByRole("menuitem"), "no section into it either").toHaveCount(0);
   answer();
   s.hold = undefined;
   await expect(heading).toHaveValue("Demo");
@@ -423,6 +440,47 @@ test("a banner text that waits for the end of a test is not left without a word"
   expect(await asks()).toBe(true);
   await page.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(page.getByText("The last change of the home page was not saved.")).toBeVisible();
+});
+
+test("leaving while the last save is under way says nothing when it arrives", async ({ page }) => {
+  const s = shop("Demo");
+  await open(page, [s]);
+  await button(page, "Main banner Demo").click();
+  let answer = () => {};
+  s.hold = new Promise((done) => {
+    answer = done;
+  });
+  await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Zima");
+  await expect.poll(() => s.saves.length).toBe(1);
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  answer();
+  s.hold = undefined;
+  await expect.poll(() => s.draft?.hero.title?.cs).toBe("Zima");
+  await page.waitForTimeout(700);
+  await expect(page.getByText("The last change of the home page was not saved.")).toHaveCount(0);
+});
+
+test("categories are picked by keyboard one after the other", async ({ page }) => {
+  const s = shop("Demo");
+  const [shirts, bags] = [nextId(), nextId()];
+  s.categories = [
+    { id: shirts, name: "Trička" },
+    { id: bags, name: "Tašky" },
+  ];
+  await open(page, [s]);
+  await button(page, "Categories Large cards").click();
+  for (const name of ["Tašky", "Trička"]) {
+    const box = page.getByRole("checkbox", { name });
+    await box.press("Space");
+    await expect(box).toBeChecked();
+    await expect(box).toBeFocused();
+  }
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[0]?.category_ids, "in the order they were ticked").toEqual([
+    bags,
+    shirts,
+  ]);
 });
 
 test("a picked category that no longer exists can be taken out", async ({ page }) => {

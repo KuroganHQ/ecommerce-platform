@@ -201,9 +201,8 @@ function Editor(props: { start: Home }) {
     open = false;
     window.removeEventListener("visibilitychange", lookAgain);
     window.removeEventListener("beforeunload", holdBack);
-    const waits = bannerWaits();
     void saver
-      .afterSaving(async () => !waits)
+      .afterSaving(async () => !bannerWaits())
       .then((saved) => {
         if (!saved)
           showToast({ tone: "error", title: t("homePage.lost"), closeLabel: t("common.close") });
@@ -275,6 +274,7 @@ function Editor(props: { start: Home }) {
     focus(`${row(id)} [data-move="${stuck ? -by : by}"]`)?.focus();
   };
   const add = (type: SectionType) => {
+    if (replacing()) return;
     const section = blankSection(type);
     change({ sections: [...form().sections, section] });
     setOpened(section.id);
@@ -416,6 +416,7 @@ function Editor(props: { start: Home }) {
   const [asking, setAsking] = createSignal(false);
   const [askingOld, setAskingOld] = createSignal(false);
   const [lookingBack, setLookingBack] = createSignal(false);
+  const replacing = () => discard.isPending || restore.isPending;
   const busy = () => publish.isPending || discard.isPending || restore.isPending;
   const mine = () => state().at !== "saved";
   const changed = () => unpublished() || mine();
@@ -565,9 +566,10 @@ function Editor(props: { start: Home }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (!changed() || busy() || theirs()) return;
-            focusNext = PUBLISH;
-            if (oldDraft()) setAskingOld(true);
-            else publish.mutate();
+            if (oldDraft()) {
+              focusNext = PUBLISH;
+              setAskingOld(true);
+            } else publish.mutate();
           }}
         >
           <Show when={theirs()}>
@@ -613,11 +615,7 @@ function Editor(props: { start: Home }) {
             )}
           </Show>
           <Card labelledBy="home-sections" title={t("homePage.sections")} padding="none">
-            <ol
-              id="home-list"
-              class="divide-y divide-border"
-              inert={discard.isPending || restore.isPending}
-            >
+            <ol id="home-list" class="divide-y divide-border" inert={replacing()}>
               <Row
                 id="hero"
                 title={typeName("hero")}
@@ -716,7 +714,7 @@ function Editor(props: { start: Home }) {
               </For>
             </ol>
             <Show when={SECTION_TYPES.some(supported)}>
-              <div class="border-t border-border p-3">
+              <div class="border-t border-border p-3" inert={replacing()}>
                 <Menu
                   placement="bottom-start"
                   triggerClass={buttonClass({})}
