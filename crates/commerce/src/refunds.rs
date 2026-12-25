@@ -30,6 +30,7 @@ use crate::invoicing::{
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::Template;
+use crate::order_edits;
 use crate::orders::{self, status::OrderCommand};
 use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus, Refundable};
 use crate::pricing::cart::ChargeKind;
@@ -259,11 +260,7 @@ pub async fn plan(
     if planned.is_empty() {
         return Err(invalid("invalid_refund", "choose what to refund"));
     }
-    let short_left = payments::refundable(tx, &[order_id])
-        .await?
-        .iter()
-        .find(|p| p.retained)
-        .and_then(Refundable::short_left);
+    let short_left = payments::short_left(&payments::refundable(tx, &[order_id]).await?, order_id);
     let amount = short_left.map_or(chosen, |left| chosen.min(left));
     Ok(RefundPlan {
         lines: planned,
@@ -322,10 +319,84 @@ pub(crate) async fn record_edit_refund(
     Ok(id)
 }
 
+pub(crate) async fn per_payment(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    parts: &[(Option<Uuid>, i64)],
+) -> Result<Vec<(Uuid, i64)>, Error> {
+    let mut payments = payments::refundable(tx, &[order_id]).await?;
+    payments.retain(|p| p.retained);
+    let bought_later: HashMap<Uuid, Uuid> = sqlx::query!(
+        r#"SELECT (l->>'id')::uuid AS "line!", e.paid_attempt_id AS "attempt!"
+           FROM order_edits e, jsonb_array_elements(e.after->'lines') l
+           WHERE e.order_id = $1 AND e.paid_attempt_id IS NOT NULL
+             AND NOT e.before->'lines' @> jsonb_build_array(jsonb_build_object('id', l->'id'))"#,
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.line, r.attempt))
+    .collect();
+    if payments.len() > 1 && parts.iter().any(|(_, amount)| *amount > 0) {
+        ensure_no_part_owed(tx, order_id, &payments).await?;
+    }
+    let first = payments.first().map(|p| p.attempt_id);
+    let bought = |line: &Option<Uuid>| line.and_then(|l| bought_later.get(&l).copied()).or(first);
+    let mut shares = Vec::new();
+    let mut elsewhere = 0;
+    for p in &payments {
+        let own = parts
+            .iter()
+            .filter(|(line, _)| bought(line) == Some(p.attempt_id));
+        let wanted: i64 = own.map(|(_, amount)| amount).sum();
+        let share = wanted.min(p.left());
+        elsewhere += wanted - share;
+        shares.push((p.attempt_id, share));
+    }
+    for (p, (_, share)) in payments.iter().zip(&mut shares).rev() {
+        let extra = elsewhere.min(p.left() - *share);
+        *share += extra;
+        elsewhere -= extra;
+    }
+    shares.retain(|(_, share)| *share > 0);
+    Ok(shares)
+}
+
+async fn ensure_no_part_owed(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    payments: &[Refundable],
+) -> Result<(), Error> {
+    let owed = sqlx::query!(
+        "SELECT attempt_id, amount_minor FROM refunds r
+         WHERE order_id = $1 AND status = 'failed' AND retry_of IS NULL
+           AND (credit_note_id IS NOT NULL OR edit_id IS NOT NULL)
+           AND NOT EXISTS (SELECT FROM refunds again
+               WHERE again.retry_of = r.id AND again.status <> 'failed')",
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let can_be_retried = owed.iter().any(|r| {
+        payments
+            .iter()
+            .any(|p| p.attempt_id == r.attempt_id && p.left() >= r.amount_minor)
+    });
+    if can_be_retried {
+        return Err(Error::Conflict {
+            code: "refund_part_failed",
+            detail: "a part of an earlier refund failed; try that part again first".into(),
+        });
+    }
+    Ok(())
+}
+
 /// A recorded refund, not yet paid out and finalized.
 pub(crate) struct Prepared {
     refund_id: Uuid,
     manual: bool,
+    other_payouts: Vec<Uuid>,
     plan: RefundPlan,
 }
 
@@ -347,31 +418,37 @@ pub(crate) async fn prepare(
             detail: "the order is not paid".into(),
         });
     }
-    let attempt = sqlx::query_scalar!("SELECT paid_attempt_id FROM orders WHERE id = $1", order_id)
-        .fetch_one(&mut **tx)
-        .await?
-        .ok_or_else(|| Error::Conflict {
-            code: "nothing_to_refund",
-            detail: "the order has no retained payment".into(),
-        })?;
+    order_edits::ensure_none_waiting(tx, order_id).await?;
     // The credit note needs the invoice: refuse before any money moves (A17).
     invoicing::ensure_no_invoice_pending(tx, order_id).await?;
     let plan = plan(tx, order_id, input).await?;
-    let recorded = payments::record_refund(
-        tx,
-        order,
-        attempt,
-        plan.amount.amount_minor,
-        input.reason.as_deref(),
-        actor,
-        &RefundDetails {
-            lines: Some(plan.ledger.clone()),
-            withdrawal_id,
-            iban,
-            ..RefundDetails::default()
-        },
-    )
-    .await;
+    let pieces: Vec<_> = plan
+        .lines
+        .iter()
+        .map(|l| (l.order_line_id, l.amount.amount_minor))
+        .collect();
+    let back = per_payment(tx, order_id, &pieces).await?;
+    let left: i64 = back.iter().map(|(_, amount)| amount).sum();
+    let (Some(((attempt, amount), others)), true) =
+        (back.split_first(), left == plan.amount.amount_minor)
+    else {
+        return Err(Error::Conflict {
+            code: "nothing_to_refund",
+            detail: format!("at most {left} can be refunded"),
+        });
+    };
+    let reason = input.reason.as_deref();
+    let details = RefundDetails {
+        iban,
+        ..RefundDetails::default()
+    };
+    let main = RefundDetails {
+        lines: Some(plan.ledger.clone()),
+        withdrawal_id,
+        ..details.clone()
+    };
+    let recorded =
+        payments::record_refund(tx, order, *attempt, *amount, reason, actor, &main).await;
     let (refund_id, manual) = match recorded {
         Err(Error::Database(e)) if crate::unique_violation(&e) => {
             return Err(Error::Conflict {
@@ -382,9 +459,21 @@ pub(crate) async fn prepare(
         other => other?,
     };
     finalize_later(tx, refund_id).await?;
+    let details = RefundDetails {
+        part_of: Some(refund_id),
+        ..details
+    };
+    let mut other_payouts = Vec::new();
+    for (attempt, amount) in others {
+        let (id, _) =
+            payments::record_refund(tx, order, *attempt, *amount, reason, actor, &details).await?;
+        finalize_later(tx, id).await?;
+        other_payouts.push(id);
+    }
     Ok(Prepared {
         refund_id,
         manual,
+        other_payouts,
         plan,
     })
 }
@@ -406,25 +495,35 @@ pub(crate) async fn complete(
     };
     let credit_note_id = finalize(db, urls, tenant_id, prepared.refund_id, actor).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
+    let mut refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
     tx.commit().await?;
-    match (refund.status, submitted) {
-        (RefundStatus::Failed, Some(Err(e))) => Err(e),
-        (RefundStatus::Failed, _) => Err(Error::Conflict {
-            code: "refund_rejected",
-            detail: "the payment provider rejected the refund".into(),
-        }),
-        // A pending Stripe refund whose outcome is unknown: recorded, reported as pending.
-        _ => Ok(RefundOutcome {
+    if refund.status != RefundStatus::Failed {
+        for id in prepared.other_payouts {
+            if let Err(e) = resume(db, payments_cfg, urls, tenant_id, id).await {
+                tracing::warn!(refund = %id, error = %e, "part of a refund not final yet");
+            }
+            let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+            let part = payments::refund_row(&mut tx, id).await?;
+            if part.status == RefundStatus::Failed {
+                refund = part;
+            }
+        }
+        return Ok(RefundOutcome {
             refund,
             credit_note_id,
             plan: prepared.plan,
+        });
+    }
+    match submitted {
+        Some(Err(e)) => Err(e),
+        _ => Err(Error::Conflict {
+            code: "refund_rejected",
+            detail: "the payment provider rejected the refund".into(),
         }),
     }
 }
 
-/// The refund's credit note, email and (for a withdrawal) completion, once, unless the payout
-/// failed. Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
+/// Rebuilt from the refund's ledger, so a crash anywhere before is resumed by the
 /// [`FINALIZE_JOB`]. A credit note reverses only what its invoice carried. Without an invoice there
 /// is none: the invoice issued later leaves the refund out.
 pub async fn finalize(
@@ -441,9 +540,8 @@ pub async fn finalize(
         .ok_or(Error::NotFound)?;
     orders::lock(&mut tx, order_id).await?;
     let r = sqlx::query!(
-        "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,
-                r.reason, r.amount_minor, r.provider_ref, a.method
-         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id WHERE r.id = $1",
+        "SELECT status, finalized_at, credit_note_id, lines, reason, provider_ref
+         FROM refunds WHERE id = $1",
         refund_id
     )
     .fetch_one(&mut *tx)
@@ -455,6 +553,16 @@ pub async fn finalize(
         sqlx::query!(
             "UPDATE refunds SET finalized_at = now(), credit_note_id = coalesce(credit_note_id, $2)
              WHERE id = $1",
+            refund_id,
+            credit_note
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query!(
+            "UPDATE refunds p SET credit_note_id = coalesce(p.credit_note_id, $2),
+                 status = CASE WHEN r.status = 'failed' THEN 'failed' ELSE p.status END,
+                 finalized_at = CASE WHEN r.status = 'failed' THEN now() ELSE p.finalized_at END
+             FROM refunds r WHERE r.id = $1 AND p.part_of = r.id",
             refund_id,
             credit_note
         )
@@ -472,18 +580,63 @@ pub async fn finalize(
                 .into(),
         ));
     }
-    let Some(ledger) = r.lines.filter(|_| r.status != "failed") else {
+    if r.lines.is_none() || r.status == "failed" {
         // A rejected payout (nothing to document) or an amount-only refund.
         finish(&mut tx, None).await?;
+        complete_once_paid_out(&mut tx, urls, order_id, refund_id, actor).await?;
         tx.commit().await?;
         return Ok(r.credit_note_id);
+    }
+    let mut kept = invoicing::order_source(&mut tx, order_id).await?;
+    leave_out_refunded(&mut tx, order_id, &mut kept, Some(refund_id)).await?;
+    let (reason, now) = (r.reason.as_deref(), Utc::now());
+    let credit_note =
+        invoicing::issue_credit_notes(&mut tx, order_id, &kept, None, reason, actor, now)
+            .await?
+            .first()
+            .copied();
+    finish(&mut tx, credit_note).await?;
+    complete_once_paid_out(&mut tx, urls, order_id, refund_id, actor).await?;
+    tx.commit().await?;
+    Ok(credit_note)
+}
+
+async fn complete_once_paid_out(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    order_id: Uuid,
+    payout: Uuid,
+    actor: &str,
+) -> Result<(), Error> {
+    let Some(r) = sqlx::query!(
+        r#"SELECT r.id, r.status, r.credit_note_id, r.lines AS "ledger!", r.withdrawal_id, r.iban,
+                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
+                      WHERE p.part_of = r.id), 0)::bigint AS "amount_minor!"
+           FROM refunds payout
+           JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)
+           JOIN refunds r ON r.id = coalesce(first.part_of, first.id)
+           JOIN payment_attempts a ON a.id = r.attempt_id
+           WHERE payout.id = $1 AND r.lines IS NOT NULL
+             AND NOT EXISTS (SELECT FROM refunds part
+                 WHERE (part.id = r.id OR part.part_of = r.id)
+                   AND NOT EXISTS (SELECT FROM refunds done
+                       WHERE (done.id = part.id OR done.retry_of = part.id)
+                         AND done.status <> 'failed' AND done.finalized_at IS NOT NULL))
+             AND NOT EXISTS (SELECT FROM order_events e WHERE e.order_id = r.order_id
+                 AND e.kind = 'refunded' AND e.data->>'refund_id' = r.id::text)"#,
+        payout
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(());
     };
-    let src = invoicing::order_source(&mut tx, order_id).await?;
+    let src = invoicing::order_source(tx, order_id).await?;
     let loc = Locale::from_tag(&src.locale);
     let currency = src.currency;
     let money = |m: i64| Money::new(m, currency).format(loc);
     let mut email_lines = Vec::new();
-    for entry in ledger.as_array().into_iter().flatten() {
+    for entry in r.ledger.as_array().into_iter().flatten() {
         let n = |k: &str| entry.get(k).and_then(Value::as_i64).unwrap_or(0);
         if let Some(charge) = entry.get("charge").and_then(Value::as_str) {
             if let Some(c) = src.charges.iter().find(|c| {
@@ -508,21 +661,12 @@ pub async fn finalize(
                                      "amount": money(n("gross_minor")) }));
         }
     }
-    let mut kept = src;
-    leave_out_refunded(&mut tx, order_id, &mut kept, Some(refund_id)).await?;
-    let (reason, now) = (r.reason.as_deref(), Utc::now());
-    let credit_note =
-        invoicing::issue_credit_notes(&mut tx, order_id, &kept, None, reason, actor, now)
-            .await?
-            .first()
-            .copied();
-    finish(&mut tx, credit_note).await?;
     orders::event(
-        &mut tx,
+        tx,
         order_id,
         "refunded",
-        &json!({ "refund_id": refund_id, "amount_minor": r.amount_minor, "lines": ledger,
-                 "credit_note_id": credit_note, "status": r.status }),
+        &json!({ "refund_id": r.id, "amount_minor": r.amount_minor, "lines": r.ledger,
+                 "credit_note_id": r.credit_note_id, "status": r.status }),
         actor,
     )
     .await?;
@@ -532,7 +676,7 @@ pub async fn finalize(
         _ => "other",
     };
     orders::mail::send(
-        &mut tx,
+        tx,
         urls,
         order_id,
         Template::OrderRefunded,
@@ -542,15 +686,14 @@ pub async fn finalize(
             "iban": r.iban.clone().unwrap_or_default(),
             "lines": email_lines,
         } }),
-        format!("order_refunded:{refund_id}"),
+        format!("order_refunded:{}", r.id),
         &[],
     )
     .await?;
     if let Some(w) = r.withdrawal_id {
-        crate::withdrawals::complete_refund(&mut tx, w, actor).await?;
+        crate::withdrawals::complete_refund(tx, w, actor).await?;
     }
-    tx.commit().await?;
-    Ok(credit_note)
+    Ok(())
 }
 
 /// Refunds part or all of a paid order (see the module docs).
@@ -639,6 +782,7 @@ pub async fn retry(
             iban: r.iban,
             credit_note_id: r.credit_note_id,
             edit_id: r.edit_id,
+            part_of: None,
         },
     )
     .await?;
@@ -777,14 +921,21 @@ pub(crate) async fn withdrawals_due(
     .fetch_all(&mut **tx)
     .await?;
     let ledgers = sqlx::query!(
-        r#"SELECT order_id, amount_minor, lines AS "lines!",
-                  (status = 'succeeded' OR EXISTS (SELECT FROM refunds p
-                      WHERE p.retry_of = r.id AND p.status = 'succeeded')) AS "succeeded!",
-                  (status <> 'failed' OR EXISTS (SELECT FROM refunds p
-                      WHERE p.retry_of = r.id AND p.status <> 'failed')) AS "live!"
-           FROM refunds r
-           WHERE order_id = ANY($1) AND lines IS NOT NULL
-             AND (status <> 'failed' OR credit_note_id IS NOT NULL)"#,
+        r#"SELECT r.order_id, r.lines AS "lines!", bool_and(p.succeeded) AS "succeeded!",
+                  bool_and(p.live) AS "live!",
+                  coalesce(sum(p.amount_minor) FILTER (WHERE NOT p.live), 0)::bigint
+                      AS "failed_minor!"
+           FROM refunds r CROSS JOIN LATERAL (
+               SELECT part.amount_minor,
+                      part.status = 'succeeded' OR EXISTS (SELECT FROM refunds again
+                          WHERE again.retry_of = part.id AND again.status = 'succeeded')
+                          AS succeeded,
+                      part.status <> 'failed' OR EXISTS (SELECT FROM refunds again
+                          WHERE again.retry_of = part.id AND again.status <> 'failed') AS live
+               FROM refunds part WHERE part.id = r.id OR part.part_of = r.id) p
+           WHERE r.order_id = ANY($1) AND r.lines IS NOT NULL
+             AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)
+           GROUP BY r.id"#,
         orders
     )
     .fetch_all(&mut **tx)
@@ -862,10 +1013,7 @@ pub(crate) async fn withdrawals_due(
                 }
                 false
             });
-            let short_left = payments
-                .iter()
-                .find(|p| p.order_id == *order && p.retained)
-                .and_then(Refundable::short_left);
+            let short_left = payments::short_left(&payments, *order);
             let due = WithdrawalDue {
                 amount: short_left.map_or(amount, |left| amount.min(left)),
                 refunded_elsewhere,
@@ -874,8 +1022,8 @@ pub(crate) async fn withdrawals_due(
                 failed_minor: failed_minor.min(
                     ledgers
                         .iter()
-                        .filter(|r| r.order_id == *order && !r.live)
-                        .map(|r| r.amount_minor)
+                        .filter(|r| r.order_id == *order)
+                        .map(|r| r.failed_minor)
                         .sum(),
                 ),
                 rest,
@@ -929,8 +1077,10 @@ pub async fn cancel(
         ));
     }
     let iban = clean_iban(input.iban.as_deref())?;
+    order_edits::drop_waiting(db, payments_cfg, tenant_id, actor, order_id, None).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut o = orders::lock(&mut tx, order_id).await?;
+    order_edits::ensure_none_waiting(&mut tx, order_id).await?;
     let paid = matches!(o.payment_status.as_str(), "paid" | "partially_refunded");
     invoicing::ensure_no_invoice_pending(&mut tx, order_id).await?;
     let live = sqlx::query!(
@@ -1088,7 +1238,7 @@ pub async fn refund_exception(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut order = orders::lock(&mut tx, order_id).await?;
     let o = sqlx::query!(
-        "SELECT exception, status, paid_attempt_id FROM orders WHERE id = $1
+        "SELECT exception, status FROM orders WHERE id = $1
              AND exception IS NOT NULL AND exception_resolved_at IS NULL",
         order_id
     )
@@ -1098,20 +1248,12 @@ pub async fn refund_exception(
         code: "no_open_exception",
         detail: "the order has no open exception".into(),
     })?;
-    // Late payment (the order is cancelled): every successful attempt goes back. Duplicate:
-    // all but the retained one.
-    let keep = if o.status == "cancelled" {
-        None
-    } else {
-        o.paid_attempt_id
-    };
+    let to_return = |p: &&Refundable| o.status == "cancelled" || !p.retained;
     let reason = format!("{} refund", o.exception.as_deref().unwrap_or("exception"));
     let due = payments::refundable(&mut tx, &[order_id]).await?;
+    let extra: Vec<Uuid> = due.iter().filter(to_return).map(|p| p.attempt_id).collect();
     let mut submit = Vec::new();
-    for p in due
-        .iter()
-        .filter(|p| Some(p.attempt_id) != keep && p.left() > 0)
-    {
+    for p in due.iter().filter(to_return).filter(|p| p.left() > 0) {
         let (id, manual) = payments::record_refund(
             &mut tx,
             &mut order,
@@ -1130,9 +1272,9 @@ pub async fn refund_exception(
     // Payouts of earlier calls still waiting for the provider are resubmitted too.
     let pending = sqlx::query_scalar!(
         "SELECT r.id FROM refunds r
-         WHERE r.order_id = $1 AND r.status = 'pending' AND r.attempt_id IS DISTINCT FROM $2",
+         WHERE r.order_id = $1 AND r.status = 'pending' AND r.attempt_id = ANY($2)",
         order_id,
-        keep
+        &extra
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -1156,10 +1298,10 @@ pub async fn refund_exception(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     orders::lock(&mut tx, order_id).await?;
     let refunds = sqlx::query_scalar!(
-        "SELECT id FROM refunds WHERE order_id = $1 AND attempt_id IS DISTINCT FROM $2
+        "SELECT id FROM refunds WHERE order_id = $1 AND attempt_id = ANY($2)
          ORDER BY created_at, id",
         order_id,
-        keep
+        &extra
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -1171,7 +1313,8 @@ pub async fn refund_exception(
     let settled = payments::refundable(&mut tx, &[order_id])
         .await?
         .iter()
-        .all(|p| Some(p.attempt_id) == keep || p.refunded >= p.limit());
+        .filter(to_return)
+        .all(|p| p.refunded >= p.limit());
     if settled {
         let total: i64 = out
             .iter()

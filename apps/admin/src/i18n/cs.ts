@@ -2990,6 +2990,9 @@ export const cs: Dictionary = {
       order: {
         address_changed: "Změněna doručovací adresa objednávky",
         items_changed: "Změněny položky objednávky",
+        change_dropped: "Zahozena nezaplacená změna objednávky",
+        change_expired: "Vypršela nezaplacená změna objednávky",
+        change_waiting: "Vyžádán doplatek za změnu objednávky",
         cancelled: "Zrušena objednávka",
         cod_collected: "Zaznamenáno vybrání dobírky u objednávky",
         cod_delivered: "Zaznamenáno doručení zásilky u objednávky",

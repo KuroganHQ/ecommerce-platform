@@ -30,6 +30,7 @@ use crate::inventory::{self, MovementRef};
 use crate::invoicing;
 use crate::markets::invalid;
 use crate::notifications::Template;
+use crate::order_edits;
 use crate::orders::{
     self, OrderRow,
     status::{
@@ -301,6 +302,7 @@ pub async fn create_label(
             detail: "only confirmed (paid or cash on delivery) orders can be shipped".into(),
         });
     }
+    order_edits::ensure_none_waiting(&mut tx, order_id).await?;
     let snapshot = sqlx::query_scalar!(
         "SELECT shipping_method_snapshot FROM orders WHERE id = $1",
         order_id
@@ -959,6 +961,7 @@ pub async fn actions(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderActions, 
     .await?
     .ok_or(Error::NotFound)?;
     let shipment = live(tx, order_id).await?;
+    let changing = order_edits::waiting(tx, order_id).await?.is_some();
     // A shipment the carrier accepted but whose label is missing resumes (no second one).
     let resumable = shipment
         .as_ref()
@@ -969,7 +972,9 @@ pub async fn actions(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderActions, 
     let paid = matches!(o.payment_status.as_str(), "paid" | "partially_refunded");
     Ok(OrderActions {
         start_processing: status == "confirmed",
-        create_label: matches!(status, "confirmed" | "processing") && (s.is_none() || resumable),
+        create_label: matches!(status, "confirmed" | "processing")
+            && !changing
+            && (s.is_none() || resumable),
         cancel_label: matches!(
             s,
             Some(ShipmentStatus::Creating | ShipmentStatus::LabelCreated)
@@ -984,7 +989,7 @@ pub async fn actions(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderActions, 
                     ShipmentStatus::Shipped | ShipmentStatus::Delivered | ShipmentStatus::Returned
                 )
             ),
-        refund: paid,
+        refund: paid && !changing,
         edit_address: open && s.is_none(),
     })
 }

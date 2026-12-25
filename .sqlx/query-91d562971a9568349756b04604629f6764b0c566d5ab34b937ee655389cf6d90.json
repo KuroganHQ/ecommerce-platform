@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE order_edits SET status = $2, paid_attempt_id = $3, taxed_on = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91d562971a9568349756b04604629f6764b0c566d5ab34b937ee655389cf6d90"
+}

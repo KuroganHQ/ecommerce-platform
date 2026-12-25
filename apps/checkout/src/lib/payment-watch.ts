@@ -3,7 +3,8 @@ import type { OrderPayment } from "@platform/storefront-sdk/types";
 const POLL_MS = 2000;
 const MAX_POLLS = 90;
 
-const awaitsPayment = (p: OrderPayment) => ["unpaid", "authorized", "failed"].includes(p.status);
+const awaitsPayment = (p: OrderPayment) =>
+  Boolean(p.change) || ["unpaid", "authorized", "failed"].includes(p.status);
 
 export function watchPayment(o: {
   initial: OrderPayment;
@@ -21,7 +22,7 @@ export function watchPayment(o: {
       if (!awaitsPayment(seen) || ++polls > MAX_POLLS) return stop();
       const now = await o.read();
       if (!now) return;
-      if (now.attempt?.id === o.initial.attempt?.id) {
+      if (now.attempt?.id === o.initial.attempt?.id && now.change?.id === o.initial.change?.id) {
         seen = now;
         return o.show(now);
       }

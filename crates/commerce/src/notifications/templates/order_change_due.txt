@@ -1,0 +1,8 @@
+{% extends "order.txt" %}
+{% block heading %}{{ t("order_change_due.heading", number=order.number) }}{% endblock %}
+{% block intro %}{{ t("order_change_due.intro", shop=brand.shop_name, amount=difference, date=pay_until) }}
+{% endblock %}
+{% block after_summary %}{{ t("order_change_due.difference") }}: {{ difference }}
+{% if bank %}
+{% include "bank_transfer.txt" %}{% endif %}{% endblock %}
+{% block button %}{{ t("order.button") if bank else t("order_change_due.pay_button") }}{% endblock %}

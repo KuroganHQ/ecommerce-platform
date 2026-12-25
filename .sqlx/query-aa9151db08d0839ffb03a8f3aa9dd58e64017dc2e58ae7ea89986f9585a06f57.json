@@ -1,27 +1,27 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.status, r.finalized_at, r.credit_note_id, r.lines, r.withdrawal_id, r.iban,\n                r.reason, r.amount_minor, r.provider_ref, a.method\n         FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id WHERE r.id = $1",
+  "query": "SELECT r.id, r.status, r.credit_note_id, r.lines AS \"ledger!\", r.withdrawal_id, r.iban,\n                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p\n                      WHERE p.part_of = r.id), 0)::bigint AS \"amount_minor!\"\n           FROM refunds payout\n           JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)\n           JOIN refunds r ON r.id = coalesce(first.part_of, first.id)\n           JOIN payment_attempts a ON a.id = r.attempt_id\n           WHERE payout.id = $1 AND r.lines IS NOT NULL\n             AND NOT EXISTS (SELECT FROM refunds part\n                 WHERE (part.id = r.id OR part.part_of = r.id)\n                   AND NOT EXISTS (SELECT FROM refunds done\n                       WHERE (done.id = part.id OR done.retry_of = part.id)\n                         AND done.status <> 'failed' AND done.finalized_at IS NOT NULL))\n             AND NOT EXISTS (SELECT FROM order_events e WHERE e.order_id = r.order_id\n                 AND e.kind = 'refunded' AND e.data->>'refund_id' = r.id::text)",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "status",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "refunds",
             "name": "status"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "finalized_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "refunds",
-            "name": "finalized_at"
           }
         }
       },
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "lines",
+        "name": "ledger!",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -71,39 +71,6 @@
       },
       {
         "ordinal": 6,
-        "name": "reason",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "refunds",
-            "name": "reason"
-          }
-        }
-      },
-      {
-        "ordinal": 7,
-        "name": "amount_minor",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "refunds",
-            "name": "amount_minor"
-          }
-        }
-      },
-      {
-        "ordinal": 8,
-        "name": "provider_ref",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "refunds",
-            "name": "provider_ref"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
         "name": "method",
         "type_info": "Text",
         "origin": {
@@ -112,6 +79,12 @@
             "name": "method"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "amount_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -121,16 +94,14 @@
     },
     "nullable": [
       false,
-      true,
-      true,
+      false,
       true,
       true,
       true,
       true,
       false,
-      true,
-      false
+      null
     ]
   },
-  "hash": "315164b84759fcc65a499878bd5ec11f8e19acda957037d27949d6c60939d26f"
+  "hash": "aa9151db08d0839ffb03a8f3aa9dd58e64017dc2e58ae7ea89986f9585a06f57"
 }

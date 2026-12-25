@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.status = 'pending' AS \"pending!\", first.finalized_at IS NOT NULL AS \"accepted!\"\n           FROM refunds r JOIN refunds first ON first.id = r.part_of WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "accepted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "19e92ffedbfaa08fab627ef56adc24d389528c302d19600d2168b5973e5b4376"
+}

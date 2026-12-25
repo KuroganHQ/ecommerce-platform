@@ -3008,6 +3008,9 @@ export const sk: Dictionary = {
       order: {
         address_changed: "Zmenená doručovacia adresa objednávky",
         items_changed: "Zmenené položky objednávky",
+        change_dropped: "Zahodená nezaplatená zmena objednávky",
+        change_expired: "Vypršala nezaplatená zmena objednávky",
+        change_waiting: "Vyžiadaný doplatok za zmenu objednávky",
         cancelled: "Zrušená objednávka",
         cod_collected: "Zaznamenané vybratie dobierky pri objednávke",
         cod_delivered: "Zaznamenané doručenie zásielky pri objednávke",

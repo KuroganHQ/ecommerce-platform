@@ -53,3 +53,12 @@ test("the page stops asking after three minutes, until something starts it again
   await vi.advanceTimersByTimeAsync(2_000);
   expect(p.read).toHaveBeenCalledTimes(91);
 });
+
+test("the page loads again once the difference of a change is paid", async () => {
+  const waits = { ...payment("a", "pending", "paid"), change: { id: "c" } } as OrderPayment;
+  const p = page([waits, payment("a", "succeeded", "paid")], waits);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(p.shown).toEqual(["paid"]);
+  expect(p.reload).toHaveBeenCalledOnce();
+  expect(p.read).toHaveBeenCalledTimes(2);
+});

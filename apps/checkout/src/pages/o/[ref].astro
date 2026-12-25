@@ -28,8 +28,10 @@ const placedAt = order
     }).format(new Date(order.placed_at))
   : "";
 // Bank transfer (A25): the instructions stay visible until the money is matched.
+const change = order?.payment.change;
 const bank =
-  order?.payment.bank_transfer && order.payment.status === "unpaid" && order.status === "pending"
+  order?.payment.bank_transfer &&
+  (change || (order.payment.status === "unpaid" && order.status === "pending"))
     ? order.payment.bank_transfer
     : null;
 const due = order?.payment.expires_at
@@ -71,6 +73,19 @@ const due = order?.payment.expires_at
           <h2 id="order-status" class="font-display text-lg font-bold">
             {t(m, "order.status")}: <span data-testid="order-status">{t(m, `order.status.${order.status}`)}</span>
           </h2>
+          {
+            change && (
+              <div class="grid gap-1 text-sm" data-testid="order-change">
+                <h3 class="font-display text-base font-bold">{t(m, "order.change_heading")}</h3>
+                <p>{t(m, "order.change_note", { amount: change.difference.formatted, date: due ?? "" })}</p>
+                <ul>
+                  {change.added.map((i) => <li>+ {i.quantity}× {i.name} {i.options_label}</li>)}
+                  {change.removed.map((i) => <li>− {i.quantity}× {i.name} {i.options_label}</li>)}
+                </ul>
+                <p>{t(m, "order.change_total")}: <strong>{change.new_total.formatted}</strong></p>
+              </div>
+            )
+          }
           <PaymentStatus
             client:load
             m={messages(m, "order.", "checkout.error")}

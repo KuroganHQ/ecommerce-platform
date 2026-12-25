@@ -223,6 +223,14 @@ static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
             include_str!("templates/order_changed.txt"),
         ),
         (
+            "order_change_due.mjml",
+            include_str!("templates/order_change_due.mjml"),
+        ),
+        (
+            "order_change_due.txt",
+            include_str!("templates/order_change_due.txt"),
+        ),
+        (
             "payment_reminder.mjml",
             include_str!("templates/payment_reminder.mjml"),
         ),
@@ -359,6 +367,7 @@ pub enum Template {
     OrderCancelled,
     OrderRefunded,
     OrderChanged,
+    OrderChangeDue,
     /// WP12: an invoice / credit note, with its PDF attached.
     Invoice,
     CreditNote,
@@ -405,6 +414,7 @@ impl Template {
             Self::OrderCancelled => "order_cancelled",
             Self::OrderRefunded => "order_refunded",
             Self::OrderChanged => "order_changed",
+            Self::OrderChangeDue => "order_change_due",
             Self::Invoice => "invoice",
             Self::CreditNote => "credit_note",
             Self::WithdrawalLink => "withdrawal_link",

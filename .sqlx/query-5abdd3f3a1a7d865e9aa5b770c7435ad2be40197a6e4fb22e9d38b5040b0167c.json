@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,\n                  a.id IS NOT DISTINCT FROM o.paid_attempt_id AS \"retained!\",\n                  coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t\n                      WHERE t.attempt_id = a.id AND t.status = 'matched'),\n                      a.amount_minor)::bigint AS \"received!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint\n                      AS \"refunded!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint\n                      AS \"reserved!\"\n           FROM payment_attempts a JOIN orders o ON o.id = a.order_id\n           WHERE a.order_id = ANY($1) AND a.status = 'succeeded'\n           ORDER BY a.created_at, a.id",
+  "query": "SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,\n                  (a.id IS NOT DISTINCT FROM o.paid_attempt_id OR EXISTS (\n                      SELECT FROM order_edits e WHERE e.paid_attempt_id = a.id)) AS \"retained!\",\n                  coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t\n                      WHERE t.attempt_id = a.id AND t.status = 'matched'),\n                      a.amount_minor)::bigint AS \"received!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint\n                      AS \"refunded!\",\n                  coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                      WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint\n                      AS \"reserved!\"\n           FROM payment_attempts a JOIN orders o ON o.id = a.order_id\n           WHERE a.order_id = ANY($1) AND a.status = 'succeeded'\n           ORDER BY a.created_at, a.id",
   "describe": {
     "columns": [
       {
@@ -76,5 +76,5 @@
       null
     ]
   },
-  "hash": "35ef6ff9edabcb42d7223ba8123dcab24ee856881d6645f2787105ad6941c8e6"
+  "hash": "5abdd3f3a1a7d865e9aa5b770c7435ad2be40197a6e4fb22e9d38b5040b0167c"
 }

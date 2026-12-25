@@ -9757,7 +9757,7 @@
             }
           },
           "409": {
-            "description": "invalid_transition | already_shipped | invoice_pending | refund_rejected",
+            "description": "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10079,7 +10079,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Changes the items of an order without a parcel label. The payment request of an unpaid order\nfollows the new total. A paid order cannot get more expensive; the difference goes back\nthrough its payment, with a credit note and an invoice for added items. Any staff member, an\nadmin when money goes back; needs an `Idempotency-Key`.",
+        "summary": "Changes the items of an order without a parcel label. The payment request of an unpaid order\nfollows the new total. A change that makes a paid order more expensive waits until the customer\npays the difference (`payment.change` of the order); the difference of a cheaper one goes back\nthrough the order's payments. Added items get an invoice, removed ones a credit note. Any staff\nmember, an admin when money goes back; needs an `Idempotency-Key`.",
         "operationId": "edit_order",
         "parameters": [
           {
@@ -10145,7 +10145,7 @@
             }
           },
           "409": {
-            "description": "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview",
+            "description": "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | bank_account_missing | the reasons of the preview",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10221,7 +10221,7 @@
             }
           },
           "409": {
-            "description": "total_higher | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
+            "description": "change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10232,6 +10232,72 @@
           },
           "422": {
             "description": "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/orders/{id}/edits/{edit}": {
+      "delete": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Drops a change that waits for the customer's payment: its stock is released and the order stays\nas it is. Any staff member; dropping it again changes nothing.",
+        "operationId": "drop_edit",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "edit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "change_ended | payment_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10554,7 +10620,7 @@
             }
           },
           "409": {
-            "description": "nothing_to_refund | invoice_pending | refund_rejected",
+            "description": "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18395,7 +18461,7 @@
             }
           },
           "409": {
-            "description": "goods_not_back | already_refunded | nothing_to_refund | invoice_pending",
+            "description": "goods_not_back | already_refunded | nothing_to_refund | invoice_pending | refund_part_failed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29839,6 +29905,14 @@
           "currency": {
             "type": "string"
           },
+          "edit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The change of a paid order's items this pays the difference of."
+          },
           "expires_at": {
             "type": [
               "string",
@@ -29981,6 +30055,9 @@
             "enum": [
               "order.address_changed",
               "order.cancelled",
+              "order.change_dropped",
+              "order.change_expired",
+              "order.change_waiting",
               "order.cod_collected",
               "order.cod_delivered",
               "order.cod_remitted",
@@ -41358,6 +41435,14 @@
             "type": "string",
             "description": "Send it back to apply exactly this change. Another change of the order or of a price makes\nit invalid."
           },
+          "days_to_pay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many days the customer has to pay `due` before the change lapses."
+          },
           "difference": {
             "$ref": "#/components/schemas/MoneyView",
             "description": "Negative when the order gets cheaper."
@@ -41368,6 +41453,17 @@
               "$ref": "#/components/schemas/EditDocument"
             },
             "description": "The documents of a change of an invoiced order."
+          },
+          "due": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "What the customer of a paid order pays first: the change waits for it, and the order stays\nas it is until then."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "needs_iban": {
             "type": "boolean",
@@ -42701,6 +42797,17 @@
           "can_retry": {
             "type": "boolean",
             "description": "Whether a new attempt can be started now (A10); only for a viewer who may pay."
+          },
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingChange",
+                "description": "A change of a paid order's items that takes effect once the customer pays the difference.\nWhile it waits, `attempt`, `can_retry`, `expires_at` and `bank_transfer` are about it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "expires_at": {
             "type": [
@@ -49288,6 +49395,46 @@
           },
           "template": {
             "type": "string"
+          }
+        }
+      },
+      "WaitingChange": {
+        "type": "object",
+        "description": "A change of a paid order's items that waits until the customer pays the difference.",
+        "required": [
+          "id",
+          "expires_at",
+          "difference",
+          "new_total",
+          "added",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          },
+          "difference": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_total": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
           }
         }
       },

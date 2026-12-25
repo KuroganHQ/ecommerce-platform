@@ -51,6 +51,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(update_address))
         .routes(routes!(preview_edit))
         .routes(routes!(edit_order))
+        .routes(routes!(drop_edit))
         .routes(routes!(preview_refund))
         .routes(routes!(create_refund))
         .routes(routes!(retry_refund))
@@ -381,7 +382,7 @@ async fn returned_to_sender(
     responses(
         (status = 200, body = CancelOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_order(
@@ -487,7 +488,7 @@ async fn update_address(
     request_body = ItemChanges,
     responses(
         (status = 200, body = OrderEditPreview),
-        (status = 409, description = "total_higher | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "change_waiting | cash_collected | order_refunded | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -514,9 +515,10 @@ pub struct OutdatedOrderEdit {
 }
 
 /// Changes the items of an order without a parcel label. The payment request of an unpaid order
-/// follows the new total. A paid order cannot get more expensive; the difference goes back
-/// through its payment, with a credit note and an invoice for added items. Any staff member, an
-/// admin when money goes back; needs an `Idempotency-Key`.
+/// follows the new total. A change that makes a paid order more expensive waits until the customer
+/// pays the difference (`payment.change` of the order); the difference of a cheaper one goes back
+/// through the order's payments. Added items get an invoice, removed ones a credit note. Any staff
+/// member, an admin when money goes back; needs an `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/admin/v1/orders/{id}/edits",
@@ -527,7 +529,7 @@ pub struct OutdatedOrderEdit {
     responses(
         (status = 200, body = OrderEditPreview),
         (status = 403, description = "insufficient_role", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
+        (status = 409, description = "order_changed (with the new preview, unless a named line is gone) | payment_in_progress | bank_account_missing | the reasons of the preview", body = OutdatedOrderEdit, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change | iban_required | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -574,6 +576,38 @@ async fn edit_order(
     })
 }
 
+#[derive(serde::Deserialize, IntoParams)]
+#[into_params(parameter_in = Path)]
+struct EditParam {
+    id: Uuid,
+    edit: Uuid,
+}
+
+/// Drops a change that waits for the customer's payment: its stock is released and the order stays
+/// as it is. Any staff member; dropping it again changes nothing.
+#[utoipa::path(
+    delete,
+    path = "/admin/v1/orders/{id}/edits/{edit}",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, EditParam),
+    responses(
+        (status = 204),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "change_ended | payment_in_progress", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn drop_edit(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    path: Result<Path<EditParam>, PathRejection>,
+) -> Result<StatusCode, Error> {
+    let Path(EditParam { id, edit }) = path.map_err(|_| Error::NotFound)?;
+    let (payments, actor) = (&s.checkout.payments, &staff.user.user_id);
+    order_edits::discard(&s.db, payments, staff.tenant_id, actor, id, edit).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ---------------------------------------------------------------------------------------
 // Refunds
 
@@ -618,7 +652,7 @@ async fn preview_refund(
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "nothing_to_refund | invoice_pending | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_refund | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -1011,7 +1045,7 @@ async fn withdrawal_proof(
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "goods_not_back | already_refunded | nothing_to_refund | invoice_pending", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "goods_not_back | already_refunded | nothing_to_refund | invoice_pending | refund_part_failed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn refund_withdrawal(

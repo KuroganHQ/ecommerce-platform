@@ -21,9 +21,10 @@ use crate::payments;
 pub(crate) struct StripeStub {
     pub(crate) refunds_are: Arc<Mutex<&'static str>>,
     pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
+    pub(crate) refunds_of_intent_are: Arc<Mutex<Option<(&'static str, &'static str)>>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
     keys: Arc<Mutex<HashMap<String, String>>>,
-    held: Arc<tokio::sync::RwLock<()>>,
+    pub(crate) held: Arc<tokio::sync::RwLock<()>>,
     trouble: Arc<Mutex<Option<Trouble>>>,
 }
 
@@ -86,6 +87,7 @@ impl StripeStub {
                         return (StatusCode::BAD_REQUEST, Json(code));
                     }
                     cancel.becomes(&id, "canceled");
+                    drop(cancel.held.read().await);
                     intent(&id, "canceled")
                 }),
             );
@@ -118,7 +120,12 @@ impl StripeStub {
             let mut fields = body.split('&').filter_map(|f| f.split_once('='));
             fields.find(|(k, _)| k.contains(name)).unwrap().1.to_owned()
         };
-        let status = *self.refunds_are.lock().unwrap();
+        let mut status = *self.refunds_are.lock().unwrap();
+        if let Some((intent, instead)) = *self.refunds_of_intent_are.lock().unwrap()
+            && field("payment_intent") == intent
+        {
+            status = instead;
+        }
         if status.is_empty() {
             return (StatusCode::BAD_GATEWAY, Json(Value::Null));
         }
@@ -131,11 +138,11 @@ impl StripeStub {
         (StatusCode::OK, Json(answer))
     }
 
-    fn status(&self, id: &str) -> &'static str {
+    pub(crate) fn status(&self, id: &str) -> &'static str {
         self.intents.lock().unwrap()[id]
     }
 
-    fn becomes(&self, id: &str, status: &'static str) {
+    pub(crate) fn becomes(&self, id: &str, status: &'static str) {
         self.intents.lock().unwrap().insert(id.into(), status);
     }
 }
@@ -147,8 +154,8 @@ pub(crate) struct Ctx {
 
 pub(crate) struct Placed {
     pub(crate) id: Uuid,
-    page: String,
-    cart: String,
+    pub(crate) page: String,
+    pub(crate) cart: String,
 }
 
 pub(crate) async fn setup(db: PgPool) -> Ctx {
@@ -292,7 +299,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn stripe_reports_success(&self, attempt: Uuid) {
+    pub(crate) async fn stripe_reports_success(&self, attempt: Uuid) {
         let client = self.pay.s.checkout.payments.stripe.as_ref().unwrap();
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         stripe::simulate_payment(db, client, tenant, attempt, Outcome::Succeeded)

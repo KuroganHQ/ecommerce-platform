@@ -192,7 +192,7 @@ impl Ctx {
     }
 }
 
-fn signed(c: &Ctx, body: &str) -> String {
+pub(crate) fn signed(c: &Ctx, body: &str) -> String {
     let stripe = c.s.checkout.payments.stripe.as_ref().unwrap();
     stripe.sign(body.as_bytes(), Utc::now()).unwrap()
 }

@@ -1,0 +1,12 @@
+{% extends "order.mjml" %}
+{% block heading %}{{ t("order_change_due.heading", number=order.number) }}{% endblock %}
+{% block intro %}
+        <mj-text>{{ t("order_change_due.intro", shop=brand.shop_name, amount=difference, date=pay_until) }}</mj-text>
+{% endblock %}
+{% block after_summary %}
+        <mj-text font-weight="700">{{ t("order_change_due.difference") }}: {{ difference }}</mj-text>
+{%- if bank %}
+{% include "bank_transfer.mjml" %}
+{%- endif %}
+{% endblock %}
+{% block button %}{{ t("order.button") if bank else t("order_change_due.pay_button") }}{% endblock %}

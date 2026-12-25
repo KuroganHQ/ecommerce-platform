@@ -699,9 +699,11 @@ async fn match_line(tx: &mut TenantTx, id: Uuid, actor: &str) -> Result<TxStatus
         Some(vs) => {
             sqlx::query!(
                 "SELECT id, order_id FROM payment_attempts
-             WHERE bank_account_id = $1 AND variable_symbol = $2",
+             WHERE bank_account_id = $1 AND variable_symbol = $2
+             ORDER BY status = 'pending' DESC, amount_minor = $3 DESC, created_at DESC LIMIT 1",
                 line.bank_account_id,
-                vs
+                vs,
+                line.amount_minor
             )
             .fetch_optional(&mut **tx)
             .await?
@@ -998,9 +1000,11 @@ impl TxRow {
             received_minor: of_attempt - own,
             order_currency: r.order_currency,
             to_return: r.extra.unwrap_or(false)
-                && payments
-                    .iter()
-                    .any(|p| Some(p.attempt_id) == r.attempt_id && p.left() > 0),
+                && payments.iter().any(|p| {
+                    Some(p.attempt_id) == r.attempt_id
+                        && (!p.retained || r.order_status.as_deref() == Some("cancelled"))
+                        && p.left() > 0
+                }),
             note: r.note,
             resolved_by: r.resolved_by,
             resolved_at: r.resolved_at,
@@ -1067,8 +1071,7 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
                 o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
                 a.currency AS \"order_currency?\",
                 (t.status = 'matched' AND a.status = 'succeeded'
-                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id))
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)
                     AS \"extra?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
@@ -1127,8 +1130,7 @@ pub async fn transactions(
                 o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",
                 a.currency AS \"order_currency?\",
                 (t.status = 'matched' AND a.status = 'succeeded'
-                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL
-                 AND (o.status = 'cancelled' OR a.id IS DISTINCT FROM o.paid_attempt_id))
+                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)
                     AS \"extra?\"
          FROM bank_transactions t
          LEFT JOIN payment_attempts a ON a.id = t.attempt_id
