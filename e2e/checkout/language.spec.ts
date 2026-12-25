@@ -50,7 +50,8 @@ async function placeAndOpenMail(
   expect(await language(page)).toBe("cs");
   await page.context().close();
 
-  const link = /https?:\/\/\S+\/o\/\S+/.exec((await mail(email, "Potvrzení objednávky")).Text)?.[0] ?? "";
+  const link =
+    /https?:\/\/\S+\/o\/\S+/.exec((await mail(email, "Potvrzení objednávky")).Text)?.[0] ?? "";
   expect(link.replace(/.*\/o\/[0-9a-f]{64}/, "")).toBe(query);
   const elsewhere = await newPage(browser, "sk-SK");
   await elsewhere.goto(link);
