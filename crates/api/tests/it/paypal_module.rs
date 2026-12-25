@@ -157,7 +157,7 @@ async fn paypal_is_checked_with_an_address_switched_on_and_disconnected(db: PgPo
     let (c, app) = paypal_setup(db).await;
     let before = c.module("paypal").await;
     assert_eq!(before["group"], "payment");
-    let currencies = json!(["CZK", "DKK", "EUR", "HUF", "PLN", "SEK"]);
+    let currencies = json!(["CZK", "DKK", "EUR", "PLN", "SEK"]);
     assert_eq!(before["currencies"], currencies);
     let (status, saved) = c.save("paypal", account("shop", SECRET)).await;
     assert_eq!(status, StatusCode::OK, "{saved}");

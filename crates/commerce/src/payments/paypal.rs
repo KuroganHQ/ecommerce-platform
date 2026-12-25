@@ -45,12 +45,11 @@ const fn field(key: &'static str, kind: FieldKind, secret: bool) -> Field {
 pub(crate) const MODULE: Module = Module {
     key: "paypal",
     services: &[],
-    countries: &["CZ", "HU", "PL", "SK"],
+    countries: &["CZ", "PL", "SK"],
     currencies: &[
         Currency::Czk,
         Currency::Dkk,
         Currency::Eur,
-        Currency::Huf,
         Currency::Pln,
         Currency::Sek,
     ],

@@ -1273,6 +1273,7 @@ test("a shop sets up PayPal by keyboard, and disconnecting says what may stay th
   const state = await open(page);
   const paypal = row(page, "PayPal");
   await expect(paypal).toContainText("Customers cannot choose PayPal yet");
+  await expect(paypal).toContainText("Forints are not possible");
   await button(page, "Set up", "PayPal").focus();
   await page.keyboard.press("Enter");
   await expect(paypal.getByLabel("Client ID")).toBeFocused();
