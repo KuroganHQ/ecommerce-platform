@@ -126,6 +126,38 @@ describe("colours shown while the merchant types", () => {
     expect(form(`http://checkout.${LIVE}/`)).toBe(false);
   });
 
+  test("a page that does not ask to edit, like the colours, reads and sends nothing more", async () => {
+    const on: Record<string, ((e: unknown) => void)[]> = {};
+    const sent: unknown[] = [];
+    const read: unknown[] = [];
+    const parent = { postMessage: (data: unknown) => sent.push(data) };
+    runInNewContext(await (await get(PREVIEW, SCRIPT)).text(), {
+      addEventListener: (type: string, f: (e: unknown) => void) => {
+        on[type] = [...(on[type] ?? []), f];
+      },
+      parent,
+      location: new URL(`http://${PREVIEW}/`),
+      URL,
+      fetch: (address: unknown) => read.push(address),
+      document: { documentElement: { style: { setProperty: () => {} } } },
+    });
+    const data = { type: "look-preview", tokens: { colors: { buy: "#aa0000" } } };
+    for (const f of on.message ?? []) f({ origin: ADMIN, source: parent, data });
+    let held = false;
+    const target = { closest: () => new URL(`http://${PREVIEW}/c/tricka`) };
+    for (const f of on.click ?? [])
+      f({
+        target,
+        preventDefault: () => {
+          held = true;
+        },
+      });
+    expect(held, "links work").toBe(false);
+    expect(Object.keys(on).sort()).toEqual(["click", "message", "submit"]);
+    expect(sent).toEqual([{ type: "look-preview-ready" }]);
+    expect(read).toEqual([]);
+  });
+
   test("it asks the admin for the values and shows only allowed ones, from the admin's own window only", async () => {
     const set: Record<string, string> = {};
     const asked: unknown[] = [];

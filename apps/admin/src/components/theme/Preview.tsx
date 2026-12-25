@@ -3,6 +3,7 @@ import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { type PreviewPlace, type PreviewText, readPlace } from "../../lib/preview-place.ts";
 import type { TokenGroups } from "../../lib/themes.ts";
 
 const LINK_FRESH_MS = 50 * 60_000;
@@ -39,23 +40,36 @@ export function useWidth() {
   return { width, measure, screen: () => fittingScreen(width()) };
 }
 
-function useLookInFrame(
-  frame: () => HTMLIFrameElement | undefined,
-  props: { url: string | undefined; tokens?: TokenGroups },
-) {
+interface Shown {
+  url: string | undefined;
+  tokens?: TokenGroups;
+  editing?: boolean;
+  texts?: PreviewText[];
+  onPlace?: (place: PreviewPlace) => void;
+}
+
+function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   const [page, setPage] = createSignal<string | undefined>(undefined, { equals: false });
   const pageAsks = ({ origin, source, data }: MessageEvent) => {
-    if (!props.tokens || !props.url || source !== frame()?.contentWindow) return;
-    if (origin === new URL(props.url).origin && data?.type === "look-preview-ready")
-      setPage(origin);
+    if (!props.url || source !== frame()?.contentWindow) return;
+    if (origin !== new URL(props.url).origin) return;
+    if (data?.type === "look-preview-ready") setPage(origin);
+    // A theme can send this without a click, so it counts only while the person is in the frame.
+    if (data?.type !== "edit-place" || !props.editing || document.activeElement !== frame()) return;
+    const place = readPlace(data.place);
+    if (place) props.onPlace?.(place);
   };
   window.addEventListener("message", pageAsks);
   onCleanup(() => window.removeEventListener("message", pageAsks));
-  createEffect(() => {
-    const to = page();
-    const tokens = props.tokens;
-    if (to && tokens) frame()?.contentWindow?.postMessage({ type: "look-preview", tokens }, to);
-  });
+  const tell = (message: () => object | undefined) =>
+    createEffect(() => {
+      const to = page();
+      const data = message();
+      if (to && data) frame()?.contentWindow?.postMessage(data, to);
+    });
+  tell(() => props.tokens && { type: "look-preview", tokens: props.tokens });
+  tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
+  tell(() => (props.texts?.length ? { type: "edit-text", texts: props.texts } : undefined));
 }
 
 export function ScreenSwitch(props: { value: Screen; onChange: (screen: Screen) => void }) {
@@ -73,17 +87,12 @@ export function ScreenSwitch(props: { value: Screen; onChange: (screen: Screen) 
   );
 }
 
-export function PreviewFrame(props: {
-  title: string;
-  url: string | undefined;
-  screen?: Screen;
-  tokens?: TokenGroups;
-}) {
+export function PreviewFrame(props: Shown & { title: string; screen?: Screen }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
   const screen = () => props.screen ?? chosen() ?? fitting();
   let frame: HTMLIFrameElement | undefined;
-  useLookInFrame(() => frame, props);
+  useMessages(() => frame, props);
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
     <div class="flex flex-col gap-3">

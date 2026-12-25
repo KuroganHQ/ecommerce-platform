@@ -9,6 +9,7 @@ import {
   Icon,
   linkClass,
   Menu,
+  SegmentedControl,
   SelectField,
   showToast,
 } from "@platform/ui";
@@ -70,10 +71,26 @@ import {
   untranslated,
 } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import {
+  type Elsewhere,
+  fieldAt,
+  type PreviewPlace,
+  textsShownWhileTyping,
+} from "../lib/preview-place.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Version = Schemas["HomeVersion"];
 
+const PAGES = {
+  logo: "/settings/brand",
+  menu: "/content/menus",
+  page: "/content/pages",
+  post: "/content/blog",
+  category: "/categories",
+  theme: "/themes",
+} as const;
+const pageOf = (place: Elsewhere) =>
+  place.kind === "product" ? `/products/${place.id}` : PAGES[place.kind];
 const LINK_FRESH_MS = 50 * 60_000;
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
@@ -345,11 +362,8 @@ function Editor(props: { start: Home }) {
   const goTo = ({ section, field, locale }: Place) => {
     setOpened(section);
     if (locale) speak(locale);
-    focus(
-      field
-        ? `${row(section)} [data-field="${field}"] ${CONTROL}`
-        : `${row(section)} button[aria-expanded]`,
-    )?.focus();
+    const inside = field && focus(`${row(section)} [data-field="${field}"] ${CONTROL}`);
+    (inside || focus(`${row(section)} button[aria-expanded]`))?.focus();
   };
   const missing = createMemo(() =>
     server().missing_translations.flatMap(({ section, locale }) => {
@@ -487,6 +501,38 @@ function Editor(props: { start: Home }) {
       staleTime: LINK_FRESH_MS,
       placeholderData: (before: string | undefined) => before,
     };
+  });
+
+  const [editing, setEditing] = createSignal(true);
+  const [pointed, setPointed] = createSignal<Elsewhere>();
+  const [pointedSection, setPointedSection] = createSignal<string>();
+  const typeAt = (id: string) => {
+    if (id === "hero") return id;
+    const type = find(id)?.type;
+    return type && supported(type) ? type : undefined;
+  };
+  const point = (place: PreviewPlace) => {
+    if (replacing()) return;
+    const type = place.kind === "section" && typeAt(place.id);
+    if (place.kind === "section" && type) {
+      setPointed(undefined);
+      setPointedSection(place.id);
+      goTo({ section: place.id, field: fieldAt(type, place.part), locale: locale() });
+    } else {
+      setPointed(place.kind === "section" ? { kind: "theme" } : place);
+      focus("#home-pointed a")?.focus();
+    }
+  };
+  const typed = createMemo(() => {
+    const [now, saved] = [form(), pageForm(server())];
+    return textsShownWhileTyping(
+      {
+        hero: locked() ? saved.hero : now.hero,
+        sections: now.sections.filter((s) => supported(s.type)),
+      },
+      saved,
+      locale() ?? "",
+    );
   });
 
   const emptyIn = (id: string) => {
@@ -637,6 +683,7 @@ function Editor(props: { start: Home }) {
                 title={typeName("hero")}
                 detail={headingOf(form().hero.title, languages())}
                 open={opened() === "hero"}
+                fromPreview={pointedSection() === "hero"}
                 onToggle={(now) => setOpened(now ? "hero" : undefined)}
               >
                 <HeroFields
@@ -673,6 +720,7 @@ function Editor(props: { start: Home }) {
                           </>
                         }
                         open={opened() === id}
+                        fromPreview={pointedSection() === id}
                         onToggle={(now) => setOpened(now ? id : undefined)}
                         actions={
                           <>
@@ -874,13 +922,55 @@ function Editor(props: { start: Home }) {
               />
             </Show>
           </div>
+          <div class="mb-3">
+            <SegmentedControl
+              label={t("homePage.previewMode")}
+              hideLabel
+              value={editing() ? "edit" : "browse"}
+              options={[
+                { value: "edit", label: t("homePage.edit") },
+                { value: "browse", label: t("homePage.browse") },
+              ]}
+              onChange={(mode) => {
+                setEditing(mode === "edit");
+                setPointed(undefined);
+              }}
+            />
+          </div>
           <p data-testid="preview-state" class="mb-3 text-sm text-muted-foreground">
             {t(unpublished() ? "homePage.previewDraft" : "homePage.previewLive")}{" "}
-            {t("homePage.previewLinks")}
+            {t(editing() ? "homePage.editHint" : "homePage.previewLinks")}
           </p>
+          <Show when={pointed()}>
+            {(place) => (
+              <div id="home-pointed" data-testid="pointed" class="mb-3">
+                <Alert
+                  tone="info"
+                  live
+                  dismissLabel={t("common.close")}
+                  onDismiss={() => setPointed(undefined)}
+                  actions={
+                    <A href={pageOf(place())} class={buttonClass({ size: "small" })}>
+                      {t(`homePage.pointedOpen.${place().kind}`)}
+                    </A>
+                  }
+                >
+                  {t(`homePage.pointed.${place().kind}`)}
+                </Alert>
+              </div>
+            )}
+          </Show>
           <Show when={preview.error}>{(e) => <Alert tone="info">{refusal(e())}</Alert>}</Show>
           <Show when={!preview.isError && preview.data}>
-            {(url) => <PreviewFrame title={t("homePage.preview")} url={url()} />}
+            {(url) => (
+              <PreviewFrame
+                title={t("homePage.preview")}
+                url={url()}
+                editing={editing()}
+                texts={typed()}
+                onPlace={point}
+              />
+            )}
           </Show>
         </Card>
         <section
@@ -958,6 +1048,7 @@ function Row(props: {
   note?: JSX.Element;
   actions?: JSX.Element;
   open: boolean;
+  fromPreview: boolean;
   onToggle: (open: boolean) => void;
   children: JSX.Element;
 }) {
@@ -986,6 +1077,11 @@ function Row(props: {
       </div>
       <Show when={seen()}>
         <div class="border-t border-border bg-background p-4" hidden={!props.open}>
+          <Show when={props.fromPreview}>
+            <Button size="small" class="mb-4 @4xl:hidden" onClick={() => jumpTo("home-preview")}>
+              {t("homePage.backToPreview")}
+            </Button>
+          </Show>
           {props.children}
         </div>
       </Show>

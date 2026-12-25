@@ -1055,8 +1055,7 @@ const SHOP_DATA = {
 };
 const PICTURE = `<img alt="" width="80" height="60" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=">`;
 
-/** The markup of themes/conversion, as far as a click can tell its parts from each other. */
-const theme = (page: Content, l: string, path: string) => {
+const conversionThemeMarkup = (page: Content, l: string, path: string) => {
   const texts = (s: object, field: string) =>
     (s as Record<string, Record<string, string> | undefined>)[field]?.[l] ?? "";
   const card = `<article>${PICTURE}<h3><a href="/${l}/p/tricko">Tričko</a></h3><p>390 Kč</p></article>`;
@@ -1107,7 +1106,7 @@ const shopWithTheme = () => {
     ],
   } as Content;
   s.categories = [{ id: "trika", name: "Trika" }];
-  s.storefront = theme;
+  s.storefront = conversionThemeMarkup;
   return s;
 };
 const inFrame = (page: Page) => page.locator('iframe[title="Preview"]').contentFrame();
