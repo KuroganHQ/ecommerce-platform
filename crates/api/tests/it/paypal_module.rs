@@ -12,6 +12,7 @@ use commerce::payments::paypal::{Checked, PayPal};
 use platform::crypto::SecretBox;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tracing::instrument::WithSubscriber;
 
 use crate::carrier_modules::{Ctx, code, setup};
 use crate::common::*;
@@ -344,4 +345,52 @@ async fn a_shop_enters_its_access_to_paypal(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["settings"], json!({"client_id": "shop"}));
     assert_eq!(saved["set_up"], true);
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn neither_the_secret_nor_the_address_reaches_a_log(db: PgPool) {
+    let (c, app) = paypal_setup(db).await;
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    let mut randoms = Vec::new();
+    let work = async {
+        c.save("paypal", account("shop", SECRET)).await;
+        for loses in [true, false] {
+            app.lock().unwrap().loses_answers = loses;
+            c.check("paypal").await;
+            randoms.extend(addresses(&app));
+        }
+        disconnect(&c).await
+    };
+    let (status, _) = work.with_subscriber(subscriber).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("HTTP 502 for our address"), "{log}");
+    assert!(!log.contains(SECRET), "the secret");
+    assert_eq!(randoms.len(), 2);
+    for address in randoms {
+        assert!(
+            !log.contains(address.rsplit('/').next().unwrap()),
+            "{address}"
+        );
+    }
 }
