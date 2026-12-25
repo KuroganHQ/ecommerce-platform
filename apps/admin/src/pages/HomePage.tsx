@@ -624,7 +624,7 @@ function Editor(props: { start: Home }) {
       setPointed(undefined);
       asked(() => {
         showBeside(undefined);
-        setView({ market: preview.data?.market, locale: spoken });
+        setView({ market: shown?.id, locale: spoken });
         setPointedSection(place.id);
         goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
       });

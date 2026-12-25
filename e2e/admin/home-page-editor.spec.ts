@@ -2429,6 +2429,58 @@ test("a page in a language the market does not offer opens no editor", async ({ 
   await expect(beside(page)).toHaveCount(0);
 });
 
+test("a section opens in the market of the picture that was clicked", async ({ page }) => {
+  await open(page, [shopWithPages()]);
+  await page.route("**/admin/v1/markets", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        items: [
+          { id: CZ, name: "Czechia", is_default: true, default_locale: "cs", locales: ["cs"] },
+          { id: SK, name: "Slovakia", default_locale: "sk", locales: ["sk", "cs"] },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await editable(page);
+  const shown = inFrame(page);
+  await shown.locator("#home-blog").getByRole("link").click();
+  await title(page).fill("Rozepsané");
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/admin/v1/home/preview", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const market = page.getByLabel("Market", { exact: true });
+  await market.selectOption({ label: "Slovakia" });
+  await shown.locator("#s-story h2").click();
+  const question = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  await expect(question).toBeVisible();
+  release();
+  await expect(shown.locator("html")).toHaveAttribute("lang", "sk");
+  await question.getByRole("button", { name: "Discard changes" }).click();
+  await expect(field(page, "s-story", "heading")).toBeFocused();
+  await expect(market.locator("option:checked")).toHaveText("Czechia");
+});
+
+test("no test can be made while an editor is open beside the preview", async ({ page }) => {
+  const s = shopWithPages();
+  s.draft = { ...s.live, hero: { title: { cs: "Léto" } } };
+  s.revision = withDraft(s.draft).revision;
+  await open(page, [s]);
+  await editable(page);
+  await expect(button(page, TEST_IT)).toBeVisible();
+  await inFrame(page).locator("#home-blog").getByRole("link").click();
+  await expect(title(page)).toBeFocused();
+  await expect(button(page, TEST_IT)).toHaveCount(0);
+  await button(page, "Back to the sections").click();
+  await expect(button(page, TEST_IT)).toBeVisible();
+});
+
 test("an entry is not chosen in a menu somebody switched to meanwhile", async ({ page }) => {
   const s = shopWithPages();
   s.menus = {
