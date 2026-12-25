@@ -119,6 +119,38 @@ test("another way of delivery asks for its own point", async () => {
   await page.unroute("**/admin/v1/orders/preview");
 });
 
+test("a country without the chosen way of delivery takes it back, with its point", async () => {
+  const PREVIEW = "**/admin/v1/orders/preview";
+  await page.route(PREVIEW, async (route) => {
+    const order = route.request().postDataJSON();
+    const abroad = order.addresses?.billing.country === "PL";
+    if (abroad) order.addresses.billing.country = "CZ";
+    const response = await route.fetch({ postData: order });
+    const json = await response.json();
+    json.checkout.ship_to_countries = ["CZ", "PL"];
+    if (abroad)
+      json.checkout.shipping_methods = json.checkout.shipping_methods.filter(
+        (m: { carrier: string }) => m.carrier !== "gls_point",
+      );
+    await route.fulfill({ response, json });
+  });
+  await chooseGls();
+  await dialog()
+    .getByRole("button", { name: /Vzorová trafika/ })
+    .click();
+  await expect(page.getByRole("button", { name: "Choose another point" })).toBeVisible();
+  await label("Country").selectOption("PL");
+  await expect(page.getByRole("radio", { name: NAME })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Choose a pickup point" })).toHaveCount(0);
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(summary.getByRole("alert")).toHaveText(
+    "This shipping method is no longer offered. Choose another one.",
+  );
+  await label("Country").selectOption("CZ");
+  await expect(page.getByRole("radio", { name: NAME })).not.toBeChecked();
+  await page.unroute(PREVIEW);
+});
+
 test("a phone number being typed is not judged by the answer for the old one", async () => {
   await chooseGls();
   await dialog()

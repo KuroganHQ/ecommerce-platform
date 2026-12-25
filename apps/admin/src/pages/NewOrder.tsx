@@ -52,8 +52,9 @@ const parts = [
   "payment_method",
 ] as const;
 
+const noMethod: Partial<Draft> = { method_id: null, needs_point: false, point: null };
 const noLongerOffered: Record<string, Partial<Draft>> = {
-  unknown_shipping_method: { method_id: null, needs_point: false, point: null },
+  unknown_shipping_method: noMethod,
   unknown_payment_method: { payment: null },
   cod_not_allowed: { payment: null },
   cod_not_at_this_point: { payment: null },
@@ -181,9 +182,19 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   let alertBox: HTMLDivElement | undefined;
   let pointChoice: HTMLDivElement | undefined;
 
-  createEffect(() => {
-    if (preview.data) setShown(preview.data);
-  });
+  createEffect(
+    on(
+      () => preview.data,
+      (fresh) => {
+        if (!fresh) return;
+        setShown(fresh);
+        const { method_id } = draft;
+        if (!method_id || fresh.checkout.shipping_methods.some((m) => m.id === method_id)) return;
+        setDropped(t("errors.unknown_shipping_method"));
+        choose(noMethod);
+      },
+    ),
+  );
   createEffect(on(asked, () => setNotice(undefined), { defer: true }));
   const parcelCountry = () => (draft.elsewhere ? draft.delivery : draft.billing).country;
   createEffect(
@@ -221,7 +232,9 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     checkout()?.cart.lines.find((l) => l.variant_id === variantId);
   const short = (variantId: string) => shown()?.short.find((l) => l.variant_id === variantId);
   const methods = () => (checkout()?.shipping_methods ?? []).filter((m) => m.price != null);
-  const pointList = () => methods().find((m) => m.id === draft.method_id && m.has_point_list);
+  const pickup = () => methods().find((m) => m.id === draft.method_id && m.needs_pickup_point);
+  const pointList = () => (pickup()?.has_point_list ? pickup() : undefined);
+  const pointMap = () => (pickup() && !pointList() ? checkout()?.packeta : undefined);
   const payments = () => (checkout()?.payment_methods ?? []).filter((p) => p.selectable);
   const settled = () => !preview.isFetching && JSON.stringify(input()) === JSON.stringify(asked());
 
@@ -296,7 +309,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
       const { street, city } = draft[group];
       if (!street.trim() && !city.trim()) setDraft(group, "country", next.country_codes[0] ?? "");
     }
-    choose({ market_id: id, method_id: null, needs_point: false, point: null, payment: null });
+    choose({ market_id: id, ...noMethod, payment: null });
     notFilled();
   };
 
@@ -501,7 +514,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                   );
                 }}
               </For>
-              <Show when={draft.needs_point}>
+              <Show when={pickup()}>
                 <div
                   ref={pointChoice}
                   class="flex flex-wrap items-center gap-3 rounded-md bg-subtle p-3 text-sm"
@@ -512,7 +525,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     </Show>
                   </p>
                   <Show
-                    when={pointList() ?? checkout()?.packeta}
+                    when={pointList() ?? pointMap()}
                     fallback={<p>{t("newOrder.mapUnavailable")}</p>}
                   >
                     <Button onClick={() => setMapOpen(true)}>
@@ -676,7 +689,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           />
         )}
       </Show>
-      <Show when={mapOpen() && !pointList() && checkout()?.packeta}>
+      <Show when={mapOpen() && pointMap()}>
         {(widget) => (
           <PickupMap
             widget={widget()}

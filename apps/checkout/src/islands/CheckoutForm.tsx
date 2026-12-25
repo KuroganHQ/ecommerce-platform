@@ -207,6 +207,7 @@ export default function CheckoutForm(
   }
 
   async function chooseShipping(s: ShippingOption) {
+    setNotice("");
     setChangingPoint(false);
     if (!s.needs_pickup_point) {
       setPendingPickup(null);
@@ -250,6 +251,7 @@ export default function CheckoutForm(
   }
 
   async function choosePayment(kind: PaymentMethodKind) {
+    setNotice("");
     await put("payment", { method: kind });
   }
 

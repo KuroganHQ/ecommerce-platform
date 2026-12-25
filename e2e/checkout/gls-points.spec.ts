@@ -201,3 +201,22 @@ test("a point refused when it is chosen leads back to the search", async ({ brow
   await expect(row).toBeEnabled();
   await page.context().close();
 });
+
+test("the word about cash at a point goes with the point", async ({ browser }) => {
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-basic");
+  await fillContactAndAddress(page, `gls-cash-${run}@example.test`);
+  await gls(page).check();
+  await point(page, /Vzorová trafika/).click();
+  await cash(page).check();
+  await expect(cash(page)).toBeChecked();
+  await page.getByRole("button", { name: "Změnit výdejní místo" }).click();
+  await point(page, /Zkušební 771\/61/).click();
+  const word = page.getByRole("status").filter({ hasText: "nejde platit dobírkou" });
+  await expect(word).toBeVisible();
+  await page.getByRole("radio", { name: /Zásilkovna – na adresu/ }).check();
+  await cash(page).check();
+  await expect(cash(page)).toBeChecked();
+  await expect(word).toHaveCount(0);
+  await page.context().close();
+});
