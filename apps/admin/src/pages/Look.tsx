@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Card, Collapse, linkClass, showToast } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { type Accessor, createMemo, createSignal, For, Show } from "solid-js";
+import { type Accessor, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -121,21 +121,29 @@ export default function Look() {
     onError: failed,
   }));
   const creation = submission();
+  let open = true;
+  onCleanup(() => {
+    open = false;
+  });
   const test = createMutation(() => ({
-    mutationFn: ({ start: { revision_id, version }, tokens }: Edits & { tokens: TokenGroups }) => {
+    mutationFn: async ({
+      start: { revision_id, version },
+      tokens,
+    }: Edits & { tokens: TokenGroups }) => {
       setError(undefined);
+      const shop = tenantId();
+      const list = tenantKey("experiments");
       const body: Schemas["NewExperiment"] = {
         name: "look",
         change: { kind: "look", look: { revision_id, version, tokens } },
       };
-      return unwrap(
+      const made = await unwrap(
         api.POST("/admin/v1/experiments", { params: { header: creation.header(body) }, body }),
       );
-    },
-    onSuccess: async (e: Schemas["Experiment"]) => {
       creation.done();
-      await qc.invalidateQueries({ queryKey: tenantKey("experiments") });
-      navigate(`/experiments/${e.id}`);
+      await qc.invalidateQueries({ queryKey: list });
+      if (!open || tenantId() !== shop) return;
+      navigate(`/experiments/${made.id}`);
       showToast({ title: t("experiments.form.created"), closeLabel: t("common.close") });
     },
     onError: failed,
@@ -189,7 +197,7 @@ export default function Look() {
       ...new Set([...Object.values(saved().fonts), ...data().fonts]),
     ]);
     const change = (value: string, to: string) => {
-      if (locked()) return;
+      if (locked() || test.isPending) return;
       setRefused(undefined);
       const start = edits()?.start ?? data();
       const now = { ...changes(), [value]: to };
@@ -258,7 +266,7 @@ export default function Look() {
               fonts={fonts()}
               problems={problems()}
               unused={unused()}
-              locked={locked()}
+              locked={locked() || test.isPending}
               onChange={change}
             />
           </Card>

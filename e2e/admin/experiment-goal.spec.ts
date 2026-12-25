@@ -773,8 +773,93 @@ for (const [locale, name, send, frame] of [
     expect(await tooWide(page)).toEqual([]);
   });
 
+const heldTest = async (page: Page) => {
+  const shop = await admin(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/experiments") return undefined;
+    await held;
+    shop.experiments = [lookTest()];
+    return { status: 201, json: lookTest() };
+  };
+  await page.goto(LOOK);
+  await page.getByRole("textbox", { name: "Buy button", exact: true }).fill("#7a1f1f");
+  await button(page, TEST).press("Enter");
+  await expect(button(page, TEST)).toHaveAttribute("aria-busy", "true");
+  return async () => {
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/admin/v1/experiments"),
+    );
+    answer();
+    await answered;
+  };
+};
+
+test("a test made in one shop does not lead away from another", async ({ page }) => {
+  const answer = await heldTest(page);
+  await page.getByRole("button", { name: "Shop: Demo" }).click();
+  await page.getByRole("menuitem", { name: "Other" }).click();
+  await expect(page).toHaveURL("/");
+  await openPage(page, "Analytics", "Experiments");
+  await answer();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/experiments$/);
+  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Shop: Other" }).click();
+  await page.getByRole("menuitem", { name: "Demo" }).click();
+  await openPage(page, "Analytics", "Experiments");
+  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+});
+
+test("a test does not lead away from another page of the same shop", async ({ page }) => {
+  const answer = await heldTest(page);
+  await openPage(page, "Analytics", "Experiments");
+  await answer();
+  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/experiments$/);
+});
+
+test("the values are closed while their test is being made", async ({ page }) => {
+  const answer = await heldTest(page);
+  const corner = page.getByLabel("Fields and small pictures");
+  await expect(corner).not.toBeEditable();
+  await expect(page.getByRole("textbox", { name: "Buy button", exact: true })).not.toBeEditable();
+  await expect(page.getByLabel("Other text")).toBeDisabled();
+  await expect(button(page, TEST)).toBeFocused();
+  await expectAccessible(page, "a look while its test is being made", { withoutFrame: "Preview" });
+  await answer();
+  await expect(page).toHaveURL(new RegExp(`/experiments/${id("c", 2)}$`));
+});
+
+test("an old test says when the live look already has its values", async ({ page }) => {
+  const look = {
+    ...liveLook(),
+    tokens: { colors: { buy: "#7a1f1f" }, fonts: {}, radius: { md: "8px" } },
+  };
+  const experiments = [
+    lookTest({
+      status: "stopped",
+      stop_reason: "manual",
+      started_at: at(-60),
+      stopped_at: at(-30),
+    }),
+  ];
+  const shop = await admin(page, { experiments, look });
+  await page.goto(`/experiments/${id("c", 2)}`);
+  await expect(changes(page).getByRole("row", { name: /Fields and small/ })).toContainText("8px");
+  await expect(main(page).getByText("Both versions look the same")).toHaveCount(0);
+
+  shop.look = { ...look, tokens: { ...look.tokens, radius: { md: "2px" } } };
+  await page.reload();
+  await expect(main(page).getByText("Both versions look the same")).toBeVisible();
+});
+
 test("a test says when the live theme has none of its values left", async ({ page }) => {
-  const SAME = "The live version of your theme has none of these values";
+  const SAME = "Both versions look the same";
   const shop = await admin(page, {
     experiments: [lookTest({ status: "running", started_at: at(-60) })],
     look: liveLook({ accent: "#111111" }),

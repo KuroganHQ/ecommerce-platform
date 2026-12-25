@@ -26,14 +26,14 @@ function Value(props: { of: string; value: string }) {
 export function LookChange(props: { tokens: unknown; live: unknown }) {
   const changed = () => Object.entries(valuesOf(tokenGroups(props.tokens)));
   const live = () => (props.live ? valuesOf(tokenGroups(props.live)) : undefined);
-  const noneLeft = () => {
+  const same = () => {
     const now = live();
-    return now && changed().every(([key]) => now[key] === undefined);
+    return now && changed().every(([key, value]) => (now[key] ?? value) === value);
   };
   return (
     <>
-      <Show when={noneLeft()}>
-        <Alert tone="warning">{t("experiments.look.noneLeft")}</Alert>
+      <Show when={same()}>
+        <Alert tone="warning">{t("experiments.look.same")}</Alert>
       </Show>
       <section class="overflow-x-auto rounded-md border border-border">
         <table class={tableClass} aria-label={t("experiments.change.look")}>
