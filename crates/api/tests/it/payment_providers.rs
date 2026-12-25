@@ -424,7 +424,7 @@ impl Ctx {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    async fn deadline_passes(&self, id: Uuid) {
+    pub(crate) async fn deadline_passes(&self, id: Uuid) {
         let past =
             "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1";
         self.sql(past, id).await;

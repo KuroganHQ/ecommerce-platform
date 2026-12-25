@@ -19858,7 +19858,7 @@ export interface operations {
                     "application/json": components["schemas"]["Refund"][];
                 };
             };
-            /** @description no_open_exception */
+            /** @description no_open_exception | refund_no_balance */
             409: {
                 headers: {
                     [name: string]: unknown;

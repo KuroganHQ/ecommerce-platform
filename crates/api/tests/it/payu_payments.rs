@@ -21,7 +21,7 @@ use crate::payment_providers::{News, StandIn, payment};
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 pub(crate) const KEY: &str = "fedcba9876543210fedcba9876543210";
 
-fn account(currencies: &[&str]) -> BTreeMap<String, String> {
+pub(crate) fn account(currencies: &[&str]) -> BTreeMap<String, String> {
     let fields = |c: &&str| {
         [
             (format!("{c}_pos_id"), "145227".to_owned()),

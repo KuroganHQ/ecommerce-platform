@@ -655,7 +655,7 @@ async fn retry_refund(
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Vec<commerce::payments::Refund>),
-        (status = 409, description = "no_open_exception", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "no_open_exception | refund_no_balance", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn refund_exception(

@@ -9,11 +9,13 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::order_edits::{Ctx, setup_shop};
+use crate::common::*;
+use crate::order_edits::{Ctx, last_attempt, setup_shop};
+use crate::payment_deadline::PAYU_ACCOUNT;
 use crate::payment_providers::{
     ACCEPTED, CONFLICT, DONE, NOTHING, News, REFUSED, SILENT, StandIn, payment,
 };
-use crate::payu_payments::KEY;
+use crate::payu_payments::{KEY, account};
 
 const PAYU: StandIn = StandIn::Payu;
 
@@ -266,4 +268,56 @@ async fn staff_read_that_the_balance_at_payu_is_too_low(db: PgPool) {
         assert_eq!((status, &body["code"]), (CONFLICT, &json!(code)));
     }
     assert_eq!(c.documents(id).await.len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_waits_for_its_account_to_be_entered_again(db: PgPool) {
+    let c = PAYU.shop(&db, "payu").await;
+    let id = c.sell("payu").await;
+    let sold = c.sell("payu").await;
+    assert_eq!(c.removes_payu().await.0, StatusCode::NO_CONTENT);
+    let (status, refund) = c.return_shipping(id).await;
+    assert_eq!(status, SILENT);
+    let enters = async |settings: Value| {
+        let call = Call::put(PAYU_ACCOUNT, json!({ "settings": settings }));
+        c.pay.admin(call, &c.pay.owner).await
+    };
+    let (status, body) = enters(json!(account(&["czk"]))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut other = account(&["czk"]);
+    other.insert("czk_pos_id".into(), "9".into());
+    let (status, body) = enters(json!(other)).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("payu_open_payments"))
+    );
+    c.job(refund).await.unwrap();
+    c.job(refund).await.unwrap();
+    assert_eq!(c.numbers_sent(), [refund]);
+    assert_eq!(c.paid_back(id).await, [7_900]);
+    assert_eq!(c.return_shipping(sold).await.0, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_read_that_the_balance_is_too_low_for_a_late_payment(db: PgPool) {
+    let c = PAYU.shop(&db, "payu").await;
+    let placed = c.place("payu").await;
+    let attempt = last_attempt(&c.order(placed.id).await);
+    c.open_form(&placed, attempt).await;
+    c.deadline_passes(placed.id).await;
+    let order = c.order(placed.id).await;
+    PAYU.says(&c, "", payment(&order), News::Paid).await;
+    c.pay.process_events().await;
+    let url = format!("/admin/v1/orders/{}/exception/refund", placed.id);
+    PAYU.answers_refunds_with(&c, "NO_BALANCE");
+    let (status, body) = c.as_owner(&url, json!({})).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (CONFLICT, &json!("refund_no_balance"))
+    );
+    assert_eq!(c.refunds(placed.id).await, [(20_800, "failed".into())]);
+    PAYU.answers_refunds_with(&c, DONE);
+    let (status, body) = c.as_owner(&url, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.paid_back(placed.id).await, [20_800]);
 }
