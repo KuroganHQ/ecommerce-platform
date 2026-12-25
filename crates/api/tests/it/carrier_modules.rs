@@ -357,6 +357,40 @@ async fn only_an_admin_with_a_fresh_login_changes_carriers_of_their_own_shop(db:
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn payu_stands_among_the_payment_methods_with_its_fields_by_currency(db: PgPool) {
+    let c = setup(db).await;
+    let (_, list) = c.admin(Call::get("/admin/v1/modules")).await;
+    let items = list["items"].as_array().unwrap();
+    let payu = items.iter().find(|m| m["key"] == "payu");
+    let payu = payu.expect("PayU is a module");
+    assert_eq!(payu["group"], "payment");
+    assert_eq!(payu["countries"], json!(["SK", "CZ", "PL"]));
+    assert_eq!(payu["currencies"], json!(["EUR", "CZK", "PLN"]));
+    let fields: Vec<_> = payu["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let text = |name: &str| f[name].as_str().unwrap();
+            (text("group"), text("key"), f["secret"] == json!(true))
+        })
+        .collect();
+    assert_eq!(
+        fields[..3],
+        [
+            ("EUR", "eur_pos_id", false),
+            ("EUR", "eur_client_secret", true),
+            ("EUR", "eur_second_key", true),
+        ]
+    );
+    assert_eq!((fields.len(), fields[8].0), (9, "PLN"));
+    assert_eq!(
+        (&payu["set_up"], &payu["enabled"]),
+        (&json!(false), &json!(false))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn payment_methods_are_in_the_list_and_cannot_be_changed_there(db: PgPool) {
     let c = setup(db).await;
     let cod = c.module("cod").await;

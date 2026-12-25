@@ -66,22 +66,6 @@ fn with_czk(mut account: Value, secret: &str) -> Value {
 #[sqlx::test(migrations = "../../migrations")]
 async fn payu_is_set_up_checked_and_switched_on_like_a_carrier(db: PgPool) {
     let mut c = payu_setup(db).await;
-    let payu = c.module("payu").await;
-    assert_eq!(payu["group"], "payment");
-    assert_eq!(payu["countries"], json!(["SK", "CZ", "PL"]));
-    assert_eq!(payu["currencies"], json!(["EUR", "CZK", "PLN"]));
-    let fields = payu["fields"].as_array().unwrap();
-    let described = |f: &Value| (f["key"].clone(), f["group"].clone(), f["secret"].clone());
-    assert_eq!(fields.len(), 9);
-    assert_eq!(
-        described(&fields[0]),
-        (json!("eur_pos_id"), json!("EUR"), json!(false))
-    );
-    assert_eq!(
-        described(&fields[5]),
-        (json!("czk_second_key"), json!("CZK"), json!(true))
-    );
-    assert_eq!(payu["set_up"], false);
     assert_eq!(
         code(&c.switch("payu", true).await),
         (409, "carrier_not_configured")
