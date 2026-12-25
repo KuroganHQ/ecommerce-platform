@@ -39,6 +39,15 @@ function useHeaderColors() {
 }
 
 export default function Brand() {
+  return (
+    <>
+      <PageHeader title={t("brand.title")} description={t("brand.lead")} />
+      <BrandEditor />
+    </>
+  );
+}
+
+export function BrandEditor() {
   const qc = useQueryClient();
   const { can, me } = useMembership();
   const brand = createQuery(brandQuery);
@@ -200,7 +209,6 @@ export default function Brand() {
 
   return (
     <>
-      <PageHeader title={t("brand.title")} description={t("brand.lead")} />
       <Show when={!can("admin")}>
         <Alert tone="info" class="mb-4 max-w-2xl">
           {t("emails.adminOnly")}

@@ -65,6 +65,15 @@ const clean = (e: MenuEntry): MenuEntry => ({
 });
 
 export default function ContentMenus() {
+  return (
+    <>
+      <PageHeader title={t("content.menus")} description={t("content.menusLead")} />
+      <MenuEditor />
+    </>
+  );
+}
+
+export function MenuEditor() {
   const qc = useQueryClient();
   const menus = createQuery(() => ({
     queryKey: tenantKey("menus"),
@@ -448,7 +457,6 @@ export default function ContentMenus() {
 
   return (
     <>
-      <PageHeader title={t("content.menus")} description={t("content.menusLead")} />
       <Show when={menus.data} fallback={<QueryState query={menus}>{() => null}</QueryState>}>
         <Tabs
           label={t("content.menus")}

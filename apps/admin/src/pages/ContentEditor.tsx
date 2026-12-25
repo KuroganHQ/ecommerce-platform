@@ -47,13 +47,79 @@ type Translation = Schemas["PageTranslation"];
 const STATES: readonly PageState[] = ["draft", "published", "scheduled"];
 const FOLDED_ERRORS = ["invalid_slug", "slug_taken", "invalid_seo"];
 
+const pageQuery = (id: string | undefined) => ({
+  queryKey: tenantKey("content-page", id),
+  enabled: !!id,
+  queryFn: () =>
+    unwrap(
+      api.GET("/admin/v1/pages/{id}", {
+        params: { header: tenantHeader(), path: { id: id ?? "" } },
+      }),
+    ),
+});
+const listOf = (blog: boolean) => (blog ? "/content/blog" : "/content/pages");
+
 export default function ContentEditor() {
-  const params = useParams(),
-    location = useLocation(),
-    navigate = useNavigate(),
-    qc = useQueryClient();
+  const params = useParams();
+  const location = useLocation();
   const blog = () => location.pathname.startsWith("/content/blog");
-  const base = () => (blog() ? "/content/blog" : "/content/pages");
+  const markets = useMarkets();
+  const page = createQuery(() => pageQuery(params.id));
+  const saved = () => (page.data?.id === params.id ? page.data : undefined);
+  const texts = (field: "title" | "slug") =>
+    Object.fromEntries((saved()?.translations ?? []).map((tr) => [tr.locale, tr[field]]));
+  const shopUrl = () => {
+    const p = saved();
+    return p && pageShopUrl({ ...p, slug: texts("slug") }, markets.data);
+  };
+  return (
+    <>
+      <PageHeader
+        title={
+          saved()
+            ? firstContent(texts("title"))
+            : t(blog() ? "content.newPost" : params.id ? "content.page" : "content.newPage")
+        }
+        back={{ href: listOf(blog()), label: t(blog() ? "content.blog" : "content.pages") }}
+        description={
+          <Show when={saved()}>
+            {(p) => (
+              <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Badge tone={STATE_TONE[pageState(p())]}>{t(`content.${pageState(p())}`)}</Badge>
+                <span>{t("content.updatedOn", { date: formatDateTime(p().updated_at) })}</span>
+              </span>
+            )}
+          </Show>
+        }
+        actions={
+          <Show when={shopUrl()}>
+            {(href) => (
+              <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
+                <Icon name="external-link" />
+                {t(blog() ? "content.viewPublishedPost" : "content.viewPublishedPage")}
+              </a>
+            )}
+          </Show>
+        }
+      />
+      <Jumps
+        label={t("content.parts")}
+        to={[
+          {
+            headingId: "visibility",
+            label: t(blog() ? "content.visibilityAndCover" : "content.visibility"),
+          },
+        ]}
+      />
+      <PageEditor id={params.id} blog={blog()} />
+    </>
+  );
+}
+
+export function PageEditor(props: { id: string | undefined; blog: boolean }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const blog = () => props.blog;
   const blank = (): Schemas["PageInput"] => ({
     kind: blog() ? "blog_post" : "page",
     status: "draft",
@@ -65,17 +131,7 @@ export default function ContentEditor() {
     [locale, setLocale] = createSignal("cs");
   const [editedSlugs, setEditedSlugs] = createSignal<Set<string>>(new Set());
   const [seoOpen, setSeoOpen] = createSignal(false);
-  const markets = useMarkets();
-  const page = createQuery(() => ({
-    queryKey: tenantKey("content-page", params.id),
-    enabled: !!params.id,
-    queryFn: () =>
-      unwrap(
-        api.GET("/admin/v1/pages/{id}", {
-          params: { header: tenantHeader(), path: { id: params.id ?? "" } },
-        }),
-      ),
-  }));
+  const page = createQuery(() => pageQuery(props.id));
   const load = (p: Schemas["Page"]) => {
     setDraft({
       ...p,
@@ -89,9 +145,9 @@ export default function ContentEditor() {
     setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
   };
   createEffect(() => {
-    const key = JSON.stringify(tenantKey("edit", params.id ?? location.pathname));
+    const key = JSON.stringify(tenantKey("edit", props.id ?? listOf(blog())));
     if (loaded() === key) return;
-    if (!params.id) {
+    if (!props.id) {
       setDraft(blank());
       setEditedSlugs(new Set<string>());
       setLoaded(key);
@@ -107,7 +163,7 @@ export default function ContentEditor() {
   };
   useOpenRecord(() => {
     const p = page.data;
-    if (!p || p.id !== params.id) return undefined;
+    if (!p || p.id !== props.id) return undefined;
     const titles = contentLocales().map((l) => p.translations.find((tr) => tr.locale === l)?.title);
     return {
       page: blog() ? "blog" : "content_pages",
@@ -117,7 +173,7 @@ export default function ContentEditor() {
     };
   });
   const translatable = (l: string) =>
-    !!params.id && draft().translations.some((tr) => tr.locale !== l && tr.title.trim());
+    !!props.id && draft().translations.some((tr) => tr.locale !== l && tr.title.trim());
   const translation = (l: string): Translation =>
     draft().translations.find((tr) => tr.locale === l) ?? {
       locale: l,
@@ -139,13 +195,13 @@ export default function ContentEditor() {
     mutationFn: async (sent: Schemas["PageInput"]) => {
       setError(undefined);
       const body = pageInput(publishable(sent, savedState()));
-      const header = params.id ? tenantHeader() : creation.header(body);
+      const header = props.id ? tenantHeader() : creation.header(body);
       const key = tenantKey("content-pages");
       const detailKey = tenantKey("content-page");
-      const destination = params.id ? undefined : base();
-      const result = await (params.id
+      const destination = props.id ? undefined : listOf(blog());
+      const result = await (props.id
         ? unwrap(
-            api.PUT("/admin/v1/pages/{id}", { params: { header, path: { id: params.id } }, body }),
+            api.PUT("/admin/v1/pages/{id}", { params: { header, path: { id: props.id } }, body }),
           )
         : unwrap(api.POST("/admin/v1/pages", { params: { header: creation.header(body) }, body })));
       return { result, key, detailKey, destination };
@@ -180,7 +236,7 @@ export default function ContentEditor() {
     );
   };
   const scheduled = () => pageState(draft()) === "scheduled";
-  const saved = () => (page.data?.id === params.id ? page.data : undefined);
+  const saved = () => (page.data?.id === props.id ? page.data : undefined);
   const saveLabel = () => {
     const effect = saveEffect(savedState(), pageState(draft()));
     if (effect === "updateLive" && blog()) return t("content.save.updateLiveArticle");
@@ -302,7 +358,7 @@ export default function ContentEditor() {
                           }}
                         />
                         <div class="relative">
-                          <Show when={params.id}>
+                          <Show when={props.id}>
                             <AssistantLink
                               class="absolute -top-1 right-0"
                               name={t("assistant.seoTexts")}
@@ -336,7 +392,7 @@ export default function ContentEditor() {
             }))}
           />
         </Card>
-        <Show when={params.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
+        <Show when={props.id}>{(id) => <AiMarks entityType="page" entityId={id()} />}</Show>
       </div>
       <aside class="flex min-w-0 flex-col gap-4">
         <Card labelledBy="visibility" title={t("content.visibility")}>
@@ -383,54 +439,9 @@ export default function ContentEditor() {
       </div>
     </form>
   );
-  const texts = (field: "title" | "slug") =>
-    Object.fromEntries((saved()?.translations ?? []).map((tr) => [tr.locale, tr[field]]));
-  const shopUrl = () => {
-    const p = saved();
-    return p && pageShopUrl({ ...p, slug: texts("slug") }, markets.data);
-  };
   return (
-    <>
-      <PageHeader
-        title={
-          saved()
-            ? firstContent(texts("title"))
-            : t(blog() ? "content.newPost" : params.id ? "content.page" : "content.newPage")
-        }
-        back={{ href: base(), label: t(blog() ? "content.blog" : "content.pages") }}
-        description={
-          <Show when={saved()}>
-            {(p) => (
-              <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Badge tone={STATE_TONE[pageState(p())]}>{t(`content.${pageState(p())}`)}</Badge>
-                <span>{t("content.updatedOn", { date: formatDateTime(p().updated_at) })}</span>
-              </span>
-            )}
-          </Show>
-        }
-        actions={
-          <Show when={shopUrl()}>
-            {(href) => (
-              <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
-                <Icon name="external-link" />
-                {t(blog() ? "content.viewPublishedPost" : "content.viewPublishedPage")}
-              </a>
-            )}
-          </Show>
-        }
-      />
-      <Jumps
-        label={t("content.parts")}
-        to={[
-          {
-            headingId: "visibility",
-            label: t(blog() ? "content.visibilityAndCover" : "content.visibility"),
-          },
-        ]}
-      />
-      <Show when={params.id} fallback={editor()}>
-        <QueryState query={page}>{() => editor()}</QueryState>
-      </Show>
-    </>
+    <Show when={props.id} fallback={editor()}>
+      <QueryState query={page}>{() => editor()}</QueryState>
+    </Show>
   );
 }
