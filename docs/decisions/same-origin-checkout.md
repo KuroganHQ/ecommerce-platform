@@ -291,7 +291,7 @@ already controls.
 
 The start also fixes the language of the checkout. The edge takes it from the locale prefix of
 the page the form was sent from (`Referer`, `/sk/p/x`), so a theme sends nothing and published
-themes need no rebuild; the restart form sends `?lang=`. Only a language of the market counts,
+themes need no rebuild; the restart form of a market with more languages sends `?lang=`. Only a language of the market counts,
 anything else is the market's main one. A market with more languages keeps the choice in
 `__Host-Http-lang` (24 hours), and every platform page and platform API call follows it. Order
 links in e-mails carry `?lang=` with the order's language, so they open right on any device.

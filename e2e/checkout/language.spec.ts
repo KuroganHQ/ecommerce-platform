@@ -6,11 +6,13 @@ import {
   checkoutOf,
   checkoutReady,
   chooseCashOnDelivery,
+  detailsForm,
   FRESH,
   FRESH_SK,
   fillContactAndAddress,
   mail,
   newPage,
+  restartButton,
   SK,
   saveAddresses,
   saveContact,
@@ -69,6 +71,11 @@ test("a Czech page of the Slovak shop leads to a Czech checkout, order and e-mai
     `${FRESH_SK}/cs/p/tricko-oversize`,
     `${FRESH_SK}/checkout`,
   );
+  await page.context().clearCookies({ name: "__Host-Http-cart" });
+  await page.reload();
+  await restartButton(page).click();
+  await expect(detailsForm(page, "contact")).toBeVisible();
+  expect(await language(page), "after a restart").toBe("cs");
   await saveContact(page, email);
   await saveAddresses(page);
   await checkoutReady(page);

@@ -18,6 +18,7 @@ const receipt = view === null ? await api.receipt() : null;
 const open = view !== null && view.cart.lines.length > 0;
 const m = shop?.messages ?? {};
 const locale = shop?.locale ?? "cs";
+const start = `/_p/checkout/start${shop && shop.locales.length > 1 ? `?lang=${locale}` : ""}`;
 const back = shopUrl(Astro.url);
 const token = open ? pageToken(Astro.request) : undefined;
 const draft = Astro.request.method === "POST" ? await Astro.request.formData() : undefined;
@@ -134,7 +135,7 @@ const saved = page?.kind === "addresses" ? await api.savedAddresses() : [];
     ) : (
       <div class="grid max-w-xl justify-items-start gap-4">
         <p role="status">{t(m, "checkout.restarted")}</p>
-        <form method="post" action={`/_p/checkout/start?lang=${locale}`}>
+        <form method="post" action={start}>
           <Button type="submit" variant="primary">
             {t(m, "checkout.restart")}
           </Button>
