@@ -146,7 +146,7 @@ async fn the_checkout_names_the_banks_of_the_contract(db: PgPool) {
 }
 
 async fn questions_waiting(db: &PgPool) -> i64 {
-    let sql = "SELECT count(*) FROM queue.jobs WHERE kind = 'payments.tatrapay_ask'";
+    let sql = "SELECT count(*) FROM queue.jobs WHERE kind = 'payments.ask'";
     sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
 }
 

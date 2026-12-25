@@ -15,8 +15,8 @@ use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, p
 use crate::payments::provider::{ProviderKind, Start};
 use crate::payments::{AttemptStatus, Outcome, Payments, apply_outcome, attempt, is_final};
 
-pub const ASK_JOB: &str = "payments.tatrapay_ask";
-pub const ASK_ALL_JOB: &str = "payments.tatrapay_ask_all";
+pub const ASK_JOB: &str = "payments.ask";
+pub const ASK_ALL_JOB: &str = "payments.ask_all";
 const ASKED_AT_ONCE: usize = 8;
 const NEW_PAYMENT_AFTER: Duration = Duration::minutes(15);
 
@@ -132,7 +132,7 @@ pub async fn ask_now(
 pub async fn ask_due(db: &sqlx::PgPool, payments: &Payments, max: i32) -> Result<usize, Error> {
     let due = sqlx::query!(
         r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
-           FROM platform.due_tatrapay_questions($1)"#,
+           FROM platform.due_payment_questions($1)"#,
         max
     )
     .fetch_all(db)

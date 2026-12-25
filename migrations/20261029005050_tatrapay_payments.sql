@@ -34,13 +34,13 @@ CREATE INDEX payment_attempts_ask_at ON payment_attempts (ask_at) WHERE ask_at I
 CREATE POLICY tatrapay_scan ON payment_attempts FOR SELECT TO app_owner
     USING (method = 'tatrapay' AND provider_ref IS NOT NULL);
 
-CREATE FUNCTION platform.due_tatrapay_questions(max_rows integer)
+CREATE FUNCTION platform.due_payment_questions(max_rows integer)
 RETURNS TABLE (tenant_id uuid, attempt_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = ''
 AS $$
     SELECT a.tenant_id, a.id FROM public.payment_attempts a
-    WHERE a.method = 'tatrapay' AND a.provider_ref IS NOT NULL AND a.ask_at <= now()
+    WHERE a.provider_ref IS NOT NULL AND a.ask_at <= now()
     ORDER BY a.ask_at
     LIMIT least(greatest(max_rows, 1), 1000)
 $$;
@@ -52,7 +52,7 @@ AS $$
     SELECT a.tenant_id, a.id FROM public.payment_attempts a
     WHERE a.method = 'tatrapay' AND a.provider_ref = payment
 $$;
-REVOKE ALL ON FUNCTION platform.due_tatrapay_questions(integer), platform.tatrapay_payment(text)
+REVOKE ALL ON FUNCTION platform.due_payment_questions(integer), platform.tatrapay_payment(text)
     FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION platform.due_tatrapay_questions(integer), platform.tatrapay_payment(text)
+GRANT EXECUTE ON FUNCTION platform.due_payment_questions(integer), platform.tatrapay_payment(text)
     TO app_runtime;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT tenant_id AS \"tenant!\", attempt_id AS \"attempt!\"\n           FROM platform.due_tatrapay_questions($1)",
+  "query": "SELECT tenant_id AS \"tenant!\", attempt_id AS \"attempt!\"\n           FROM platform.due_payment_questions($1)",
   "describe": {
     "columns": [
       {
@@ -26,5 +26,5 @@
       null
     ]
   },
-  "hash": "8204761aad910942ff9ee5748c7d92bc512b5173b67734c123df5c3d925badd7"
+  "hash": "5e0710988ebd4e5e4b6f11c49ed402ad79272c2fb9d485cb34eaf0b56189fb4b"
 }

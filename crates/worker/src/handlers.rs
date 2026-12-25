@@ -274,10 +274,10 @@ pub fn all(
             provider_event(ctx, job, wp12_events.clone())
         })
         .register(questions::ASK_ALL_JOB, move |ctx, job| {
-            tatrapay_ask_all(ctx, job, asks_all.clone())
+            ask_all_payments(ctx, job, asks_all.clone())
         })
         .register(questions::ASK_JOB, move |ctx, job| {
-            tatrapay_ask(ctx, job, asks.clone())
+            ask_payment(ctx, job, asks.clone())
         })
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
@@ -1192,7 +1192,7 @@ async fn campaign_batch(ctx: Ctx, job: Job, urls: PublicUrls) -> Result<(), JobE
 
 /// A10: cancels unpaid orders whose payment window closed and releases their stock; the
 /// customer gets the cancellation email (WP12).
-async fn tatrapay_ask_all(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
+async fn ask_all_payments(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
     let payments = f.map(|f| f.payments).unwrap_or_default();
     questions::ask_due(&ctx.db, &payments, 500)
         .await
@@ -1200,7 +1200,7 @@ async fn tatrapay_ask_all(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result
         .map_err(|e| JobError::Retry(e.to_string()))
 }
 
-async fn tatrapay_ask(ctx: Ctx, job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
+async fn ask_payment(ctx: Ctx, job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
     let (tenant, attempt) = tenant_and(&job, "attempt_id")?;
     let payments = f.map(|f| f.payments).unwrap_or_default();
     questions::ask_now(&ctx.db, &payments, tenant, attempt)
