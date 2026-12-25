@@ -191,6 +191,7 @@ pub enum PlatformLink<'a> {
 pub struct PlatformLinks {
     base: String,
     mode: CheckoutMode,
+    language: Option<String>,
 }
 
 impl PlatformLinks {
@@ -199,7 +200,10 @@ impl PlatformLinks {
         let path = match link {
             PlatformLink::CheckoutEntry if same => "/_p/checkout/start".to_owned(),
             PlatformLink::CheckoutEntry => String::new(),
-            PlatformLink::Order(t) => format!("/o/{t}"),
+            PlatformLink::Order(t) => match &self.language {
+                Some(language) => format!("/o/{t}?lang={language}"),
+                None => format!("/o/{t}"),
+            },
             PlatformLink::WithdrawalForm => "/withdraw".to_owned(),
             PlatformLink::Withdrawal(t) => format!("/withdraw?t={t}"),
             PlatformLink::Review(t) => format!("/review?token={t}"),
@@ -240,15 +244,18 @@ pub async fn links(tx: &mut TenantTx, ctx: &Context) -> Result<PlatformLinks, Er
     .fetch_optional(&mut **tx)
     .await?
     .is_some();
+    let language = (ctx.market.locales.len() > 1).then(|| ctx.locale.clone());
     Ok(if same_origin {
         PlatformLinks {
             base: origin.to_owned(),
             mode: CheckoutMode::SameOrigin,
+            language,
         }
     } else {
         PlatformLinks {
             base: checkout_base(&ctx.base_url),
             mode: CheckoutMode::Isolated,
+            language,
         }
     })
 }

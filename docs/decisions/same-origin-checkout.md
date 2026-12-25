@@ -289,6 +289,14 @@ capability is never revived. It answers `303 /checkout` with no token in a reada
 does what the customer's own click does: restart checkout from the shop cart, which the theme
 already controls.
 
+The start also fixes the language of the checkout. The edge takes it from the locale prefix of
+the page the form was sent from (`Referer`, `/sk/p/x`), so a theme sends nothing and published
+themes need no rebuild; the restart form sends `?lang=`. Only a language of the market counts,
+anything else is the market's main one. A market with more languages keeps the choice in
+`__Host-Http-lang` (24 hours), and every platform page and platform API call follows it. Order
+links in e-mails carry `?lang=` with the order's language, so they open right on any device.
+Isolated shops do the same: the handoff carries `&lang=` to `checkout.<shop>/start`.
+
 **C11. Unsubscribe.** RFC 8058 one-click unsubscribe is `POST /_p/unsubscribe/<token>`: bearer
 token only, ignores cookies, no `Origin` check (mailbox providers send none), never issues a
 page token.

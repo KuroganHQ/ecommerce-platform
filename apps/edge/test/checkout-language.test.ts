@@ -26,7 +26,6 @@ const NAVIGATE = {
 let api: ReturnType<typeof fakeApi>;
 let gw: Gateway;
 
-/** One browser: keeps the cookies of every origin it visits and follows redirects. */
 class Browser {
   readonly jars = new Map<string, Map<string, string>>();
 
@@ -38,7 +37,6 @@ class Browser {
     const { host } = new URL(url);
     const jar = this.jars.get(host) ?? new Map<string, string>();
     this.jars.set(host, jar);
-    // The handoff cookie is set for the whole shop domain.
     const parent = this.jars.get(host.replace(/^checkout\./, "")) ?? new Map<string, string>();
     const cookie = [...new Map([...parent, ...jar])].map(([k, v]) => `${k}=${v}`).join("; ");
     const res = await gw.fetch(
@@ -66,8 +64,8 @@ class Browser {
     return at;
   }
 
-  startFrom(shop: string, page: string | null): Promise<string> {
-    return this.open(`${shop}/_p/checkout/start`, {
+  startFrom(shop: string, page: string | null, query = ""): Promise<string> {
+    return this.open(`${shop}/_p/checkout/start${query}`, {
       method: "POST",
       body: "",
       headers: {
@@ -163,6 +161,16 @@ describe.each([
     await browser.startFrom(shop, "/p/tricko");
     expect(languages()).toEqual(["cs"]);
   });
+});
+
+test("a checkout restarted from its own page keeps the language", async () => {
+  const browser = new Browser(OWN);
+  await browser.startFrom(OWN, "/", "?lang=sk");
+  expect(languages()).toEqual(["sk"]);
+
+  api.calls.length = 0;
+  await browser.startFrom(OWN, "/", "?lang=de");
+  expect(languages()).toEqual(["cs"]);
 });
 
 describe("an order link opens the order in its language on any device (SHOP-228)", () => {

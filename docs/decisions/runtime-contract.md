@@ -182,7 +182,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | Host / path | Handler |
 |---|---|
 | `<shop>/_p/cart[/lines[/id]]`, `/_p/cart/coupons` | cart proxy (capability cookie → `x-cart-token`) |
-| `<shop>/_p/checkout/start` (POST) | handoff (§7) |
+| `<shop>/_p/checkout/start` (POST) | handoff (§7), in the language of the page it was sent from (`same-origin-checkout.md` C10) |
 | `<shop>/_p/public/<storefront op>` (GET) | public page-model reads for islands |
 | `<shop>/_p/e`, `/_p/newsletter` (POST) | events beacon, newsletter |
 | `<shop>/_p/consent`, `checkout.<shop>/_p/consent` (GET, POST) | anonymous cookie consent only, never a customer (A20, C9, `consent-contract.md`) |

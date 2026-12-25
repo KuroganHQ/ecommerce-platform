@@ -271,6 +271,8 @@ const MAX_RECOMMENDATIONS_QUERY = 1024;
 const SHOP_CART_COOKIE = "cart";
 const CHECKOUT_CART_COOKIE = "__Host-cart";
 const SAME_ORIGIN_CART_COOKIE = "__Host-Http-cart";
+const LANGUAGE_COOKIE = "__Host-Http-lang";
+const LANGUAGE_PARAM = "lang";
 /**
  * Binds a checkout handoff to the browser that started it (WP26). Scoped to the shop host so
  * `checkout.<shop_host>` receives it; a cross-site page cannot plant it, so a link carrying an
@@ -344,6 +346,29 @@ function readCookie(headers: Headers, name: string): string | undefined {
     if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || undefined;
   }
   return undefined;
+}
+
+const inLanguage = <S extends Site>(site: S, asked: string | null | undefined): S =>
+  asked && site.locales.includes(asked) ? { ...site, locale: asked } : site;
+
+const inCheckoutLanguage = <S extends Site>(site: S, req: Request, url: URL): S =>
+  inLanguage(
+    site,
+    url.searchParams.get(LANGUAGE_PARAM) ?? readCookie(req.headers, LANGUAGE_COOKIE),
+  );
+
+function inLanguageOfPage<S extends Site>(site: S, req: Request, url: URL): S {
+  const page = req.headers.get("referer");
+  const read = page && URL.canParse(page) ? splitLocale(site, new URL(page).pathname) : null;
+  return inLanguage(site, url.searchParams.get(LANGUAGE_PARAM) ?? read?.locale);
+}
+
+function rememberLanguage(site: Site, headers: Headers) {
+  if (site.locales.length > 1)
+    headers.append(
+      "set-cookie",
+      `${LANGUAGE_COOKIE}=${site.locale}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
+    );
 }
 
 function experimentSubject(headers: Headers): string | undefined {
@@ -1239,8 +1264,9 @@ ${
       });
     }
     const checkoutHost = `checkout.${site.shop_host}`;
+    const language = site.locales.length > 1 ? `&${LANGUAGE_PARAM}=${site.locale}` : "";
     const headers = new Headers({
-      location: `${scheme}://${checkoutHost}${port}/start?h=${h}`,
+      location: `${scheme}://${checkoutHost}${port}/start?h=${h}${language}`,
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
     });
@@ -1309,14 +1335,13 @@ ${
     const token = ((await res.json().catch(() => null)) as { cart_token?: unknown } | null)
       ?.cart_token;
     if (typeof token !== "string" || !TOKEN_RE.test(token)) return backToShop();
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: "/checkout",
-        "cache-control": "no-store",
-        "set-cookie": sameOriginCartCookie(token),
-      },
+    const headers = new Headers({
+      location: "/checkout",
+      "cache-control": "no-store",
+      "set-cookie": sameOriginCartCookie(token),
     });
+    rememberLanguage(site, headers);
+    return new Response(null, { status: 303, headers });
   }
 
   async function checkoutNavigation(
@@ -2067,6 +2092,7 @@ ${
     );
     const csp = res.headers.get("content-security-policy");
     for (const [k, v] of Object.entries(platformPageHeaders(csp))) res.headers.set(k, v);
+    if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, res.headers);
     return res;
   }
 
@@ -2406,13 +2432,21 @@ ${
     if (legacy) return legacy;
     const sameOrigin = sameOriginShop(site);
     if (sameOrigin) {
+      const localized = inCheckoutLanguage(site, req, url);
       if (isPlatformPagePath(p) || p.startsWith("/_p/fake-pay/"))
-        return platformPage(site, req, url);
+        return platformPage(localized, req, url);
       if (p.startsWith("/_p/orders/"))
-        return sameOriginOrderApi(site, req, p.slice("/_p/orders".length), host, port, clientIp);
+        return sameOriginOrderApi(
+          localized,
+          req,
+          p.slice("/_p/orders".length),
+          host,
+          port,
+          clientIp,
+        );
       if (p === "/_p/withdraw" || p.startsWith("/_p/withdraw/"))
         return sameOriginWithdrawApi(
-          site,
+          localized,
           req,
           p.slice("/_p/withdraw".length),
           host,
@@ -2425,7 +2459,7 @@ ${
       if (p === "/_p/tokens.css") return tokensCss(site, req);
       if (p === "/_p/checkout" || (p.startsWith("/_p/checkout/") && p !== "/_p/checkout/start"))
         return sameOriginCheckoutApi(
-          site,
+          localized,
           req,
           p.slice("/_p/checkout".length),
           host,
@@ -2474,7 +2508,9 @@ ${
         });
     }
     if (p === "/_p/checkout/start")
-      return sameOrigin ? sameOriginStart(site, req) : checkoutStart(site, req, host, port);
+      return sameOrigin
+        ? sameOriginStart(inLanguageOfPage(site, req, url), req)
+        : checkoutStart(inLanguageOfPage(site, req, url), req, host, port);
     if (p.startsWith("/_p/public/"))
       return publicProxy(site, req, url, p.slice("/_p/public".length));
     if (p === "/_p/recommendations") return recommendationsProxy(site, req, url);
@@ -2552,7 +2588,7 @@ ${
   }
 
   async function checkout(
-    site: Site,
+    market: Site,
     req: Request,
     url: URL,
     host: string,
@@ -2560,9 +2596,10 @@ ${
     clientIp: string | undefined,
   ): Promise<Response> {
     const p = url.pathname;
-    const legacy = legacyAccountRedirect(site, url);
+    const legacy = legacyAccountRedirect(market, url);
     if (legacy) return legacy;
-    if (sameOriginShop(site)) return legacyCheckout(site, req, url, host, port);
+    if (sameOriginShop(market)) return legacyCheckout(market, req, url, host, port);
+    const site = inCheckoutLanguage(market, req, url);
     const cartCookie = capabilityCookie(req, CHECKOUT_CART_COOKIE);
     const cart: Record<string, string> = cartCookie ? { "x-cart-token": cartCookie } : {};
     if (p === "/_p/withdraw" || p.startsWith("/_p/withdraw/")) {
@@ -2652,6 +2689,7 @@ ${
         `${CHECKOUT_CART_COOKIE}=${cartToken}; Path=/; HttpOnly; Secure; SameSite=Lax`,
       );
       if (clearBinding) headers.append("set-cookie", clearBinding);
+      rememberLanguage(site, headers);
       return new Response(null, { status: 303, headers });
     }
     if (p === "/_p/tokens.css") return tokensCss(site, req);
@@ -2705,6 +2743,7 @@ ${
       url.pathname.startsWith("/o/")
     )
       headers.set("referrer-policy", "no-referrer");
+    if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, headers);
     return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers });
   }
 
