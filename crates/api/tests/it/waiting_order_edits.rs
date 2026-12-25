@@ -865,7 +865,7 @@ impl Ctx {
             .collect()
     }
 
-    pub(crate) async fn retry(&self, refund: Uuid) -> (StatusCode, Value) {
+    async fn retry(&self, refund: Uuid) -> (StatusCode, Value) {
         self.as_owner(&format!("/admin/v1/refunds/{refund}/retry"), json!({}))
             .await
     }

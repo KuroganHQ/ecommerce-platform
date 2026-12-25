@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use commerce::checkout::{Settings, expire_due};
@@ -81,6 +82,29 @@ impl StandIn {
     fn refunds_sent(self, c: &Ctx) -> Vec<i64> {
         match self {
             Self::Stripe => c.stripe.refunds.lock().unwrap().values().copied().collect(),
+        }
+    }
+
+    /// Runs `starts` while no start gets its answer before `n` more have arrived.
+    async fn answers_after<T>(self, c: &Ctx, n: usize, starts: impl Future<Output = T>) -> T {
+        match self {
+            Self::Stripe => {
+                let (held, arrived) = (c.stripe.held.write().await, &c.stripe.starts);
+                let all = *arrived.lock().unwrap() + n;
+                let answer = async {
+                    while *arrived.lock().unwrap() < all {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                    drop(held);
+                };
+                tokio::join!(starts, answer).0
+            }
+        }
+    }
+
+    fn payments_made(self, c: &Ctx) -> usize {
+        match self {
+            Self::Stripe => c.stripe.keys.lock().unwrap().len(),
         }
     }
 
@@ -278,23 +302,33 @@ async fn an_accepted_refund_is_done_or_failed_when_the_provider_says_so(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_same_message_and_the_same_start_count_once(db: PgPool) {
+async fn two_first_starts_at_the_same_moment_make_one_payment(db: PgPool) {
     let c = setup(db).await;
     for (method, provider) in StandIn::all() {
         let placed = c.place(method).await;
-        let attempt = last_attempt(&c.order(placed.id).await);
-        let (first, second) =
-            tokio::join!(c.open_form(&placed, attempt), c.open_form(&placed, attempt));
+        let order = c.change(placed.id, c.one_more()).await;
+        assert_eq!(payment(&order)["provider_ref"], Value::Null);
+        let (attempt, before) = (last_attempt(&order), provider.payments_made(&c));
+        let open = || c.open_form(&placed, attempt);
+        let both = async { tokio::join!(open(), open()) };
+        let (first, second) = provider.answers_after(&c, 2, both).await;
         assert_eq!(first.0, StatusCode::OK, "{}", first.1);
         assert_eq!(first, second);
-        let order = c.order(placed.id).await;
-        let reference = &payment(&order)["provider_ref"];
-        assert_eq!(c.open_form(&placed, attempt).await, first);
-        assert_eq!(
-            &payment(&c.order(placed.id).await)["provider_ref"],
-            reference
-        );
+        assert_eq!(provider.payments_made(&c), before + 1);
+        let started = c.order(placed.id).await;
+        assert_ne!(payment(&started)["provider_ref"], Value::Null);
+        assert_eq!(open().await, first);
+        assert_eq!(c.order(placed.id).await["attempts"], started["attempts"]);
+        assert_eq!(provider.payments_made(&c), before + 1);
+    }
+}
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_same_message_counts_once(db: PgPool) {
+    let c = setup(db).await;
+    for (method, provider) in StandIn::all() {
+        let placed = c.place(method).await;
+        let order = c.order(placed.id).await;
         for (message, new) in [("paid", true), ("paid", false), ("paid again", true)] {
             let said = provider.says(&c, message, payment(&order), News::Paid);
             assert_eq!(said.await, new, "{message}");

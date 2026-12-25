@@ -23,7 +23,8 @@ pub(crate) struct StripeStub {
     pub(crate) refunds: Arc<Mutex<HashMap<String, i64>>>,
     pub(crate) refunds_of_intent_are: Arc<Mutex<Option<(&'static str, &'static str)>>>,
     intents: Arc<Mutex<HashMap<String, &'static str>>>,
-    keys: Arc<Mutex<HashMap<String, String>>>,
+    pub(crate) keys: Arc<Mutex<HashMap<String, String>>>,
+    pub(crate) starts: Arc<Mutex<usize>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
     pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
 }
@@ -54,6 +55,7 @@ impl StripeStub {
                         create.becomes(&id, "requires_payment_method");
                         id
                     };
+                    *create.starts.lock().unwrap() += 1;
                     drop(create.held.read().await);
                     intent(&id, "requires_payment_method")
                 }),
