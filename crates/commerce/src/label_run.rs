@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT};
 use crate::shipping::Carrier;
 
+const NOT_LOADED: &str = "label_not_loaded";
 const CLAIM: Duration = TIMEOUT.saturating_mul(3);
 
 pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<DateTime<Utc>, Error> {
@@ -83,8 +84,9 @@ impl Run<'_> {
         match self.carriers.delete(self.account, &parcel).await {
             Ok(()) => self.store(None).await,
             Err(e @ Error::Unavailable(_)) => Err(e),
-            Err(_) => Err(Error::Conflict {
+            Err(_) => Err(Error::ConflictOn {
                 code: "label_lost_at_carrier",
+                field: parcel.clone(),
                 detail: format!(
                     "the carrier holds a label that could not be loaded: delete parcel {parcel} \
                      in its portal, cancel this label here and create it again"
@@ -145,12 +147,12 @@ impl Run<'_> {
         }
     }
 
-    pub async fn failed(&self, e: &Error) -> Result<(), Error> {
+    pub async fn failed(&self, e: Error) -> Result<Error, Error> {
         let refused = self.parcel.is_none() && matches!(e, Error::Validation { .. });
         let text = if refused {
             e.to_string().chars().take(200).collect()
         } else {
-            "label not loaded".to_owned()
+            NOT_LOADED.to_owned()
         };
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
@@ -165,6 +167,13 @@ impl Run<'_> {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(())
+        if !matches!(e, Error::Unavailable(_) | Error::Storage(_)) {
+            return Ok(e);
+        }
+        tracing::error!(shipment = %self.shipment, error = %e, "label not loaded");
+        Ok(Error::Conflict {
+            code: NOT_LOADED,
+            detail: "the label could not be loaded: create it again".into(),
+        })
     }
 }

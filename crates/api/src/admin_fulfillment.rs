@@ -788,6 +788,9 @@ pub struct DocumentRequested {
 pub struct LabelFailure {
     pub order_id: Uuid,
     pub error: String,
+    pub code: String,
+    /// As in the problem of a single label.
+    pub field: Option<String>,
 }
 
 /// Queues a packing slip or label sheet PDF for up to 100 orders (poll `GET
@@ -842,6 +845,8 @@ async fn create_document(
                 failures.push(LabelFailure {
                     order_id: *order,
                     error: e.to_string(),
+                    code: e.code().to_owned(),
+                    field: e.problem().field,
                 });
             }
         }

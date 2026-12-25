@@ -120,6 +120,13 @@ impl CarrierKind {
         }
     }
 
+    pub(crate) fn delivers_to(self, country: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls => self.module().countries.contains(&country),
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         self.module().key
     }

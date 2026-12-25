@@ -291,12 +291,20 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ShippingMethod, Error> {
     .into_method()
 }
 
-pub async fn offered(tx: &mut TenantTx, market_id: Uuid) -> Result<Vec<ShippingMethod>, Error> {
+pub async fn offered(
+    tx: &mut TenantTx,
+    market_id: Uuid,
+    country: Option<&str>,
+) -> Result<Vec<ShippingMethod>, Error> {
     let on = carriers::enabled(tx).await?;
     Ok(list(tx, Some(market_id))
         .await?
         .into_iter()
-        .filter(|m| m.active && CarrierKind::of(m.carrier).is_none_or(|c| on.contains(&c)))
+        .filter(|m| {
+            m.active
+                && CarrierKind::of(m.carrier)
+                    .is_none_or(|c| on.contains(&c) && country.is_none_or(|to| c.delivers_to(to)))
+        })
         .collect())
 }
 
@@ -306,7 +314,7 @@ pub async fn lowest_free_threshold(
     tx: &mut TenantTx,
     market_id: Uuid,
 ) -> Result<Option<i64>, Error> {
-    Ok(offered(tx, market_id)
+    Ok(offered(tx, market_id, None)
         .await?
         .iter()
         .filter_map(|m| m.free_over_minor)

@@ -30,6 +30,12 @@ pub enum Error {
     /// State conflict (`idempotency_conflict`, `already_exists`, ...).
     #[error("{detail}")]
     Conflict { code: &'static str, detail: String },
+    #[error("{detail}")]
+    ConflictOn {
+        code: &'static str,
+        detail: String,
+        field: String,
+    },
     /// Input failed validation. `code` is a stable snake_case identifier.
     #[error("{detail}")]
     Validation { code: &'static str, detail: String },
@@ -85,7 +91,7 @@ impl Error {
             Self::BadRequest { .. } => StatusCode::BAD_REQUEST,
             Self::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
             Self::Forbidden { .. } => StatusCode::FORBIDDEN,
-            Self::Conflict { .. } => StatusCode::CONFLICT,
+            Self::Conflict { .. } | Self::ConflictOn { .. } => StatusCode::CONFLICT,
             Self::Validation { .. } | Self::Field { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::PaymentRequired { .. } => StatusCode::PAYMENT_REQUIRED,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
@@ -106,6 +112,7 @@ impl Error {
             | Self::Forbidden { code }
             | Self::TooManyRequests { code }
             | Self::Conflict { code, .. }
+            | Self::ConflictOn { code, .. }
             | Self::PaymentRequired { code, .. }
             | Self::Validation { code, .. }
             | Self::Field { code, .. } => code,
@@ -116,7 +123,7 @@ impl Error {
 
     pub fn problem(&self) -> Problem {
         let mut problem = Problem::new(self.status(), self.code(), self.public_detail());
-        if let Self::Field { field, .. } = self {
+        if let Self::Field { field, .. } | Self::ConflictOn { field, .. } = self {
             problem.field = Some(field.clone());
         }
         problem
@@ -133,6 +140,7 @@ impl Error {
             | Self::TooManyRequests { .. } => None,
             Self::BadRequest { detail, .. }
             | Self::Conflict { detail, .. }
+            | Self::ConflictOn { detail, .. }
             | Self::PaymentRequired { detail, .. }
             | Self::Validation { detail, .. }
             | Self::Field { detail, .. } => Some(detail.clone()),
@@ -153,7 +161,8 @@ pub struct Problem {
     pub detail: Option<String>,
     /// Stable machine-readable error code, e.g. `not_found`.
     pub code: String,
-    /// The refused section or field, where the route names it, e.g. `s-story.text.sk`.
+    /// The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
+    /// `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
 }

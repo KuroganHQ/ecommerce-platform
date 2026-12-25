@@ -415,8 +415,7 @@ pub async fn create_label(
         match printed.await {
             Ok(l) => label = Some(l),
             Err(e) => {
-                r.failed(&e).await?;
-                return Err(e);
+                return Err(r.failed(e).await?);
             }
         }
         run = Some(r);
@@ -585,8 +584,9 @@ pub async fn withdraw_parcel(
 
 pub(crate) fn parcel_left(shipment: Uuid, parcel: &str, e: &Error) -> Error {
     tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
-    Error::Conflict {
+    Error::ConflictOn {
         code: "parcel_left_at_carrier",
+        field: parcel.to_owned(),
         detail: format!(
             "the label is cancelled here, but the carrier still has the parcel: delete parcel \
              {parcel} in its portal"
