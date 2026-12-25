@@ -1,0 +1,378 @@
+import { Alert, Badge, Button, Card, ConfirmDialog, linkClass, TextField } from "@platform/ui";
+import { A, useLocation } from "@solidjs/router";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createSignal, For, type JSX, onMount, Show } from "solid-js";
+import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
+import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import {
+  type Action,
+  aboutOf,
+  actions,
+  badges,
+  type Field,
+  fieldProblem,
+  helpOf,
+  keepsStored,
+  labelOf,
+  type Module,
+  nameOf,
+  useModules,
+} from "../lib/modules.ts";
+import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
+
+const coverage = (m: Module) =>
+  t("modules.coverage", {
+    countries: EU_COUNTRIES.every((c) => m.countries.includes(c))
+      ? t("modules.wholeEu")
+      : m.countries.map(countryName).join(", "),
+    currencies: m.currencies.join(", "),
+  });
+
+export default function Modules() {
+  const { can } = useMembership();
+  return (
+    <div class="max-w-4xl">
+      <PageHeader title={t("modules.title")} description={t("modules.description")} />
+      <Show when={!can("admin")}>
+        <Alert tone="info" class="mb-4">
+          {t("modules.adminOnly")}
+        </Alert>
+      </Show>
+      <Show when={tenantId()} keyed>
+        {(_shop) => <Groups editable={can("admin")} />}
+      </Show>
+    </div>
+  );
+}
+
+function Groups(props: { editable: boolean }) {
+  const query = useModules();
+  const of = (group: Module["group"]) => query.data?.items.filter((m) => m.group === group) ?? [];
+  const Rows = (rows: { group: Module["group"]; children: (m: () => Module) => JSX.Element }) => (
+    <ul class="divide-y divide-border">
+      <For each={of(rows.group).map((m) => m.key)}>
+        {(key) => (
+          <Show when={of(rows.group).find((m) => m.key === key)}>{(m) => rows.children(m)}</Show>
+        )}
+      </For>
+    </ul>
+  );
+  return (
+    <Show when={query.data} fallback={<QueryState query={query}>{() => null}</QueryState>}>
+      <div class="grid gap-4">
+        <Card
+          labelledBy="module-carriers"
+          padding="none"
+          title={t("modules.carriers")}
+          description={t("modules.carriersDesc")}
+        >
+          <Rows group="delivery">
+            {(m) => <CarrierRow module={m()} editable={props.editable} />}
+          </Rows>
+        </Card>
+        <Card
+          labelledBy="module-payments"
+          padding="none"
+          title={t("modules.payments")}
+          description={t("modules.paymentsDesc")}
+        >
+          <Rows group="payment">
+            {(m) => (
+              <Row module={m()}>
+                <A class={`w-fit text-sm ${linkClass}`} href="/settings/payments">
+                  {t("modules.paymentSettings")}
+                  <span class="sr-only">: {nameOf(m())}</span>
+                </A>
+              </Row>
+            )}
+          </Rows>
+        </Card>
+      </div>
+    </Show>
+  );
+}
+
+function Row(props: {
+  module: Module;
+  ref?: (el: HTMLLIElement) => void;
+  action?: JSX.Element;
+  children?: JSX.Element;
+}) {
+  return (
+    <li ref={props.ref} class="flex flex-col gap-1 px-4 py-3">
+      <div class="flex min-h-control flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 id={`module-${props.module.key}`} class="text-sm font-semibold text-heading">
+            {nameOf(props.module)}
+          </h3>
+          <For each={badges(props.module)}>
+            {(badge) => <Badge tone={badge.tone}>{badge.label}</Badge>}
+          </For>
+        </div>
+        {props.action}
+      </div>
+      <p class="text-sm">{aboutOf(props.module)}</p>
+      <p class="text-sm text-muted-foreground">{coverage(props.module)}</p>
+      {props.children}
+    </li>
+  );
+}
+
+function CarrierRow(props: { module: Module; editable: boolean }) {
+  const qc = useQueryClient();
+  const queryKey = tenantKey("modules");
+  const params = {
+    header: tenantHeader(),
+    path: { carrier: props.module.key as Schemas["CarrierKind"] },
+  };
+  const location = useLocation();
+  const [open, setOpen] = createSignal(false);
+  const [asking, setAsking] = createSignal<"switchOff" | "disconnect">();
+  let row: HTMLLIElement | undefined;
+  let nextButton: HTMLButtonElement | undefined;
+  const name = () => nameOf(props.module);
+  const steps = () => actions(props.module);
+  onMount(() => {
+    if (location.hash === `#module-${props.module.key}`) showSection(`module-${props.module.key}`);
+  });
+
+  const show = async (changed: Module) => {
+    await qc.cancelQueries({ queryKey });
+    qc.setQueryData<Schemas["ModuleList"]>(
+      queryKey,
+      (list) => list && { items: list.items.map((m) => (m.key === changed.key ? changed : m)) },
+    );
+    return changed;
+  };
+  const check = async () =>
+    show(await unwrap(api.POST("/admin/v1/modules/{carrier}/check", { params })));
+  const turn = async (enabled: boolean) =>
+    show(
+      await unwrap(api.PUT("/admin/v1/modules/{carrier}/enabled", { params, body: { enabled } })),
+    );
+  const save = async (settings: Record<string, string>) => {
+    await show(
+      await unwrap(api.PUT("/admin/v1/modules/{carrier}/account", { params, body: { settings } })),
+    );
+    if ((await check()).check?.result === "passed") setOpen(false);
+  };
+  const disconnect = async () => {
+    await unwrap(api.DELETE("/admin/v1/carriers/{carrier}", { params }));
+    setOpen(false);
+    await qc.invalidateQueries({ queryKey });
+  };
+  const work = createMutation(() => ({
+    mutationFn: async (step: { run: () => Promise<unknown>; action: Action }) => step.run(),
+    onSettled: () =>
+      setTimeout(() => {
+        const focus = document.activeElement;
+        if (focus !== document.body && !row?.contains(focus)) return;
+        const field = row?.querySelector<HTMLElement>("[aria-invalid=true], form input");
+        if (!open()) nextButton?.focus();
+        else if (focus?.tagName !== "INPUT") field?.focus();
+      }),
+  }));
+  const busy = (action: Action) => work.isPending && work.variables.action === action;
+
+  const start = (action: Action) => {
+    if (action === "change") setOpen(!open());
+    else if (action === "check") work.mutate({ action, run: check });
+    else if (action === "switchOn") work.mutate({ action, run: () => turn(true) });
+    else {
+      work.reset();
+      setAsking(action);
+    }
+  };
+  const stepLabel = (action: Action) =>
+    t(action === "change" && !props.module.set_up ? "modules.setUp" : `modules.${action}`);
+  const Step = (step: { action: Action; next?: boolean }) => (
+    <Button
+      ref={(el: HTMLButtonElement) => {
+        if (step.next) nextButton = el;
+      }}
+      size={step.next ? "medium" : "small"}
+      category={step.next ? "primary" : "tertiary"}
+      variant={step.next && step.action !== "switchOff" && !open() ? "confirm" : "default"}
+      loading={busy(step.action)}
+      disabled={work.isPending}
+      aria-label={`${stepLabel(step.action)}: ${name()}`}
+      aria-expanded={step.action === "change" ? open() : undefined}
+      onClick={() => start(step.action)}
+    >
+      {stepLabel(step.action)}
+    </Button>
+  );
+  return (
+    <Row
+      ref={(el) => {
+        row = el;
+      }}
+      module={props.module}
+      action={
+        <Show when={props.editable}>
+          <Step action={steps().next} next />
+        </Show>
+      }
+    >
+      <State module={props.module} />
+      <Show when={props.module.enabled}>
+        <A class={`w-fit text-sm ${linkClass}`} href="/settings/shipping">
+          {t("modules.toMethods")}
+        </A>
+      </Show>
+      <Show when={work.error && !refusedField(work.error)}>
+        <Alert tone="error">{errorMessage(work.error)}</Alert>
+      </Show>
+      <Show when={props.editable && steps().others.length}>
+        <div class="-ml-2 flex flex-wrap gap-1">
+          <For each={steps().others}>{(action) => <Step action={action} />}</For>
+        </div>
+      </Show>
+      <Show when={props.editable && open()}>
+        <AccountForm
+          module={props.module}
+          pending={work.isPending}
+          refused={refusedField(work.error)}
+          onSave={(settings) => work.mutate({ action: "change", run: () => save(settings) })}
+          onCancel={() => {
+            setOpen(false);
+            work.reset();
+            row?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+          }}
+        />
+      </Show>
+      <ConfirmDialog
+        open={asking() !== undefined}
+        onOpenChange={(on) => !on && setAsking(undefined)}
+        title={t(asking() === "disconnect" ? "modules.disconnectTitle" : "modules.offTitle", {
+          carrier: name(),
+        })}
+        description={t(asking() === "disconnect" ? "modules.disconnectDesc" : "modules.offDesc", {
+          carrier: name(),
+        })}
+        confirmLabel={t(asking() === "disconnect" ? "modules.disconnect" : "modules.switchOff")}
+        cancelLabel={t("common.cancel")}
+        danger
+        onConfirm={() => {
+          const action = asking() ?? "switchOff";
+          setAsking(undefined);
+          work.mutate({
+            action,
+            run: action === "disconnect" ? disconnect : () => turn(false),
+          });
+        }}
+      />
+    </Row>
+  );
+}
+
+const refusedField = (error: unknown) =>
+  error instanceof ApiError && error.code === "invalid_carrier_account" ? error.field : undefined;
+
+function State(props: { module: Module }) {
+  const on = () => props.module.enabled;
+  const result = (): Schemas["CheckResult"] | "none" | "missing" | undefined => {
+    if (!props.module.set_up) return on() ? "missing" : undefined;
+    return props.module.check?.result ?? "none";
+  };
+  const params = () => ({
+    carrier: nameOf(props.module),
+    date: props.module.check ? formatDateTime(props.module.check.at) : "",
+  });
+  const problem = () => {
+    const r = result();
+    return r === "passed" ? undefined : r;
+  };
+  return (
+    <>
+      <p role="status" class="text-sm empty:hidden">
+        <Show when={result() === "passed"}>
+          {t("modules.result_passed", params())}{" "}
+          {t(on() ? "modules.then_on" : "modules.then_ready")}
+        </Show>
+      </p>
+      <Show when={problem()} keyed>
+        {(r) => (
+          <Alert
+            class="my-1"
+            tone={r === "refused" ? "error" : "warning"}
+            live={r === "unreachable"}
+            title={t(`modules.result_${r}`, params())}
+          >
+            {t(`modules.advice_${r}`, params())}{" "}
+            {t(on() ? "modules.then_still" : "modules.then_blocked")}
+          </Alert>
+        )}
+      </Show>
+    </>
+  );
+}
+
+function AccountForm(props: {
+  module: Module;
+  pending: boolean;
+  refused: string | undefined;
+  onSave: (settings: Record<string, string>) => void;
+  onCancel: () => void;
+}) {
+  const { fields, settings } = props.module;
+  const inputs: Record<string, HTMLInputElement> = {};
+  const [typed, setTyped] = createSignal<Record<string, string>>({ ...settings });
+  const [sent, setSent] = createSignal<Record<string, string>>();
+  const value = (f: Field) => typed()[f.key] ?? "";
+  const problem = (f: Field) => {
+    const before = sent();
+    if (!before) return undefined;
+    if (props.refused === f.key && before[f.key] === value(f)) return t("modules.refusedValue");
+    return fieldProblem(props.module, f, value(f));
+  };
+  const help = (f: Field) =>
+    keepsStored(props.module, f)
+      ? `${helpOf(props.module, f)} ${t("modules.kept")}`
+      : helpOf(props.module, f);
+  onMount(() => inputs[fields[0]?.key ?? ""]?.focus());
+  return (
+    <form
+      noValidate
+      class="flex max-w-xl flex-col gap-4 pt-2 pb-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (props.pending) return;
+        const now = Object.fromEntries(fields.map((f) => [f.key, value(f)]));
+        setSent(now);
+        const wrong = fields.find((f) => fieldProblem(props.module, f, value(f)));
+        if (wrong) inputs[wrong.key]?.focus();
+        else props.onSave(now);
+      }}
+    >
+      <For each={fields}>
+        {(f) => (
+          <TextField
+            ref={(el) => {
+              inputs[f.key] = el;
+            }}
+            label={labelOf(props.module, f)}
+            description={help(f)}
+            type={f.kind}
+            autocomplete={f.kind === "password" ? "new-password" : "off"}
+            required={f.required && !keepsStored(props.module, f)}
+            readOnly={props.pending}
+            value={value(f)}
+            onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
+            error={problem(f)}
+          />
+        )}
+      </For>
+      <div class="flex flex-wrap gap-2">
+        <Button type="submit" variant="confirm" loading={props.pending}>
+          {t("modules.saveAndCheck")}
+        </Button>
+        <Button disabled={props.pending} onClick={() => props.onCancel()}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -26,8 +26,9 @@ type Module = {
   settings: Record<string, string>;
 };
 
-const EU =
-  "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ");
+const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(
+  " ",
+);
 const GOOD = "0123456789abcdef0123456789abcdef";
 const WRONG = "ffffffffffffffffffffffffffffffff";
 const problem = (status: number, code: string, more = {}): Answer => ({
@@ -153,8 +154,7 @@ async function open(
     }
     if (call === "PUT enabled") {
       const { enabled } = body as { enabled: boolean };
-      if (enabled && module.check?.result !== "passed")
-        return problem(409, "carrier_not_checked");
+      if (enabled && module.check?.result !== "passed") return problem(409, "carrier_not_checked");
       module.enabled = enabled;
     }
     return { status: 200, json: module };
@@ -274,4 +274,248 @@ test("a shop without a carrier gets Packeta running by keyboard alone", async ({
     { shop: "a", call: "PUT enabled packeta", body: { enabled: true } },
   ]);
   await expect(page.getByText(GOOD)).toHaveCount(0);
+});
+
+async function fill(page: Page, of: string, values: Record<string, string>) {
+  for (const [label, value] of Object.entries(values)) {
+    await row(page, of).getByLabel(label).click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(value);
+    await expect(row(page, of).getByLabel(label)).toHaveValue(value);
+  }
+}
+const saveAndCheck = (page: Page, of: string) =>
+  row(page, of).getByRole("button", { name: "Save and check" }).click();
+const running = (m: Module, result: Result | null = "passed") =>
+  Object.assign(m, {
+    set_up: true,
+    enabled: true,
+    check: result && { result, at: "2026-12-24T08:00:00Z" },
+    settings: { sender_label: "Old name" },
+  });
+const calls = (server: { calls: { call: string }[] }) => server.calls.map((c) => c.call);
+
+test("a refused account stays open to be corrected, and then passes", async ({ page }) => {
+  await open(page);
+  const packeta = row(page, "Packeta");
+  await button(page, "Set up", "Packeta").click();
+  await fill(page, "Packeta", { "API password": WRONG, Sender: "My shop" });
+  await saveAndCheck(page, "Packeta");
+  await expect(packeta.getByRole("alert")).toContainText("Packeta refused the account");
+  await expect(packeta.getByRole("alert")).toContainText("copy each value again");
+  await expect(packeta.getByText("Refused", { exact: true })).toBeVisible();
+  await expect(button(page, "Switch on", "Packeta")).toHaveCount(0);
+  await expect(packeta.getByLabel("Sender")).toHaveValue("My shop");
+  await expect(packeta.getByLabel("API password")).toBeFocused();
+  await expectAccessible(page, "refused account");
+  await fill(page, "Packeta", { "API password": GOOD });
+  await saveAndCheck(page, "Packeta");
+  await expect(button(page, "Switch on", "Packeta")).toBeFocused();
+  await expect(packeta.getByRole("alert")).toHaveCount(0);
+});
+
+test("a carrier that does not answer reads differently and is checked again", async ({ page }) => {
+  const server = await open(page);
+  const ppl = row(page, "PPL");
+  server.answers = "unreachable";
+  await button(page, "Set up", "PPL").click();
+  await fill(page, "PPL", {
+    "Client ID": "shop-id",
+    "Client secret": "good-secret",
+    Sender: "My shop",
+  });
+  await saveAndCheck(page, "PPL");
+  await expect(ppl.getByRole("alert")).toContainText("PPL could not be reached");
+  await expect(ppl.getByRole("alert")).toContainText("in a few minutes");
+  await expect(ppl.getByText("Not reachable", { exact: true })).toBeVisible();
+  await ppl.getByRole("button", { name: "Cancel" }).click();
+  server.answers = "";
+  await button(page, "Check connection", "PPL").click();
+  await expect(ppl.getByRole("status")).toContainText("PPL accepted the account");
+  await expect(button(page, "Switch on", "PPL")).toBeFocused();
+});
+
+test("a value that cannot be right is explained at its field", async ({ page }) => {
+  const server = await open(page);
+  const password = row(page, "Packeta").getByLabel("API password");
+  await button(page, "Set up", "Packeta").click();
+  await saveAndCheck(page, "Packeta");
+  await expect(password).toHaveAccessibleDescription(/Fill in this field/);
+  await expect(password).toBeFocused();
+  await fill(page, "Packeta", { "API password": GOOD.slice(2), Sender: "My shop" });
+  await saveAndCheck(page, "Packeta");
+  await expect(password).toHaveAccessibleDescription(/needed: 32\. Now there are 30/);
+  expect(server.calls).toEqual([]);
+  await fill(page, "Packeta", { "API password": GOOD.replace("0", "z") });
+  await saveAndCheck(page, "Packeta");
+  await expect(password).toHaveAccessibleDescription(/characters that do not belong there/);
+  await expect(password).toBeFocused();
+  await expect(page.getByRole("main")).not.toContainText("server:");
+  expect(calls(server)).toEqual(["PUT account packeta"]);
+  await page.keyboard.press("End");
+  await page.keyboard.type("1");
+  await expect(password).not.toHaveAccessibleDescription(/do not belong/);
+});
+
+test("a changed account keeps its secret, stays on and is checked at once", async ({ page }) => {
+  const server = await open(page, { before: (shop) => running(shop.packeta) });
+  server.stored["a packeta api_password"] = GOOD;
+  const packeta = row(page, "Packeta");
+  await button(page, "Change the account", "Packeta").click();
+  await expect(packeta.getByLabel("API password")).toHaveValue("");
+  await expect(packeta.getByLabel("API password")).toHaveAccessibleDescription(/empty to keep/);
+  await expect(packeta.getByLabel("Sender")).toHaveValue("Old name");
+  await fill(page, "Packeta", { Sender: "New name" });
+  await saveAndCheck(page, "Packeta");
+  await expect(packeta.getByLabel("Sender")).toHaveCount(0);
+  await expect(packeta.getByText("On", { exact: true })).toBeVisible();
+  expect(server.calls[0]?.body).toEqual({
+    settings: { api_password: "", sender_label: "New name" },
+  });
+  expect(calls(server)).toEqual(["PUT account packeta", "POST check packeta"]);
+});
+
+test("switching off and disconnecting ask once and say what happens", async ({ page }) => {
+  const server = await open(page, { before: (shop) => running(shop.packeta) });
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await button(page, "Switch off", "Packeta").click();
+  await expect(dialog).toContainText("open cart has to choose another delivery");
+  await expect(dialog).toContainText("you can still create their labels");
+  await expectAccessible(page, "switch off");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(server.calls).toEqual([]);
+  await button(page, "Switch off", "Packeta").click();
+  await dialog.getByRole("button", { name: "Switch off" }).click();
+  await expect(button(page, "Switch on", "Packeta")).toBeFocused();
+  await expect(row(page, "Packeta").getByText("Off", { exact: true })).toBeVisible();
+  await button(page, "Switch on", "Packeta").click();
+  await button(page, "Disconnect", "Packeta").click();
+  await expect(dialog).toContainText("also switches Packeta off");
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
+  await expect(button(page, "Set up", "Packeta")).toBeFocused();
+  expect(calls(server)).toEqual(["PUT enabled packeta", "PUT enabled packeta", "DELETE packeta"]);
+});
+
+test("payment methods show what they cover and their state, and lead to their settings", async ({
+  page,
+}) => {
+  await open(page);
+  const payments = page.getByRole("region", { name: "Payment methods" });
+  await expect(payments.getByRole("listitem")).toHaveCount(3);
+  await expect(row(page, "Card (Stripe)")).toContainText("On");
+  await expect(row(page, "Bank transfer")).toContainText("Off");
+  await expect(row(page, "Cash on delivery")).toContainText("Not set up");
+  await expect(row(page, "Bank transfer")).toContainText(
+    "Countries: the whole EU. Currencies: CZK, EUR, PLN.",
+  );
+  await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
+  await expect(payments.getByRole("button")).toHaveCount(0);
+  await expect(
+    payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
+  ).toHaveAttribute("href", "/settings/payments");
+});
+
+test("a shop from before says what is missing while its carriers stay on", async ({ page }) => {
+  await open(page, {
+    before: (shop) => {
+      running(shop.packeta, null);
+      shop.ppl.enabled = true;
+    },
+  });
+  await expect(row(page, "Packeta").getByText("On", { exact: true })).toBeVisible();
+  await expect(row(page, "Packeta").getByText("Not checked", { exact: true })).toBeVisible();
+  await expect(row(page, "Packeta")).toContainText("customers can still choose it");
+  await expect(row(page, "PPL").getByText("On", { exact: true })).toBeVisible();
+  await expect(row(page, "PPL")).toContainText("cannot create labels");
+  await expect(button(page, "Set up", "PPL")).toBeVisible();
+  await expect(button(page, "Switch off", "PPL")).toBeVisible();
+});
+
+test("staff without the right see the state from the old address and change nothing", async ({
+  page,
+}) => {
+  await open(page, {
+    role: "staff",
+    at: "/settings/carriers",
+    before: (shop) => running(shop.packeta),
+  });
+  await expect(page).toHaveURL(/\/settings\/modules$/);
+  await expect(row(page, "Packeta").getByText("On", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Only owners and admins");
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: "Carriers and payments" }),
+  ).toBeVisible();
+});
+
+test("a save that ends after a switch to another shop stays in its own shop", async ({ page }) => {
+  const server = await open(page);
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await button(page, "Set up", "Packeta").click();
+  await fill(page, "Packeta", { "API password": GOOD, Sender: "Shop A" });
+  server.hold = { call: "PUT account", until };
+  await saveAndCheck(page, "Packeta");
+  await expect.poll(() => calls(server)).toEqual(["PUT account packeta"]);
+  await page.getByRole("button", { name: /Shop A/ }).click();
+  await page.getByRole("menuitem", { name: /Shop B/ }).click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
+  release();
+  await expect.poll(() => calls(server)).toEqual(["PUT account packeta", "POST check packeta"]);
+  expect(server.calls.map((c) => c.shop)).toEqual(["a", "a"]);
+  await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
+});
+
+test("typed values survive a failed reload of the page's data", async ({ page, context }) => {
+  const server = await open(page);
+  await button(page, "Set up", "Packeta").click();
+  await fill(page, "Packeta", { "API password": GOOD, Sender: "My shop" });
+  server.refuse = { call: "GET", answer: problem(409, "refused") };
+  const reload = page.waitForResponse((r) => r.url().endsWith("/admin/v1/modules"));
+  await page.clock.install();
+  await page.clock.fastForward(60_000);
+  await context.setOffline(true);
+  await context.setOffline(false);
+  expect((await reload).status()).toBe(409);
+  await page.clock.runFor(1000);
+  await expect(row(page, "Packeta").getByLabel("API password")).toHaveValue(GOOD);
+  await expect(row(page, "Packeta").getByLabel("Sender")).toHaveValue("My shop");
+});
+
+for (const [lang, name, setUp] of [
+  ["cs", "Zásilkovna (Packeta)", "Nastavit"],
+  ["sk", "Packeta", "Nastaviť"],
+  ["en", "Packeta", "Set up"],
+] as const)
+  test(`the page and its form fit a phone and pass axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { lang, before: (shop) => running(shop.ppl, "refused") });
+    await button(page, setUp, name).click();
+    await expect(row(page, name).getByRole("textbox")).toHaveCount(2);
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\./);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `carriers on a phone, ${lang}`);
+  });
+
+test("the shipping methods say that a carrier is off and lead to it", async ({ page }) => {
+  await open(page, { at: "/settings/shipping", before: (shop) => running(shop.ppl) });
+  const method = (kind: string) => page.getByRole("row").filter({ hasText: `By ${kind}` });
+  await expect(method("packeta_pickup")).toContainText("Not offered");
+  await expect(method("packeta_pickup")).toContainText("Packeta is switched off");
+  await expect(method("ppl")).toContainText("Offered");
+  await expect(method("ppl")).not.toContainText("switched off");
+  await expect(method("personal_pickup")).not.toContainText("switched off");
+  await expectAccessible(page, "shipping methods");
+  await method("packeta_pickup").getByRole("link", { name: "Go to Packeta" }).click();
+  await expect(page).toHaveURL(/\/settings\/modules#module-packeta$/);
+  await expect(page.getByRole("heading", { name: "Packeta", exact: true })).toBeFocused();
 });

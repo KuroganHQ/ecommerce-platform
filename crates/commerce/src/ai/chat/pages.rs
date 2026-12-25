@@ -72,7 +72,7 @@ admin_pages! {
     PaymentMethods "payment_methods" "/settings/payments" Staff "payment methods",
     Tax "tax" "/settings/tax" Staff "VAT settings",
     ShippingMethods "shipping_methods" "/settings/shipping" Staff "shipping methods and their prices",
-    Carriers "carriers" "/settings/carriers" Admin "carrier accounts",
+    Carriers "carriers" "/settings/modules" Staff "carriers and payment methods: which are on, set up and checked",
     Emails "emails" "/settings/emails" Admin "log of emails the shop sent, and addresses it never mails",
     EmailBranding "email_branding" "/settings/email-branding" Staff "texts of the emails customers get",
     StaffEmails "staff_emails" "/settings/staff-emails" Staff "who on the team is emailed about new orders and low stock, and the low-stock limit",

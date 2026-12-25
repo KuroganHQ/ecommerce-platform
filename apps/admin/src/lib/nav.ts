@@ -232,10 +232,10 @@ export const sections: readonly NavSection[] = [
         min: "staff",
       },
       {
-        href: "/settings/carriers",
+        href: "/settings/modules",
         chatPage: "carriers",
-        label: "fulfillment.carriers",
-        min: "admin",
+        label: "modules.title",
+        min: "staff",
       },
     ],
   },

@@ -87,7 +87,7 @@ describe("the menu a role sees", () => {
         ],
       ],
       ["payments", ["/settings/payments", "/settings/tax"]],
-      ["shipping", ["/settings/shipping", "/settings/carriers"]],
+      ["shipping", ["/settings/shipping", "/settings/modules"]],
       ["emails", ["/settings/emails", "/settings/email-branding", "/settings/staff-emails"]],
       ["team", ["/staff", "/audit-log", "/data/privacy"]],
       ["integrations", ["/feeds", "/settings/ad-tracking", "/settings/webhooks"]],
@@ -100,7 +100,7 @@ describe("the menu a role sees", () => {
     expect(outline("settings", staff)).toEqual({
       shop: ["/settings/brand", "/markets", "/settings/domains", "/content/legal"],
       payments: ["/settings/payments", "/settings/tax"],
-      shipping: ["/settings/shipping"],
+      shipping: ["/settings/shipping", "/settings/modules"],
       emails: ["/settings/email-branding", "/settings/staff-emails"],
       integrations: ["/feeds"],
       assistant: ["/settings/ai"],
@@ -130,9 +130,9 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
-      /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/payments
+      /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
       /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
-    admin: `/experiments /imports /data/imports /data/privacy /settings/carriers /settings/emails
+    admin: `/experiments /imports /data/imports /data/privacy /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
   };
   const pages = sections.flatMap((s) => s.pages);
