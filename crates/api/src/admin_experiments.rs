@@ -212,8 +212,8 @@ async fn stop_experiment(
 }
 
 /// Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes
-/// its theme revision or its look or stores its hero copy, and stops the experiment if it still runs. An
-/// experiment promoted before is returned as it is.
+/// its theme revision or look, or stores its hero copy, and stops the experiment if it still
+/// runs. An experiment promoted before is returned as it is.
 #[utoipa::path(
     post,
     path = "/admin/v1/experiments/{id}/promote",
