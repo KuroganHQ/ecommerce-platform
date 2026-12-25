@@ -5218,7 +5218,7 @@ export const cs: Dictionary = {
     toMethods: "Způsoby dopravy a ceny",
     offTitle: "Vypnout dopravce {{carrier}}?",
     offDesc:
-      "Zákazníci si dopravce {{carrier}} už nevyberou. Kdo ho má v otevřeném košíku, musí zvolit jinou dopravu. Hotové objednávky zůstanou, jak jsou: dál k nim vytvoříte štítky a uvidíte, kde zásilky jsou. Účet zůstane uložený.",
+      "Zákazníci si dopravce {{carrier}} už nevyberou. Kdo ho má v otevřeném košíku, musí zvolit jinou dopravu. Hotové objednávky zůstanou, jak jsou. Štítky k nim vytvoříte a pohyb zásilek uvidíte, dokud tu má dopravce funkční účet.",
     disconnectTitle: "Odpojit dopravce {{carrier}}?",
     disconnectDesc:
       "Uložený účet se smaže a dopravce {{carrier}} se zároveň vypne, takže si ho zákazníci už nevyberou. Hotové objednávky zůstanou, ale dokud účet znovu nenastavíte, nevytvoříte k nim štítky ani neuvidíte, kde zásilky jsou.",

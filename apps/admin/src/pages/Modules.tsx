@@ -171,9 +171,10 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       setTimeout(() => {
         const focus = document.activeElement;
         if (focus !== document.body && !row?.contains(focus)) return;
-        const field = row?.querySelector<HTMLElement>("[aria-invalid=true], form input");
+        const refused = row?.querySelector<HTMLElement>("[aria-invalid=true]");
         if (!open()) nextButton?.focus();
-        else if (focus?.tagName !== "INPUT") field?.focus();
+        else if (refused) refused.focus();
+        else if (focus?.tagName !== "INPUT") row?.querySelector<HTMLElement>("form input")?.focus();
       }),
   }));
   const busy = (action: Action) => work.isPending && work.variables.action === action;

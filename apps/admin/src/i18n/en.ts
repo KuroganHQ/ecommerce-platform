@@ -5252,7 +5252,7 @@ export const en = {
     toMethods: "Shipping methods and prices",
     offTitle: "Switch off {{carrier}}?",
     offDesc:
-      "Customers can no longer choose {{carrier}}. Whoever has it in an open cart has to choose another delivery. Orders already placed stay as they are: you can still create their labels and track their parcels. The account stays saved.",
+      "Customers can no longer choose {{carrier}}. Whoever has it in an open cart has to choose another delivery. Orders already placed stay as they are. You can create their labels and track their parcels as long as {{carrier}} has a working account here.",
     disconnectTitle: "Disconnect {{carrier}}?",
     disconnectDesc:
       "This deletes the saved account and also switches {{carrier}} off, so customers can no longer choose it. Orders already placed stay, but you cannot create their labels or track their parcels until you set up the account again.",
