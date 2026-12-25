@@ -249,15 +249,26 @@ test("cash on delivery paid in the shop: staff read that the courier still colle
   await expect(markAsPaid).toBeVisible();
   await expect(courier).toHaveCount(0);
 
+  await admin.evaluate(() => {
+    new MutationObserver(() => {
+      const region = document.querySelector("[role=dialog] [role=status]");
+      if (region) document.body.dataset.regionCameWith ??= region.textContent ?? "";
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await markAsPaid.click();
   const dialog = admin.getByRole("dialog");
+  const readOut = dialog.getByRole("status");
   await expect(dialog.getByLabel("Who has the money")).toHaveValue("merchant");
+  await expect(dialog).not.toContainText("paid on delivery");
+  await expect(readOut).toContainText(`The courier will still collect ${adminMoney(o.total)}`);
+  expect(await admin.evaluate(() => document.body.dataset.regionCameWith)).toBe("");
   await expect(courier).toBeVisible();
   await expect(dialog.getByText(/cancel the label and create a new one/)).toBeVisible();
   await expectAccessible(admin, "mark as paid with an open label");
   await dialog.getByLabel("Who has the money").selectOption("carrier");
-  await expect(courier).toHaveCount(0);
+  await expect(readOut).toBeEmpty();
   await dialog.getByLabel("Who has the money").selectOption("merchant");
+  await expect(readOut).toContainText("The courier will still collect");
   await dialog.getByLabel("How the customer paid").selectOption("card");
   await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
   await expect(dialog).toHaveCount(0);
