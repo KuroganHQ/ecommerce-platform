@@ -7,6 +7,7 @@ use platform::Error;
 use platform::db::TenantTx;
 use uuid::Uuid;
 
+use super::events::{Message, Processed};
 use super::{Intent, MethodKind, Payments, RefundStatus, stripe};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,11 +64,26 @@ impl MethodKind {
 }
 
 impl ProviderKind {
+    pub const ALL: [Self; 1] = [Self::Stripe];
+
     /// Stored with refunds, events and activity.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
         }
+    }
+
+    pub(crate) fn parse(s: &str) -> Result<Self, Error> {
+        Self::ALL
+            .into_iter()
+            .find(|p| p.as_str() == s)
+            .ok_or_else(|| Error::Internal(format!("unknown payment provider {s}")))
+    }
+
+    pub(crate) fn methods(self) -> Vec<String> {
+        let own = MethodKind::ALL.into_iter();
+        let own = own.filter(|m| m.provider() == Some(self));
+        own.map(|m| m.as_str().to_owned()).collect()
     }
 
     pub(crate) fn name(self) -> &'static str {
@@ -87,6 +103,27 @@ impl ProviderKind {
                 .await?
                 .map(Connection::Stripe),
         })
+    }
+
+    /// The shop a message belongs to, by the account it names.
+    pub(crate) async fn tenant_of(
+        self,
+        db: &sqlx::PgPool,
+        account: &str,
+    ) -> Result<Option<Uuid>, Error> {
+        match self {
+            Self::Stripe => stripe::tenant_of(db, account).await,
+        }
+    }
+
+    pub(crate) async fn apply(
+        self,
+        tx: &mut TenantTx,
+        message: &Message,
+    ) -> Result<Processed, Error> {
+        match self {
+            Self::Stripe => stripe::apply(tx, message).await,
+        }
     }
 
     /// Why new payments cannot be taken now.

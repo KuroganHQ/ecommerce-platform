@@ -22,9 +22,8 @@ mod simulator;
 pub use account::{StripeAccount, account, refresh_account, start_onboarding};
 pub use client::Stripe;
 pub(super) use connection::Connection;
-pub(super) use connection::refund_status;
 pub use events::receive;
-pub(super) use events::{apply, text};
+pub(super) use events::{apply, tenant_of};
 pub use simulator::{simulate_account, simulate_payment};
 
 pub use super::events::{Processed, process_event};

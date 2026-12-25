@@ -98,7 +98,7 @@ fn payout((reference, status): (String, String)) -> Payout {
 }
 
 /// Stripe's refund states.
-pub(crate) fn refund_status(s: &str) -> RefundStatus {
+pub(super) fn refund_status(s: &str) -> RefundStatus {
     match s {
         "succeeded" => RefundStatus::Succeeded,
         "failed" | "canceled" => RefundStatus::Failed,

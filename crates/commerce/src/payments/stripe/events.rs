@@ -1,15 +1,20 @@
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
-use super::account::{StripeAccount, account, store_account_state};
+use super::account::{account, store_account_state};
 use super::client::Stripe;
+use super::connection::refund_status;
 use crate::audit;
 use crate::orders::{self, status::PaymentCommand};
-use crate::payments;
-use crate::payments::events::{EVENT_JOB, Processed, apply_intent, apply_refund_object};
+use crate::payments::events::{
+    Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported, store,
+};
+use crate::payments::provider::ProviderKind;
+use crate::payments::{self, Outcome};
 
 #[derive(Deserialize)]
 struct Envelope {
@@ -44,45 +49,43 @@ pub async fn receive(
             detail: "invalid event id or type".into(),
         });
     }
-    let mut tx = db.begin().await?;
-    let stored = sqlx::query_scalar!(
-        "INSERT INTO platform.provider_events (provider, event_id, type, account, livemode, payload)
-         VALUES ('stripe', $1, $2, $3, $4, $5)
-         ON CONFLICT (provider, event_id) DO NOTHING
-         RETURNING id",
-        env.id,
-        env.kind,
-        env.account.as_deref().map(|a| a.chars().take(255).collect::<String>()),
-        env.livemode,
-        payload
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some(id) = stored else {
-        tx.commit().await?;
-        return Ok(false);
+    let message = Message {
+        id: env.id,
+        kind: env.kind,
+        account: env.account,
+        livemode: env.livemode,
+        payload,
     };
-    let mut job = platform::queue::NewJob::new(EVENT_JOB, json!({ "id": id }));
-    job.idempotency_key = Some(format!("provider_event:{id}"));
-    platform::queue::enqueue(&mut *tx, &job).await?;
-    tx.commit().await?;
-    Ok(true)
+    store(db, ProviderKind::Stripe, message).await
 }
 
-pub(crate) fn text<'a>(v: &'a Value, field: &str) -> Option<&'a str> {
+pub(crate) async fn tenant_of(db: &sqlx::PgPool, account: &str) -> Result<Option<Uuid>, Error> {
+    let tenant = sqlx::query_scalar!("SELECT platform.stripe_account_tenant($1)", account);
+    Ok(tenant.fetch_one(db).await?)
+}
+
+fn our_id(v: &Value, pointer: &str) -> Option<Uuid> {
+    v.pointer(pointer)?.as_str()?.parse().ok()
+}
+
+pub(super) fn text<'a>(v: &'a Value, field: &str) -> Option<&'a str> {
     v.get(field).and_then(Value::as_str)
 }
 
-pub(crate) async fn apply(
-    tx: &mut TenantTx,
-    kind: &str,
-    acc: &StripeAccount,
-    object: &Value,
-) -> Result<Processed, Error> {
-    match kind {
+pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Processed, Error> {
+    let acc = account(tx).await?.ok_or(Error::NotFound)?;
+    if Some(acc.account_id.as_str()) != message.account.as_deref() {
+        return Ok(Processed::Rejected("account mismatch".into()));
+    }
+    if acc.livemode != message.livemode {
+        return Ok(Processed::Rejected("livemode mismatch".into()));
+    }
+    let object = message.payload.pointer("/data/object");
+    let object = object.unwrap_or(&Value::Null);
+    match message.kind.as_str() {
         "payment_intent.succeeded"
         | "payment_intent.payment_failed"
-        | "payment_intent.canceled" => apply_intent(tx, kind, object).await,
+        | "payment_intent.canceled" => apply_intent(tx, &message.kind, object).await,
         "charge.refunded" => apply_refund(tx, object).await,
         "refund.created" | "refund.updated" | "refund.failed" | "charge.refund.updated" => {
             apply_refund_object(tx, object).await
@@ -112,6 +115,36 @@ pub(crate) async fn apply(
         }
         other => Ok(Processed::Ignored(format!("unhandled type {other}"))),
     }
+}
+
+async fn apply_intent(tx: &mut TenantTx, kind: &str, pi: &Value) -> Result<Processed, Error> {
+    if text(pi, "object") != Some("payment_intent") {
+        return Ok(Processed::Rejected("not a payment_intent".into()));
+    }
+    let Some(attempt_id) = our_id(pi, "/metadata/attempt_id") else {
+        return Ok(Processed::Rejected("no attempt in metadata".into()));
+    };
+    let Some(amount_minor) = pi.get("amount").and_then(Value::as_i64) else {
+        return Ok(Processed::Rejected("no amount".into()));
+    };
+    let outcome = if kind == "payment_intent.succeeded" {
+        let received = pi.get("amount_received").and_then(Value::as_i64);
+        if received.is_some_and(|r| r != amount_minor) {
+            return Ok(Processed::Rejected("amount received mismatch".into()));
+        }
+        Outcome::Succeeded
+    } else {
+        Outcome::Failed
+    };
+    let report = PaymentReport {
+        kind,
+        attempt_id,
+        payment: text(pi, "id").unwrap_or_default(),
+        amount_minor,
+        currency: text(pi, "currency").unwrap_or_default(),
+        outcome,
+    };
+    payment_reported(tx, ProviderKind::Stripe, report).await
 }
 
 async fn apply_refund(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Error> {
@@ -181,4 +214,31 @@ async fn apply_refund(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Er
         "refunded {refunded} of {}",
         a.amount_minor + others.iter().map(|p| p.limit()).sum::<i64>()
     )))
+}
+
+async fn apply_refund_object(tx: &mut TenantTx, re: &Value) -> Result<Processed, Error> {
+    if text(re, "object") != Some("refund") {
+        return Ok(Processed::Rejected("not a refund".into()));
+    }
+    let (Some(reference), Some(payment)) = (text(re, "id"), text(re, "payment_intent")) else {
+        return Ok(Processed::Rejected(
+            "refund without id or payment intent".into(),
+        ));
+    };
+    let Some(amount_minor) = re.get("amount").and_then(Value::as_i64).filter(|a| *a > 0) else {
+        return Ok(Processed::Rejected("refund without amount".into()));
+    };
+    let report = RefundReport {
+        refund_id: our_id(re, "/metadata/refund_id"),
+        reference,
+        payment,
+        amount_minor,
+        currency: text(re, "currency").unwrap_or_default(),
+        status: refund_status(text(re, "status").unwrap_or("pending")),
+        made_at: re
+            .get("created")
+            .and_then(Value::as_i64)
+            .and_then(|seconds| DateTime::from_timestamp(seconds, 0)),
+    };
+    refund_reported(tx, ProviderKind::Stripe, report).await
 }
