@@ -485,12 +485,10 @@ pub async fn check(
 }
 
 pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
-    sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
+    let keys = sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
         .fetch_all(&mut **tx)
-        .await?
-        .iter()
-        .map(|c| parse_kind(c))
-        .collect()
+        .await?;
+    Ok(keys.iter().filter_map(|key| known(key)).collect())
 }
 
 pub async fn set_enabled(
@@ -551,7 +549,8 @@ pub async fn states(
         .fetch_all(&mut **tx)
         .await?
         .into_iter()
-        .map(|r| {
+        .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
+        .map(|(carrier, r)| {
             let check = match (r.check_result, r.checked_at) {
                 (Some(result), Some(at)) => Some(AccountCheck {
                     result: CheckResult::parse(&result)?,
@@ -560,7 +559,7 @@ pub async fn states(
                 _ => None,
             };
             let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
-            Ok((parse_kind(&r.carrier)?, (check, settings)))
+            Ok((carrier, (check, settings)))
         })
         .collect()
 }
@@ -678,9 +677,12 @@ impl Carriers {
     }
 }
 
-/// Carrier kind from a stored name.
-pub fn parse_kind(s: &str) -> Result<CarrierKind, Error> {
-    CarrierKind::parse(s).ok_or_else(|| Error::Internal(format!("unknown carrier {s}")))
+fn known(key: &str) -> Option<CarrierKind> {
+    let carrier = CarrierKind::parse(key);
+    if carrier.is_none() {
+        tracing::warn!(key, "stored carrier is not known to this version");
+    }
+    carrier
 }
 
 /// Reads a response body up to `max` bytes (larger answers are refused while streaming, never
