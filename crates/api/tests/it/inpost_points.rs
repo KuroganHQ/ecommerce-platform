@@ -313,6 +313,21 @@ async fn a_silent_inpost_sells_only_a_point_somebody_has_seen(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_silent_inpost_does_not_hold_up_the_label_to_a_point(db: PgPool) {
+    let p = Points::ready(db).await;
+    let (status, body) = p.c.place(&p.phone_order(LOCKER).await, "phone").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["order_id"].as_str().unwrap();
+    let asked = p.asked().len();
+    p.c.next("points", Next::RequestLost);
+    let path = format!("/admin/v1/orders/{id}/shipment");
+    let made = p.c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    assert_eq!(p.asked().len(), asked + 1);
+    assert_eq!(p.sent()["custom_attributes"]["target_point"], LOCKER);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_shop_without_its_account_offers_no_search(db: PgPool) {
     let p = Points::ready(db).await;
     let cart = p.cart(Value::Null).await;

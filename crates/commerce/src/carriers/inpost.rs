@@ -584,6 +584,35 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_purchase_cut_off_before_its_answer_may_be_paid() {
+        let sent = std::sync::Arc::new(tokio::sync::Notify::new());
+        let buys = sent.clone();
+        let offer =
+            json!({"status": "offer_selected", "selected_offer": {"id": 7, "status": "selected"}});
+        let router = axum::Router::new()
+            .route("/v1/shipments/1", axum::routing::get(axum::Json(offer)))
+            .route(
+                "/v1/shipments/1/buy",
+                axum::routing::post(async move || {
+                    buys.notify_one();
+                    std::future::pending::<()>().await;
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let other = || "http://127.0.0.1:1".to_owned();
+        let c = Carriers::new(other(), other(), other(), other(), url, other(), None).unwrap();
+
+        let (s, mut maybe_bought, mut seen) = (Settings::default(), false, None);
+        tokio::select! {
+            _ = pay_and_load(&c, &s, "1", &mut maybe_bought, &mut seen) => panic!("not answered"),
+            () = sent.notified() => {}
+        }
+        assert!(maybe_bought);
+    }
+
     #[test]
     fn only_unpaid_cash_on_delivery_without_an_offer_misses_a_bank_account() {
         let code = |status: &str, cod: Value, transactions: Value| {
