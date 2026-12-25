@@ -262,12 +262,12 @@ export function SectionFields(
   },
 ) {
   const s = () => props.section;
-  const texts = (fields: TextName[], empty?: string) => (
+  const SectionTexts = (part: { fields: TextName[]; empty?: string }) => (
     <TextsByLanguage
       {...props}
-      fields={fields}
+      fields={part.fields}
       texts={(field) => s()[field as keyof SectionForm] as Texts}
-      empty={() => empty}
+      empty={() => part.empty}
       onChange={(field, next) => props.onChange({ [field]: next })}
     />
   );
@@ -276,18 +276,18 @@ export function SectionFields(
       <Switch>
         <Match when={s().type === "categories"}>
           <CategoryFields {...props} />
-          {texts(["heading"], t("homePage.ownHeading"))}
+          <SectionTexts fields={["heading"]} empty={t("homePage.ownHeading")} />
         </Match>
         <Match when={s().type === "products"}>
           <ProductFields {...props} />
-          {texts(["heading"], t("homePage.ownHeading"))}
+          <SectionTexts fields={["heading"]} empty={t("homePage.ownHeading")} />
         </Match>
         <Match when={s().type === "for_you"}>
           <p class="text-sm">{t("homePage.forYouHint")}</p>
         </Match>
         <Match when={s().type === "blog"}>
           <p class="text-sm">{t("homePage.blogHint")}</p>
-          {texts(["heading"], t("homePage.ownHeading"))}
+          <SectionTexts fields={["heading"]} empty={t("homePage.ownHeading")} />
         </Match>
         <Match when={s().type === "text_picture"}>
           <PictureFields picture={s()} problem={props.problem} onChange={props.onChange} />
@@ -303,7 +303,7 @@ export function SectionFields(
               onChange={(imageSide) => props.onChange({ imageSide })}
             />
           </Show>
-          {texts(["heading", "text", ...describes(s()), "label"])}
+          <SectionTexts fields={["heading", "text", ...describes(s()), "label"]} />
           <div data-field="href">
             <TextField
               label={t("homePage.href")}

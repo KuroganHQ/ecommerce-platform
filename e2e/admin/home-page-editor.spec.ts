@@ -1,4 +1,4 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { expectAccessible, tooWide } from "./support.ts";
 
 const SHOPS = ["0193d1f0-0000-7000-8000-000000000001", "0193d1f0-0000-7000-8000-000000000002"];
@@ -25,6 +25,7 @@ interface Shop {
   test?: { id: string; name: string };
   picture?: "processing" | "ready";
   categories?: { id: string; name: string }[];
+  products?: string[];
   saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
@@ -103,6 +104,10 @@ async function open(page: Page, shops: Shop[]) {
             children: [],
             translations: [{ locale: "cs", name, slug: id }],
           })),
+        });
+      case "GET /products":
+        return json({
+          items: (s.products ?? []).map((id, i) => ({ id, name: { cs: `Product ${i + 1}` } })),
         });
       case "GET /assets":
         return json({
@@ -440,6 +445,132 @@ test("a banner text that waits for the end of a test is not left without a word"
   expect(await asks()).toBe(true);
   await page.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(page.getByText("The last change of the home page was not saved.")).toBeVisible();
+});
+
+test("every text field takes a whole text, letter by letter, and keeps the focus", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const s = shop("Demo");
+  s.picture = "ready";
+  const image = { asset_id: CZ, alt: {} };
+  const story = { type: "text_picture", heading: { cs: "x" }, text: { cs: "x" } };
+  s.live = {
+    hero: { title: { cs: "Demo" }, image } as Content["hero"],
+    sections: [
+      { id: "categories", type: "categories", layout: "large" },
+      { id: "featured", type: "products", layout: "row", source: { kind: "automatic" } },
+      { id: "home-blog", type: "blog" },
+      { id: "s-picture", ...story, image },
+      { id: "s-plain", ...story },
+    ],
+  };
+  await open(page, [s]);
+  const fields = {
+    hero: 4,
+    categories: 1,
+    featured: 1,
+    "home-blog": 1,
+    "s-picture": 5,
+    "s-plain": 4,
+  };
+  for (const [id, count] of Object.entries(fields)) {
+    const section = page.locator(`[data-section="${id}"]`);
+    await section.locator("button[aria-expanded]").first().click();
+    const boxes = section.getByRole("textbox");
+    for (const language of ["Czech", "Slovak"]) {
+      await section.getByRole("tab", { name: language }).click();
+      await expect(boxes, `${id}, ${language}`).toHaveCount(count);
+      for (let i = 0; i < count; i++) {
+        const box = boxes.nth(i);
+        const where = `${id}, ${language}, field ${i + 1}`;
+        await box.fill("");
+        await box.evaluate((el) => {
+          el.dataset.same = "yes";
+        });
+        await page.keyboard.type(`Příběh ${i}`);
+        await expect.soft(box, where).toHaveValue(`Příběh ${i}`);
+        await expect.soft(box, where).toBeFocused();
+        await expect.soft(box, where).toHaveAttribute("data-same", "yes");
+      }
+    }
+  }
+  await expect(saved(page)).toHaveText(SAVED);
+  const both = (i: number) => ({ cs: `Příběh ${i}`, sk: `Příběh ${i}` });
+  expect.soft(last(s)?.hero).toEqual({
+    title: both(0),
+    subtitle: both(1),
+    cta: both(2),
+    image: { asset_id: CZ, alt: both(3) },
+  });
+  expect.soft(last(s)?.sections).toMatchObject([
+    { heading: both(0) },
+    { heading: both(0) },
+    { heading: both(0) },
+    {
+      heading: both(0),
+      text: both(1),
+      image: { asset_id: CZ, alt: both(2) },
+      button: { label: both(3), href: "Příběh 4" },
+    },
+    { heading: both(0), text: both(1), button: { label: both(2), href: "Příběh 3" } },
+  ]);
+});
+
+test("every choice in a section keeps the keyboard focus", async ({ page }) => {
+  const s = shop("Demo");
+  s.categories = [{ id: nextId(), name: "Tašky" }];
+  s.products = [nextId(), nextId()];
+  s.live.sections.push({
+    id: "s-a",
+    type: "text_picture",
+    heading: { cs: "x" },
+    text: { cs: "x" },
+    image: { asset_id: CZ, alt: { cs: "x" } },
+  });
+  s.picture = "ready";
+  await open(page, [s]);
+  const keeps = async (control: Locator, key: string) => {
+    await control.focus();
+    await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    await expect.soft(control).toBeFocused();
+  };
+  const products = page.locator('[data-section="featured"]');
+  await products.locator("button[aria-expanded]").first().click();
+  await products.getByRole("radio", { name: "Row" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.soft(products.getByRole("radio", { name: "Grid" })).toBeFocused();
+  await products.getByLabel("Which products").focus();
+  await products.getByLabel("Which products").selectOption("category");
+  await expect.soft(products.getByLabel("Which products")).toBeFocused();
+  await products.getByLabel("Which products").selectOption("picked");
+  await expect.soft(products.getByLabel("Which products")).toBeFocused();
+  await keeps(products.getByRole("checkbox", { name: "Product 1" }), "Space");
+  await keeps(products.getByRole("checkbox", { name: "Product 2" }), "Space");
+  await products.getByRole("searchbox").focus();
+  await page.keyboard.type("Pro");
+  await expect.soft(products.getByRole("searchbox")).toHaveValue("Pro");
+  await expect.soft(products.getByRole("searchbox")).toBeFocused();
+  await keeps(products.getByRole("checkbox", { name: "Slovakia" }), "Space");
+  const story = page.locator('[data-section="s-a"]');
+  await story.locator("button[aria-expanded]").first().click();
+  await story.getByRole("radio", { name: "Right" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.soft(story.getByRole("radio", { name: "Left" })).toBeFocused();
+  await keeps(story.getByRole("checkbox", { name: "Only decoration" }), "Space");
+  await keeps(story.getByRole("checkbox", { name: "Slovakia" }), "Space");
+  await expect(saved(page)).toHaveText(SAVED);
+  expect.soft(last(s)?.sections[1]).toMatchObject({
+    layout: "grid",
+    source: { kind: "picked", product_ids: s.products },
+    markets: [CZ],
+  });
+  expect.soft(last(s)?.sections.at(-1)).toMatchObject({
+    image_side: "left",
+    image: { decorative: true },
+    markets: [CZ],
+  });
 });
 
 test("leaving while the last save is under way says nothing when it arrives", async ({ page }) => {
