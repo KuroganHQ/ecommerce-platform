@@ -25,6 +25,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
+import { type Beside, useBeside } from "../lib/beside.ts";
 import { firstContent, refusal } from "../lib/content-api.ts";
 import {
   inState,
@@ -38,6 +39,7 @@ import {
 } from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput, toLocalInput } from "../lib/money.ts";
+import type { PagePlace, PageTitle } from "../lib/preview-place.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { STATE_TONE } from "./ContentPages.tsx";
@@ -116,7 +118,14 @@ export default function ContentEditor() {
   );
 }
 
-export function PageEditor(props: { id: string | undefined; blog: boolean }) {
+interface PageBeside extends Omit<Beside<PagePlace>, "onSaved"> {
+  onSaved: (slug: string | undefined) => void;
+  locale: string;
+  address: string;
+  onTitle: (title: PageTitle | undefined) => void;
+}
+
+export function PageEditor(props: { id: string | undefined; blog: boolean; beside?: PageBeside }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const blog = () => props.blog;
@@ -125,7 +134,10 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
     status: "draft",
     translations: CONTENT_LOCALES.map((locale) => ({ locale, title: "", slug: "", blocks: [] })),
   });
+  let form: HTMLFormElement | undefined;
   const [draft, setDraft] = createSignal(blank()),
+    [untouched, setUntouched] = createSignal(draft()),
+    [arranged, setArranged] = createSignal(false),
     [loaded, setLoaded] = createSignal(""),
     [error, setError] = createSignal<string>(),
     [locale, setLocale] = createSignal("cs");
@@ -142,6 +154,8 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
         ),
       ],
     });
+    setUntouched(draft());
+    setArranged(false);
     setEditedSlugs(new Set(p.translations.map((tr) => tr.locale)));
   };
   createEffect(() => {
@@ -208,6 +222,9 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
     },
     onSuccess: async ({ result, key, detailKey, destination }, sent) => {
       qc.setQueryData([...detailKey, result.id], result);
+      props.beside?.onSaved(
+        result.translations.find((tr) => tr.locale === props.beside?.locale)?.slug,
+      );
       creation.done();
       if (alive && !destination && draft() === sent) load(result);
       await qc.invalidateQueries({ queryKey: key });
@@ -237,6 +254,29 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
   };
   const scheduled = () => pageState(draft()) === "scheduled";
   const saved = () => (page.data?.id === props.id ? page.data : undefined);
+  useBeside(() => props.beside, {
+    ready: () => Boolean(props.id && loaded().includes(props.id)),
+    unsaved: () => draft() !== untouched(),
+    goTo: ({ part, block, of }) => {
+      const shown = CONTENT_LOCALES.find((l) => l === props.beside?.locale);
+      if (shown) setLocale(shown);
+      const known =
+        !arranged() &&
+        saved()?.translations.find((tr) => tr.locale === shown)?.blocks?.length === of;
+      const at = part ? `[data-part="${part}"]` : known && `[data-block="${block}"]`;
+      if (at)
+        form
+          ?.querySelector<HTMLElement>(`${at} :is(input, textarea, select, [contenteditable])`)
+          ?.focus();
+    },
+  });
+  createEffect(() => {
+    if (!props.beside) return;
+    const { locale: shown, address, onTitle } = props.beside;
+    const text = translation(shown).title.trim();
+    const before = saved()?.translations.find((tr) => tr.locale === shown)?.title;
+    onTitle(text ? { id: address, part: "heading", text, changed: text !== before } : undefined);
+  });
   const saveLabel = () => {
     const effect = saveEffect(savedState(), pageState(draft()));
     if (effect === "updateLive" && blog()) return t("content.save.updateLiveArticle");
@@ -258,6 +298,7 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
   const editor = () => (
     <form
       id="content-form"
+      ref={form}
       class="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]"
       onSubmit={(e) => {
         e.preventDefault();
@@ -313,21 +354,27 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
                       )}
                     />
                   </Show>
-                  <TextField
-                    label={t("content.title")}
-                    maxLength={200}
-                    value={translation(l).title}
-                    onChange={(title) =>
-                      update(l, {
-                        title,
-                        ...(!editedSlugs().has(l) ? { slug: slugify(title) } : {}),
-                      })
-                    }
-                  />
+                  <div data-part="title">
+                    <TextField
+                      label={t("content.title")}
+                      maxLength={200}
+                      value={translation(l).title}
+                      onChange={(title) =>
+                        update(l, {
+                          title,
+                          ...(!editedSlugs().has(l) ? { slug: slugify(title) } : {}),
+                        })
+                      }
+                    />
+                  </div>
                   <Show when={blog()}>{excerpt(l)}</Show>
                   <BlockEditor
                     blocks={translation(l).blocks ?? []}
                     onChange={(blocks) => update(l, { blocks })}
+                    onArrange={(blocks) => {
+                      setArranged(true);
+                      update(l, { blocks });
+                    }}
                   />
                   <section
                     aria-label={t("content.seo")}
@@ -421,15 +468,17 @@ export function PageEditor(props: { id: string | undefined; blog: boolean }) {
           </div>
         </Card>
         <Show when={blog()}>
-          <Card>
-            <ContentAsset
-              label={t("content.cover")}
-              value={draft().image_asset_id ?? ""}
-              onChange={(image_asset_id) =>
-                setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
-              }
-            />
-          </Card>
+          <div data-part="image">
+            <Card>
+              <ContentAsset
+                label={t("content.cover")}
+                value={draft().image_asset_id ?? ""}
+                onChange={(image_asset_id) =>
+                  setDraft((d) => ({ ...d, image_asset_id: image_asset_id || null }))
+                }
+              />
+            </Card>
+          </div>
         </Show>
       </aside>
       <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:col-span-2">

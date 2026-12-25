@@ -418,7 +418,12 @@ export function ThemeAiEditor(props: {
   const [selected, setSelected] = createSignal<string>();
   const [error, setError] = createSignal<unknown>();
   let form: HTMLFormElement | undefined;
-  const focusPrompt = () => requestAnimationFrame(() => form?.querySelector("textarea")?.focus());
+  const focusPrompt = () =>
+    requestAnimationFrame(() => {
+      const prompt = form?.querySelector("textarea");
+      prompt?.focus();
+      prompt?.setSelectionRange(prompt.value.length, prompt.value.length);
+    });
   createEffect(() => {
     const handedOver = designRequest();
     if (!handedOver) return;

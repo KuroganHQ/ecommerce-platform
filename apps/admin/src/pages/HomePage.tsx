@@ -13,7 +13,7 @@ import {
   SelectField,
   showToast,
 } from "@platform/ui";
-import { A, useNavigate } from "@solidjs/router";
+import { A, useBeforeLeave, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   type Accessor,
@@ -29,6 +29,7 @@ import {
 } from "solid-js";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { assetsQuery } from "../components/ContentAsset.tsx";
+import { type BesidePlace, EditorBeside, sameEditor } from "../components/home/EditorBeside.tsx";
 import {
   detailOf,
   headingOf,
@@ -43,6 +44,7 @@ import { RowMenu } from "../components/Row.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
 import { PreviewFrame } from "../components/theme/Preview.tsx";
 import { formatDateTime, languageName, t } from "../i18n/index.ts";
+import { useAiUsage } from "../lib/ai.ts";
 import {
   ApiError,
   api,
@@ -53,6 +55,7 @@ import {
   unwrap,
 } from "../lib/api.ts";
 import { autosave, type SaveState } from "../lib/autosave.ts";
+import type { Moved } from "../lib/beside.ts";
 import { refusal } from "../lib/content-api.ts";
 import { moveItem } from "../lib/content-form.ts";
 import {
@@ -79,7 +82,13 @@ import {
   untranslated,
 } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { type Elsewhere, fieldAt, type PreviewPlace, previewTexts } from "../lib/preview-place.ts";
+import {
+  type Elsewhere,
+  fieldAt,
+  type PageTitle,
+  type PreviewPlace,
+  previewTexts,
+} from "../lib/preview-place.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Version = Schemas["HomeVersion"];
@@ -89,14 +98,17 @@ interface Picture {
 }
 
 const PAGES = {
-  logo: "/settings/brand",
-  menu: "/content/menus",
   page: "/content/pages",
   post: "/content/blog",
   category: "/categories",
   theme: "/themes",
 } as const;
-const pageOf = (place: Elsewhere) =>
+type Pointed = Exclude<Elsewhere, { kind: "logo" } | { kind: "menu" }>;
+interface Advice {
+  why?: string;
+  link?: { href: string; label: string; state?: { aiPrompt: string } };
+}
+const pageOf = (place: Pointed) =>
   place.kind === "product" ? `/products/${place.id}` : PAGES[place.kind];
 const LINK_FRESH_MS = 50 * 60_000;
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
@@ -231,7 +243,8 @@ function Editor(props: { start: Home }) {
 
   const lookAgain = () => document.visibilityState === "visible" && void look();
   const bannerWaits = () => !sameHero(form().hero, storedHero);
-  const holdBack = (e: BeforeUnloadEvent) => (saver.dirty() || bannerWaits()) && e.preventDefault();
+  const holdBack = (e: BeforeUnloadEvent) =>
+    (saver.dirty() || bannerWaits() || besideUnsaved()) && e.preventDefault();
   window.addEventListener("visibilitychange", lookAgain);
   window.addEventListener("beforeunload", holdBack);
   onCleanup(() => {
@@ -551,40 +564,112 @@ function Editor(props: { start: Home }) {
   const pictureMarket = () => markets.data?.items.find((m) => m.id === preview.data?.market);
 
   const [editing, setEditing] = createSignal(true);
-  const [pointed, setPointed] = createSignal<Elsewhere>();
+  const [pointed, setPointed] = createSignal<Pointed>();
   const [pointedSection, setPointedSection] = createSignal<string>();
   const typeAt = (id: string) => {
     if (id === "hero") return id;
     const type = find(id)?.type;
     return type && supported(type) ? type : undefined;
   };
+  const [beside, setBeside] = createSignal<BesidePlace>();
+  const [besideUnsaved, setBesideUnsaved] = createSignal(false);
+  const [pageTitle, setPageTitle] = createSignal<PageTitle>();
+  const [reload, setReload] = createSignal<Partial<Moved>>();
+  const [leaving, setLeaving] = createSignal<() => void>();
+  let leavingFor: (() => void) | undefined;
+  const asked = (go: () => void) => {
+    if (besideUnsaved()) setLeaving(() => go);
+    else go();
+  };
+  useBeforeLeave((e) => {
+    if (!besideUnsaved()) return;
+    e.preventDefault();
+    asked(() => e.retry(true));
+  });
+  const showBeside = (place: BesidePlace | undefined) => {
+    if (pageTitle()?.changed) setReload({});
+    setBesideUnsaved(false);
+    setPageTitle(undefined);
+    setBeside(place);
+  };
+  const openBeside = (place: BesidePlace) => {
+    const now = beside();
+    if (now && sameEditor(now, place)) return setBeside(place);
+    asked(() => {
+      showBeside(place);
+      focus("#home-beside-title")?.focus();
+    });
+  };
+  const backToSections = () =>
+    asked(() => {
+      showBeside(undefined);
+      jumpTo("home-sections");
+    });
+
   const point = (place: PreviewPlace, named: string) => {
-    if (replacing()) return;
+    if (replacing() || leaving()) return;
     const shown = pictureMarket();
     const spoken = named || shown?.default_locale;
     const type = place.kind === "section" && typeAt(place.id);
-    if (place.kind === "section" && type && shown && spoken && shown.locales.includes(spoken)) {
-      setView({ market: shown.id, locale: spoken });
+    const languages = {
+      locale: locale() ?? "",
+      marketLocale: market()?.default_locale ?? "",
+    };
+    if (place.kind === "logo" || place.kind === "menu") {
       setPointed(undefined);
-      setPointedSection(place.id);
-      goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
+      openBeside({ ...place, ...languages });
+    } else if ((place.kind === "page" || place.kind === "post") && place.slug) {
+      setPointed(undefined);
+      openBeside({ ...place, ...languages, slug: place.slug });
+    } else if (
+      place.kind === "section" &&
+      type &&
+      shown &&
+      spoken &&
+      shown.locales.includes(spoken)
+    ) {
+      setPointed(undefined);
+      asked(() => {
+        showBeside(undefined);
+        setView({ market: shown.id, locale: spoken });
+        setPointedSection(place.id);
+        goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
+      });
     } else {
-      setPointed(place.kind === "section" ? { kind: "theme" } : place);
-      focus("#home-pointed a")?.focus();
+      setPointed(place.kind === "section" ? { kind: "theme", where: "home" } : place);
+      focus("#home-pointed :is(a, button)")?.focus();
     }
+  };
+  const aiUsage = useAiUsage();
+  const adviceOn = (place: Pointed): Advice => {
+    const href = pageOf(place);
+    if (place.kind !== "theme")
+      return { link: { href, label: t(`homePage.pointedOpen.${place.kind}`) } };
+    if (!can("admin")) return { why: t("homePage.askAdmin") };
+    const usage = aiUsage.data;
+    if (usage?.provider === "disabled")
+      return { why: t("homePage.aiOff"), link: { href, label: t("homePage.openTheme") } };
+    if (usage && usage.tokens_used >= usage.tokens_quota)
+      return {
+        why: t("ai.quotaExceeded"),
+        link: { href: "/settings/ai", label: t("ai.seeUsage") },
+      };
+    const aiPrompt = `${t(`homePage.askAiAt.${place.where}`)} `;
+    return { link: { href, label: t("homePage.askAi"), state: { aiPrompt } } };
   };
   const typed = createMemo(() => {
     const [now, saved] = [form(), pageForm(server())];
-    const spoken = locale() ?? "";
-    const texts = previewTexts(
+    const place = beside();
+    const title = place && "locale" in place && pageTitle();
+    const sections = previewTexts(
       {
         hero: locked() ? saved.hero : now.hero,
         sections: now.sections.filter((s) => supported(s.type)),
       },
       saved,
-      spoken,
+      locale() ?? "",
     );
-    return { locale: spoken, marketLocale: pictureMarket()?.default_locale ?? "", texts };
+    return title ? [...sections, { ...title, locale: place.locale }] : sections;
   });
 
   const emptyIn = (id: string) => {
@@ -667,7 +752,7 @@ function Editor(props: { start: Home }) {
       <Jumps
         label={t("themes.parts")}
         to={[
-          { headingId: "home-sections", label: t("homePage.sections") },
+          ...(beside() ? [] : [{ headingId: "home-sections", label: t("homePage.sections") }]),
           { headingId: "home-preview", label: t("homePage.preview") },
         ]}
       />
@@ -675,7 +760,19 @@ function Editor(props: { start: Home }) {
         {said()}
       </p>
       <div class="grid items-start gap-4 @4xl:grid-cols-2">
+        <Show when={beside()}>
+          {(place) => (
+            <EditorBeside
+              place={place()}
+              onUnsaved={setBesideUnsaved}
+              onSaved={(moved) => setReload({ ...moved })}
+              onTitle={setPageTitle}
+              onBack={backToSections}
+            />
+          )}
+        </Show>
         <form
+          hidden={Boolean(beside())}
           class="flex min-w-0 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -1007,23 +1104,32 @@ function Editor(props: { start: Home }) {
             {t(editing() ? "homePage.editHint" : "homePage.previewLinks")}
           </p>
           <Show when={pointed()}>
-            {(place) => (
-              <div id="home-pointed" data-testid="pointed" class="mb-3">
-                <Alert
-                  tone="info"
-                  live
-                  dismissLabel={t("common.close")}
-                  onDismiss={() => setPointed(undefined)}
-                  actions={
-                    <A href={pageOf(place())} class={buttonClass({ size: "small" })}>
-                      {t(`homePage.pointedOpen.${place().kind}`)}
-                    </A>
-                  }
-                >
-                  {t(`homePage.pointed.${place().kind}`)}
-                </Alert>
-              </div>
-            )}
+            {(place) => {
+              const advice = createMemo(() => adviceOn(place()));
+              return (
+                <div id="home-pointed" data-testid="pointed" class="mb-3">
+                  <Alert
+                    tone="info"
+                    live
+                    dismissLabel={t("common.close")}
+                    onDismiss={() => setPointed(undefined)}
+                    actions={
+                      advice().link && (
+                        <A
+                          href={advice().link?.href ?? ""}
+                          state={advice().link?.state}
+                          class={buttonClass({ size: "small" })}
+                        >
+                          {advice().link?.label}
+                        </A>
+                      )
+                    }
+                  >
+                    {t(`homePage.pointed.${place().kind}`)} {advice().why}
+                  </Alert>
+                </div>
+              );
+            }}
           </Show>
           <Show when={preview.error}>{(e) => <Alert tone="info">{refusal(e())}</Alert>}</Show>
           <Show when={!preview.isError && preview.data}>
@@ -1033,6 +1139,8 @@ function Editor(props: { start: Home }) {
                 url={picture().url}
                 editing={editing()}
                 texts={typed()}
+                marketLocale={pictureMarket()?.default_locale}
+                reload={reload()}
                 onPlace={point}
               />
             )}
@@ -1058,6 +1166,28 @@ function Editor(props: { start: Home }) {
           </Collapse>
         </section>
       </div>
+      <ConfirmDialog
+        open={leaving() !== undefined}
+        onOpenChange={(now) => !now && setLeaving(undefined)}
+        title={t("homePage.leaveTitle")}
+        description={t("homePage.leaveText")}
+        confirmLabel={t("content.discardChanges")}
+        cancelLabel={t("homePage.keepEditing")}
+        danger
+        returnFocus={() => {
+          const go = leavingFor;
+          leavingFor = undefined;
+          if (go) {
+            setTimeout(go);
+            return undefined;
+          }
+          return focus(beside() ? "#home-beside-title" : "#home-sections");
+        }}
+        onConfirm={() => {
+          leavingFor = leaving();
+          setLeaving(undefined);
+        }}
+      />
       <ConfirmDialog
         open={removing() !== undefined}
         onOpenChange={(now) => !now && setRemoving(undefined)}

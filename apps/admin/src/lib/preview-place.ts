@@ -1,3 +1,5 @@
+import type { Schemas } from "./api.ts";
+import { type MenuEntry, pageState } from "./content-form.ts";
 import {
   type PageForm,
   type SectionForm,
@@ -8,9 +10,51 @@ import {
 
 const PARTS = ["heading", "text", "image", "button"] as const;
 type Part = (typeof PARTS)[number];
-const ELSEWHERE = ["logo", "menu", "page", "post", "category", "theme"] as const;
+const WHERE = [
+  "header",
+  "footer",
+  "strip",
+  "home",
+  "product",
+  "category",
+  "page",
+  "blog",
+  "search",
+  "other",
+] as const;
+type Where = (typeof WHERE)[number];
+const SLUG = /^[a-z0-9-]{1,200}$/;
 
-export type Elsewhere = { kind: (typeof ELSEWHERE)[number] } | { kind: "product"; id: string };
+export interface MenuPlace {
+  kind: "menu";
+  menu: "main" | "footer";
+  at?: number[];
+  of?: number[];
+  words?: string;
+}
+export interface PagePlace {
+  kind: "page" | "post";
+  slug?: string;
+  part?: "title" | "image";
+  block?: number;
+  of?: number;
+}
+export interface Languages {
+  locale: string;
+  marketLocale: string;
+}
+export interface TextPlace extends PagePlace, Languages {
+  slug: string;
+}
+export const inLanguage = (names: Record<string, string>, { locale, marketLocale }: Languages) =>
+  names[locale] ?? names[marketLocale] ?? Object.values(names)[0];
+export type Elsewhere =
+  | { kind: "logo" }
+  | { kind: "category" }
+  | { kind: "theme"; where: Where }
+  | { kind: "product"; id: string }
+  | MenuPlace
+  | PagePlace;
 export type PreviewPlace = { kind: "section"; id: string; part?: Part } | Elsewhere;
 
 export interface PreviewText {
@@ -18,18 +62,39 @@ export interface PreviewText {
   part: Part;
   text: string;
   changed: boolean;
+  locale: string;
 }
+export type PageTitle = Omit<PreviewText, "locale">;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+const numbers = (sent: unknown): sent is number[] =>
+  Array.isArray(sent) && sent.every((n) => typeof n === "number");
+
 export function readPlace(sent: unknown): PreviewPlace | undefined {
   if (typeof sent !== "object" || sent === null) return undefined;
-  const { kind, id, part } = sent as Record<string, unknown>;
+  const { kind, id, part, menu, at, of, slug, block, words, where } = sent as Record<
+    string,
+    unknown
+  >;
   if (kind === "section" && typeof id === "string")
     return { kind, id, part: PARTS.find((p) => p === part) };
   if (kind === "product") return typeof id === "string" && UUID.test(id) ? { kind, id } : undefined;
-  const other = ELSEWHERE.find((k) => k === kind);
-  return other && { kind: other };
+  if (kind === "menu")
+    return {
+      kind,
+      menu: menu === "footer" ? menu : "main",
+      ...(numbers(at) && numbers(of) && typeof words === "string" && { at, of, words }),
+    };
+  if (kind === "page" || kind === "post")
+    return {
+      kind,
+      ...(typeof slug === "string" && SLUG.test(slug) && { slug }),
+      ...((part === "title" || part === "image") && { part }),
+      ...(typeof block === "number" && typeof of === "number" && { block, of }),
+    };
+  if (kind === "theme") return { kind, where: WHERE.find((w) => w === where) ?? "other" };
+  return kind === "logo" || kind === "category" ? { kind } : undefined;
 }
 
 const FIELDS: Record<SectionForm["type"] | "hero", Partial<Record<Part, string>>> = {
@@ -53,7 +118,7 @@ export function previewTexts(now: PageForm, saved: PageForm, locale: string): Pr
   ): PreviewText[] => {
     const text = typed[locale]?.trim() ?? "";
     const shows = text && textLength(text) <= (TEXT_LIMITS[field] ?? 0);
-    return shows ? [{ id, part, text, changed: text !== before?.[locale] }] : [];
+    return shows ? [{ id, part, text, changed: text !== before?.[locale], locale }] : [];
   };
   const hero = (part: Part, field: "title" | "subtitle" | "cta") =>
     shown("hero", part, field, now.hero[field], saved.hero[field]);
@@ -69,4 +134,35 @@ export function previewTexts(now: PageForm, saved: PageForm, locale: string): Pr
       ];
     }),
   ];
+}
+
+export function entryAt(
+  items: MenuEntry[],
+  { at = [], of = [], words }: MenuPlace,
+  shownName: (entry: MenuEntry) => string | undefined,
+): [number] | [number, number] | undefined {
+  const [i, j] = at;
+  if (i === undefined || items.length !== of[0] || !items[i]) return undefined;
+  const children = items[i].children ?? [];
+  if (j !== undefined && children.length !== of[1]) return undefined;
+  const entry = j === undefined ? items[i] : children[j];
+  if (!entry || shownName(entry)?.replace(/\s+/g, " ").trim() !== words) return undefined;
+  return j === undefined ? [i] : [i, j];
+}
+
+export function pageAt(
+  pages: Schemas["PageSummary"][],
+  { kind, slug, locale, marketLocale }: TextPlace,
+): { id: string; shownLocale: string } | undefined {
+  const known = pages.filter(
+    (p) =>
+      pageState(p) === "published" &&
+      (p.kind === "blog_post") === (kind === "post") &&
+      Object.values(p.slug).includes(slug),
+  );
+  const own = [locale, marketLocale].map((l) => known.find((p) => p.slug[l] === slug));
+  const page = own.find(Boolean) ?? (known.length === 1 ? known[0] : undefined);
+  const shown = [locale, marketLocale, ...Object.keys(page?.slug ?? {}).sort()];
+  const text = shown.find((l) => page?.slug[l]);
+  return page && text ? { id: page.id, shownLocale: text } : undefined;
 }
