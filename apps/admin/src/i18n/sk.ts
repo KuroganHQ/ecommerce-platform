@@ -25,6 +25,7 @@ export const sk: Dictionary = {
     withdrawals: "Odstúpenia",
     tracking: "Sledovacie číslo",
     carrierStatus: "Dopravca uvádza",
+    labelMissing: "Štítok chýba",
     downloadLabel: "Stiahnuť štítok",
     pdfPending: "PDF sa pripravuje.",
     accountantHint: "Šablóny faktúr vyžadujú pred skutočným použitím schválenie účtovníkom",
@@ -779,6 +780,7 @@ export const sk: Dictionary = {
     packeta_pickup: "Zásilkovna (Packeta) – výdajné miesto",
     packeta_home: "Zásilkovna (Packeta) – na adresu",
     ppl: "PPL",
+    gls_address: "GLS – na adresu",
     personal_pickup: "Osobný odber",
   },
   payments: {
@@ -2161,6 +2163,14 @@ export const sk: Dictionary = {
     order_not_ready: "Objednávka ešte nie je pripravená na vytvorenie štítku.",
     label_exists: "Štítok už existuje. Obnovte objednávku.",
     label_in_progress: "Štítok sa vytvára. Skúste to o chvíľu.",
+    sender_address_missing:
+      "GLS potrebuje adresu vašej firmy. Doplňte ju na stránke Právne údaje a spustenie.",
+    label_cancelled: "Štítok medzitým niekto zrušil.",
+    label_not_loaded: "Štítok sa nepodarilo načítať. Vytvorte ho znova.",
+    label_lost_at_carrier:
+      "Dopravca má štítok, ktorý sa nepodarilo načítať. Vymažte na portáli dopravcu zásielku s ID {{parcel}}. Potom zrušte štítok tu a vytvorte ho znova.",
+    parcel_left_at_carrier:
+      "Tu je zrušené, ale dopravca zásielku stále má. Vymažte na portáli dopravcu zásielku s ID {{parcel}}.",
     carrier_not_configured: "Najprv nastavte dopravcu v nastaveniach.",
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
@@ -5361,5 +5371,21 @@ export const sk: Dictionary = {
     ppl_client_secret_help: "Dostanete ho od PPL spolu s ID klienta.",
     ppl_sender_label_label: "Odosielateľ",
     ppl_sender_label_help: "Názov vášho obchodu, len pre váš prehľad tu. PPL sa neposiela.",
+    chooseCountry: "Vyberte krajinu",
+    gls_name: "GLS",
+    gls_about:
+      "Doručenie na adresu v Česku, na Slovensku a v Maďarsku. So skutočným účtom GLS sme to zatiaľ neskúšali. Dobierka a sledovanie zásielok zatiaľ chýbajú.",
+    gls_country_label: "Krajina účtu",
+    gls_country_help: "Krajina, v ktorej máte s GLS zmluvu.",
+    gls_client_number_label: "Klientske číslo",
+    gls_client_number_help:
+      "Číslo, ktoré ste dostali od GLS. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
+    gls_username_label: "Používateľské meno",
+    gls_username_help: "E-mail, ktorým sa prihlasujete do MyGLS.",
+    gls_password_label: "Heslo",
+    gls_password_help: "Heslo do MyGLS.",
+    gls_sender_label_label: "Odosielateľ",
+    gls_sender_label_help:
+      "Názov na štítku. Ako adresu odosielateľa použijeme adresu vašej firmy zo stránky Právne údaje a spustenie, aj keď balíky odovzdávate inde.",
   },
 };

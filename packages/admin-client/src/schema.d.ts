@@ -2646,7 +2646,7 @@ export interface paths {
         put?: never;
         /** Creates the shipment and its label at the carrier (the order becomes `processing`). */
         post: operations["create_label"];
-        /** Voids the shipment before dispatch. */
+        /** Voids the shipment before dispatch, and takes the parcel back at a carrier that allows it. */
         delete: operations["cancel_label"];
         options?: never;
         head?: never;
@@ -7243,9 +7243,9 @@ export interface components {
             refund?: components["schemas"]["RefundOutcome"] | null;
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "personal_pickup";
         /** @enum {string} */
-        CarrierKind: "packeta" | "ppl";
+        CarrierKind: "packeta" | "ppl" | "gls";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -8657,7 +8657,7 @@ export interface components {
             old: string;
         };
         /** @enum {string} */
-        FieldKind: "text" | "password";
+        FieldKind: "text" | "password" | "country";
         FieldRef: {
             field: string;
             locale: string;
@@ -9462,7 +9462,10 @@ export interface components {
             next_cursor?: number | null;
         };
         LabelFailure: {
+            code: string;
             error: string;
+            /** @description As in the problem of a single label. */
+            field?: string | null;
             /** Format: uuid */
             order_id: string;
         };
@@ -11082,7 +11085,10 @@ export interface components {
             /** @description Stable machine-readable error code, e.g. `not_found`. */
             code: string;
             detail?: string | null;
-            /** @description The refused section or field, where the route names it, e.g. `s-story.text.sk`. */
+            /**
+             * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
+             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel.
+             */
             field?: string | null;
             /** Format: int32 */
             status: number;
@@ -19265,7 +19271,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected */
+            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier (the order is cancelled) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20007,7 +20013,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no_shipment | already_shipped */
+            /** @description no_shipment | already_shipped | parcel_left_at_carrier (cancelled here only) */
             409: {
                 headers: {
                     [name: string]: unknown;

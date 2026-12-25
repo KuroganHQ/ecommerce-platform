@@ -25,6 +25,7 @@ export const en = {
     withdrawals: "Withdrawals",
     tracking: "Tracking number",
     carrierStatus: "Carrier says",
+    labelMissing: "Label missing",
     downloadLabel: "Download label",
     pdfPending: "The PDF is being prepared.",
     accountantHint: "Invoice templates require accountant approval before real use",
@@ -776,6 +777,7 @@ export const en = {
     packeta_pickup: "Packeta – pickup point",
     packeta_home: "Packeta – home delivery",
     ppl: "PPL",
+    gls_address: "GLS – home delivery",
     personal_pickup: "Personal pickup",
   },
   payments: {
@@ -2163,6 +2165,14 @@ export const en = {
     order_not_ready: "Order is not ready for a label.",
     label_exists: "A label already exists. Refresh the order.",
     label_in_progress: "A label is being created. Try again shortly.",
+    sender_address_missing:
+      "GLS needs the address of your company. Fill it in on the page Legal & go-live.",
+    label_cancelled: "Somebody cancelled the label in the meantime.",
+    label_not_loaded: "The label could not be loaded. Create it again.",
+    label_lost_at_carrier:
+      "The carrier has a label that could not be loaded. Delete the parcel with the ID {{parcel}} in the portal of the carrier. Then cancel the label here and create it again.",
+    parcel_left_at_carrier:
+      "It is cancelled here, but the carrier still has the parcel. Delete the parcel with the ID {{parcel}} in the portal of the carrier.",
     carrier_not_configured: "Configure the carrier in settings first.",
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
@@ -5371,6 +5381,22 @@ export const en = {
     ppl_sender_label_label: "Sender",
     ppl_sender_label_help:
       "The name of your shop, for your own overview here. It is not sent to PPL.",
+    chooseCountry: "Choose a country",
+    gls_name: "GLS",
+    gls_about:
+      "Delivery to an address in Czechia, Slovakia and Hungary. We have not tried it with a real GLS account yet. Cash on delivery and parcel tracking are still missing.",
+    gls_country_label: "Country of the account",
+    gls_country_help: "The country where you have your contract with GLS.",
+    gls_client_number_label: "Client number",
+    gls_client_number_help:
+      "The number you got from GLS. The connection check does not test it, a mistake shows with the first label.",
+    gls_username_label: "User name",
+    gls_username_help: "The email you sign in to MyGLS with.",
+    gls_password_label: "Password",
+    gls_password_help: "Your MyGLS password.",
+    gls_sender_label_label: "Sender",
+    gls_sender_label_help:
+      "The name on the label. The sender address is the address of your company from the page Legal & go-live, even if you hand parcels over somewhere else.",
   },
 };
 
