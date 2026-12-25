@@ -412,3 +412,91 @@ async fn a_failing_or_silent_server_refuses_no_point() {
     assert_eq!(points.find("HU", "unknown").await, Lookup::Unchecked);
     assert!(asked.elapsed() < Duration::from_secs(5));
 }
+
+#[tokio::test]
+async fn searches_that_are_given_up_ask_the_server_once() {
+    let server = Server::start().await;
+    server.slow(Duration::from_millis(500));
+    let points = server.points(Timing::default());
+    for typed in ["Ko", "Kos", "Kosi", "Kosic"] {
+        let given_up =
+            tokio::time::timeout(Duration::from_millis(50), points.search("SK", typed)).await;
+        assert!(given_up.is_err(), "{typed}");
+    }
+    assert_eq!(points.search("SK", "Kosice").await.unwrap().total, 3);
+    assert_eq!(server.asked(), 1);
+}
+
+#[tokio::test]
+async fn searches_over_an_old_list_do_not_pile_up_work() {
+    let server = Server::start().await;
+    let points = server.points(Timing {
+        renew_after: Duration::ZERO,
+        ..Timing::default()
+    });
+    points.search("SK", "Kosice").await.unwrap();
+    server.slow(Duration::from_millis(300));
+    server.fails();
+    let tasks = || {
+        tokio::runtime::Handle::current()
+            .metrics()
+            .num_alive_tasks()
+    };
+    for state in ["loading", "waiting for the next try"] {
+        let before = tasks();
+        for _ in 0..40 {
+            points.search("SK", "Kosice").await.unwrap();
+        }
+        assert!(tasks() <= before + 1, "{state}: {before} to {}", tasks());
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    assert_eq!(server.asked(), 2);
+}
+
+#[tokio::test]
+async fn a_house_number_with_a_slash_is_found_by_each_part() {
+    let server = Server::start().await;
+    let address = json!("Vzorová 771/61");
+    server.serves(&[with(record(1), "/contact/address", address), record(2)]);
+    let points = server.points(Timing::default());
+    for q in [
+        "poprad vzorova 61",
+        "vzorova 771",
+        "Vzorová 771/61",
+        "058 01 Poprad 771/61",
+    ] {
+        let found = points.search("SK", q).await.unwrap();
+        assert_eq!(ids(&found), ["SK05801-PLOCKER001"], "{q}");
+    }
+}
+
+#[tokio::test]
+async fn reads_a_break_in_both_orders_gls_writes() {
+    let server = Server::start().await;
+    let rows = json!([
+        [1, "08:00", "16:30", "11:30", "13:00"],
+        [2, "08:00", "11:30", "13:00", "16:30"],
+        [3, "12:00", "17:00", "12:00", "12:15"],
+        [4, "09:00", "02:00"],
+        [5, "00:00", "00:00"],
+    ]);
+    server.serves(&[with(record(1), "/hours", rows)]);
+    let points = server.points(Timing::default());
+    let found = points.search("SK", "Poprad").await.unwrap();
+    let hours: Vec<_> = found.points[0]
+        .hours
+        .iter()
+        .map(|h| {
+            let times: Vec<_> = h.times.iter().map(|(a, b)| format!("{a}-{b}")).collect();
+            (h.first_day, h.last_day, times.join(" "))
+        })
+        .collect();
+    assert_eq!(
+        hours,
+        [
+            (1, 2, "08:00-11:30 13:00-16:30".to_owned()),
+            (3, 3, "12:15-17:00".to_owned()),
+            (4, 4, "09:00-02:00".to_owned()),
+        ]
+    );
+}
