@@ -125,6 +125,17 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
   await expect(simulator).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
   await page.unroute("**/payment-attempts/*/init");
+  for (const [status, code, said] of [
+    [409, "attempt_not_pending", []],
+    [503, "unavailable", [/^Platbu se nepodařilo načíst\..*Neobjednávejte/]],
+  ] as const) {
+    await page.route("**/payment-attempts/*/init", (r) => r.fulfill({ status, json: { code } }));
+    const answered = page.waitForResponse((r) => r.url().endsWith("/init"));
+    await page.reload();
+    await answered;
+    await expect(page.getByRole("alert")).toHaveText([...said]);
+    await page.unroute("**/payment-attempts/*/init");
+  }
   const own = page.url();
   for (const back of ["?returned=1&redirect_status=succeeded", "?redirect_status=a_new_word", ""]) {
     await page.goto(own + back);

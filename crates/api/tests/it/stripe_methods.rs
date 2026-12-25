@@ -330,6 +330,45 @@ async fn an_account_that_gets_ready_orders_its_hosts_whoever_sees_it_first(db: P
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn two_writers_of_the_account_order_its_hosts_exactly_once(db: PgPool) {
+    let c = with_keys(db.clone()).await;
+    let count = async |sql| {
+        let found: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+        found
+    };
+    for (was_ready, jobs) in [(false, 0), (true, 1)] {
+        let mut tx = c.tx().await;
+        sqlx::query("UPDATE stripe_accounts SET charges_enabled = $1")
+            .bind(was_ready)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut other_writer = c.tx().await;
+        sqlx::query("UPDATE stripe_accounts SET charges_enabled = NOT charges_enabled")
+            .execute(&mut *other_writer)
+            .await
+            .unwrap();
+        let refresh = c.as_owner("/admin/v1/payments/stripe/refresh", json!({}));
+        let ((status, body), ()) = tokio::join!(refresh, async {
+            while count(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .await
+                == 0
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            other_writer.commit().await.unwrap();
+        });
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let ordered = "SELECT count(*) FROM queue.jobs WHERE kind = 'payments.stripe_hosts'";
+        assert_eq!(count(ordered).await, jobs, "ready before: {was_ready}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_hosts_customers_pay_on_are_registered_once(db: PgPool) {
     let c = with_keys(db).await;
     let client = c.pay.s.checkout.payments.stripe.clone().unwrap();

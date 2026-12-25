@@ -53,7 +53,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
     if (r.ok && r.data?.action?.type === "none") setConfirming(true);
     else if (r.ok && r.data?.action) setAction(r.data.action);
-    else setError(t(m, "checkout.error"));
+    else if (r.code !== "attempt_not_pending") setError(t(m, "order.payment_not_loaded"));
   });
   onCleanup(watch.stop);
 
@@ -163,7 +163,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </div>
         )}
       </Show>
-      <Show when={error()}>
+      <Show when={(open() || p().can_retry) && error()}>
         <p role="alert" class="text-sm text-sale">
           {error()}
         </p>
@@ -188,7 +188,7 @@ function StripePayment(props: { m: M; action: StripeAction; onError: (e: string)
       if (host) elements.create("payment", { wallets: { link: "never" } }).mount(host);
       setReady(true);
     } catch {
-      props.onError(t(props.m, "checkout.error"));
+      props.onError(t(props.m, "order.payment_not_loaded"));
     }
   });
   async function pay(e: SubmitEvent) {

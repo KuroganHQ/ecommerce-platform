@@ -64,6 +64,9 @@ pub async fn account(tx: &mut TenantTx) -> Result<Option<StripeAccount>, Error> 
 
 /// The account's state from a Stripe account object (API response or `account.updated`).
 pub(super) async fn store_account_state(tx: &mut TenantTx, object: &Value) -> Result<(), Error> {
+    sqlx::query!("SELECT account_id FROM stripe_accounts FOR UPDATE")
+        .fetch_optional(&mut **tx)
+        .await?;
     let before = account(tx).await?.is_some_and(|a| a.ready);
     let card = object
         .pointer("/capabilities/card_payments")
