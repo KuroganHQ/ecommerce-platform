@@ -537,5 +537,10 @@ export const labelProblems = [
   "parcel_left_at_carrier",
 ] as const;
 
+export const labelTask = (shipment: Pick<Schemas["ShipmentView"], "status" | "carrier_status">) => {
+  const code = labelProblems.find((problem) => problem === shipment.carrier_status);
+  return code === "label_not_loaded" && shipment.status !== "creating" ? undefined : code;
+};
+
 export const labelProblemOf = (error: unknown) =>
   error instanceof ApiError ? labelProblems.find((code) => code === error.code) : undefined;

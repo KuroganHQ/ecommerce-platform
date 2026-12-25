@@ -22,6 +22,7 @@ import {
   cameTooLate,
   companyNumbers,
   isErased,
+  labelTask,
   paidBy,
   paymentState,
   refundAction,
@@ -220,9 +221,6 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
 
 const rowClass = "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 text-sm";
 
-const notLoaded = (shipment: Data["data"]["shipments"][number]) =>
-  shipment.status === "creating" && shipment.carrier_status === "label_not_loaded";
-
 export function Shipments(props: Data) {
   return (
     <Card class={afterDelivery} title={t("fulfillment.shipments")} padding="none">
@@ -236,7 +234,7 @@ export function Shipments(props: Data) {
                     {t(`carriers.${shipment.carrier}`)}
                   </span>
                   <Show
-                    when={notLoaded(shipment)}
+                    when={shipment.status === "creating" && labelTask(shipment)}
                     fallback={<FulfillmentState value={shipment.status} />}
                   >
                     <Badge tone="warning">{t("fulfillment.labelMissing")}</Badge>
@@ -264,16 +262,24 @@ export function Shipments(props: Data) {
                     </p>
                   )}
                 </Show>
-                <Show when={notLoaded(shipment)}>
-                  <p>{t("errors.label_not_loaded")}</p>
-                </Show>
                 <Show
-                  when={shipment.carrier_status !== "label_not_loaded" && shipment.carrier_status}
+                  when={labelTask(shipment)}
+                  fallback={
+                    <Show
+                      when={
+                        shipment.carrier_status !== "label_not_loaded" && shipment.carrier_status
+                      }
+                    >
+                      {(status) => (
+                        <p class="text-muted-foreground">
+                          {t("fulfillment.carrierStatus")}: {status()}
+                        </p>
+                      )}
+                    </Show>
+                  }
                 >
-                  {(status) => (
-                    <p class="text-muted-foreground">
-                      {t("fulfillment.carrierStatus")}: {status()}
-                    </p>
+                  {(task) => (
+                    <p>{t(`errors.${task()}`, { parcel: shipment.carrier_ref ?? "–" })}</p>
                   )}
                 </Show>
                 <p class="text-muted-foreground">

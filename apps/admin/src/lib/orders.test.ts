@@ -13,6 +13,7 @@ import {
   daysLeft,
   isErased,
   labelProblems,
+  labelTask,
   openReturn,
   orderSteps,
   paidBy,
@@ -30,6 +31,16 @@ import {
 it("has a text in every language for each problem with a label", () => {
   for (const dictionary of [en, cs, sk])
     expect(Object.keys(dictionary.errors)).toEqual(expect.arrayContaining([...labelProblems]));
+});
+
+it("keeps on the shipment what staff have to do, but asks for no label after a cancellation", () => {
+  const task = (status: Schemas["ShipmentStatus"], carrier_status: string | null) =>
+    labelTask({ status, carrier_status });
+  expect(task("creating", "label_not_loaded")).toBe("label_not_loaded");
+  expect(task("cancelled", "label_not_loaded")).toBeUndefined();
+  expect(task("cancelled", "parcel_left_at_carrier")).toBe("parcel_left_at_carrier");
+  expect(task("shipped", "On the way")).toBeUndefined();
+  expect(task("creating", null)).toBeUndefined();
 });
 
 const facts = {

@@ -106,8 +106,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
       void refresh();
     },
     onError: (error) => {
-      if (!labelProblemOf(error)) return;
-      setAsked(undefined);
+      if (labelProblemOf(error)) setAsked(undefined);
       void refresh();
     },
   }));
