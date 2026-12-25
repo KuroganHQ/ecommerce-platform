@@ -13,7 +13,7 @@ use sqlx::PgPool;
 use tokio::sync::Notify;
 
 use crate::common::*;
-use crate::{manual_orders, order_edits};
+use crate::{gls_points, manual_orders, order_edits};
 
 const PREPARE: &str = "PrepareLabels";
 const PRINT: &str = "GetPrintedLabels";
@@ -352,7 +352,7 @@ async fn a_shop_sets_gls_up_checks_it_and_ships_to_an_address(db: PgPool) {
     let list = c.ok(Call::get("/admin/v1/modules")).await;
     let items = list["items"].as_array().unwrap();
     let gls = items.iter().find(|m| m["key"] == "gls").unwrap();
-    assert_eq!(gls["services"], json!(["gls_address"]));
+    assert_eq!(gls["services"], json!(["gls_address", "gls_point"]));
     assert_eq!(gls["countries"], json!(["CZ", "SK", "HU"]));
     assert_eq!(gls["fields"][0]["kind"], "country");
     let mut shown = account();
@@ -971,4 +971,122 @@ async fn staff_can_tell_what_gls_wants_corrected(db: PgPool) {
         let kept = [Some(told), field].into_iter().flatten();
         assert_eq!(shown["carrier_status"], kept.collect::<Vec<_>>().join(":"));
     }
+}
+
+impl Ctx {
+    async fn point_order(&mut self, payment: &str) -> (gls_points::Gls, String) {
+        let points = gls_points::Gls::start().await;
+        let carriers = self.phone.s.carriers.take().unwrap();
+        self.phone.s.carriers = Some(points.listed_in(carriers));
+        let method = json!({"market_id": self.phone.shop.cz, "carrier": "gls_point",
+                            "name_i18n": {"cs": "GLS"}, "price_minor": 7900, "cod_allowed": true});
+        let method = self
+            .ok(Call::post("/admin/v1/shipping-methods", method).key("point"))
+            .await;
+        let mut order = self.phone.order("cod");
+        order["shipping"] = json!({"method_id": method["id"],
+                                   "pickup_point": gls_points::chosen(gls_points::SHOP)});
+        let (_, preview) = self.phone.preview(&order).await;
+        let total = preview["checkout"]["totals"]["total"]["amount_minor"].as_i64();
+        let (status, body, _) = self.phone.create(&order, total.unwrap(), "point").await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        if payment != "cod" {
+            self.run("UPDATE orders SET payment_method = 'bank_transfer'")
+                .await;
+        }
+        let id = body["order_id"].as_str().unwrap();
+        (points, format!("/admin/v1/orders/{id}/shipment"))
+    }
+
+    fn prepared(&self) -> Value {
+        let gls = self.gls.lock().unwrap();
+        let last = gls.calls.iter().rfind(|(m, _)| m.ends_with(PREPARE));
+        last.unwrap().1["ParcelList"][0].clone()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_label_goes_to_the_pickup_point(db: PgPool) {
+    let (mut c, _, home) = Ctx::ready(db).await;
+    assert_eq!(c.label(&home).await.0, StatusCode::CREATED);
+    assert_eq!(c.prepared()["ServiceList"], json!([]));
+
+    let (_points, path) = c.point_order("cod").await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let parcel = c.prepared();
+    assert_eq!(
+        parcel["ServiceList"],
+        json!([{"Code": "PSD", "PSDParameter": {"StringValue": gls_points::SHOP}}])
+    );
+    assert_eq!(
+        parcel["DeliveryAddress"],
+        json!({"Name": "Jana Nováková", "ContactName": "Jana Nováková", "Street": "Vzorová",
+               "HouseNumber": "45", "HouseNumberInfo": "", "City": "Praha", "ZipCode": "10000",
+               "CountryIsoCode": "CZ", "ContactPhone": "+420 777 123 456",
+               "ContactEmail": "jana@example.test"})
+    );
+    assert_eq!(parcel["CODCurrency"], "CZK");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_clicks_make_one_label_for_a_pickup_point(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (_points, path) = c.point_order("bank_transfer").await;
+    let gate = Arc::new(Notify::new());
+    c.next(PRINT, Next::Held(gate.clone()));
+    let second = async {
+        c.until_called(PRINT, 1).await;
+        let second = c.label(&path).await;
+        gate.notify_one();
+        second
+    };
+    let (first, second) = tokio::join!(c.label(&path), second);
+    assert_eq!(first.0, StatusCode::CREATED, "{}", first.1);
+    assert_eq!(second.0, StatusCode::CONFLICT, "{}", second.1);
+    assert_eq!(c.calls(PREPARE), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_pickup_point_closed_after_the_order_is_told_before_the_label(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (points, path) = c.point_order("bank_transfer").await;
+    points.closes(gls_points::SHOP);
+    let closed = c.label(&path).await;
+    assert_eq!(code(&closed), (422, "pickup_point_closed"));
+    assert_eq!(closed.1["field"], "Vzorová trafika, Vzorová 45, Praha");
+    assert_eq!(c.calls(PREPARE), 0);
+    let id = path.split('/').nth(4).unwrap();
+    let kept = "cancelled pickup_point_closed:Vzorová trafika, Vzorová 45, Praha -";
+    assert_eq!(c.told(id).await, kept);
+
+    points.fails();
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "GLS decides: {}", made.1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_at_a_hungarian_point_has_a_lower_limit_than_at_home(db: PgPool) {
+    let (mut c, _, home) = Ctx::ready(db).await;
+    let (_points, path) = c.point_order("cod").await;
+    let mut hungarian = account();
+    hungarian["country"] = json!("HU");
+    c.save(hungarian).await;
+    c.run("UPDATE order_addresses SET country = 'HU'").await;
+    c.run(
+        "UPDATE orders SET payment_method = 'cod', currency = 'HUF', total_minor = 49999600,
+             pickup_point = pickup_point || jsonb_build_object('country', 'HU')
+         WHERE pickup_point IS NOT NULL",
+    )
+    .await;
+    c.run(
+        "UPDATE orders SET payment_method = 'cod', currency = 'HUF', total_minor = 49999600
+         WHERE pickup_point IS NULL",
+    )
+    .await;
+    let over = c.label(&path).await;
+    assert_eq!(code(&over), (422, "cod_over_limit"));
+    assert_eq!(over.1["field"], "499\u{a0}995 HUF");
+    let made = c.label(&home).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
 }

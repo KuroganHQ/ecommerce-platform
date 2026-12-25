@@ -36,7 +36,7 @@ const fn field(key: &'static str, kind: FieldKind, min_length: usize, max_length
 
 pub(crate) const MODULE: Module = Module {
     key: "gls",
-    services: &[Carrier::GlsAddress],
+    services: &[Carrier::GlsAddress, Carrier::GlsPoint],
     countries: COUNTRIES,
     currencies: &[Currency::Czk, Currency::Eur, Currency::Huf],
     fields: &[

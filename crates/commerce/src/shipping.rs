@@ -30,6 +30,7 @@ pub enum Carrier {
     PacketaHome,
     Ppl,
     GlsAddress,
+    GlsPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -41,6 +42,7 @@ impl Carrier {
             Self::PacketaHome => "packeta_home",
             Self::Ppl => "ppl",
             Self::GlsAddress => "gls_address",
+            Self::GlsPoint => "gls_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -51,6 +53,7 @@ impl Carrier {
             "packeta_home" => Self::PacketaHome,
             "ppl" => Self::Ppl,
             "gls_address" => Self::GlsAddress,
+            "gls_point" => Self::GlsPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
@@ -58,7 +61,7 @@ impl Carrier {
 
     /// The parcel goes to a pickup point chosen in the carrier's widget.
     pub fn needs_pickup_point(self) -> bool {
-        self == Self::PacketaPickup
+        matches!(self, Self::PacketaPickup | Self::GlsPoint)
     }
 }
 

@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::content::legal::LegalEntity;
 use crate::modules::accounts::{self, refused};
 use crate::money::Currency;
+use crate::pickup_points::{PickupPoints, Timing};
 use crate::shipping;
 
 /// Per carrier API call.
@@ -159,6 +160,7 @@ pub struct Carriers {
     pub packeta_validate_url: String,
     pub ppl_url: String,
     pub gls_url: String,
+    pub gls_points: Option<PickupPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -196,9 +198,15 @@ impl Carriers {
             packeta_validate_url,
             ppl_url: ppl_url.trim_end_matches('/').to_owned(),
             gls_url,
+            gls_points: None,
             secrets,
             ppl_tokens: Arc::default(),
         })
+    }
+
+    pub fn with_gls_points(mut self, url: &str, timing: Timing) -> Self {
+        self.gls_points = Some(PickupPoints::new(&self.http, url, timing));
+        self
     }
 
     pub(crate) fn secrets(&self) -> Result<&SecretBox, Error> {

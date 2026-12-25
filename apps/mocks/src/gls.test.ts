@@ -104,3 +104,13 @@ test("a printed parcel has the statuses it was given, cash is in the currency of
   expect((await cash("EUR")).body.PrepareLabelsError?.[0]?.ErrorCode).toBe(48);
   expect((await cash("CZK")).body.ParcelInfoList).toHaveLength(1);
 });
+
+test("a parcel to a pickup point needs the point and a contact", async () => {
+  const ServiceList = [{ Code: "PSD", PSDParameter: { StringValue: "CZ11000-PSHOP901" } }];
+  const contact = { ContactName: "Jana", ContactPhone: "+420777123456", ContactEmail: "j@x.test" };
+  const refused = await call("PrepareLabels", parcel({ ServiceList }));
+  expect(refused.body.PrepareLabelsError?.[0]?.ErrorCode).toBe(13);
+  const DeliveryAddress = { ...place, ...contact };
+  const made = await call("PrepareLabels", parcel({ ServiceList, DeliveryAddress }));
+  expect(made.body.ParcelInfoList).toHaveLength(1);
+});

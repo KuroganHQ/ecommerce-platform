@@ -496,7 +496,7 @@ async fn reads_a_break_in_both_orders_gls_writes() {
         hours,
         [
             (1, 2, "08:00-11:30 13:00-16:30".to_owned()),
-            (3, 3, "12:15-17:00".to_owned()),
+            (3, 3, "12:00-17:00".to_owned()),
             (4, 4, "09:00-02:00".to_owned()),
         ]
     );

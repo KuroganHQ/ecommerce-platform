@@ -71,6 +71,7 @@ impl Default for Timing {
     }
 }
 
+#[derive(Clone)]
 pub struct PickupPoints {
     sources: [Arc<Source>; COUNTRIES.len()],
 }
