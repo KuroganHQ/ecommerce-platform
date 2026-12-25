@@ -142,6 +142,17 @@ function Row(props: {
       </div>
       <p class="text-sm">{aboutOf(props.module)}</p>
       <p class="text-sm text-muted-foreground">{coverage(props.module)}</p>
+      <Show when={props.module.return_url}>
+        {(address) => (
+          <>
+            <p class="text-sm">{t("modules.tatrapay_open_notes")}</p>
+            <p class="text-sm">
+              {t("modules.tatrapay_return_url")}{" "}
+              <code class="select-all break-all">{address()}</code>
+            </p>
+          </>
+        )}
+      </Show>
       {props.children}
     </li>
   );

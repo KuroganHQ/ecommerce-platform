@@ -26,6 +26,8 @@ type Module = {
   enabled: boolean;
   account_version?: string;
   settings: Record<string, string>;
+  open_to_customers?: boolean;
+  return_url?: string;
 };
 
 const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(
@@ -1206,6 +1208,30 @@ test("a shop sets up TatraPay by keyboard and reads which banks its contract has
   await expect(tatrapay.getByRole("status")).toContainText("customers cannot choose it yet");
   expect(state.shop.tatrapay.settings).toEqual({ client_id: "l7demo" });
   expect(state.shop.payu).toEqual(newShop().payu);
+});
+
+test("once customers can pay with TatraPay, the merchant reads what it needs and what to expect", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, {
+    before: ({ tatrapay }) => {
+      tatrapay.open_to_customers = true;
+      tatrapay.return_url = "https://api.shop.example/webhooks/tatrapay/return";
+    },
+  });
+  const tatrapay = row(page, "TatraPay");
+  await expect(tatrapay).toContainText("add exactly this return address");
+  await expect(tatrapay).toContainText("https://api.shop.example/webhooks/tatrapay/return");
+  await expect(tatrapay).toContainText("late payment and return it by hand");
+  await expect(tatrapay).toContainText("stays among the unmatched payments");
+  await expect(tatrapay).not.toContainText("cannot choose TatraPay yet");
+  await expect(row(page, "PayU")).not.toContainText("return address");
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(wide).toBeLessThanOrEqual(0);
+  await expectAccessible(page, "TatraPay open to customers on a phone");
 });
 
 test("TatraPay tells refused keys from a contract without bank transfers", async ({ page }) => {

@@ -205,6 +205,8 @@ const FIX = {
   no_cod_shipping: undefined,
   payu_off: undefined,
   payu_currency: undefined,
+  tatrapay_off: undefined,
+  tatrapay_currency: undefined,
 } as const;
 
 function Unavailable(props: { reason: string; marketId: string }) {
@@ -220,7 +222,7 @@ function Unavailable(props: { reason: string; marketId: string }) {
           </button>
         )}
       </Show>
-      <Show when={reason() === "payu_off" || reason() === "payu_currency"}>
+      <Show when={/^(payu|tatrapay)_/.test(reason())}>
         <A class={linkClass} href="/settings/modules">
           {t("payments.toModules")}
         </A>

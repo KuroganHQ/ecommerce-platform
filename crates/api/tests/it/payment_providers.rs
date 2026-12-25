@@ -503,7 +503,11 @@ async fn a_provider_that_names_amounts_pays_nothing_without_one(db: PgPool) {
         if matches!(provider, StandIn::Payu) {
             let mut orders = c.payu.orders.lock().unwrap();
             let order = orders.get_mut(attempt["provider_ref"].as_str().unwrap());
-            order.unwrap().as_object_mut().unwrap().remove("totalAmount");
+            order
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("totalAmount");
         }
         let said = provider.says(&c, "no_amount", &attempt, News::Paid).await;
         c.pay.process_events().await;

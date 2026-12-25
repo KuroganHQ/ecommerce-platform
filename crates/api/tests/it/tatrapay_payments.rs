@@ -124,7 +124,10 @@ async fn shop(db: &PgPool) -> Ctx {
 async fn the_checkout_names_the_banks_of_the_contract(db: PgPool) {
     let c = shop(&db).await;
     let cart = c.pay.sf(Call::post("/storefront/v1/cart", json!({}))).await;
-    let token = cart.2.headers()["x-cart-token"].to_str().unwrap().to_owned();
+    let token = cart.2.headers()["x-cart-token"]
+        .to_str()
+        .unwrap()
+        .to_owned();
     let line = json!({"variant_id": c.pay.shop.variants[0], "quantity": 1});
     let line = Call::post("/storefront/v1/cart/lines", line);
     c.pay.sf(line.header("x-cart-token", token.clone())).await;
@@ -421,7 +424,7 @@ async fn an_expired_token_is_replaced_and_fails_no_payment(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_account_stays_while_somebody_pays_and_only_euros_are_offered(db: PgPool) {
+async fn the_account_stays_while_somebody_pays(db: PgPool) {
     let c = shop(&db).await;
     let (_, attempt, id) = started(&c).await;
     let put = |client: &str, secret: &str| {
@@ -450,4 +453,31 @@ async fn the_account_stays_while_somebody_pays_and_only_euros_are_offered(db: Pg
     c.bank_says(attempt, &id, ("AUTH_DONE", "ACCC")).await;
     let (status, body) = c.pay.admin(Call::delete(path), &c.pay.owner).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn it_is_offered_for_euros_only_and_while_it_is_on(db: PgPool) {
+    let c = shop(&db).await;
+    let url = format!("/admin/v1/markets/{}/payment-methods", c.pay.shop.cz);
+    let reason = async || {
+        let (status, body) = c.pay.admin(Call::get(&url), &c.pay.owner).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let methods = body["items"].as_array().unwrap().clone();
+        let ours = methods.into_iter().find(|m| m["kind"] == "tatrapay");
+        ours.unwrap()["unavailable_reason"].clone()
+    };
+    assert_eq!(reason().await, Value::Null);
+    for (sql, why) in [
+        (
+            "UPDATE markets SET currency = 'CZK', price_list_id = NULL WHERE id = $1",
+            "tatrapay_currency",
+        ),
+        (
+            "DELETE FROM enabled_carriers WHERE $1::uuid IS NOT NULL",
+            "tatrapay_off",
+        ),
+    ] {
+        c.sql(sql, c.pay.shop.cz).await;
+        assert_eq!(reason().await, why);
+    }
 }

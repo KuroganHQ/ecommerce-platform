@@ -376,6 +376,7 @@ export function paidBy(method: Schemas["MethodKind"], paidWith: string | null | 
 const methods: readonly Schemas["MethodKind"][] = [
   "stripe",
   "payu",
+  "tatrapay",
   "bank_transfer",
   "cod",
   "fake",

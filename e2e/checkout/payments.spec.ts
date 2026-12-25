@@ -146,6 +146,66 @@ test("PayU: declined, given up, continued by the same link and paid", async ({ b
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
+test("TatraPay: left at the bank, paid there later, refused, then on its way", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const settings = { client_id: `l7${run}`, client_secret: "good" };
+  const { items } = await adminApi<{ items: { id: string; currency: string }[] }>(
+    admin,
+    "GET",
+    "/markets",
+  );
+  const offer = `/markets/${items.find((m) => m.currency === "EUR")?.id}/payment-methods/tatrapay`;
+  await adminApi(admin, "PUT", "/modules/tatrapay/account", { settings });
+  await adminApi(admin, "POST", "/modules/tatrapay/check");
+  await adminApi(admin, "PUT", "/modules/tatrapay/enabled", { enabled: true });
+  await adminApi(admin, "PUT", offer, { enabled: true });
+
+  const page = await newPage(browser, "sk-SK");
+  const status = page.getByTestId("payment-status");
+  const atBank = page.getByRole("heading", { name: "Tatra banka (test)" });
+  const says = (text: RegExp) => expect(page.getByRole("status").filter({ hasText: text }));
+  const place = async (name: string) => {
+    await toCheckout(page, SK, "tricko-oversize");
+    await fillContactAndAddress(page, `${name}-${run}@example.test`, "Bratislava");
+    await page.getByRole("radio", { name: /na adresu/ }).check();
+    const option = page.getByRole("radio", { name: /TatraPay/ });
+    await expect(option).toHaveAccessibleName(/Slovenská sporiteľňa.*Tatra banka/);
+    await option.check();
+    await acceptAndPlace(page, "Objednať s povinnosťou platby");
+    await expect(atBank).toBeVisible();
+    return page.url();
+  };
+
+  const link = await place("tatrapay");
+  await page.goBack();
+  await page.goto(link);
+  await page.getByRole("button", { name: "Choose a bank and leave" }).click();
+  await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
+  await says(/Ak ste ju nedokončili, od \d{1,2}:\d{2}/).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: "Pokračovať k platbe" })).toHaveCount(0);
+  await expectAccessible(page, "an order whose payment is at the bank");
+  await page.request.post(link, { form: { does: "pay" }, maxRedirects: 0 });
+  await expect(status).toHaveText("Zaplatené", { timeout: 150_000 });
+
+  await place("tatrapay-2");
+  await page.getByRole("button", { name: "Refuse" }).click();
+  await expect(status).toHaveText("Platba sa nepodarila", { timeout: 90_000 });
+  await page.getByRole("button", { name: "Zaplatiť znova" }).click();
+  await expect(atBank).toBeVisible();
+  await page.getByRole("button", { name: "Pay, the money comes later" }).click();
+  await says(/peniaze sú na ceste. Neplaťte znova/).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: /Zaplatiť|Pokračovať/ })).toHaveCount(0);
+
+  const elsewhere = await newPage(browser, "sk-SK");
+  await elsewhere.goto(`${checkoutOf(SK)}/payment-return${new URL(link).search}`);
+  await expect(elsewhere.getByRole("heading", { name: "Overujeme vašu platbu" })).toBeVisible();
+  await expect(elsewhere.getByText("odkaz v e-maile")).toBeVisible();
+  await expectAccessible(elsewhere, "back from the bank in another browser");
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
+
 test("Stripe simulator: declined, retried, paid; a redelivered event changes nothing", async ({
   browser,
 }) => {
