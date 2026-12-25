@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::queue::{self, NewJob};
@@ -368,21 +368,59 @@ async fn kept_payments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Refundab
     Ok(payments)
 }
 
+struct FailedPart {
+    id: Uuid,
+    attempt_id: Uuid,
+    amount_minor: i64,
+    created_at: DateTime<Utc>,
+}
+
+struct FailedParts {
+    unpaid: Vec<FailedPart>,
+    returned_at_stripe: Vec<FailedPart>,
+}
+
+async fn failed_parts(tx: &mut TenantTx, order_id: Uuid) -> Result<FailedParts, Error> {
+    let failed = sqlx::query_as!(
+        FailedPart,
+        "SELECT id, attempt_id, amount_minor, created_at FROM refunds r
+         WHERE order_id = $1 AND status = 'failed' AND retry_of IS NULL
+           AND (credit_note_id IS NOT NULL OR edit_id IS NOT NULL)
+           AND NOT EXISTS (SELECT FROM refunds again
+               WHERE again.retry_of = r.id AND again.status <> 'failed')
+         ORDER BY created_at, id",
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut made_at_stripe = sqlx::query!(
+        "SELECT attempt_id, amount_minor, created_at FROM refunds
+         WHERE order_id = $1 AND status = 'succeeded' AND created_by = 'stripe'
+         ORDER BY created_at, id",
+        order_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let (returned_at_stripe, unpaid) = failed.into_iter().partition(|part| {
+        let same = made_at_stripe.iter().position(|r| {
+            r.attempt_id == part.attempt_id
+                && r.amount_minor == part.amount_minor
+                && r.created_at > part.created_at
+        });
+        same.map(|i| made_at_stripe.remove(i)).is_some()
+    });
+    Ok(FailedParts {
+        unpaid,
+        returned_at_stripe,
+    })
+}
+
 async fn owed_parts(
     tx: &mut TenantTx,
     order_id: Uuid,
     payments: &[Refundable],
 ) -> Result<Vec<Uuid>, Error> {
-    let failed = sqlx::query!(
-        "SELECT id, attempt_id, amount_minor FROM refunds r
-         WHERE order_id = $1 AND status = 'failed' AND retry_of IS NULL
-           AND (credit_note_id IS NOT NULL OR edit_id IS NOT NULL)
-           AND NOT EXISTS (SELECT FROM refunds again
-               WHERE again.retry_of = r.id AND again.status <> 'failed')",
-        order_id
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let failed = failed_parts(tx, order_id).await?.unpaid;
     let can_be_retried = |attempt: Uuid, amount: i64| {
         payments
             .iter()
@@ -786,6 +824,13 @@ pub async fn retry(
         });
     }
     let root = r.retry_of.unwrap_or(refund_id);
+    let failed = failed_parts(&mut tx, order_id).await?;
+    if failed.returned_at_stripe.iter().any(|part| part.id == root) {
+        return Err(Error::Conflict {
+            code: "not_retryable",
+            detail: "this money was already returned in the Stripe dashboard".into(),
+        });
+    }
     let recorded = payments::record_refund(
         &mut tx,
         &mut order,

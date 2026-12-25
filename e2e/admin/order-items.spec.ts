@@ -529,7 +529,7 @@ test("a paid order that gets more expensive waits for the customer's money", asy
   await expectAccessible(page, "a change that has to be paid");
   await confirm(page).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByText("The change waits for the payment", { exact: true })).toBeVisible();
+  await expect(page.getByText("The change is confirmed", { exact: true })).toBeVisible();
   await expect(banner(page)).toContainText("+ 1 × Cap");
   await expect(banner(page)).toContainText(kc(150));
   expect(server.posts).toHaveLength(1);
@@ -1042,6 +1042,61 @@ async function typeThroughReload(
   await expect(field).toHaveValue(text);
 }
 
+test("a confirmation repeated after the customer paid does not say that the change waits", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await change(page);
+  await add(page, "Cap");
+  await expect(result(page)).toContainText(kc(150));
+  server.before = async (route) => {
+    server.before = undefined;
+    await route.abort();
+    return true;
+  };
+  await confirm(page).click();
+  await expect(alert(page)).toContainText("the change may already be made");
+  server.order.waiting = undefined;
+  server.order.events = [event("items_changed", summary("e1"), "customer")];
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("The change is confirmed", { exact: true })).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  expect(await page.getByText(/change waits/i).count()).toBe(0);
+});
+
+test("the question about a change that ended meanwhile closes with a message and the focus", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const server = await openWaiting(page);
+  await dropButton(page).click();
+  await expect(question(page).getByRole("button", { name: "Keep waiting" })).toBeFocused();
+  server.order.waiting = undefined;
+  await page.clock.runFor(16_000);
+  await expect(question(page)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(page.getByRole("main").getByRole("status")).toContainText("no longer waits");
+  await expect(page.getByRole("main")).toBeFocused();
+  expect(server.drops).toHaveLength(0);
+});
+
+test("an open list in the history stays open when a new entry arrives", async ({ page }) => {
+  await page.clock.install();
+  const server = await openWaiting(page);
+  server.order.events = [event("change_waiting", summary("e1", { added: many }))];
+  await page.reload();
+  const entry = history(page, "Change of the items waits for the payment");
+  await entry.getByText("12 changed items").click();
+  await entry.getByText("All items before and after").click();
+  await expect(entry.getByRole("list", { name: "Before" })).toBeVisible();
+  server.order.events = [...server.order.events, event("note", { note: "Called Jana" })];
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("Called Jana", { exact: true })).toBeVisible();
+  await expect(entry.getByRole("list", { name: "Before" })).toBeVisible();
+  await expect(entry.getByText("+ 1 × Thing 12", { exact: true })).toBeVisible();
+  await expect(entry.locator("summary").last()).toBeFocused();
+});
+
 test("typing goes on while the order is loaded again", async ({ page }) => {
   await page.clock.install();
   const server = await openWaiting(page);
@@ -1102,6 +1157,15 @@ test("a refund stays about the items staff see when the order changes meanwhile"
   await expect
     .poll(() => asked.at(-1)?.lines)
     .toEqual([{ order_line_id: "o1-hoodie", quantity: 1 }]);
+  await page.getByRole("button", { name: "Refund everything" }).click();
+  await page.clock.runFor(1_000);
+  await expect
+    .poll(() => asked.at(-1)?.lines)
+    .toEqual([
+      { order_line_id: "o1-cap", quantity: 1 },
+      { order_line_id: "o1-shirt", quantity: 2 },
+      { order_line_id: "o1-hoodie", quantity: 1 },
+    ]);
 });
 
 test("typing goes on in the dialog when a colleague's change starts to wait", async ({ page }) => {

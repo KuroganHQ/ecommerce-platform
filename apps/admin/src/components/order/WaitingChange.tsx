@@ -1,5 +1,5 @@
 import { Alert, Button, Dialog, showToast } from "@platform/ui";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { noAnswer } from "../../lib/order-items.ts";
@@ -27,6 +27,12 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
     setTimeout(() => opener?.focus());
   };
 
+  const close = (endedWithoutUs: boolean) => {
+    setAsked(undefined);
+    setEnded(endedWithoutUs);
+    setTimeout(() => document.getElementById("main")?.focus());
+  };
+
   const drop = async (edit: string) => {
     if (dropping()) return;
     setDropping(true);
@@ -43,16 +49,16 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
     }
     await refresh();
     if (!alive) return;
-    setDropping(false);
-    if (failure && change()?.id === edit) {
+    if (failure && change()?.id === edit)
       setProblem(noAnswer(failure) ? t("orderItems.waiting.stillWaits") : refusalText(failure));
-      return;
-    }
-    setAsked(undefined);
-    if (failure) setEnded(true);
-    else showToast({ title: t("orderItems.waiting.dropped"), closeLabel: t("common.close") });
-    setTimeout(() => document.getElementById("main")?.focus());
+    else close(Boolean(failure));
+    setDropping(false);
+    if (!failure)
+      showToast({ title: t("orderItems.waiting.dropped"), closeLabel: t("common.close") });
   };
+  createEffect(() => {
+    if (asked() && asked() !== change()?.id && !dropping()) close(true);
+  });
 
   return (
     <>

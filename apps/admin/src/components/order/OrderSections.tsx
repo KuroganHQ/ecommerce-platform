@@ -439,6 +439,14 @@ const orderMoney = (order: Schemas["OrderView"], minor: number) =>
 
 export function Timeline(props: Data) {
   const actorName = useActorName();
+  const kept = new Map<string, TimelineEntry>();
+  const entries = () =>
+    timeline(props.data).map((entry) => {
+      const key = JSON.stringify(entry);
+      const same = kept.get(key) ?? entry;
+      kept.set(key, same);
+      return same;
+    });
   const title = (entry: TimelineEntry) =>
     t(`orderEvents.${entry.key}`, {
       amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
@@ -449,7 +457,7 @@ export function Timeline(props: Data) {
     <Card class={afterDelivery} title={t("orders.events")}>
       <OrderNote orderId={props.data.order.id} />
       <ol class="mt-5 flex flex-col">
-        <For each={timeline(props.data)}>
+        <For each={entries()}>
           {(entry) => (
             <li class="relative border-l-2 border-border pb-4 pl-4 text-sm last:border-transparent last:pb-0">
               <span
