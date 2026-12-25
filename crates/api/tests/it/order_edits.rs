@@ -27,6 +27,14 @@ pub(crate) struct StripeStub {
     pub(crate) starts: Arc<Mutex<usize>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
     pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
+    pub(crate) bodies: Arc<Mutex<Vec<(String, String)>>>,
+    pub(crate) refused_param: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) hosts: Arc<Mutex<Vec<String>>>,
+    pub(crate) refused_host: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) without_certificate: Arc<Mutex<Vec<&'static str>>>,
+    pub(crate) disabled_host: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) hosts_with_wallets: Arc<Mutex<Vec<String>>>,
+    pub(crate) validated: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -36,19 +44,33 @@ pub(crate) enum Trouble {
 }
 
 impl StripeStub {
-    async fn client(&self) -> Stripe {
+    pub(crate) async fn client(&self, mode: StripeMode) -> Stripe {
         type Answer = (StatusCode, Json<Value>);
         let intent = |id: &str, status: &str| -> Answer {
-            (StatusCode::OK, Json(json!({"id": id, "status": status})))
+            let secret = format!("{id}_secret");
+            let body = json!({"id": id, "status": status, "client_secret": secret});
+            (StatusCode::OK, Json(body))
         };
+        let (listed, added) = (self.clone(), self.clone());
         let (create, get, cancel) = (self.clone(), self.clone(), self.clone());
-        let (known, sent) = (self.clone(), self.clone());
+        let (known, sent, validated) = (self.clone(), self.clone(), self.clone());
         let router = axum::Router::new()
             .route(
                 "/v1/payment_intents",
-                axum::routing::post(async move |headers: HeaderMap| {
+                axum::routing::post(async move |headers: HeaderMap, body: String| {
+                    let key = headers["idempotency-key"].to_str().unwrap().to_owned();
+                    let refused = create
+                        .refused_param
+                        .lock()
+                        .unwrap()
+                        .filter(|p| body.contains(p));
+                    create.bodies.lock().unwrap().push((key.clone(), body));
+                    if let Some(param) = refused {
+                        let error = json!({"error": {"type": "invalid_request_error",
+                            "code": "parameter_unknown", "param": param}});
+                        return (StatusCode::BAD_REQUEST, Json(error));
+                    }
                     let id = {
-                        let key = headers["idempotency-key"].to_str().unwrap().to_owned();
                         let mut keys = create.keys.lock().unwrap();
                         let next = format!("pi_{}", keys.len() + 1);
                         let id = keys.entry(key).or_insert(next).clone();
@@ -67,6 +89,26 @@ impl StripeStub {
                         return (StatusCode::BAD_GATEWAY, Json(Value::Null));
                     }
                     intent(&id, get.status(&id))
+                }),
+            )
+            .route(
+                "/v1/accounts/{id}",
+                axum::routing::get(async || {
+                    Json(json!({"charges_enabled": true, "details_submitted": true,
+                        "capabilities": {"card_payments": "active", "blik_payments": "active"}}))
+                }),
+            )
+            .route(
+                "/v1/payment_method_domains",
+                axum::routing::get(async move || listed.known_hosts())
+                    .post(async move |body: String| added.add_host(&body)),
+            )
+            .route(
+                "/v1/payment_method_domains/{id}/validate",
+                axum::routing::post(async move |Path(id): Path<String>| {
+                    let host = id.strip_prefix("pmd_").unwrap();
+                    validated.validated.lock().unwrap().push(host.into());
+                    Json(validated.look_at(host))
                 }),
             )
             .route(
@@ -98,14 +140,46 @@ impl StripeStub {
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Stripe::new(
             &StripeConfig {
-                mode: StripeMode::Simulator,
+                mode,
                 api_url: url.parse().unwrap(),
                 secret_key: "sk_test_x".into(),
-                publishable_key: None,
+                publishable_key: Some("pk_test_x".into()),
                 webhook_secret: STRIPE_WEBHOOK_SECRET.into(),
             },
             reqwest::Client::new(),
         )
+    }
+
+    fn known_hosts(&self) -> Json<Value> {
+        let hosts = self.hosts.lock().unwrap();
+        let known = hosts.iter().map(|h| self.host(h));
+        Json(json!({"data": known.collect::<Vec<_>>(), "has_more": false}))
+    }
+
+    fn add_host(&self, body: &str) -> (StatusCode, Json<Value>) {
+        let host = body.strip_prefix("domain_name=").unwrap().to_owned();
+        if *self.refused_host.lock().unwrap() == Some(host.as_str()) {
+            return (StatusCode::BAD_GATEWAY, Json(Value::Null));
+        }
+        let mut hosts = self.hosts.lock().unwrap();
+        assert!(!hosts.contains(&host), "{host} is registered twice");
+        hosts.push(host.clone());
+        (StatusCode::OK, Json(self.look_at(&host)))
+    }
+
+    fn host(&self, host: &str) -> Value {
+        let active = self.hosts_with_wallets.lock().unwrap();
+        let status = ["inactive", "active"][usize::from(active.iter().any(|h| h == host))];
+        json!({"id": format!("pmd_{host}"), "domain_name": host,
+            "enabled": *self.disabled_host.lock().unwrap() != Some(host),
+            "apple_pay": {"status": status}, "google_pay": {"status": "active"}})
+    }
+
+    fn look_at(&self, host: &str) -> Value {
+        if !self.without_certificate.lock().unwrap().contains(&host) {
+            self.hosts_with_wallets.lock().unwrap().push(host.into());
+        }
+        self.host(host)
     }
 
     fn known_refunds(&self) -> Json<Value> {
@@ -169,7 +243,7 @@ pub(crate) async fn setup(db: PgPool) -> Ctx {
     let mut pay = payments::setup(db).await;
     pay.s.checkout = Arc::new(commerce::checkout::Settings {
         payments: Payments {
-            stripe: Some(stripe.client().await),
+            stripe: Some(stripe.client(StripeMode::Simulator).await),
             ..pay.s.checkout.payments.clone()
         },
         packeta: None,

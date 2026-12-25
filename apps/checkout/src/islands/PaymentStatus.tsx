@@ -3,12 +3,13 @@ import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefron
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
 import { paymentNote } from "../lib/payment-note";
-import { afterNewAttempt, returnedFromProvider } from "../lib/payment-return";
+import { afterNewAttempt } from "../lib/payment-return";
 import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
 import { Button } from "../ui.tsx";
 
 import HydratedControls from "./HydratedControls";
+import { setLivePayment } from "./PaymentMethod";
 
 type M = Record<string, string>;
 
@@ -24,6 +25,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [action, setAction] = createSignal<NextAction | null>(null);
+  const [confirming, setConfirming] = createSignal(false);
   const base = `/_p/orders/${props.order}`;
   const open = () =>
     p().attempt?.status === "pending" &&
@@ -36,21 +38,22 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
       const r = await call<OrderPayment>("GET", `${base}/payment`);
       return r.ok ? r.data : null;
     },
-    show: setP,
+    show: (now) => {
+      setP(now);
+      setLivePayment(now);
+    },
     reload: loadAgain,
   });
   onMount(async () => {
     if (p().method === "cod" || p().method === "bank_transfer") return;
     watch.start();
     const attempt = p().attempt;
-    // Back from Stripe's redirect after paying: wait for the webhook, do not offer paying again.
-    const returned = returnedFromProvider(location.search);
-    if (p().method === "stripe" && p().can_pay && open() && attempt && !returned) {
-      // Idempotent (A10): the same intent comes back; its client secret mounts the element.
-      const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
-      if (r.ok && r.data?.action) setAction(r.data.action);
-      else setError(t(m, "checkout.error"));
-    }
+    if (p().method !== "stripe" || !p().can_pay || !open() || !attempt) return;
+    // Idempotent (A10): the same intent comes back; its client secret mounts the element.
+    const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
+    if (r.ok && r.data?.action?.type === "none") setConfirming(true);
+    else if (r.ok && r.data?.action) setAction(r.data.action);
+    else if (r.code !== "attempt_not_pending") setError(t(m, "order.payment_not_loaded"));
   });
   onCleanup(watch.stop);
 
@@ -87,7 +90,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   }
 
   const message = () => {
-    const note = paymentNote(p());
+    const note = confirming() && open() ? "order.payment_confirming" : paymentNote(p());
     return note && t(m, note);
   };
 
@@ -160,7 +163,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </div>
         )}
       </Show>
-      <Show when={error()}>
+      <Show when={(open() || p().can_retry) && error()}>
         <p role="alert" class="text-sm text-sale">
           {error()}
         </p>
@@ -182,10 +185,10 @@ function StripePayment(props: { m: M; action: StripeAction; onError: (e: string)
     try {
       stripe = await loadStripe(props.action.publishable_key, props.action.account_id);
       elements = stripe.elements({ clientSecret: props.action.client_secret });
-      if (host) elements.create("payment").mount(host);
+      if (host) elements.create("payment", { wallets: { link: "never" } }).mount(host);
       setReady(true);
     } catch {
-      props.onError(t(props.m, "checkout.error"));
+      props.onError(t(props.m, "order.payment_not_loaded"));
     }
   });
   async function pay(e: SubmitEvent) {

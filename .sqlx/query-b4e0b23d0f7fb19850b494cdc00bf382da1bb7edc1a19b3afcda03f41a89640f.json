@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,\n                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector\n         FROM payment_attempts WHERE id = $1",
+  "query": "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,\n                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,\n                paid_with\n         FROM payment_attempts WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -167,6 +167,17 @@
             "name": "collector"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "paid_with",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "paid_with"
+          }
+        }
       }
     ],
     "parameters": {
@@ -189,8 +200,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "d7a023e04d3f15f41fe84a1a55737c86eb730b6063b97562c5f40bca28db43a0"
+  "hash": "b4e0b23d0f7fb19850b494cdc00bf382da1bb7edc1a19b3afcda03f41a89640f"
 }

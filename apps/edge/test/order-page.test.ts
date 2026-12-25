@@ -57,11 +57,11 @@ const send = (
 const apiCalls = (prefix: string) =>
   api.calls.filter((c) => c.url.startsWith(`http://api.test/storefront/v1${prefix}`));
 
-function expectPlatformHeaders(res: Response, label: string) {
+function expectPlatformHeaders(res: Response, label: string, opener = "same-origin") {
   expect(res.headers.get("cache-control"), label).toBe("no-store");
   expect(res.headers.get("referrer-policy"), label).toBe("strict-origin");
   expect(res.headers.get("x-frame-options"), label).toBe("DENY");
-  expect(res.headers.get("cross-origin-opener-policy"), label).toBe("same-origin");
+  expect(res.headers.get("cross-origin-opener-policy"), label).toBe(opener);
 }
 
 beforeAll(async () => {
@@ -122,7 +122,13 @@ describe("the clean order page renders by the grant or by the placing checkout (
       expect(read.headers["x-cart-token"]).toBe(CART);
       expect(read.headers["x-link-grant"]).toBe(LINK_GRANT);
     }
-    expectPlatformHeaders(res, "order page");
+    expectPlatformHeaders(res, "order page", "same-origin-allow-popups");
+  });
+
+  test("a refused order page keeps the strict opener rule", async () => {
+    const res = await send(`${FRESH}/o/${ORDER_ID}`, NAVIGATE);
+    expect(res.status).toBe(404);
+    expectPlatformHeaders(res, "refused order page");
   });
 });
 

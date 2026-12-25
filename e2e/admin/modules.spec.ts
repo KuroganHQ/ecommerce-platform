@@ -453,7 +453,7 @@ test("payment methods show what they cover and their state, and lead to their se
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
   await expect(payments.getByRole("listitem")).toHaveCount(3);
-  await expect(row(page, "Card (Stripe)")).toContainText("On");
+  await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
   await expect(row(page, "Bank transfer")).toContainText(
@@ -575,7 +575,9 @@ test("an answer for one carrier does not hide what happened to the others", asyn
   checked.release();
   await expect(row(page, "PPL").getByRole("status")).toContainText("accepts this account");
   reloaded.release();
-  await expect(row(page, "Card (Stripe)").getByText("Off", { exact: true })).toBeVisible();
+  await expect(
+    row(page, "Online payment (Stripe)").getByText("Off", { exact: true }),
+  ).toBeVisible();
   await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
   await expect(button(page, "Set up", "Packeta")).toBeVisible();
 });

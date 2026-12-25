@@ -312,6 +312,8 @@
   "order.payment_status.refunded": "Vráceno",
   "order.payment_status.unpaid": "Nezaplaceno",
   "order.payment_waiting": "Čekáme na potvrzení platby…",
+  "order.payment_confirming": "Banka platbu potvrzuje. Neplaťte znovu. Může to chvíli trvat, výsledek najdete později na této stránce.",
+  "order.payment_not_loaded": "Platbu se nepodařilo načíst. Otevřete tuto objednávku později znovu. Neobjednávejte ještě jednou.",
   "order.pickup_point": "Výdejní místo",
   "order.placed_at": "Objednáno",
   "order.rounding": "Zaokrouhlení",
@@ -346,7 +348,7 @@
   "payment.bank_transfer": "Bankovní převod",
   "payment.cod": "Dobírka",
   "payment.fake": "Testovací platba",
-  "payment.stripe": "Platba kartou",
+  "payment.stripe": "Online platba",
   "price.current": "Aktuální cena",
   "price.discount": "Sleva {percent} %",
   "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",
@@ -501,5 +503,10 @@
   "withdraw.send": "Poslat potvrzovací odkaz",
   "withdraw.sent": "Pokud údaje odpovídají objednávce, poslali jsme na e-mail potvrzovací odkaz. Platí 24 hodin.",
   "withdraw.title": "Odstoupení od smlouvy",
-  "withdraw.too_many": "Příliš mnoho pokusů. Zkuste to prosím později."
+  "withdraw.too_many": "Příliš mnoho pokusů. Zkuste to prosím později.",
+  "payment.apple_pay": "Apple Pay",
+  "payment.blik": "BLIK",
+  "payment.google_pay": "Google Pay",
+  "payment.p24": "Przelewy24",
+  "payment.card": "Platba kartou"
 }

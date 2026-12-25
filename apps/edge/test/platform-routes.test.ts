@@ -266,5 +266,15 @@ describe("response headers (C2, C3)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toContain("worker-src 'none'");
     expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(res.headers.get("permissions-policy")).not.toContain("*.js.stripe.com");
+  });
+
+  test("the order page may open Google Pay's window and lets Stripe's frames pay", async () => {
+    const res = await get(`http://checkout.demo.localhost/o/${"a".repeat(64)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin-allow-popups");
+    expect(res.headers.get("permissions-policy")).toContain(
+      'payment=(self "https://js.stripe.com" "https://*.js.stripe.com")',
+    );
   });
 });

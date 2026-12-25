@@ -14,6 +14,7 @@ import {
   isErased,
   openReturn,
   orderSteps,
+  paidBy,
   paymentState,
   problemState,
   refundAction,
@@ -362,16 +363,23 @@ describe("timeline", () => {
       events: [
         event("payment_succeeded", { method: "stripe", amount_minor: 51_900, attempt_id: "a1" }),
       ],
-      attempts: [attempt({ provider_ref: "pi_123" })],
+      attempts: [attempt({ provider_ref: "pi_123", paid_with: "blik" })],
       transfers: [],
     });
     expect(entry).toMatchObject({
       key: "payment_succeeded",
       method: "stripe",
+      paidWith: "blik",
       amount: 51_900,
       detail: "pi_123",
       warning: false,
     });
+  });
+  it("names the way a customer paid, or the method when it is not known", () => {
+    expect(paidBy("stripe", "p24")).toBe("paymentWays.p24");
+    expect(paidBy("stripe", "a_new_one")).toBe("paymentKinds.stripe");
+    expect(paidBy("stripe", null)).toBe("paymentKinds.stripe");
+    expect(paidBy("bank_transfer", undefined)).toBe("paymentKinds.bank_transfer");
   });
   it("cash on delivery is reported by its own events", () => {
     expect(

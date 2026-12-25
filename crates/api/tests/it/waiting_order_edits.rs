@@ -119,8 +119,8 @@ impl Ctx {
         commerce::refunds::resume(db, payments, urls, tenant, refund).await
     }
 
-    async fn stripe_says(&self, kind: &str, object: Value) {
-        let event = json!({"id": format!("evt_{kind}"), "type": kind, "livemode": false,
+    pub(crate) async fn stripe_says(&self, kind: &str, object: Value) {
+        let event = json!({"id": format!("evt_{}", Uuid::now_v7().simple()), "type": kind, "livemode": false,
                            "account": "acct_1", "data": {"object": object}})
         .to_string();
         let signature = signed(&self.pay, &event);
@@ -835,7 +835,7 @@ async fn transfers_for_an_order_without_a_change_match_as_before(db: PgPool) {
 
 impl Ctx {
     /// A paid order whose second item was swapped for `pieces` dearer ones, paid by card.
-    async fn dearer_swap(&self, price: i64, pieces: i32) -> (Uuid, Value) {
+    pub(crate) async fn dearer_swap(&self, price: i64, pieces: i32) -> (Uuid, Value) {
         let id = self.sell("stripe").await;
         self.price(0, price).await;
         let mut swap = self.swap(&self.order(id).await, 1, 0);

@@ -166,7 +166,8 @@ pub async fn new_order(
     if event != announced_by(order.payment.method) {
         return Ok(());
     }
-    let payment = format!("payment.{}", order.payment.method.as_str());
+    let payment =
+        crate::payments::name_key(order.payment.method, order.payment.paid_with.as_deref());
     let state = match order.payment.status {
         PaymentStatus::Paid => "staff_order.paid",
         _ => "staff_order.unpaid",

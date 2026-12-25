@@ -659,6 +659,29 @@ pub async fn finalize(
     Ok(credit_note)
 }
 
+pub(crate) async fn way_back(
+    tx: &mut TenantTx,
+    refunds: &[Uuid],
+    iban: Option<&str>,
+) -> Result<&'static str, Error> {
+    let paid = sqlx::query!(
+        "SELECT DISTINCT a.method, a.paid_with FROM refunds r
+         JOIN payment_attempts a ON a.id = r.attempt_id
+         WHERE r.id = ANY($1) OR r.part_of = ANY($1)",
+        refunds
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut ways = std::collections::BTreeSet::new();
+    for p in paid {
+        ways.insert(MethodKind::parse(&p.method)?.refunded_to(iban, p.paid_with.as_deref()));
+    }
+    Ok(match ways.pop_first() {
+        Some(way) if ways.is_empty() => way,
+        _ => "other",
+    })
+}
+
 async fn complete_once_paid_out(
     tx: &mut TenantTx,
     urls: &PublicUrls,
@@ -668,12 +691,11 @@ async fn complete_once_paid_out(
 ) -> Result<(), Error> {
     let Some(r) = sqlx::query!(
         r#"SELECT r.id, r.status, r.credit_note_id, r.lines AS "ledger!", r.withdrawal_id, r.iban,
-                  a.method, r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
+                  r.amount_minor + coalesce((SELECT sum(p.amount_minor) FROM refunds p
                       WHERE p.part_of = r.id), 0)::bigint AS "amount_minor!"
            FROM refunds payout
            JOIN refunds first ON first.id = coalesce(payout.retry_of, payout.id)
            JOIN refunds r ON r.id = coalesce(first.part_of, first.id)
-           JOIN payment_attempts a ON a.id = r.attempt_id
            WHERE payout.id = $1 AND r.lines IS NOT NULL
              AND NOT EXISTS (SELECT FROM refunds part
                  WHERE (part.id = r.id OR part.part_of = r.id)
@@ -728,7 +750,7 @@ async fn complete_once_paid_out(
         actor,
     )
     .await?;
-    let method = MethodKind::parse(&r.method)?.refunded_to(r.iban.as_deref());
+    let method = way_back(tx, &[r.id], r.iban.as_deref()).await?;
     orders::mail::send(
         tx,
         urls,

@@ -104,7 +104,7 @@
   "payment.bank_transfer": "Bankovní převod",
   "payment.cod": "Dobírka",
   "payment.fake": "Testovací platba",
-  "payment.stripe": "Platba kartou",
+  "payment.stripe": "Online platba",
   "payment_reminder.cancel_note": "Nezaplacenou objednávku po uplynutí lhůty zrušíme.",
   "payment_reminder.heading": "Čekáme na platbu objednávky {number}",
   "payment_reminder.intro": "Objednávku v obchodě {shop} zatím evidujeme jako nezaplacenou. Pokud jste už platili, tento e-mail prosím ignorujte.",
@@ -149,5 +149,11 @@
   "withdrawal_receipt.intro": "{shop} přijal vaše odstoupení dne {declared_at}. Toto je potvrzení; níže je celé znění prohlášení.",
   "withdrawal_receipt.keep": "Tento e-mail si uschovejte jako doklad o odstoupení.",
   "withdrawal_receipt.next": "Zboží prosím pošlete zpět obchodu. Peníze vrátíme nejpozději {refund_due}, jakmile obdržíme zboží nebo doklad o jeho odeslání.",
-  "withdrawal_receipt.subject": "Odstoupení od objednávky {number} přijato"
+  "withdrawal_receipt.subject": "Odstoupení od objednávky {number} přijato",
+  "payment.apple_pay": "Apple Pay",
+  "payment.blik": "BLIK",
+  "payment.google_pay": "Google Pay",
+  "payment.p24": "Przelewy24",
+  "payment.card": "Platba kartou",
+  "order_refunded.method_account": "Peníze se vrátí na bankovní účet, ze kterého jste platili; obvykle dorazí do několika dnů."
 }

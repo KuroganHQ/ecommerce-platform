@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::events::{Message, Processed};
 use super::{Intent, MethodKind, Payments, RefundStatus, stripe};
+use crate::money::Currency;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderKind {
@@ -51,12 +52,29 @@ impl MethodKind {
             Self::BankTransfer | Self::Cod | Self::Fake => None,
         }
     }
+
+    pub(crate) async fn ways(
+        self,
+        tx: &mut TenantTx,
+        currency: Currency,
+    ) -> Result<Vec<&'static str>, Error> {
+        Ok(match self.provider() {
+            Some(ProviderKind::Stripe) => stripe::account(tx)
+                .await?
+                .map_or_else(Vec::new, |a| a.ways(currency)),
+            None => Vec::new(),
+        })
+    }
 }
 
 impl MethodKind {
-    pub(crate) fn refunded_to(self, iban: Option<&str>) -> &'static str {
+    pub(crate) fn refunded_to(self, iban: Option<&str>, paid_with: Option<&str>) -> &'static str {
         match self {
-            Self::Stripe => "card",
+            Self::Stripe => match paid_with {
+                Some("blik" | "p24") => "account",
+                Some("card" | "apple_pay" | "google_pay") => "card",
+                _ => "other",
+            },
             Self::BankTransfer | Self::Cod | Self::Fake if iban.is_some() => "bank",
             Self::BankTransfer | Self::Cod | Self::Fake => "other",
         }

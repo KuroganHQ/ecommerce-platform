@@ -110,11 +110,38 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
   const page = await newPage(browser);
   await toCheckout(page, CZ, "tricko-henley");
   await fillContactAndAddress(page, `stripe-${run}@example.test`);
-  const token = await place(page, /Platba kartou/);
+  const token = await place(page, /Online platba.*Platba kartou, Apple Pay, Google Pay/);
 
   const simulator = page.getByRole("region", { name: "Stripe – testovací simulátor" });
   await expect(simulator).toBeVisible();
   await expectAccessible(page, "stripe simulator");
+  await page.route("**/payment-attempts/*/init", (route) =>
+    route.fulfill({ json: { action: { type: "none" } } }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Banka platbu potvrzuje" }),
+  ).toBeVisible();
+  await expect(simulator).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
+  await page.unroute("**/payment-attempts/*/init");
+  for (const [status, code, said] of [
+    [409, "attempt_not_pending", []],
+    [503, "unavailable", [/^Platbu se nepodařilo načíst\..*Neobjednávejte/]],
+  ] as const) {
+    await page.route("**/payment-attempts/*/init", (r) => r.fulfill({ status, json: { code } }));
+    const answered = page.waitForResponse((r) => r.url().endsWith("/init"));
+    await page.reload();
+    await answered;
+    await expect(page.getByRole("alert")).toHaveText([...said]);
+    await page.unroute("**/payment-attempts/*/init");
+  }
+  const own = page.url();
+  for (const back of ["?returned=1&redirect_status=succeeded", "?redirect_status=a_new_word", ""]) {
+    await page.goto(own + back);
+    await expect(simulator).toBeVisible();
+    await expect(page.getByText("Banka platbu potvrzuje")).toHaveCount(0);
+  }
   await simulator.getByRole("button", { name: "Simulovat zamítnutou platbu" }).click();
   // The event goes through the webhook receiver and the worker; the page polls.
   await expect(page.getByTestId("payment-status")).toHaveText("Platba se nezdařila", {
@@ -132,6 +159,7 @@ test("Stripe simulator: declined, retried, paid; a redelivered event changes not
   await expect(simulator).toBeVisible();
   await simulator.getByRole("button", { name: "Simulovat úspěšnou platbu" }).click();
   await expect(page.getByTestId("payment-status")).toHaveText("Zaplaceno", { timeout: 20_000 });
+  await expect(page.getByTestId("payment-method")).toHaveText("Platba kartou");
   await page.reload();
   await expect(page.getByTestId("order-status")).toHaveText("Potvrzená");
 

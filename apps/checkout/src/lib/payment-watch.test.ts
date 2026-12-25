@@ -45,6 +45,22 @@ test.each(["paid", "expired", "refunded"])(
   },
 );
 
+const stripe = { method: "stripe", attempt: { id: "old", status: "pending" } };
+const waiting = { ...stripe, status: "unpaid" } as OrderPayment;
+const paid = { ...stripe, status: "paid" } as OrderPayment;
+
+test("the page asks on until it can name what the customer used", async () => {
+  const p = page([waiting, paid, { ...paid, paid_with: "blik" }], waiting);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(p.read).toHaveBeenCalledTimes(3);
+});
+
+test("a page of an order paid before does not ask for a name", async () => {
+  const p = page([], paid);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(p.read).not.toHaveBeenCalled();
+});
+
 test("the page stops asking after three minutes, until something starts it again", async () => {
   const p = page([]);
   await vi.advanceTimersByTimeAsync(600_000);

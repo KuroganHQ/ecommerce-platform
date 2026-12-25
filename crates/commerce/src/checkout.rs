@@ -601,6 +601,8 @@ pub struct ShippingOption {
 pub struct PaymentOption {
     pub kind: MethodKind,
     pub name: String,
+    /// The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`.
+    pub ways: Option<String>,
     /// The fee charged with this method (COD: the shipping method's COD fee).
     pub fee: MoneyView,
     /// False when it cannot be chosen with the current shipping method (COD).
@@ -783,17 +785,24 @@ pub async fn view(
         })
         .collect::<Result<_, Error>>()?;
     let cod_fee = c.fee(c.method.as_ref().map_or(0, |s| s.cod_fee_minor))?;
-    let payment_methods = payments::methods(tx, &settings.payments, ctx.market.id)
-        .await?
-        .into_iter()
-        .filter(|m| m.enabled && m.available)
-        .map(|m| PaymentOption {
+    let mut payment_methods = Vec::new();
+    for m in payments::methods(tx, &settings.payments, ctx.market.id).await? {
+        if !m.enabled || !m.available {
+            continue;
+        }
+        let ways = m.kind.ways(tx, ctx.market.currency).await?.into_iter();
+        let ways: Vec<_> = ways
+            .map(|w| payments::name_key(m.kind, Some(w)))
+            .map(|key| messages::text(&ctx.locale, &key).to_owned())
+            .collect();
+        payment_methods.push(PaymentOption {
             kind: m.kind,
             name: payment_name(ctx, &m),
+            ways: (!ways.is_empty()).then(|| ways.join(", ")),
             fee: ctx.money(if m.kind.is_cod() { cod_fee } else { 0 }),
             selectable: !m.kind.is_cod() || c.method.as_ref().is_some_and(|s| s.cod_allowed),
-        })
-        .collect();
+        });
+    }
     let mut missing = Vec::new();
     if st.email.is_none() {
         missing.push("email");

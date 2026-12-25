@@ -11,6 +11,7 @@ use crate::payments::provider::Cancel;
 
 /// `Stripe-Signature` timestamps older than this are refused (Stripe's default tolerance).
 const TOLERANCE_SECS: i64 = 300;
+const EXCLUDED_METHODS: &str = "excluded_payment_method_types";
 const API_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// The Stripe API client. Not `Debug`: it holds the secret key and the webhook secret.
@@ -35,6 +36,51 @@ impl std::fmt::Debug for Stripe {
 pub struct PaymentIntent {
     pub id: String,
     pub client_secret: Option<String>,
+    pub status: Option<String>,
+}
+
+impl PaymentIntent {
+    fn of(v: &Value) -> Result<Self, Error> {
+        Ok(Self {
+            id: Stripe::str_field(v, "id")?,
+            client_secret: text(v, "client_secret").map(str::to_owned),
+            status: text(v, "status").map(str::to_owned),
+        })
+    }
+
+    pub(super) fn customer_is_done(&self) -> bool {
+        matches!(self.status.as_deref(), Some("processing" | "succeeded"))
+    }
+}
+
+pub(super) struct Host {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub wallets_active: bool,
+}
+
+impl Host {
+    fn of(v: &Value) -> Result<Self, Error> {
+        let active = |wallet| v.pointer(wallet).and_then(Value::as_str) == Some("active");
+        Ok(Self {
+            id: Stripe::str_field(v, "id")?,
+            name: Stripe::str_field(v, "domain_name")?,
+            enabled: v.get("enabled").and_then(Value::as_bool) != Some(false),
+            wallets_active: active("/apple_pay/status") && active("/google_pay/status"),
+        })
+    }
+}
+
+struct Refusal {
+    error: Error,
+    param: Option<String>,
+}
+
+impl From<Error> for Refusal {
+    fn from(error: Error) -> Self {
+        Self { error, param: None }
+    }
 }
 
 impl Stripe {
@@ -74,6 +120,18 @@ impl Stripe {
         idempotency_key: Option<&str>,
         form: &[(String, String)],
     ) -> Result<Value, Error> {
+        let answer = self.send(method, path, account, idempotency_key, form);
+        answer.await.map_err(|refused| refused.error)
+    }
+
+    async fn send(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        account: Option<&str>,
+        idempotency_key: Option<&str>,
+        form: &[(String, String)],
+    ) -> Result<Value, Refusal> {
         let mut req = self
             .http
             .request(method.clone(), format!("{}{path}", self.api))
@@ -109,14 +167,17 @@ impl Stripe {
             let definite = status.is_client_error()
                 && status != reqwest::StatusCode::TOO_MANY_REQUESTS
                 && status != reqwest::StatusCode::CONFLICT;
-            return Err(if definite {
+            let error = if definite {
                 Error::Conflict {
                     code: "provider_rejected",
                     detail: format!("stripe: {code}"),
                 }
             } else {
                 Error::Unavailable(format!("stripe: {code}"))
-            });
+            };
+            let param = body.pointer("/error/param").and_then(Value::as_str);
+            let param = param.filter(|_| definite).map(str::to_owned);
+            return Err(Refusal { error, param });
         }
         Ok(body)
     }
@@ -162,22 +223,29 @@ impl Stripe {
                 attempt.application_fee_minor.to_string(),
             ));
         }
-        let v = self
-            .call(
-                reqwest::Method::POST,
-                "/v1/payment_intents",
-                Some(account),
-                Some(&attempt.attempt_id.to_string()),
-                &form,
-            )
-            .await?;
-        Ok(PaymentIntent {
-            id: Self::str_field(&v, "id")?,
-            client_secret: v
-                .get("client_secret")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        })
+        let taken = form.len();
+        // SEPA debit confirms after days, long after our order ran out.
+        for method in ["sepa_debit", "klarna", "paypal"] {
+            form.push((format!("{EXCLUDED_METHODS}[]"), method.to_owned()));
+        }
+        let key = attempt.attempt_id.to_string();
+        let start = async |form: &[(String, String)]| {
+            let path = "/v1/payment_intents";
+            self.send(reqwest::Method::POST, path, Some(account), Some(&key), form)
+                .await
+        };
+        let answer = match start(&form).await {
+            Err(r)
+                if r.param
+                    .as_deref()
+                    .is_some_and(|p| p.starts_with(EXCLUDED_METHODS)) =>
+            {
+                tracing::warn!("this Stripe API version cannot exclude payment methods");
+                start(&form[..taken]).await
+            }
+            answer => answer,
+        };
+        PaymentIntent::of(&answer.map_err(|refused| refused.error)?)
     }
 
     pub(super) async fn cancel_intent(&self, account: &str, id: &str) -> Result<Cancel, Error> {
@@ -219,13 +287,7 @@ impl Stripe {
                 &[],
             )
             .await?;
-        Ok(PaymentIntent {
-            id: Self::str_field(&v, "id")?,
-            client_secret: v
-                .get("client_secret")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        })
+        PaymentIntent::of(&v)
     }
 
     /// A connected account for Stripe-hosted onboarding (idempotent per tenant for 24 h).
@@ -282,6 +344,39 @@ impl Stripe {
             &[],
         )
         .await
+    }
+
+    pub(super) async fn hosts(&self, account: &str) -> Result<Vec<Host>, Error> {
+        let mut hosts = Vec::new();
+        let mut path = "/v1/payment_method_domains?limit=100".to_owned();
+        for _ in 0..100 {
+            let get = reqwest::Method::GET;
+            let page = self.call(get, &path, Some(account), None, &[]).await?;
+            let data = page.get("data").and_then(Value::as_array);
+            for host in data.into_iter().flatten() {
+                hosts.push(Host::of(host)?);
+            }
+            let more = page.get("has_more").and_then(Value::as_bool) == Some(true);
+            match data.and_then(|d| text(d.last()?, "id")).filter(|_| more) {
+                Some(last) => {
+                    path = format!("/v1/payment_method_domains?limit=100&starting_after={last}");
+                }
+                None => return Ok(hosts),
+            }
+        }
+        Err(Error::Unavailable("stripe: too many hosts".into()))
+    }
+
+    pub(super) async fn add_host(&self, account: &str, host: &str) -> Result<Host, Error> {
+        let form = [("domain_name".to_owned(), host.to_owned())];
+        let (post, path) = (reqwest::Method::POST, "/v1/payment_method_domains");
+        Host::of(&self.call(post, path, Some(account), None, &form).await?)
+    }
+
+    pub(super) async fn validate_host(&self, account: &str, id: &str) -> Result<Host, Error> {
+        let path = format!("/v1/payment_method_domains/{id}/validate");
+        let post = reqwest::Method::POST;
+        Host::of(&self.call(post, &path, Some(account), None, &[]).await?)
     }
 
     /// Refunds (part of) a PaymentIntent on the connected account, the application fee

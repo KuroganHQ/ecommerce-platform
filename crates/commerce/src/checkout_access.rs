@@ -587,6 +587,8 @@ pub async fn switch_mode(
         &serde_json::json!({ "from": from, "to": mode, "mode_generation": generation }),
     )
     .await?;
+    let paying_host_changed = crate::payments::stripe::hosts_job(tx.tenant_id());
+    platform::queue::enqueue(&mut **tx, &paying_host_changed).await?;
     Ok(true)
 }
 

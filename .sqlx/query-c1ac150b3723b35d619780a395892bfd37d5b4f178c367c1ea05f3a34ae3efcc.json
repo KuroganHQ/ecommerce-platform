@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id, livemode, charges_enabled, details_submitted, card_payments,\n                disabled_reason, updated_at\n         FROM stripe_accounts",
+  "query": "SELECT account_id, livemode, charges_enabled, details_submitted, card_payments,\n                disabled_reason, updated_at, capabilities\n         FROM stripe_accounts",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,17 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "capabilities",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "stripe_accounts",
+            "name": "capabilities"
+          }
+        }
       }
     ],
     "parameters": {
@@ -91,8 +102,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "086fb1200e5f3411644c675388d0d21f1094c1f74bba5fbbf502efd489b622e3"
+  "hash": "c1ac150b3723b35d619780a395892bfd37d5b4f178c367c1ea05f3a34ae3efcc"
 }

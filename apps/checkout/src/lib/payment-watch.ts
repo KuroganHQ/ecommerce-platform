@@ -13,13 +13,15 @@ export function watchPayment(o: {
   reload: () => void;
 }) {
   let seen = o.initial;
+  const lacksName = (p: OrderPayment) =>
+    awaitsPayment(o.initial) && p.method === "stripe" && p.status === "paid" && !p.paid_with;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => clearInterval(timer);
   const start = () => {
     stop();
     let polls = 0;
     timer = setInterval(async () => {
-      if (!awaitsPayment(seen) || ++polls > MAX_POLLS) return stop();
+      if (!(awaitsPayment(seen) || lacksName(seen)) || ++polls > MAX_POLLS) return stop();
       const now = await o.read();
       if (!now) return;
       if (now.attempt?.id === o.initial.attempt?.id && now.change?.id === o.initial.change?.id) {

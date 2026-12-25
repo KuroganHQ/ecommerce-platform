@@ -94,7 +94,7 @@ Payment adapters (WP11):
   `STRIPE_PUBLISHABLE_KEY`, and the Connect webhook secret from
   `stripe listen --forward-connect-to http://api.localhost:8080/webhooks/stripe`) the admin's
   "Connect Stripe" opens Stripe-hosted onboarding and the order page mounts the real Payment
-  Element. The Connect webhook needs these events: `payment_intent.succeeded`,
+  Element. The Connect webhook needs these events: `charge.succeeded`, `payment_intent.succeeded`,
   `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `refund.created`,
   `refund.updated`, `refund.failed`, `charge.refund.updated`, `account.updated`.
 - **Bank transfer**: the demo markets have receiving accounts; the order page and email show the

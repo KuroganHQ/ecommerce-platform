@@ -86,6 +86,7 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         "payment_intent.succeeded"
         | "payment_intent.payment_failed"
         | "payment_intent.canceled" => apply_intent(tx, &message.kind, object).await,
+        "charge.succeeded" => apply_charge(tx, object).await,
         "charge.refunded" => apply_refund(tx, object).await,
         "refund.created" | "refund.updated" | "refund.failed" | "charge.refund.updated" => {
             apply_refund_object(tx, object).await
@@ -145,6 +146,34 @@ async fn apply_intent(tx: &mut TenantTx, kind: &str, pi: &Value) -> Result<Proce
         outcome,
     };
     payment_reported(tx, ProviderKind::Stripe, report).await
+}
+
+fn paid_with(charge: &Value) -> Option<&str> {
+    let details = charge.get("payment_method_details")?;
+    let wallet = details.pointer("/card/wallet/type");
+    let word = wallet.or_else(|| details.get("type"))?.as_str()?;
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+    let named = word.len() <= 40 && word.starts_with(|c: char| c.is_ascii_lowercase());
+    (named && word.bytes().all(plain)).then_some(word)
+}
+
+async fn apply_charge(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Error> {
+    let (Some(payment), Some(word)) = (text(charge, "payment_intent"), paid_with(charge)) else {
+        return Ok(Processed::Ignored("no method to name".into()));
+    };
+    let named = sqlx::query!(
+        "UPDATE payment_attempts SET paid_with = $2, updated_at = now()
+         WHERE method = 'stripe' AND provider_ref = $1 AND paid_with IS NULL",
+        payment,
+        word
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(if named.rows_affected() > 0 {
+        Processed::Applied(format!("paid with {word}"))
+    } else {
+        Processed::Ignored("not our payment, or named already".into())
+    })
 }
 
 async fn apply_refund(tx: &mut TenantTx, charge: &Value) -> Result<Processed, Error> {
