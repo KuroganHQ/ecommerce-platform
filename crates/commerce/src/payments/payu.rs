@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use platform::Error;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use crate::carriers::{Field, FieldKind, Module, read_capped};
 use crate::markets::{all_bytes, invalid};
@@ -67,21 +68,30 @@ pub fn account(
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut account = BTreeMap::new();
     for currency in CURRENCIES {
-        let mut take = |part| {
-            let typed = sent.remove(&key(currency, part)).unwrap_or_default();
-            typed.trim().to_owned()
-        };
-        let pos_id = take(POS_ID);
-        let secrets = [CLIENT_SECRET, SECOND_KEY].map(|part| (key(currency, part), take(part)));
         let pos_key = key(currency, POS_ID);
-        if pos_id.is_empty() && secrets.iter().all(|(_, typed)| typed.is_empty()) {
+        let secret_keys = [CLIENT_SECRET, SECOND_KEY].map(|part| key(currency, part));
+        let mut take = |key: &str| sent.remove(key).map(|typed| typed.trim().to_owned());
+        let pos_id = take(&pos_key);
+        let typed = secret_keys.each_ref().map(|key| take(key));
+        if pos_id.is_none() && typed.iter().all(Option::is_none) {
+            for key in secret_keys.into_iter().chain([pos_key]) {
+                account.extend(stored.get(&key).cloned().map(|value| (key, value)));
+            }
             continue;
         }
+        let emptied = pos_id.as_deref() == Some("");
+        if emptied
+            && (stored.contains_key(&pos_key) || typed.iter().flatten().all(String::is_empty))
+        {
+            continue;
+        }
+        let pos_id = pos_id.unwrap_or_default();
         if !all_bytes(&pos_id, 1..=20, |b| b.is_ascii_digit()) {
             return Err(refused(&pos_key, "the POS ID has only digits"));
         }
         let same = stored.get(&pos_key) == Some(&pos_id);
-        for (key, typed) in secrets {
+        for (key, typed) in secret_keys.into_iter().zip(typed) {
+            let typed = typed.unwrap_or_default();
             let kept = stored.get(&key).filter(|_| same && typed.is_empty());
             let value = kept.cloned().unwrap_or(typed);
             if !all_bytes(&value, 32..=32, |b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
@@ -118,6 +128,12 @@ pub struct PayU {
 #[derive(Deserialize)]
 struct Token {
     access_token: String,
+}
+
+#[derive(Deserialize)]
+struct Methods {
+    #[serde(rename = "payByLinks")]
+    _pay_by_links: Vec<IgnoredAny>,
 }
 
 impl PayU {
@@ -163,7 +179,7 @@ impl PayU {
         };
         let url = format!("{}/api/v2_1/paymethods", self.api);
         let methods = self.http.get(url).bearer_auth(token.access_token);
-        Ok(answer::<serde_json::Map<_, _>>(methods).await?.is_some())
+        Ok(answer::<Methods>(methods).await?.is_some())
     }
 }
 

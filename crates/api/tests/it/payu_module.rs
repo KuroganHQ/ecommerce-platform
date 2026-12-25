@@ -108,6 +108,28 @@ async fn payu_is_set_up_checked_and_switched_on_like_a_carrier(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn saving_one_currency_leaves_the_others_and_an_emptied_one_goes(db: PgPool) {
+    let c = payu_setup(db).await;
+    c.save("payu", eur(SECRET)).await;
+    c.save("payu", with_czk(json!({}), SECRET)).await;
+    let (status, saved) = c.save("payu", eur(KEY)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let both = json!({"eur_pos_id": "145227", "czk_pos_id": "300"});
+    assert_eq!(saved["settings"], both);
+    assert_eq!(c.check("payu").await["result"], "passed");
+
+    let mut all_typed = with_czk(eur(SECRET), SECRET);
+    all_typed["czk_pos_id"] = json!("");
+    for part in ["pos_id", "client_secret", "second_key"] {
+        all_typed[format!("pln_{part}")] = json!(if part == "pos_id" { "7" } else { KEY });
+    }
+    let (status, saved) = c.save("payu", all_typed).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let left = json!({"eur_pos_id": "145227", "pln_pos_id": "7"});
+    assert_eq!(saved["settings"], left);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn payus_secrets_are_sealed_and_never_shown(db: PgPool) {
     let c = payu_setup(db).await;
     let (_, saved) = c.save("payu", eur(SECRET)).await;

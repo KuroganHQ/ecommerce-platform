@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::ModuleKind;
 use crate::audit;
-use crate::carriers::{Carriers, Module, SENDER_LABEL, Settings};
+use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
 use crate::payments::payu::{self, Checked};
@@ -108,12 +108,14 @@ pub async fn configure(
 ) -> Result<(), Error> {
     let kind = kind.into();
     let module = kind.module();
-    let keeps_a_secret = module
+    let blank = |f: &Field| values.get(f.key).is_none_or(|v| v.trim().is_empty());
+    let mut kept_when_blank = module
         .fields
         .iter()
-        .any(|f| f.secret && values.get(f.key).is_none_or(|v| v.trim().is_empty()));
+        .filter(|f| f.secret || f.group.is_some());
+    let reads_stored = kept_when_blank.any(blank);
     let stored = match stored_for_update(tx, kind).await? {
-        Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, kind)?,
+        Some(s) if reads_stored => s.open(tx.tenant_id(), carriers, kind)?,
         _ => Settings::default(),
     };
     let mut settings = match kind {

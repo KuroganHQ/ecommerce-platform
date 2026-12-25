@@ -87,7 +87,8 @@ async fn list_modules(
 }
 
 /// Stores a module's account. Secrets are sealed and never returned; an empty one keeps the
-/// stored value. The new account has to be checked again.
+/// stored value. Fields of one `group` go together: a group that is not sent stays as it is, and
+/// one sent with its stored field emptied is removed. The new account has to be checked again.
 #[utoipa::path(
     put,
     path = "/admin/v1/modules/{key}/account",

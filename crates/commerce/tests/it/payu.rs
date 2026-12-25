@@ -13,6 +13,7 @@ const SECRET: &str = "0123456789abcdef0123456789abcdef";
 const KEY: &str = "fedcba9876543210fedcba9876543210";
 const REFUSED: &str = "ffffffffffffffffffffffffffffffff";
 const NO_METHODS: &str = "00000000000000000000000000000000";
+const OTHER_ANSWER: &str = "11111111111111111111111111111111";
 
 type Values = BTreeMap<String, String>;
 
@@ -87,6 +88,41 @@ fn an_empty_secret_keeps_the_stored_one_only_for_the_same_point_of_sale() {
     assert_eq!(field.as_deref(), Some("eur_second_key"));
 }
 
+#[test]
+fn a_currency_that_is_not_sent_stays_as_it_is() {
+    let mut stored = point_of_sale("eur", "145227", SECRET);
+    stored.extend(point_of_sale("czk", "300", SECRET));
+    let sent = values(&[("eur_pos_id", "145227"), ("eur_client_secret", KEY)]);
+    let mut expected = stored.clone();
+    expected.insert("eur_client_secret".into(), KEY.into());
+    assert_eq!(payu::account(sent, &stored).unwrap(), expected);
+    assert_eq!(payu::account(Values::new(), &stored).unwrap(), stored);
+
+    let key_alone = values(&[("czk_client_secret", KEY)]);
+    assert_eq!(
+        refused_field(key_alone, &stored).as_deref(),
+        Some("czk_pos_id")
+    );
+}
+
+#[test]
+fn an_emptied_pos_id_removes_a_stored_currency_whatever_its_keys_say() {
+    let mut stored = point_of_sale("eur", "145227", SECRET);
+    stored.extend(point_of_sale("czk", "300", SECRET));
+    let emptied = point_of_sale("czk", " ", "half-typed");
+    let left = payu::account(emptied.clone(), &stored).unwrap();
+    assert_eq!(left, point_of_sale("eur", "145227", SECRET));
+    assert_eq!(
+        refused_field(emptied.clone(), &left).as_deref(),
+        Some("czk_pos_id")
+    );
+    let only_czk = point_of_sale("czk", "300", SECRET);
+    assert_eq!(
+        refused_field(emptied, &only_czk).as_deref(),
+        Some("eur_pos_id")
+    );
+}
+
 type Seen = Arc<Mutex<Vec<String>>>;
 
 async fn stand_in() -> (PayU, Seen) {
@@ -104,10 +140,10 @@ async fn stand_in() -> (PayU, Seen) {
                 Json(json!({"error": "invalid_client"})),
             );
         }
-        let token = if body.contains(NO_METHODS) {
-            "none"
-        } else {
-            "good"
+        let token = match () {
+            () if body.contains(NO_METHODS) => "none",
+            () if body.contains(OTHER_ANSWER) => "other",
+            () => "good",
         };
         let answer = json!({"access_token": token, "token_type": "bearer",
                             "expires_in": 43199, "grant_type": "client_credentials"});
@@ -116,6 +152,9 @@ async fn stand_in() -> (PayU, Seen) {
     async fn methods(State(seen): State<Seen>, headers: HeaderMap) -> (StatusCode, Json<Value>) {
         let token = headers["authorization"].to_str().unwrap().to_owned();
         seen.lock().unwrap().push(token.clone());
+        if token == "Bearer other" {
+            return (StatusCode::OK, Json(json!({"status": "ok"})));
+        }
         if token != "Bearer good" {
             return (StatusCode::INTERNAL_SERVER_ERROR, Json(Value::Null));
         }
@@ -153,6 +192,8 @@ async fn the_check_asks_for_every_currency_and_names_the_refused_one() {
     assert_eq!(payu.check(&account).await, Checked::Refused(Currency::Czk));
     account.extend(point_of_sale("czk", "3", SECRET));
     assert_eq!(payu.check(&account).await, Checked::Unreachable);
+    let other = point_of_sale("eur", "1", OTHER_ANSWER);
+    assert_eq!(payu.check(&other).await, Checked::Unreachable);
 }
 
 #[tokio::test]
