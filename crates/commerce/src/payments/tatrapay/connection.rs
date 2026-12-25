@@ -147,13 +147,19 @@ impl Connection {
     }
 
     /// The bank cancels only a payment nobody has started to pay.
-    pub async fn cancel(&self, payment: &str, tenant: Uuid) -> Result<Cancel, Error> {
+    pub async fn cancel(
+        &self,
+        db: &sqlx::PgPool,
+        tenant: Uuid,
+        payment: &str,
+    ) -> Result<Cancel, Error> {
         let mut answer = self.status(payment).await?;
         if answer.state == State::New {
             let path = format!("/v1/payments/{}", payment_id(payment)?);
             self.call(Method::DELETE, &path, |request| request).await?;
             answer = self.status(payment).await?;
         }
+        questions::heard(db, tenant, payment, answer.state).await?;
         Ok(match answer.state {
             State::Refused => Cancel::Cancelled,
             State::Paid => Cancel::AlreadyPaid {

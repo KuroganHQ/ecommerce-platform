@@ -202,6 +202,7 @@ impl ProviderKind {
 impl Connection {
     pub async fn cancel(
         &self,
+        db: &sqlx::PgPool,
         tenant: Uuid,
         payment: &str,
         currency: &str,
@@ -209,7 +210,7 @@ impl Connection {
         match self {
             Self::Stripe(c) => c.cancel(payment).await,
             Self::Payu(c) => c.cancel(payment, currency).await,
-            Self::Tatrapay(c) => c.cancel(payment, tenant).await,
+            Self::Tatrapay(c) => c.cancel(db, tenant, payment).await,
         }
     }
 

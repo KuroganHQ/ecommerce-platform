@@ -13,7 +13,7 @@ use super::state::{State, state};
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{AttemptStatus, Outcome, Payments, apply_outcome, attempt, is_final};
+use crate::payments::{Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
 
 pub const ASK_JOB: &str = "payments.ask";
 pub const ASK_ALL_JOB: &str = "payments.ask_all";
@@ -50,13 +50,6 @@ pub(super) async fn link_must_still_work(
     }
 }
 
-fn at_bank() -> Error {
-    Error::Conflict {
-        code: "payment_at_bank",
-        detail: "the bank already has this payment".into(),
-    }
-}
-
 async fn look(
     db: &sqlx::PgPool,
     tenant: Uuid,
@@ -74,11 +67,28 @@ async fn look(
         events::store(db, ProviderKind::Tatrapay, message).await?;
         return Ok(seen);
     }
+    heard(db, tenant, &payment, seen).await?;
+    Ok(seen)
+}
+
+pub(super) async fn heard(
+    db: &sqlx::PgPool,
+    tenant: Uuid,
+    payment: &str,
+    seen: State,
+) -> Result<(), Error> {
+    if matches!(seen, State::Paid | State::Refused) {
+        return Ok(());
+    }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let order_id = attempt(&mut tx, attempt_id).await?.order_id;
+    let order_id = sqlx::query_scalar!(
+        "SELECT order_id FROM payment_attempts WHERE method = 'tatrapay' AND provider_ref = $1",
+        payment
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     let mut order = orders::lock(&mut tx, order_id).await?;
-    let a = attempt(&mut tx, attempt_id).await?;
-    let first_authorised = sqlx::query_scalar!(
+    let known = sqlx::query!(
         r#"UPDATE payment_attempts SET asked_at = now(),
                chosen_at = CASE WHEN $2 THEN coalesce(chosen_at, now()) ELSE chosen_at END,
                authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())
@@ -90,21 +100,22 @@ async fn look(
                    WHEN created_at > now() - interval '1 day' THEN now() + interval '1 hour'
                    WHEN created_at > now() - interval '8 days'
                        THEN now() + interval '288 minutes' END
-           WHERE id = $1 RETURNING $3 AND authorized_at = now() AS "first!""#,
-        attempt_id,
+           WHERE method = 'tatrapay' AND provider_ref = $1 AND final_at IS NULL
+           RETURNING edit_id, $3 AND authorized_at = now() AS "first_authorised!""#,
+        payment,
         seen != State::New,
         seen == State::Authorised
     )
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
+    let first = known.is_some_and(|a| a.first_authorised && a.edit_id.is_none());
     let owes = matches!(order.payment_status.as_str(), "unpaid" | "failed");
-    let waits = a.status == AttemptStatus::Pending && a.edit_id.is_none();
-    if first_authorised && waits && owes {
+    if first && owes && order.status == "pending" {
         let command = PaymentCommand::Authorize;
         orders::apply_payment(&mut tx, &mut order, command, "tatrapay").await?;
     }
     tx.commit().await?;
-    Ok(seen)
+    Ok(())
 }
 
 pub async fn ask_now(

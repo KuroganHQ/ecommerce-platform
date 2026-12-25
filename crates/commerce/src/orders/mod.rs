@@ -506,13 +506,11 @@ pub struct AtBank {
 }
 
 impl AtBank {
-    fn of(a: &Attempt) -> Option<Self> {
-        let chosen = a.chosen_at?;
-        let accepted = a.authorized_at.is_some();
-        let again = payments::tatrapay::questions::again_from(chosen);
+    fn undecided(a: &Attempt) -> Option<Self> {
+        let again = payments::tatrapay::questions::again_from(a.chosen_at?);
         Some(Self {
-            accepted,
-            again_from: (!accepted).then_some(again),
+            accepted: false,
+            again_from: Some(again),
         })
     }
 }
@@ -741,13 +739,25 @@ pub(crate) async fn view_in(
     let pending = latest
         .as_ref()
         .filter(|a: &&Attempt| a.status == AttemptStatus::Pending);
-    let at_bank = pending.and_then(AtBank::of);
+    let on_its_way = owed
+        && payments::money_on_its_way(tx, id, edit_id, None)
+            .await?
+            .is_some();
+    let at_bank = if on_its_way {
+        Some(AtBank {
+            accepted: true,
+            again_from: None,
+        })
+    } else {
+        pending.and_then(AtBank::undecided)
+    };
     let left = at_bank
         .as_ref()
         .is_some_and(|b| b.again_from.is_some_and(|from| from <= Utc::now()));
     let can_retry = (owes || change.is_some())
         && !method.is_cod()
         && (pending.is_none() || left)
+        && !on_its_way
         && expires_at.is_none_or(|e| e > Utc::now());
     Ok(OrderView {
         id: o.id,

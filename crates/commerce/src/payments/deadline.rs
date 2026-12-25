@@ -7,7 +7,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{OpenPayment, Payments, cancel_payments, open_payments};
+use super::{OpenPayment, Payments, cancel_payments, money_on_its_way, open_payments};
 use crate::storefront::PublicUrls;
 use crate::{checkout, order_edits, orders};
 
@@ -36,24 +36,9 @@ pub(crate) async fn last_call(
     edit_id: Option<Uuid>,
     deadline: DateTime<Utc>,
 ) -> Result<DateTime<Utc>, Error> {
-    let authorised = authorised_at(tx, order_id, edit_id).await?;
+    let authorised = money_on_its_way(tx, order_id, edit_id, None).await?;
     let usual = deadline + GIVEN_UP_AFTER;
     Ok(authorised.map_or(usual, |at| usual.max(at + MONEY_ARRIVES_WITHIN)))
-}
-
-async fn authorised_at(
-    tx: &mut TenantTx,
-    order_id: Uuid,
-    edit_id: Option<Uuid>,
-) -> Result<Option<DateTime<Utc>>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT max(authorized_at) FROM payment_attempts
-         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND status = 'pending'",
-        order_id,
-        edit_id
-    )
-    .fetch_one(&mut **tx)
-    .await?)
 }
 
 pub(crate) async fn awaited_payments(
@@ -155,10 +140,16 @@ async fn step(
             tx.commit().await?;
             return Ok(Step::Expired);
         }
+        let last = last_call(&mut tx, order_id, edit_id, deadline).await?;
+        let on_its_way = money_on_its_way(&mut tx, order_id, edit_id, None).await?;
+        if on_its_way.is_some() {
+            reserve_next_ask(&mut tx, order_id, last).await?;
+            tx.commit().await?;
+            return Ok(Step::NotNow);
+        }
         if !ask {
             return Ok(Step::ProviderFirst);
         }
-        let last = last_call(&mut tx, order_id, edit_id, deadline).await?;
         if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, last).await? {
             return Ok(Step::NotNow);
         }

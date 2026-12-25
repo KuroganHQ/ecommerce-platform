@@ -539,3 +539,120 @@ async fn the_return_address_keeps_nothing_of_invented_payments_and_one_question_
     assert_eq!(kept().await.unwrap(), before + 1);
     assert_eq!(*c.tatra.unexpected_reads.lock().unwrap(), 0);
 }
+
+const ACCEPTED: (&str, &str) = ("AUTH_DONE", "ACSP");
+const REFUSED: (&str, &str) = ("AUTH_DONE", "RJCT");
+
+impl Ctx {
+    async fn paid_anew_after_leaving(&self) -> (Placed, [(Uuid, String); 2]) {
+        let (placed, first, first_id) = started(self).await;
+        self.bank_says(first, &first_id, PAYING).await;
+        self.sql(LEFT, placed.id).await;
+        assert_eq!(self.pays_again(&placed).await.0, StatusCode::CREATED);
+        let order = self.order(placed.id).await;
+        let second_id = payment(&order)["provider_ref"].as_str().unwrap().to_owned();
+        let second = (last_attempt(&order), second_id);
+        (placed, [(first, first_id), second])
+    }
+
+    async fn deadline_was(&self, ago: &str, placed: &Placed) {
+        let mut tx = self.tx().await;
+        sqlx::query(
+            "UPDATE orders SET payment_expires_at = now() - $2::text::interval,
+                 expiry_next_at = NULL WHERE id = $1",
+        )
+        .bind(placed.id)
+        .bind(ago)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn money_of_a_payment_we_gave_up_holds_the_order_too(db: PgPool) {
+    let c = shop(&db).await;
+    for second_is_refused_first in [true, false] {
+        let (placed, [(first, first_id), (second, second_id)]) = c.paid_anew_after_leaving().await;
+        if second_is_refused_first {
+            c.bank_says(second, &second_id, REFUSED).await;
+            assert_eq!(c.payment_page(&placed).await["can_retry"], true);
+        }
+        c.bank_says(first, &first_id, ACCEPTED).await;
+        assert_eq!(c.payment_page(&placed).await["at_bank"]["accepted"], true);
+        if !second_is_refused_first {
+            c.bank_says(second, &second_id, REFUSED).await;
+        }
+        let page = c.payment_page(&placed).await;
+        assert_eq!(
+            [
+                &page["status"],
+                &page["at_bank"]["accepted"],
+                &page["can_retry"]
+            ],
+            [&json!("authorized"), &json!(true), &json!(false)],
+            "{second_is_refused_first}: {page}"
+        );
+        let again = c.pays_again(&placed).await;
+        assert_eq!(
+            (again.0, &again.1["code"]),
+            (StatusCode::CONFLICT, &json!("payment_at_bank"))
+        );
+        c.deadline_was("25 hours", &placed).await;
+        assert_eq!(c.expiry_runs().await, 0);
+        let paid = c.bank_says(first, &first_id, ("AUTH_DONE", "ACCC")).await;
+        assert_eq!(paid, [json!("confirmed"), json!("paid")]);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_order_is_payable_again_once_the_bank_refuses_its_last_money(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, [(first, first_id), (second, second_id)]) = c.paid_anew_after_leaving().await;
+    c.bank_says(second, &second_id, REFUSED).await;
+    c.bank_says(first, &first_id, ACCEPTED).await;
+    let refused = c.bank_says(first, &first_id, REFUSED).await;
+    assert_eq!(refused, [json!("pending"), json!("failed")]);
+    let page = c.payment_page(&placed).await;
+    assert_eq!(
+        [&page["at_bank"], &page["can_retry"]],
+        [&Value::Null, &json!(true)]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_expiry_remembers_that_the_bank_accepted_and_does_not_ask_again(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, attempt, id) = started(&c).await;
+    c.bank_says(attempt, &id, PAYING).await;
+    c.deadline_was("23 hours 57 minutes", &placed).await;
+    c.tatra.becomes(&id, ACCEPTED);
+    assert_eq!(c.expiry_runs().await, 0);
+    let page = c.payment_page(&placed).await;
+    assert_eq!(page["at_bank"]["accepted"], true, "{page}");
+
+    let asked = *c.tatra.unexpected_reads.lock().unwrap();
+    for ago in ["24 hours 2 minutes", "2 days", "6 days"] {
+        c.deadline_was(ago, &placed).await;
+        assert_eq!(c.expiry_runs().await, 0, "{ago}");
+    }
+    assert_eq!(*c.tatra.unexpected_reads.lock().unwrap(), asked);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refusal_after_staff_cancelled_is_the_last_word_and_money_is_late(db: PgPool) {
+    let c = shop(&db).await;
+    for (says, status, exception) in [
+        (REFUSED, "failed", Value::Null),
+        (("AUTH_DONE", "ACCC"), "paid", json!("late_payment")),
+    ] {
+        let (placed, attempt, id) = started(&c).await;
+        c.bank_says(attempt, &id, ACCEPTED).await;
+        assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+        assert_eq!(c.payment_page(&placed).await["at_bank"], Value::Null);
+        let after = c.bank_says(attempt, &id, says).await;
+        assert_eq!(after, [json!("cancelled"), json!(status)]);
+        assert_eq!(c.order(placed.id).await["order"]["exception"], exception);
+    }
+}

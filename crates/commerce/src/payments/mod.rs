@@ -852,7 +852,7 @@ async fn ask_to_cancel(
     tx.commit().await?;
     let connection = connection.ok_or_else(unavailable)?;
     let answer = connection
-        .cancel(tenant_id, &payment.reference, &payment.currency)
+        .cancel(db, tenant_id, &payment.reference, &payment.currency)
         .await?;
     if payment.provider != ProviderKind::Stripe && matches!(answer, Cancel::Cancelled) {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
@@ -863,15 +863,50 @@ async fn ask_to_cancel(
 }
 
 async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> Result<(), Error> {
-    sqlx::query!(
+    let order_id = sqlx::query_scalar!(
         "UPDATE payment_attempts SET final_at = now(), ask_at = NULL
-         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL",
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL RETURNING order_id",
         provider.as_str(),
         payment
     )
-    .execute(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
+    let Some(order_id) = order_id else {
+        return Ok(());
+    };
+    let mut order = orders::lock(tx, order_id).await?;
+    if order.payment_status == "authorized"
+        && money_on_its_way(tx, order_id, None, None).await?.is_none()
+    {
+        let refused = PaymentCommand::Fail;
+        orders::apply_payment(tx, &mut order, refused, provider.as_str()).await?;
+    }
     Ok(())
+}
+
+pub(crate) async fn money_on_its_way(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    besides: Option<Uuid>,
+) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(authorized_at) FROM payment_attempts
+         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND final_at IS NULL
+           AND id IS DISTINCT FROM $3",
+        order_id,
+        edit_id,
+        besides
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+pub(crate) fn at_bank() -> Error {
+    Error::Conflict {
+        code: "payment_at_bank",
+        detail: "the bank already has this payment".into(),
+    }
 }
 
 pub(crate) async fn cancel_payments(
@@ -955,13 +990,18 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
             detail: "this order cannot be paid again".into(),
         });
     }
+    let edit_id = change.as_ref().map(|w| w.id);
+    let on_its_way = money_on_its_way(tx, order_id, edit_id, None).await?;
+    if on_its_way.is_some() {
+        return Err(at_bank());
+    }
     if order.payment_status == "failed" {
         orders::apply_payment(tx, &mut order, PaymentCommand::Retry, "customer").await?;
     }
     let id = create_attempt(
         tx,
         order_id,
-        change.as_ref().map(|w| w.id),
+        edit_id,
         method,
         change
             .as_ref()
@@ -1084,7 +1124,10 @@ pub async fn apply_outcome(
         }
         // A late failure (after the payment already moved on) changes nothing else.
         Outcome::Failed if matches!(order.payment_status.as_str(), "unpaid" | "authorized") => {
-            orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            let others = money_on_its_way(tx, order_id, a.edit_id, Some(attempt_id)).await?;
+            if others.is_none() {
+                orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            }
         }
         Outcome::Failed => {}
     }
