@@ -135,7 +135,8 @@ pub struct RevisionDetail {
     #[schema(value_type = Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>)]
     pub tokens: Option<Value>,
     pub screenshots: Vec<Screenshot>,
-    /// The sections of the live home page that shoppers would no longer see with this version.
+    /// The sections of the live home page that shoppers would no longer see with this version;
+    /// empty until it is built.
     pub lost_sections: Vec<HomeSection>,
 }
 
@@ -720,7 +721,6 @@ pub async fn preview_link(
     })
 }
 
-/// Without a `revision`, those of the live theme.
 pub(crate) async fn supported_sections(
     tx: &mut TenantTx,
     revision: Option<Uuid>,
