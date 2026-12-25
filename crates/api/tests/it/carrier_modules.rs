@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -437,6 +437,60 @@ async fn payment_methods_are_in_the_list_and_cannot_be_changed_there(db: PgPool)
 
     assert_eq!(c.switch("cod", true).await.0, StatusCode::NOT_FOUND);
     assert_eq!(c.save("stripe", json!({})).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn packeta_never_gets_the_phone_of_the_billing_address(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let mut phone = manual_orders::setup(db).await;
+    let asked = Arc::new(Mutex::new(String::new()));
+    let heard = asked.clone();
+    let packeta = move |body: String| async move {
+        let result = if body.starts_with("<createPacket>") {
+            *heard.lock().unwrap() = body;
+            "<id>2000000001</id><barcode>Z2000000001</barcode>"
+        } else {
+            "JVBERi0xLjQ="
+        };
+        format!("<response><status>ok</status><result>{result}</result></response>")
+    };
+    let router = axum::Router::new().route("/packeta", axum::routing::post(packeta));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    phone.s.carriers = Some(carriers_at(&url));
+    testkit::staff(&runtime, phone.shop.tenant, "owner", "owner").await;
+    let owner = sign(&claims("owner"));
+    let tenant = phone.shop.tenant;
+    let admin = async |call: Call<'_>| {
+        let (status, body, _) = call.token(&owner).tenant(tenant).send(&phone.s).await;
+        (status, body)
+    };
+    let settings = json!({"settings": account(GOOD)});
+    let save = Call::put("/admin/v1/modules/packeta/account", settings);
+    assert_eq!(admin(save).await.0, StatusCode::OK);
+
+    let mut order = phone.order("cod");
+    order["contact"]["phone"] = Value::Null;
+    order["addresses"]["billing"]["phone"] = json!("+420 777 123 456");
+    let (_, preview) = phone.preview(&order).await;
+    let total = preview["checkout"]["totals"]["total"]["amount_minor"].as_i64();
+    let (status, body, _) = phone.create(&order, total.unwrap(), "packeta").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let path = format!("/admin/v1/orders/{}", body["order_id"].as_str().unwrap());
+    let corrected = json!({"name": "Jana Nová", "street": "Krátká 3", "city": "Praha",
+                           "postal_code": "110 00", "country": "CZ"});
+    let address = format!("{path}/shipping-address");
+    let (status, body) = admin(Call::put(&address, corrected)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let shipment = format!("{path}/shipment");
+    let (status, body) = admin(Call::post(&shipment, json!({}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let asked = asked.lock().unwrap();
+    assert!(asked.contains("<surname>Nová</surname>"), "{asked}");
+    assert!(asked.contains("<addressId>1234</addressId>"), "{asked}");
+    assert!(!asked.contains("<phone>"), "{asked}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

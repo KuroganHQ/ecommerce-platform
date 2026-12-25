@@ -1075,6 +1075,24 @@ async fn a_method_that_now_delivers_home_forgets_the_chosen_point(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_home_order_stored_with_a_point_gets_a_home_label(db: PgPool) {
+    let (mut c, _, home) = Ctx::ready(db).await;
+    let points = gls_points::Gls::start().await;
+    let carriers = c.phone.s.carriers.take().unwrap();
+    c.phone.s.carriers = Some(points.listed_in(carriers));
+    c.run(
+        r#"UPDATE orders SET pickup_point = '{"id": "CZ10000-PSHOP901", "name": "Vzorová trafika",
+             "street": "Vzorová 45", "city": "Praha", "zip": "10000", "country": "CZ"}'"#,
+    )
+    .await;
+    let made = c.label(&home).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let parcel = c.prepared();
+    assert_eq!(parcel["ServiceList"], json!([]));
+    assert_eq!(parcel["DeliveryAddress"]["Street"], "Dlouhá");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_corrected_address_keeps_the_phone_for_a_pickup_point(db: PgPool) {
     let (mut c, _, home) = Ctx::ready(db).await;
     let (_points, path) = c.point_order("bank_transfer").await;
