@@ -249,6 +249,7 @@ const LEGACY_CHECKOUT_PAGES = new Map([
   ["/withdraw", "/withdraw"],
   ["/review", "/review"],
   ["/restore-cart", "/restore-cart"],
+  ["/payment-return", "/payment-return"],
   ["/consent", "/consent"],
   ["/newsletter", "/newsletter"],
   ["/newsletter/confirm", "/newsletter/confirm"],

@@ -53,3 +53,76 @@ test("the bank refuses wrong keys, an incomplete request and an unknown token", 
   ]);
   expect((await methods(await tokenOf("l7demo"), {})).status).toBe(400);
 });
+
+const SHOP = "http://api.localhost:8080/webhooks/tatrapay/return";
+const payments = (token: string, method: string, path = "", more: RequestInit = {}) =>
+  app.request(`/tatrapay/v1/payments${path}`, {
+    ...more,
+    method,
+    headers: { authorization: `Bearer ${token}`, "x-request-id": randomUUID(), ...more.headers },
+  });
+const start = (token: string, headers: Record<string, string> = {}, amountValue = 12.5) =>
+  payments(token, "POST", "", {
+    headers: { "redirect-uri": SHOP, "ip-address": "127.0.0.1", ...headers },
+    body: JSON.stringify({
+      basePayment: { instructedAmount: { amountValue, currency: "EUR" } },
+      bankTransfer: {},
+    }),
+  });
+async function started(token: string) {
+  const answer = await start(token);
+  expect(answer.status).toBe(201);
+  const made = (await answer.json()) as { paymentId: string; tatraPayPlusUrl: string };
+  const page = `/tatrapay/v1/auth${new URL(made.tatraPayPlusUrl).search}`;
+  const does = (what: string) =>
+    app.request(page, { method: "POST", body: new URLSearchParams({ does: what }) });
+  const status = async () =>
+    (await (await payments(token, "GET", `/${made.paymentId}/status`)).json()) as unknown;
+  return { id: made.paymentId, page, does, status };
+}
+
+test.each([
+  ["pay", { authorizationStatus: "AUTH_DONE", status: "ACCC" }],
+  ["refuse", { authorizationStatus: "AUTH_DONE", status: "RJCT" }],
+  ["wait", { authorizationStatus: "PAY_METHOD_SELECTED", status: "PDNG" }],
+  ["leave", { authorizationStatus: "PAY_METHOD_SELECTED", status: "RCVD" }],
+])("%s at the bank ends as in its sandbox, and the link is used up", async (what, end) => {
+  const token = await tokenOf("l7demo");
+  const p = await started(token);
+  expect(await p.status()).toEqual({ authorizationStatus: "NEW" });
+  expect((await app.request(p.page)).status).toBe(200);
+  expect((await app.request(p.page)).status, "opening it chooses nothing").toBe(200);
+  const back = await p.does(what);
+  expect(back.status).toBe(303);
+  expect(back.headers.get("location")).toBe(
+    `${SHOP}?paymentId=${p.id}&paymentMethod=BANK_TRANSFER`,
+  );
+  expect(await p.status()).toEqual({ ...end, selectedPaymentMethod: "BANK_TRANSFER" });
+  expect((await app.request(p.page)).status).toBe(500);
+  const late = await payments(token, "DELETE", `/${p.id}`);
+  expect([late.status, await late.json()]).toMatchObject([400, { errorCode: "NOT_ALLOWED_OPER" }]);
+});
+
+test("only an untouched payment can be cancelled, and only by its own shop", async () => {
+  const token = await tokenOf("l7demo");
+  const p = await started(token);
+  const other = await payments(await tokenOf("l7other"), "GET", `/${p.id}/status`);
+  expect([other.status, await other.json()]).toMatchObject([
+    400,
+    { errorCode: "PAYMENT_NOT_FOUND" },
+  ]);
+  expect((await payments(token, "DELETE", `/${p.id}`)).status).toBe(200);
+  expect(await p.status()).toEqual({ authorizationStatus: "CANCELLED_BY_TPP" });
+  expect((await payments(token, "DELETE", `/${p.id}`)).status).toBe(400);
+  expect((await app.request(p.page)).status).toBe(500);
+});
+
+test("the bank starts nothing without an address, for a part of a cent or without a token", async () => {
+  const token = await tokenOf("l7demo");
+  const refused = async (answer: Response) => [answer.status, await answer.json()];
+  const illegal = [400, { errorCode: "ILLEGAL_ARGUMENT" }];
+  expect(await refused(await start(token, { "redirect-uri": "" }))).toMatchObject(illegal);
+  expect(await refused(await start(token, { "ip-address": "" }))).toMatchObject(illegal);
+  expect(await refused(await start(token, {}, 1.005))).toMatchObject(illegal);
+  expect((await start("unknown")).status).toBe(401);
+});

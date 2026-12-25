@@ -1,6 +1,6 @@
 import { t } from "@platform/storefront-sdk/format";
 import { createSignal, onMount, Show } from "solid-js";
-import { forgetPlacement, loadPlacement, nextUrl, sendPlacement } from "../lib/placement";
+import { forgetPlacement, goOn, loadPlacement, sendPlacement } from "../lib/placement";
 
 /**
  * On the checkout page without a cart: an order whose placement response was lost (A12) may
@@ -14,7 +14,7 @@ export default function ResumePlacement(props: { m: Record<string, string> }) {
     if (!p) return;
     setBusy(true);
     const r = await sendPlacement(p);
-    if (r.ok && r.data) return location.assign(nextUrl(r.data));
+    if (r.ok && r.data) return goOn(r.data);
     // Nothing to resume (no order came of it, or the cart is gone): drop it.
     forgetPlacement();
     setBusy(false);

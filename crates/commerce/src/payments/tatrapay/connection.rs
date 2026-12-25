@@ -14,6 +14,13 @@ use crate::payments::provider::{Cancel, Start};
 use crate::payments::start::{self, Made, Turn};
 use crate::payments::{NextAction, Payments};
 
+/// The banks whose customers can pay, as the last check of the account listed them.
+pub(crate) async fn banks(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
+    let banks =
+        sqlx::query_scalar!("SELECT check_banks FROM carrier_accounts WHERE carrier = 'tatrapay'");
+    Ok(banks.fetch_optional(&mut **tx).await?.unwrap_or_default())
+}
+
 pub(crate) struct Connection {
     client: TatraPay,
     client_id: String,

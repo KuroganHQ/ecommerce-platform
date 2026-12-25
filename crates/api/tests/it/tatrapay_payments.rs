@@ -120,6 +120,29 @@ async fn shop(db: &PgPool) -> Ctx {
     StandIn::Tatrapay.shop(db, "tatrapay").await
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_checkout_names_the_banks_of_the_contract(db: PgPool) {
+    let c = shop(&db).await;
+    let cart = c.pay.sf(Call::post("/storefront/v1/cart", json!({}))).await;
+    let token = cart.2.headers()["x-cart-token"].to_str().unwrap().to_owned();
+    let line = json!({"variant_id": c.pay.shop.variants[0], "quantity": 1});
+    let line = Call::post("/storefront/v1/cart/lines", line);
+    c.pay.sf(line.header("x-cart-token", token.clone())).await;
+    let leave = Call::post("/storefront/v1/cart/handoff", json!({}));
+    let (_, handed, _) = c.pay.sf(leave.header("x-cart-token", token)).await;
+    let take = json!({"token": handed["token"]});
+    let take = Call::post("/storefront/v1/checkout/handoff", take);
+    let (_, taken, _) = c.pay.sf(take).await;
+    let token = taken["cart_token"].as_str().unwrap().to_owned();
+    let look = Call::get("/storefront/v1/checkout").header("x-cart-token", token);
+    let (status, view, _) = c.pay.sf(look).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let offered = view["payment_methods"].as_array().unwrap();
+    let ours = offered.iter().find(|p| p["kind"] == "tatrapay").unwrap();
+    assert_eq!(ours["name"], "TatraPay");
+    assert_eq!(ours["ways"], "Tatra banka, VÚB banka");
+}
+
 async fn questions_waiting(db: &PgPool) -> i64 {
     let sql = "SELECT count(*) FROM queue.jobs WHERE kind = 'payments.tatrapay_ask'";
     sqlx::query_scalar(sql).fetch_one(db).await.unwrap()

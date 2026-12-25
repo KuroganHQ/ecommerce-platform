@@ -11,6 +11,7 @@
     "/withdraw",
     "/review",
     "/restore-cart",
+    "/payment-return",
     "/consent",
     "/newsletter/confirm",
     "/watch/confirm",

@@ -1,0 +1,27 @@
+---
+import { t } from "@platform/storefront-sdk/format";
+import PaymentReturn from "../islands/PaymentReturn";
+import Checkout from "../layouts/Checkout.astro";
+import { checkoutApi, grantPageToken, shopUrl } from "../lib/api";
+
+const shop = await checkoutApi(Astro.request).shop();
+const m = shop?.messages ?? {};
+---
+
+<Checkout
+  title={t(m, "payment_return.title")}
+  shopName={shop?.name ?? ""}
+  logo={shop?.logo}
+  shopUrl={shopUrl(Astro.url)}
+  lang={shop?.locale ?? "cs"}
+  accountLabel={t(m, "account.nav")}
+  accountUrl={shop?.account_url}
+  platformLinks={!grantPageToken(Astro.request)}
+>
+  <div class="grid max-w-xl gap-4">
+    <h1 class="font-display text-2xl font-bold">{t(m, "payment_return.title")}</h1>
+    <p>{t(m, "payment_return.text")}</p>
+    <a href={shopUrl(Astro.url)} class="text-sm text-identity-ink underline">{t(m, "checkout.back_to_shop")}</a>
+    <PaymentReturn client:load />
+  </div>
+</Checkout>

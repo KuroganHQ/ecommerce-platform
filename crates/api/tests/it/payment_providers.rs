@@ -494,6 +494,28 @@ impl Ctx {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_provider_that_names_amounts_pays_nothing_without_one(db: PgPool) {
+    for (method, provider) in StandIn::that_name_the_amount() {
+        let c = provider.shop(&db, method).await;
+        let placed = c.place(method).await;
+        let mut attempt = payment(&c.order(placed.id).await).clone();
+        attempt["amount_minor"] = Value::Null;
+        if matches!(provider, StandIn::Payu) {
+            let mut orders = c.payu.orders.lock().unwrap();
+            let order = orders.get_mut(attempt["provider_ref"].as_str().unwrap());
+            order.unwrap().as_object_mut().unwrap().remove("totalAmount");
+        }
+        let said = provider.says(&c, "no_amount", &attempt, News::Paid).await;
+        c.pay.process_events().await;
+        assert_eq!(c.payment_status(placed.id).await, "unpaid", "{method}");
+        let refused = "SELECT outcome FROM platform.provider_events WHERE id = $1";
+        let refused = sqlx::query_scalar::<_, String>(refused).bind(said.event);
+        let refused = refused.fetch_one(&c.pay.runtime).await.unwrap();
+        assert_eq!(refused, "rejected", "{method}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPool) {
     for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;

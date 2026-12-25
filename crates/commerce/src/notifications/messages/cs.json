@@ -106,6 +106,7 @@
   "payment.fake": "Testovací platba",
   "payment.stripe": "Online platba",
   "payment.payu": "PayU",
+  "payment.tatrapay": "TatraPay",
   "payment_reminder.cancel_note": "Nezaplacenou objednávku po uplynutí lhůty zrušíme.",
   "payment_reminder.heading": "Čekáme na platbu objednávky {number}",
   "payment_reminder.intro": "Objednávku v obchodě {shop} zatím evidujeme jako nezaplacenou. Pokud jste už platili, tento e-mail prosím ignorujte.",

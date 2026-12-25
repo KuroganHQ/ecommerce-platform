@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::events::{Message, Processed};
 use super::{MethodKind, Payments, RefundStatus, payu, stripe, tatrapay};
 use crate::money::Currency;
+use crate::storefront::messages;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderKind {
@@ -75,16 +76,22 @@ impl MethodKind {
         }
     }
 
+    /// In the customer's words: `Card payment, Apple Pay, BLIK`, or the banks of a contract.
     pub(crate) async fn ways(
         self,
         tx: &mut TenantTx,
         currency: Currency,
-    ) -> Result<Vec<&'static str>, Error> {
+        locale: &str,
+    ) -> Result<Vec<String>, Error> {
         Ok(match self.provider() {
             Some(ProviderKind::Stripe) => stripe::account(tx)
                 .await?
-                .map_or_else(Vec::new, |a| a.ways(currency)),
-            Some(ProviderKind::Payu | ProviderKind::Tatrapay) | None => Vec::new(),
+                .map_or_else(Vec::new, |a| a.ways(currency))
+                .into_iter()
+                .map(|way| messages::text(locale, &super::name_key(self, Some(way))).to_owned())
+                .collect(),
+            Some(ProviderKind::Tatrapay) => tatrapay::connection::banks(tx).await?,
+            Some(ProviderKind::Payu) | None => Vec::new(),
         })
     }
 }

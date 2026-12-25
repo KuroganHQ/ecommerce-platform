@@ -937,11 +937,7 @@ pub async fn view(
         if !m.enabled || !m.available {
             continue;
         }
-        let ways = m.kind.ways(tx, ctx.market.currency).await?.into_iter();
-        let ways: Vec<_> = ways
-            .map(|w| payments::name_key(m.kind, Some(w)))
-            .map(|key| messages::text(&ctx.locale, &key).to_owned())
-            .collect();
+        let ways = m.kind.ways(tx, ctx.market.currency, &ctx.locale).await?;
         payment_methods.push(PaymentOption {
             kind: m.kind,
             name: payment_name(ctx, &m),

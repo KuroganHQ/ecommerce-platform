@@ -1,9 +1,9 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefront-sdk/types";
-import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
 import { paymentNote } from "../lib/payment-note";
-import { afterNewAttempt } from "../lib/payment-return";
+import { afterNewAttempt, leaveToPay } from "../lib/payment-return";
 import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
 import { Button } from "../ui.tsx";
@@ -45,6 +45,16 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     },
     reload: loadAgain,
   });
+  const againFrom = () => p().at_bank?.again_from;
+  createEffect(() => {
+    const wait = Date.parse(againFrom() ?? "") - Date.now();
+    if (!(wait > 0)) return;
+    const timer = setTimeout(watch.start, wait + 1000);
+    onCleanup(() => clearTimeout(timer));
+  });
+  // The server does not know the customer's time zone.
+  const [inBrowser, setInBrowser] = createSignal(false);
+  onMount(() => setInBrowser(true));
   onMount(async () => {
     if (p().method === "cod" || p().method === "bank_transfer") return;
     watch.start();
@@ -69,9 +79,9 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     watch.stop();
     const r = await call<PaymentStart>("POST", path, {});
     const next = r.data?.action;
-    if (r.ok && next?.type === "redirect") return location.assign(next.url);
+    if (r.ok && next?.type === "redirect") return leaveToPay(next.url, location.href);
     setBusy(false);
-    if (r.ok) return loadAgain();
+    if (r.ok || r.code === "payment_at_bank") return loadAgain();
     failed(t(m, "checkout.error"));
   }
 
@@ -92,7 +102,11 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
 
   const message = () => {
     const note = confirming() && open() ? "order.payment_confirming" : paymentNote(p());
-    return note && t(m, note);
+    const from = againFrom();
+    if (from && !inBrowser()) return null;
+    const at = { hour: "2-digit", minute: "2-digit" } as const;
+    const time = from ? new Date(from).toLocaleTimeString(document.documentElement.lang, at) : "";
+    return note && t(m, note, { time });
   };
 
   return (
@@ -151,7 +165,9 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </Button>
         </div>
       </Show>
-      <Show when={p().can_pay && open() && leavesThePage(p().method) && p().attempt}>
+      <Show
+        when={p().can_pay && open() && leavesThePage(p().method) && !p().at_bank && p().attempt}
+      >
         {(a) => (
           <div>
             <Button
@@ -173,7 +189,8 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   );
 }
 
-const leavesThePage = (method: OrderPayment["method"]) => method === "fake" || method === "payu";
+const leavesThePage = (method: OrderPayment["method"]) =>
+  method === "fake" || method === "payu" || method === "tatrapay";
 
 type StripeAction = Extract<NextAction, { type: "stripe" }>;
 
