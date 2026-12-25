@@ -836,3 +836,30 @@ async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "DPD decides: {}", made.1);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_of_dpd_keeps_cash_paid_meanwhile_only_until_staff_replace_it(db: PgPool) {
+    let (c, _, _) = Ctx::ready(db).await;
+    let mut order = c.order().await;
+    order["payment"]["method"] = json!("cod");
+    let placed = c.place(&order, "cash").await.1;
+    let id = placed["order_id"].as_str().unwrap();
+    let path = format!("/admin/v1/orders/{id}/shipment");
+    c.next("label", Next::AnswerLost);
+    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    let paid = json!({"tender": "card", "collector": "merchant"});
+    let collect = format!("/admin/v1/orders/{id}/cod/collect");
+    c.ok(Call::post(&collect, paid)).await;
+    let refused = c.label(&path).await;
+    assert_eq!(about_parcel(&refused), ("parcel_keeps_cash", FIRST));
+
+    let cancelled = c.admin(Call::delete(&path)).await;
+    assert_eq!(about_parcel(&cancelled), (STILL_VALID, FIRST));
+    let made = c.label_after_destroying(&path, FIRST).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let sent = c.sent("create");
+    let cash = sent
+        .iter()
+        .map(|b| b.to_string().contains("cashOnDelivery"));
+    assert_eq!(cash.collect::<Vec<_>>(), [true, false]);
+}

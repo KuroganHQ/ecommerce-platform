@@ -28981,6 +28981,16 @@
               "$ref": "#/components/schemas/InvoiceSummary"
             }
           },
+          "label_cash": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LabelCash"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "line_products": {
             "type": "array",
             "items": {
@@ -39339,6 +39349,30 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "LabelCash": {
+        "type": "object",
+        "description": "The cash on delivery the order's open parcel was sent with.",
+        "required": [
+          "too_much"
+        ],
+        "properties": {
+          "cash": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MoneyView",
+                "description": "Null: a label from before the amount was stored."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "too_much": {
+            "type": "boolean",
+            "description": "The courier would collect more than the customer still owes."
           }
         }
       },

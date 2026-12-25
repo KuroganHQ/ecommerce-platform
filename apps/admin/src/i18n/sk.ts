@@ -1232,8 +1232,20 @@ export const sk: Dictionary = {
     keepOrder: "Ponechať objednávku",
     keepLabel: "Ponechať štítok",
     weightHint: "Ak pole necháte prázdne, použijú sa hmotnosti produktov.",
-    collectHint: "Zákazník zaplatil pri prevzatí. Objednávka sa označí ako zaplatená.",
+    collectHint:
+      "Vyberte, ako zákazník zaplatil a kto má peniaze. Objednávka sa označí ako zaplatená.",
     remitHint: "Dopravca vám poslal vybrané peniaze.",
+    labelCash: {
+      collects: "Kuriér ešte vyberie {{amount}}",
+      unknown: "Kuriér môže ešte žiadať dobierku",
+      replace:
+        "Zákazník už nič nedlhuje. Zrušte štítok a vytvorte nový. Zásielku so starým štítkom neodovzdávajte.",
+      afterSaving:
+        "Keď objednávku označíte ako zaplatenú, zrušte štítok a vytvorte nový. Zásielku so starým štítkom neodovzdávajte.",
+      check:
+        "Sumu na tomto štítku tu nemáme uloženú. Overte ju u dopravcu, alebo štítok zrušte a vytvorte nový.",
+      left: "Zásielka je už na ceste. Požiadajte dopravcu, aby dobierku zrušil.",
+    },
     steps: {
       start_processing: "Začať spracovanie",
       create_label: "Vytvoriť štítok",
@@ -2247,6 +2259,8 @@ export const sk: Dictionary = {
     carrier_bank_account_missing:
       "Pre dobierku chýba v InPoste číslo vášho bankového účtu. Doplňte ho v Manageri Paczek, potom tento štítok zrušte a vytvorte nový.",
     parcel_too_heavy: "Balík je pre dopravcu ťažký. Najvyššia hmotnosť je {{limit}}.",
+    parcel_keeps_cash:
+      "Zákazník už zaplatil, ale zásielka s ID {{parcel}} môže mať stále dobierku a dopravca ju nevzal späť. Ak máte jej štítok, nepoužívajte ho. Zrušte štítok tu a vytvorte nový.",
     carrier_not_configured: "Najprv nastavte dopravcu v nastaveniach.",
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",

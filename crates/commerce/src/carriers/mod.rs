@@ -62,6 +62,11 @@ pub enum FieldKind {
     ParcelSize,
 }
 
+pub(crate) enum TakenBack {
+    Yes,
+    AlreadySold,
+}
+
 pub(crate) const PAID_LABEL_LEFT: &str = "paid_label_left_at_carrier";
 
 pub(crate) const SENDER_LABEL: Field = Field {
@@ -563,6 +568,22 @@ impl Carriers {
                 inpost::label(self, &account.settings, announced, maybe_bought).await
             }
             CarrierKind::DpdCz => dpd_cz::label(self, &account.settings, announced).await,
+        }
+    }
+
+    pub(crate) async fn take_back_unsold(
+        &self,
+        account: &Account,
+        carrier_ref: &str,
+    ) -> Result<TakenBack, Error> {
+        match account.carrier {
+            CarrierKind::Inpost => {
+                inpost::give_up_unsold(self, &account.settings, carrier_ref).await
+            }
+            _ => {
+                let deleted = self.delete(account, carrier_ref).await;
+                deleted.map(|()| TakenBack::Yes)
+            }
         }
     }
 

@@ -14,6 +14,7 @@ import {
   daysLeft,
   dpdLabel,
   isErased,
+  labelCashAdvice,
   labelProblems,
   labelTask,
   openReturn,
@@ -110,6 +111,19 @@ it("tells a label that is paid from one that may be", () => {
   expect(
     paidLabel([{ carrier: "ppl", status: "label_created", carrier_ref: "7" }]),
   ).toBeUndefined();
+});
+
+it("tells staff what to do about cash the courier would collect twice", () => {
+  const cash = { amount_minor: 35_700, currency: "CZK", formatted: "" } as const;
+  const advice = (status: Schemas["OrderStatus"], known: boolean, saving = false) =>
+    labelCashAdvice(
+      { order: { status }, label_cash: { cash: known ? cash : null, too_much: true } },
+      saving,
+    );
+  expect(advice("processing", true, true)).toBe("orders.labelCash.afterSaving");
+  expect(advice("processing", true)).toBe("orders.labelCash.replace");
+  expect(advice("processing", false)).toBe("orders.labelCash.check");
+  expect(advice("shipped", true)).toBe("orders.labelCash.left");
 });
 
 const facts = {

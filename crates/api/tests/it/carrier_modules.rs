@@ -56,9 +56,26 @@ async fn carrier_stand_in() -> String {
             Err(StatusCode::UNAUTHORIZED)
         }
     };
+    let ppl_batch = |axum::Json(body): axum::Json<Value>| async move {
+        let cash = &body["shipments"][0]["cashOnDelivery"];
+        let batch = if cash.is_null() { "PAID" } else { "CASH" };
+        let location = format!("/shipment/batch/{batch}");
+        (StatusCode::CREATED, [("location", location)])
+    };
+    let ppl_parcel = |axum::extract::Path(cash): axum::extract::Path<String>,
+                      headers: axum::http::HeaderMap| async move {
+        let host = headers["host"].to_str().unwrap().to_owned();
+        axum::Json(
+            json!({"items": [{"shipmentNumber": cash, "importState": "Complete",
+                                     "labelUrl": format!("http://{host}/ppl/label")}]}),
+        )
+    };
     let router = axum::Router::new()
         .route("/packeta", axum::routing::post(packeta))
-        .route("/ppl/login/getAccessToken", axum::routing::post(ppl_token));
+        .route("/ppl/login/getAccessToken", axum::routing::post(ppl_token))
+        .route("/ppl/shipment/batch", axum::routing::post(ppl_batch))
+        .route("/ppl/shipment/batch/{cash}", axum::routing::get(ppl_parcel))
+        .route("/ppl/label", axum::routing::get(async || "%PDF-1.4"));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -580,6 +597,53 @@ async fn a_switched_off_carrier_serves_the_orders_placed_before(db: PgPool) {
     let again = admin(Call::post(&shipment, json!({}))).await;
     assert_eq!(code(&again), (409, "label_unconfirmed"));
     assert!(again.1["detail"].as_str().unwrap().contains("portal"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_paid_in_the_shop_says_that_packeta_or_ppl_still_collects(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let mut phone = manual_orders::setup(db).await;
+    phone.s.carriers = Some(carriers_at(&carrier_stand_in().await));
+    testkit::staff(&runtime, phone.shop.tenant, "owner", "owner").await;
+    let owner = sign(&claims("owner"));
+    let ok = async |call: Call<'_>| {
+        let call = call.token(&owner).tenant(phone.shop.tenant);
+        let (status, body, _) = call.send(&phone.s).await;
+        assert!(status.is_success(), "{status} {body}");
+        body
+    };
+    let ppl = json!({"client_id": "shop-id", "client_secret": "good-secret",
+                     "sender_label": "Demo"});
+    for (carrier, service, account) in [
+        ("packeta", "packeta_home", account(GOOD)),
+        ("ppl", "ppl", ppl),
+    ] {
+        let path = format!("/admin/v1/modules/{carrier}/account");
+        ok(Call::put(&path, json!({ "settings": account }))).await;
+        let method = json!({"market_id": phone.shop.cz, "carrier": service, "cod_allowed": true,
+                            "name_i18n": {"cs": carrier}, "price_minor": 9900});
+        let method = ok(Call::post("/admin/v1/shipping-methods", method).key(carrier)).await;
+        let mut order = phone.order("cod");
+        order["shipping"] = json!({ "method_id": method["id"] });
+        let (_, preview) = phone.preview(&order).await;
+        let total = &preview["checkout"]["totals"]["total"];
+        let minor = total["amount_minor"].as_i64().unwrap();
+        let (_, placed, _) = phone.create(&order, minor, carrier).await;
+        let order = format!("/admin/v1/orders/{}", placed["order_id"].as_str().unwrap());
+        let shipment = format!("{order}/shipment");
+        let label = async || ok(Call::post(&shipment, json!({}))).await["tracking_number"].clone();
+        let told = async || ok(Call::get(&order)).await["label_cash"].clone();
+
+        assert_eq!(label().await, "CASH");
+        assert_eq!(told().await, json!({"cash": total, "too_much": false}));
+        let paid = json!({"tender": "card", "collector": "merchant"});
+        ok(Call::post(&format!("{order}/cod/collect"), paid)).await;
+        assert_eq!(told().await, json!({"cash": total, "too_much": true}));
+        ok(Call::delete(&shipment)).await;
+        assert_eq!(told().await, Value::Null, "{carrier}: cancelled");
+        assert_eq!(label().await, "PAID");
+        assert_eq!(told().await, Value::Null, "{carrier}: the new label");
+    }
 }
 
 #[sqlx::test(migrations = false)]

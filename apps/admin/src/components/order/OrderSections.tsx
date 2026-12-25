@@ -800,7 +800,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
         <Show keyed when={props.cash}>
           {(step) => (
             <div>
-              <CashAction orderId={props.data.order.id} step={step} />
+              <CashAction data={props.data} step={step} />
             </div>
           )}
         </Show>

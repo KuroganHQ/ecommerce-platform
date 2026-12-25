@@ -30,6 +30,7 @@ use crate::inventory::{self, MovementRef};
 use crate::invoicing;
 use crate::label_run::{self, Run};
 use crate::markets::invalid;
+use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::Template;
 use crate::order_edits;
 use crate::orders::{
@@ -134,6 +135,49 @@ pub(crate) async fn live(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<Shi
         .await?
         .into_iter()
         .find(|s| s.status != ShipmentStatus::Cancelled))
+}
+
+/// The cash on delivery the order's open parcel was sent with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LabelCash {
+    /// Null: a label from before the amount was stored.
+    pub cash: Option<MoneyView>,
+    /// The courier would collect more than the customer still owes.
+    pub too_much: bool,
+}
+
+pub async fn label_cash(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<LabelCash>, Error> {
+    let Some(r) = sqlx::query!(
+        "SELECT s.cod_minor, o.currency, o.total_minor, o.payment_status, o.locale
+         FROM shipments s JOIN orders o ON o.id = s.order_id
+         WHERE o.id = $1 AND o.payment_method = 'cod' AND s.carrier <> 'personal_pickup'
+           AND s.status IN ('creating', 'label_created', 'shipped')
+           AND s.cod_minor IS DISTINCT FROM 0
+           AND (s.status = 'creating' OR NOT EXISTS (
+                SELECT 1 FROM payment_attempts a
+                WHERE a.order_id = o.id AND a.collector = 'carrier'))",
+        order_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let owed = cash_owed(&r.payment_status, r.total_minor);
+    let currency = Currency::parse(&r.currency)
+        .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+    let locale = Locale::from_tag(&r.locale);
+    Ok(Some(LabelCash {
+        cash: r.cod_minor.map(|m| Money::new(m, currency).view(locale)),
+        too_much: r.cod_minor.map_or(owed == 0, |sent| sent > owed),
+    }))
+}
+
+fn cash_owed(payment_status: &str, total_minor: i64) -> i64 {
+    match payment_status {
+        "paid" | "partially_refunded" | "refunded" => 0,
+        _ => total_minor,
+    }
 }
 
 async fn set_shipment(tx: &mut TenantTx, id: Uuid, status: ShipmentStatus) -> Result<(), Error> {
@@ -265,10 +309,7 @@ async fn shipment_request(
     )
     .fetch_one(&mut **tx)
     .await?;
-    let settled = matches!(
-        o.payment_status.as_str(),
-        "paid" | "partially_refunded" | "refunded"
-    );
+    let owed = cash_owed(&o.payment_status, o.total_minor);
     let mut addresses = sqlx::query!(
         "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses
          WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END",
@@ -321,7 +362,7 @@ async fn shipment_request(
             .map(serde_json::from_value)
             .transpose()
             .map_err(|e| Error::Internal(format!("stored pickup point: {e}")))?,
-        cod_minor: (o.payment_method == "cod" && !settled).then_some(o.total_minor),
+        cod_minor: (o.payment_method == "cod" && owed > 0).then_some(owed),
         value_minor: o.total_minor,
         currency: o.currency,
         weight_g: weight,
@@ -442,6 +483,19 @@ pub async fn create_label(
         }
     };
     let req = shipment_request(&mut tx, order_id, carrier, id, input).await?;
+    let cash = req.cod_minor.unwrap_or(0);
+    if announced.is_none() {
+        sqlx::query!(
+            "UPDATE shipments SET cod_minor = $2 WHERE id = $1",
+            id,
+            cash
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    let too_much_cash = label_cash(&mut tx, order_id)
+        .await?
+        .is_some_and(|l| l.too_much);
     tx.commit().await?;
 
     let mut label = None;
@@ -457,8 +511,12 @@ pub async fn create_label(
             parcel: announced.take().map(|a| a.carrier_ref),
             asked_for_label: false,
             maybe_bought,
+            cash,
         };
         let printed = async {
+            if too_much_cash && !r.maybe_bought {
+                r.withdraw("parcel_keeps_cash").await?;
+            }
             let l = r.print(carrier, &req).await?;
             let parcel_key = format!("labels/{tenant_id}/{id}-{}.pdf", l.carrier_ref);
             put_label(storage, &parcel_key, &l).await?;

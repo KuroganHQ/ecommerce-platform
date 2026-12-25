@@ -1125,3 +1125,110 @@ async fn cancelling_says_when_the_label_stays_paid(db: PgPool) {
     assert_eq!(code(&cancelled), (409, "paid_label_left_at_carrier"));
     assert_eq!(code(&made).0, 409, "{}", made.1);
 }
+
+impl Ctx {
+    async fn cash_order(&self) {
+        self.run("UPDATE orders SET payment_method = 'cod', payment_status = 'unpaid'")
+            .await;
+    }
+
+    async fn paid_in_the_shop(&self, id: &str) {
+        let paid = json!({"tender": "card", "collector": "merchant"});
+        let collect = format!("/admin/v1/orders/{id}/cod/collect");
+        self.ok(Call::post(&collect, paid)).await;
+    }
+
+    fn cash_sent(&self) -> Vec<bool> {
+        let inpost = self.inpost.lock().unwrap();
+        let sent = inpost.calls.iter().filter(|(o, _)| *o == "create");
+        sent.map(|(_, body)| !body["cod"].is_null()).collect()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_inpost_refused_to_sell_is_not_bought_with_cash_paid_meanwhile(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.cash_order().await;
+    c.next("buy", Next::Refused("debt_collection"));
+    assert_eq!(code(&c.label(&path).await), (422, "carrier_payment_due"));
+    c.paid_in_the_shop(&id).await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.paid(), c.cash_sent()), (vec![2], vec![true, false]));
+    let order = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(order["label_cash"], Value::Null, "nothing to warn about");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_that_may_be_bought_is_left_alone_when_the_cash_is_paid(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.cash_order().await;
+    c.next("buy", Next::AnswerLost);
+    c.label(&path).await;
+    c.paid_in_the_shop(&id).await;
+    c.next("show", Next::RequestLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    assert_eq!((c.calls("delete"), c.calls("create")), (0, 1));
+
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("delete"), c.cash_sent()), (0, vec![true]));
+    let order = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(order["label_cash"]["too_much"], true, "staff are told");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sold_parcel_whose_label_was_lost_gets_it_with_a_warning_about_the_cash(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.cash_order().await;
+    c.next("label", Next::AnswerLost);
+    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    c.paid_in_the_shop(&id).await;
+    c.gets_the_label_of_the_sold_parcel(&id, &path).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sale_told_late_and_a_lost_label_still_end_in_that_label(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.cash_order().await;
+    c.next("buy", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.paid_in_the_shop(&id).await;
+    c.next("label", Next::AnswerLost);
+    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    c.gets_the_label_of_the_sold_parcel(&id, &path).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_inpost_has_begun_holds_the_parcel_until_it_ends(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.cash_order().await;
+    c.next("buy", Next::Refused("debt_collection"));
+    c.label(&path).await;
+    c.paid_in_the_shop(&id).await;
+    c.shipment(1, |s| s.initiated = true);
+    let held = c.label(&path).await;
+    assert_eq!(about_parcel(&held), ("carrier_state_unknown", "1"));
+    assert_eq!(c.noted(&id, "1").await, "carrier_state_unknown");
+    assert_eq!((c.calls("create"), c.calls("delete")), (1, 0));
+
+    c.shipment(1, |s| (s.initiated, s.expired) = (false, true));
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    assert_eq!((c.paid(), c.cash_sent()), (vec![2], vec![true, false]));
+}
+
+impl Ctx {
+    async fn gets_the_label_of_the_sold_parcel(&self, id: &str, path: &str) {
+        let made = self.label(path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        self.one_label_of_one_paid_parcel(id).await;
+        assert_eq!((self.calls("create"), self.calls("buy")), (1, 1));
+        let order = self.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+        assert_eq!(order["label_cash"]["too_much"], true, "staff are warned");
+    }
+}
