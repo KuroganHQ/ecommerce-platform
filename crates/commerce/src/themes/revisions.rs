@@ -33,7 +33,7 @@ use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
-use crate::home::Shown;
+use crate::home::{self, HomeSection, Shown};
 use crate::markets::invalid;
 use crate::storefront::home_limits::{self, SectionText};
 use crate::storefront::{PublicUrls, locale_path};
@@ -135,6 +135,8 @@ pub struct RevisionDetail {
     #[schema(value_type = Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>)]
     pub tokens: Option<Value>,
     pub screenshots: Vec<Screenshot>,
+    /// The sections of the live home page that shoppers would no longer see with this version.
+    pub lost_sections: Vec<HomeSection>,
 }
 
 /// A presigned download (source archive).
@@ -263,9 +265,15 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<RevisionSummary>, Error> {
 pub async fn detail(
     tx: &mut TenantTx,
     storage: &Storage,
+    urls: &PublicUrls,
     id: Uuid,
+    now: DateTime<Utc>,
 ) -> Result<RevisionDetail, Error> {
     let r = fetch(tx, id, false).await?;
+    let lost_sections = match r.artifact_id {
+        Some(_) => home::lost_sections(tx, urls, now, id).await?,
+        None => Vec::new(),
+    };
     let tokens = look::of(tx, id).await?;
     let mut screenshots = Vec::new();
     for name in screenshot_names(&r.checks) {
@@ -287,6 +295,7 @@ pub async fn detail(
         checks: r.checks,
         tokens,
         screenshots,
+        lost_sections,
     })
 }
 
@@ -711,11 +720,16 @@ pub async fn preview_link(
     })
 }
 
-pub(crate) async fn supported_sections(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
+/// Without a `revision`, those of the live theme.
+pub(crate) async fn supported_sections(
+    tx: &mut TenantTx,
+    revision: Option<Uuid>,
+) -> Result<Vec<String>, Error> {
     let supported = sqlx::query_scalar!(
-        "SELECT a.sections FROM theme_active t
-         JOIN theme_revisions r ON r.id = t.revision_id
-         JOIN platform.theme_artifacts a ON a.id = r.artifact_id"
+        "SELECT a.sections FROM theme_revisions r
+         JOIN platform.theme_artifacts a ON a.id = r.artifact_id
+         WHERE r.id = coalesce($1, (SELECT revision_id FROM theme_active))",
+        revision
     )
     .fetch_optional(&mut **tx)
     .await?

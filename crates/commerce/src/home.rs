@@ -13,7 +13,7 @@ use crate::audit;
 use crate::catalog::I18n;
 use crate::experiments;
 use crate::storefront::home_sections::EmptyReason;
-use crate::storefront::pages::{self, HeroCopy};
+use crate::storefront::pages::{self, HeroCopy, HomePage};
 use crate::storefront::{self, PublicUrls};
 use crate::themes;
 
@@ -353,11 +353,12 @@ async fn missing_translations(
     Ok(missing)
 }
 
-async fn empty_sections(
+async fn by_market(
     tx: &mut TenantTx,
     urls: &PublicUrls,
     now: DateTime<Utc>,
-) -> Result<Vec<EmptySection>, Error> {
+    shown: Shown,
+) -> Result<Vec<(Uuid, HomePage, Vec<(String, EmptyReason)>)>, Error> {
     let markets = sqlx::query_scalar!(
         "SELECT id FROM markets m
          WHERE EXISTS (SELECT 1 FROM platform.domains d
@@ -366,17 +367,59 @@ async fn empty_sections(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut empty = Vec::new();
+    let mut pages = Vec::new();
     for market in markets {
         let ctx = storefront::context(tx, urls, market, None, now).await?;
-        let (_, left_out) = pages::home_and_gaps(tx, &ctx, None, Shown::DraftOrLive).await?;
-        empty.extend(left_out.into_iter().map(|(section, reason)| EmptySection {
-            section,
-            market,
-            reason,
-        }));
+        let (page, left_out) = pages::home_and_gaps(tx, &ctx, None, shown).await?;
+        pages.push((market, page, left_out));
     }
-    Ok(empty)
+    Ok(pages)
+}
+
+async fn empty_sections(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
+) -> Result<Vec<EmptySection>, Error> {
+    let pages = by_market(tx, urls, now, Shown::DraftOrLive).await?;
+    Ok(pages
+        .into_iter()
+        .flat_map(|(market, _, left_out)| {
+            left_out
+                .into_iter()
+                .map(move |(section, reason)| EmptySection {
+                    section,
+                    market,
+                    reason,
+                })
+        })
+        .collect())
+}
+
+pub(crate) async fn lost_sections(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
+    theme: Uuid,
+) -> Result<Vec<HomeSection>, Error> {
+    let shows = themes::supported_sections(tx, None).await?;
+    let would_show = themes::supported_sections(tx, Some(theme)).await?;
+    let (_, mut lost) = page(tx, Shown::Live).await?;
+    lost.retain(|s| {
+        let name = s.kind.name();
+        shows.iter().any(|x| x == name) && !would_show.iter().any(|x| x == name)
+    });
+    if lost.is_empty() {
+        return Ok(lost);
+    }
+    let seen: BTreeSet<String> = by_market(tx, urls, now, Shown::Live)
+        .await?
+        .into_iter()
+        .flat_map(|(_, page, _)| page.sections)
+        .map(|s| s.id)
+        .collect();
+    lost.retain(|s| seen.contains(&s.id));
+    Ok(lost)
 }
 
 pub async fn editor(
@@ -399,7 +442,7 @@ pub async fn editor(
         changed_by: changed_by(tx).await?,
         missing_translations: missing_translations(tx, &whole).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
-        supported_sections: themes::supported_sections(tx).await?,
+        supported_sections: themes::supported_sections(tx, None).await?,
         hero,
         sections,
         draft,
@@ -428,6 +471,8 @@ pub struct HomeVersion {
     pub id: Uuid,
     pub number: i32,
     pub hero: HomeHero,
+    /// The sections under the hero.
+    pub sections: Vec<HomeSection>,
     /// Absent for the page before its first change and for people who left the team.
     pub author_email: Option<String>,
     pub published_at: DateTime<Utc>,
@@ -444,10 +489,12 @@ pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
     .await?
     .into_iter()
     .map(|v| {
+        let (hero, sections) = Content::parse(v.sections, v.own_sections)?.shown();
         Ok(HomeVersion {
             id: v.id,
             number: v.number,
-            hero: Content::parse(v.sections, v.own_sections)?.hero,
+            hero,
+            sections,
             author_email: v.email,
             published_at: v.updated_at,
         })

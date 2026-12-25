@@ -137,6 +137,19 @@ export function sectionForm(section: Section): SectionForm {
   return form;
 }
 
+const describes = (p: PictureForm): "alt"[] => (p.image && !p.decorative ? ["alt"] : []);
+export const heroTexts = (hero: HeroForm) => [...HERO_FIELDS, ...describes(hero)] as const;
+export const storyTexts = (s: SectionForm) =>
+  ["heading", "text", ...describes(s), "label"] as const;
+
+export function untranslated(form: HeroForm | SectionForm, locale: string): string | undefined {
+  const texts: [string, Texts][] =
+    "title" in form
+      ? heroTexts(form).map((field) => [field, form[field]])
+      : storyTexts(form).map((field) => [field, form[field]]);
+  return texts.find(([, by]) => filled(by) && !by[locale]?.trim())?.[0];
+}
+
 const sourceInput = (form: SectionForm): Source => {
   const { source: kind, sourceId: id, productIds: product_ids } = form;
   if (kind === "picked") return { kind, product_ids };

@@ -1045,6 +1045,7 @@ async fn every_version_says_which_sections_it_had(db: PgPool) {
     let c = setup(&db, "home-had").await;
     let mut hidden = story("s-story");
     hidden["hidden"] = json!(true);
+    hidden["image_side"] = json!("right");
     let own = json!([hidden, {"id": "home-blog", "type": "blog", "heading": {"cs": "Čtení"}}]);
     c.publish(&json!({ "hero": {}, "sections": own })).await;
     c.publish(&json!({ "hero": {}, "sections": [] })).await;
@@ -1106,7 +1107,8 @@ async fn a_theme_version_names_the_sections_shoppers_would_lose(db: PgPool) {
 
     let tiles = json!({"id": "categories", "type": "categories", "layout": "large"});
     let blog = json!({"id": "home-blog", "type": "blog"});
-    let only_cz = in_market(story("s-cz"), c.shop.cz);
+    let mut only_cz = in_market(story("s-cz"), c.shop.cz);
+    only_cz["image_side"] = json!("right");
     let mut hidden = story("s-hidden");
     hidden["hidden"] = json!(true);
     let sections = json!([tiles, only_cz, hidden, blog]);

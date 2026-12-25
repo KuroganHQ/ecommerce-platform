@@ -12,8 +12,9 @@ import {
   showToast,
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
-import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { lostSections } from "../components/home/names.ts";
 import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
@@ -29,7 +30,7 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { changedKeys } from "../lib/look.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets, useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
+import { useMarkets, useThemeAiRuns, useThemeVersion, useThemeVersions } from "../lib/queries.ts";
 import { aiReview, newestOther, tokenGroups, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
@@ -74,19 +75,8 @@ export default function Themes() {
   const live = createMemo(() => items().find((r) => r.active));
   const aiRuns = createMemo(() => (runs.data?.items ?? []).filter((r) => !r.test_goal));
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
-  const tokensOf = (id: () => string | undefined) =>
-    createQuery(() => ({
-      queryKey: tenantKey("theme-revision", id(), "tokens"),
-      enabled: Boolean(publishing() && id()),
-      queryFn: () =>
-        unwrap(
-          api.GET("/admin/v1/themes/revisions/{id}", {
-            params: { header: tenantHeader(), path: { id: id() ?? "" } },
-          }),
-        ),
-    }));
-  const liveTokens = tokensOf(() => live()?.id);
-  const nextTokens = tokensOf(() => publishing()?.id);
+  const liveTokens = useThemeVersion(() => (publishing() ? live()?.id : undefined));
+  const nextTokens = useThemeVersion(() => publishing()?.id);
   const bringsOtherLook = () => {
     const [now, next] = [liveTokens.data?.tokens, nextTokens.data?.tokens];
     return !!now && !!next && changedKeys(tokenGroups(now), tokenGroups(next)).length > 0;
@@ -363,8 +353,11 @@ export default function Themes() {
         )}
         description={[
           t("themes.publishDesc"),
-          ...(bringsOtherLook() ? [t("look.versionBrings")] : []),
-        ].join(" ")}
+          lostSections(nextTokens.data),
+          bringsOtherLook() && t("look.versionBrings"),
+        ]
+          .filter(Boolean)
+          .join(" ")}
         confirmLabel={t(
           publishing()?.status === "superseded" ? "themes.rollback" : "themes.publish",
         )}

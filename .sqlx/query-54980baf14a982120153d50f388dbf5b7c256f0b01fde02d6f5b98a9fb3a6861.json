@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.sections FROM theme_active t\n         JOIN theme_revisions r ON r.id = t.revision_id\n         JOIN platform.theme_artifacts a ON a.id = r.artifact_id",
+  "query": "SELECT a.sections FROM theme_revisions r\n         JOIN platform.theme_artifacts a ON a.id = r.artifact_id\n         WHERE r.id = coalesce($1, (SELECT revision_id FROM theme_active))",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,13 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       true
     ]
   },
-  "hash": "0bc4f9ebe320ae4afa24bc39db9dc87df8d901f2b3e40f768bc13c402b115d40"
+  "hash": "54980baf14a982120153d50f388dbf5b7c256f0b01fde02d6f5b98a9fb3a6861"
 }

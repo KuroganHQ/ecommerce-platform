@@ -86,6 +86,20 @@ export function useThemeVersions() {
   }));
 }
 
+export function useThemeVersion(id: () => string | undefined) {
+  return createQuery(() => ({
+    queryKey: tenantKey("theme-revision", id(), "tokens"),
+    enabled: Boolean(id()),
+    staleTime: 0,
+    queryFn: () =>
+      unwrap(
+        api.GET("/admin/v1/themes/revisions/{id}", {
+          params: { header: tenantHeader(), path: { id: id() ?? "" } },
+        }),
+      ),
+  }));
+}
+
 export function useThemeAiRuns() {
   return createQuery(() => ({
     queryKey: tenantKey("theme-ai-runs"),
