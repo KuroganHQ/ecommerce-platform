@@ -906,7 +906,7 @@ test("a failed part of a refund is still owed, says what waits for it, and is tr
 test("with one payment nothing waits for a failed refund, and staff without the right only read it", async ({
   page,
 }) => {
-  const server = await open(page, { at: "/orders", role: "employee" });
+  const server = await open(page, { at: "/orders", role: "staff" });
   server.order.more = {
     ...payments("stripe"),
     refunds: [refund("r1", "failed", true, 20_000)],
