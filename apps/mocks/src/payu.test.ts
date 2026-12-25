@@ -56,12 +56,15 @@ test("an order is paid on its page, and the shop gets a signed message", async (
     notifyUrl: "http://shop.test/notify",
     continueUrl: "http://shop.test/o/1",
   };
-  const create = () =>
-    app.request("/payu/api/v2_1/orders", { method: "POST", headers, body: JSON.stringify(order) });
+  const create = (more = {}) => {
+    const body = JSON.stringify({ ...order, ...more });
+    return app.request("/payu/api/v2_1/orders", { method: "POST", headers, body });
+  };
   const made = await create();
   expect(made.status).toBe(302);
   const { orderId, redirectUri } = (await made.json()) as Record<string, string>;
-  expect((await create()).status).toBe(400);
+  expect(await (await create({ validityTime: "60" })).json()).toMatchObject({ orderId });
+  expect((await create({ totalAmount: "1" })).status).toBe(400);
   const messages = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
   const page = new URL(redirectUri ?? "").pathname;
   const paid = await app.request(page, { method: "POST", body: "does=pay" });
@@ -70,6 +73,7 @@ test("an order is paid on its page, and the shop gets a signed message", async (
   expect(url).toBe(order.notifyUrl);
   const signature = createHash("md5").update(`${sent?.body}${SECOND_KEY}`).digest("hex");
   expect(new Headers(sent?.headers).get("openpayu-signature")).toContain(signature);
+  expect((await create()).status).toBe(400);
   const seen = await app.request(`/payu/api/v2_1/orders/${orderId}`, { headers });
   const { orders } = (await seen.json()) as { orders: Record<string, unknown>[] };
   expect(orders[0]).toMatchObject({ status: "COMPLETED", totalAmount: "20800" });

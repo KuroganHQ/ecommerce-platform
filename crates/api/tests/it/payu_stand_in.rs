@@ -1,5 +1,5 @@
-//! PayU refuses a repeated `extOrderId`, answers a created order with 302, and shows its link only
-//! then.
+//! PayU answers a start with 302 and shows the link only then. The same `extOrderId` with the same
+//! amount gets the same order while it is open, else a refusal.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -68,14 +68,15 @@ async fn create(State(s): State<PayuStub>, Json(order): Json<Value>) -> Answer {
     }
     let id = {
         let mut orders = s.orders.lock().unwrap();
-        if orders
+        let same = orders
             .values()
-            .any(|o| o["extOrderId"] == order["extOrderId"])
-        {
+            .find(|o| o["extOrderId"] == order["extOrderId"]);
+        if same.is_some_and(|o| o["status"] != "NEW" || o["totalAmount"] != order["totalAmount"]) {
             let status = json!({"status": {"statusCode": "ERROR_ORDER_NOT_UNIQUE"}});
             return (StatusCode::BAD_REQUEST, Json(status));
         }
-        let id = format!("PAYU{}", orders.len() + 1);
+        let new_id = format!("PAYU{}", orders.len() + 1);
+        let id = same.map_or(new_id, |o| o["orderId"].as_str().unwrap().to_owned());
         let mut stored = order.clone();
         stored["orderId"] = json!(id);
         stored["status"] = json!("NEW");
@@ -114,7 +115,7 @@ async fn read(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
 
 async fn cancel(State(s): State<PayuStub>, Path(id): Path<String>) -> Answer {
     s.expected_reads.lock().unwrap().push(id.clone());
-    if !["NEW", "PENDING"].contains(&s.status(&id).as_str())
+    if !["NEW", "PENDING", "CANCELED"].contains(&s.status(&id).as_str())
         || s.at_the_bank.lock().unwrap().contains(&id)
     {
         let status = json!({"status": {"statusCode": "ERROR_ORDER_NOT_CANCELLABLE"}});

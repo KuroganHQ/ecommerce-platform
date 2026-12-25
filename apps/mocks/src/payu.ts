@@ -72,11 +72,12 @@ export function payuRoutes(app: Hono) {
     const needed = ["customerIp", "description", "currencyCode", "totalAmount", "products"];
     if (needed.some((field) => !order[field]) || order.merchantPosId !== pos)
       return answer(c, 400, "ERROR_VALUE_MISSING");
-    if ([...orders.values()].some((o) => o.extOrderId === order.extOrderId))
+    const same = [...orders.values()].find((o) => o.extOrderId === order.extOrderId);
+    if (same && (same.status !== "NEW" || same.totalAmount !== order.totalAmount))
       return answer(c, 400, "ERROR_ORDER_NOT_UNIQUE");
     if (orders.size >= MAX_ORDERS) return answer(c, 503, "SERVICE_NOT_AVAILABLE");
-    const orderId = randomUUID().replaceAll("-", "").toUpperCase();
-    orders.set(orderId, { ...order, orderId, status: "NEW" });
+    const orderId = String(same?.orderId ?? randomUUID().replaceAll("-", "").toUpperCase());
+    if (!same) orders.set(orderId, { ...order, orderId, status: "NEW" });
     const { extOrderId } = order;
     const redirectUri = `${PAGE}/pay/${orderId}`;
     c.header("location", redirectUri);
@@ -90,7 +91,8 @@ export function payuRoutes(app: Hono) {
   app.delete("/payu/api/v2_1/orders/:id", (c) => {
     const order = ownOrder(c);
     if (!order) return answer(c, 404, "DATA_NOT_FOUND");
-    if (order.status !== "NEW") return answer(c, 400, "ERROR_ORDER_NOT_CANCELLABLE");
+    if (order.status !== "NEW" && order.status !== "CANCELED")
+      return answer(c, 400, "ERROR_ORDER_NOT_CANCELLABLE");
     order.status = "CANCELED";
     return c.json({ orderId: order.orderId, status: { statusCode: "SUCCESS" } });
   });

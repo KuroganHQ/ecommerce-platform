@@ -170,8 +170,8 @@ impl Connection {
         })
     }
 
-    /// PayU refuses a repeated `extOrderId` and shows the link of an order only when it is made,
-    /// so a lost answer needs a new order.
+    /// PayU documents that it refuses a repeated `extOrderId`, and shows the link of an order only
+    /// in answer to a start, so a lost answer needs a new order.
     pub async fn start(&self, db: &sqlx::PgPool, start: &Start) -> Result<NextAction, Error> {
         for _ in 0..LOOKS {
             let number = match self.claim(db, start).await? {
