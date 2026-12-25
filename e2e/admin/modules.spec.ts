@@ -1503,6 +1503,20 @@ test("a shop sets up GoPay by keyboard and reads what the check could not find o
   expect(state.shop.gopay.settings).toEqual({ goid: "8123456789", client_id: "1000000001" });
 });
 
+test("once customers can pay with GoPay, the merchant reads what to expect", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, {
+    before: ({ gopay }) => {
+      gopay.open_to_customers = true;
+    },
+  });
+  const gopay = row(page, "GoPay");
+  await expect(gopay).toContainText("make one real payment and return it");
+  await expect(gopay).toContainText("the order waits a day after its deadline");
+  await expect(gopay).not.toContainText("cannot choose GoPay yet");
+  await expectAccessible(page, "GoPay open to customers on a phone");
+});
+
 test("GoPay tells wrong keys, a wrong GoID, missing rights and an unproved GoID apart", async ({
   page,
 }) => {
