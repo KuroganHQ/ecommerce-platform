@@ -50,10 +50,20 @@ interface Shown {
 
 function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   const [page, setPage] = createSignal<string | undefined>(undefined, { equals: false });
+  const sent = new Set<string>();
+  const typed = () => {
+    const place = (text: PreviewText) => `${text.id}.${text.part}`;
+    const texts = (props.texts ?? []).filter((text) => text.changed || sent.has(place(text)));
+    for (const text of texts) sent.add(place(text));
+    return texts.map(({ id, part, text }) => ({ id, part, text }));
+  };
   const pageAsks = ({ origin, source, data }: MessageEvent) => {
     if (!props.url || source !== frame()?.contentWindow) return;
     if (origin !== new URL(props.url).origin) return;
-    if (data?.type === "look-preview-ready") setPage(origin);
+    if (data?.type === "look-preview-ready") {
+      sent.clear();
+      setPage(origin);
+    }
     // A theme can send this without a click, so it counts only while the person is in the frame.
     if (data?.type !== "edit-place" || !props.editing || document.activeElement !== frame()) return;
     const place = readPlace(data.place);
@@ -69,7 +79,10 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
     });
   tell(() => props.tokens && { type: "look-preview", tokens: props.tokens });
   tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
-  tell(() => (props.texts?.length ? { type: "edit-text", texts: props.texts } : undefined));
+  tell(() => {
+    const texts = page() ? typed() : [];
+    return texts.length ? { type: "edit-text", texts } : undefined;
+  });
 }
 
 export function ScreenSwitch(props: { value: Screen; onChange: (screen: Screen) => void }) {

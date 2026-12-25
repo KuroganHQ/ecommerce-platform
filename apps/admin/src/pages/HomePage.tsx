@@ -71,15 +71,15 @@ import {
   untranslated,
 } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import {
-  type Elsewhere,
-  fieldAt,
-  type PreviewPlace,
-  textsShownWhileTyping,
-} from "../lib/preview-place.ts";
+import { type Elsewhere, fieldAt, type PreviewPlace, previewTexts } from "../lib/preview-place.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Version = Schemas["HomeVersion"];
+interface Picture {
+  url: string;
+  market: string | undefined;
+  locale: string | undefined;
+}
 
 const PAGES = {
   logo: "/settings/brand",
@@ -496,12 +496,18 @@ function Editor(props: { start: Home }) {
             body: { locale: l ?? "", market: in_ },
           }),
         );
-        return `${url}&at=${at ?? "live"}#${untrack(opened) ?? ""}`;
+        return {
+          url: `${url}&at=${at ?? "live"}#${untrack(opened) ?? ""}`,
+          market: in_,
+          locale: l,
+        };
       },
       staleTime: LINK_FRESH_MS,
-      placeholderData: (before: string | undefined) => before,
+      placeholderData: (before: Picture | undefined) => before,
     };
   });
+  const pictureIsChosen = () =>
+    preview.data?.market === market()?.id && preview.data?.locale === locale();
 
   const [editing, setEditing] = createSignal(true);
   const [pointed, setPointed] = createSignal<Elsewhere>();
@@ -512,7 +518,7 @@ function Editor(props: { start: Home }) {
     return type && supported(type) ? type : undefined;
   };
   const point = (place: PreviewPlace) => {
-    if (replacing()) return;
+    if (replacing() || !pictureIsChosen()) return;
     const type = place.kind === "section" && typeAt(place.id);
     if (place.kind === "section" && type) {
       setPointed(undefined);
@@ -524,8 +530,9 @@ function Editor(props: { start: Home }) {
     }
   };
   const typed = createMemo(() => {
+    if (!pictureIsChosen()) return [];
     const [now, saved] = [form(), pageForm(server())];
-    return textsShownWhileTyping(
+    return previewTexts(
       {
         hero: locked() ? saved.hero : now.hero,
         sections: now.sections.filter((s) => supported(s.type)),
@@ -962,10 +969,10 @@ function Editor(props: { start: Home }) {
           </Show>
           <Show when={preview.error}>{(e) => <Alert tone="info">{refusal(e())}</Alert>}</Show>
           <Show when={!preview.isError && preview.data}>
-            {(url) => (
+            {(picture) => (
               <PreviewFrame
                 title={t("homePage.preview")}
-                url={url()}
+                url={picture().url}
                 editing={editing()}
                 texts={typed()}
                 onPlace={point}

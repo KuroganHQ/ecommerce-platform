@@ -8,8 +8,8 @@ const groups = Object.entries(TOKEN_GROUPS).map(
 );
 
 const EDIT = `
-  const LOCALE = /^\\/[a-z]{2}(?=\\/|$)/;
-  let editing = false, shop, asked, mark;
+  const LOCALE = /^\\/[a-z]{2}(-[A-Z]{2})?(?=\\/|$)/;
+  let editing = false, clicks = 0, shop, asked, mark;
   const read = (path) => {
     const [locale = ""] = LOCALE.exec(location.pathname) ?? [];
     return fetch(locale + "/_p/public" + path).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
@@ -61,20 +61,22 @@ const EDIT = `
       return link && el.closest("nav") ? [behind(leadsTo(link)), link] : [behind(here), el];
     }
     const leaves = link && !onThisPage(link);
-    if (el.closest("[popovertarget]") || !(leaves || el.closest("header, footer"))) return;
+    const control = el.closest("header, footer") ? "[popovertarget]" : "a, button, input, select, textarea, label";
+    if (!leaves && el.closest(control)) return;
     if (!leaves) return [{ kind: el.textContent.trim() === shop?.name ? "logo" : "theme" }, el];
     if (leadsTo(link) === "/" && !link.closest("li")) return [{ kind: "logo" }, link];
     return [inMenu(link) ? { kind: "menu" } : behind(leadsTo(link)), link];
   };
 
   const point = async (el) => {
+    const click = ++clicks;
     await asked;
     let [place] = placeOf(el) ?? [];
     if (place?.kind === "product") {
       const page = await read("/pages/product/" + place.slug);
       place = page ? { kind: "product", id: page.product.id } : { kind: "theme" };
     }
-    if (place) parent.postMessage({ type: "edit-place", place }, admin);
+    if (place && click === clicks) parent.postMessage({ type: "edit-place", place }, admin);
   };
   const outline = ({ target }) => {
     if (!mark) return;

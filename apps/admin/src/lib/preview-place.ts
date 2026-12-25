@@ -17,6 +17,7 @@ export interface PreviewText {
   id: string;
   part: Part;
   text: string;
+  changed: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -42,12 +43,8 @@ const FIELDS: Record<SectionForm["type"] | "hero", Partial<Record<Part, string>>
 export const fieldAt = (type: keyof typeof FIELDS, part: Part | undefined) =>
   part && FIELDS[type][part];
 
-export function textsShownWhileTyping(
-  now: PageForm,
-  saved: PageForm,
-  locale: string,
-): PreviewText[] {
-  const changed = (
+export function previewTexts(now: PageForm, saved: PageForm, locale: string): PreviewText[] {
+  const shown = (
     id: string,
     part: Part,
     field: string,
@@ -55,12 +52,11 @@ export function textsShownWhileTyping(
     before: Texts | undefined,
   ): PreviewText[] => {
     const text = typed[locale]?.trim() ?? "";
-    const shows =
-      text && text !== before?.[locale] && textLength(text) <= (TEXT_LIMITS[field] ?? 0);
-    return shows ? [{ id, part, text }] : [];
+    const shows = text && textLength(text) <= (TEXT_LIMITS[field] ?? 0);
+    return shows ? [{ id, part, text, changed: text !== before?.[locale] }] : [];
   };
   const hero = (part: Part, field: "title" | "subtitle" | "cta") =>
-    changed("hero", part, field, now.hero[field], saved.hero[field]);
+    shown("hero", part, field, now.hero[field], saved.hero[field]);
   return [
     ...hero("heading", "title"),
     ...hero("text", "subtitle"),
@@ -68,8 +64,8 @@ export function textsShownWhileTyping(
     ...now.sections.flatMap((s) => {
       const before = saved.sections.find(({ id }) => id === s.id);
       return [
-        ...changed(s.id, "heading", "heading", s.heading, before?.heading),
-        ...changed(s.id, "button", "label", s.label, before?.label),
+        ...shown(s.id, "heading", "heading", s.heading, before?.heading),
+        ...shown(s.id, "button", "label", s.label, before?.label),
       ];
     }),
   ];
