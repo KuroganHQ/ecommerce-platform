@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, Placed, last_attempt};
+use crate::order_edits::{Ctx, Placed, Trouble, last_attempt};
 use crate::payment_providers::{StandIn, payment};
 use crate::tatrapay_stand_in::PAYING;
 
@@ -668,5 +668,73 @@ async fn a_refusal_after_staff_cancelled_is_the_last_word_and_money_is_late(db: 
         let after = c.bank_says(attempt, &id, says).await;
         assert_eq!(after, [json!("cancelled"), json!(status)]);
         assert_eq!(c.order(placed.id).await["order"]["exception"], exception);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_open_payment_can_be_continued_after_the_bank_refuses_an_older_one(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, [(first, first_id), (second, second_id)]) = c.paid_anew_after_leaving().await;
+    c.bank_says(first, &first_id, ACCEPTED).await;
+    let refused = c.bank_says(first, &first_id, REFUSED).await;
+    assert_eq!(refused, [json!("pending"), json!("unpaid")]);
+    let page = c.payment_page(&placed).await;
+    assert_eq!(
+        [
+            &page["attempt"]["id"],
+            &page["attempt"]["status"],
+            &page["at_bank"]
+        ],
+        [&json!(second), &json!("pending"), &Value::Null],
+        "{page}"
+    );
+    let (status, again) = c.open_form(&placed, second).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert!(
+        again["action"]["url"]
+            .as_str()
+            .unwrap()
+            .contains(&second_id)
+    );
+
+    let refused = c.bank_says(second, &second_id, REFUSED).await;
+    assert_eq!(refused, [json!("pending"), json!("failed")]);
+    assert_eq!(c.payment_page(&placed).await["can_retry"], true);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_question_that_fails_follows_the_plan_and_ends_with_it(db: PgPool) {
+    let c = shop(&db).await;
+    let (_, attempt, _) = started(&c).await;
+    let account = || Call::delete("/admin/v1/modules/tatrapay/account");
+    let next_after = async |age: &str| -> Option<f64> {
+        let mut tx = c.tx().await;
+        let sql = "UPDATE payment_attempts SET created_at = now() - $1::text::interval,
+                       ask_at = now()";
+        sqlx::query(sql).bind(age).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        let (db, cfg) = (&c.pay.runtime, &c.pay.s.checkout.payments);
+        let _ = questions::ask_now(db, cfg, c.pay.shop.tenant, attempt).await;
+        let sql = "SELECT (extract(epoch FROM ask_at - now()) / 60)::float8 FROM payment_attempts";
+        sqlx::query_scalar(sql)
+            .fetch_one(&mut *c.tx().await)
+            .await
+            .unwrap()
+    };
+    *c.tatra.trouble.lock().unwrap() = Some(Trouble::Down);
+    for account_is_there in [true, false] {
+        for (age, minutes) in [("10 minutes", 5.0), ("2 hours", 60.0), ("2 days", 288.0)] {
+            let next = next_after(age).await.unwrap();
+            assert!((next - minutes).abs() < 1.0, "{age}: {next} minutes");
+        }
+        if account_is_there {
+            let (status, _) = c.pay.admin(account(), &c.pay.owner).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+        }
+        assert_eq!(next_after("8 days 1 minute").await, None);
+        if account_is_there {
+            let (status, body) = c.pay.admin(account(), &c.pay.owner).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        }
     }
 }

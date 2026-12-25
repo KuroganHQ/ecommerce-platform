@@ -24,6 +24,18 @@ pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
 }
 
+fn next_question(created_at: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
+    let now = Utc::now();
+    let just_chosen = chosen_at.is_some_and(|at| now - at < Duration::minutes(2));
+    match now - created_at {
+        _ if just_chosen => Some(Duration::minutes(1)),
+        age if age < Duration::hours(1) => Some(Duration::minutes(5)),
+        age if age < Duration::days(1) => Some(Duration::hours(1)),
+        age if age < Duration::days(8) => Some(Duration::minutes(288)),
+        _ => None,
+    }
+}
+
 pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
     sqlx::query!(
@@ -81,30 +93,27 @@ pub(super) async fn heard(
         return Ok(());
     }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let order_id = sqlx::query_scalar!(
-        "SELECT order_id FROM payment_attempts WHERE method = 'tatrapay' AND provider_ref = $1",
+    let a = sqlx::query!(
+        "SELECT order_id, created_at, chosen_at FROM payment_attempts
+         WHERE method = 'tatrapay' AND provider_ref = $1",
         payment
     )
     .fetch_one(&mut *tx)
     .await?;
-    let mut order = orders::lock(&mut tx, order_id).await?;
+    let mut order = orders::lock(&mut tx, a.order_id).await?;
+    let chosen_at = a.chosen_at.or((seen != State::New).then(Utc::now));
+    let next = next_question(a.created_at, chosen_at).map(|wait| Utc::now() + wait);
     let known = sqlx::query!(
-        r#"UPDATE payment_attempts SET asked_at = now(),
-               chosen_at = CASE WHEN $2 THEN coalesce(chosen_at, now()) ELSE chosen_at END,
+        r#"UPDATE payment_attempts SET asked_at = now(), chosen_at = $2,
                authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())
                                     ELSE authorized_at END,
-               ask_at = CASE WHEN ask_at IS NULL THEN NULL
-                   WHEN $2 AND coalesce(chosen_at, now()) > now() - interval '2 minutes'
-                       THEN now() + interval '1 minute'
-                   WHEN created_at > now() - interval '1 hour' THEN now() + interval '5 minutes'
-                   WHEN created_at > now() - interval '1 day' THEN now() + interval '1 hour'
-                   WHEN created_at > now() - interval '8 days'
-                       THEN now() + interval '288 minutes' END
+               ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END
            WHERE method = 'tatrapay' AND provider_ref = $1 AND final_at IS NULL
            RETURNING edit_id, $3 AND authorized_at = now() AS "first_authorised!""#,
         payment,
-        seen != State::New,
-        seen == State::Authorised
+        chosen_at,
+        seen == State::Authorised,
+        next
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -125,16 +134,27 @@ pub async fn ask_now(
     attempt_id: Uuid,
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let mine = sqlx::query!(
-        "UPDATE payment_attempts SET ask_at = now() + interval '1 minute', asked_at = now()
-         WHERE id = $1 AND ask_at <= now()",
+    let due = sqlx::query!(
+        "SELECT created_at, chosen_at FROM payment_attempts
+         WHERE id = $1 AND ask_at <= now() FOR UPDATE",
         attempt_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(due) = due else {
+        return Ok(());
+    };
+    let next = next_question(due.created_at, due.chosen_at).map(|wait| Utc::now() + wait);
+    sqlx::query!(
+        "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
+        attempt_id,
+        next
     )
     .execute(&mut *tx)
     .await?;
     let bank = Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
-    let Some(bank) = bank.filter(|_| mine.rows_affected() == 1) else {
+    let Some(bank) = bank else {
         return Ok(());
     };
     look(db, tenant, attempt_id, &bank).await.map(drop)

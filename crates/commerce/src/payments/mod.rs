@@ -889,8 +889,18 @@ async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> R
     if order.payment_status == "authorized"
         && money_on_its_way(tx, order_id, None, None).await?.is_none()
     {
-        let refused = PaymentCommand::Fail;
-        orders::apply_payment(tx, &mut order, refused, provider.as_str()).await?;
+        let actor = provider.as_str();
+        orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+        let another_is_open = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM payment_attempts WHERE order_id = $1
+                   AND edit_id IS NULL AND status = 'pending' AND final_at IS NULL) AS "open!""#,
+            order_id
+        )
+        .fetch_one(&mut **tx)
+        .await?;
+        if another_is_open {
+            orders::apply_payment(tx, &mut order, PaymentCommand::Retry, actor).await?;
+        }
     }
     Ok(())
 }
