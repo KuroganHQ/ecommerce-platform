@@ -22,6 +22,7 @@ pub(crate) enum Capture {
     Refuses(&'static str),
     IsLost,
     CompletesWithoutAnswer,
+    WaitsWithoutAnswer,
 }
 
 #[derive(Clone)]
@@ -237,14 +238,17 @@ async fn capture(
     let status = match does {
         Capture::IsLost => return DOWN,
         Capture::Refuses(issue) => return refused(issue),
-        Capture::Waits => "PENDING",
+        Capture::Waits | Capture::WaitsWithoutAnswer => "PENDING",
         Capture::Completes | Capture::CompletesWithoutAnswer => "COMPLETED",
     };
     order["status"] = json!("COMPLETED");
     let unit = &mut order["purchase_units"][0];
     let taken = json!({"id": format!("C{id}"), "status": status, "amount": unit["amount"]});
     unit["payments"] = json!({ "captures": [taken] });
-    if does == Capture::CompletesWithoutAnswer {
+    if matches!(
+        does,
+        Capture::CompletesWithoutAnswer | Capture::WaitsWithoutAnswer
+    ) {
         return DOWN;
     }
     (StatusCode::CREATED, Json(order.clone()))

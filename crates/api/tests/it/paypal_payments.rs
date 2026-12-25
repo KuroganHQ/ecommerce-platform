@@ -351,6 +351,27 @@ async fn a_capture_without_an_answer_outlives_the_order(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn what_paypal_says_when_staff_cancel_is_kept(db: PgPool) {
+    let c = shop(&db, "heard").await;
+    let (placed, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::WaitsWithoutAnswer);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    let heard = "SELECT authorized_at IS NOT NULL AND capture_id IS NOT NULL
+                 FROM payment_attempts WHERE id = $1";
+    let heard: bool = sqlx::query_scalar(heard)
+        .bind(attempt)
+        .fetch_one(&mut *c.tx().await)
+        .await
+        .unwrap();
+    assert!(heard, "the money is on its way");
+    c.paypal.capture_becomes(&id, "COMPLETED");
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.stands(placed.id).await, LATE);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_refused_payment_is_closed_and_a_new_one_can_be_made(db: PgPool) {
     let c = shop(&db, "refused").await;
     let (placed, attempt, id) = started(&c).await;
