@@ -1749,7 +1749,7 @@ export interface components {
             tags: string[];
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "gls_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "gls_point" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -4301,7 +4301,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed */
+            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish */
             422: {
                 headers: {
                     [name: string]: unknown;

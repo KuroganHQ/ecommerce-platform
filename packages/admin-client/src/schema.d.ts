@@ -7268,9 +7268,9 @@ export interface components {
             refund?: components["schemas"]["RefundOutcome"] | null;
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "gls_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "gls_point" | "personal_pickup";
         /** @enum {string} */
-        CarrierKind: "packeta" | "ppl" | "gls";
+        CarrierKind: "packeta" | "ppl" | "gls" | "inpost";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -8683,7 +8683,7 @@ export interface components {
             old: string;
         };
         /** @enum {string} */
-        FieldKind: "text" | "password" | "country";
+        FieldKind: "text" | "password" | "country" | "parcel_size";
         FieldRef: {
             field: string;
             locale: string;
@@ -9503,6 +9503,9 @@ export interface components {
             order_id: string;
         };
         LabelInput: {
+            /** @description Staff looked at the carrier for this parcel of a cancelled label and want a new label. */
+            confirmed_parcel?: string | null;
+            parcel_size?: components["schemas"]["ParcelSize"] | null;
             /**
              * Format: int64
              * @description Parcel weight in grams; default: the variants' weights (at least 100 g).
@@ -10802,6 +10805,8 @@ export interface components {
             name: string;
             value: string;
         };
+        /** @enum {string} */
+        ParcelSize: "A" | "B" | "C";
         PasswordChange: {
             /** @description Required unless the session signed in with an email link within the last 10 minutes. */
             current_password?: string | null;
@@ -12205,6 +12210,11 @@ export interface components {
         /** @enum {string} */
         ShipmentStatus: "creating" | "label_created" | "shipped" | "delivered" | "returned" | "cancelled";
         ShipmentView: {
+            /**
+             * @description A cancelled label whose parcel may be paid at the carrier: a new label needs
+             *     `confirmed_parcel` with this `carrier_ref`.
+             */
+            blocks_new_label: boolean;
             carrier: components["schemas"]["Carrier"];
             carrier_ref?: string | null;
             /** @description The carrier's last reported state. */
@@ -19447,7 +19457,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier (the order is cancelled) */
+            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown (all three: the order is cancelled) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20140,7 +20150,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured */
+            /** @description order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured | cancelled_label_maybe_paid (`field`: send it as `confirmed_parcel`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20149,7 +20159,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description carrier_rejected | sender_address_missing | parcel_address_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused */
+            /** @description carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20189,7 +20199,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no_shipment | already_shipped | parcel_left_at_carrier (cancelled here only) */
+            /** @description no_shipment | already_shipped | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown (all three: cancelled here only) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26274,7 +26284,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed */
+            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish */
             422: {
                 headers: {
                     [name: string]: unknown;
