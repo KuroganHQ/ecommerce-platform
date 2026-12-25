@@ -75,6 +75,7 @@ function view(over: Partial<CheckoutView> = {}): CheckoutView {
         id: HOME,
         name: "PPL domů",
         needs_pickup_point: false,
+        has_point_list: false,
         price: money(9900),
       },
       {
@@ -84,6 +85,7 @@ function view(over: Partial<CheckoutView> = {}): CheckoutView {
         id: PICKUP,
         name: "Zásilkovna",
         needs_pickup_point: true,
+        has_point_list: false,
         price: money(7900),
       },
     ],

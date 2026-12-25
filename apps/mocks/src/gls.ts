@@ -16,6 +16,7 @@ interface Parcel {
   recipient: string;
   number: number | null;
   cash: number;
+  point: string | null;
 }
 const parcels = new Map<number, Parcel>();
 let nextId = 700_001;
@@ -78,11 +79,25 @@ function prepare(body: Record<string, unknown>) {
   const cash = typeof parcel.CODAmount === "number" ? parcel.CODAmount : 0;
   const to = String(record(parcel.DeliveryAddress).CountryIsoCode);
   if (cash > 0 && parcel.CODCurrency !== CASH[to]) return refused(48);
+  const point = list(parcel.ServiceList)
+    .map(record)
+    .find((s) => s.Code === "PSD");
+  const pointId = record(point?.PSDParameter).StringValue;
+  const contact = record(parcel.DeliveryAddress);
+  const named = ["ContactName", "ContactPhone", "ContactEmail"].every((k) => filled(contact[k]));
+  if (point && !(filled(pointId) && named)) return refused(13);
   if (!filled(body.WebshopEngine) || parcels.size >= MAX_PARCELS) return refused(13);
   const id = nextId++;
   const reference = String(parcel.ClientReference ?? "");
   const recipient = String(record(parcel.DeliveryAddress).Name);
-  parcels.set(id, { id, reference, recipient, number: null, cash });
+  parcels.set(id, {
+    id,
+    reference,
+    recipient,
+    number: null,
+    cash,
+    point: point ? String(pointId) : null,
+  });
   return {
     ParcelInfoList: [{ ClientReference: reference, ParcelId: id }],
     PrepareLabelsError: [],

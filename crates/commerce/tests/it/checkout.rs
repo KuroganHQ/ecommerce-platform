@@ -122,6 +122,7 @@ fn point() -> PickupPoint {
         city: "Praha".into(),
         zip: "110 00".into(),
         country: "CZ".into(),
+        takes_cash: None,
     }
 }
 

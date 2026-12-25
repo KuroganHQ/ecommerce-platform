@@ -81,7 +81,10 @@ pub(crate) async fn setup(db: PgPool) -> Ctx {
 }
 
 impl Ctx {
-    async fn admin(&self, call: Call<'_>) -> (StatusCode, Value, axum::response::Response) {
+    pub(crate) async fn admin(
+        &self,
+        call: Call<'_>,
+    ) -> (StatusCode, Value, axum::response::Response) {
         call.token(&self.employee)
             .tenant(self.shop.tenant)
             .send(&self.s)

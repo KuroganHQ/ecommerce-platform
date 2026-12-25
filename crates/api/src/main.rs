@@ -292,13 +292,16 @@ async fn serve() -> anyhow::Result<()> {
             ops.storefront_rate_per_second,
             ops.storefront_rate_burst,
         )),
-        carriers: Some(commerce::carriers::Carriers::new(
-            fulfillment.packeta_api_url.to_string(),
-            fulfillment.packeta_validate_url.to_string(),
-            fulfillment.ppl_api_url.to_string(),
-            fulfillment.gls_api_url.clone(),
-            checkout.payments.secrets.clone(),
-        )?),
+        carriers: Some(
+            commerce::carriers::Carriers::new(
+                fulfillment.packeta_api_url.to_string(),
+                fulfillment.packeta_validate_url.to_string(),
+                fulfillment.ppl_api_url.to_string(),
+                fulfillment.gls_api_url.clone(),
+                checkout.payments.secrets.clone(),
+            )?
+            .with_gls_points(&fulfillment.gls_points_url, Default::default()),
+        ),
         vies: commerce::vies::Vies::new(&fulfillment.vies_api_url)?,
         checkout,
         ai: ai_helpers()?,

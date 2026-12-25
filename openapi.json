@@ -9796,6 +9796,110 @@
         ]
       }
     },
+    "/admin/v1/orders/pickup-points": {
+      "get": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "The pickup points of a method with `has_point_list`, as a shopper finds them at checkout.",
+        "operationId": "find_pickup_points",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "method_id",
+            "in": "query",
+            "description": "The shipping method the point is for.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "ISO 3166-1 alpha-2, upper case.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A town, a street, a name or a postcode; 2-60 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundPoints"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such market, or it has no verified domain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The list could not be loaded; try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/orders/preview": {
       "post": {
         "tags": [
@@ -11096,7 +11200,7 @@
             }
           },
           "422": {
-            "description": "carrier_rejected | sender_address_missing | parcel_address_refused | client_number_refused | carrier_login_refused | carrier_too_busy | cod_currency_refused | cod_over_limit | carrier_refused",
+            "description": "carrier_rejected | sender_address_missing | parcel_address_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21035,7 +21139,127 @@
             }
           },
           "422": {
-            "description": "unknown_payment_method | cod_not_allowed",
+            "description": "unknown_payment_method | cod_not_allowed | cod_not_at_this_point",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/checkout/pickup-points": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The pickup points of a method with `has_point_list`, best match first.",
+        "operationId": "get_pickup_points",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method_id",
+            "in": "query",
+            "description": "The shipping method the point is for.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "ISO 3166-1 alpha-2, upper case.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A town, a street, a name or a postcode; 2-60 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundPoints"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open checkout behind the capability",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The list could not be loaded; try again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21167,7 +21391,7 @@
             }
           },
           "409": {
-            "description": "order_already_placed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict",
+            "description": "order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21287,7 +21511,7 @@
             }
           },
           "409": {
-            "description": "checkout_mode_changed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*",
+            "description": "checkout_mode_changed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21460,7 +21684,7 @@
             }
           },
           "422": {
-            "description": "unknown_shipping_method | pickup_point_required | invalid_pickup_point",
+            "description": "unknown_shipping_method | pickup_point_required | invalid_pickup_point | pickup_point_gone",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31821,6 +32045,7 @@
           "packeta_home",
           "ppl",
           "gls_address",
+          "gls_point",
           "personal_pickup"
         ]
       },
@@ -32698,7 +32923,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What is still missing before the order can be placed (`email`, `billing_address`,\n`shipping_method`, `pickup_point`, `payment_method`, `cart_unavailable`)."
+            "description": "What is still missing before the order can be placed (`email`, `billing_address`,\n`shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`)."
           },
           "packeta": {
             "oneOf": [
@@ -36691,6 +36916,31 @@
           }
         }
       },
+      "FoundPoints": {
+        "type": "object",
+        "required": [
+          "total",
+          "nearby",
+          "points"
+        ],
+        "properties": {
+          "nearby": {
+            "type": "boolean",
+            "description": "No point has the postcode asked for; these are the nearest ones."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedPoint"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "All points found, of which `points` has the first 20.",
+            "minimum": 0
+          }
+        }
+      },
       "FulfillmentStatus": {
         "type": "string",
         "enum": [
@@ -39566,6 +39816,31 @@
         },
         "additionalProperties": false
       },
+      "ListedPoint": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PickupPoint"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "hours"
+            ],
+            "properties": {
+              "hours": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OpeningHours"
+                }
+              },
+              "kind": {
+                "$ref": "#/components/schemas/PointKind"
+              }
+            }
+          }
+        ]
+      },
       "ListingPage": {
         "type": "object",
         "description": "A category page or search results.",
@@ -41585,6 +41860,48 @@
           }
         }
       },
+      "OpeningHours": {
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "times"
+        ],
+        "properties": {
+          "first_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 is Monday.",
+            "minimum": 0
+          },
+          "last_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningTime"
+            }
+          }
+        }
+      },
+      "OpeningTime": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
       "Operation": {
         "oneOf": [
           {
@@ -43415,7 +43732,7 @@
       },
       "PickupPoint": {
         "type": "object",
-        "description": "A pickup point as chosen in the carrier's widget (snapshot).",
+        "description": "The chosen pickup point (snapshot).",
         "required": [
           "id",
           "name",
@@ -43441,6 +43758,13 @@
           },
           "street": {
             "type": "string"
+          },
+          "takes_cash": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the point takes cash on delivery; missing where the carrier does not say."
           },
           "zip": {
             "type": "string"
@@ -43620,6 +43944,13 @@
             "format": "int32"
           }
         }
+      },
+      "PointKind": {
+        "type": "string",
+        "enum": [
+          "shop",
+          "box"
+        ]
       },
       "Preferences": {
         "type": "object",
@@ -47409,7 +47740,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PickupPoint",
-                "description": "Required for pickup-point carriers: the widget's selection."
+                "description": "Required for a method with `needs_pickup_point`."
               },
               {
                 "type": "null"
@@ -47600,7 +47931,8 @@
           "name",
           "cod_allowed",
           "cod_fee",
-          "needs_pickup_point"
+          "needs_pickup_point",
+          "has_point_list"
         ],
         "properties": {
           "carrier": {
@@ -47618,6 +47950,10 @@
               "null"
             ]
           },
+          "has_point_list": {
+            "type": "boolean",
+            "description": "The points are searched with `/checkout/pickup-points`."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -47627,7 +47963,7 @@
           },
           "needs_pickup_point": {
             "type": "boolean",
-            "description": "Pickup-point carriers: the widget to choose the point with."
+            "description": "A pickup point has to be chosen: from our list with `has_point_list`, else in the widget."
           },
           "price": {
             "oneOf": [

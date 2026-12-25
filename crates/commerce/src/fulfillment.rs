@@ -231,6 +231,7 @@ async fn put_label(storage: &Storage, key: &str, label: &carriers::Label) -> Res
 async fn shipment_request(
     tx: &mut TenantTx,
     order_id: Uuid,
+    carrier: Carrier,
     shipment_id: Uuid,
     weight_g: Option<i64>,
 ) -> Result<ShipmentRequest, Error> {
@@ -246,14 +247,21 @@ async fn shipment_request(
         o.payment_status.as_str(),
         "paid" | "partially_refunded" | "refunded"
     );
-    let a = sqlx::query!(
+    let mut addresses = sqlx::query!(
         "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses
-         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END LIMIT 1",
+         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END",
         order_id
     )
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?
-    .ok_or_else(|| invalid("address_required", "the order has no address"))?;
+    .into_iter();
+    let a = addresses
+        .next()
+        .ok_or_else(|| invalid("address_required", "the order has no address"))?;
+    let billing_phone = addresses
+        .next()
+        .and_then(|billing| billing.phone)
+        .filter(|_| carrier == Carrier::GlsPoint);
     let weight = match weight_g {
         Some(w) if (1..=50_000).contains(&w) => w,
         Some(_) => return Err(invalid("invalid_weight", "weight_g must be 1-50000")),
@@ -274,17 +282,17 @@ async fn shipment_request(
         recipient_name: a.name,
         company: a.company,
         email: o.email,
-        phone: a.phone.or(o.phone),
+        phone: a.phone.or(o.phone).or(billing_phone),
         street: a.street,
         city: a.city,
         postal_code: a.postal_code,
         country: a.country,
         pickup_point: o
             .pickup_point
-            .as_ref()
-            .and_then(|p| p.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+            .filter(|_| carrier.needs_pickup_point())
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| Error::Internal(format!("stored pickup point: {e}")))?,
         cod_minor: (o.payment_method == "cod" && !settled).then_some(o.total_minor),
         value_minor: o.total_minor,
         currency: o.currency,
@@ -397,7 +405,7 @@ pub async fn create_label(
             (id, None)
         }
     };
-    let req = shipment_request(&mut tx, order_id, id, input.weight_g).await?;
+    let req = shipment_request(&mut tx, order_id, carrier, id, input.weight_g).await?;
     tx.commit().await?;
 
     let mut label = None;

@@ -30,8 +30,16 @@ pub enum Carrier {
     PacketaHome,
     Ppl,
     GlsAddress,
+    GlsPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pickup {
+    None,
+    PacketaWidget,
+    GlsList,
 }
 
 impl Carrier {
@@ -41,6 +49,7 @@ impl Carrier {
             Self::PacketaHome => "packeta_home",
             Self::Ppl => "ppl",
             Self::GlsAddress => "gls_address",
+            Self::GlsPoint => "gls_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -51,14 +60,33 @@ impl Carrier {
             "packeta_home" => Self::PacketaHome,
             "ppl" => Self::Ppl,
             "gls_address" => Self::GlsAddress,
+            "gls_point" => Self::GlsPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
     }
 
-    /// The parcel goes to a pickup point chosen in the carrier's widget.
+    pub fn pickup(self) -> Pickup {
+        match self {
+            Self::PacketaPickup => Pickup::PacketaWidget,
+            Self::GlsPoint => Pickup::GlsList,
+            Self::PacketaHome | Self::Ppl | Self::GlsAddress | Self::PersonalPickup => Pickup::None,
+        }
+    }
+
     pub fn needs_pickup_point(self) -> bool {
-        self == Self::PacketaPickup
+        self.pickup() != Pickup::None
+    }
+
+    pub fn needs_phone(self) -> bool {
+        match self {
+            Self::GlsPoint => true,
+            Self::PacketaPickup
+            | Self::PacketaHome
+            | Self::Ppl
+            | Self::GlsAddress
+            | Self::PersonalPickup => false,
+        }
     }
 }
 

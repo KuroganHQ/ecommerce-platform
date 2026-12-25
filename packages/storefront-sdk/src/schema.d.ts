@@ -333,6 +333,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/checkout/pickup-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pickup points of a method with `has_point_list`, best match first. */
+        get: operations["get_pickup_points"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/checkout/place-order": {
         parameters: {
             query?: never;
@@ -1732,7 +1749,7 @@ export interface components {
             tags: string[];
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "gls_point" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -1874,7 +1891,7 @@ export interface components {
             legal: components["schemas"]["Legal"];
             /**
              * @description What is still missing before the order can be placed (`email`, `billing_address`,
-             *     `shipping_method`, `pickup_point`, `payment_method`, `cart_unavailable`).
+             *     `shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`).
              */
             missing: string[];
             packeta?: components["schemas"]["PacketaWidget"] | null;
@@ -2104,6 +2121,13 @@ export interface components {
             answer_html: string;
             question: string;
         };
+        FoundPoints: {
+            /** @description No point has the postcode asked for; these are the nearest ones. */
+            nearby: boolean;
+            points: components["schemas"]["ListedPoint"][];
+            /** @description All points found, of which `points` has the first 20. */
+            total: number;
+        };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
         GpsrPartyView: {
@@ -2324,6 +2348,10 @@ export interface components {
             email: string;
             order_number: string;
         };
+        ListedPoint: components["schemas"]["PickupPoint"] & {
+            hours: components["schemas"]["OpeningHours"][];
+            kind: components["schemas"]["PointKind"];
+        };
         /** @description A category page or search results. */
         ListingPage: {
             breadcrumbs: components["schemas"]["Link"][];
@@ -2418,6 +2446,20 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "stripe_simulator";
+        };
+        OpeningHours: {
+            /**
+             * Format: int32
+             * @description 1 is Monday.
+             */
+            first_day: number;
+            /** Format: int32 */
+            last_day: number;
+            times: components["schemas"]["OpeningTime"][];
+        };
+        OpeningTime: {
+            from: string;
+            to: string;
         };
         OptionValueView: {
             code: string;
@@ -2617,7 +2659,7 @@ export interface components {
             pays_by_link: boolean;
             status: components["schemas"]["PaymentStatus"];
         };
-        /** @description A pickup point as chosen in the carrier's widget (snapshot). */
+        /** @description The chosen pickup point (snapshot). */
         PickupPoint: {
             city: string;
             /** @description ISO 3166-1 alpha-2, upper case. */
@@ -2626,6 +2668,8 @@ export interface components {
             id: string;
             name: string;
             street: string;
+            /** @description Whether the point takes cash on delivery; missing where the carrier does not say. */
+            takes_cash?: boolean | null;
             zip: string;
         };
         PlaceOrderInput: {
@@ -2670,6 +2714,8 @@ export interface components {
             /** @description For the account origin round trip (`<account origin>/placement?state=…`). */
             state: string;
         };
+        /** @enum {string} */
+        PointKind: "shop" | "box";
         /** @description The preference page's view of a subscription. */
         Preferences: {
             /** @description The address, partly masked. */
@@ -2946,10 +2992,12 @@ export interface components {
             cod_allowed: boolean;
             cod_fee: components["schemas"]["MoneyView"];
             description?: string | null;
+            /** @description The points are searched with `/checkout/pickup-points`. */
+            has_point_list: boolean;
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description Pickup-point carriers: the widget to choose the point with. */
+            /** @description A pickup point has to be chosen: from our list with `has_point_list`, else in the widget. */
             needs_pickup_point: boolean;
             price?: components["schemas"]["MoneyView"] | null;
         };
@@ -4110,8 +4158,70 @@ export interface operations {
                     "application/json": components["schemas"]["CheckoutView"];
                 };
             };
-            /** @description unknown_payment_method | cod_not_allowed */
+            /** @description unknown_payment_method | cod_not_allowed | cod_not_at_this_point */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_pickup_points: {
+        parameters: {
+            query: {
+                /** @description The shipping method the point is for. */
+                method_id: string;
+                /** @description ISO 3166-1 alpha-2, upper case. */
+                country: string;
+                /** @description A town, a street, a name or a postcode; 2-60 characters. */
+                q: string;
+            };
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundPoints"];
+                };
+            };
+            /** @description No open checkout behind the capability */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The list could not be loaded; try again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4182,7 +4292,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description order_already_placed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict */
+            /** @description order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4252,7 +4362,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description checkout_mode_changed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* */
+            /** @description checkout_mode_changed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4348,7 +4458,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckoutView"];
                 };
             };
-            /** @description unknown_shipping_method | pickup_point_required | invalid_pickup_point */
+            /** @description unknown_shipping_method | pickup_point_required | invalid_pickup_point | pickup_point_gone */
             422: {
                 headers: {
                     [name: string]: unknown;

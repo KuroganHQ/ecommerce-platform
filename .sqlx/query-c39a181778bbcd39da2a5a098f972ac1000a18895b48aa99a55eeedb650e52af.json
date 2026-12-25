@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses\n         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END LIMIT 1",
+  "query": "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses\n         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END",
   "describe": {
     "columns": [
       {
@@ -96,5 +96,5 @@
       true
     ]
   },
-  "hash": "1ee056353e35c00402fe10eaf7cde37365213f400fa9a7e72e8b58a7133d94de"
+  "hash": "c39a181778bbcd39da2a5a098f972ac1000a18895b48aa99a55eeedb650e52af"
 }

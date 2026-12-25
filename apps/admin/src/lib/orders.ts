@@ -542,6 +542,7 @@ export const labelProblems = [
   "carrier_refused",
   "cod_currency_refused",
   "cod_over_limit",
+  "pickup_point_closed",
 ] as const;
 
 export const labelTask = (

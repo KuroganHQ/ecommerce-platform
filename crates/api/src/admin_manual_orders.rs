@@ -1,32 +1,36 @@
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
+use commerce::checkout::check_point_search;
 use commerce::checkout::manual::{
     self, Answers, CreatedOrder, ManualOrder, ManualOrderPreview, NewManualOrder,
 };
+use commerce::pickup_points::Found;
 use commerce::storefront::{self, Context};
 use platform::db::{TenantTx, tenant_tx};
 use platform::error::PROBLEM_CONTENT_TYPE;
 use platform::{Error, Problem};
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdempotencyHeader, TenantHeader, create_idempotent, idempotency_key, parse_json,
+    IdempotencyHeader, TenantHeader, create_idempotent, idempotency_key, parse_json, query_params,
 };
 use crate::auth::TenantStaff;
-use crate::storefront::checkout::verify_pickup_point;
+use crate::storefront::checkout::{check_point, search_points};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(preview_order))
+        .routes(routes!(find_pickup_points))
         .routes(routes!(create_order))
 }
 
@@ -68,12 +72,8 @@ async fn ask_carrier_and_vies(
     order: &ManualOrder,
 ) -> Result<Answers, Error> {
     let mut answers = Answers::default();
-    if let Some(point) = order
-        .shipping
-        .as_ref()
-        .and_then(|m| m.pickup_point.as_ref())
-    {
-        answers.pickup_country = verify_pickup_point(s, tenant, &point.id).await?;
+    if let Some(shipping) = &order.shipping {
+        answers.point = check_point(s, tenant, shipping).await?;
     }
     if order
         .addresses
@@ -102,6 +102,47 @@ async fn preview(
         manual::preview(tx, ctx, &s.checkout, order, &answers).await
     })
     .await
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct StaffPointSearch {
+    pub market_id: Uuid,
+    /// The shipping method the point is for.
+    pub method_id: Uuid,
+    /// ISO 3166-1 alpha-2, upper case.
+    pub country: String,
+    /// A town, a street, a name or a postcode; 2-60 characters.
+    pub q: String,
+}
+
+/// The pickup points of a method with `has_point_list`, as a shopper finds them at checkout.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/orders/pickup-points",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, StaffPointSearch),
+    responses(
+        (status = 200, body = Found),
+        (status = 404, description = "No such market, or it has no verified domain", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "The list could not be loaded; try again", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn find_pickup_points(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    query: Result<Query<StaffPointSearch>, QueryRejection>,
+) -> Result<Json<Found>, Error> {
+    let search = query_params(query)?;
+    let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
+    let ctx = context(&s, &mut tx, search.market_id).await?;
+    check_point_search(&mut tx, &ctx, search.method_id, &search.country).await?;
+    tx.rollback().await?;
+    search_points(&s, &search.country, &search.q)
+        .await
+        .map(Json)
 }
 
 /// Prices an order staff are taking by phone or email, by the rules of checkout: today's

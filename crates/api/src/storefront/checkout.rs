@@ -5,27 +5,30 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use commerce::cart;
 use commerce::checkout::{
     self, AddressesInput, CheckoutReceipt, CheckoutView, ContactInput, Details, PaymentInput,
-    PlaceOrderInput, Placer, ShippingInput, VatCheck,
+    PlaceOrderInput, Placer, PointCheck, ShippingInput, VatCheck,
 };
 use commerce::checkout_access;
 use commerce::checkout_identity::{self, Placing};
 use commerce::customers;
 use commerce::idempotency;
 use commerce::money::MoneyView;
+use commerce::orders::PickupPoint;
 use commerce::payments::{self, AttemptStatus, FakeEvent, NextAction, Outcome};
+use commerce::pickup_points::{Found, Lookup};
+use commerce::shipping::Pickup;
 use commerce::storefront::Context;
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -35,7 +38,7 @@ use super::customer::{
 };
 use super::{CART_HEADER, CartHeader, Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
-use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, in_tx, parse_json};
+use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, in_tx, parse_json, query_params};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -47,6 +50,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(identify_start))
         .routes(routes!(identify_callback))
         .routes(routes!(saved_addresses))
+        .routes(routes!(get_pickup_points))
         .routes(routes!(put_shipping))
         .routes(routes!(put_payment))
         .routes(routes!(place_order))
@@ -391,7 +395,7 @@ async fn saved_addresses(
     request_body = ShippingInput,
     responses(
         (status = 200, body = CheckoutView),
-        (status = 422, description = "unknown_shipping_method | pickup_point_required | invalid_pickup_point", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_shipping_method | pickup_point_required | invalid_pickup_point | pickup_point_gone", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn put_shipping(
@@ -401,23 +405,147 @@ async fn put_shipping(
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: ShippingInput = parse_json(&body)?;
-    let confirmed = match &input.pickup_point {
-        Some(point) => verify_pickup_point(&s, shopper.tenant_id, &point.id).await?,
-        None => None,
-    };
+    let check = check_point(&s, shopper.tenant_id, &input).await?;
     let token = cart_token(&headers)?;
     write_checkout(&s, &shopper, &token, VatCheck::Options, async |tx, ctx| {
         let c = checkout_access::open(tx, ctx, &token).await?;
-        checkout::set_shipping(tx, ctx, &c, &input, confirmed.as_deref()).await?;
+        checkout::set_shipping(tx, ctx, &c, &input, check.as_ref()).await?;
         Ok(c)
     })
     .await
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PointSearch {
+    /// The shipping method the point is for.
+    pub method_id: Uuid,
+    /// ISO 3166-1 alpha-2, upper case.
+    pub country: String,
+    /// A town, a street, a name or a postcode; 2-60 characters.
+    pub q: String,
+}
+
+pub(crate) async fn search_points(
+    s: &AppState,
+    country: &str,
+    query: &str,
+) -> Result<Found, Error> {
+    let points = s.carriers.as_ref().and_then(|c| c.gls_points.as_ref());
+    points
+        .ok_or_else(|| Error::Unavailable("no list of pickup points is configured".into()))?
+        .search(country, query)
+        .await
+}
+
+/// The pickup points of a method with `has_point_list`, best match first.
+#[utoipa::path(
+    get,
+    path = "/storefront/v1/checkout/pickup-points",
+    tag = "storefront",
+    params(StorefrontHeaders, CartHeader, PointSearch),
+    responses(
+        (status = 200, body = Found),
+        (status = 404, description = "No open checkout behind the capability", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, description = "The list could not be loaded; try again", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_pickup_points(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<PointSearch>, QueryRejection>,
+) -> Result<Response, Error> {
+    let search = query_params(query)?;
+    let token = cart_token(&headers)?;
+    with_ctx(&s, &shopper, async |tx, ctx| {
+        checkout_access::open(tx, ctx, &token).await?;
+        checkout::check_point_search(tx, ctx, search.method_id, &search.country).await
+    })
+    .await?;
+    let found = search_points(&s, &search.country, &search.q).await?;
+    Ok(no_store(Json(found).into_response()))
+}
+
+async fn find_listed(s: &AppState, point: &PickupPoint) -> Lookup {
+    match s.carriers.as_ref().and_then(|c| c.gls_points.as_ref()) {
+        Some(points) => {
+            let country = point.country.trim().to_ascii_uppercase();
+            points.find(&country, point.id.trim()).await
+        }
+        None => Lookup::Unchecked,
+    }
+}
+
+const POINT_GONE: (&str, &str) = (
+    "pickup_point_gone",
+    "this pickup point no longer takes parcels; choose another one",
+);
+
+pub(crate) async fn check_point(
+    s: &AppState,
+    tenant_id: Uuid,
+    shipping: &ShippingInput,
+) -> Result<Option<PointCheck>, Error> {
+    let Some(point) = &shipping.pickup_point else {
+        return Ok(None);
+    };
+    let method = in_tx(s, tenant_id, async |tx| {
+        match commerce::shipping::get(tx, shipping.method_id).await {
+            Err(Error::NotFound) => Ok(None),
+            method => method.map(Some),
+        }
+    })
+    .await?;
+    match method.map_or(Pickup::None, |m| m.carrier.pickup()) {
+        Pickup::None => Ok(None),
+        Pickup::PacketaWidget => Ok(verify_pickup_point(s, tenant_id, &point.id)
+            .await?
+            .map(PointCheck::Country)),
+        Pickup::GlsList => match find_listed(s, point).await {
+            Lookup::Known(listed) => Ok(Some(PointCheck::Listed(listed.place))),
+            Lookup::Gone => Err(Error::Validation {
+                code: POINT_GONE.0,
+                detail: POINT_GONE.1.into(),
+            }),
+            Lookup::Unchecked => Ok(None),
+        },
+    }
+}
+
+async fn check_listed_point(s: &AppState, shopper: &Shopper, token: &str) -> Result<(), Error> {
+    let chosen = with_ctx(s, shopper, async |tx, ctx| {
+        let (c, open) = checkout_access::open_for_order(tx, ctx, token).await?;
+        if !open {
+            return Ok(None);
+        }
+        let point = checkout::listed_point(tx, ctx, c.id).await?;
+        Ok(point.map(|point| (c.id, point)))
+    })
+    .await?;
+    let Some((cart, chosen)) = chosen else {
+        return Ok(());
+    };
+    match find_listed(s, &chosen).await {
+        Lookup::Known(now) if now.place != chosen => {
+            in_tx(s, shopper.tenant_id, async |tx| {
+                checkout::refresh_point_keeping_version(tx, cart, &now.place).await
+            })
+            .await
+        }
+        Lookup::Known(_) | Lookup::Unchecked => Ok(()),
+        Lookup::Gone => Err(Error::Conflict {
+            code: POINT_GONE.0,
+            detail: POINT_GONE.1.into(),
+        }),
+    }
+}
+
 /// WP12: the widget's choice is re-checked with Packeta (the tenant's key, else the
 /// platform's). An unknown point is refused; an unreachable service does not block checkout
 /// (the label call validates again). Answers the point's country when Packeta names it.
-pub(crate) async fn verify_pickup_point(
+async fn verify_pickup_point(
     s: &AppState,
     tenant_id: Uuid,
     point: &str,
@@ -454,7 +582,7 @@ pub(crate) async fn verify_pickup_point(
     request_body = PaymentInput,
     responses(
         (status = 200, body = CheckoutView),
-        (status = 422, description = "unknown_payment_method | cod_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unknown_payment_method | cod_not_allowed | cod_not_at_this_point", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn put_payment(
@@ -534,7 +662,7 @@ pub(crate) async fn start_payment(
         (status = 202, description = "A same-origin checkout linked to an account: no order yet; confirm the placement through the account origin (A2.4)", body = PlacementState),
         (status = 400, description = "idempotency_key_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, description = "No checkout cart", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "order_already_placed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "legal_consent_required | checkout_incomplete | ship_to_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -552,6 +680,7 @@ async fn place_order(
     let token = cart_token(&headers)?;
     let session = header_str(&headers, SESSION_HEADER);
     let hash = idempotency::request_hash(&body);
+    check_listed_point(&s, &shopper, &token).await?;
     check_vat_number(&s, &shopper, &token, VatCheck::Placement).await?;
     let placing = with_ctx(&s, &shopper, async |tx, ctx| {
         let customer_id = match session {
@@ -669,7 +798,7 @@ pub struct ConfirmedPlacement {
         (status = 201, body = ConfirmedPlacement, headers(("X-Cart-Token" = String, description = "The replacing checkout capability when the placement wrote a note (C6; for the edge only)"))),
         (status = 403, description = "shop_origin_required | shop_origin_mismatch", body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, description = "Rejected", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "checkout_mode_changed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "checkout_mode_changed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "checkout_incomplete | ship_to_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -681,6 +810,7 @@ async fn placement_callback(
 ) -> Result<Response, Error> {
     let input: PlacementCallback = parse_json(&body)?;
     let token = cart_token(&headers)?;
+    check_listed_point(&s, &shopper, &token).await?;
     check_vat_number(&s, &shopper, &token, VatCheck::Placement).await?;
     let confirmed = with_ctx(&s, &shopper, async |tx, ctx| {
         let ip = ip_hash(tx, &headers).await?;

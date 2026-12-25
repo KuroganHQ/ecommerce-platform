@@ -69,6 +69,7 @@ api-native: ## Run the API on the host, port API_PORT, database APP_DB (needs `m
 	EXPERIMENTS_SECRET="$(EXPERIMENTS_SECRET)" ACCOUNT_DOMAIN="$(ACCOUNT_DOMAIN)" \
 	DOMAIN_CNAME_TARGET="$(DOMAIN_CNAME_TARGET)" DOMAIN_APEX_ADDRESSES="$(DOMAIN_APEX_ADDRESSES)" \
 	STRIPE_MOCK_URL=http://localhost:$(STRIPE_MOCK_PORT) STRIPE_WEBHOOK_SECRET=whsec_local_simulator_0123456789 \
+	GLS_POINTS_URL=http://mocks.localhost:$(HTTP_PORT)/gls-points/COUNTRY.json \
 	cargo run --locked -p api
 
 sqlx-prepare: ## Refresh .sqlx/ (offline query data) after SQL changes; needs `make migrate` first
