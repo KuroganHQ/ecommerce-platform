@@ -258,9 +258,13 @@ impl Ctx {
 
     async fn track(&self, order: &str, events: &[(&str, &str)]) -> (Value, Value) {
         let event = |(at, (code, service)): (usize, &(&str, &str))| {
-            json!({"id": at.to_string(), "createdAt": format!("2026-12-28T10:0{at}:00.000Z"),
-                   "status": {"statusCode": code, "description": format!("Stav {code}")},
-                   "service": {"code": service}})
+            let mut event = json!({"id": at.to_string(),
+                "createdAt": format!("2026-12-28T10:0{at}:00.000Z"),
+                "status": {"statusCode": code, "description": format!("Stav {code}")}});
+            if !service.is_empty() {
+                event["service"] = json!({ "code": service });
+            }
+            event
         };
         self.dpd.lock().unwrap().events = events.iter().enumerate().map(event).collect();
         self.run("UPDATE shipments SET tracked_at = NULL").await;
@@ -703,7 +707,7 @@ async fn a_parcel_moves_by_itself_until_it_is_delivered(db: PgPool) {
     assert_eq!(nothing.0, "label_created");
     let unknown = c.track(&id, &[("77", "327")]).await;
     assert_eq!(unknown, seen("label_created", "Stav 77"), "no guess");
-    let on_the_way = [("05", "327"), ("10", "327"), ("23", "327")];
+    let on_the_way = [("05", "327"), ("10", "327"), ("23", "")];
     assert_eq!(c.track(&id, &on_the_way).await, seen("shipped", "Stav 23"));
     let waiting = [("05", "327"), ("23", "327"), ("77", "327")];
     assert_eq!(c.track(&id, &waiting).await, seen("shipped", "Stav 77"));

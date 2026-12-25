@@ -139,4 +139,6 @@ test("cash is taken in the money of the country, by cash or card", async () => {
   expect(await paying({ ...cash, currency: "EUR" })).toEqual(wrong);
   expect(await paying({ ...cash, payment: "Cash" })).toEqual(wrong);
   expect(await paying({ ...cash, variableSymbol: "12345678901" })).toEqual(wrong);
+  expect(await paying({ ...cash, variableSymbol: 1001 })).toEqual(wrong);
+  expect(await paying({ ...cash, amountCents: "129900" })).toEqual(wrong);
 });

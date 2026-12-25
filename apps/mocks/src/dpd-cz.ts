@@ -68,7 +68,9 @@ function wrongFields(shipment: Record<string, unknown>, at: number) {
     if (
       cash.currency !== currency ||
       cash.payment !== "CashOrCard" ||
-      !(Number(cash.amountCents) > 0) ||
+      typeof cash.amountCents !== "number" ||
+      cash.amountCents <= 0 ||
+      typeof (cash.variableSymbol ?? "") !== "string" ||
       String(cash.variableSymbol ?? "").length > 10
     )
       refuse("services -> cashOnDelivery", "Invalid cash on delivery");
