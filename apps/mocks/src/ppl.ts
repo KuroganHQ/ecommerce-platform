@@ -6,6 +6,7 @@ import { labelPdf } from "./pdf.ts";
 const tokens = new Map<string, number>();
 const batches = new Map<string, Shipment[]>();
 const shipments = new Map<string, Shipment>();
+const REFUSED_SECRET = "refused-secret";
 const MAX_TOKENS = 1_000;
 const MAX_SHIPMENTS = 10_000;
 const MAX_EVENTS = 100;
@@ -57,7 +58,8 @@ export function pplRoutes(app: Hono) {
     if (
       !/^[A-Za-z0-9_-]{3,100}$/.test(form.get("client_id") ?? "") ||
       (form.get("client_secret")?.length ?? 0) < 8 ||
-      (form.get("client_secret")?.length ?? 0) > 1000
+      (form.get("client_secret")?.length ?? 0) > 1000 ||
+      form.get("client_secret") === REFUSED_SECRET
     )
       return c.json({ error: "invalid_client" }, 401);
     if (form.get("grant_type") !== "client_credentials" || form.get("scope") !== "myapi2")

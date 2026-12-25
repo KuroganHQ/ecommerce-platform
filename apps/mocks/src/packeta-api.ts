@@ -31,6 +31,7 @@ const statuses: Record<number, string> = {
   11: "cancelled",
 };
 const OUTAGE_POINT = "5999";
+const REFUSED_PASSWORD = "f".repeat(32);
 const points = new Map(
   Object.values(POINTS)
     .flat()
@@ -87,7 +88,8 @@ export function packetaApiRoutes(app: Hono) {
     const method = rootMethod(body);
     if (!method || !["createPacket", "packetLabelPdf", "packetStatus"].includes(method))
       return c.body(fault("IncorrectDataFault", "Invalid XML or method"));
-    if (!/^[a-f0-9]{32}$/.test(field(body, "apiPassword")))
+    const password = field(body, "apiPassword");
+    if (!/^[a-f0-9]{32}$/.test(password) || password === REFUSED_PASSWORD)
       return c.body(fault("IncorrectApiPasswordFault", "Incorrect API password"));
     if (method === "createPacket") {
       const attributes = /<packetAttributes>([\s\S]*?)<\/packetAttributes>/.exec(body)?.[1] ?? "";
