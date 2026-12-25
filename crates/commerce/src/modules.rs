@@ -5,7 +5,7 @@ use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::carriers::{self, AccountCheck, CarrierKind, Field};
+use crate::carriers::{self, AccountCheck, CarrierKind, Carriers, Field};
 use crate::money::Currency;
 use crate::payments::{self, MethodKind, Payments};
 use crate::tax::EU_COUNTRIES;
@@ -59,9 +59,13 @@ pub struct ModuleState {
     pub settings: BTreeMap<String, String>,
 }
 
-pub async fn list(tx: &mut TenantTx, payments: &Payments) -> Result<Vec<ModuleState>, Error> {
+pub async fn list(
+    tx: &mut TenantTx,
+    payments: &Payments,
+    carriers: Option<&Carriers>,
+) -> Result<Vec<ModuleState>, Error> {
     let mut out = payment_modules(tx, payments).await?;
-    let mut states = carriers::states(tx).await?;
+    let mut states = carriers::states(tx, carriers).await?;
     let on = carriers::enabled(tx).await?;
     for carrier in CarrierKind::ALL {
         let module = carrier.module();
@@ -117,9 +121,10 @@ async fn payment_modules(
 pub async fn carrier(
     tx: &mut TenantTx,
     payments: &Payments,
+    carriers: Option<&Carriers>,
     carrier: CarrierKind,
 ) -> Result<ModuleState, Error> {
-    list(tx, payments)
+    list(tx, payments, carriers)
         .await?
         .into_iter()
         .find(|m| m.key == carrier.as_str())

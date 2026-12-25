@@ -1419,7 +1419,7 @@ impl Seeder<'_> {
             Some(std::sync::Arc::new(platform::crypto::SecretBox::new(&key))),
         )?;
         let mut tx = self.tx(tenant_id).await?;
-        let existing = carriers::states(&mut tx).await?;
+        let existing = carriers::states(&mut tx, None).await?;
         for (kind, account) in [
             (
                 CarrierKind::Packeta,

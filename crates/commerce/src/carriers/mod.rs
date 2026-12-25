@@ -542,26 +542,50 @@ pub async fn set_enabled(
     Ok(())
 }
 
+/// The check of each stored account, and its values that are not secret.
 pub async fn states(
     tx: &mut TenantTx,
+    carriers: Option<&Carriers>,
 ) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
-    sqlx::query!("SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts")
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
-        .map(|(carrier, r)| {
-            let check = match (r.check_result, r.checked_at) {
-                (Some(result), Some(at)) => Some(AccountCheck {
-                    result: CheckResult::parse(&result)?,
-                    at,
-                }),
-                _ => None,
-            };
-            let settings = BTreeMap::from([(SENDER_LABEL.key.to_owned(), r.sender_label)]);
-            Ok((carrier, (check, settings)))
-        })
-        .collect()
+    let tenant = tx.tenant_id();
+    sqlx::query!(
+        "SELECT carrier, credentials, sender_label, check_result, checked_at
+         FROM carrier_accounts"
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
+    .map(|(carrier, r)| {
+        let check = match (r.check_result, r.checked_at) {
+            (Some(result), Some(at)) => Some(AccountCheck {
+                result: CheckResult::parse(&result)?,
+                at,
+            }),
+            _ => None,
+        };
+        let stored = Stored {
+            credentials: r.credentials,
+            sender_label: r.sender_label,
+            check_result: None,
+        };
+        let mut settings = carriers
+            .and_then(|c| {
+                let opened = stored.open(tenant, c, carrier);
+                opened
+                    .inspect_err(|e| tracing::warn!(?carrier, error = %e, "account not shown"))
+                    .ok()
+            })
+            .unwrap_or_default();
+        settings.set(SENDER_LABEL.key, stored.sender_label);
+        let shown = |key: &str| {
+            let mut fields = carrier.module().fields.iter();
+            fields.any(|f| f.key == key && !f.secret)
+        };
+        settings.0.retain(|key, _| shown(key));
+        Ok((carrier, (check, settings.0)))
+    })
+    .collect()
 }
 
 /// The tenant's Packeta widget key, if configured.
