@@ -14,10 +14,10 @@ use crate::audit;
 use crate::catalog::code_valid;
 use crate::consent::{self, Subject};
 use crate::content::legal;
-use crate::home::{self, HeroLimits, HeroTest};
+use crate::home::{self, HeroLimits, HeroTest, HomeHero, HomeSection, Shown, TestedPage};
 use crate::markets::invalid;
-use crate::storefront::Context;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
+use crate::storefront::{Context, Search};
 use crate::themes::{self, NewLook};
 
 mod estimate;
@@ -76,6 +76,7 @@ impl Assignment {
 pub struct ArmConfig {
     hero: Option<HeroCopy>,
     look: Option<Value>,
+    home: Option<TestedPage>,
 }
 
 pub(crate) const CONFIG: &str = "invalid_experiment_config";
@@ -95,10 +96,23 @@ impl ArmConfig {
         Ok(c)
     }
 
-    pub fn apply_home(&self, ctx: &Context, home: &mut HomePage) {
-        if let Some(h) = &self.hero {
-            h.apply(ctx, home);
+    pub async fn home_page(
+        &self,
+        tx: &mut TenantTx,
+        ctx: &Context,
+        search: Option<Search<'_>>,
+    ) -> Result<HomePage, Error> {
+        if let Some(tested) = &self.home {
+            let page = tested.shown();
+            return Ok(pages::render_home(tx, ctx, search, Shown::Live, page)
+                .await?
+                .0);
         }
+        let mut page = pages::home(tx, ctx, search, Shown::Live).await?;
+        if let Some(h) = &self.hero {
+            h.apply(ctx, &mut page);
+        }
+        Ok(page)
     }
 }
 
@@ -253,6 +267,10 @@ pub enum NewChange {
     Look {
         look: NewLook,
     },
+    /// The saved draft of the home page, checked like a draft that is published. It stays the draft.
+    Home {
+        draft: Uuid,
+    },
     /// The final version of a succeeded AI theme edit, which this accepts.
     AiRun {
         run_id: Uuid,
@@ -292,6 +310,11 @@ pub enum Change {
         /// The `colors`, `fonts` and `radius` that differ; every other value is the live look's.
         #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
         tokens: Value,
+    },
+    Home {
+        hero: HomeHero,
+        /// The sections under the hero.
+        sections: Vec<HomeSection>,
     },
     /// Theme code renders the arm (`experimentArm()`); it can be stopped, not promoted.
     Component,
@@ -386,6 +409,12 @@ impl TryFrom<Row> for Experiment {
                 Some(Ok(ArmConfig {
                     look: Some(tokens), ..
                 })) => Change::Look { tokens },
+                Some(Ok(ArmConfig {
+                    home: Some(tested), ..
+                })) => {
+                    let (hero, sections) = tested.shown();
+                    Change::Home { hero, sections }
+                }
                 _ => Change::Component,
             },
         };
@@ -445,6 +474,9 @@ pub struct ExperimentDetail {
     pub readout: Option<Readout>,
     /// What the home page says now where a `hero` change has a text of its own.
     pub hero_now: Option<HeroCopy>,
+    /// Only for a `home` change: the live page changed after the test was made, and promoting takes
+    /// that change back.
+    pub home_changed: Option<bool>,
 }
 
 /// The daily snapshot of a started experiment.
@@ -516,10 +548,17 @@ pub async fn get(
         Change::Hero { hero } => Some(pages::hero_now(tx, hero).await?),
         _ => None,
     };
+    let home_changed = match tested_page(tx, id).await? {
+        Some(tested) => {
+            Some(experiment.promoted_at.is_none() && home::live_changed_since(tx, &tested).await?)
+        }
+        None => None,
+    };
     Ok(ExperimentDetail {
         experiment,
         readout,
         hero_now,
+        home_changed,
     })
 }
 
@@ -548,7 +587,28 @@ async fn snapshot(
     )))
 }
 
+async fn tested_page(tx: &mut TenantTx, id: Uuid) -> Result<Option<TestedPage>, Error> {
+    let config = sqlx::query_scalar!(
+        r#"SELECT arms -> 1 -> 'config' AS "config!" FROM experiments WHERE id = $1"#,
+        id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(ArmConfig::parse(&config).ok().and_then(|c| c.home))
+}
+
 pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTest>, Error> {
+    running_test(tx, |change| matches!(change, Change::Hero { .. })).await
+}
+
+pub(crate) async fn running_home_test(tx: &mut TenantTx) -> Result<Option<HeroTest>, Error> {
+    running_test(tx, |change| matches!(change, Change::Home { .. })).await
+}
+
+async fn running_test(
+    tx: &mut TenantTx,
+    of: fn(&Change) -> bool,
+) -> Result<Option<HeroTest>, Error> {
     let Some(id) = sqlx::query_scalar!("SELECT id FROM experiments WHERE status = 'running'")
         .fetch_optional(&mut **tx)
         .await?
@@ -556,12 +616,13 @@ pub(crate) async fn running_hero_test(tx: &mut TenantTx) -> Result<Option<HeroTe
         return Ok(None);
     };
     let e = fetch(tx, id).await?;
-    Ok(matches!(e.change, Change::Hero { .. }).then_some(HeroTest { id, name: e.name }))
+    Ok(of(&e.change).then_some(HeroTest { id, name: e.name }))
 }
 
 pub(crate) async fn hero_promoted_at(tx: &mut TenantTx) -> Result<Option<DateTime<Utc>>, Error> {
     Ok(sqlx::query_scalar!(
-        "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'"
+        "SELECT max(promoted_at) FROM experiments
+         WHERE arms -> 1 -> 'config' ?| ARRAY['hero', 'home']"
     )
     .fetch_one(&mut **tx)
     .await?)
@@ -646,6 +707,10 @@ pub async fn create(
         NewChange::Look { look } => {
             let changed = themes::look::changed_values(tx, look).await?;
             ("look", json!({ "look": changed }), None)
+        }
+        NewChange::Home { draft } => {
+            let tested = home::page_to_test(tx, *draft).await?;
+            ("home", json!({ "home": tested }), None)
         }
         NewChange::AiRun { run_id } => {
             let revision_id = themes::ai_edit::accepted_revision(tx, actor, *run_id).await?;
@@ -771,6 +836,9 @@ pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error
     if let Some(changed) = &draft.look {
         themes::look::check_changed(tx, changed).await?;
     }
+    if let Some(tested) = tested_page(tx, id).await? {
+        home::check_start(tx, &tested).await?;
+    }
     audit::record(
         tx,
         actor,
@@ -817,6 +885,7 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
             ("hero", json!(hero))
         }
         Change::Look { tokens } => ("look", tokens.clone()),
+        Change::Home { .. } => ("home", json!(true)),
     };
     let evidence = serde_json::Map::from_iter([(key.to_owned(), value)]);
     if e.status == Status::Running {
@@ -832,6 +901,9 @@ pub async fn promote(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Experim
     }
     if let Change::Look { tokens } = &e.change {
         themes::look::publish_changed(tx, actor, tokens).await?;
+    }
+    if let Some(tested) = tested_page(tx, id).await? {
+        home::publish_tested(tx, actor, &tested).await?;
     }
     audit::record(
         tx,

@@ -534,6 +534,10 @@ separate cache namespace, never cached (already bypassed by the policy).
   `hero` when `x-experiment` names an arm of the tenant's running experiment at that version, so
   the arm renders server-side in the same artifact. Any other header, a stopped experiment, an
   unknown key or an invalid text serves control (an invalid config logs a warning).
+- **Home page tests (SHOP-217):** a frozen `config` may carry `{"home": {"live", "page"}}`: a copy of
+  the saved draft and the live version it was made beside. The same model builds it in place of the
+  stored page, so sections, markets, languages, fallbacks and cache tags follow the rules of the
+  live page. While the test runs the live page is locked and drafts stay open.
 
 ## 16. SHOP-100: code arms
 
