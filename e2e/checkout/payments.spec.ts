@@ -351,7 +351,7 @@ test("Besteron: declined, continued by the same link, on its way from the bank, 
   await page.getByRole("button", { name: "Go to the bank" }).click();
   await page.getByRole("button", { name: "Back to the shop" }).click();
   await expect(
-    page.getByRole("status").filter({ hasText: /peníze jsou na cestě. Neplaťte znovu/ }),
+    page.getByRole("status").filter({ hasText: /peníze jsou na cestě. Neplaťte prosím znovu/ }),
   ).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("button", { name: /Zaplatit|Pokračovat/ })).toHaveCount(0);
   await expectAccessible(page, "an order whose money comes from Besteron");
