@@ -60,6 +60,8 @@ pub enum FieldKind {
     Password,
     Country,
     ParcelSize,
+    /// Codes of payment methods, separated by commas.
+    PaymentMethods,
 }
 
 pub(crate) enum TakenBack {

@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::carrier_modules::{Ctx, code, setup};
-use crate::common::*;
 
 const PAYMENT_KEY: &str = "right-payment-key";
 const API_KEY: &str = "right-api-key";
