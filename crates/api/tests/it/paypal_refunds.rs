@@ -33,6 +33,11 @@ impl Ctx {
         .unwrap()
     }
 
+    async fn checks_the_status(&self, refund: Uuid) -> (StatusCode, Value) {
+        let check = format!("/admin/v1/refunds/{refund}/retry?check=true");
+        self.as_owner(&check, json!({})).await
+    }
+
     fn refunds_asked(&self) -> Vec<(String, Value)> {
         std::mem::take(&mut *self.paypal.refunds_asked.lock().unwrap())
     }
@@ -56,13 +61,62 @@ async fn paypal_gets_the_amount_and_our_number_twice(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn an_answer_with_another_amount_is_not_our_refund(db: PgPool) {
+async fn a_refund_of_another_amount_under_our_number_settles_nothing(db: PgPool) {
     let c = PAYPAL.shop(&db, "paypal").await;
-    let (id, ..) = c.sold().await;
+    let (id, paid, order) = c.sold().await;
     *c.paypal.refunds_are.lock().unwrap() = "another amount";
-    assert_eq!(c.return_shipping(id).await.0, SILENT);
-    assert_eq!(c.refunds(id).await, [(7_900, "pending".into())]);
-    assert_eq!(c.payment_status(id).await, "paid");
+    let (status, refund) = c.return_shipping(id).await;
+    assert_eq!(status, SILENT);
+    assert_eq!(c.numbers_asked(), [refund]);
+    let stays_open = async |after: &str| {
+        assert_eq!(c.refunds(id).await, [(7_900, "pending".into())], "{after}");
+        assert_eq!(c.payment_status(id).await, "paid", "{after}");
+        assert!(c.numbers_asked().is_empty(), "{after}: sent again");
+    };
+    c.paypal_writes_of_refunds(&paid).await;
+    stays_open("a message").await;
+    assert!(c.job(refund).await.is_err());
+    stays_open("our job").await;
+    assert_eq!(c.checks_the_status(refund).await.0, SILENT);
+    stays_open("a check by staff").await;
+    assert_eq!(c.paypal.refunds_of(&order).len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_check_by_staff_brings_every_refund_of_the_payment(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, _, order) = c.sold().await;
+    PAYPAL.answers_refunds_with(&c, ACCEPTED);
+    let (_, refund) = c.return_shipping(id).await;
+    c.paypal.refund_becomes(&order, refund, "COMPLETED");
+    c.paypal.has_refunded(&order, None, 1_000, "COMPLETED");
+    let (status, body) = c.checks_the_status(refund).await;
+    assert_eq!(
+        (status, &body["status"]),
+        (StatusCode::OK, &json!("succeeded"))
+    );
+    assert_eq!(c.paid_back(id).await, [8_900]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_check_by_staff_settles_a_refund_made_in_paypal(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, paid, order) = c.sold().await;
+    c.paypal.has_refunded(&order, None, 1_000, "PENDING");
+    c.paypal_writes_of_refunds(&paid).await;
+    let refund = c.refund_ids(id).await[0];
+    let ends = |status: &str| {
+        let mut orders = c.paypal.orders.lock().unwrap();
+        let payments = &mut orders.get_mut(&order).unwrap()["purchase_units"][0]["payments"];
+        payments["refunds"][0]["status"] = json!(status);
+    };
+    for (at_paypal, read) in [("PENDING", "pending"), ("COMPLETED", "succeeded")] {
+        ends(at_paypal);
+        let (_, body) = c.checks_the_status(refund).await;
+        assert_eq!(c.refund_state(refund).await, read, "{body}");
+    }
+    assert_eq!(c.paid_back(id).await, [1_000]);
+    assert!(c.numbers_asked().is_empty(), "nothing is sent for it");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -167,6 +221,13 @@ async fn an_old_order_paypal_no_longer_shows_is_never_refunded_twice(db: PgPool)
         } else {
             assert_eq!((status, sent), (CONFLICT, 0), "{body}");
             assert_eq!(body["code"], "refund_look_there");
+            assert!(c.job(refund).await.is_err());
+            let (status, body) = c.checks_the_status(refund).await;
+            assert_eq!(
+                (status, &body["code"]),
+                (CONFLICT, &json!("refund_look_there")),
+                "{body}"
+            );
             assert_eq!(c.refund_state(refund).await, "pending");
         }
         c.paypal.forgets_orders(false);

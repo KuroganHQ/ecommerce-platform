@@ -110,7 +110,10 @@ impl Ctx {
         state.fetch_one(&mut *self.tx().await).await.unwrap()
     }
 
-    pub(crate) async fn paypal_is_asked_if_due(&self, attempt: Uuid) -> Result<(), platform::Error> {
+    pub(crate) async fn paypal_is_asked_if_due(
+        &self,
+        attempt: Uuid,
+    ) -> Result<(), platform::Error> {
         let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
         questions::ask_now(db, cfg, self.pay.shop.tenant, attempt).await
     }
