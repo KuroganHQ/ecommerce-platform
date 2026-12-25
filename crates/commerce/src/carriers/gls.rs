@@ -87,6 +87,7 @@ fn refusal(errors: Errors) -> Option<Error> {
             "parcel_address_refused",
             "check the address, phone and e-mail",
         ),
+        14 => told("carrier_login_refused", "check the login of the account"),
         27 => told(
             "client_number_refused",
             "check the client number of the account",
@@ -221,12 +222,21 @@ pub(crate) fn reference(req: &ShipmentRequest) -> String {
     format!("{}-{}", req.reference, &id[id.len() - 8..])
 }
 
+pub(crate) fn cash_currency(to: &str) -> &'static str {
+    match to {
+        "HU" => "HUF",
+        "SK" => "EUR",
+        _ => "CZK",
+    }
+}
+
 fn cash(from: &str, to: &str, sent: &str, minor: i64) -> Result<Value, Error> {
-    let (currency, max, limit) = match (from, to) {
-        ("HU", "HU") => ("HUF", 200_000_000, "2\u{a0}000\u{a0}000 HUF"),
-        (_, "HU") => ("HUF", 49_999_500, "499\u{a0}995 HUF"),
-        (_, "SK") => ("EUR", 265_550, "2\u{a0}655,50 EUR"),
-        _ => ("CZK", 6_000_000, "60\u{a0}000 CZK"),
+    let currency = cash_currency(to);
+    let (max, limit) = match (from, currency) {
+        ("HU", "HUF") => (200_000_000, "2\u{a0}000\u{a0}000 HUF"),
+        (_, "HUF") => (49_999_500, "499\u{a0}995 HUF"),
+        (_, "EUR") => (265_550, "2\u{a0}655,50 EUR"),
+        _ => (6_000_000, "60\u{a0}000 CZK"),
     };
     if sent != currency {
         let detail = format!("cash on delivery there is in {currency}");

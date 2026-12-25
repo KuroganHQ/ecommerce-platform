@@ -127,6 +127,13 @@ impl CarrierKind {
         }
     }
 
+    pub(crate) fn collects(self, country: &str, currency: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls => gls::cash_currency(country) == currency,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         self.module().key
     }
