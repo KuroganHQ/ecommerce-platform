@@ -31,6 +31,10 @@ pub(crate) struct StripeStub {
     pub(crate) refused_param: Arc<Mutex<Option<&'static str>>>,
     pub(crate) hosts: Arc<Mutex<Vec<String>>>,
     pub(crate) refused_host: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) without_certificate: Arc<Mutex<Vec<&'static str>>>,
+    pub(crate) disabled_host: Arc<Mutex<Option<&'static str>>>,
+    pub(crate) hosts_with_wallets: Arc<Mutex<Vec<String>>>,
+    pub(crate) validated: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -49,7 +53,7 @@ impl StripeStub {
         };
         let (listed, added) = (self.clone(), self.clone());
         let (create, get, cancel) = (self.clone(), self.clone(), self.clone());
-        let (known, sent) = (self.clone(), self.clone());
+        let (known, sent, validated) = (self.clone(), self.clone(), self.clone());
         let router = axum::Router::new()
             .route(
                 "/v1/payment_intents",
@@ -100,6 +104,14 @@ impl StripeStub {
                     .post(async move |body: String| added.add_host(&body)),
             )
             .route(
+                "/v1/payment_method_domains/{id}/validate",
+                axum::routing::post(async move |Path(id): Path<String>| {
+                    let host = id.strip_prefix("pmd_").unwrap();
+                    validated.validated.lock().unwrap().push(host.into());
+                    Json(validated.look_at(host))
+                }),
+            )
+            .route(
                 "/v1/refunds",
                 axum::routing::get(async move || known.known_refunds())
                     .post(async move |body: String| sent.refund(&body)),
@@ -140,7 +152,7 @@ impl StripeStub {
 
     fn known_hosts(&self) -> Json<Value> {
         let hosts = self.hosts.lock().unwrap();
-        let known = hosts.iter().map(|h| json!({"id": h, "domain_name": h}));
+        let known = hosts.iter().map(|h| self.host(h));
         Json(json!({"data": known.collect::<Vec<_>>(), "has_more": false}))
     }
 
@@ -152,10 +164,22 @@ impl StripeStub {
         let mut hosts = self.hosts.lock().unwrap();
         assert!(!hosts.contains(&host), "{host} is registered twice");
         hosts.push(host.clone());
-        (
-            StatusCode::OK,
-            Json(json!({"id": host, "domain_name": host})),
-        )
+        (StatusCode::OK, Json(self.look_at(&host)))
+    }
+
+    fn host(&self, host: &str) -> Value {
+        let active = self.hosts_with_wallets.lock().unwrap();
+        let status = ["inactive", "active"][usize::from(active.iter().any(|h| h == host))];
+        json!({"id": format!("pmd_{host}"), "domain_name": host,
+            "enabled": *self.disabled_host.lock().unwrap() != Some(host),
+            "apple_pay": {"status": status}, "google_pay": {"status": "active"}})
+    }
+
+    fn look_at(&self, host: &str) -> Value {
+        if !self.without_certificate.lock().unwrap().contains(&host) {
+            self.hosts_with_wallets.lock().unwrap().push(host.into());
+        }
+        self.host(host)
     }
 
     fn known_refunds(&self) -> Json<Value> {

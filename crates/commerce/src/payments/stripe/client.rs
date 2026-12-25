@@ -53,6 +53,25 @@ impl PaymentIntent {
     }
 }
 
+pub(super) struct Host {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub wallets_active: bool,
+}
+
+impl Host {
+    fn of(v: &Value) -> Result<Self, Error> {
+        let active = |wallet| v.pointer(wallet).and_then(Value::as_str) == Some("active");
+        Ok(Self {
+            id: Stripe::str_field(v, "id")?,
+            name: Stripe::str_field(v, "domain_name")?,
+            enabled: v.get("enabled").and_then(Value::as_bool) != Some(false),
+            wallets_active: active("/apple_pay/status") && active("/google_pay/status"),
+        })
+    }
+}
+
 struct Refusal {
     error: Error,
     param: Option<String>,
@@ -327,15 +346,16 @@ impl Stripe {
         .await
     }
 
-    pub(super) async fn hosts(&self, account: &str) -> Result<Vec<String>, Error> {
+    pub(super) async fn hosts(&self, account: &str) -> Result<Vec<Host>, Error> {
         let mut hosts = Vec::new();
         let mut path = "/v1/payment_method_domains?limit=100".to_owned();
         for _ in 0..100 {
             let get = reqwest::Method::GET;
             let page = self.call(get, &path, Some(account), None, &[]).await?;
             let data = page.get("data").and_then(Value::as_array);
-            let known = data.into_iter().flatten();
-            hosts.extend(known.filter_map(|d| text(d, "domain_name").map(str::to_owned)));
+            for host in data.into_iter().flatten() {
+                hosts.push(Host::of(host)?);
+            }
             let more = page.get("has_more").and_then(Value::as_bool) == Some(true);
             match data.and_then(|d| text(d.last()?, "id")).filter(|_| more) {
                 Some(last) => {
@@ -347,11 +367,16 @@ impl Stripe {
         Err(Error::Unavailable("stripe: too many hosts".into()))
     }
 
-    pub(super) async fn add_host(&self, account: &str, host: &str) -> Result<(), Error> {
+    pub(super) async fn add_host(&self, account: &str, host: &str) -> Result<Host, Error> {
         let form = [("domain_name".to_owned(), host.to_owned())];
         let (post, path) = (reqwest::Method::POST, "/v1/payment_method_domains");
-        self.call(post, path, Some(account), None, &form).await?;
-        Ok(())
+        Host::of(&self.call(post, path, Some(account), None, &form).await?)
+    }
+
+    pub(super) async fn validate_host(&self, account: &str, id: &str) -> Result<Host, Error> {
+        let path = format!("/v1/payment_method_domains/{id}/validate");
+        let post = reqwest::Method::POST;
+        Host::of(&self.call(post, &path, Some(account), None, &[]).await?)
     }
 
     /// Refunds (part of) a PaymentIntent on the connected account, the application fee

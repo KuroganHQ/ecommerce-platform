@@ -57,6 +57,27 @@ impl Ctx {
         mail.fetch_one(&mut *self.tx().await).await.unwrap()
     }
 
+    async fn owns_two_domains(&self) {
+        let mut tx = self.tx().await;
+        for host in ["one.example", "two.example"] {
+            sqlx::query(
+                "INSERT INTO platform.domains (hostname, tenant_id, market_id) VALUES ($1, $2, $3)",
+            )
+            .bind(host)
+            .bind(self.pay.shop.tenant)
+            .bind(self.pay.shop.cz)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            sqlx::query("UPDATE platform.domains SET verified_at = now() WHERE hostname = $1")
+                .bind(host)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
     async fn paid_with(&self, placed: &Placed) -> Value {
         self.order(placed.id).await["order"]["payment"]["paid_with"].clone()
     }
@@ -369,6 +390,45 @@ async fn two_writers_of_the_account_order_its_hosts_exactly_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_host_taken_before_its_certificate_gets_its_wallets_once_that_stands(db: PgPool) {
+    let c = with_keys(db).await;
+    c.owns_two_domains().await;
+    let client = c.pay.s.checkout.payments.stripe.clone().unwrap();
+    let (db, tenant) = (c.pay.runtime.clone(), c.pay.shop.tenant);
+    let run = async || stripe::register_hosts(&db, &client, tenant).await;
+    let (one, two) = ("checkout.one.example", "checkout.two.example");
+    let wallets = || c.stripe.hosts_with_wallets.lock().unwrap().clone();
+    let validated = || std::mem::take(&mut *c.stripe.validated.lock().unwrap());
+
+    *c.stripe.without_certificate.lock().unwrap() = vec![one];
+    assert_eq!(run().await.unwrap(), 2);
+    assert_eq!(wallets(), [two], "one is taken, without Apple Pay");
+    run()
+        .await
+        .expect("a host that stays inactive fails no job");
+    assert_eq!(
+        (validated(), wallets()),
+        (vec![one.into()], vec![two.into()])
+    );
+
+    c.stripe.without_certificate.lock().unwrap().clear();
+    run().await.unwrap();
+    assert_eq!(validated(), [one]);
+    assert_eq!(wallets(), [two, one]);
+    run().await.unwrap();
+    assert_eq!(validated(), [""; 0], "nothing is left to ask");
+
+    c.stripe.hosts_with_wallets.lock().unwrap().clear();
+    *c.stripe.disabled_host.lock().unwrap() = Some(one);
+    run().await.unwrap();
+    assert_eq!(
+        validated(),
+        [two],
+        "the merchant switched the other one off"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_hosts_customers_pay_on_are_registered_once(db: PgPool) {
     let c = with_keys(db).await;
     let client = c.pay.s.checkout.payments.stripe.clone().unwrap();
@@ -385,24 +445,7 @@ async fn the_hosts_customers_pay_on_are_registered_once(db: PgPool) {
         "a shop connected before we stored them"
     );
 
-    let mut tx = c.tx().await;
-    for host in ["one.example", "two.example"] {
-        sqlx::query(
-            "INSERT INTO platform.domains (hostname, tenant_id, market_id) VALUES ($1, $2, $3)",
-        )
-        .bind(host)
-        .bind(tenant)
-        .bind(c.pay.shop.cz)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        sqlx::query("UPDATE platform.domains SET verified_at = now() WHERE hostname = $1")
-            .bind(host)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx.commit().await.unwrap();
+    c.owns_two_domains().await;
     *c.stripe.refused_host.lock().unwrap() = Some("checkout.one.example");
     assert!(register().await.is_err(), "the job tries again");
     assert_eq!(

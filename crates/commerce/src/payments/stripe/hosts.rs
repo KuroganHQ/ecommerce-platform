@@ -59,9 +59,19 @@ pub async fn register_hosts(
     }
     let known = stripe.hosts(&account.account_id).await?;
     let (mut added, mut failed) = (0, None);
-    for host in hosts.iter().filter(|h| !known.contains(h)) {
-        match stripe.add_host(&account.account_id, host).await {
-            Ok(()) => added += 1,
+    for host in &hosts {
+        let answer = match known.iter().find(|k| k.name == *host) {
+            Some(k) if k.wallets_active || !k.enabled => continue,
+            Some(k) => stripe.validate_host(&account.account_id, &k.id).await,
+            None => {
+                let answer = stripe.add_host(&account.account_id, host).await;
+                added += usize::from(answer.is_ok());
+                answer
+            }
+        };
+        match answer {
+            Ok(taken) if taken.wallets_active => {}
+            Ok(_) => tracing::warn!(%tenant, host, "no Apple Pay or Google Pay on this host yet"),
             Err(e) => {
                 tracing::warn!(%tenant, host, error = %e, "host not registered at Stripe");
                 failed = Some(e);
