@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now(),\n             check_banks = CASE WHEN $3 = 'unreachable' THEN check_banks ELSE $5 END\n         WHERE carrier = $1 AND credentials = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c524997c054fb27c54ca87091cdb531254deb0d2138de0cb56721d400356faa"
+}

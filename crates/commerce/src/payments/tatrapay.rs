@@ -53,8 +53,7 @@ pub(crate) const MODULE: Module = Module {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Checked {
-    /// The banks of the contract, by the names Tatra banka gives.
-    Passed(Vec<String>),
+    Passed { banks: Vec<String> },
     Refused,
     NoTransfers,
     Unreachable,
@@ -81,7 +80,6 @@ impl TatraPay {
         Ok(Self { http, api })
     }
 
-    /// The bank's answers do not prove that the return address is registered.
     pub async fn check(&self, account: &BTreeMap<String, String>) -> Checked {
         let part = |key| account.get(key).map_or("", String::as_str);
         let checked = self.ask(part(CLIENT_ID), part(CLIENT_SECRET)).await;
@@ -114,7 +112,7 @@ impl TatraPay {
         match (status, body["paymentMethods"].as_array()) {
             (200, Some(methods)) => Ok(match banks(methods) {
                 banks if banks.is_empty() => Checked::NoTransfers,
-                banks => Checked::Passed(banks),
+                banks => Checked::Passed { banks },
             }),
             (400, _) if body["errorCode"] == "NO_CONTRACT" => Ok(Checked::NoTransfers),
             (401 | 403, _) => Ok(Checked::Refused),

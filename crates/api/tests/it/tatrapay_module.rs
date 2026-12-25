@@ -110,7 +110,12 @@ async fn tatrapay_is_set_up_checked_switched_on_and_disconnected(db: PgPool) {
     assert_eq!((status, &on["enabled"]), (StatusCode::OK, &json!(true)));
 
     bank_at(&mut c, "http://127.0.0.1:1");
-    assert_eq!(c.check("tatrapay").await["result"], "unreachable");
+    let silent = c.check("tatrapay").await;
+    assert_eq!(silent["result"], "unreachable");
+    assert_eq!(
+        silent["banks"], passed["banks"],
+        "a silent bank takes no bank off the contract"
+    );
     assert_eq!(c.module("tatrapay").await["enabled"], true);
 
     let gone = Call::delete("/admin/v1/modules/tatrapay/account");

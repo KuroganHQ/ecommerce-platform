@@ -7,4 +7,4 @@ ALTER TABLE carrier_accounts
 COMMENT ON COLUMN carrier_accounts.check_part IS
     'The part of the account that was refused: the currency of a point of sale (PayU), or BANK_TRANSFER, which the contract lacks (TatraPay).';
 COMMENT ON COLUMN carrier_accounts.check_banks IS
-    'The banks customers can pay from under the contract, as the last passed check named them (TatraPay).';
+    'The banks customers can pay from under the contract, as the bank listed them last (TatraPay).';

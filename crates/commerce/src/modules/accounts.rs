@@ -321,7 +321,7 @@ pub async fn check(
             let bank =
                 bank.ok_or_else(|| Error::Unavailable("TatraPay is not configured".into()))?;
             match bank.check(&settings.0).await {
-                tatrapay::Checked::Passed(allowed) => {
+                tatrapay::Checked::Passed { banks: allowed } => {
                     banks = allowed;
                     (CheckResult::Passed, None)
                 }
@@ -333,8 +333,8 @@ pub async fn check(
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let same_account = sqlx::query!(
-        "UPDATE carrier_accounts SET check_result = $3, check_part = $4, check_banks = $5,
-             checked_at = now()
+        "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now(),
+             check_banks = CASE WHEN $3 = 'unreachable' THEN check_banks ELSE $5 END
          WHERE carrier = $1 AND credentials = $2",
         kind.as_str(),
         stored.credentials,
