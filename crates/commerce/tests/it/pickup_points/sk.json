@@ -1,8 +1,88 @@
-{"items": [
-  {"id": "SK04001-PARCELLOC008", "name": "AlzaBox Košice - Trolejbusová (Tesco)", "contact": {"countryCode": "SK", "postalCode": "04001", "city": "Košice", "address": "ALZA Trolejbusová 1"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsOnline", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "SK04001-PARCELLOC010", "name": "AlzaBox Košice - Mudroňová (Fresh)", "contact": {"countryCode": "SK", "postalCode": "04001", "city": "Košice", "address": "ALZA Mudroňová 33"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsOnline", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "SK04012-PSHOP003", "name": "TABAK PRESS (Tesco)", "contact": {"countryCode": "SK", "postalCode": "04012", "city": "Košice", "address": "Napájadlá 16"}, "hours": [[1, "08:00", "20:00"], [2, "08:00", "20:00"], [3, "08:00", "20:00"], [4, "08:00", "20:00"], [5, "08:00", "20:00"], [6, "08:00", "19:45"], [7, "08:00", "19:45"]], "features": ["acceptsOnline", "pickup", "delivery"], "type": "parcel-shop"},
-  {"id": "SK82104-PSHOP005", "name": "TABAK PRESS (Tesco)", "contact": {"countryCode": "SK", "postalCode": "82104", "city": "Bratislava", "address": "Cesta na Senec 2/A"}, "hours": [[1, "08:00", "20:00", "13:00", "13:30"], [2, "08:00", "20:00", "13:00", "13:30"], [3, "08:00", "20:00", "13:00", "13:30"], [4, "08:00", "20:00", "13:00", "13:30"], [5, "08:00", "20:00", "13:00", "13:30"], [6, "08:00", "20:00", "13:00", "13:30"], [7, "08:00", "20:00", "13:00", "13:30"]], "features": ["acceptsOnline", "pickup", "delivery"], "type": "parcel-shop"},
-  {"id": "SK81101-PLOCKER004", "name": "Balíkomat Nám. SNP (City Gate)", "contact": {"countryCode": "SK", "postalCode": "81101", "city": "Bratislava", "address": "Nám. SNP 19"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "acceptsOnline", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "SK04425-PLOCKER001", "name": "Balíkomat Sídlisko Mladosť (COOP)", "contact": {"countryCode": "SK", "postalCode": "04425", "city": "Medzev", "address": "Sídlisko Mladosť 1030/12"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsOnline", "pickup", "delivery", "solarPowered"], "type": "parcel-locker"}
-]}
+{
+  "items": [
+    {
+      "id": "SK04001-PARCELLOC008",
+      "name": "AlzaBox Košice - Trolejbusová (Tesco)",
+      "contact": {
+        "countryCode": "SK",
+        "postalCode": "04001",
+        "city": "Košice",
+        "address": "ALZA Trolejbusová 1"
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsOnline", "pickup", "delivery"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "SK04001-PARCELLOC010",
+      "name": "AlzaBox Košice - Mudroňová (Fresh)",
+      "contact": {
+        "countryCode": "SK",
+        "postalCode": "04001",
+        "city": "Košice",
+        "address": "ALZA Mudroňová 33"
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsOnline", "pickup", "delivery"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "SK04012-PSHOP003",
+      "name": "TABAK PRESS (Tesco)",
+      "contact": {
+        "countryCode": "SK",
+        "postalCode": "04012",
+        "city": "Košice",
+        "address": "Napájadlá 16"
+      },
+      "hours": [
+        [1, "08:00", "20:00"],
+        [2, "08:00", "20:00"],
+        [3, "08:00", "20:00"],
+        [4, "08:00", "20:00"],
+        [5, "08:00", "20:00"],
+        [6, "08:00", "19:45"],
+        [7, "08:00", "19:45"]
+      ],
+      "features": ["acceptsOnline", "pickup", "delivery"],
+      "type": "parcel-shop"
+    },
+    {
+      "id": "SK04425-PLOCKER001",
+      "name": "Balíkomat Sídlisko Mladosť (COOP)",
+      "contact": {
+        "countryCode": "SK",
+        "postalCode": "04425",
+        "city": "Medzev",
+        "address": "Sídlisko Mladosť 1030/12"
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsOnline", "pickup", "delivery", "solarPowered"],
+      "type": "parcel-locker"
+    }
+  ]
+}

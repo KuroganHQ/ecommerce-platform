@@ -1,8 +1,107 @@
-{"items": [
-  {"id": "HU9000-PARCELLOCK01", "name": "GLS Automata MOL Szent Imre út Győr", "contact": {"countryCode": "HU", "postalCode": "9024", "city": "GYŐR", "address": "Szent Imre út 55."}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "HU9021-PARCELLOCK01", "name": "GLS Automata Rákóczi utca Győr", "contact": {"countryCode": "HU", "postalCode": "9021", "city": "GYŐR", "address": "Pilinszky János utca 1"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "HU1112-PARCELLOCK", "name": "GLS Automata SHELL Hetényi utca Budapest XI. Ker.", "contact": {"countryCode": "HU", "postalCode": "1112", "city": "BUDAPEST XI. KER.", "address": "Hetényi u. 3"}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "pickup", "delivery", "milkrun"], "type": "parcel-locker"},
-  {"id": "HU1101-PARCELLOCK", "name": "GLS Automata OMV Üllői út Budapest X. Ker.", "contact": {"countryCode": "HU", "postalCode": "1101", "city": "BUDAPEST X. KER.", "address": "Üllői út 110-112."}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "pickup", "delivery", "milkrun"], "type": "parcel-locker"},
-  {"id": "HU8000-PARCELLOCK05", "name": "GLS Automata MOL Balatoni út Székesfehérvár", "contact": {"countryCode": "HU", "postalCode": "8000", "city": "SZÉKESFEHÉRVÁR", "address": "Balatoni út 301."}, "hours": [[1, "00:00", "24:00"], [2, "00:00", "24:00"], [3, "00:00", "24:00"], [4, "00:00", "24:00"], [5, "00:00", "24:00"], [6, "00:00", "24:00"], [7, "00:00", "24:00"]], "features": ["acceptsCard", "pickup", "delivery"], "type": "parcel-locker"},
-  {"id": "HU1117-PSHOP901", "name": "Minta bolt", "contact": {"countryCode": "HU", "postalCode": "1117", "city": "BUDAPEST XI. KER.", "address": "Minta utca 1."}, "hours": [[1, "08:00", "18:00"], [2, "08:00", "18:00"], [3, "08:00", "18:00"], [4, "08:00", "18:00"], [5, "08:00", "18:00"]], "features": ["acceptsCash", "delivery"], "type": "parcel-shop"}
-]}
+{
+  "items": [
+    {
+      "id": "HU9000-PARCELLOCK01",
+      "name": "GLS Automata MOL Szent Imre út Győr",
+      "contact": {
+        "countryCode": "HU",
+        "postalCode": "9024",
+        "city": "GYŐR",
+        "address": "Szent Imre út 55."
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsCard", "pickup", "delivery"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "HU9021-PARCELLOCK01",
+      "name": "GLS Automata Rákóczi utca Győr",
+      "contact": {
+        "countryCode": "HU",
+        "postalCode": "9021",
+        "city": "GYŐR",
+        "address": "Pilinszky János utca 1"
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsCard", "pickup", "delivery"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "HU1112-PARCELLOCK",
+      "name": "GLS Automata SHELL Hetényi utca Budapest XI. Ker.",
+      "contact": {
+        "countryCode": "HU",
+        "postalCode": "1112",
+        "city": "BUDAPEST XI. KER.",
+        "address": "Hetényi u. 3"
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsCard", "pickup", "delivery", "milkrun"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "HU1101-PARCELLOCK",
+      "name": "GLS Automata OMV Üllői út Budapest X. Ker.",
+      "contact": {
+        "countryCode": "HU",
+        "postalCode": "1101",
+        "city": "BUDAPEST X. KER.",
+        "address": "Üllői út 110-112."
+      },
+      "hours": [
+        [1, "00:00", "24:00"],
+        [2, "00:00", "24:00"],
+        [3, "00:00", "24:00"],
+        [4, "00:00", "24:00"],
+        [5, "00:00", "24:00"],
+        [6, "00:00", "24:00"],
+        [7, "00:00", "24:00"]
+      ],
+      "features": ["acceptsCard", "pickup", "delivery", "milkrun"],
+      "type": "parcel-locker"
+    },
+    {
+      "id": "HU1117-PSHOP901",
+      "name": "Minta bolt",
+      "contact": {
+        "countryCode": "HU",
+        "postalCode": "1117",
+        "city": "BUDAPEST XI. KER.",
+        "address": "Minta utca 1."
+      },
+      "hours": [
+        [1, "08:00", "18:00"],
+        [2, "08:00", "18:00"],
+        [3, "08:00", "18:00"],
+        [4, "08:00", "18:00"],
+        [5, "08:00", "18:00"]
+      ],
+      "features": ["acceptsCash", "delivery"],
+      "type": "parcel-shop"
+    }
+  ]
+}
