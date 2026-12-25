@@ -28,6 +28,13 @@ import {
 } from "solid-js";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { assetsQuery } from "../components/ContentAsset.tsx";
+import {
+  detailOf,
+  headingOf,
+  nameOf as sectionName,
+  sectionsOf,
+  typeName,
+} from "../components/home/names.ts";
 import { HeroFields, SectionFields } from "../components/home/SectionFields.tsx";
 import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -49,6 +56,7 @@ import {
   MAX_SECTIONS,
   MOST,
   type PageForm,
+  type Place,
   pageForm,
   refusedPlace,
   SECTION_TYPES,
@@ -58,8 +66,8 @@ import {
   sameRevision,
   sectionInput,
   TEXT_LIMITS,
-  type Texts,
   textProblem,
+  untranslated,
 } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -229,23 +237,15 @@ function Editor(props: { start: Home }) {
     equals: sameList,
   });
   const supported = (type: string) => server().supported_sections.includes(type);
-  const shown = () => form().sections.filter((s) => supported(s.type));
-  const ids = createMemo(() => shown().map((s) => s.id), [], { equals: sameList });
+  const onlyHero = () => !SECTION_TYPES.some(supported);
+  const ids = createMemo(() => form().sections.map((s) => s.id), [], { equals: sameList });
   const find = (id: string) => form().sections.find((s) => s.id === id);
   const locked = () => Boolean(server().hero_test);
   const heroUnsaved = () => locked() && !sameHero(form().hero, heroForm(server().hero));
-  if (ids().length === 0) setOpened("hero");
+  if (ids().length === 0 || onlyHero()) setOpened("hero");
 
-  const typeName = (type: SectionType | "hero") =>
-    type === "hero" ? t("homePage.hero") : t(`homePage.types.${type}`);
-  const headingOf = (texts: Texts) =>
-    [language(), ...locales()].map((l) => texts[l]?.trim()).find(Boolean) ?? "";
-  const detailOf = (s: SectionForm) => {
-    if (headingOf(s.heading)) return headingOf(s.heading);
-    if (s.type === "categories") return t(`homePage.layouts.${s.layout}`);
-    return s.type === "products" ? t(`homePage.sources.${s.source}`) : "";
-  };
-  const nameOf = (s: SectionForm) => [typeName(s.type), detailOf(s)].filter(Boolean).join(": ");
+  const languages = () => [language(), ...locales()];
+  const nameOf = (s: SectionForm) => sectionName(s, languages());
 
   const focus = (selector: string | undefined) =>
     selector ? document.querySelector<HTMLElement>(selector) : undefined;
@@ -342,8 +342,7 @@ function Editor(props: { start: Home }) {
     if (at?.section !== section || at.field !== field) return undefined;
     return locale && at.locale && at.locale !== locale ? undefined : problem();
   };
-  const goToPlace = () => {
-    const { section = "", field, locale } = place() ?? {};
+  const goTo = ({ section, field, locale }: Place) => {
     setOpened(section);
     if (locale) speak(locale);
     focus(
@@ -352,6 +351,20 @@ function Editor(props: { start: Home }) {
         : `${row(section)} button[aria-expanded]`,
     )?.focus();
   };
+  const missing = createMemo(() =>
+    server().missing_translations.flatMap(({ section, locale }) => {
+      const s = find(section);
+      if (s && !supported(s.type)) return [];
+      const texts = section === "hero" ? form().hero : s;
+      const field = texts && untranslated(texts, locale);
+      if (!field) return [];
+      const title = headingOf(form().hero.title, languages());
+      const name = s ? nameOf(s) : [typeName("hero"), title].filter(Boolean).join(": ");
+      const label = `${name}: ${languageName(locale)}`;
+      return [{ key: `${section}.${locale}`, section, field, locale, label }];
+    }),
+  );
+  const missingKeys = createMemo(() => missing().map((m) => m.key), [], { equals: sameList });
   const placeName = () => {
     const { section, locale } = place() ?? {};
     const s = find(section ?? "");
@@ -510,6 +523,9 @@ function Editor(props: { start: Home }) {
                       {formatDateTime(v().published_at)}
                       <Show when={v().author_email}>{(email) => <> · {email()}</>}</Show>
                     </p>
+                    <p class="text-muted-foreground wrap-anywhere">
+                      {sectionsOf(v(), languages())}
+                    </p>
                   </div>
                   <Show when={i() > 0}>
                     <ActionButton
@@ -619,7 +635,7 @@ function Editor(props: { start: Home }) {
               <Row
                 id="hero"
                 title={typeName("hero")}
-                detail={headingOf(form().hero.title)}
+                detail={headingOf(form().hero.title, languages())}
                 open={opened() === "hero"}
                 onToggle={(now) => setOpened(now ? "hero" : undefined)}
               >
@@ -639,7 +655,7 @@ function Editor(props: { start: Home }) {
                       <Row
                         id={id}
                         title={typeName(s().type)}
-                        detail={detailOf(s())}
+                        detail={detailOf(s(), languages())}
                         note={
                           <>
                             <Show when={s().hidden}>
@@ -648,7 +664,12 @@ function Editor(props: { start: Home }) {
                             <Show when={s().markets.length > 0}>
                               <span>{t("homePage.onlyIn", { markets: onlyIn(s()) })}</span>
                             </Show>
-                            <For each={emptyIn(id)}>{(text) => <span>{text}</span>}</For>
+                            <Show
+                              when={supported(s().type)}
+                              fallback={<span>{t("homePage.notInTheme")}</span>}
+                            >
+                              <For each={emptyIn(id)}>{(text) => <span>{text}</span>}</For>
+                            </Show>
                           </>
                         }
                         open={opened() === id}
@@ -713,7 +734,19 @@ function Editor(props: { start: Home }) {
                 )}
               </For>
             </ol>
-            <Show when={SECTION_TYPES.some(supported)}>
+            <Show
+              when={!onlyHero()}
+              fallback={
+                <div class="border-t border-border p-3">
+                  <Alert tone="info" title={t("homePage.onlyHeroTitle")}>
+                    {t("homePage.onlyHeroText")}{" "}
+                    <A href="/themes" class={linkClass}>
+                      {t("homePage.openTheme")}
+                    </A>
+                  </Alert>
+                </div>
+              }
+            >
               <div class="border-t border-border p-3" inert={replacing()}>
                 <Menu
                   placement="bottom-start"
@@ -743,6 +776,36 @@ function Editor(props: { start: Home }) {
           </Card>
           <div id="home-save" class="contents">
             <SaveBar>
+              <Show when={missing().length > 0}>
+                <Collapse
+                  class="w-full"
+                  summary={t("homePage.missing", { count: missing().length })}
+                >
+                  <p class="text-sm">{t("homePage.missingHint")}</p>
+                  <ul class="mt-1 flex max-h-40 flex-col items-start gap-1 overflow-y-auto p-1">
+                    <For each={missingKeys()}>
+                      {(key) => (
+                        <Show when={missing().find((m) => m.key === key)}>
+                          {(m) => (
+                            <li>
+                              <button
+                                type="button"
+                                class={`min-h-control-sm text-left text-sm wrap-anywhere ${linkClass}`}
+                                onClick={(e) => {
+                                  e.currentTarget.closest("details")?.removeAttribute("open");
+                                  goTo(m());
+                                }}
+                              >
+                                {m().label}
+                              </button>
+                            </li>
+                          )}
+                        </Show>
+                      )}
+                    </For>
+                  </ul>
+                </Collapse>
+              </Show>
               <ActionButton
                 submit
                 pending={publish.isPending}
@@ -771,7 +834,14 @@ function Editor(props: { start: Home }) {
                 {status()}
               </p>
               <Show when={refused() && (place() || unsaved()) && !theirs() && !pictureOnItsWay()}>
-                <Button size="small" onClick={() => (place() ? goToPlace() : saver.goOn())}>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    const to = place();
+                    if (to) goTo(to);
+                    else saver.goOn();
+                  }}
+                >
                   {t(place() ? "homePage.goToField" : "common.retry")}
                 </Button>
               </Show>

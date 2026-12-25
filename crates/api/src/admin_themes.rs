@@ -13,6 +13,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 use commerce::media::encode;
 use commerce::tenancy::Role;
 use commerce::themes::ai_edit::{
@@ -99,7 +100,7 @@ async fn get_revision(
     let storage = s.storage.clone();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            themes::detail(tx, &storage, id).await
+            themes::detail(tx, &storage, &s.public_urls, id, Utc::now()).await
         })
         .await?,
     ))
@@ -237,7 +238,7 @@ async fn preview(
     let urls = s.public_urls.clone();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            themes::preview_link(tx, &keys, &urls, id, chrono::Utc::now()).await
+            themes::preview_link(tx, &keys, &urls, id, Utc::now()).await
         })
         .await?,
     ))

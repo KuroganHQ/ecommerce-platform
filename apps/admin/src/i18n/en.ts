@@ -4920,6 +4920,20 @@ export const en = {
     publishAnyway: "Publish anyway",
     lookFirst: "Look first",
     sectionsHint: "At most {{max}} sections on the page.",
+    notInTheme: "Your theme does not show this section.",
+    onlyHeroTitle: "Your theme does not use sections",
+    onlyHeroText:
+      "From this list it shows only the main banner. The rest of the home page is fixed in the theme. Your sections stay saved. To show them, go back to the standard theme, or ask AI to add them to your theme.",
+    openTheme: "Open the theme page",
+    missing: "Missing translations: {{count}}",
+    missingHint:
+      "Shoppers in these languages see the text of another language. You can publish anyway.",
+    themeDrops:
+      "This version does not show these sections of your home page: {{sections}}. Their content stays saved.",
+    onlyHero: "Only the main banner",
+    wasHidden: "{{name}} (hidden)",
+    themeUnchecked:
+      "It could not be checked whether this version shows all sections of your home page.",
   },
   domains: {
     title: "Domains",

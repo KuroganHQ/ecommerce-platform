@@ -21,6 +21,7 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { EstimateNote } from "../components/EstimateNote.tsx";
+import { lostSections } from "../components/home/names.ts";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
@@ -40,7 +41,7 @@ import {
 } from "../lib/experiments.ts";
 import { HERO_LIMITS } from "../lib/home-page.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets, useThemeAiRuns } from "../lib/queries.ts";
+import { useMarkets, useThemeAiRuns, useThemeVersion } from "../lib/queries.ts";
 import { runTone } from "../lib/themes.ts";
 
 type Experiment = Schemas["Experiment"];
@@ -491,6 +492,10 @@ function ExperimentDetail(props: { id: string }) {
   const pending = (a: Action) => action.isPending && action.variables === a;
 
   const experiment = () => detail.data?.experiment;
+  const nextTheme = useThemeVersion(() => {
+    const change = experiment()?.change;
+    return confirm() === "promote" && change?.kind === "theme" ? change.revision_id : undefined;
+  });
   const runs = useThemeAiRuns();
   const comparison = () => {
     const change = experiment()?.change;
@@ -680,13 +685,14 @@ function ExperimentDetail(props: { id: string }) {
                 description={[
                   say(readoutMessage(d(), locale())),
                   promote(e()).body,
+                  lostSections(nextTheme),
                   e().status === "running" ? t("experiments.actions.promoteStops") : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
                 confirmLabel={promote(e()).label}
                 cancelLabel={t("common.cancel")}
-                pending={action.isPending}
+                pending={action.isPending || nextTheme.isFetching}
                 onConfirm={() => action.mutate("promote")}
               />
             </div>

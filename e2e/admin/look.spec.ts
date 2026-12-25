@@ -275,7 +275,11 @@ test("a theme version cannot be published before the page knows its colours", as
       answer = resolve;
     });
     const response = await route.fetch();
-    await route.fulfill({ response, status, json: { code: "not_found", tokens } });
+    await route.fulfill({
+      response,
+      status,
+      json: { code: "not_found", tokens, lost_sections: [] },
+    });
   });
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Publish" });

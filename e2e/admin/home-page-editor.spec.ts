@@ -26,6 +26,9 @@ interface Shop {
   picture?: "processing" | "ready";
   categories?: { id: string; name: string }[];
   products?: string[];
+  missing?: (page: Content) => { section: string; locale: string }[];
+  versions?: object[];
+  lost?: Section[] | "unknown";
   saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
@@ -46,6 +49,24 @@ const shop = (name: string): Shop => ({
   revision: { live: null, draft: null },
   supported: TYPES,
   saves: [],
+});
+const THEMES = ["0193d1f0-0000-7000-8000-0000000000d1", "0193d1f0-0000-7000-8000-0000000000d2"];
+const TEST = "0193d1f0-0000-7000-8000-0000000000e1";
+const WHEN = "2026-12-20T10:00:00Z";
+const version = (number: number, status: string, active: boolean) => ({
+  id: THEMES[number - 1],
+  number,
+  status,
+  active,
+  origin: "custom",
+  change: "upload",
+  has_source: true,
+  failures: [],
+  artifact_id: String(number).repeat(32),
+  created_by: "owner",
+  created_at: WHEN,
+  status_changed_at: WHEN,
+  published_at: active ? WHEN : null,
 });
 let count = 0;
 const nextId = () => `0193d1f0-0000-7000-8000-${String(++count).padStart(12, "0")}`;
@@ -125,7 +146,7 @@ async function open(page: Page, shops: Shop[]) {
           revision: s.revision,
           changed_by: s.changedBy ?? null,
           supported_sections: s.supported,
-          missing_translations: [],
+          missing_translations: s.missing?.(s.draft ?? s.live) ?? [],
           empty_sections: [{ section: "home-blog", market: SK, reason: "no_posts" }],
           standard: {
             title: { cs: "Vítejte", sk: "Vitajte", en: "Welcome" },
@@ -168,6 +189,34 @@ async function open(page: Page, shops: Shop[]) {
           expires_at: new Date(Date.now() + 3_600_000).toISOString(),
         });
       }
+      case "GET /home/versions":
+        return json({ items: s.versions ?? [] });
+      case "GET /themes/revisions":
+        return json({ items: [version(1, "published", true), version(2, "ready", false)] });
+      case `GET /themes/revisions/${THEMES[0]}`:
+      case `GET /themes/revisions/${THEMES[1]}`:
+        if (s.lost === "unknown") return refuse(route, 500, "internal");
+        return json({
+          revision: version(2, "ready", false),
+          checks: {},
+          tokens: { colors: {}, fonts: {}, radius: {} },
+          screenshots: [],
+          lost_sections: pathname.endsWith(String(THEMES[1])) ? (s.lost ?? []) : [],
+        });
+      case `GET /experiments/${TEST}`:
+        return json({
+          experiment: {
+            id: TEST,
+            name: "New look",
+            version: 1,
+            status: "stopped",
+            created_at: WHEN,
+            started_at: WHEN,
+            stopped_at: WHEN,
+            stop_reason: "manual",
+            change: { kind: "theme", revision_id: THEMES[1], revision_number: 2 },
+          },
+        });
       default:
         return json({ items: [] });
     }
@@ -191,6 +240,7 @@ const saved = (page: Page) => page.getByTestId("save-state");
 const frame = (page: Page) =>
   page.locator('iframe[title="Preview"]').contentFrame().getByRole("heading");
 const SAVED = "Draft saved. Shoppers do not see it yet.";
+const NOT_SHOWN = "Your theme does not show this section.";
 const last = (s: Shop) => s.saves.at(-1);
 
 test("a page is built by keyboard, and the focus and a screen reader follow", async ({ page }) => {
@@ -767,7 +817,212 @@ test("the page works on a phone, and an older theme offers only the banner", asy
 
   s.supported = ["hero"];
   await page.reload();
-  await expect(rows(page)).toHaveText(["Main banner Demo"]);
+  await expect(rows(page)).toHaveCount(5);
+  await expect(list(page).getByText(NOT_SHOWN)).toHaveCount(4);
   await expect(button(page, "Add section")).toHaveCount(0);
+  await expect(page.getByText("Your theme does not use sections")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the theme page" })).toHaveAttribute(
+    "href",
+    "/themes",
+  );
   await expect(page.getByRole("textbox", { name: "Heading", exact: true })).toBeVisible();
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "home page editor with an older theme on a phone");
+});
+
+test("a section the theme does not show stays in its place and can be changed", async ({
+  page,
+}) => {
+  const s = shop("Demo");
+  s.supported = TYPES.filter((type) => type !== "products" && type !== "blog");
+  await open(page, [s]);
+  await expect(rows(page)).toHaveText([
+    "Main banner Demo",
+    "Categories Large cards",
+    "Products Chosen by the shop",
+    "Picked for you",
+    "Blog Čtení",
+  ]);
+  const products = list(page).locator('[data-section="featured"]');
+  await expect(products).toContainText(NOT_SHOWN);
+  await expect(list(page).getByText(NOT_SHOWN)).toHaveCount(2);
+  await expect(list(page), "one reason is enough").not.toContainText("there are no posts");
+  await expect(page.getByText("Your theme does not use sections")).toHaveCount(0);
+
+  await button(page, "Move down: Categories: Large cards").press("Enter");
+  await expect(rows(page).nth(1)).toHaveText("Products Chosen by the shop");
+  await button(page, "Move down: Products: Chosen by the shop").press("Enter");
+  await expect(page.getByText("Products: Chosen by the shop: now at place 3 of 5.")).toBeAttached();
+  await button(page, "More actions: Products: Chosen by the shop").press("Enter");
+  await page.getByRole("menuitem", { name: "Hide" }).press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await button(page, "More actions: Blog: Čtení").press("Enter");
+  await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).press("Enter");
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections).toEqual([
+    { id: "categories", type: "categories", layout: "large" },
+    {
+      id: "featured",
+      type: "products",
+      layout: "row",
+      source: { kind: "automatic" },
+      hidden: true,
+    },
+    { id: "for-you", type: "for_you" },
+  ]);
+});
+
+test("missing translations are listed beside Publish and lead to the field", async ({ page }) => {
+  const s = shop("Demo");
+  s.supported = TYPES.filter((type) => type !== "blog");
+  s.live.sections.push({
+    id: "s-story",
+    type: "text_picture",
+    heading: { cs: "Dílna" },
+    text: { cs: "Šijeme doma." },
+  });
+  s.missing = ({ hero, sections }) => {
+    const story = sections.find((x) => x.id === "s-story")?.heading as Record<string, string>;
+    return ["en", "sk"].flatMap((locale) => [
+      ...(hero.title?.[locale] ? [] : [{ section: "hero", locale }]),
+      { section: "home-blog", locale },
+      ...(story[locale] ? [] : [{ section: "s-story", locale }]),
+    ]);
+  };
+  await open(page, [s]);
+  const summary = page.locator("summary", { hasText: "Missing translations" });
+  await expect(summary).toHaveText("Missing translations: 4");
+  await summary.press("Enter");
+  await expect(page.getByText("You can publish anyway.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Blog.*: Slovak$/ }),
+    "shoppers do not see that section",
+  ).toHaveCount(0);
+  await expectAccessible(page, "missing translations");
+
+  await button(page, "Text and picture: Dílna: Slovak").press("Enter");
+  const story = list(page).locator('[data-section="s-story"]');
+  await expect(story.getByRole("tab", { name: "Slovak" })).toHaveAttribute("aria-selected", "true");
+  const heading = story.getByRole("textbox", { name: "Heading", exact: true });
+  await expect(heading).toBeFocused();
+  await page.keyboard.type("Dielňa", { delay: 30 });
+  await expect(heading).toHaveValue("Dielňa");
+  await expect(button(page, "Text and picture: Dielňa: Slovak"), "out of the way").toBeHidden();
+  await summary.press("Enter");
+  await button(page, "Text and picture: Dielňa: Slovak").press("Enter");
+  const text = story.getByRole("textbox", { name: "Text", exact: true });
+  await expect(text, "then the next field without a text").toBeFocused();
+  await page.keyboard.type("Šijeme doma.", { delay: 30 });
+  await expect(summary).toHaveText("Missing translations: 3");
+  await expect(saved(page)).toHaveText(SAVED);
+  await summary.press("Enter");
+  await button(page, "Main banner: Demo: English").focus();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/admin/v1/home")),
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))),
+  ]);
+  await page.waitForTimeout(200);
+  await expect(button(page, "Main banner: Demo: English")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    list(page)
+      .locator('[data-section="hero"]')
+      .getByRole("textbox", { name: "Heading", exact: true }),
+  ).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await tooWide(page)).toEqual([]);
+  await expect(saved(page)).toHaveText(SAVED);
+  await button(page, "Publish").press("Enter");
+  await expect(page.getByText("The home page is live.")).toBeVisible();
+  await expect(summary, "it stays after publishing").toHaveText("Missing translations: 3");
+});
+
+test("the history says which sections a version had", async ({ page }) => {
+  const s = shop("Demo");
+  const { hero, sections } = standard("Zima");
+  const [tiles, products] = sections;
+  const named = { ...tiles, heading: { cs: "Nabídka", en: "Offer" } };
+  const by = { author_email: "jana@lnen.example", published_at: WHEN };
+  s.versions = [
+    { id: nextId(), number: 3, hero, sections: [], ...by },
+    { id: nextId(), number: 2, hero, sections: [{ ...products, hidden: true }, named], ...by },
+  ];
+  await open(page, [s]);
+  await expect(page.getByText(/Missing translations/)).toHaveCount(0);
+  await expect(page.getByText(NOT_SHOWN)).toHaveCount(0);
+  await page.locator("summary", { hasText: "Earlier versions" }).press("Enter");
+  const items = page.locator("#home-history li");
+  await expect(items.first()).toContainText("jana@lnen.example");
+  await expect(items.first()).toContainText("Only the main banner");
+  await expect(items.nth(1)).toContainText(
+    "Products: Chosen by the shop (hidden) · Categories: Nabídka",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "history of the home page");
+});
+
+test("whoever puts a theme version live hears which sections it drops", async ({ page }) => {
+  const s = shop("Demo");
+  s.lost = [
+    { id: "home-blog", type: "blog", heading: { cs: "Čtení" } },
+    { id: "for-you", type: "for_you" },
+  ];
+  const sentence =
+    "This version does not show these sections of your home page: Blog: Čtení, Picked for you.";
+  const dialog = page.getByRole("dialog");
+  await open(page, [s]);
+  await page.goto("/themes");
+  await button(page, "Publish").first().click();
+  await expect(dialog).toContainText(sentence);
+  await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await expectAccessible(page, "a theme version that drops sections");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/experiments/${TEST}`);
+  await button(page, "Publish version 2 for everyone").click();
+  await expect(dialog).toContainText(sentence);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  s.lost = [];
+  await page.goto("/themes");
+  await button(page, "Publish").first().click();
+  await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await expect(dialog).not.toContainText("does not show these sections");
+});
+
+test("a dialog that cannot learn which sections a version drops says so", async ({ page }) => {
+  const s = shop("Demo");
+  s.lost = [{ id: "for-you", type: "for_you" }];
+  const unknown =
+    "It could not be checked whether this version shows all sections of your home page.";
+  const dialog = page.getByRole("dialog");
+  const theme = async () => {
+    await button(page, "Publish").first().click();
+    await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled({ timeout: 15_000 });
+  };
+  await open(page, [s]);
+  await page.goto("/themes");
+  await theme();
+  await expect(dialog).toContainText("Picked for you");
+  await expect(dialog).not.toContainText(unknown);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  s.lost = "unknown";
+  await theme();
+  await expect(dialog).toContainText(unknown);
+  await expect(dialog, "the answer from before may be wrong now").not.toContainText(
+    "Picked for you",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/experiments/${TEST}`);
+  await button(page, "Publish version 2 for everyone").click();
+  await expect(dialog).toContainText(unknown, { timeout: 15_000 });
+  await expect(
+    dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
+  ).toBeEnabled();
 });

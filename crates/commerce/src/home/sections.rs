@@ -225,6 +225,10 @@ fn distinct(what: &str, ids: &[Uuid], min: usize, max: usize) -> Result<(), Erro
 }
 
 impl HomeSectionKind {
+    pub(super) fn name(&self) -> &'static str {
+        self.most().0
+    }
+
     fn most(&self) -> (&'static str, usize) {
         match self {
             Self::Hero(_) => ("hero", 1),

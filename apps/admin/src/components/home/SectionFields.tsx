@@ -23,11 +23,13 @@ import type { Schemas } from "../../lib/api.ts";
 import {
   emptyShows,
   type HeroForm,
+  heroTexts,
   MAX_CATEGORIES,
   MAX_PARAGRAPHS,
   MAX_PRODUCTS,
   type PictureForm,
   type SectionForm,
+  storyTexts,
   TEXT_LIMITS,
   type Texts,
   textLength,
@@ -209,8 +211,6 @@ function PictureFields(props: {
   );
 }
 
-const describes = (p: PictureForm): "alt"[] => (p.image && !p.decorative ? ["alt"] : []);
-
 export function HeroFields(
   props: Shared & {
     hero: HeroForm;
@@ -244,7 +244,7 @@ export function HeroFields(
       </fieldset>
       <TextsByLanguage
         {...props}
-        fields={["title", "subtitle", "cta", ...describes(props.hero)]}
+        fields={heroTexts(props.hero)}
         texts={(field) => props.hero[field as keyof HeroForm] as Texts}
         empty={empty}
         readOnly={props.locked}
@@ -262,7 +262,7 @@ export function SectionFields(
   },
 ) {
   const s = () => props.section;
-  const SectionTexts = (part: { fields: TextName[]; empty?: string }) => (
+  const SectionTexts = (part: { fields: readonly TextName[]; empty?: string }) => (
     <TextsByLanguage
       {...props}
       fields={part.fields}
@@ -303,7 +303,7 @@ export function SectionFields(
               onChange={(imageSide) => props.onChange({ imageSide })}
             />
           </Show>
-          <SectionTexts fields={["heading", "text", ...describes(s()), "label"]} />
+          <SectionTexts fields={storyTexts(s())} />
           <div data-field="href">
             <TextField
               label={t("homePage.href")}

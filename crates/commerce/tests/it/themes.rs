@@ -3,6 +3,7 @@
 
 use chrono::Utc;
 use commerce::home::Shown;
+use commerce::storefront::PublicUrls;
 use commerce::tenancy;
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, StatusUpdate, ThemeKeys};
@@ -352,7 +353,15 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
 
     // Detail: failures, tokens, only allowlisted screenshots (presigned).
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let detail = themes::detail(&mut tx, &storage, fork.id).await.unwrap();
+    let detail = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        fork.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
     assert_eq!(detail.revision.status, "ready");
     assert_eq!(detail.tokens.unwrap()["colors"]["buy"], "#ff8800");
     assert_eq!(
@@ -469,10 +478,16 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
             .all(|r| r.id != fork.id)
     );
     assert_eq!(
-        themes::detail(&mut tx, &storage, fork.id)
-            .await
-            .unwrap_err()
-            .code(),
+        themes::detail(
+            &mut tx,
+            &storage,
+            &PublicUrls::default(),
+            fork.id,
+            Utc::now()
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "not_found"
     );
 }
@@ -685,16 +700,28 @@ async fn maintenance_expires_builds_and_collects_artifacts(db: PgPool) {
             .is_err()
     );
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let stuck = themes::detail(&mut tx, &storage, stuck.id)
-        .await
-        .unwrap()
-        .revision;
+    let stuck = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        stuck.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .revision;
     assert_eq!(stuck.status, "failed");
     assert!(stuck.failures[0].contains("did not finish"));
-    let dropped = themes::detail(&mut tx, &storage, dropped.id)
-        .await
-        .unwrap()
-        .revision;
+    let dropped = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        dropped.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .revision;
     assert_eq!(dropped.artifact_id, None);
     // Idempotent.
     tx.commit().await.unwrap();

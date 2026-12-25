@@ -9061,6 +9061,8 @@ export interface components {
             number: number;
             /** Format: date-time */
             published_at: string;
+            /** @description The sections under the hero. */
+            sections: components["schemas"]["HomeSection"][];
         };
         HomeVersionList: {
             items: components["schemas"]["HomeVersion"][];
@@ -11676,6 +11678,11 @@ export interface components {
         RevisionDetail: {
             /** @description The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`. */
             checks: Record<string, never>;
+            /**
+             * @description The sections of the live home page that shoppers would no longer see with this version;
+             *     empty until it is built.
+             */
+            lost_sections: components["schemas"]["HomeSection"][];
             revision: components["schemas"]["RevisionSummary"];
             screenshots: components["schemas"]["Screenshot"][];
             /** @description The version's look (`colors`, `fonts`, `radius`), if built. */

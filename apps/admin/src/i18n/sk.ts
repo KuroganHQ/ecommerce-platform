@@ -4913,6 +4913,19 @@ export const sk: Dictionary = {
     publishAnyway: "Napriek tomu zverejniť",
     lookFirst: "Najprv sa pozrieť",
     sectionsHint: "Na stránke môže byť najviac {{max}} sekcií.",
+    notInTheme: "Váš vzhľad túto sekciu nezobrazuje.",
+    onlyHeroTitle: "Váš vzhľad sekcie nepoužíva",
+    onlyHeroText:
+      "Z tohto zoznamu zobrazuje len hlavný banner. Zvyšok úvodnej stránky je vo vzhľade pevne daný. Vaše sekcie zostávajú uložené. Aby ich zákazníci videli, vráťte sa k základnému vzhľadu alebo požiadajte AI, aby ich do vášho vzhľadu pridala.",
+    openTheme: "Otvoriť stránku vzhľadu",
+    missing: "Chýbajúce preklady: {{count}}",
+    missingHint:
+      "Zákazníci v týchto jazykoch uvidia text z iného jazyka. Stránku môžete zverejniť aj tak.",
+    themeDrops:
+      "Táto verzia nezobrazuje tieto sekcie úvodnej stránky: {{sections}}. Ich obsah zostane uložený.",
+    onlyHero: "Len hlavný banner",
+    wasHidden: "{{name}} (skryté)",
+    themeUnchecked: "Nepodarilo sa overiť, či táto verzia zobrazuje všetky sekcie úvodnej stránky.",
   },
   domains: {
     title: "Domény",
