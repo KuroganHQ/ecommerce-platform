@@ -164,6 +164,7 @@ services:
     environment:
       PAYU_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/payu
       TATRAPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/tatrapay
+      PAYPAL_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/paypal
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s

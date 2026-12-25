@@ -145,7 +145,7 @@ pub async fn list(
                 ModuleKind::Carrier(_) => true,
                 ModuleKind::Payu => payments.available(MethodKind::Payu),
                 ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
-                ModuleKind::Paypal => false,
+                ModuleKind::Paypal => payments.available(MethodKind::Paypal),
             },
             account_version,
             settings,
@@ -154,7 +154,7 @@ pub async fn list(
                     .tatrapay
                     .as_ref()
                     .and_then(|bank| bank.return_url()),
-                ModuleKind::Carrier(_) | ModuleKind::Payu => None,
+                ModuleKind::Carrier(_) | ModuleKind::Payu | ModuleKind::Paypal => None,
             }
             .map(str::to_owned),
         });

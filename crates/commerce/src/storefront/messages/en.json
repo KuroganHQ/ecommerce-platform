@@ -381,6 +381,7 @@
   "payment.stripe": "Online payment",
   "payment.payu": "PayU",
   "payment.tatrapay": "TatraPay",
+  "payment.paypal": "PayPal",
   "price.current": "Current price",
   "price.discount": "{percent}% off",
   "price.lowest_30_days": "Lowest price in the 30 days before the discount: {price}",

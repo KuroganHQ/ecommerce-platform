@@ -387,6 +387,7 @@ const methods: readonly Schemas["MethodKind"][] = [
   "stripe",
   "payu",
   "tatrapay",
+  "paypal",
   "bank_transfer",
   "cod",
   "fake",

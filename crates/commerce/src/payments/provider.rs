@@ -6,7 +6,7 @@ use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::events::{Message, Processed};
-use super::{MethodKind, Payments, RefundStatus, payu, stripe, tatrapay};
+use super::{MethodKind, Payments, RefundStatus, paypal, payu, stripe, tatrapay};
 use crate::money::Currency;
 use crate::storefront::messages;
 
@@ -15,12 +15,14 @@ pub enum ProviderKind {
     Stripe,
     Payu,
     Tatrapay,
+    Paypal,
 }
 
 pub(crate) enum Connection {
     Stripe(stripe::Connection),
     Payu(payu::connection::Connection),
     Tatrapay(tatrapay::connection::Connection),
+    Paypal(paypal::connection::Connection),
 }
 
 #[derive(Debug, Clone)]
@@ -72,6 +74,7 @@ impl MethodKind {
             Self::Stripe => Some(ProviderKind::Stripe),
             Self::Payu => Some(ProviderKind::Payu),
             Self::Tatrapay => Some(ProviderKind::Tatrapay),
+            Self::Paypal => Some(ProviderKind::Paypal),
             Self::BankTransfer | Self::Cod | Self::Fake => None,
         }
     }
@@ -90,7 +93,7 @@ impl MethodKind {
                 .map(|way| messages::text(locale, &super::name_key(self, Some(way))).to_owned())
                 .collect(),
             Some(ProviderKind::Tatrapay) => tatrapay::connection::banks(tx).await?,
-            Some(ProviderKind::Payu) | None => Vec::new(),
+            Some(ProviderKind::Payu | ProviderKind::Paypal) | None => Vec::new(),
         })
     }
 }
@@ -106,19 +109,25 @@ impl MethodKind {
             Self::Tatrapay | Self::BankTransfer | Self::Cod | Self::Fake if iban.is_some() => {
                 "bank"
             }
-            Self::Payu | Self::Tatrapay | Self::BankTransfer | Self::Cod | Self::Fake => "other",
+            Self::Payu
+            | Self::Tatrapay
+            | Self::Paypal
+            | Self::BankTransfer
+            | Self::Cod
+            | Self::Fake => "other",
         }
     }
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 3] = [Self::Stripe, Self::Payu, Self::Tatrapay];
+    pub const ALL: [Self; 4] = [Self::Stripe, Self::Payu, Self::Tatrapay, Self::Paypal];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
             Self::Payu => "payu",
             Self::Tatrapay => "tatrapay",
+            Self::Paypal => "paypal",
         }
     }
 
@@ -140,6 +149,7 @@ impl ProviderKind {
             Self::Stripe => "Stripe",
             Self::Payu => "PayU",
             Self::Tatrapay => "TatraPay",
+            Self::Paypal => "PayPal",
         }
     }
 
@@ -158,6 +168,9 @@ impl ProviderKind {
             Self::Tatrapay => tatrapay::connection::Connection::open(tx, payments)
                 .await?
                 .map(Connection::Tatrapay),
+            Self::Paypal => paypal::connection::Connection::open(tx, payments)
+                .await?
+                .map(Connection::Paypal),
         })
     }
 
@@ -169,7 +182,7 @@ impl ProviderKind {
         match self {
             Self::Stripe => stripe::tenant_of(db, account).await,
             Self::Payu => Ok(payu::events::tenant_of(account)),
-            Self::Tatrapay => Ok(account.parse().ok()),
+            Self::Tatrapay | Self::Paypal => Ok(account.parse().ok()),
         }
     }
 
@@ -181,7 +194,7 @@ impl ProviderKind {
         message: Message,
     ) -> Result<Message, Error> {
         match self {
-            Self::Stripe | Self::Tatrapay => Ok(message),
+            Self::Stripe | Self::Tatrapay | Self::Paypal => Ok(message),
             Self::Payu => payu::events::confirmed(db, payments, tenant, message).await,
         }
     }
@@ -195,6 +208,7 @@ impl ProviderKind {
             Self::Stripe => stripe::apply(tx, message).await,
             Self::Payu => payu::events::apply(tx, message).await,
             Self::Tatrapay => tatrapay::questions::apply(tx, message).await,
+            Self::Paypal => paypal::settle::apply(tx, message).await,
         }
     }
 }
@@ -211,6 +225,7 @@ impl Connection {
             Self::Stripe(c) => c.cancel(payment).await,
             Self::Payu(c) => c.cancel(payment, currency).await,
             Self::Tatrapay(c) => c.cancel(db, tenant, payment).await,
+            Self::Paypal(c) => paypal::settle::cancel(db, c, tenant, payment).await,
         }
     }
 
@@ -221,6 +236,9 @@ impl Connection {
             Self::Tatrapay(_) => Ok(Sent::Refused(
                 "TatraPay returns no money: send it from your bank".into(),
             )),
+            Self::Paypal(_) => Ok(Sent::Refused(
+                "refunds through PayPal are not possible yet".into(),
+            )),
         }
     }
 
@@ -228,7 +246,7 @@ impl Connection {
         match self {
             Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await,
             Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await,
-            Self::Tatrapay(_) => Ok(None),
+            Self::Tatrapay(_) | Self::Paypal(_) => Ok(None),
         }
     }
 }

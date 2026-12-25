@@ -104,7 +104,10 @@ function nameInChange(e: Entry): string | undefined {
   const id = e.entity_id ?? "";
   switch (e.entity) {
     case "payment_method": {
-      const kind = pick(["fake", "stripe", "payu", "tatrapay", "bank_transfer", "cod"], diff.kind);
+      const kind = pick(
+        ["fake", "stripe", "payu", "tatrapay", "paypal", "bank_transfer", "cod"],
+        diff.kind,
+      );
       return kind && t(`paymentKinds.${kind}`);
     }
     case "ad_platform": {

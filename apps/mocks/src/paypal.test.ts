@@ -9,6 +9,12 @@ interface Answer {
   id?: string;
   webhooks?: object[];
 }
+interface OrderAnswer {
+  id: string;
+  status: string;
+  details: { issue: string }[];
+  purchase_units: { payments: { captures: { status: string; amount: { value: string } }[] } }[];
+}
 const app = new Hono();
 paypalRoutes(app);
 
@@ -67,4 +73,52 @@ test("an app takes ten addresses, and one is full from the start", async () => {
     const refused = await hooks(bearer, "POST", "", url);
     expect([refused.status, refused.body.name]).toEqual([400, "WEBHOOK_NUMBER_LIMIT_EXCEEDED"]);
   }
+});
+
+test("money moves only by a capture, once, and only after the customer agreed", async () => {
+  const bearer = await tokenOf("orders");
+  const call = async (method: string, path: string, sent?: object, request = "") => {
+    const res = await app.request(`/paypal/v2/checkout/orders${path}`, {
+      method,
+      headers: { authorization: `Bearer ${bearer}`, "paypal-request-id": request },
+      ...(sent ? { body: JSON.stringify(sent) } : {}),
+    });
+    return { status: res.status, body: (await res.json()) as OrderAnswer };
+  };
+  const agree = async (id: string, does: string) => {
+    const body = new URLSearchParams({ does });
+    const page = `/paypal/checkoutnow?token=${id}`;
+    return (await app.request(page, { method: "POST", body })).headers.get("location");
+  };
+  const order = (value: string, currency_code = "EUR") => ({
+    purchase_units: [{ amount: { currency_code, value } }],
+    payment_source: {
+      paypal: {
+        experience_context: { return_url: "https://s.test/o/1", cancel_url: "https://s.test/o/1" },
+      },
+    },
+  });
+  expect((await call("POST", "", order("5.00", "HUF"), "h")).status).toBe(422);
+  const made = await call("POST", "", order("5.00"), "a");
+  const again = await call("POST", "", order("6.00"), "a");
+  expect([made.status, again.status, again.body]).toEqual([201, 200, made.body]);
+  const { id } = made.body;
+  const issue = async (at: string) =>
+    (await call("POST", `/${at}/capture`, {})).body.details[0]?.issue;
+  expect(await issue(id)).toBe("ORDER_NOT_APPROVED");
+  expect(await agree(id, "leave")).toBe(`https://s.test/o/1?token=${id}`);
+  expect(await agree(id, "pay")).toContain(`token=${id}&PayerID=`);
+  expect((await call("GET", `/${id}`)).body.status).toBe("APPROVED");
+  const taken = await call("POST", `/${id}/capture`, {});
+  const capture = taken.body.purchase_units[0]?.payments.captures[0];
+  expect([taken.status, capture?.status, capture?.amount.value]).toEqual([
+    201,
+    "COMPLETED",
+    "5.00",
+  ]);
+  expect(await issue(id)).toBe("ORDER_ALREADY_CAPTURED");
+  const refused = (await call("POST", "", order("5.00"), "b")).body.id;
+  await agree(refused, "decline");
+  expect(await issue(refused)).toBe("INSTRUMENT_DECLINED");
+  expect((await call("GET", `/${refused}`)).body.status).toBe("APPROVED");
 });

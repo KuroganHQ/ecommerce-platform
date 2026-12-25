@@ -97,6 +97,18 @@ fn settings_from(
     Ok(settings)
 }
 
+fn has_client_id(kind: ModuleKind) -> bool {
+    matches!(kind, ModuleKind::Tatrapay | ModuleKind::Paypal)
+}
+
+async fn every_payment_is_final(tx: &mut TenantTx, kind: ModuleKind) -> Result<(), Error> {
+    match kind {
+        ModuleKind::Tatrapay => tatrapay::connection::every_payment_is_final(tx).await,
+        ModuleKind::Paypal => paypal::connection::every_payment_is_final(tx).await,
+        ModuleKind::Carrier(_) | ModuleKind::Payu => Ok(()),
+    }
+}
+
 fn sealed_name(kind: ModuleKind) -> String {
     match kind {
         ModuleKind::Carrier(carrier) => format!("{carrier:?}"),
@@ -134,7 +146,7 @@ pub async fn configure(
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
-        Some(s) if reads_stored || !in_use.is_empty() || kind == ModuleKind::Tatrapay => {
+        Some(s) if reads_stored || !in_use.is_empty() || has_client_id(kind) => {
             s.open(tx.tenant_id(), carriers.secrets()?, kind)?
         }
         _ => Settings::default(),
@@ -154,8 +166,8 @@ pub async fn configure(
         return Err(payu::connection::in_use(payment));
     }
     let other_client = stored.0.get("client_id") != settings.0.get("client_id");
-    if kind == ModuleKind::Tatrapay && other_client {
-        tatrapay::connection::every_payment_is_final(tx).await?;
+    if other_client {
+        every_payment_is_final(tx, kind).await?;
     }
     let left = left_at_provider(tx, carriers, kind).await?;
     let same_app = |left: &paypal::Left| {
@@ -258,9 +270,7 @@ pub async fn remove(
     {
         return Err(payu::connection::in_use(payment));
     }
-    if kind == ModuleKind::Tatrapay {
-        tatrapay::connection::every_payment_is_final(tx).await?;
-    }
+    every_payment_is_final(tx, kind).await?;
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
         kind.as_str()

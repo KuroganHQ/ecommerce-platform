@@ -381,6 +381,7 @@
   "payment.stripe": "Online platba",
   "payment.payu": "PayU",
   "payment.tatrapay": "TatraPay",
+  "payment.paypal": "PayPal",
   "price.current": "Aktuální cena",
   "price.discount": "Sleva {percent} %",
   "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",

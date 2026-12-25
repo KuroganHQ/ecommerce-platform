@@ -35,6 +35,10 @@ impl Ctx {
         let order = self.order(placed.id).await;
         self.tatra
             .expects_the_question_of_an_opened_link(payment(&order));
+        if method == "paypal" {
+            let id = payment(&order)["provider_ref"].as_str().unwrap();
+            self.paypal.expects_a_question(id);
+        }
         let (status, body) = self.open_form(&placed, last_attempt(&order)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let order = self.order(placed.id).await;
@@ -101,7 +105,7 @@ async fn a_success_while_the_order_waits_pays_it_without_an_exception(db: PgPool
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_success_after_the_24_hours_is_a_late_payment(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let (placed, _) = c.order_with_open_form(method).await;
         c.sql(A_DAY_OVER, placed.id).await;
@@ -173,7 +177,7 @@ async fn paid_at_the_provider_when_we_ask_pays_the_order_once(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_success_between_the_answer_and_the_second_lock_wins(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let paid = c.says(provider, placed.id, News::Paid);
@@ -210,7 +214,7 @@ async fn two_workers_ask_once_and_expire_once(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn staff_cancel_while_the_provider_is_asked(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let staff = async {
@@ -229,7 +233,7 @@ async fn staff_cancel_while_the_provider_is_asked(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_crash_after_cancelled_is_repeated_and_ends_the_same(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let (placed, reference) = c.overdue(method).await;
         let never = std::future::pending::<()>();
@@ -452,7 +456,7 @@ async fn the_last_question_does_not_reach_past_the_24_hours(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let id = c.sell("bank_transfer").await;
         c.ask_for_more(id, &c.one_more()).await;
@@ -565,7 +569,7 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn staff_cancel_asks_once_and_cancels_in_any_case(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_cancel() {
         let c = provider.shop(&db, method).await;
         let mut asked = 0;
         for (trouble, paid) in [(None, false), (Some(Cancelling::Down), false), (None, true)] {

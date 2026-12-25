@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET authorized_at = now(), chosen_at = now()\n         WHERE id = $1 AND authorized_at IS NULL AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "602720d7ae17a997de56a90f36fb0cc810a273dad63ce91988612bedeb9f6d07"
+}

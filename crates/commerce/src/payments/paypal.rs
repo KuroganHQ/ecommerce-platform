@@ -1,9 +1,15 @@
-use std::collections::BTreeMap;
+pub(crate) mod connection;
+pub mod settle;
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use platform::Error;
 use reqwest::Method;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::capability;
@@ -91,11 +97,32 @@ pub struct Left {
     pub(crate) address: String,
 }
 
-#[derive(Debug, Clone)]
+type Tokens = HashMap<[u8; 32], (String, Instant)>;
+
+#[derive(Clone)]
 pub struct PayPal {
     http: reqwest::Client,
     api: String,
     notify_url: Option<String>,
+    tokens: Arc<Mutex<Tokens>>,
+}
+
+impl std::fmt::Debug for PayPal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct(NAME)
+            .field("api", &self.api)
+            .field("notify_url", &self.notify_url)
+            .finish_non_exhaustive()
+    }
+}
+
+fn part<'a>(account: &'a BTreeMap<String, String>, key: &str) -> &'a str {
+    account.get(key).map_or("", String::as_str)
+}
+
+fn account_key(account: &BTreeMap<String, String>) -> [u8; 32] {
+    let [id, secret] = [CLIENT_ID, CLIENT_SECRET].map(|key| part(account, key));
+    Sha256::digest(format!("{id}\0{secret}")).into()
 }
 
 fn unavailable(what: &str) -> Error {
@@ -114,7 +141,16 @@ impl PayPal {
             http,
             api: bare(api),
             notify_url: notify_url.map(bare),
+            tokens: Arc::default(),
         })
+    }
+
+    pub fn takes_payments(&self) -> bool {
+        self.notify_url.is_some()
+    }
+
+    fn livemode(&self) -> bool {
+        self.api == "https://api-m.paypal.com"
     }
 
     /// `known` is the ID of the address registered before.
@@ -173,7 +209,7 @@ impl PayPal {
             "url": format!("{shop}/{}", secret.token),
             "event_types": EVENTS.map(|name| json!({ "name": name })),
         });
-        let made = self.call(token, Method::POST, WEBHOOKS, Some(address));
+        let made = self.call(token, Method::POST, WEBHOOKS, Some(("", &address)));
         let (status, body) = made.await?;
         match (status, body["id"].as_str()) {
             (200 | 201, Some(id)) => Ok(Checked::Passed(Some(Address {
@@ -210,20 +246,46 @@ impl PayPal {
             .is_ok()
     }
 
+    async fn kept_token(
+        &self,
+        account: &BTreeMap<String, String>,
+    ) -> Result<Option<String>, Error> {
+        let key = account_key(account);
+        if let Ok(tokens) = self.tokens.lock()
+            && let Some((token, until)) = tokens.get(&key)
+            && *until > Instant::now()
+        {
+            return Ok(Some(token.clone()));
+        }
+        self.token(account).await
+    }
+
+    fn forget_token(&self, account: &BTreeMap<String, String>) {
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.remove(&account_key(account));
+        }
+    }
+
     async fn token(&self, account: &BTreeMap<String, String>) -> Result<Option<String>, Error> {
-        let part = |key| account.get(key).map_or("", String::as_str);
         let url = format!("{}/v1/oauth2/token", self.api);
         let request = self
             .http
             .post(url)
-            .basic_auth(part(CLIENT_ID), Some(part(CLIENT_SECRET)))
+            .basic_auth(part(account, CLIENT_ID), Some(part(account, CLIENT_SECRET)))
             .form(&[("grant_type", "client_credentials")]);
         let (status, body) = answer(request).await?;
-        match (status, body["access_token"].as_str()) {
-            (200, Some(token)) => Ok(Some(token.to_owned())),
-            (400 | 401 | 403, _) => Ok(None),
-            _ => Err(unavailable(&format!("HTTP {status} for a token"))),
+        let token = match (status, body["access_token"].as_str()) {
+            (200, Some(token)) => token.to_owned(),
+            (400 | 401 | 403, _) => return Ok(None),
+            _ => return Err(unavailable(&format!("HTTP {status} for a token"))),
+        };
+        let seconds = body["expires_in"].as_u64().unwrap_or(0).min(86_400);
+        let until = Instant::now() + Duration::from_secs(seconds.saturating_sub(60));
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.retain(|_, (_, until)| *until > Instant::now());
+            tokens.insert(account_key(account), (token.clone(), until));
         }
+        Ok(Some(token))
     }
 
     async fn call(
@@ -231,12 +293,14 @@ impl PayPal {
         token: &str,
         method: Method,
         path: &str,
-        body: Option<Value>,
+        sent: Option<(&str, &Value)>,
     ) -> Result<(u16, Value), Error> {
         let request = self.http.request(method, format!("{}{path}", self.api));
-        let request = request.bearer_auth(token);
-        answer(match body {
-            Some(body) => request.json(&body),
+        let request = request
+            .bearer_auth(token)
+            .header("Prefer", "return=representation");
+        answer(match sent {
+            Some((once, body)) => request.header("PayPal-Request-Id", once).json(body),
             None => request,
         })
         .await

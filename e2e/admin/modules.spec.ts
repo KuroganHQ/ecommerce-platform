@@ -1308,6 +1308,18 @@ test("a shop sets up PayPal by keyboard, and disconnecting says what may stay th
   await expect(stays).toHaveCount(0);
 });
 
+test("once customers can pay with PayPal, its row no longer says they cannot", async ({ page }) => {
+  await open(page, {
+    before: ({ paypal }) => {
+      paypal.open_to_customers = true;
+    },
+  });
+  const paypal = row(page, "PayPal");
+  await expect(paypal).toContainText("not tried with a real PayPal account yet");
+  await expect(paypal).toContainText("Countries: Czechia, Poland, Slovakia.");
+  await expect(paypal).not.toContainText("cannot choose PayPal yet");
+});
+
 test("PayPal tells refused keys from an app without room for our address", async ({ page }) => {
   await open(page);
   const paypal = row(page, "PayPal");

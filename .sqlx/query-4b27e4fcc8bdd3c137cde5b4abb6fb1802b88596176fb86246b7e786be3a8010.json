@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts\n               WHERE method = 'paypal' AND provider_ref IS NOT NULL AND final_at IS NULL\n                 AND (status = 'pending' OR (capture_asked_at IS NOT NULL\n                                             AND ask_at IS NOT NULL))) AS \"open!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4b27e4fcc8bdd3c137cde5b4abb6fb1802b88596176fb86246b7e786be3a8010"
+}
