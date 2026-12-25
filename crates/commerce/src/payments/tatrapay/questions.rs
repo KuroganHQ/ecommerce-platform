@@ -104,7 +104,7 @@ pub(super) async fn heard(
     let chosen_at = a.chosen_at.or((seen != State::New).then(Utc::now));
     let next = next_question(a.created_at, chosen_at).map(|wait| Utc::now() + wait);
     let known = sqlx::query!(
-        r#"UPDATE payment_attempts SET asked_at = now(), chosen_at = $2,
+        r#"UPDATE payment_attempts SET asked_at = now(), chosen_at = coalesce(chosen_at, $2),
                authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())
                                     ELSE authorized_at END,
                ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END
