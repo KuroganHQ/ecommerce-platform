@@ -135,6 +135,7 @@ test("cash is taken in the money of the country, by cash or card", async () => {
   };
   const cash = { amountCents: 129900, currency: "CZK", payment: "CashOrCard" };
   expect(await paying(cash)).toEqual([200, undefined]);
+  expect((await call("GET", "_parcels")).body.at(-1).cash).toEqual(cash);
   const wrong = [400, "0 -> services -> cashOnDelivery"];
   expect(await paying({ ...cash, currency: "EUR" })).toEqual(wrong);
   expect(await paying({ ...cash, payment: "Cash" })).toEqual(wrong);

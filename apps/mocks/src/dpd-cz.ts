@@ -17,6 +17,7 @@ interface Parcel {
   lines: string;
   isPrinted: boolean;
   events: object[];
+  cash: unknown;
 }
 const parcels = new Map<string, Parcel>();
 let nextId = 1;
@@ -109,6 +110,7 @@ async function create(c: Context) {
         lines: printedLines(record(shipment.receiver)),
         isPrinted: false,
         events: [],
+        cash: record(shipment.services).cashOnDelivery ?? null,
       };
       parcels.set(parcel.number, parcel);
       return {
