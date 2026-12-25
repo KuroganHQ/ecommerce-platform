@@ -29,7 +29,16 @@ impl Ctx {
         let secrets = Arc::new(SecretBox::new(&[5; 32]));
         let nowhere = || "http://127.0.0.1:1/x".to_owned();
         let sealed = Some(secrets.clone());
-        let carriers = Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), sealed).unwrap();
+        let carriers = Carriers::new(
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            sealed,
+        )
+        .unwrap();
         let mut tx = self.tx().await;
         let kind = ModuleKind::Tatrapay;
         accounts::configure(&mut tx, &carriers, "t", kind, None, account("l7demo"))
