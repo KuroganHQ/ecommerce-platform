@@ -543,6 +543,10 @@ async fn what_does_not_fit_on_the_label_is_named_and_never_sent(db: PgPool) {
             "dpd_street_refused",
         ),
         (
+            "UPDATE order_addresses SET street = 'Dlhá 12, zadný vchod cez dvorček, byt 1234'",
+            "dpd_street_refused",
+        ),
+        (
             "UPDATE order_addresses SET street = 'Dlouhá 12, byt 4, zadní vchod přes dvůr, zvonek Novák'",
             "dpd_street_refused",
         ),
