@@ -1,4 +1,4 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { expectAccessible } from "./support";
 
 type Change = {
@@ -96,6 +96,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     posts: [] as { key?: string; shop?: string; body: Record<string, unknown> }[],
     drops: [] as { edit: string; shop?: string }[],
     retries: [] as string[],
+    reads: 0,
     made: new Map<string, unknown>(),
     refuse: undefined as Answer | undefined,
     refuseAction: undefined as Answer | undefined,
@@ -341,6 +342,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     if (!action) {
       await state.details;
       if (state.broken) return send(problem(500, "internal"));
+      state.reads += 1;
       return ok(view(order));
     }
     if (action === "edits/preview") {
@@ -1019,6 +1021,115 @@ test("money that comes too late for an unpaid order nobody changed reads as befo
   };
   await follow(page, "/orders/o1");
   await expect(page.getByRole("main")).toContainText("came after the order was cancelled");
+});
+
+async function typeThroughReload(
+  page: Page,
+  server: Awaited<ReturnType<typeof open>>,
+  field: Locator,
+  text: string,
+) {
+  await field.fill("");
+  await field.pressSequentially(text.slice(0, 1));
+  const before = server.reads;
+  server.order.events = [...server.order.events, event("note", { note: `n${before}` })];
+  for (const item of server.order.items) item.unit += 100;
+  await page.clock.runFor(16_000);
+  await expect.poll(() => server.reads).toBeGreaterThan(before);
+  await expect(page.getByText(`n${before}`, { exact: true })).toBeAttached();
+  await expect(field).toBeFocused();
+  await page.keyboard.type(text.slice(1));
+  await expect(field).toHaveValue(text);
+}
+
+test("typing goes on while the order is loaded again", async ({ page }) => {
+  await page.clock.install();
+  const server = await openWaiting(page);
+  server.order.method = "bank_transfer";
+  for (const item of server.order.items) item.quantity = 30;
+  server.order.more = { actions: { refund: true, cancel: true } };
+  await page.reload();
+  await typeThroughReload(page, server, page.getByLabel("Note", { exact: true }), "Call Jana");
+  const asked = page.getByRole("dialog");
+  const more = async (name: string) => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await more("Cancel order");
+  await typeThroughReload(
+    page,
+    server,
+    asked.getByLabel("Refund IBAN"),
+    "CZ5508000000001234567899",
+  );
+  await asked.getByRole("button", { name: "Keep the order" }).click();
+  await more("Refund");
+  await typeThroughReload(page, server, asked.getByLabel(/^Shirt/), "12");
+  await typeThroughReload(
+    page,
+    server,
+    asked.getByLabel("Refund IBAN"),
+    "CZ5508000000001234567899",
+  );
+});
+
+test("a refund stays about the items staff see when the order changes meanwhile", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const server = await openWaiting(page);
+  server.order.more = { actions: { refund: true } };
+  const asked: { lines?: unknown }[] = [];
+  await page.route("**/refunds/preview", async (route) => {
+    if (route.request().method() === "POST") asked.push(route.request().postDataJSON());
+    await route.fallback();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Refund", exact: true }).click();
+  const hoodie = page.getByRole("dialog").getByLabel(/^Hoodie/);
+  await hoodie.fill("1");
+  server.order.items = [
+    { id: "o1-cap", sku: "CAP-1", name: "Cap", quantity: 1, unit: 15_000 },
+    ...server.order.items,
+  ];
+  server.order.waiting = undefined;
+  await page.clock.runFor(16_000);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(hoodie).toHaveValue("1");
+  await page.getByRole("dialog").getByLabel("Reason").fill("Broken");
+  await page.clock.runFor(1_000);
+  await expect
+    .poll(() => asked.at(-1)?.lines)
+    .toEqual([{ order_line_id: "o1-hoodie", quantity: 1 }]);
+});
+
+test("typing goes on in the dialog when a colleague's change starts to wait", async ({ page }) => {
+  await page.clock.install();
+  const server = await open(page);
+  server.order.method = "bank_transfer";
+  for (const item of server.order.items) item.quantity = 30;
+  server.order.more = {
+    invoices: [
+      {
+        id: "i1",
+        kind: "invoice",
+        number: "F-77",
+        issued_on: "2026-12-20",
+        total: money(70_000),
+        pdf_ready: false,
+      },
+    ],
+  };
+  await page.reload();
+  await change(page);
+  await typeThroughReload(page, server, quantity(page, "Shirt"), "12");
+  const iban = dialog(page).getByLabel("Refund IBAN");
+  await expect(iban).toBeVisible();
+  await typeThroughReload(page, server, iban, "CZ5508000000001234567899");
+  await dialog(page).getByRole("searchbox").fill("");
+  server.order.waiting = waits();
+  await typeThroughReload(page, server, dialog(page).getByRole("searchbox"), "Cap");
 });
 
 test("a bank transfer asks for the account, and a refused one is named there", async ({ page }) => {
