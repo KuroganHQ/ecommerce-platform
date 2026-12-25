@@ -18,6 +18,7 @@ interface Shipment {
   createdAt: number;
   expiresAt: number;
   paidAt: number | null;
+  payments: number;
   cod: number | null;
   insurance: number | null;
   stuck: boolean;
@@ -98,7 +99,7 @@ function view(s: Shipment) {
     reference: s.reference,
     selected_offer: ready ? offer : null,
     offers: ready ? [offer] : [],
-    transactions: s.paidAt === null ? [] : [{ status: paid ? "success" : "initiated" }],
+    transactions: paid ? Array(s.payments).fill({ status: "success" }) : [],
     created_at: new Date(s.createdAt).toISOString(),
   };
 }
@@ -119,6 +120,7 @@ async function create(c: Context) {
     createdAt: now,
     expiresAt: now + STEP_MS + OFFER_MS,
     paidAt: body.only_choice_of_offer === true ? null : now,
+    payments: body.only_choice_of_offer === true ? 0 : 1,
     cod: body.cod ? Number(record(body.cod).amount) : null,
     insurance: body.insurance ? Number(record(body.insurance).amount) : null,
     stuck: Boolean(body.cod) && !bankAccount,
@@ -132,10 +134,11 @@ async function create(c: Context) {
 async function buy(c: Context, s: Shipment) {
   const { offer_id } = record(await c.req.json().catch(() => null));
   const offer = view(s).selected_offer;
-  if (!offer || offer.id !== offer_id || s.paidAt !== null)
+  if (!offer || offer.id !== offer_id || offer.status === "bought")
     return problem(c, 400, "offer_unavailable");
   if (offer.status === "expired") return problem(c, 400, "offer_expired");
-  s.paidAt = Date.now();
+  s.paidAt ??= Date.now();
+  s.payments += 1;
   return c.json(view(s));
 }
 

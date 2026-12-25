@@ -25,6 +25,7 @@ enum Next {
 struct Shipment {
     reference: String,
     paid: bool,
+    payments: usize,
     expired: bool,
     views_still_unpaid: usize,
     initiated: bool,
@@ -75,6 +76,7 @@ impl InPost {
             let new = Shipment {
                 reference: body["reference"].as_str().unwrap().to_owned(),
                 paid: body["only_choice_of_offer"] != true,
+                payments: 0,
                 expired: false,
                 views_still_unpaid: 0,
                 initiated: false,
@@ -91,12 +93,13 @@ impl InPost {
             return refused(StatusCode::NOT_FOUND, "resource_not_found");
         };
         match operation {
-            "buy" if s.paid || body["offer_id"] != id + 1000 => {
+            "buy" if s.paid && s.views_still_unpaid == 0 || body["offer_id"] != id + 1000 => {
                 refused(StatusCode::BAD_REQUEST, "offer_unavailable")
             }
             "buy" if s.expired => refused(StatusCode::BAD_REQUEST, "offer_expired"),
             "buy" => {
                 s.paid = true;
+                s.payments += 1;
                 axum::Json(self.view(id)).into_response()
             }
             "label" if s.paid => format!("%PDF {id}").into_response(),
@@ -410,7 +413,9 @@ impl Ctx {
         assert_eq!(live.len(), 1, "{detail}");
         assert_eq!(live[0]["status"], "label_created");
         let paid = self.paid();
-        assert_eq!(paid.len(), 1, "paid once at InPost");
+        assert_eq!(paid.len(), 1, "one paid parcel at InPost");
+        let payments = self.inpost.lock().unwrap().shipments[&paid[0]].payments;
+        assert_eq!(payments, 1, "paid once");
         assert_eq!(live[0]["carrier_ref"], json!(paid[0].to_string()));
         assert_eq!(live[0]["tracking_number"], format!("6200{}", paid[0]));
         live[0].clone()
@@ -434,16 +439,48 @@ async fn a_lost_answer_never_pays_for_two_parcels(db: PgPool) {
     assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
     assert!(c.paid().is_empty(), "creating costs nothing");
     c.next("buy", Next::RequestLost);
-    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "2"));
+    c.shipment(2, |s| s.expired = true);
     c.next("buy", Next::AnswerLost);
-    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
-    assert_eq!(c.paid().len(), 1, "InPost took the purchase");
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "3"));
+    assert_eq!(c.paid(), [3], "InPost took the purchase");
     c.next("label", Next::AnswerLost);
     assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_of_one_paid_parcel(&id).await;
-    assert_eq!((c.calls("create"), c.calls("buy")), (2, 2));
+    assert_eq!((c.calls("create"), c.calls("buy")), (3, 2));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_purchase_whose_answer_is_lost_is_never_sent_again(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("buy", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.shipment(1, |s| s.views_still_unpaid = 2);
+    c.next("show", Next::AnswerLost);
+    let unknown = c.label(&path).await;
+    assert_eq!(about_parcel(&unknown), ("carrier_state_unknown", "1"));
+    c.run("UPDATE shipments SET carrier_status = NULL, updated_at = now() - interval '1 hour'")
+        .await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_never_offered_for_sale_is_bought_by_the_next_click(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.next("show", Next::AnswerLost);
+    assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    c.one_label_of_one_paid_parcel(&id).await;
+    assert_eq!((c.calls("create"), c.calls("buy")), (1, 1));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -451,7 +488,7 @@ async fn a_purchase_inpost_shows_late_is_not_made_again(db: PgPool) {
     let (c, id, path) = Ctx::ready(db).await;
     c.next("buy", Next::AnswerLost);
     c.label(&path).await;
-    c.shipment(1, |s| s.views_still_unpaid = 1);
+    c.shipment(1, |s| s.views_still_unpaid = 2);
     let made = c.label(&path).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     c.one_label_of_one_paid_parcel(&id).await;

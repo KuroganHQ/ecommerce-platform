@@ -55,12 +55,28 @@ test("a shipment waits unpaid until its offer is bought, and is paid once", asyn
   const { status, selected_offer: offer, tracking_number } = await show(id);
   expect([status, tracking_number]).toEqual(["offer_selected", null]);
   expect((await call("GET", `v1/shipments/${id}/label`)).body.error).toBe("invalid_action");
-  expect((await buy(id, offer.id)).body.transactions).toEqual([{ status: "initiated" }]);
-  expect((await buy(id, offer.id)).body.error).toBe("offer_unavailable");
+  expect((await buy(id, offer.id)).body).toMatchObject({
+    status: "offer_selected",
+    transactions: [],
+  });
   later();
-  expect((await show(id)).status).toBe("confirmed");
+  expect(await show(id)).toMatchObject({
+    status: "confirmed",
+    transactions: [{ status: "success" }],
+  });
+  expect((await buy(id, offer.id)).body.error).toBe("offer_unavailable");
   expect((await call("GET", `v1/shipments/${id}/label`)).text).toContain("%PDF");
   expect((await call("DELETE", `v1/shipments/${id}`)).body.error).toBe("invalid_action");
+});
+
+test("a second purchase before the first one shows is paid as well", async () => {
+  const id = await create();
+  later();
+  const { selected_offer: offer } = await show(id);
+  await buy(id, offer.id);
+  await buy(id, offer.id);
+  later();
+  expect((await show(id)).transactions).toHaveLength(2);
 });
 
 test("without the flag InPost pays by itself", async () => {
