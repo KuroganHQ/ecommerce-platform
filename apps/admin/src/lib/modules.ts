@@ -51,17 +51,20 @@ const WHEN_IT_SELLS: Record<string, string> = {
   offDesc: "open_offDesc",
 };
 
-const REFUSED_FOR: Record<string, string> = {
+const EACH_PROVIDERS_OWN = ["result_passed", "result_refused", "advice_refused"];
+const WORDS_OF_PARTS: Record<string, string> = {
   BANK_TRANSFER: "no_transfers",
   ADDRESSES: "no_room",
+  API_RIGHTS: "no_rights",
+  GOID: "wrong_goid",
+  GOID_NOT_PROVED: "goid_not_proved",
 };
-
-const EACH_PROVIDERS_OWN = ["result_passed", "result_refused", "advice_refused"];
 
 export const say = (m: Module, key: string, params?: Record<string, string>) => {
   if (m.group !== "payment") return t(`modules.${key}` as TextKey, params);
   if (EACH_PROVIDERS_OWN.includes(key)) {
-    const own = key.replace("refused", REFUSED_FOR[m.check?.part ?? ""] ?? "refused");
+    const words = WORDS_OF_PARTS[m.check?.part ?? ""];
+    const own = words ? key.replace(/passed|refused/, words) : key;
     return t(`modules.${m.key}_${own}` as TextKey, params);
   }
   const said = (sells(m) && WHEN_IT_SELLS[key]) || key;

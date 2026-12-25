@@ -19,6 +19,7 @@ pub mod besteron;
 pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
+pub mod gopay;
 mod lzma;
 pub mod paypal;
 pub mod payu;
@@ -173,6 +174,7 @@ pub struct Payments {
     pub tatrapay: Option<tatrapay::TatraPay>,
     pub paypal: Option<paypal::PayPal>,
     pub besteron: Option<besteron::Besteron>,
+    pub gopay: Option<gopay::GoPay>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -186,6 +188,7 @@ impl std::fmt::Debug for Payments {
             .field("tatrapay", &self.tatrapay)
             .field("paypal", &self.paypal)
             .field("besteron", &self.besteron)
+            .field("gopay", &self.gopay)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }

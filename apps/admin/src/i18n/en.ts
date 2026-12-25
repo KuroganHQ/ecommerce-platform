@@ -5479,12 +5479,12 @@ export const en = {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
     adminOnly:
-      "Only owners and admins can set up carriers, PayU, TatraPay, PayPal and Besteron and switch them on or off.",
+      "Only owners and admins can set up carriers, PayU, TatraPay, PayPal, Besteron and GoPay and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
     paymentsDesc:
-      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay, PayPal and Besteron right here.",
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay, PayPal, Besteron and GoPay right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5677,6 +5677,29 @@ export const en = {
       "PayPal tells us about payments at an address it keeps in your app. One app takes 10 and yours is full. Delete one you do not need under Webhooks in the app, or create a new app for this shop. Then check the connection again.",
     paypal_address_left:
       "The account is deleted here. PayPal did not confirm that it removed our address, so it may still be in your app at PayPal under Webhooks. It does no harm, and you can delete it there.",
+    gopay_name: "GoPay",
+    gopay_about:
+      "Payment by card, wallet, QR code or from a bank account, on GoPay's page. Customers see there exactly the payment methods you have enabled at GoPay. You need a contract with GoPay. Customers cannot choose GoPay yet: for now you can set up your account here and check it. It was built from GoPay's documents and no payment was ever made with it.",
+    gopay_goid_label: "GoID",
+    gopay_goid_help:
+      "Digits only. The number of your e-shop at GoPay. You got it from GoPay together with the two values below.",
+    gopay_client_id_label: "Client ID",
+    gopay_client_id_help: "You got it from GoPay. It has to be enabled for GoPay's API v4.",
+    gopay_client_secret_label: "Client Secret",
+    gopay_client_secret_help: "You got it from GoPay together with the Client ID.",
+    gopay_result_passed:
+      "{{carrier}} accepts this account (checked {{date}}). It does not tell us which payment methods and currencies you have enabled there.",
+    gopay_result_goid_not_proved:
+      "{{carrier}} accepts the Client ID and the Client Secret (checked {{date}}). Whether the GoID is right could not be found out, so compare it with what GoPay sent you.",
+    gopay_result_refused: "{{carrier}} refused the Client ID or the Client Secret ({{date}})",
+    gopay_advice_refused:
+      "Choose Change the account, copy both values again exactly as GoPay sent them, and save. If they are right, ask GoPay whether they work with its API v4: older keys may not.",
+    gopay_result_wrong_goid: "{{carrier}} does not know this GoID under your Client ID ({{date}})",
+    gopay_advice_wrong_goid:
+      "Choose Change the account, copy the GoID again exactly as GoPay sent it, and save.",
+    gopay_result_no_rights: "{{carrier}} accepts the keys, but not for payments ({{date}})",
+    gopay_advice_no_rights:
+      "Ask GoPay to allow your Client ID to create and read payments in its API v4. Then check the connection again.",
     pay_result_none: "Nobody has checked this account with {{carrier}} yet.",
     payu_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
     pay_result_unreachable: "{{carrier}} could not be reached ({{date}})",

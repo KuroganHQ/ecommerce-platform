@@ -6144,7 +6144,8 @@ export interface components {
             /**
              * @description The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
              *     when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
-             *     ours, or one of Besteron's keys.
+             *     ours, one of Besteron's keys. GoPay: `API_RIGHTS`, `GOID`, or `GOID_NOT_PROVED` when the
+             *     rest passed.
              */
             part?: string | null;
             result: components["schemas"]["CheckResult"];

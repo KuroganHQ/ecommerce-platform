@@ -215,7 +215,7 @@ export interface Sentence {
   detail: string | undefined;
 }
 
-const PAYMENT_PROVIDERS = ["payu", "tatrapay", "paypal", "besteron"];
+const PAYMENT_PROVIDERS = ["payu", "tatrapay", "paypal", "besteron", "gopay"];
 
 function deed(e: Entry): string | undefined {
   const diff = fields(e.diff);

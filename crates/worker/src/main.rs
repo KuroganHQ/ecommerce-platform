@@ -192,6 +192,9 @@ fn fulfillment(
                     .as_ref()
                     .map(|url| url.as_str()),
             )?),
+            gopay: Some(commerce::payments::gopay::GoPay::new(
+                payments.gopay_api_url.as_str(),
+            )?),
             payu: Some(commerce::payments::payu::PayU::new(
                 payments.payu_api_url.as_str(),
                 payments.payu_notify_url.as_ref().map(|url| url.as_str()),

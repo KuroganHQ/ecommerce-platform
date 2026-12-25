@@ -691,6 +691,9 @@ pub struct PaymentsConfig {
     /// `BESTERON_NOTIFY_URL`: the public address of `/webhooks/besteron`. Unset: nobody can pay
     /// with Besteron.
     pub besteron_notify_url: Option<Url>,
+    /// `GOPAY_API_URL`: GoPay Payments API v4 (`https://gate.gopay.com/gp-gw/api/4.0`, the
+    /// local mock in compose).
+    pub gopay_api_url: Url,
 }
 
 impl PaymentsConfig {
@@ -714,6 +717,7 @@ impl PaymentsConfig {
             "https://api.tatrabanka.sk/tatrapayplus/production",
         )?;
         let paypal_api_url = or("PAYPAL_API_URL", "https://api-m.paypal.com/")?;
+        let gopay_api_url = or("GOPAY_API_URL", "https://gate.gopay.com/gp-gw/api/4.0")?;
         let public = |name| match get(lookup, name) {
             None => Ok(None),
             Some(_) => match url(lookup, name)? {
@@ -798,6 +802,7 @@ impl PaymentsConfig {
             paypal_notify_url,
             besteron_api_url,
             besteron_notify_url,
+            gopay_api_url,
         })
     }
 }
@@ -914,6 +919,10 @@ mod tests {
         );
         assert_eq!(none.paypal_api_url.as_str(), "https://api-m.paypal.com/");
         assert_eq!(none.paypal_notify_url, None, "nobody can pay with PayPal");
+        assert_eq!(
+            none.gopay_api_url.as_str(),
+            "https://gate.gopay.com/gp-gw/api/4.0"
+        );
         for (address, env, starts) in [
             ("https://api.shop.example/webhooks/payu", AppEnv::Prod, true),
             ("http://api.shop.example/webhooks/payu", AppEnv::Prod, false),

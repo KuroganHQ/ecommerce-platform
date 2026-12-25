@@ -28,6 +28,7 @@ mod feeds;
 mod flows;
 mod gls;
 mod gls_points;
+mod gopay_module;
 mod home;
 mod http;
 mod inpost;

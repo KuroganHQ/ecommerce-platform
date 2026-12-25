@@ -5438,12 +5438,12 @@ export const cs: Dictionary = {
     title: "Dopravci a platby",
     description: "Co může obchod nabídnout v pokladně a jestli to běží.",
     adminOnly:
-      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay, PayPal a Besteron může jen vlastník nebo administrátor.",
+      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay, PayPal, Besteron a GoPay může jen vlastník nebo administrátor.",
     carriers: "Dopravci",
     carriersDesc: "Nastavte svůj účet u dopravce, ověřte ho a dopravce zapněte.",
     payments: "Platební metody",
     paymentsDesc:
-      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay, PayPal a Besteron přímo tady.",
+      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay, PayPal, Besteron a GoPay přímo tady.",
     paymentSettings: "Nastavení plateb",
     stripeOffers: "Co nabízí váš účet Stripe",
     offer_offered: "Nabízí se",
@@ -5633,6 +5633,29 @@ export const cs: Dictionary = {
       "O platbách nám PayPal píše na adresu, kterou má uloženou ve vaší aplikaci. Do jedné se jich vejde 10 a ta vaše je plná. Smažte v ní v části Webhooks adresu, kterou nepotřebujete, nebo pro tento obchod vytvořte novou aplikaci. Pak připojení ověřte znovu.",
     paypal_address_left:
       "Tady je účet smazaný. PayPal nepotvrdil, že odebral naši adresu, takže možná zůstala ve vaší aplikaci v PayPalu v části Webhooks. Ničemu nevadí a můžete ji tam smazat.",
+    gopay_name: "GoPay",
+    gopay_about:
+      "Platba kartou, peněženkou, QR kódem nebo z bankovního účtu na stránce GoPay. Zákazníci tam uvidí přesně ty platební metody, které máte u GoPay povolené. Potřebujete smlouvu s GoPay. Zákazníci si GoPay zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Napojení vzniklo podle dokumentace GoPay a žádná platba přes něj ještě neproběhla.",
+    gopay_goid_label: "GoID",
+    gopay_goid_help:
+      "Jen číslice. Číslo vašeho e-shopu u GoPay. Dostali jste ho od GoPay spolu se dvěma hodnotami níže.",
+    gopay_client_id_label: "ID klienta (Client ID)",
+    gopay_client_id_help: "Dostali jste ho od GoPay. Musí být povolené pro GoPay API v4.",
+    gopay_client_secret_label: "Tajný klíč klienta (Client Secret)",
+    gopay_client_secret_help: "Dostali jste ho od GoPay spolu s Client ID.",
+    gopay_result_passed:
+      "{{carrier}} tento účet přijímá (ověřeno {{date}}). Neřekne nám, které platební metody a měny tam máte povolené.",
+    gopay_result_goid_not_proved:
+      "{{carrier}} přijímá Client ID i Client Secret (ověřeno {{date}}). Jestli je správné i GoID, se zjistit nedalo, proto ho porovnejte s tím, co vám GoPay poslala.",
+    gopay_result_refused: "{{carrier}}: Client ID nebo Client Secret byl odmítnut ({{date}})",
+    gopay_advice_refused:
+      "Zvolte Změnit účet, zkopírujte obě hodnoty znovu přesně tak, jak vám je GoPay poslala, a uložte. Pokud jsou správné, zeptejte se GoPay, jestli fungují v API v4: starší klíče nemusí.",
+    gopay_result_wrong_goid: "{{carrier}} pod vaším Client ID toto GoID nezná ({{date}})",
+    gopay_advice_wrong_goid:
+      "Zvolte Změnit účet, zkopírujte GoID znovu přesně tak, jak vám ho GoPay poslala, a uložte.",
+    gopay_result_no_rights: "{{carrier}}: klíče jsou platné, ale ne pro platby ({{date}})",
+    gopay_advice_no_rights:
+      "Požádejte GoPay, aby vašemu Client ID povolila zakládat a číst platby v API v4. Potom ověřte připojení znovu.",
     pay_result_none: "{{carrier}}: účet zatím nikdo neověřil",
     payu_result_refused: "{{carrier}}: platební místo pro {{part}} bylo odmítnuto ({{date}})",
     pay_result_unreachable: "{{carrier}} neodpovídá ({{date}})",
