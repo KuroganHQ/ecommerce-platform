@@ -1101,7 +1101,7 @@ async fn write(
     }
     move_stock(tx, id, &p.old, &p.edit.items).await?;
     let refunds = take_effect(tx, p, id, shown, actor, iban.clone(), now).await?;
-    tell_customer(tx, p, ctx, id, shown, iban).await?;
+    tell_customer(tx, p, ctx, id, shown, &refunds, iban).await?;
     Ok(refunds)
 }
 
@@ -1462,6 +1462,7 @@ async fn tell_customer(
     ctx: &Context,
     edit_id: Uuid,
     shown: &OrderEditPreview,
+    refunds: &[Uuid],
     iban: Option<String>,
 ) -> Result<(), Error> {
     let order_id = p.order.id;
@@ -1471,10 +1472,11 @@ async fn tell_customer(
         o.payment.status,
         PaymentStatus::Unpaid | PaymentStatus::Failed
     );
+    let way_back = refunds::way_back(tx, refunds, iban.as_deref()).await?;
     let refund = shown.refund.as_ref().map(|back| {
         let amount = Money::new(back.amount_minor, o.currency).format(Locale::from_tag(&o.locale));
         json!({ "amount": amount, "iban": iban.as_deref().unwrap_or_default(),
-                "method": method.refunded_to(iban.as_deref(), o.payment.paid_with.as_deref()) })
+                "method": way_back })
     });
     let pays_online = unpaid && method.is_online();
     let token = if pays_online {

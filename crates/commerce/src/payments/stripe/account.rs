@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::client::Stripe;
+use super::hosts::hosts_job;
 use super::simulator::simulate_account;
 use crate::audit;
 use crate::money::Currency;
@@ -63,6 +64,7 @@ pub async fn account(tx: &mut TenantTx) -> Result<Option<StripeAccount>, Error> 
 
 /// The account's state from a Stripe account object (API response or `account.updated`).
 pub(super) async fn store_account_state(tx: &mut TenantTx, object: &Value) -> Result<(), Error> {
+    let before = account(tx).await?.is_some_and(|a| a.ready);
     let card = object
         .pointer("/capabilities/card_payments")
         .and_then(Value::as_str)
@@ -95,6 +97,10 @@ pub(super) async fn store_account_state(tx: &mut TenantTx, object: &Value) -> Re
     )
     .execute(&mut **tx)
     .await?;
+    if !before && account(tx).await?.is_some_and(|a| a.ready) {
+        let job = hosts_job(tx.tenant_id());
+        platform::queue::enqueue(&mut **tx, &job).await?;
+    }
     Ok(())
 }
 

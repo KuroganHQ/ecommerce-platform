@@ -11,7 +11,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, Placed, last_attempt, setup};
+use crate::order_edits::{Ctx, Placed, last_attempt, line_id, setup};
+use crate::paid_order_edits::without;
 
 async fn with_keys(db: PgPool) -> Ctx {
     let mut c = setup(db).await;
@@ -235,6 +236,51 @@ async fn a_refund_of_a_bank_payment_ends_later_and_its_mail_names_the_account(db
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn mails_name_the_way_back_of_the_payments_that_are_refunded(db: PgPool) {
+    let c = setup(db).await;
+    let (card, account, mixed) = ("na kartu", "bankovní účet", "stejným způsobem");
+    let paid_by_both = async |price, pieces| {
+        let (id, order) = c.dearer_swap(price, pieces).await;
+        c.sql(
+            "UPDATE payment_attempts a SET paid_with = CASE WHEN EXISTS (SELECT FROM order_edits e
+                 WHERE e.paid_attempt_id = a.id) THEN 'blik' ELSE 'card' END
+             WHERE order_id = $1 AND status = 'succeeded'",
+            id,
+        )
+        .await;
+        let named = c.order(id).await["attempts"].as_array().unwrap().clone();
+        let named: Vec<_> = named.iter().map(|a| a["paid_with"].clone()).collect();
+        assert_eq!(named, [json!(null), json!("card"), json!("blik")]);
+        (id, order)
+    };
+
+    let (id, order) = paid_by_both(20_000, 2).await;
+    let one = json!([{"order_line_id": line_id(&order, 1), "quantity": 1}]);
+    for (refund, way, back) in [
+        (json!({"shipping": true}), card, [7_900, 0]),
+        (json!({"lines": one}), account, [7_900, 20_000]),
+        (json!({"lines": one}), mixed, [22_800, 25_100]),
+    ] {
+        let (status, body) = c.refund(id, refund).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(c.paid_back(id).await, back);
+        let mail = c.mail("order_refunded").await;
+        assert!(mail.contains(way), "{way}: {mail}");
+    }
+
+    for (price, line, way, back) in [
+        (20_000, 0, card, [20_000, 0]),
+        (40_000, 1, mixed, [14_900, 25_100]),
+    ] {
+        let (id, order) = paid_by_both(price, 1).await;
+        c.change_paid(id, without(&order, line)).await;
+        assert_eq!(c.paid_back(id).await, back);
+        let mail = c.mail("order_changed").await;
+        assert!(mail.contains(way), "{way}: {mail}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_account_reports_which_methods_it_has(db: PgPool) {
     let c = with_keys(db).await;
     let account = json!({"id": "acct_1", "object": "account", "charges_enabled": true,
@@ -249,6 +295,38 @@ async fn the_account_reports_which_methods_it_has(db: PgPool) {
         body["account"]["capabilities"],
         json!({"card_payments": "active", "blik_payments": "active", "p24_payments": "pending"})
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_account_that_gets_ready_orders_its_hosts_whoever_sees_it_first(db: PgPool) {
+    let c = with_keys(db.clone()).await;
+    let ordered = async || {
+        let sql = "SELECT count(*) FROM queue.jobs WHERE kind = 'payments.stripe_hosts'";
+        let jobs: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+        jobs
+    };
+    let account = json!({"id": "acct_1", "object": "account", "charges_enabled": true,
+        "details_submitted": true, "capabilities": {"card_payments": "active"}});
+    let refresh = "/admin/v1/payments/stripe/refresh";
+    for seen_first_by_the_admin in [true, false] {
+        let before = ordered().await;
+        let mut tx = c.tx().await;
+        sqlx::query("UPDATE stripe_accounts SET charges_enabled = false")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        for by_the_admin in [seen_first_by_the_admin, !seen_first_by_the_admin] {
+            if by_the_admin {
+                let (status, body) = c.as_owner(refresh, json!({})).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(body["account"]["ready"], true);
+            } else {
+                c.stripe_says("account.updated", account.clone()).await;
+            }
+            assert_eq!(ordered().await, before + 1);
+        }
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

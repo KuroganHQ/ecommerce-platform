@@ -8,7 +8,6 @@ use uuid::Uuid;
 use super::account::{account, store_account_state};
 use super::client::Stripe;
 use super::connection::refund_status;
-use super::hosts::hosts_job;
 use crate::audit;
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{
@@ -101,10 +100,6 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
             let before = acc.ready;
             store_account_state(tx, object).await?;
             let after = account(tx).await?.is_some_and(|a| a.ready);
-            if after && !before {
-                let job = hosts_job(tx.tenant_id());
-                platform::queue::enqueue(&mut **tx, &job).await?;
-            }
             if before && !after {
                 tracing::warn!(account = %acc.account_id, "stripe capability lost: hidden at checkout");
             }

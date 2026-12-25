@@ -1,6 +1,13 @@
 import type { OrderPayment } from "@platform/storefront-sdk/types";
 import { describe, expect, it } from "vitest";
-import { paymentNote } from "./payment-note.ts";
+import { paymentName, paymentNote } from "./payment-note.ts";
+
+it("names what the customer used, or the method while that is not known", () => {
+  const m = { "payment.stripe": "Online", "payment.blik": "BLIK" };
+  expect(paymentName(m, { method: "stripe", paid_with: "blik" })).toBe("BLIK");
+  expect(paymentName(m, { method: "stripe", paid_with: "a_new_word" })).toBe("Online");
+  expect(paymentName(m, { method: "stripe" })).toBe("Online");
+});
 
 describe("payment note", () => {
   it("does not wait for money that already came and partly went back", () => {

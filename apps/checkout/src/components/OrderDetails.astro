@@ -1,6 +1,8 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
 import type { Order } from "@platform/storefront-sdk/types";
+import PaymentMethod from "../islands/PaymentMethod";
+import { messages } from "../lib/api";
 import { companyLine, vatLabel } from "../lib/checkout-steps";
 
 /** An order's lines, totals, delivery, addresses and payment (order page, account). */
@@ -17,7 +19,6 @@ const addresses = [
   { key: "order.shipping_address", a: o.shipping_address, company: null },
 ].filter((x) => x.a);
 const card = "rounded-lg border border-border bg-card p-4";
-const paidWith = `payment.${o.payment.paid_with}`;
 ---
 
 <div class="grid gap-4 md:grid-cols-[1fr_18rem] md:items-start">
@@ -83,7 +84,7 @@ const paidWith = `payment.${o.payment.paid_with}`;
         )
       }
       <h2 class="mt-3 mb-1 font-display text-base font-bold">{t(m, "order.payment")}</h2>
-      <p class="text-sm" data-testid="payment-method">{t(m, paidWith in m ? paidWith : `payment.${o.payment.method}`)}</p>
+      <p class="text-sm" data-testid="payment-method"><PaymentMethod client:load m={messages(m, "payment.")} initial={o.payment} /></p>
     </section>
     {
       addresses.map(({ key, a, company }) => (

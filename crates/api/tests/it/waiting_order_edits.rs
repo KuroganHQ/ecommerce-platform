@@ -835,7 +835,7 @@ async fn transfers_for_an_order_without_a_change_match_as_before(db: PgPool) {
 
 impl Ctx {
     /// A paid order whose second item was swapped for `pieces` dearer ones, paid by card.
-    async fn dearer_swap(&self, price: i64, pieces: i32) -> (Uuid, Value) {
+    pub(crate) async fn dearer_swap(&self, price: i64, pieces: i32) -> (Uuid, Value) {
         let id = self.sell("stripe").await;
         self.price(0, price).await;
         let mut swap = self.swap(&self.order(id).await, 1, 0);

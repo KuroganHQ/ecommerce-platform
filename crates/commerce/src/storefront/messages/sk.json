@@ -312,7 +312,7 @@
   "order.payment_status.refunded": "Vrátené",
   "order.payment_status.unpaid": "Nezaplatené",
   "order.payment_waiting": "Čakáme na potvrdenie platby…",
-  "order.payment_confirming": "Banka platbu potvrdzuje. Znova platiť nemusíte, stránka sa sama zmení.",
+  "order.payment_confirming": "Banka platbu potvrdzuje. Neplaťte znova. Môže to chvíľu trvať, výsledok nájdete neskôr na tejto stránke.",
   "order.pickup_point": "Výdajné miesto",
   "order.placed_at": "Objednané",
   "order.rounding": "Zaokrúhlenie",

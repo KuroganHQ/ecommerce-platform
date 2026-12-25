@@ -3,12 +3,13 @@ import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefron
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
 import { paymentNote } from "../lib/payment-note";
-import { afterNewAttempt, returnedFromProvider } from "../lib/payment-return";
+import { afterNewAttempt } from "../lib/payment-return";
 import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
 import { Button } from "../ui.tsx";
 
 import HydratedControls from "./HydratedControls";
+import { setLivePayment } from "./PaymentMethod";
 
 type M = Record<string, string>;
 
@@ -37,7 +38,10 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
       const r = await call<OrderPayment>("GET", `${base}/payment`);
       return r.ok ? r.data : null;
     },
-    show: setP,
+    show: (now) => {
+      setP(now);
+      setLivePayment(now);
+    },
     reload: loadAgain,
   });
   onMount(async () => {
@@ -45,14 +49,11 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     watch.start();
     const attempt = p().attempt;
     if (p().method !== "stripe" || !p().can_pay || !open() || !attempt) return;
-    if (returnedFromProvider(location.search)) setConfirming(true);
-    else {
-      // Idempotent (A10): the same intent comes back; its client secret mounts the element.
-      const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
-      if (r.ok && r.data?.action?.type === "none") setConfirming(true);
-      else if (r.ok && r.data?.action) setAction(r.data.action);
-      else setError(t(m, "checkout.error"));
-    }
+    // Idempotent (A10): the same intent comes back; its client secret mounts the element.
+    const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
+    if (r.ok && r.data?.action?.type === "none") setConfirming(true);
+    else if (r.ok && r.data?.action) setAction(r.data.action);
+    else setError(t(m, "checkout.error"));
   });
   onCleanup(watch.stop);
 

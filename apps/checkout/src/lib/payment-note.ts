@@ -1,4 +1,13 @@
+import { t } from "@platform/storefront-sdk/format";
 import type { OrderPayment } from "@platform/storefront-sdk/types";
+
+export function paymentName(
+  m: Record<string, string>,
+  payment: Pick<OrderPayment, "method" | "paid_with">,
+) {
+  const used = `payment.${payment.paid_with}`;
+  return t(m, used in m ? used : `payment.${payment.method}`);
+}
 
 export function paymentNote({
   status,
