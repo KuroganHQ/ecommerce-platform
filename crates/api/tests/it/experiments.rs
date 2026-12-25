@@ -58,7 +58,7 @@ pub(crate) async fn ready_with(runtime: &PgPool, tenant: Uuid, arms: serde_json:
     draft_with(runtime, tenant, arms).await
 }
 
-async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
+pub(crate) async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     let installed = legal::install(
         &mut tx,

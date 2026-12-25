@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::common::*;
+use crate::experiments::publish_cookie_page;
 use crate::home::{self, Ctx};
 use crate::themes::default_theme;
 
@@ -263,4 +264,67 @@ async fn colours_no_longer_start_a_theme_build(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(builds, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_colour_is_tested_beside_the_live_look_and_the_winner_can_be_taken_back(db: PgPool) {
+    let c = setup(&db, "look-ab").await;
+    publish_cookie_page(&c.runtime, c.shop.tenant).await;
+    let resolved = async || {
+        let (status, body, _) = Call::get("/internal/v1/resolve?host=look-ab.localhost")
+            .token(SERVICE_TOKEN)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let before = resolved().await;
+    let live = editor(&c).await["tokens"].clone();
+
+    let new = json!({
+        "name": "buy-colour",
+        "change": { "kind": "look", "look": with_buy(&editor(&c).await, "#7a1f1f") },
+    });
+    let (status, draft) = as_user(&c, "boss", Call::post("/admin/v1/experiments", new)).await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+    assert_eq!(
+        draft["change"],
+        json!({ "kind": "look", "tokens": { "colors": { "buy": "#7a1f1f" } } })
+    );
+    assert!(resolved().await["experiment"].is_null(), "a draft");
+
+    let one = format!("/admin/v1/experiments/{}", draft["id"].as_str().unwrap());
+    let act = async |what: &str| {
+        as_user(&c, "boss", Call::post(&format!("{one}/{what}"), json!({}))).await
+    };
+    let (status, body) = act("start").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let running = resolved().await;
+    assert_eq!(running["look"], before["look"], "the control");
+    let mut tested = live.clone();
+    tested["colors"]["buy"] = json!("#7a1f1f");
+    assert_eq!(
+        running["experiment"]["theme_arm"],
+        json!({
+            "arm": "variant",
+            "artifact": before["theme_artifact"],
+            "look": tested,
+            "look_test": true,
+        })
+    );
+
+    let (status, body) = act("promote").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (&body["status"], &body["stop_reason"]),
+        (&json!("stopped"), &json!("promoted"))
+    );
+    assert_eq!(shop_tokens(&c).await, tested);
+
+    let (_, list) = as_user(&c, "clerk", Call::get(VERSIONS)).await;
+    let first = list["items"][1]["id"].as_str().unwrap();
+    let undo = format!("{VERSIONS}/{first}/restore");
+    let (status, body) = as_user(&c, "boss", Call::post(&undo, json!({}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(shop_tokens(&c).await, live);
 }
