@@ -2222,7 +2222,10 @@ export interface paths {
          */
         put: operations["put_module_account"];
         post?: never;
-        /** Deletes a module's account and switches it off. */
+        /**
+         * Deletes a module's account and switches it off. `200` instead of `204` when the provider did
+         *     not take our address off its list.
+         */
         delete: operations["disconnect_module"];
         options?: never;
         head?: never;
@@ -6133,11 +6136,15 @@ export interface components {
         AccountCheck: {
             /** Format: date-time */
             at: string;
-            /** @description The banks customers can pay from under the contract (TatraPay). */
+            /**
+             * @description The banks customers can pay from under the contract (TatraPay), or the codes of the ticked
+             *     methods (Besteron).
+             */
             banks: string[];
             /**
-             * @description The part of the account that was refused: the currency of a point of sale,
-             *     `BANK_TRANSFER` when the contract has no bank transfers, or one of Besteron's keys.
+             * @description The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
+             *     when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
+             *     ours, or one of Besteron's keys.
              */
             part?: string | null;
             result: components["schemas"]["CheckResult"];
@@ -6802,7 +6809,7 @@ export interface components {
             version: number;
         };
         AtBank: {
-            /** @description The bank accepted the payment and the money is on its way. */
+            /** @description The payment was accepted and the money is on its way. */
             accepted: boolean;
             /**
              * Format: date-time
@@ -10042,7 +10049,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "tatrapay" | "besteron" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}
@@ -10065,6 +10072,10 @@ export interface components {
             settings: {
                 [key: string]: string;
             };
+        };
+        ModuleDisconnected: {
+            /** @description Our address may still be registered at the provider: it did not answer or refused the keys. */
+            address_left: boolean;
         };
         /** @enum {string} */
         ModuleGroup: "payment" | "delivery";
@@ -19097,6 +19108,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleDisconnected"];
+                };
+            };
             204: {
                 headers: {
                     [name: string]: unknown;
