@@ -1345,7 +1345,7 @@ pub(crate) async fn expire(tx: &mut TenantTx, order_id: Uuid, w: Waiting) -> Res
     record(tx, order_id, "order.change_expired", &data, "system").await
 }
 
-pub async fn expire_due(db: &PgPool, cfg: &Payments, max: i32) -> Result<usize, Error> {
+pub(crate) async fn due_changes(db: &PgPool, max: i32) -> Result<Vec<(Uuid, Uuid)>, Error> {
     let due = sqlx::query!(
         r#"SELECT tenant_id AS "tenant_id!", order_id AS "order_id!"
            FROM platform.due_order_edit_expiries($1)"#,
@@ -1353,8 +1353,7 @@ pub async fn expire_due(db: &PgPool, cfg: &Payments, max: i32) -> Result<usize, 
     )
     .fetch_all(db)
     .await?;
-    let due = due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect();
-    Ok(deadline::expire(db, cfg, deadline::Unpaid::Change, due).await)
+    Ok(due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect())
 }
 
 pub(crate) async fn drop_waiting(

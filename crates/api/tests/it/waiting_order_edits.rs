@@ -4,7 +4,6 @@ use axum::http::StatusCode;
 use commerce::carriers::Carriers;
 use commerce::fulfillment::{self, LabelInput};
 use commerce::invoicing::{Issued, prague};
-use commerce::order_edits as edits;
 use commerce::payments::bank;
 use commerce::payments::statements::{Statement, StatementLine};
 use serde_json::{Value, json};
@@ -108,7 +107,9 @@ impl Ctx {
     }
 
     async fn lapse(&self) -> Result<usize, platform::Error> {
-        edits::expire_due(&self.pay.runtime, &self.pay.s.checkout.payments, 100).await
+        let s = &self.pay.s;
+        commerce::payments::expire_due(&self.pay.runtime, &s.checkout.payments, &s.public_urls, 100)
+            .await
     }
 
     pub(crate) async fn drop_change(&self, id: Uuid, edit: &Value) -> (StatusCode, Value) {

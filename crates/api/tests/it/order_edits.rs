@@ -42,7 +42,10 @@ pub(crate) struct StripeStub {
 pub(crate) enum Trouble {
     CancelsWithoutAnswer,
     Down,
+    Slow,
 }
+
+pub(crate) const SLOW: std::time::Duration = std::time::Duration::from_secs(11);
 
 impl StripeStub {
     pub(crate) async fn client(&self, mode: StripeMode) -> Stripe {
@@ -86,7 +89,10 @@ impl StripeStub {
             .route(
                 "/v1/payment_intents/{id}",
                 axum::routing::get(async move |Path(id): Path<String>| {
-                    if *get.trouble.lock().unwrap() == Some(Trouble::Down) {
+                    if matches!(
+                        *get.trouble.lock().unwrap(),
+                        Some(Trouble::Down | Trouble::Slow)
+                    ) {
                         return (StatusCode::BAD_GATEWAY, Json(Value::Null));
                     }
                     (StatusCode::OK, Json(get.known(&id)))
@@ -124,6 +130,9 @@ impl StripeStub {
                     let trouble = *cancel.trouble.lock().unwrap();
                     if trouble == Some(Trouble::CancelsWithoutAnswer) {
                         cancel.becomes(&id, "canceled");
+                    }
+                    if trouble == Some(Trouble::Slow) {
+                        tokio::time::sleep(SLOW).await;
                     }
                     if trouble.is_some() {
                         return (StatusCode::BAD_GATEWAY, Json(Value::Null));

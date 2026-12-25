@@ -891,7 +891,7 @@ async fn a_transfer_after_expiry_is_a_late_payment_without_restock(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(
-        checkout::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
+        payments::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
             .await
             .unwrap(),
         1

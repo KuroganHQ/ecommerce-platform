@@ -986,7 +986,7 @@ async fn expiry_releases_stock_and_a_late_success_is_an_exception(db: PgPool) {
 
     // Nothing is due yet.
     assert_eq!(
-        checkout::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
+        payments::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
             .await
             .unwrap(),
         0
@@ -999,13 +999,13 @@ async fn expiry_releases_stock_and_a_late_success_is_an_exception(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(
-        checkout::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
+        payments::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
             .await
             .unwrap(),
         1
     );
     assert_eq!(
-        checkout::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
+        payments::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
             .await
             .unwrap(),
         0,

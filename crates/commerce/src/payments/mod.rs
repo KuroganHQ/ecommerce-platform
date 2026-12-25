@@ -6,7 +6,7 @@
 //! id is the provider's idempotency key) and hands the client its next action. A failed
 //! attempt leaves the order `pending` with payment `failed`; the customer retries with a new
 //! attempt on the same order ([`retry`]) until the order's payment window closes
-//! (`checkout::expire_due`). Outcomes go through [`apply_outcome`] and the WP9 payment
+//! ([`expire_due`]). Outcomes go through [`apply_outcome`] and the WP9 payment
 //! machine, so a success after expiry is recorded as a late payment (order exception, no
 //! restock).
 //!
@@ -24,6 +24,8 @@ pub mod provider;
 pub mod qr;
 pub mod statements;
 pub mod stripe;
+
+pub use deadline::expire_due;
 
 use std::future::Future;
 use std::sync::Arc;

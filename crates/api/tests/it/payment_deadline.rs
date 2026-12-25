@@ -1,12 +1,11 @@
 use axum::http::StatusCode;
-use commerce::checkout;
-use commerce::order_edits as edits;
+use commerce::payments;
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, Placed, Trouble, last_attempt, setup, waiting};
+use crate::order_edits::{Ctx, Placed, SLOW, Trouble, last_attempt, setup, setup_shop, waiting};
 use crate::payment_providers::{News, StandIn, payment};
 use crate::waiting_order_edits::change_of;
 
@@ -22,20 +21,13 @@ const TIME_TO_ASK: &str =
 impl Ctx {
     async fn expire_up_to(&self, max: i32) -> usize {
         let (db, s) = (&self.pay.runtime, &self.pay.s);
-        checkout::expire_due(db, &s.checkout.payments, &s.public_urls, max)
+        payments::expire_due(db, &s.checkout.payments, &s.public_urls, max)
             .await
             .unwrap()
     }
 
     async fn expire(&self) -> usize {
         self.expire_up_to(100).await
-    }
-
-    async fn expire_changes(&self, max: i32) -> usize {
-        let payments = &self.pay.s.checkout.payments;
-        edits::expire_due(&self.pay.runtime, payments, max)
-            .await
-            .unwrap()
     }
 
     async fn order_with_open_form(&self, method: &str) -> (Placed, String) {
@@ -349,8 +341,122 @@ async fn a_silent_provider_does_not_hold_up_other_orders(db: PgPool) {
             c.time_runs_out(&db, id).await;
         }
         provider.has_trouble(&c, Some(Trouble::Down));
-        assert_eq!(c.expire_changes(1).await, 0);
-        assert_eq!(c.expire_changes(1).await, 1);
+        assert_eq!(c.expire_up_to(1).await, 0);
+        assert_eq!(c.expire_up_to(1).await, 1);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let other_shop = setup_shop(db.clone(), "other", "acct_2").await;
+    for (method, provider) in StandIn::all() {
+        let change = other_shop.sell("bank_transfer").await;
+        other_shop
+            .ask_for_more(change, &other_shop.one_more())
+            .await;
+        other_shop.time_runs_out(&db, change).await;
+        let stock = "UPDATE inventory_levels SET on_hand = 1000 WHERE $1 IS NOT NULL";
+        c.sql(stock, change).await;
+        let mut orders = Vec::new();
+        for _ in 0..18 {
+            orders.push(c.overdue(method).await.0.id);
+        }
+
+        provider.has_trouble(&c, Some(Trouble::Slow));
+        let started = std::time::Instant::now();
+        assert_eq!(c.expire().await, 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(20) + SLOW);
+        assert_eq!(change_of(&other_shop.order(change).await), &Value::Null);
+        assert_eq!(provider.times_asked_to_cancel(&c), 16);
+
+        provider.has_trouble(&c, None);
+        assert_eq!(c.expire().await, 2, "what was not asked is still due");
+        let mut waiting = 0;
+        for id in orders {
+            waiting += usize::from(c.order_payment_exception(id).await == WAITS);
+        }
+        assert_eq!(waiting, 16);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_last_question_does_not_reach_past_the_24_hours(db: PgPool) {
+    let c = setup(db.clone()).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell(method).await;
+        let asked = c.ask_for_more(id, &c.one_more()).await;
+        c.open_from_email(last_attempt(&asked)).await;
+        c.time_runs_out(&db, id).await;
+        let change = payment(&c.order(id).await)["provider_ref"].clone();
+        let (placed, order) = c.order_with_open_form(method).await;
+        for reference in [change.as_str().unwrap(), &order] {
+            provider.customer_is_paying(&c, reference, true);
+        }
+        let soon = "now() - interval '24 hours' + interval '4 seconds'";
+        for sql in [
+            format!("UPDATE orders SET payment_expires_at = {soon} WHERE id = $1"),
+            format!("UPDATE order_edits SET expires_at = {soon} WHERE order_id = $1"),
+        ] {
+            let mut tx = c.tx().await;
+            let id = if sql.contains("order_edits") {
+                id
+            } else {
+                placed.id
+            };
+            let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id);
+            sql.execute(&mut *tx).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+        let before = provider.times_asked_to_cancel(&c);
+        assert_eq!(c.expire().await, 0);
+        assert_eq!(provider.times_asked_to_cancel(&c), before + 2);
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        assert_eq!(c.expire().await, 2);
+        assert_eq!(c.order_payment_exception(placed.id).await, EXPIRED);
+        assert_eq!(change_of(&c.order(id).await), &Value::Null);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: PgPool) {
+    let c = setup(db.clone()).await;
+    for (method, provider) in StandIn::all() {
+        let id = c.sell("bank_transfer").await;
+        c.ask_for_more(id, &c.one_more()).await;
+        c.time_runs_out(&db, id).await;
+        let (slow, reference) = c.overdue(method).await;
+        let (runtime, s) = (&c.pay.runtime, &c.pay.s);
+        let run = payments::expire_due(runtime, &s.checkout.payments, &s.public_urls, 100);
+        let meanwhile = async {
+            for _ in 0..250 {
+                if change_of(&c.order(id).await).is_null() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert_eq!(change_of(&c.order(id).await), &Value::Null);
+            assert_eq!(c.order_payment_exception(slow.id).await, WAITS);
+        };
+        let expired = provider
+            .after_cancel_before_answer(&c, &reference, run, meanwhile)
+            .await;
+        assert_eq!(expired.unwrap(), 2);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn whoever_waits_longest_for_a_question_is_asked_first(db: PgPool) {
+    let c = setup(db).await;
+    for (method, _) in StandIn::all() {
+        let (asked_before, _) = c.order_with_open_form(method).await;
+        let older = "UPDATE orders SET payment_expires_at = now() - interval '1 hour',
+             expiry_next_at = now() - interval '1 second' WHERE id = $1";
+        c.sql(older, asked_before.id).await;
+        let (never_asked, _) = c.overdue(method).await;
+        assert_eq!(c.expire_up_to(1).await, 1);
+        assert_eq!(c.order_payment_exception(never_asked.id).await, EXPIRED);
+        assert_eq!(c.order_payment_exception(asked_before.id).await, WAITS);
     }
 }
 
@@ -383,8 +489,8 @@ async fn a_change_waits_and_expires_like_an_order(db: PgPool) {
             c.time_runs_out(&db, id).await;
             provider.customer_is_paying(&c, reference, true);
             let asked = provider.times_asked_to_cancel(&c);
-            assert_eq!(c.expire_changes(100).await, 0);
-            assert_eq!(c.expire_changes(100).await, 0);
+            assert_eq!(c.expire().await, 0);
+            assert_eq!(c.expire().await, 0);
             assert_eq!(provider.times_asked_to_cancel(&c), asked + 1);
             let waits = c.order(id).await;
             assert_eq!(change_of(&waits)["id"], edit);
@@ -396,7 +502,7 @@ async fn a_change_waits_and_expires_like_an_order(db: PgPool) {
                 provider.customer_is_paying(&c, reference, false);
             }
             c.sql(TIME_TO_ASK, id).await;
-            assert_eq!(c.expire_changes(100).await, usize::from(!paid));
+            assert_eq!(c.expire().await, usize::from(!paid));
             let after = c.order(id).await;
             assert_eq!(change_of(&after), &Value::Null);
             assert_eq!(after["order"]["exception"], Value::Null);
@@ -428,7 +534,7 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
         assert!(visible().await.is_empty());
 
         provider.has_trouble(&c, Some(Trouble::Down));
-        assert_eq!(c.expire_changes(100).await, 0);
+        assert_eq!(c.expire().await, 0);
         assert_eq!(visible().await, [id]);
         let written = sqlx::query("UPDATE orders SET notes = 'x'").execute(&db);
         assert_eq!(written.await.unwrap().rows_affected(), 0);

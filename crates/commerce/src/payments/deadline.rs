@@ -3,6 +3,7 @@ use platform::Error;
 use platform::db::TenantTx;
 use sqlx::PgPool;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::{OpenPayment, Payments, cancel_payments, open_payments};
@@ -10,6 +11,7 @@ use crate::storefront::PublicUrls;
 use crate::{checkout, order_edits, orders};
 
 const ASKED_AT_ONCE: usize = 8;
+const QUESTIONS_START_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 
 #[derive(Debug, Clone)]
 pub(crate) enum Unpaid {
@@ -40,29 +42,41 @@ pub(crate) async fn awaited_payments(
     open_payments(tx, order_id, edit_id).await
 }
 
-pub(crate) async fn expire(
+/// A10 payment timeouts: cancels unpaid orders and drops unpaid changes whose payment window
+/// closed, releasing their stock and coupon. Returns how many expired.
+pub async fn expire_due(
     db: &PgPool,
     cfg: &Payments,
-    what: Unpaid,
-    due: Vec<(Uuid, Uuid)>,
-) -> usize {
+    urls: &PublicUrls,
+    max: i32,
+) -> Result<usize, Error> {
+    let last_question = Instant::now() + QUESTIONS_START_FOR;
+    let orders = checkout::due_orders(db, max).await;
+    let changes = order_edits::due_changes(db, max).await;
     let mut expired = 0;
-    let mut asks = Vec::new();
-    for (tenant, order) in due {
-        match step(db, cfg, &what, tenant, order, false).await {
-            Ok(Step::Expired) => expired += 1,
-            Ok(Step::ProviderFirst) => asks.push((tenant, order)),
-            Ok(Step::NotNow) => {}
-            Err(e) => tracing::warn!(%tenant, %order, error = %e, "expiry"),
+    let mut questions = Vec::new();
+    for (what, due) in [
+        (Unpaid::Order(urls.clone()), &orders),
+        (Unpaid::Change, &changes),
+    ] {
+        for (place, &(tenant, order)) in due.iter().flatten().enumerate() {
+            match step(db, cfg, &what, tenant, order, false).await {
+                Ok(Step::Expired) => expired += 1,
+                Ok(Step::ProviderFirst) => questions.push((place, what.clone(), tenant, order)),
+                Ok(Step::NotNow) => {}
+                Err(e) => tracing::warn!(%tenant, %order, error = %e, "expiry"),
+            }
         }
     }
-    let mut asks = asks.into_iter();
+    questions.sort_by_key(|(place, ..)| *place);
+    let mut questions = questions.into_iter();
     let mut asked = JoinSet::new();
     loop {
         while asked.len() < ASKED_AT_ONCE
-            && let Some((tenant, order)) = asks.next()
+            && Instant::now() < last_question
+            && let Some((_, what, tenant, order)) = questions.next()
         {
-            let (db, cfg, what) = (db.clone(), cfg.clone(), what.clone());
+            let (db, cfg) = (db.clone(), cfg.clone());
             asked.spawn(async move {
                 let step = step(&db, &cfg, &what, tenant, order, true).await;
                 step.unwrap_or_else(|e| {
@@ -74,9 +88,11 @@ pub(crate) async fn expire(
         match asked.join_next().await {
             Some(Ok(step)) => expired += usize::from(step == Step::Expired),
             Some(Err(e)) => tracing::error!(error = %e, "expiry task"),
-            None => return expired,
+            None => break,
         }
     }
+    orders.and(changes)?;
+    Ok(expired)
 }
 
 async fn step(
@@ -116,7 +132,7 @@ async fn step(
         if !ask {
             return Ok(Step::ProviderFirst);
         }
-        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id).await? {
+        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, deadline).await? {
             return Ok(Step::NotNow);
         }
         tx.commit().await?;
@@ -125,11 +141,16 @@ async fn step(
     }
 }
 
-async fn reserve_next_ask(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
+async fn reserve_next_ask(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    deadline: DateTime<Utc>,
+) -> Result<bool, Error> {
     let taken = sqlx::query!(
-        "UPDATE orders SET expiry_next_at = now() + interval '5 minutes'
+        "UPDATE orders SET expiry_next_at = least(now() + interval '5 minutes', $2)
          WHERE id = $1 AND (expiry_next_at IS NULL OR expiry_next_at <= now())",
-        order_id
+        order_id,
+        last_call(deadline)
     )
     .execute(&mut **tx)
     .await?;

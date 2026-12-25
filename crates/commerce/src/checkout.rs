@@ -50,7 +50,6 @@ use crate::money::MoneyView;
 use crate::notifications::{self, Brand, Email, Template};
 use crate::orders::status::{PaymentKind, order_on_placement};
 use crate::orders::{self, MethodSnapshot, OrderView, PickupPoint};
-use crate::payments::deadline::Unpaid;
 use crate::payments::{self, MethodKind, Payments};
 use crate::pricing::cart::{CartInput, ChargeKind, PricedCart, price_cart};
 use crate::promotions::coupons;
@@ -1678,14 +1677,7 @@ pub async fn order_by_token(tx: &mut TenantTx, token: &str) -> Result<OrderView,
     orders::view(tx, id).await
 }
 
-/// A10 payment timeouts: cancels unpaid orders whose payment window closed, releasing their
-/// stock and coupon. Returns how many expired.
-pub async fn expire_due(
-    db: &sqlx::PgPool,
-    payments: &Payments,
-    urls: &crate::storefront::PublicUrls,
-    max: i32,
-) -> Result<usize, Error> {
+pub(crate) async fn due_orders(db: &sqlx::PgPool, max: i32) -> Result<Vec<(Uuid, Uuid)>, Error> {
     let due = sqlx::query!(
         r#"SELECT tenant_id AS "tenant_id!", order_id AS "order_id!"
            FROM platform.due_payment_expiries($1)"#,
@@ -1693,9 +1685,7 @@ pub async fn expire_due(
     )
     .fetch_all(db)
     .await?;
-    let due = due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect();
-    let orders = Unpaid::Order(urls.clone());
-    Ok(payments::deadline::expire(db, payments, orders, due).await)
+    Ok(due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect())
 }
 
 pub(crate) async fn expire(
