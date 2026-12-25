@@ -61,7 +61,7 @@ impl Points {
         let one = open.clone();
         let list = |Query(q): Query<HashMap<String, String>>| async move {
             let mut items = open()?;
-            items.retain(|p| p["country_id"].to_string() == q["country"]);
+            items.retain(|p| p["country_id"].as_u64() == q["country"].parse().ok());
             Ok::<_, StatusCode>(axum::Json(json!({"code": 200, "data": {"items": items}})))
         };
         let single = |Query(q): Query<HashMap<String, String>>| async move {

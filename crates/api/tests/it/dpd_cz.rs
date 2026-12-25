@@ -760,7 +760,7 @@ async fn a_parcel_brought_back_to_the_shop_is_told_once_and_never_delivered(db: 
 }
 
 impl Ctx {
-    async fn to_a_point(&mut self) -> (dpd_cz_points::Points, String, String) {
+    async fn order_to_a_point(&mut self) -> (dpd_cz_points::Points, String, String) {
         let points = dpd_cz_points::Points::start().await;
         let carriers = self.phone.s.carriers.take().unwrap();
         self.phone.s.carriers = Some(points.listed_in(carriers));
@@ -784,7 +784,7 @@ impl Ctx {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_label_to_a_point_has_its_id_the_customer_and_lower_limits(db: PgPool) {
     let (mut c, _, _) = Ctx::ready(db).await;
-    let (_points, _, path) = c.to_a_point().await;
+    let (_points, _, path) = c.order_to_a_point().await;
     let heavy = c
         .admin(Call::post(&path, json!({"weight_g": 20_001})))
         .await;
@@ -821,7 +821,7 @@ async fn a_label_to_a_point_has_its_id_the_customer_and_lower_limits(db: PgPool)
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
     let (mut c, _, _) = Ctx::ready(db).await;
-    let (points, id, path) = c.to_a_point().await;
+    let (points, id, path) = c.order_to_a_point().await;
     points.closes(dpd_cz_points::SHOP);
     let closed = c.label(&path).await;
     let named = "Vzorové květinářství, Vzorová 67/3, Praha";
