@@ -1,3 +1,4 @@
+use commerce::experiments::{self, Experiment, NewChange, NewExperiment, Status, ThemeArm};
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, ArtifactKind, NewLook};
 use object_store::path::Path;
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::experiments::{published_cookie_page, start};
 use crate::tenancy::wait_until_blocked;
 use crate::theme_arms::revision;
 
@@ -80,18 +82,68 @@ impl Ctx {
         themes::active_tokens(&mut tx).await.unwrap().unwrap()
     }
 
-    async fn publish(&self, group: &str, key: &str, value: &str) -> Result<(), Error> {
-        let mut tx = tenant_tx(&self.runtime, self.tenant).await?;
-        let editor = themes::look_editor(&mut tx).await?;
+    async fn changed(&self, group: &str, key: &str, value: &str) -> NewLook {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        let editor = themes::look_editor(&mut tx).await.unwrap();
         let mut look = NewLook {
             revision_id: editor.revision_id,
             version: editor.version,
             tokens: editor.tokens,
         };
         look.tokens[group][key] = json!(value);
+        look
+    }
+
+    async fn publish(&self, group: &str, key: &str, value: &str) -> Result<(), Error> {
+        let look = self.changed(group, key, value).await;
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await?;
         themes::publish_look(&mut tx, "o", &look).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn draft(&self, look: NewLook) -> Result<Experiment, Error> {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await?;
+        let name = "colours".into();
+        let change = NewChange::Look { look };
+        let draft = experiments::create(&mut tx, "o", &NewExperiment { name, change }).await?;
+        tx.commit().await?;
+        Ok(draft)
+    }
+
+    async fn started(&self, group: &str, key: &str, value: &str) -> Uuid {
+        let look = self.changed(group, key, value).await;
+        let id = self.draft(look).await.unwrap().id;
+        start(&self.runtime, self.tenant, id).await.unwrap();
+        id
+    }
+
+    async fn stop(&self, id: Uuid) {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        experiments::stop(&mut tx, "o", id).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn promote(&self, id: Uuid) -> Result<(), Error> {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await?;
+        experiments::promote(&mut tx, "o", id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn test(&self, id: Uuid) -> Experiment {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        let tests = experiments::list(&mut tx).await.unwrap();
+        tests.into_iter().find(|e| e.id == id).unwrap()
+    }
+
+    async fn arm(&self) -> Option<ThemeArm> {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        experiments::running(&mut tx)
+            .await
+            .unwrap()
+            .unwrap()
+            .theme_arm
     }
 
     async fn restore(&self, number: i32) -> Result<(), Error> {
@@ -289,4 +341,100 @@ async fn a_line_break_in_a_theme_file_does_not_get_into_a_look(db: PgPool) {
     assert_eq!(c.live().await["colors"]["buy"], "oklch(0.35 0.1 25)");
     c.restore(1).await.unwrap();
     assert_eq!(c.live().await["colors"]["buy"], "oklch(0.35 0.1 25)");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_look_that_could_not_be_published_or_changes_nothing_is_not_tested(db: PgPool) {
+    let c = setup(&db, "look-ab-refused").await;
+    let stale = c.changed("colors", "buy", "#7a1f1f").await;
+    c.publish("radius", "md", "4px").await.unwrap();
+    for (look, code) in [
+        (stale, "look_changed"),
+        (
+            c.changed("colors", "muted-foreground", "#aaaaaa").await,
+            "unreadable_look",
+        ),
+        (
+            c.changed("fonts", "sans", "Comic Sans MS").await,
+            "invalid_look",
+        ),
+        (c.changed("radius", "md", "4px").await, "nothing_to_test"),
+    ] {
+        assert_eq!(c.draft(look).await.unwrap_err().code(), code);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_look_test_carries_its_change_to_the_theme_version_that_goes_live(db: PgPool) {
+    let c = setup(&db, "look-ab-theme").await;
+    published_cookie_page(&c.runtime, c.tenant).await;
+    c.started("colors", "buy", "#7a1f1f").await;
+
+    let next = tokens("#005500", "#333333");
+    c.default_theme(SECOND, &next).await;
+
+    assert_eq!(c.live().await, next, "the control");
+    assert_eq!(
+        c.arm().await,
+        Some(ThemeArm {
+            arm: "variant".into(),
+            artifact: SECOND.into(),
+            look: Some(tokens("#7a1f1f", "#333333")),
+            look_test: true,
+        })
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_running_look_test_locks_the_look_for_staff_and_for_older_winners(db: PgPool) {
+    let c = setup(&db, "look-ab-lock").await;
+    published_cookie_page(&c.runtime, c.tenant).await;
+    let older = c.started("radius", "md", "2px").await;
+    c.stop(older).await;
+    c.started("colors", "buy", "#7a1f1f").await;
+
+    let refused = c.publish("radius", "md", "4px").await.unwrap_err();
+    assert_eq!(refused.code(), "theme_test_running");
+    let refused = c.promote(older).await.unwrap_err();
+    assert_eq!(refused.code(), "theme_test_running");
+    assert_eq!(c.test(older).await.promoted_at, None);
+    assert_eq!(c.live().await, tokens("#2448c9", "#575b63"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_winner_taken_over_late_leaves_later_changes_of_the_look(db: PgPool) {
+    let c = setup(&db, "look-ab-late").await;
+    published_cookie_page(&c.runtime, c.tenant).await;
+    let id = c.started("colors", "buy", "#7a1f1f").await;
+    c.stop(id).await;
+    c.publish("radius", "md", "4px").await.unwrap();
+
+    c.promote(id).await.unwrap();
+    let mut expected = tokens("#7a1f1f", "#575b63");
+    expected["radius"]["md"] = json!("4px");
+    assert_eq!(c.live().await, expected);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_tested_look_is_checked_again_at_its_start_and_when_it_wins(db: PgPool) {
+    let c = setup(&db, "look-ab-recheck").await;
+    published_cookie_page(&c.runtime, c.tenant).await;
+    let grey = async || c.changed("colors", "muted-foreground", "#707070").await;
+    let draft = c.draft(grey().await).await.unwrap().id;
+    c.publish("colors", "card", "#dddddd").await.unwrap();
+    let refused = start(&c.runtime, c.tenant, draft).await.unwrap_err();
+    assert_eq!(refused.code(), "unreadable_look");
+    assert_eq!(c.test(draft).await.status, Status::Draft);
+
+    c.restore(1).await.unwrap();
+    start(&c.runtime, c.tenant, draft).await.unwrap();
+    let mut darker = tokens("#2448c9", "#333333");
+    darker["colors"]["card"] = json!("#dddddd");
+    c.artifact(CUSTOM, &darker).await;
+    let version = revision(&c.runtime, c.tenant, 9, "ready", Some(CUSTOM)).await;
+    c.publish_theme(version).await;
+    let refused = c.promote(draft).await.unwrap_err();
+    assert_eq!(refused.code(), "unreadable_look");
+    assert_eq!(c.test(draft).await.status, Status::Running);
+    assert_eq!(c.live().await, darker);
 }

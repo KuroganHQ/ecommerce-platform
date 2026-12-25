@@ -528,9 +528,12 @@ export function createGateway(opts: GatewayOptions) {
   async function tokensCss(site: Site, req: Request): Promise<Response> {
     if (!site.theme_artifact) return text(404, "Not found");
     const m = await manifest(site.theme_artifact);
-    const css = lookOf(site.look, site.tenant_id)?.css ?? (m.tokens ? tokensToCss(m.tokens) : "");
+    const tested = site.experiment?.theme_arm?.look_test;
+    const arm = tested ? themeArm(site, await enrolment(site, req.headers, "enrolled")) : undefined;
+    const look = lookOf(arm ? arm.look : site.look, site.tenant_id);
+    const css = look?.css ?? (m.tokens ? tokensToCss(m.tokens) : "");
     const etag = `"${sha256(css)}"`;
-    const headers = { "cache-control": "no-cache", etag };
+    const headers = { "cache-control": tested ? "private, no-cache" : "no-cache", etag };
     if (req.headers.get("if-none-match") === etag)
       return new Response(null, { status: 304, headers });
     return new Response(css, {
@@ -618,13 +621,17 @@ export function createGateway(opts: GatewayOptions) {
     }
   }
 
-  async function enrolment(site: Site, headers: Headers): Promise<Assignment | undefined> {
+  async function enrolment(
+    site: Site,
+    headers: Headers,
+    ask: "enrol" | "enrolled" = "enrol",
+  ): Promise<Assignment | undefined> {
     const running = site.experiment;
     if (!running || site.preview || !opts.experiments) return undefined;
     const subject = experimentSubject(headers);
     if (!subject) return undefined;
     try {
-      const a = await opts.experiments.enrol(site, subject);
+      const a = await opts.experiments[ask](site, subject);
       if (!a) return undefined;
       if (a.experiment_id === running.id && a.version === running.version) return a;
       log({
@@ -2501,7 +2508,8 @@ ${
       });
     }
     const active = site.theme_artifact ? [site.theme_artifact] : [];
-    const arm = site.experiment?.theme_arm?.artifact;
+    const tested = site.experiment?.theme_arm;
+    const arm = tested?.look_test ? undefined : tested?.artifact;
     if (p.startsWith("/_astro/")) {
       return (
         (await serveAsset(

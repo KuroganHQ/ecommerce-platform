@@ -195,7 +195,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `<shop>/_astro/*`, public files | artifact assets (§2) |
 | `<shop>` anything else (GET/HEAD only, else 405) | theme worker |
 | `checkout.<shop>/start?h=` | handoff exchange |
-| `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag |
+| `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag. During a look test (§16) the visitor's own, `private` |
 | `<account origin>` (`<label>.<ACCOUNT_DOMAIN>`) | customer accounts: pages, `/_p/account/*` → `/storefront/v1/customer/*`, A2 `/identify` and `/placement` (§13) |
 | `checkout.<shop>` assets / everything else | checkout artifact / checkout worker (always `no-store`) |
 | `preview-<n>--<shop>` | the previewed revision (WP23, §14): token → cookie, `no-store`, `noindex` |
@@ -561,3 +561,10 @@ separate cache namespace, never cached (already bypassed by the policy).
   (`/favicon.svg`) come from the visitor's arm artifact, `private, no-cache` for every visitor,
   so no browser or shared cache reuses one arm's file for the other (consent can move a visitor
   from control to an arm mid-visit). Checkout `/_p/tokens.css` keeps following the active artifact.
+- **Look tests (SHOP-178):** an arm's frozen `config` may carry `{"look": {"colors"?, "fonts"?,
+  "radius"?}}` with only the values that differ. `/internal/v1/resolve` answers with a `theme_arm`
+  of the active artifact, the live look with those values, and `look_test: true`, so the arm
+  follows a theme version that goes live meanwhile. Checkout `/_p/tokens.css` shows the look of an
+  arm the visitor already has (`existing_only` on the enrol call) and enrols nobody; public files
+  do not depend on the arm. The consent cookie covers `<shop>` and `checkout.<shop>`, so pages on
+  the account origin and on the shop's other domains keep the live look.

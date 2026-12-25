@@ -30,6 +30,10 @@ const css = (brand: string) =>
 const EXPERIMENT = "11111111-1111-4111-8111-111111111111";
 const PREVIEW = "preview-7--a.localhost";
 const IN_ARM = "a".repeat(32);
+const IN_CONTROL = "c".repeat(32);
+const consented = (subject: string) => ({
+  cookie: `__Secure-consent_id=${subject}; consent=analytics; __Secure-consent_exp=1`,
+});
 
 describe("a saved look", () => {
   const api = fakeApi();
@@ -43,10 +47,18 @@ describe("a saved look", () => {
 
   let previewed: unknown = null;
   let previewLookups = 0;
+  const enrolled = new Set<string>();
   const upstream = async (req: Request) => {
     const { pathname } = new URL(req.url);
-    if (pathname === "/internal/v1/experiments/enrol")
-      return Response.json({ assignment: { experiment_id: EXPERIMENT, version: 1, arm: "next" } });
+    if (pathname === "/internal/v1/experiments/enrol") {
+      const { tenant_id, subject, existing_only } = (await req.json()) as Record<string, string>;
+      const visitor = `${tenant_id}|${subject}`;
+      if (!existing_only) enrolled.add(visitor);
+      const arm = subject === IN_CONTROL ? "control" : "next";
+      return Response.json({
+        assignment: enrolled.has(visitor) ? { experiment_id: EXPERIMENT, version: 1, arm } : null,
+      });
+    }
     if (pathname !== "/internal/v1/previews/resolve") return api.fn(req);
     previewLookups++;
     const { locale, ...shown } = site({
@@ -232,8 +244,7 @@ describe("a saved look", () => {
         },
       });
       await purge("t-exp.localhost");
-      const cookie = `__Secure-consent_id=${IN_ARM}; consent=analytics; __Secure-consent_exp=1`;
-      const visitors: Record<string, string>[] = [{ cookie }, {}];
+      const visitors: Record<string, string>[] = [consented(IN_ARM), {}];
       return Promise.all(
         visitors.map(async (headers) => (await get("exp.localhost", "/", headers)).text()),
       );
@@ -243,6 +254,73 @@ describe("a saved look", () => {
     expect(control).toContain("#aa0000");
     const [own] = await visit({}, look("#00aa00"));
     expect(own).toContain("<title>two</title><style>:root:root{--color-brand:#00aa00;");
+  });
+
+  const running = (theme_arm: NonNullable<Site["experiment"]>["theme_arm"]) => ({
+    experiment: { id: EXPERIMENT, version: 1, name: "x", theme_arm },
+  });
+  const lookTest = () =>
+    running({ arm: "next", artifact: one, look: look("#00aa00"), look_test: true });
+
+  test("a tested look is only on the pages of its own visitors, cached or not", async () => {
+    shop("test.localhost", lookTest());
+    const visitors = [consented(IN_ARM), consented(IN_CONTROL), {}];
+    for (const state of ["MISS", "HIT"]) {
+      const pages = [];
+      for (const v of visitors) pages.push(await get("test.localhost", "/", v));
+      expect(pages.map((p) => p.headers.get("x-edge-cache"))).toEqual([state, state, state]);
+      expect(await Promise.all(pages.map((p) => p.text()))).toEqual([
+        plain("one").replace("</head>", `<style>:root${css("#00aa00")}</style></head>`),
+        plain("one"),
+        plain("one"),
+      ]);
+    }
+  });
+
+  test("the control keeps the bytes and the CSP of the live look in every kind of test", async () => {
+    for (const live of [undefined, look("#aa0000")]) {
+      const page = async (over: Partial<Site>) => {
+        shop("same.localhost", { look: live, ...over });
+        await purge("t-same.localhost");
+        const res = await get("same.localhost", "/", consented(IN_CONTROL));
+        return [await res.text(), res.headers.get("content-security-policy")];
+      };
+      const without = await page({});
+      expect(await page(running(null))).toEqual(without);
+      expect(await page(running({ arm: "next", artifact: two, look: look("#00aa00") }))).toEqual(
+        without,
+      );
+      expect(await page(lookTest())).toEqual(without);
+    }
+  });
+
+  test("a tested look goes on to the checkout, which brings nobody into the test", async () => {
+    shop("pay.localhost", { look: look("#aa0000"), ...lookTest() });
+    const checkout = async (subject: string) => {
+      const res = await get("checkout.pay.localhost", "/_p/tokens.css", consented(subject));
+      return [await res.text(), res.headers.get("cache-control")];
+    };
+    const [live, tested] = [`${css("#aa0000")}\n`, `${css("#00aa00")}\n`];
+    expect(await checkout(IN_ARM)).toEqual([live, "private, no-cache"]);
+    const icon = await get("pay.localhost", "/favicon.svg", consented(IN_ARM));
+    expect(icon.headers.get("cache-control")).toBe("public, max-age=300");
+    expect([...enrolled].filter((v) => v.startsWith("t-pay."))).toEqual([]);
+
+    expect(await (await get("pay.localhost", "/", consented(IN_ARM))).text()).toContain("#00aa00");
+    await get("pay.localhost", "/", consented(IN_CONTROL));
+    expect(await checkout(IN_ARM)).toEqual([tested, "private, no-cache"]);
+    expect(await checkout(IN_CONTROL)).toEqual([live, "private, no-cache"]);
+  });
+
+  test("a theme test leaves the checkout as it is", async () => {
+    shop("theme.localhost", {
+      look: look("#aa0000"),
+      ...running({ arm: "next", artifact: two, look: look("#00aa00"), look_test: false }),
+    });
+    await get("theme.localhost", "/", consented(IN_ARM));
+    const res = await get("checkout.theme.localhost", "/_p/tokens.css", consented(IN_ARM));
+    expect(await res.text()).toBe(`${css("#aa0000")}\n`);
+    expect(res.headers.get("cache-control")).toBe("no-cache");
   });
 
   test("reaches the checkout at once, and an unchanged one is not sent again", async () => {

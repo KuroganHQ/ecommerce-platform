@@ -647,3 +647,24 @@ async fn a_newsletter_and_a_cart_unsubscribe_of_one_address_do_not_deadlock(db: 
     newsletter.commit().await.unwrap();
     cart.await.unwrap();
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn asking_for_an_existing_arm_enrols_nobody_and_follows_the_consent(db: PgPool) {
+    let (runtime, tenant) = setup(&db, "exp-existing").await;
+    running(&runtime, tenant).await;
+    choose(&runtime, tenant, SUBJECT, true, consent::TEXT_VERSION).await;
+    let existing = async || {
+        experiments::enrolled(&runtime, Some(&key()), tenant, SUBJECT)
+            .await
+            .unwrap()
+    };
+    assert_eq!(existing().await, None);
+    assert_eq!(rows(&runtime, tenant).await, 0);
+
+    let enrolled = enrol(&runtime, tenant, SUBJECT).await;
+    assert!(enrolled.is_some());
+    assert_eq!(existing().await, enrolled);
+
+    choose(&runtime, tenant, SUBJECT, false, consent::TEXT_VERSION).await;
+    assert_eq!(existing().await, None, "withdrawn");
+}
