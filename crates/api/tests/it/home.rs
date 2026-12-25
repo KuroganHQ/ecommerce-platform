@@ -9,7 +9,7 @@ use testkit::storefront::Shop;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::experiments::{ready_with, start, start_with};
+use crate::experiments::{publish_cookie_page, ready_with, start, start_with};
 use crate::themes::default_theme;
 
 const HOME: &str = "/admin/v1/home";
@@ -1700,4 +1700,99 @@ async fn a_hero_test_waits_for_a_write_before_it_starts(db: PgPool) {
     assert!(tokio::time::timeout(WAIT, &mut start).await.is_err());
     write.commit().await.unwrap();
     start.await.unwrap();
+}
+
+const TESTS: &str = "/admin/v1/experiments";
+
+impl Ctx {
+    async fn boss(&self, call: Call<'_>) -> (StatusCode, Value) {
+        let (status, body, _) = call
+            .token(&sign(&claims("boss")))
+            .tenant(self.shop.tenant)
+            .send(&self.s)
+            .await;
+        (status, body)
+    }
+
+    async fn ready_for_tests(&self) {
+        testkit::staff(&self.runtime, self.shop.tenant, "boss", "owner").await;
+        publish_cookie_page(&self.runtime, self.shop.tenant).await;
+    }
+
+    async fn test_draft(&self, saved: &Value) -> (StatusCode, Value) {
+        let change = json!({ "kind": "home", "draft": saved["draft"] });
+        self.boss(Call::post(
+            TESTS,
+            json!({ "name": "home", "change": change }),
+        ))
+        .await
+    }
+
+    async fn act(&self, test: &Value, what: &str) -> (StatusCode, Value) {
+        let uri = format!("{TESTS}/{}/{what}", test["id"].as_str().unwrap());
+        self.boss(Call::post(&uri, json!({}))).await
+    }
+
+    async fn started(&self, draft: &Value) -> Value {
+        let (status, test) = self.test_draft(&self.save(draft).await).await;
+        assert_eq!(status, StatusCode::CREATED, "{test}");
+        let (status, body) = self.act(&test, "start").await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        test
+    }
+
+    async fn seen(&self, market: Uuid, test: &Value, arm: &str) -> Value {
+        let id = test["id"].as_str().unwrap();
+        let (status, body, _) = Call::get("/storefront/v1/pages/home")
+            .header("x-storefront-token", self.shop.token.clone())
+            .header("x-market", market.to_string())
+            .header("x-experiment", format!("{id}:{}:{arm}", test["version"]))
+            .send(&self.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_draft_is_tested_beside_the_live_page_and_the_winner_can_be_taken_back(db: PgPool) {
+    let c = setup(&db, "home-ab").await;
+    c.ready_for_tests().await;
+    c.publish(&title("Jaro")).await;
+    let live = c.home(c.shop.cz).await;
+    let picture = c.asset(c.shop.tenant, "ready").await;
+    let draft = json!({
+        "hero": { "title": {"cs": "Léto", "sk": "Leto"}, "image": {"asset_id": picture} },
+        "sections": [story("s-story"), picked(&[c.shop.product])[0]],
+    });
+    let test = c.started(&draft).await;
+    assert_eq!(test["change"]["kind"], "home");
+    assert_eq!(test["change"]["hero"], draft["hero"]);
+    assert_eq!(c.home(c.shop.cz).await, live, "who does not take part");
+    assert_eq!(c.seen(c.shop.cz, &test, "control").await, live);
+
+    let cz = c.seen(c.shop.cz, &test, "variant").await;
+    assert_eq!(cz["hero"]["title"], "Léto");
+    assert_ne!(cz["hero"]["image"], live["hero"]["image"]);
+    let ids = |page: &Value| -> Vec<String> {
+        let sections = page["sections"].as_array().unwrap().iter();
+        sections
+            .map(|s| s["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(ids(&cz), ["hero", "s-story", "s-picked"]);
+    let tags = cz["cache"]["tags"].as_array().unwrap();
+    assert!(tags.contains(&json!(format!("product:{}", c.shop.product))));
+    assert_eq!(cz["cache"]["max_age"], live["cache"]["max_age"]);
+    let sk = c.seen(c.shop.sk, &test, "variant").await;
+    assert_eq!(sk["hero"]["title"], "Leto");
+
+    let (status, body) = c.act(&test, "promote").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.home(c.shop.cz).await, cz);
+    assert_eq!(c.editor().await["draft"], Value::Null, "the draft that won");
+    let versions = c.versions().await;
+    assert_eq!(versions[0]["number"], 3);
+    c.restore(&versions[1]).await;
+    assert_eq!(c.home(c.shop.cz).await, live);
 }
