@@ -1011,7 +1011,7 @@ export const en = {
     close: "Close",
     closeHint: "The problem leaves the list. Your note stays in the timeline of the order.",
     returnFailed: "The refund failed",
-    onItsWay: "The refund of {{amount}} is on its way, waiting for the card processor.",
+    onItsWay: "The refund of {{amount}} is on its way, waiting for the payment provider.",
     byHand: {
       late_payment:
         "{{amount}} came in after the order was cancelled. Send it back from your bank, then record the refund here.",
@@ -1033,7 +1033,7 @@ export const en = {
       "Stripe runs with test keys: customers can go through a card payment, but no money moves. Real cards need the live keys, which the platform operator adds to the server.",
     groups: {
       needs_you: "Needs you",
-      waiting: "Waiting for the card processor",
+      waiting: "Waiting for the payment provider",
       to_close: "Ready to close",
     },
     refundNeeded: "Refund needed",
@@ -2256,12 +2256,14 @@ export const en = {
     carrier_not_checked: "Check the connection to the carrier first.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
-      "A payment through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
+      "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
     invoice_pending: "The invoice is still being issued. Try the refund again later.",
     refund_rejected: "The payment provider rejected the refund.",
+    refund_no_balance:
+      "Your account at the payment provider does not hold enough money for this refund. Top it up there and try again.",
     nothing_to_refund: "There is nothing left to refund.",
     goods_not_back: "Receive the goods or record proof of dispatch first.",
     already_received: "These goods have already been received.",

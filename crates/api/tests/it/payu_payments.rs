@@ -73,6 +73,15 @@ impl Ctx {
 
     async fn sends(&self, to: &str, id: &str, status: &str, key: &str) -> (StatusCode, Value) {
         let body = json!({"order": {"orderId": id, "status": status, "buyer": {"email": "x"}}});
+        self.sends_signed(to, &body, key).await
+    }
+
+    pub(crate) async fn sends_signed(
+        &self,
+        to: &str,
+        body: &Value,
+        key: &str,
+    ) -> (StatusCode, Value) {
         let body = body.to_string();
         let signature = hex::encode(Md5::new().chain_update(&body).chain_update(key).finalize());
         let header =
@@ -89,6 +98,21 @@ impl Ctx {
     pub(crate) async fn payu_says(&self, id: &str, status: &str, key: &str) -> Value {
         let to = format!("{}/CZK", self.pay.shop.tenant);
         let (code, body) = self.sends(&to, id, status, key).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        body
+    }
+
+    pub(crate) async fn payu_says_of_refund(
+        &self,
+        payment: &str,
+        refund: &Value,
+        status: &str,
+        key: &str,
+    ) -> Value {
+        let to = format!("{}/CZK", self.pay.shop.tenant);
+        let body = json!({"orderId": payment, "refund": {"refundId": "5000", "status": status,
+                          "extRefundId": refund, "amount": "1", "currencyCode": "CZK"}});
+        let (code, body) = self.sends_signed(&to, &body, key).await;
         assert_eq!(code, StatusCode::OK, "{body}");
         body
     }

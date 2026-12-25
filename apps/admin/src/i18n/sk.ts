@@ -2253,12 +2253,14 @@ export const sk: Dictionary = {
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
     carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     payu_open_payments:
-      "Platba cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
+      "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
     invoice_pending: "Faktúra sa ešte vystavuje. Vrátenie platby skúste neskôr.",
     refund_rejected: "Poskytovateľ platby odmietol vrátenie peňazí.",
+    refund_no_balance:
+      "Na vašom účte u poskytovateľa platby nie je dosť peňazí na toto vrátenie. Doplňte ich tam a skúste to znova.",
     nothing_to_refund: "Už nie je čo vrátiť.",
     goods_not_back: "Najprv prijmite tovar alebo zaznamenajte doklad o odoslaní.",
     already_received: "Tento tovar už bol prijatý.",

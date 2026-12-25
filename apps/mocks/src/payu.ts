@@ -9,10 +9,22 @@ const tokens = new Map<string, { expires: number; pos: string }>();
 const PAGE = process.env.PAYU_PAGE_URL ?? "http://mocks.localhost:8080/payu";
 export const SECOND_KEY = "fedcba9876543210fedcba9876543210";
 const orders = new Map<string, Record<string, unknown> & { status: string }>();
+const refunds: Refund[] = [];
+const emptyBalance = new Set<string>();
 const MAX_ORDERS = 1_000;
+const MAX_REFUNDS = 1_000;
 const REFUSED_SECRET = "f".repeat(32);
 const LIFETIME_S = 43_199;
 const MAX_TOKENS = 1_000;
+
+interface Refund {
+  orderId: string;
+  refundId: string;
+  extRefundId: string;
+  amount: string;
+  currencyCode: string;
+  status: "PENDING" | "FINALIZED" | "CANCELED";
+}
 
 const unauthorized = (c: Context) =>
   c.json({ status: { statusCode: "UNAUTHORIZED", severity: "ERROR" } }, 401);
@@ -101,6 +113,74 @@ export function payuRoutes(app: Hono) {
     return answer(c, 200, "SUCCESS");
   });
 
+  app.get("/payu/api/v2_1/orders/:id/refunds", (c) => {
+    const order = ownOrder(c);
+    if (!order) return answer(c, 404, "DATA_NOT_FOUND");
+    return c.json({ refunds: refundsOf(order).map(({ orderId, ...refund }) => refund) });
+  });
+  app.post("/payu/api/v2_1/orders/:id/refunds", async (c) => {
+    const order = ownOrder(c);
+    if (!order) return answer(c, 404, "DATA_NOT_FOUND");
+    const { refund } = (await c.req.json()) as { refund?: Record<string, unknown> };
+    if (!refund?.description)
+      return answer(c, 400, "ERROR_VALUE_MISSING", "MISSING_REFUND_SECTION");
+    const orderId = String(order.orderId);
+    const extRefundId = String(refund.extRefundId ?? "");
+    const mine = refundsOf(order);
+    const left = mine
+      .filter((r) => r.status !== "CANCELED")
+      .reduce((sum, r) => sum - Number(r.amount), Number(order.totalAmount));
+    const amount = String(refund.amount ?? order.totalAmount);
+    let made = mine.find((r) => extRefundId && r.extRefundId === extRefundId);
+    const refused = (literal: string) => answer(c, 400, "OPENPAYU_BUSINESS_ERROR", literal);
+    if (made && made.amount !== amount) return refused("REFUND_IDEMPOTENCY_MISMATCH");
+    if (!made) {
+      if (order.status !== "COMPLETED") return refused("TRANS_NOT_ENDED");
+      if (left <= 0) return refused("PAID");
+      if (Number(amount) > left) return refused("AMOUNT_TO_BIG");
+      if (emptyBalance.has(orderId)) return refused("NO_BALANCE");
+      if (refunds.length >= MAX_REFUNDS) return answer(c, 503, "SERVICE_NOT_AVAILABLE");
+      const refundId = String(5_000_000_000 + refunds.length);
+      const currencyCode = String(order.currencyCode);
+      made = { orderId, refundId, extRefundId, amount, currencyCode, status: "PENDING" };
+      refunds.push(made);
+    }
+    const { orderId: _, ...shown } = made;
+    return c.json({ orderId, refund: shown, status: { statusCode: "SUCCESS" } });
+  });
+
+  app.get("/payu/refunds/:id", (c) => {
+    const order = orders.get(c.req.param("id"));
+    if (!order) return c.notFound();
+    const orderId = String(order.orderId);
+    const rows = refundsOf(order).map(({ refundId, amount, status }) => {
+      const button = (does: string, label: string) =>
+        `<button name="${does}" value="${refundId}">${label}</button> `;
+      const buttons = `${button("finish", "Finish")}${button("quiet", "Finish, but send no message")}${button("cancel", "Cancel")}`;
+      return `<li>${Number(amount) / 100} ${status} ${status === "PENDING" ? buttons : ""}</li>`;
+    });
+    const balance = emptyBalance.has(orderId) ? "Fill the balance" : "Empty the balance";
+    return c.html(
+      `<!doctype html><html lang="en"><title>PayU refunds (test)</title><h1>PayU refunds (test)</h1>
+<form method="post"><ul>${rows.join("")}</ul><button name="balance" value="1">${balance}</button></form></html>`,
+    );
+  });
+  app.post("/payu/refunds/:id", async (c) => {
+    const order = orders.get(c.req.param("id"));
+    if (!order) return c.notFound();
+    const orderId = String(order.orderId);
+    const form = new URLSearchParams(await c.req.text());
+    if (form.has("balance") && !emptyBalance.delete(orderId)) emptyBalance.add(orderId);
+    const chosen = form.get("finish") ?? form.get("quiet") ?? form.get("cancel");
+    const refund = refundsOf(order).find((r) => r.refundId === chosen && r.status === "PENDING");
+    if (refund) {
+      refund.status = form.has("cancel") ? "CANCELED" : "FINALIZED";
+      const { orderId: _, ...shown } = refund;
+      if (!form.has("quiet")) await notify(order, { orderId, refund: shown });
+    }
+    return c.redirect(`${PAGE}/refunds/${orderId}`, 303);
+  });
+
   app.get("/payu/pay/:id", (c) => {
     const order = orders.get(c.req.param("id"));
     if (order?.status !== "NEW" && order?.status !== "PENDING")
@@ -123,15 +203,22 @@ export function payuRoutes(app: Hono) {
     }
     if ((order.status === "NEW" || order.status === "PENDING") && does !== "back") {
       order.status = does === "decline" ? "CANCELED" : "COMPLETED";
-      if (does !== "quiet") await notify(order);
+      if (does !== "quiet") await notify(order, { order });
     }
     const failed = does === "decline" ? "?error=501" : "";
     return c.redirect(`${order.continueUrl}${failed}`, 303);
   });
 }
 
-const answer = (c: Context, status: 200 | 400 | 404 | 503, statusCode: string) =>
-  c.json({ status: { statusCode } }, status);
+const answer = (
+  c: Context,
+  status: 200 | 400 | 404 | 503,
+  statusCode: string,
+  codeLiteral?: string,
+) => c.json({ status: { statusCode, codeLiteral } }, status);
+
+const refundsOf = (order: Record<string, unknown>) =>
+  refunds.filter((r) => r.orderId === order.orderId);
 
 function posOf(c: Context): string | undefined {
   const token = /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
@@ -144,8 +231,8 @@ function ownOrder(c: Context) {
   return order && order.merchantPosId === posOf(c) ? order : undefined;
 }
 
-async function notify(order: Record<string, unknown>) {
-  const body = JSON.stringify({ order });
+async function notify(order: Record<string, unknown>, message: Record<string, unknown>) {
+  const body = JSON.stringify(message);
   const signature = createHash("md5")
     .update(body + SECOND_KEY)
     .digest("hex");

@@ -65,7 +65,7 @@
   "order_confirmation.discount": "Discount",
   "order_confirmation.intro": "Thank you for shopping at {shop}. We have received your order; here is a summary.",
   "order_confirmation.pay_button": "Pay for the order",
-  "order_confirmation.pay_until": "Please pay by card by {date}. The button below opens the payment page; you do not need to sign in. We cancel the order if it is not paid by then.",
+  "order_confirmation.pay_until": "Please pay by {date}. The button below opens the payment page; you do not need to sign in. We cancel the order if it is not paid by then.",
   "order_confirmation.payment": "Payment",
   "order_confirmation.payment_fee": "Payment fee",
   "order_confirmation.pickup_point": "Pickup point",

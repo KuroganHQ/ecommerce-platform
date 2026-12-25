@@ -907,7 +907,8 @@ pub async fn retry(
 
 /// The durable backstop of a refund ([`FINALIZE_JOB`]): a refund left `pending` by a
 /// crash before its submission is submitted (or reconciled) first, then the refund is
-/// finalized. Without the provider's key the job retries rather than finalize an unpaid refund.
+/// finalized. Without the provider's key or account the job retries rather than finalize an unpaid
+/// refund.
 pub async fn resume(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -928,14 +929,8 @@ pub async fn resume(
     if r.finalized_at.is_some() {
         return Ok(());
     }
-    let method = MethodKind::parse(&r.method)?;
-    if let Some(provider) = method.provider().filter(|_| r.status == "pending") {
-        if !payments_cfg.available(method) {
-            let name = provider.name();
-            return Err(Error::Unavailable(format!(
-                "{name} is not configured: the pending refund waits"
-            )));
-        }
+    let provider = MethodKind::parse(&r.method)?.provider();
+    if provider.is_some() && r.status == "pending" {
         // Submitted (or reconciled): an unknown outcome stays pending for the webhooks, a
         // rejection is `failed`; both are finalized below. Anything else retries the job.
         match payments::retry_refund(db, payments_cfg, tenant_id, refund_id).await {

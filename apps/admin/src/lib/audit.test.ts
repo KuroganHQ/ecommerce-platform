@@ -155,6 +155,7 @@ describe("activity log", () => {
     expect(actorName(entry({ actor: "platform", actor_email: null }), "u2")).toBe(
       "Platform operator",
     );
+    expect(actorName(entry({ actor: "payu", actor_email: null }), "u2")).toBe("PayU");
     expect(actorName(entry({ actor: "system:sweeper", actor_email: null }), "u2")).toBe(
       "Automatic",
     );

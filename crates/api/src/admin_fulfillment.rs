@@ -295,7 +295,7 @@ async fn returned_to_sender(
     responses(
         (status = 200, body = CancelOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled)", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | refund_no_balance | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn cancel_order(
@@ -580,7 +580,7 @@ async fn preview_refund(
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_refund | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
