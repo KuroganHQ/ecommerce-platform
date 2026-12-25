@@ -9948,6 +9948,12 @@ export interface components {
         };
         /** @description Values by field key, as the module's `fields` describe them. */
         ModuleAccountInput: {
+            /**
+             * Format: date-time
+             * @description The `account_version` the person saw. `409 carrier_account_changed` when the module has
+             *     another account by now, or none.
+             */
+            account_version?: string | null;
             settings: {
                 [key: string]: string;
             };
@@ -9959,6 +9965,11 @@ export interface components {
         };
         /** @description Names and help texts are translations by `key`. */
         ModuleState: {
+            /**
+             * Format: date-time
+             * @description The version of the stored account, for the next save. A check does not change it.
+             */
+            account_version?: string | null;
             /** @description Whether the connection can be checked. */
             can_check: boolean;
             check?: components["schemas"]["AccountCheck"] | null;
@@ -18894,6 +18905,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description carrier_account_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2190,7 +2190,7 @@ export const en = {
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
-    carrier_account_changed: "The account changed during the check. Check it again.",
+    carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",

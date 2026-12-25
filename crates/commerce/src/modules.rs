@@ -2,6 +2,7 @@ pub mod accounts;
 
 use std::collections::BTreeMap;
 
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
@@ -100,6 +101,8 @@ pub struct ModuleState {
     /// Whether the shop has it switched on. Cash on delivery can be on while no offered shipping
     /// method allows it.
     pub enabled: bool,
+    /// The version of the stored account, for the next save. A check does not change it.
+    pub account_version: Option<DateTime<Utc>>,
     /// The stored values of the fields that are not secret.
     pub settings: BTreeMap<String, String>,
 }
@@ -116,7 +119,7 @@ pub async fn list(
         let module = kind.module();
         let state = states.remove(&kind);
         let set_up = state.is_some();
-        let (check, settings) = state.unwrap_or_default();
+        let (account_version, check, settings) = state.unwrap_or_default();
         out.push(ModuleState {
             key: module.key,
             group: kind.group(),
@@ -129,6 +132,7 @@ pub async fn list(
             set_up,
             check,
             enabled: on.contains(&kind),
+            account_version,
             settings,
         });
     }
@@ -158,6 +162,7 @@ async fn payment_modules(
             set_up: of(kind).any(|m| m.available),
             check: None,
             enabled: of(kind).any(|m| m.available && m.enabled),
+            account_version: None,
             settings: BTreeMap::new(),
         })
         .collect())

@@ -5,6 +5,7 @@ use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
 use commerce::modules::{self, ModuleKind, ModuleState, accounts};
 use commerce::tenancy::Role;
 use platform::Error;
@@ -35,6 +36,10 @@ pub struct ModuleList {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModuleAccountInput {
+    /// The `account_version` the person saw. `409 carrier_account_changed` when the module has
+    /// another account by now, or none.
+    #[serde(default)]
+    pub account_version: Option<DateTime<Utc>>,
     pub settings: BTreeMap<String, String>,
 }
 
@@ -101,6 +106,7 @@ async fn list_modules(
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "carrier_account_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_carrier_account", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -115,7 +121,7 @@ async fn put_module_account(
     let c = carriers_of(&s)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        accounts::configure(tx, c, actor, kind, input.settings).await
+        accounts::configure(tx, c, actor, kind, input.account_version, input.settings).await
     })
     .await?;
     state_of(&s, &staff, kind).await

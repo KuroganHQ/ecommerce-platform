@@ -130,6 +130,43 @@ async fn saving_one_currency_leaves_the_others_and_an_emptied_one_goes(db: PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_old_form_never_touches_what_somebody_else_stored(db: PgPool) {
+    let c = payu_setup(db).await;
+    let packeta = |label: &str| json!({"api_password": SECRET, "sender_label": label});
+    let czk =
+        |pos: &str| json!({"czk_pos_id": pos, "czk_client_secret": SECRET, "czk_second_key": KEY});
+    c.save("payu", with_czk(eur(SECRET), SECRET)).await;
+    c.save("packeta", packeta("Demo")).await;
+    for (module, theirs, ours) in [
+        ("payu", czk("301"), json!({"czk_pos_id": ""})),
+        ("payu", czk("302"), czk("303")),
+        ("payu", json!({"czk_pos_id": ""}), czk("304")),
+        ("payu", czk("305"), json!({"eur_pos_id": "145227"})),
+        ("packeta", packeta("Theirs"), packeta("Ours")),
+    ] {
+        let opened = c.module(module).await["account_version"].clone();
+        c.check(module).await;
+        let same = &c.module(module).await["account_version"];
+        assert_eq!(*same, opened, "a check changes no account");
+        let (status, stored) = c.save_from(module, theirs, &opened).await;
+        assert_eq!(status, StatusCode::OK, "{stored}");
+        let old = c.save_from(module, ours, &opened).await;
+        assert_eq!(code(&old), (409, "carrier_account_changed"), "{module}");
+        assert_eq!(c.module(module).await, stored);
+    }
+    let opened = c.module("payu").await["account_version"].clone();
+    c.admin(Call::delete("/admin/v1/modules/payu/account"))
+        .await;
+    let gone = c.save_from("payu", eur(SECRET), &opened).await;
+    assert_eq!(code(&gone), (409, "carrier_account_changed"));
+    let after = c.module("payu").await;
+    assert_eq!(
+        (&after["set_up"], &after["account_version"]),
+        (&json!(false), &Value::Null)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn payus_secrets_are_sealed_and_never_shown(db: PgPool) {
     let c = payu_setup(db).await;
     let (_, saved) = c.save("payu", eur(SECRET)).await;

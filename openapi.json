@@ -9322,6 +9322,16 @@
               }
             }
           },
+          "409": {
+            "description": "carrier_account_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "invalid_carrier_account",
             "content": {
@@ -40596,6 +40606,14 @@
           "settings"
         ],
         "properties": {
+          "account_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The `account_version` the person saw. `409 carrier_account_changed` when the module has\nanother account by now, or none."
+          },
           "settings": {
             "type": "object",
             "additionalProperties": {
@@ -40646,6 +40664,14 @@
           "settings"
         ],
         "properties": {
+          "account_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The version of the stored account, for the next save. A check does not change it."
+          },
           "can_check": {
             "type": "boolean",
             "description": "Whether the connection can be checked."

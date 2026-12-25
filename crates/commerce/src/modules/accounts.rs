@@ -104,17 +104,25 @@ pub async fn configure(
     carriers: &Carriers,
     actor: &str,
     kind: impl Into<ModuleKind>,
+    version: Option<DateTime<Utc>>,
     values: BTreeMap<String, String>,
 ) -> Result<(), Error> {
     let kind = kind.into();
     let module = kind.module();
+    let stored = stored_for_update(tx, kind).await?;
+    if version.is_some() && version != stored.as_ref().map(|s| s.updated_at) {
+        return Err(Error::Conflict {
+            code: "carrier_account_changed",
+            detail: "the account has another version by now; nothing was changed".into(),
+        });
+    }
     let blank = |f: &Field| values.get(f.key).is_none_or(|v| v.trim().is_empty());
     let mut kept_when_blank = module
         .fields
         .iter()
         .filter(|f| f.secret || f.group.is_some());
     let reads_stored = kept_when_blank.any(blank);
-    let stored = match stored_for_update(tx, kind).await? {
+    let stored = match stored {
         Some(s) if reads_stored => s.open(tx.tenant_id(), carriers, kind)?,
         _ => Settings::default(),
     };
@@ -193,6 +201,7 @@ pub(crate) struct Stored {
     credentials: Vec<u8>,
     sender_label: String,
     check_result: Option<String>,
+    updated_at: DateTime<Utc>,
 }
 
 impl Stored {
@@ -217,7 +226,7 @@ impl Stored {
 pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option<Stored>, Error> {
     Ok(sqlx::query_as!(
         Stored,
-        "SELECT credentials, sender_label, check_result FROM carrier_accounts
+        "SELECT credentials, sender_label, check_result, updated_at FROM carrier_accounts
          WHERE carrier = $1",
         kind.as_str()
     )
@@ -228,7 +237,7 @@ pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option
 async fn stored_for_update(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option<Stored>, Error> {
     Ok(sqlx::query_as!(
         Stored,
-        "SELECT credentials, sender_label, check_result FROM carrier_accounts
+        "SELECT credentials, sender_label, check_result, updated_at FROM carrier_accounts
          WHERE carrier = $1 FOR UPDATE",
         kind.as_str()
     )
@@ -355,14 +364,20 @@ pub async fn set_enabled(
     Ok(())
 }
 
-/// The check of each stored account, and its values that are not secret.
+type AccountState = (
+    Option<DateTime<Utc>>,
+    Option<AccountCheck>,
+    BTreeMap<String, String>,
+);
+
+/// The version of each stored account, its check, and its values that are not secret.
 pub async fn states(
     tx: &mut TenantTx,
     carriers: Option<&Carriers>,
-) -> Result<HashMap<ModuleKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
+) -> Result<HashMap<ModuleKind, AccountState>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!(
-        "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at
+        "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at, updated_at
          FROM carrier_accounts"
     )
     .fetch_all(&mut **tx)
@@ -382,6 +397,7 @@ pub async fn states(
             credentials: r.credentials,
             sender_label: r.sender_label,
             check_result: None,
+            updated_at: r.updated_at,
         };
         let mut settings = carriers
             .and_then(|c| {
@@ -397,7 +413,7 @@ pub async fn states(
             fields.any(|f| f.key == key && !f.secret)
         };
         settings.0.retain(|key, _| shown(key));
-        Ok((kind, (check, settings.0)))
+        Ok((kind, (Some(r.updated_at), check, settings.0)))
     })
     .collect()
 }

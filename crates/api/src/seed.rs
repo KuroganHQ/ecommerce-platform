@@ -1441,7 +1441,7 @@ impl Seeder<'_> {
                     .chain([("sender_label", "Demo obchod")])
                     .map(|(key, value)| (key.to_owned(), value.to_owned()))
                     .collect();
-                accounts::configure(&mut tx, &c, ACTOR, kind, values).await?;
+                accounts::configure(&mut tx, &c, ACTOR, kind, None, values).await?;
             }
         }
         tx.commit().await?;

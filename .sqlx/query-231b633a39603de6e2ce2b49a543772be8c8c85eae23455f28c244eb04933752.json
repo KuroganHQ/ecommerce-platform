@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT credentials, sender_label, check_result FROM carrier_accounts\n         WHERE carrier = $1 FOR UPDATE",
+  "query": "SELECT credentials, sender_label, check_result, updated_at FROM carrier_accounts\n         WHERE carrier = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "check_result"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "updated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -45,8 +56,9 @@
     "nullable": [
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "9502540f50d3cbaae132e04a8388eddc6b7ed54cf0bbdc4259982f92038d621a"
+  "hash": "231b633a39603de6e2ce2b49a543772be8c8c85eae23455f28c244eb04933752"
 }

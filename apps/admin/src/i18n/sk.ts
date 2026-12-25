@@ -2188,7 +2188,7 @@ export const sk: Dictionary = {
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
-    carrier_account_changed: "Účet sa počas overovania zmenil. Overte ho znova.",
+    carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",

@@ -24,6 +24,7 @@ type Module = {
   set_up: boolean;
   check: { result: Result; at: string; part?: string | null } | null;
   enabled: boolean;
+  account_version?: string;
   settings: Record<string, string>;
 };
 
@@ -173,7 +174,9 @@ async function open(
       return { status: 204 };
     }
     if (call === "PUT account") {
-      const { settings } = body as { settings: Record<string, string> };
+      const { settings, account_version } = body as Pick<Module, "settings" | "account_version">;
+      if (account_version && account_version !== module.account_version)
+        return problem(409, "carrier_account_changed");
       const kept = `${shopId} ${module.key}`;
       for (const f of module.fields) {
         const pos = f.group && `${f.group.toLowerCase()}_pos_id`;
@@ -972,21 +975,34 @@ const withPayu = (state: Awaited<ReturnType<typeof open>>, ids: Record<string, s
       state.stored[`a payu ${id.replace("pos_id", key)}`] = GOOD;
 };
 
-test("saving one currency of PayU keeps the one a colleague added meanwhile", async ({ page }) => {
+test("an old PayU form is refused and leaves what a colleague stored", async ({ page }) => {
   const state = await open(page, {
-    before: (shop) => Object.assign(shop.payu, { set_up: true }),
+    before: (shop) => Object.assign(shop.payu, { set_up: true, account_version: "1" }),
   });
-  withPayu(state, { eur_pos_id: "1" });
+  withPayu(state, { eur_pos_id: "1", czk_pos_id: "2" });
   await page.reload();
   await button(page, "Change the account", "PayU").click();
-  withPayu(state, { czk_pos_id: "2" });
+  withPayu(state, { czk_pos_id: "3" });
+  state.shop.payu.account_version = "2";
+  await inCurrency(page, "CZK", "POS ID").fill("");
+  const save = row(page, "PayU").getByRole("button", { name: "Save and check" });
+  for (let again = 0; again < 2; again++) {
+    await save.click();
+    await expect(row(page, "PayU").getByRole("alert")).toContainText(
+      "Somebody changed this account meanwhile",
+    );
+  }
+  expect(state.shop.payu.settings).toEqual({ eur_pos_id: "1", czk_pos_id: "3" });
+  await row(page, "PayU").getByRole("button", { name: "Cancel" }).click();
+  await button(page, "Change the account", "PayU").click();
+  await expect(inCurrency(page, "CZK", "POS ID")).toHaveValue("3");
   await inCurrency(page, "EUR", "Client secret").fill(OTHER);
-  await row(page, "PayU").getByRole("button", { name: "Save and check" }).click();
+  await save.click();
   await expect(row(page, "PayU").getByRole("status")).toContainText("PayU accepts these keys");
-  expect(state.calls.find((c) => c.call.startsWith("PUT"))?.body).toEqual({
+  expect(state.calls.findLast((c) => c.call.startsWith("PUT"))?.body).toEqual({
     settings: { eur_pos_id: "1", eur_client_secret: OTHER, eur_second_key: "" },
+    account_version: "2",
   });
-  expect(state.shop.payu.settings).toEqual({ eur_pos_id: "1", czk_pos_id: "2" });
 });
 
 test("emptying a stored POS ID removes its currency, whatever is typed in its keys", async ({

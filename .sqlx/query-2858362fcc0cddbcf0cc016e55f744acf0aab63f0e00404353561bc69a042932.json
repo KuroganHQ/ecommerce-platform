@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at\n         FROM carrier_accounts",
+  "query": "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at, updated_at\n         FROM carrier_accounts",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "checked_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "updated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -79,8 +90,9 @@
       false,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "e9f46b1490620cc60ade6a73b32fb358e90ef433ef57985018a9561fff663796"
+  "hash": "2858362fcc0cddbcf0cc016e55f744acf0aab63f0e00404353561bc69a042932"
 }

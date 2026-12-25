@@ -222,10 +222,8 @@ function AccountRow(props: { module: Module; editable: boolean }) {
     show(await unwrap(api.POST("/admin/v1/modules/{key}/check", { params })));
   const turn = async (enabled: boolean) =>
     show(await unwrap(api.PUT("/admin/v1/modules/{key}/enabled", { params, body: { enabled } })));
-  const save = async (settings: Record<string, string>) => {
-    await show(
-      await unwrap(api.PUT("/admin/v1/modules/{key}/account", { params, body: { settings } })),
-    );
+  const save = async (body: Schemas["ModuleAccountInput"]) => {
+    await show(await unwrap(api.PUT("/admin/v1/modules/{key}/account", { params, body })));
     setOpen(false);
     await check();
   };
@@ -308,7 +306,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
           module={props.module}
           pending={work.isPending}
           refused={refusedField(work.error)}
-          onSave={(settings) => work.mutate({ action: "change", run: () => save(settings) })}
+          onSave={(account) => work.mutate({ action: "change", run: () => save(account) })}
           onCancel={() => {
             setOpen(false);
             work.reset();
@@ -395,7 +393,7 @@ function AccountForm(props: {
   module: Module;
   pending: boolean;
   refused: string | undefined;
-  onSave: (settings: Record<string, string>) => void;
+  onSave: (account: Schemas["ModuleAccountInput"]) => void;
   onCancel: () => void;
 }) {
   const module = { ...props.module, settings: { ...props.module.settings } };
@@ -470,7 +468,10 @@ function AccountForm(props: {
         setSent(now);
         const wrong = fields.find((f) => fieldProblem(module, f, now));
         if (wrong) inputs[wrong.key]?.focus();
-        else props.onSave(changedValues(module, now));
+        else {
+          const { account_version } = module;
+          props.onSave({ account_version, settings: changedValues(module, now) });
+        }
       }}
     >
       <For each={groups}>

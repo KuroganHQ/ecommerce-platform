@@ -122,6 +122,18 @@ impl Ctx {
         items.iter().find(|m| m["key"] == key).unwrap().clone()
     }
 
+    /// A save from a form that was opened when the account had this version.
+    pub(crate) async fn save_from(
+        &self,
+        carrier: &str,
+        settings: Value,
+        version: &Value,
+    ) -> (StatusCode, Value) {
+        let path = format!("/admin/v1/modules/{carrier}/account");
+        let body = json!({"settings": settings, "account_version": version});
+        self.admin(Call::put(&path, body)).await
+    }
+
     pub(crate) async fn save(&self, carrier: &str, settings: Value) -> (StatusCode, Value) {
         let path = format!("/admin/v1/modules/{carrier}/account");
         self.admin(Call::put(&path, json!({ "settings": settings })))
@@ -667,9 +679,16 @@ async fn a_save_without_secrets_never_brings_replaced_or_removed_ones_back(db: P
     let renamed = || json!({"api_password": "", "sender_label": "Renamed"});
     c.save("packeta", account(WRONG)).await;
     let mut replacing = c.session().await;
-    commerce::modules::accounts::configure(&mut replacing, carriers, "a", packeta, values(GOOD))
-        .await
-        .unwrap();
+    commerce::modules::accounts::configure(
+        &mut replacing,
+        carriers,
+        "a",
+        packeta,
+        None,
+        values(GOOD),
+    )
+    .await
+    .unwrap();
     let (status, saved) = c.during(replacing, c.save("packeta", renamed())).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["settings"], json!({"sender_label": "Renamed"}));
