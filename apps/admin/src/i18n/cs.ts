@@ -5288,6 +5288,24 @@ export const cs: Dictionary = {
     payments: "Platební metody",
     paymentsDesc: "Nastavíte je a zapnete v nastavení plateb.",
     paymentSettings: "Nastavení plateb",
+    stripeOffers: "Co nabízí váš účet Stripe",
+    offer_offered: "Nabízí se",
+    offer_waiting: "Čeká na Stripe",
+    offer_off: "Nenabízí se",
+    offer_unfinished: "Zatím se nenabízí",
+    offer_unknown: "Není známo",
+    offerWallets:
+      "Apple Pay a Google Pay se řídí vašimi kartami a ukážou se jen na zařízeních, která je mají.",
+    offerZloty: "BLIK a Przelewy24 se ukážou jen u cen ve zlotých.",
+    offerAdvice_offered: "Metodu můžete u Stripe vypnout.",
+    offerAdvice_waiting:
+      "Stripe kontroluje váš účet. Podívejte se u Stripe, jestli od vás něco nepotřebuje.",
+    offerAdvice_off:
+      "Zapněte ji u Stripe v platebních metodách. Pokud tam není, Stripe ji vaší firmě nenabízí.",
+    offerAdvice_unfinished:
+      "Váš účet Stripe zatím nemůže přijímat platby. Jak ho dokončit, najdete v nastavení plateb.",
+    offerAdvice_unknown: "Odpověď od Stripe nemáme. Obnovte stav Stripe v nastavení plateb.",
+    stripeSettings: "Platební metody u Stripe",
     coverage: "Země: {{countries}}. Měny: {{currencies}}.",
     wholeEu: "celá EU",
     on: "Zapnuto",

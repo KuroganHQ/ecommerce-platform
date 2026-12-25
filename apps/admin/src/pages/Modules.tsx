@@ -29,7 +29,9 @@ import {
   nextStep,
   otherSteps,
   useModules,
+  useStripe,
 } from "../lib/modules.ts";
+import { nothingKnown, stripeOffers } from "../lib/stripe-offers.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
 
 const coverage = (m: Module) =>
@@ -91,6 +93,9 @@ function Groups(props: { editable: boolean }) {
           <Rows group="payment">
             {(m) => (
               <Row module={m()}>
+                <Show when={m().key === "stripe"}>
+                  <StripeOffers connected={m().set_up} />
+                </Show>
                 <A class={`w-fit text-sm ${linkClass}`} href="/settings/payments">
                   {t("modules.paymentSettings")}
                   <span class="sr-only">: {nameOf(m())}</span>
@@ -127,6 +132,53 @@ function Row(props: {
       <p class="text-sm text-muted-foreground">{coverage(props.module)}</p>
       {props.children}
     </li>
+  );
+}
+
+const offerTones = {
+  offered: "success",
+  waiting: "warning",
+  off: "neutral",
+  unfinished: "warning",
+  unknown: "neutral",
+} as const;
+
+function StripeOffers(props: { connected: boolean }) {
+  const stripe = useStripe();
+  const offers = () => {
+    const account = stripe.data?.account;
+    if (account) return stripeOffers(account);
+    return props.connected && stripe.isError ? nothingKnown : [];
+  };
+  return (
+    <Show when={offers().length}>
+      <h4 class="mt-1 text-sm font-semibold">{t("modules.stripeOffers")}</h4>
+      <ul class="grid gap-2 text-sm">
+        <For each={offers()}>
+          {([offer, ways]) => (
+            <li class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Badge tone={offerTones[offer]}>{t(`modules.offer_${offer}`)}</Badge>
+              <span>{ways.map((way) => t(`paymentWays.${way}`)).join(", ")}</span>
+              <p class="basis-full text-muted-foreground">
+                <Show when={offer === "offered"}>
+                  {ways.includes("apple_pay") && `${t("modules.offerWallets")} `}
+                  {(ways.includes("blik") || ways.includes("p24")) && `${t("modules.offerZloty")} `}
+                </Show>
+                {t(`modules.offerAdvice_${offer}`)}
+              </p>
+            </li>
+          )}
+        </For>
+      </ul>
+      <a
+        href="https://dashboard.stripe.com/settings/payment_methods"
+        class={`w-fit text-sm ${linkClass}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t("modules.stripeSettings")}
+      </a>
+    </Show>
   );
 }
 

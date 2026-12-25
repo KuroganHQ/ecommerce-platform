@@ -127,6 +127,8 @@ async function open(
     holds: {} as Record<string, Promise<void> | undefined>,
     refuse: undefined as { call: string; answer: Answer } | undefined,
     lose: "",
+    stripe: null as Answer["json"],
+    stripeFails: false,
   };
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
@@ -255,6 +257,10 @@ async function open(
           active: true,
         })),
       });
+    if (path === "/payments/stripe")
+      return state.stripeFails
+        ? send(problem(503, "unavailable"))
+        : ok({ mode: "live", account: state.stripe });
     const [, key, action] = /^\/(?:modules|carriers)\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     const module = shop && Object.values(shop).find((m) => m.key === key);
     if (!module) return ok({ items: [], next_cursor: null });
@@ -528,6 +534,70 @@ test("payment methods show what they cover and their state, and lead to their se
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
 });
+
+const ALL = "Card, Apple Pay, Google Pay, BLIK, Przelewy24";
+const offers = (page: Page) => row(page, "Online payment (Stripe)").getByRole("listitem");
+
+test("the row of Stripe says what the account offers and what to do about the rest", async ({
+  page,
+}) => {
+  const server = await open(page);
+  await expect(row(page, "Online payment (Stripe)")).toContainText("On");
+  await expect(offers(page)).toHaveCount(0);
+  const reported = { card_payments: "active", blik_payments: "pending" };
+  server.stripe = { ready: true, capabilities: reported };
+  await page.reload();
+  await expect(offers(page)).toHaveText([
+    /^OfferedCard, Apple Pay, Google Pay *Apple Pay and Google Pay follow your cards/,
+    /^Waiting for StripeBLIK.*Look at Stripe/,
+    /^Not offeredPrzelewy24.*Switch it on at Stripe/,
+  ]);
+  const zloty = "BLIK and Przelewy24 show only for prices in zloty";
+  await expect(offers(page).filter({ hasText: zloty })).toHaveCount(0);
+  const settings = page.getByRole("link", { name: "Payment methods at Stripe" });
+  await page.getByRole("link", { name: /Payment settings.*Stripe/ }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute(
+    "href",
+    "https://dashboard.stripe.com/settings/payment_methods",
+  );
+  await expect(row(page, "Bank transfer").getByRole("listitem")).toHaveCount(0);
+  await expectAccessible(page, "what Stripe offers");
+
+  server.stripe = { ready: true, capabilities: { ...reported, blik_payments: "active" } };
+  await page.reload();
+  await expect(offers(page).first()).toContainText(zloty);
+});
+
+test("what Stripe did not say is never shown as offered", async ({ page }) => {
+  const server = await open(page);
+  for (const [stripe, fails, said] of [
+    [{ ready: true, capabilities: {} }, false, `Not known${ALL}`],
+    [null, true, `Not known${ALL}`],
+    [{ ready: false, capabilities: { blik_payments: "active" } }, false, `Not offered yet${ALL}`],
+  ] as const) {
+    server.stripe = stripe;
+    server.stripeFails = fails;
+    await page.reload();
+    await expect(offers(page)).toHaveCount(1, { timeout: 20_000 });
+    await expect(offers(page)).toContainText(said);
+  }
+});
+
+for (const [lang, name, said] of [
+  ["cs", "Online platba (Stripe)", "Zapněte ji u Stripe"],
+  ["sk", "Online platba (Stripe)", "Zapnite ju v Stripe"],
+] as const)
+  test(`what Stripe offers reads in ${lang} on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const server = await open(page, { lang });
+    server.stripe = { ready: true, capabilities: { card_payments: "active" } };
+    await page.reload();
+    await expect(row(page, name)).toContainText(said);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await expectAccessible(page, `what Stripe offers, ${lang}`);
+  });
 
 test("a payment method switched off in its settings reads Off after going back", async ({
   page,

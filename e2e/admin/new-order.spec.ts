@@ -269,7 +269,7 @@ for (const [what, stays, gone, other, switched] of [
     "payment",
     /PPL/,
     /převod/,
-    /kart/i,
+    /Online platba/,
     (on: boolean) =>
       `UPDATE payment_methods SET enabled = ${on} WHERE ${ofDemo} AND kind = 'bank_transfer'
        AND market_id = (SELECT id FROM markets WHERE ${ofDemo} AND code = 'cz')`,

@@ -5324,6 +5324,25 @@ export const en = {
     payments: "Payment methods",
     paymentsDesc: "You set these up and switch them on in the payment settings.",
     paymentSettings: "Payment settings",
+    stripeOffers: "What your Stripe account offers",
+    offer_offered: "Offered",
+    offer_waiting: "Waiting for Stripe",
+    offer_off: "Not offered",
+    offer_unfinished: "Not offered yet",
+    offer_unknown: "Not known",
+    offerWallets:
+      "Apple Pay and Google Pay follow your cards and show only on devices that have them.",
+    offerZloty: "BLIK and Przelewy24 show only for prices in zloty.",
+    offerAdvice_offered: "You can switch a method off at Stripe.",
+    offerAdvice_waiting:
+      "Stripe is checking your account. Look at Stripe whether it needs anything from you.",
+    offerAdvice_off:
+      "Switch it on at Stripe under payment methods. If it is not there, Stripe does not offer it to your business.",
+    offerAdvice_unfinished:
+      "Your Stripe account cannot take payments yet. The payment settings say how to finish it.",
+    offerAdvice_unknown:
+      "We do not have Stripe's answer. Refresh the status of Stripe in the payment settings.",
+    stripeSettings: "Payment methods at Stripe",
     coverage: "Countries: {{countries}}. Currencies: {{currencies}}.",
     wholeEu: "the whole EU",
     on: "On",

@@ -21,6 +21,7 @@ import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useStripe } from "../lib/modules.ts";
 import {
   fromMinutes,
   leftWithout,
@@ -107,13 +108,6 @@ const Fold = (props: { label: string; of: string; open?: boolean; children: JSX.
 
 const testCards = (mode: Schemas["StripeStatus"]["mode"]) =>
   mode === "simulator" || mode === "test";
-
-const useStripe = () =>
-  createQuery(() => ({
-    queryKey: tenantKey("stripe"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/payments/stripe", { params: { header: tenantHeader() } })),
-  }));
 
 function Methods(props: { market: Market; editable: boolean }) {
   const query = createQuery(() => ({

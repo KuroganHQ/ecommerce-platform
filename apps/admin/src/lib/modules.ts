@@ -15,6 +15,13 @@ export function useModules() {
   }));
 }
 
+export const useStripe = () =>
+  createQuery(() => ({
+    queryKey: tenantKey("stripe"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/payments/stripe", { params: { header: tenantHeader() } })),
+  }));
+
 const text = (key: string) => t(key as TextKey);
 
 export const carrierName = (key: string) => text(`modules.${key}_name`);
