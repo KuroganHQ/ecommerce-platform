@@ -553,3 +553,85 @@ async fn shops_from_before_the_modules_keep_their_carriers(db: PgPool) {
     assert_eq!(body["check"]["result"], "passed", "the old account opens");
     assert_eq!(body["settings"], json!({"sender_label": "Demo"}));
 }
+
+impl Ctx {
+    async fn session(&self) -> platform::db::TenantTx {
+        platform::db::tenant_tx(&self.s.db, self.shop.tenant)
+            .await
+            .unwrap()
+    }
+
+    /// `call` runs while `first` is still open; `first` commits once `call` waits for it.
+    async fn during(
+        &self,
+        first: platform::db::TenantTx,
+        call: impl Future<Output = (StatusCode, Value)>,
+    ) -> (StatusCode, Value) {
+        let commit = async {
+            for _ in 0..100 {
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0)",
+                )
+                .fetch_one(&self.s.db)
+                .await
+                .unwrap();
+                if waiting {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            first.commit().await.unwrap();
+        };
+        tokio::join!(call, commit).0
+    }
+}
+
+fn values(password: &str) -> std::collections::BTreeMap<String, String> {
+    serde_json::from_value(account(password)).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn disconnecting_while_somebody_switches_on_leaves_the_carrier_off(db: PgPool) {
+    let c = setup(db).await;
+    c.save("packeta", account(GOOD)).await;
+    c.check("packeta").await;
+    let mut switching = c.session().await;
+    let packeta = commerce::carriers::CarrierKind::Packeta;
+    commerce::carriers::set_enabled(&mut switching, "a", packeta, true)
+        .await
+        .unwrap();
+    let disconnect = c.admin(Call::delete("/admin/v1/carriers/packeta"));
+    let (status, _) = c.during(switching, disconnect).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let packeta = c.module("packeta").await;
+    assert_eq!(
+        (&packeta["set_up"], &packeta["enabled"]),
+        (&json!(false), &json!(false))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_save_without_secrets_never_brings_replaced_or_removed_ones_back(db: PgPool) {
+    let c = setup(db).await;
+    let carriers = c.s.carriers.as_ref().unwrap();
+    let packeta = commerce::carriers::CarrierKind::Packeta;
+    let renamed = || json!({"api_password": "", "sender_label": "Renamed"});
+    c.save("packeta", account(WRONG)).await;
+    let mut replacing = c.session().await;
+    commerce::carriers::configure(&mut replacing, carriers, "a", packeta, values(GOOD))
+        .await
+        .unwrap();
+    let (status, saved) = c.during(replacing, c.save("packeta", renamed())).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["settings"], json!({"sender_label": "Renamed"}));
+    assert_eq!(c.check("packeta").await["result"], "passed");
+
+    let mut removing = c.session().await;
+    commerce::carriers::remove(&mut removing, "a", packeta)
+        .await
+        .unwrap();
+    let answer = c.during(removing, c.save("packeta", renamed())).await;
+    assert_eq!(code(&answer), (422, "invalid_carrier_account"));
+    assert_eq!(c.module("packeta").await["set_up"], false);
+}

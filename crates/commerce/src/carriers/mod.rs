@@ -360,7 +360,7 @@ pub async fn configure(
         .fields
         .iter()
         .any(|f| f.secret && values.get(f.key).is_none_or(|v| v.trim().is_empty()));
-    let stored = match stored(tx, carrier).await? {
+    let stored = match stored_for_update(tx, carrier).await? {
         Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, carrier)?,
         _ => Settings::default(),
     };
@@ -403,8 +403,13 @@ pub async fn configure(
 
 pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Result<(), Error> {
     sqlx::query!(
-        "WITH off AS (DELETE FROM enabled_carriers WHERE carrier = $1)
-         DELETE FROM carrier_accounts WHERE carrier = $1",
+        "DELETE FROM carrier_accounts WHERE carrier = $1",
+        carrier.as_str()
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM enabled_carriers WHERE carrier = $1",
         carrier.as_str()
     )
     .execute(&mut **tx)
@@ -457,6 +462,20 @@ async fn stored(tx: &mut TenantTx, carrier: CarrierKind) -> Result<Option<Stored
         Stored,
         "SELECT credentials, sender_label, check_result FROM carrier_accounts
          WHERE carrier = $1",
+        carrier.as_str()
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+async fn stored_for_update(
+    tx: &mut TenantTx,
+    carrier: CarrierKind,
+) -> Result<Option<Stored>, Error> {
+    Ok(sqlx::query_as!(
+        Stored,
+        "SELECT credentials, sender_label, check_result FROM carrier_accounts
+         WHERE carrier = $1 FOR UPDATE",
         carrier.as_str()
     )
     .fetch_optional(&mut **tx)
@@ -544,7 +563,7 @@ pub async fn set_enabled(
         return Ok(());
     }
     if on {
-        let account = stored(tx, carrier)
+        let account = stored_for_update(tx, carrier)
             .await?
             .ok_or_else(|| not_configured(carrier))?;
         if account.check_result.as_deref() != Some(CheckResult::Passed.as_str()) {
