@@ -158,15 +158,18 @@ export default function CheckoutForm(
   async function put(path: string, body: unknown): Promise<boolean> {
     setSaving(true);
     setError("");
-    const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
-    setSaving(false);
-    if (r.ok && r.data) {
-      setView(r.data);
-      return true;
+    try {
+      const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
+      if (r.ok && r.data) {
+        setView(r.data);
+        return true;
+      }
+      if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
+      if (r.code === "unknown_shipping_method" || r.code === "cod_not_allowed") await refresh();
+      return false;
+    } finally {
+      setSaving(false);
     }
-    if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
-    if (r.code === "unknown_shipping_method") await refresh();
-    return false;
   }
 
   async function refresh() {
