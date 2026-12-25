@@ -28,6 +28,7 @@ enum Next {
 #[derive(Default)]
 struct Dpd {
     printed: Vec<bool>,
+    events: Value,
     next: HashMap<&'static str, Next>,
     calls: Vec<(&'static str, Value)>,
 }
@@ -55,6 +56,11 @@ impl Dpd {
                     {"id": 1, "isPrinted": false, "parcelNumbers": {"main": number}}]}]))
                 .into_response()
             }
+            "track" => axum::Json(json!({
+                "parcelInfo": {"parcelNumber": number, "receiver": {"info": {"name1": "Jana"}}},
+                "parcelEvents": self.events,
+            }))
+            .into_response(),
             _ => {
                 let at: usize = number.trim_start_matches("1381").parse().unwrap();
                 self.printed[at - 1] = true;
@@ -79,6 +85,7 @@ async fn answer(
         ("GET", ["v1", "me"]) => ("me", ""),
         ("POST", ["v1", "shipments"]) => ("create", ""),
         ("POST", ["v1", "parcels", number, "labels"]) => ("label", *number),
+        ("GET", ["v2", "parcels", number, "tracking"]) => ("track", *number),
         other => panic!("{other:?} is not a call we make"),
     };
     if headers["x-api-key"] != KEY {
@@ -247,6 +254,26 @@ impl Ctx {
             .ok(Call::get(&format!("/admin/v1/orders/{order}")))
             .await;
         detail["shipments"].as_array().unwrap().clone()
+    }
+
+    async fn track(&self, order: &str, events: &[(&str, &str)]) -> (Value, Value) {
+        let event = |(at, (code, service)): (usize, &(&str, &str))| {
+            json!({"id": at.to_string(), "createdAt": format!("2026-12-28T10:0{at}:00.000Z"),
+                   "status": {"statusCode": code, "description": format!("Stav {code}")},
+                   "service": {"code": service}})
+        };
+        self.dpd.lock().unwrap().events = events.iter().enumerate().map(event).collect();
+        self.run("UPDATE shipments SET tracked_at = NULL").await;
+        let s = &self.phone.s;
+        let carriers = s.carriers.as_ref().unwrap();
+        commerce::fulfillment::track_due(&self.runtime, carriers, &s.public_urls, 10)
+            .await
+            .unwrap();
+        let shipment = self.shipments(order).await.pop().unwrap();
+        (
+            shipment["status"].clone(),
+            shipment["carrier_status"].clone(),
+        )
     }
 
     fn next(&self, operation: &'static str, next: Next) {
@@ -586,25 +613,119 @@ async fn a_parcel_never_printed_leaves_nothing_to_destroy(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn dpd_is_offered_to_czechia_and_slovakia_without_cash_for_now(db: PgPool) {
+async fn dpd_is_offered_to_czechia_and_slovakia_and_cash_in_their_money(db: PgPool) {
     let (c, _, _) = Ctx::ready(db).await;
     c.run("UPDATE markets SET country_codes = '{CZ,SK,PL}' WHERE code = 'cz'")
         .await;
     let mut order = c.order().await;
-    for (country, postcode, offered) in [
-        ("CZ", "11000", true),
-        ("SK", "81101", true),
-        ("PL", "02677", false),
+    for (country, postcode, offered, cash) in [
+        ("CZ", "11000", true, StatusCode::OK),
+        ("SK", "81101", true, StatusCode::UNPROCESSABLE_ENTITY),
+        ("PL", "02677", false, StatusCode::UNPROCESSABLE_ENTITY),
     ] {
         order["addresses"]["billing"]["country"] = json!(country);
         order["addresses"]["billing"]["postal_code"] = json!(postcode);
+        order["payment"]["method"] = json!("bank_transfer");
         let (_, preview) = c.phone.preview(&order).await;
         let seen = preview.to_string().contains("dpd_cz_address");
         assert_eq!(seen, offered, "{country}");
+        order["payment"]["method"] = json!("cod");
+        let (status, body) = c.phone.preview(&order).await;
+        assert_eq!(status, cash, "{country} in CZK: {body}");
     }
-    let method = order["shipping"]["method_id"].clone();
-    order = c.phone.order("cod");
-    order["shipping"] = json!({ "method_id": method });
-    let refused = c.phone.preview(&order).await;
-    assert_eq!(code(&refused), (422, "cod_not_allowed"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_goes_in_whole_crowns_and_up_to_the_limit_of_the_country(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod', payment_status = 'unpaid', total_minor = 5000050")
+        .await;
+    let refused = c.label(&path).await;
+    assert_eq!(code(&refused), (422, "cod_over_limit"));
+    assert_eq!(refused.1["field"], "50\u{a0}000 CZK");
+    c.run("UPDATE orders SET total_minor = 5000049").await;
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    let sent = c.sent("create").pop().unwrap();
+    let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(
+        sent[0]["services"],
+        json!({"notification": true, "cashOnDelivery": {
+            "amountCents": 5000000, "currency": "CZK", "payment": "CashOrCard",
+            "variableSymbol": detail["order"]["number"].to_string().trim_matches('"')}})
+    );
+
+    c.admin(Call::delete(&path)).await;
+    c.run("UPDATE orders SET currency = 'EUR', total_minor = 250001")
+        .await;
+    c.run("UPDATE order_addresses SET country = 'SK', postal_code = '811 01'")
+        .await;
+    let refused = c.label_after_destroying(&path, FIRST).await;
+    assert_eq!(refused.1["field"], "2\u{a0}500 EUR", "{}", refused.1);
+    c.run("UPDATE orders SET total_minor = 249999").await;
+    let made = c.label_after_destroying(&path, FIRST).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let sent = c.sent("create").pop().unwrap();
+    let cash = &sent[0]["services"]["cashOnDelivery"];
+    assert_eq!(
+        (&cash["amountCents"], &cash["currency"]),
+        (&json!(249999), &json!("EUR"))
+    );
+    assert_eq!(sent[0]["receiver"]["address"]["postalCode"], "81101");
+
+    c.admin(Call::delete(&path)).await;
+    c.run("UPDATE orders SET payment_status = 'paid'").await;
+    c.label_after_destroying(&path, SECOND).await;
+    let sent = c.sent("create").pop().unwrap();
+    assert_eq!(
+        sent[0]["services"],
+        json!({"notification": true}),
+        "paid once"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn what_dpd_does_not_carry_is_refused_before_it_is_asked(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    let weighing = async |g: i64| c.admin(Call::post(&path, json!({"weight_g": g}))).await;
+    let heavy = weighing(31_501).await;
+    assert_eq!(code(&heavy), (422, "parcel_too_heavy"));
+    assert_eq!(heavy.1["field"], "31\u{a0}500 g");
+    assert!(c.sent("create").is_empty());
+    assert_eq!(weighing(31_500).await.0, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_moves_by_itself_until_it_is_delivered(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    let seen = |status: &str, words: &str| (json!(status), json!(words));
+    let nothing = c.track(&id, &[]).await;
+    assert_eq!(nothing.0, "label_created");
+    let unknown = c.track(&id, &[("77", "327")]).await;
+    assert_eq!(unknown, seen("label_created", "Stav 77"), "no guess");
+    let on_the_way = [("05", "327"), ("10", "327"), ("23", "327")];
+    assert_eq!(c.track(&id, &on_the_way).await, seen("shipped", "Stav 23"));
+    let waiting = [("05", "327"), ("23", "327"), ("77", "327")];
+    assert_eq!(c.track(&id, &waiting).await, seen("shipped", "Stav 77"));
+    let delivered = [("05", "327"), ("03", "327"), ("13", "327")];
+    assert_eq!(c.track(&id, &delivered).await, seen("delivered", "Stav 13"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_brought_back_to_the_shop_is_never_delivered(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    c.track(&id, &[("05", "327")]).await;
+    for back in [
+        &[("05", "327"), ("14", "327"), ("03", "300")][..],
+        &[("05", "327"), ("14", "327"), ("03", "300"), ("13", "300")],
+    ] {
+        assert_eq!(c.track(&id, back).await.0, "shipped");
+        let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+        let events = detail["events"].as_array().unwrap();
+        assert!(
+            events.iter().any(|e| e["kind"] == "carrier_exception"),
+            "{detail}"
+        );
+    }
 }

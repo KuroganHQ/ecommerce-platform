@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { expect, test } from "vitest";
 import { dpdCzRoutes } from "./dpd-cz.ts";
 
+type Event = { status: { statusCode: string }; service: { code: string } };
+
 const app = new Hono();
 dpdCzRoutes(app);
 
@@ -105,4 +107,36 @@ test("the answer of both calls can be lost after the work, or be a refusal", asy
   await call("POST", "_next/label", { status: 429 });
   expect((await print(number)).status).toBe(429);
   expect((await print(number)).status).toBe(200);
+});
+
+test("a parcel moves only when it is told to, on its way out and back", async () => {
+  const number = await created();
+  const track = async () => (await call("GET", `v2/parcels/${number}/tracking`)).body.parcelEvents;
+  const move = (statusCode: string, back = false) =>
+    call("POST", `_parcels/${number}/events`, { statusCode, back });
+  expect(await track()).toEqual([]);
+  await move("05");
+  await move("13");
+  await move("13", true);
+  expect((await track()).map((e: Event) => [e.status.statusCode, e.service.code])).toEqual([
+    ["05", "327"],
+    ["13", "327"],
+    ["13", "300"],
+  ]);
+  expect((await call("GET", "v2/parcels/13815000000000/tracking")).status).toBe(404);
+});
+
+test("cash is taken in the money of the country, by cash or card", async () => {
+  const paying = async (cash: object) => {
+    const { status, body } = await create({
+      services: { notification: true, cashOnDelivery: cash },
+    });
+    return [status, body.description?.[0]?.path];
+  };
+  const cash = { amountCents: 129900, currency: "CZK", payment: "CashOrCard" };
+  expect(await paying(cash)).toEqual([200, undefined]);
+  const wrong = [400, "0 -> services -> cashOnDelivery"];
+  expect(await paying({ ...cash, currency: "EUR" })).toEqual(wrong);
+  expect(await paying({ ...cash, payment: "Cash" })).toEqual(wrong);
+  expect(await paying({ ...cash, variableSymbol: "12345678901" })).toEqual(wrong);
 });
