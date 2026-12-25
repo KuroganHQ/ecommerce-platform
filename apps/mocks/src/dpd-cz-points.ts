@@ -59,7 +59,10 @@ export function dpdCzPointRoutes(app: Hono) {
   });
   app.get("/dpd-cz-points/GetParcelShopById", (c) => {
     if (down) return c.text("Bad gateway", 502);
-    const data = POINTS.find((p) => p.id === c.req.query("id") && !closed.has(p.id));
+    const abroad = c.req.query("crossboarder") === "1";
+    const data = POINTS.find(
+      (p) => p.id === c.req.query("id") && !closed.has(p.id) && (abroad || p.country_id === 203),
+    );
     return data
       ? c.json({ status: "ok", code: 200, data })
       : c.json({ status: "error", code: 404, message: "Parcel shop not found" });

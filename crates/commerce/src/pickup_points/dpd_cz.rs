@@ -10,15 +10,17 @@ use crate::orders::PickupPoint;
 
 pub(super) fn list(http: &Client, url: &str, country: &str) -> RequestBuilder {
     let number = if country == "SK" { "703" } else { "203" };
-    http.get(address(url, "get-all", ("country", number)))
+    http.get(address(url, "get-all", &[("country", number)]))
 }
 
+/// Without `crossboarder` the answer is limited to Czechia.
 pub(super) fn one(http: &Client, url: &str, id: &str) -> RequestBuilder {
-    http.get(address(url, "GetParcelShopById", ("id", id)))
+    let ask = [("id", id), ("crossboarder", "1")];
+    http.get(address(url, "GetParcelShopById", &ask))
 }
 
-fn address(url: &str, call: &str, ask: (&str, &str)) -> String {
-    Url::parse_with_params(&format!("{url}/{call}"), [ask])
+fn address(url: &str, call: &str, ask: &[(&str, &str)]) -> String {
+    Url::parse_with_params(&format!("{url}/{call}"), ask)
         .map(String::from)
         .unwrap_or_default()
 }
