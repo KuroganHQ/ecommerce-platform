@@ -10,6 +10,7 @@ use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
 const NOT_LOADED: &str = "label_not_loaded";
+const MAYBE_BOUGHT: &str = "carrier_state_unknown";
 const CLAIM: Duration = TIMEOUT.saturating_mul(3);
 
 pub(crate) struct Claimed {
@@ -27,10 +28,11 @@ pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<Claimed, 
            AND (s.carrier_status IS NOT NULL
                 OR s.updated_at < clock_timestamp() - make_interval(secs => $2))
          RETURNING s.updated_at AS at, s.carrier_ref AS parcel,
-                   coalesce(before.carrier_status, 'carrier_state_unknown')
-                       = 'carrier_state_unknown' AS "maybe_bought!""#,
+                   s.carrier_ref IS NOT NULL
+                       AND coalesce(before.carrier_status, $3) = $3 AS "maybe_bought!""#,
         shipment,
-        CLAIM.as_secs_f64()
+        CLAIM.as_secs_f64(),
+        MAYBE_BOUGHT
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -81,7 +83,6 @@ impl Run<'_> {
             self.renew().await?;
             let new = self.carriers.announce(self.account, method, req).await?;
             self.store(Some(new.carrier_ref)).await?;
-            self.maybe_bought = false;
         }
         let announced = Announced {
             carrier_ref: self.parcel.clone().unwrap_or_default(),
@@ -90,9 +91,8 @@ impl Run<'_> {
         };
         self.renew().await?;
         self.asked_for_label = true;
-        let maybe_bought = self.maybe_bought;
         self.carriers
-            .label(self.account, &announced, maybe_bought)
+            .label(self.account, &announced, &mut self.maybe_bought)
             .await
     }
 
@@ -172,6 +172,7 @@ impl Run<'_> {
 
     pub async fn failed(&self, e: Error) -> Result<Error, Error> {
         let text = match &e {
+            _ if self.maybe_bought => MAYBE_BOUGHT.to_owned(),
             Error::Validation {
                 code: "carrier_rejected",
                 detail,
@@ -202,7 +203,7 @@ impl Run<'_> {
             > 0;
         tx.commit().await?;
         let not_loaded = matches!(e, Error::Unavailable(_) | Error::Storage(_));
-        if !kept && (not_loaded || e.code() == "carrier_state_unknown") {
+        if !kept && (not_loaded || e.code() == MAYBE_BOUGHT) {
             return Ok(self.withdraw_if_cancelled().await);
         }
         if !not_loaded {

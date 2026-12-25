@@ -317,10 +317,18 @@ pub(crate) async fn announce(
         },
     });
     if let Some(point) = point {
-        if let Some(points) = &c.inpost_points
-            && let Ok(None) = points.open(s, &point.id).await
-        {
-            return Err(super::point_closed(NAME, point));
+        if let Some(points) = &c.inpost_points {
+            match points.open(s, &point.id).await {
+                Ok(None) => return Err(super::point_closed(NAME, point)),
+                Ok(Some(now)) if cash.is_some() && now.place.takes_cash == Some(false) => {
+                    return Err(Error::Field {
+                        code: "point_takes_no_payment",
+                        detail: "InPost: this point no longer takes payment on delivery".into(),
+                        field: super::point_named(point),
+                    });
+                }
+                Ok(Some(_)) | Err(_) => {}
+            }
         }
         body["service"] = json!("inpost_locker_standard");
         body["custom_attributes"] = json!({ "target_point": point.id });
@@ -350,6 +358,9 @@ pub(crate) async fn announce(
         .await?
         .map_err(|key| match key.as_str() {
             "resource_not_found" => login_refused(),
+            "carrier_unavailable" if point.is_some() => {
+                told("points_not_allowed", "the account may not send to points")
+            }
             _ => refusal("", key),
         })?;
     Ok(Announced {
@@ -434,16 +445,15 @@ pub(crate) async fn label(
     c: &Carriers,
     s: &Settings,
     announced: &Announced,
-    mut maybe_bought: bool,
+    maybe_bought: &mut bool,
 ) -> Result<Label, Error> {
     let id = &announced.carrier_ref;
     let mut seen = None;
-    let run = pay_and_load(c, s, id, &mut maybe_bought, &mut seen);
+    let run = pay_and_load(c, s, id, maybe_bought, &mut seen);
     let done = tokio::time::timeout(LABEL_TIMEOUT, run).await;
-    let unpaid = seen.as_ref().is_none_or(Shipment::unpaid);
     match done {
-        Err(_) => Err(not_ready(id, seen.as_ref(), maybe_bought)),
-        Ok(Err(Error::Unavailable(_))) if maybe_bought && unpaid => Err(state_unknown(id)),
+        Err(_) => Err(not_ready(id, seen.as_ref(), *maybe_bought)),
+        Ok(Err(Error::Unavailable(_))) if *maybe_bought => Err(state_unknown(id)),
         Ok(done) => done,
     }
 }
@@ -459,22 +469,28 @@ async fn pay_and_load(
     let tracking_number = loop {
         let now = seen.insert(shipment(c, s, id).await?);
         if !now.unpaid() {
+            *maybe_bought = false;
             if let Some(number) = now.tracking_number.clone() {
                 break number;
             }
         } else if let Some(failed) = failed_before_buying {
             if now.payments("failure") > failed {
+                *maybe_bought = false;
                 return Err(payment_due());
             }
         } else if !now.being_paid() {
             if now.ended() {
+                *maybe_bought = false;
                 return Err(replace_shipment());
             }
             if let (false, "offer_selected", Some(offer)) =
                 (*maybe_bought, now.status.as_str(), &now.selected_offer)
             {
                 *maybe_bought = true;
-                buy(c, s, id, offer.id).await?;
+                let answer = buy(c, s, id, offer.id).await;
+                let refused = answer.as_ref().err();
+                *maybe_bought = refused.is_none_or(|e| matches!(e, Error::Unavailable(_)));
+                answer?;
                 failed_before_buying = Some(now.payments("failure"));
                 continue;
             }

@@ -2205,6 +2205,10 @@ export const en = {
       "Cash on delivery has to be in the currency of the country the parcel goes to. This order cannot go with cash on delivery.",
     pickup_point_closed:
       "The pickup point {{point}} no longer takes parcels. Agree on another one with the customer, cancel this order and create a new one.",
+    point_takes_no_payment:
+      "The pickup point {{point}} no longer takes payment on delivery. Agree on another point or another payment with the customer, cancel this order and create a new one.",
+    points_not_allowed:
+      "The account at the carrier may not send to pickup points. Ask the carrier to allow it and create the label again.",
     cod_over_limit:
       "The carrier collects at most {{limit}} in cash. Agree on another payment with the customer.",
     carrier_login_refused:

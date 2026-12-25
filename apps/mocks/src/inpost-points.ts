@@ -55,6 +55,12 @@ const digits = (postCode: string) => Number(postCode.replace("-", ""));
 const metres = (a: string, b: string) => Math.abs(digits(a) - digits(b)) * 100;
 let down = false;
 
+export function targetRefused(name: string) {
+  const target = points.find((p) => p.name === name);
+  if (!target) return "does_not_exist";
+  return target.functions.includes("parcel_collect") ? undefined : "invalid_box_machine_function";
+}
+
 export function inpostPointRoutes(app: Hono) {
   app.get("/inpost-points/v1/points", (c) => {
     if (down) return c.text("Bad gateway", 502);
@@ -67,10 +73,10 @@ export function inpostPointRoutes(app: Hono) {
       .filter((p) => !collecting || (p.type.includes("parcel_locker") && p.status === "Operating"))
       .filter((p) => asked("name")?.includes(p.name) ?? true)
       .filter((p) => asked("city")?.includes(p.address_details.city) ?? true)
-      .filter((p) => c.req.query("payment_available") !== "true" || p.payment_available)
       .map((p) => (near ? { ...p, distance: metres(p.address_details.post_code, near) } : p))
       .filter((p) => (p.distance ?? 0) <= Number(c.req.query("max_distance") ?? 10_000));
-    if (near) found.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+    if (c.req.query("sort_by") === "distance_to_relative_point")
+      found.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
     const all = near ? found.slice(0, Number(c.req.query("limit") ?? found.length)) : found;
     const page = Number(c.req.query("page") ?? 1);
     const per_page = Math.min(Number(c.req.query("per_page") ?? 25), 500);

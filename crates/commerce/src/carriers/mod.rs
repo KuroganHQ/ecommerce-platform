@@ -553,7 +553,7 @@ impl Carriers {
         &self,
         account: &Account,
         announced: &Announced,
-        maybe_bought: bool,
+        maybe_bought: &mut bool,
     ) -> Result<Label, Error> {
         match account.carrier {
             CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
@@ -632,12 +632,16 @@ pub(crate) fn rejected(carrier: &str, detail: impl Into<String>) -> Error {
     }
 }
 
-fn point_closed(name: &str, point: &PickupPoint) -> Error {
+fn point_named(point: &PickupPoint) -> String {
     let which = format!("{}, {}, {}", point.name, point.street, point.city);
+    which.chars().take(150).collect()
+}
+
+fn point_closed(name: &str, point: &PickupPoint) -> Error {
     Error::Field {
         code: "pickup_point_closed",
         detail: format!("{name}: this pickup point no longer takes parcels"),
-        field: which.chars().take(150).collect(),
+        field: point_named(point),
     }
 }
 

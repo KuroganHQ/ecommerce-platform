@@ -2203,6 +2203,10 @@ export const sk: Dictionary = {
       "Dobierka musí byť v mene krajiny, kam balík ide. Túto objednávku na dobierku poslať nejde.",
     pickup_point_closed:
       "Výdajné miesto {{point}} už neprijíma balíky. Dohodnite sa so zákazníkom na inom, túto objednávku zrušte a vytvorte novú.",
+    point_takes_no_payment:
+      "Výdajné miesto {{point}} už nevyberá platbu na dobierku. Dohodnite sa so zákazníkom na inom mieste alebo na inej platbe, túto objednávku zrušte a vytvorte novú.",
+    points_not_allowed:
+      "Účet u dopravcu nesmie posielať na výdajné miesta. Požiadajte dopravcu, nech to povolí, a vytvorte štítok znova.",
     cod_over_limit:
       "Dopravca vyberie na dobierku najviac {{limit}}. Dohodnite sa so zákazníkom na inej platbe.",
     carrier_login_refused: "Dopravca odmietol prihlásenie. Opravte účet v nastaveniach dopravcov.",

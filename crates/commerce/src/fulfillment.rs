@@ -380,7 +380,7 @@ pub async fn create_label(
         Some(s) if once && s.status == ShipmentStatus::Creating => {
             let claimed = label_run::claim(&mut tx, s.id).await?;
             claim = Some(claimed.at);
-            maybe_bought = claimed.maybe_bought;
+            maybe_bought = claimed.maybe_bought && kind == Some(CarrierKind::Inpost);
             (
                 s.id,
                 claimed.parcel.map(|carrier_ref| carriers::Announced {
@@ -517,7 +517,7 @@ pub async fn create_label(
             .as_ref()
             .ok_or_else(|| Error::Internal("announced shipment missing".into()))?;
         // A failure here keeps the reference: the next call resumes with the label.
-        let l = carriers.label(a, ann, false).await?;
+        let l = carriers.label(a, ann, &mut false).await?;
         let key = label_key(tenant_id, id);
         put_label(storage, &key, &l).await?;
         label = Some((l, key));

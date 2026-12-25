@@ -113,7 +113,7 @@ async fn start_processing(
         (status = 201, body = ShipmentView),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "order_not_ready | label_exists | label_in_progress | label_unconfirmed | carrier_not_configured | cancelled_label_maybe_paid | cancelled_label_still_valid (`field`: send it as `confirmed_parcel`)", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "carrier_rejected | sender_address_missing | parcel_address_refused | recipient_refused | client_number_refused | carrier_login_refused | carrier_too_busy | pickup_point_closed | point_takes_no_payment | points_not_allowed | cod_currency_refused | cod_over_limit | carrier_refused | polish_phone_needed | polish_postcode_needed | carrier_contract_missing | carrier_payment_due | carrier_bank_account_missing | parcel_too_heavy", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, description = "the carrier is unavailable", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]

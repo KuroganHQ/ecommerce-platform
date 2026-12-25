@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import { targetRefused } from "./inpost-points.ts";
 import { labelPdf } from "./pdf.ts";
 
 /**
@@ -34,6 +35,9 @@ interface Next {
   holdMs?: number;
 }
 const next = new Map<string, Next>();
+const TO_POINT = "inpost_locker_standard";
+const SERVICES = ["inpost_courier_standard", TO_POINT];
+const TEMPLATES = ["small", "medium", "large"];
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -57,13 +61,20 @@ function validation(body: Record<string, unknown>) {
     !(filled(receiver.first_name) && filled(receiver.last_name))
   )
     wrong.company_name = ["required"];
-  if (!filled(address.line1) && !(filled(address.street) && filled(address.building_number)))
-    wrong.street = ["required"];
-  if (!filled(address.city)) wrong.city = ["required"];
-  if (!/^\d{2}-\d{3}$/.test(String(address.post_code ?? ""))) wrong.post_code = ["invalid"];
-  if (!filled(address.country_code)) wrong.country_code = ["required"];
-  if (![size.length, size.width, size.height].every(atLeastOne)) wrong.dimensions = ["required"];
-  if (!atLeastOne(record(parcel.weight).amount)) wrong.weight = ["required"];
+  if (body.service === TO_POINT) {
+    const target = record(body.custom_attributes).target_point;
+    const refused = filled(target) ? targetRefused(String(target)) : "required";
+    if (refused) wrong.target_point = [refused];
+    if (!TEMPLATES.includes(String(parcel.template))) wrong.template = ["invalid"];
+  } else {
+    if (!filled(address.line1) && !(filled(address.street) && filled(address.building_number)))
+      wrong.street = ["required"];
+    if (!filled(address.city)) wrong.city = ["required"];
+    if (!/^\d{2}-\d{3}$/.test(String(address.post_code ?? ""))) wrong.post_code = ["invalid"];
+    if (!filled(address.country_code)) wrong.country_code = ["required"];
+    if (![size.length, size.width, size.height].every(atLeastOne)) wrong.dimensions = ["required"];
+    if (!atLeastOne(record(parcel.weight).amount)) wrong.weight = ["required"];
+  }
   const cod = record(body.cod);
   if (body.cod && (!atLeastOne(cod.amount) || cod.currency !== "PLN")) wrong.cod = ["invalid"];
   if (body.cod && !(Number(record(body.insurance).amount) >= Number(cod.amount)))
@@ -106,7 +117,7 @@ function view(s: Shipment) {
 
 async function create(c: Context) {
   const body = record(await c.req.json().catch(() => null));
-  if (body.service !== "inpost_courier_standard") return problem(c, 400, "carrier_unavailable");
+  if (!SERVICES.includes(String(body.service))) return problem(c, 400, "carrier_unavailable");
   const wrong = validation(body);
   if (wrong || shipments.size >= MAX_SHIPMENTS)
     return problem(c, 400, "validation_failed", wrong ?? {});
@@ -116,7 +127,7 @@ async function create(c: Context) {
     id: nextId++,
     reference: filled(body.reference) ? String(body.reference) : null,
     recipient: [receiver.first_name, receiver.last_name].filter(filled).join(" "),
-    service: body.service,
+    service: String(body.service),
     createdAt: now,
     expiresAt: now + STEP_MS + OFFER_MS,
     paidAt: body.only_choice_of_offer === true ? null : now,
@@ -180,7 +191,7 @@ export function inpostRoutes(app: Hono) {
     answer(
       c,
       "organization",
-      own(c, () => c.json({ id: Number(ORGANIZATION), services: ["inpost_courier_standard"] })),
+      own(c, () => c.json({ id: Number(ORGANIZATION), services: SERVICES })),
     ),
   );
   app.post(`${organization}/shipments`, (c) =>

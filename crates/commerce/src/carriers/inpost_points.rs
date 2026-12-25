@@ -20,6 +20,7 @@ const KEPT: Duration = Duration::from_secs(10 * 60);
 const MAX_KEPT: usize = 2_000;
 const MAX_ANSWER_BYTES: usize = 1024 * 1024;
 const APP_ONLY: &str = "006";
+const SMALL_WORDS: [&str; 5] = ["nad", "pod", "na", "w", "we"];
 const DAYS: [&str; 7] = ["PN", "WT", "SR", "CZ", "PT", "SB", "ND"];
 
 type Kept = HashMap<(Uuid, Vec<(&'static str, String)>), (Instant, Found)>;
@@ -149,16 +150,19 @@ fn question(query: &str, near: Option<&str>) -> Vec<(&'static str, String)> {
 }
 
 fn town(query: &str) -> String {
-    let mut starts = true;
-    let upper = |c: char| {
-        let first = std::mem::replace(&mut starts, matches!(c, ' ' | '-'));
-        if first {
-            c.to_uppercase().next().unwrap_or(c)
-        } else {
-            c
+    if query.chars().any(char::is_uppercase) {
+        return query.to_owned();
+    }
+    let word = |word: &str| {
+        let mut letters = word.chars();
+        match letters.next() {
+            Some(first) if !SMALL_WORDS.contains(&word.trim_end()) => {
+                first.to_uppercase().chain(letters).collect()
+            }
+            _ => word.to_owned(),
         }
     };
-    query.chars().map(upper).collect()
+    query.split_inclusive([' ', '-']).map(word).collect()
 }
 
 #[derive(Deserialize)]
