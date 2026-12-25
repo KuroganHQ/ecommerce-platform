@@ -39,6 +39,7 @@ mod paid_order_edits;
 mod payment_deadline;
 mod payment_providers;
 mod payments;
+mod paypal_module;
 mod payu_module;
 mod payu_payments;
 mod payu_refunds;
