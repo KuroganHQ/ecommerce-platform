@@ -101,6 +101,9 @@ pub struct ModuleState {
     /// Whether the shop has it switched on. Cash on delivery can be on while no offered shipping
     /// method allows it.
     pub enabled: bool,
+    /// Whether customers can use it once it is on. False while this installation takes no
+    /// payments with it.
+    pub open_to_customers: bool,
     /// The version of the stored account, for the next save. A check does not change it.
     pub account_version: Option<DateTime<Utc>>,
     /// The stored values of the fields that are not secret.
@@ -132,6 +135,7 @@ pub async fn list(
             set_up,
             check,
             enabled: on.contains(&kind),
+            open_to_customers: kind != ModuleKind::Payu || payments.available(MethodKind::Payu),
             account_version,
             settings,
         });
@@ -162,6 +166,7 @@ async fn payment_modules(
             set_up: of(kind).any(|m| m.available),
             check: None,
             enabled: of(kind).any(|m| m.available && m.enabled),
+            open_to_customers: true,
             account_version: None,
             settings: BTreeMap::new(),
         })

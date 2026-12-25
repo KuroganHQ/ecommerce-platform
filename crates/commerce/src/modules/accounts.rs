@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use platform::Error;
+use platform::crypto::SecretBox;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -122,14 +123,27 @@ pub async fn configure(
         .iter()
         .filter(|f| f.secret || f.group.is_some());
     let reads_stored = kept_when_blank.any(blank);
+    let in_use = match kind {
+        ModuleKind::Carrier(_) => Vec::new(),
+        ModuleKind::Payu => payu::connection::currencies_in_use(tx).await?,
+    };
     let stored = match stored {
-        Some(s) if reads_stored => s.open(tx.tenant_id(), carriers, kind)?,
+        Some(s) if reads_stored || !in_use.is_empty() => {
+            s.open(tx.tenant_id(), carriers.secrets()?, kind)?
+        }
         _ => Settings::default(),
     };
     let mut settings = match kind {
         ModuleKind::Carrier(_) => settings_from(module, values, &stored)?,
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
+    let moved = |c: &&String| {
+        let key = payu::pos_key(c);
+        stored.0.get(&key) != settings.0.get(&key)
+    };
+    if let Some(currency) = in_use.iter().find(moved) {
+        return Err(payu::connection::in_use(currency));
+    }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
     let sender_label = sender_label.unwrap_or_else(|| module.key.to_owned());
@@ -173,6 +187,11 @@ pub async fn remove(
     kind: impl Into<ModuleKind>,
 ) -> Result<(), Error> {
     let kind = kind.into();
+    if kind == ModuleKind::Payu
+        && let Some(currency) = payu::connection::currencies_in_use(tx).await?.first()
+    {
+        return Err(payu::connection::in_use(currency));
+    }
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
         kind.as_str()
@@ -208,11 +227,10 @@ impl Stored {
     pub(crate) fn open(
         &self,
         tenant: Uuid,
-        carriers: &Carriers,
+        secrets: &SecretBox,
         kind: ModuleKind,
     ) -> Result<Settings, Error> {
-        let plain = carriers
-            .secrets()?
+        let plain = secrets
             .open(&self.credentials, &aad(tenant, kind))
             .map_err(|e| Error::Internal(e.to_string()))?;
         let secrets: HashMap<String, BTreeMap<String, String>> =
@@ -232,6 +250,17 @@ pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option
     )
     .fetch_optional(&mut **tx)
     .await?)
+}
+
+pub(crate) async fn payu(
+    tx: &mut TenantTx,
+    secrets: &SecretBox,
+) -> Result<Option<BTreeMap<String, String>>, Error> {
+    let kind = ModuleKind::Payu;
+    let Some(stored) = stored(tx, kind).await? else {
+        return Ok(None);
+    };
+    Ok(Some(stored.open(tx.tenant_id(), secrets, kind)?.0))
 }
 
 async fn stored_for_update(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option<Stored>, Error> {
@@ -264,7 +293,7 @@ pub async fn check(
         .await?
         .ok_or_else(|| not_configured(kind))?;
     tx.commit().await?;
-    let settings = stored.open(tenant_id, carriers, kind)?;
+    let settings = stored.open(tenant_id, carriers.secrets()?, kind)?;
     let (result, part) = match kind {
         ModuleKind::Carrier(kind) => match carriers.check(kind, &settings).await {
             Ok(()) => (CheckResult::Passed, None),
@@ -401,7 +430,7 @@ pub async fn states(
         };
         let mut settings = carriers
             .and_then(|c| {
-                let opened = stored.open(tenant, c, kind);
+                let opened = c.secrets().and_then(|s| stored.open(tenant, s, kind));
                 opened
                     .inspect_err(|e| tracing::warn!(?kind, error = %e, "account not shown"))
                     .ok()

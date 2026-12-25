@@ -1,3 +1,6 @@
+pub(crate) mod connection;
+pub mod events;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -59,7 +62,15 @@ pub(crate) const MODULE: Module = Module {
 };
 
 fn key(currency: Currency, part: &str) -> String {
-    format!("{}_{part}", currency.code().to_ascii_lowercase())
+    part_key(currency.code(), part)
+}
+
+fn part_key(currency: &str, part: &str) -> String {
+    format!("{}_{part}", currency.to_ascii_lowercase())
+}
+
+pub(crate) fn pos_key(currency: &str) -> String {
+    part_key(currency, POS_ID)
 }
 
 pub fn account(
@@ -123,6 +134,7 @@ pub enum Checked {
 pub struct PayU {
     http: reqwest::Client,
     api: String,
+    notify_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -137,14 +149,37 @@ struct Methods {
 }
 
 impl PayU {
-    pub fn new(api: &str) -> Result<Self, Error> {
+    pub fn new(api: &str, notify_url: Option<&str>) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
             .build()
             .map_err(|e| Error::Internal(format!("PayU HTTP client: {e}")))?;
         let api = api.trim_end_matches('/').to_owned();
-        Ok(Self { http, api })
+        let notify_url = notify_url.map(|url| url.trim_end_matches('/').to_owned());
+        Ok(Self {
+            http,
+            api,
+            notify_url,
+        })
+    }
+
+    pub fn takes_payments(&self) -> bool {
+        self.notify_url.is_some()
+    }
+
+    fn livemode(&self) -> bool {
+        self.api == "https://secure.payu.com"
+    }
+
+    fn token(&self, pos_id: &str, secret: &str) -> reqwest::RequestBuilder {
+        let form = [
+            ("grant_type", "client_credentials"),
+            ("client_id", pos_id),
+            ("client_secret", secret),
+        ];
+        let url = format!("{}/pl/standard/user/oauth/authorize", self.api);
+        self.http.post(url).form(&form)
     }
 
     /// PayU's answers prove neither the second key nor the currency of the POS.
@@ -168,13 +203,7 @@ impl PayU {
     }
 
     async fn accepts(&self, pos_id: &str, secret: &str) -> Result<bool, Error> {
-        let form = [
-            ("grant_type", "client_credentials"),
-            ("client_id", pos_id),
-            ("client_secret", secret),
-        ];
-        let url = format!("{}/pl/standard/user/oauth/authorize", self.api);
-        let Some(token) = answer::<Token>(self.http.post(url).form(&form)).await? else {
+        let Some(token) = answer::<Token>(self.token(pos_id, secret)).await? else {
             return Ok(false);
         };
         let url = format!("{}/api/v2_1/paymethods", self.api);

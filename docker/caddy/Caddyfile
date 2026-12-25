@@ -59,6 +59,9 @@ http://mocks.localhost {
 	handle /ads/* {
 		reverse_proxy mocks:4010
 	}
+	handle /payu/pay/* {
+		reverse_proxy mocks:4010
+	}
 	respond "not found" 404
 }
 

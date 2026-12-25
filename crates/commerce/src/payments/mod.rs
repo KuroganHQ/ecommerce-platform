@@ -28,6 +28,7 @@ pub mod stripe;
 pub use deadline::expire_due;
 
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
@@ -48,12 +49,13 @@ use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
 use events::Message;
-use provider::{Cancel, Payout, ProviderKind, Sent, Start};
+use provider::{Cancel, Connection, Payout, ProviderKind, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MethodKind {
     Stripe,
+    Payu,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -63,11 +65,18 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 4] = [Self::Fake, Self::Stripe, Self::BankTransfer, Self::Cod];
+    pub const ALL: [Self; 5] = [
+        Self::Fake,
+        Self::Stripe,
+        Self::Payu,
+        Self::BankTransfer,
+        Self::Cod,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
+            Self::Payu => "payu",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -85,7 +94,7 @@ impl MethodKind {
     /// 7 days); cash on delivery has none.
     pub fn default_timeout_minutes(self) -> Option<i32> {
         match self {
-            Self::Stripe | Self::Fake => Some(60),
+            Self::Stripe | Self::Payu | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
         }
@@ -93,7 +102,7 @@ impl MethodKind {
 
     pub fn is_online(self) -> bool {
         match self {
-            Self::Stripe | Self::Fake => true,
+            Self::Stripe | Self::Payu | Self::Fake => true,
             Self::BankTransfer | Self::Cod => false,
         }
     }
@@ -119,7 +128,6 @@ pub struct Payments {
     pub fake: Option<FakeGateway>,
     /// Stripe Connect (real, or stripe-mock + simulator locally).
     pub stripe: Option<stripe::Stripe>,
-    /// `PAYU_API_URL`; only the connection check uses it so far.
     pub payu: Option<payu::PayU>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
@@ -144,8 +152,16 @@ impl Payments {
             MethodKind::Fake => self.fake.is_some(),
             MethodKind::Cod | MethodKind::BankTransfer => true,
             MethodKind::Stripe => self.stripe.is_some(),
+            MethodKind::Payu => self.payu.as_ref().is_some_and(payu::PayU::takes_payments),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Payer<'a> {
+    pub checkout_origin: &'a str,
+    pub order_page: &'a str,
+    pub ip: Option<IpAddr>,
 }
 
 /// What an attempt needs from the provider.
@@ -395,14 +411,16 @@ pub async fn methods(
     .await?;
     let has_bank_account = bank::account(tx, market_id).await?.is_some();
     let mut out = Vec::new();
-    for kind in MethodKind::ALL {
+    let known = MethodKind::ALL.into_iter();
+    for kind in known.filter(|k| *k != MethodKind::Payu || payments.available(*k)) {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
         } else {
             match kind {
                 MethodKind::BankTransfer => (!has_bank_account).then_some("no_bank_account"),
-                MethodKind::Stripe => ProviderKind::Stripe.not_ready(tx, payments).await?,
+                MethodKind::Stripe => stripe::not_ready(tx, payments).await?,
+                MethodKind::Payu => payu::connection::not_ready(tx, payments, market_id).await?,
                 MethodKind::Cod | MethodKind::Fake => None,
             }
         };
@@ -436,6 +454,9 @@ pub async fn configure(
     input: &PaymentMethodInput,
 ) -> Result<PaymentMethod, Error> {
     input.validate(kind)?;
+    if kind == MethodKind::Payu && !payments.available(kind) {
+        return Err(Error::NotFound);
+    }
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
         .fetch_optional(&mut **tx)
         .await?
@@ -639,7 +660,7 @@ pub async fn init(
     tenant_id: Uuid,
     payments: &Payments,
     attempt_id: Uuid,
-    return_path: &str,
+    payer: Payer<'_>,
 ) -> Result<NextAction, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let a = attempt(&mut tx, attempt_id).await?;
@@ -686,9 +707,9 @@ pub async fn init(
         attempt_id,
         amount_minor: a.amount_minor,
         currency: a.currency.clone(),
-        return_path: return_path.to_owned(),
+        return_path: payer.order_page.to_owned(),
     };
-    // The provider call runs outside any transaction; the attempt id makes it idempotent.
+    // The provider call runs outside any transaction.
     let intent = match a.method {
         MethodKind::Fake => {
             payments
@@ -704,7 +725,7 @@ pub async fn init(
             provider_ref: format!("vs_{}", a.variable_symbol.clone().unwrap_or_default()),
             action: NextAction::None,
         },
-        MethodKind::Stripe => {
+        MethodKind::Stripe | MethodKind::Payu => {
             let start = Start {
                 tenant_id,
                 order_id: a.order_id,
@@ -713,11 +734,14 @@ pub async fn init(
                 currency: a.currency,
                 description: format!("{shop} {}", window.number),
                 platform_fee_bps: fee_bps,
-                return_path: return_path.to_owned(),
+                return_url: format!("{}{}", payer.checkout_origin, payer.order_page),
+                customer_ip: payer.ip,
                 expires_at: a.expires_at,
             };
-            let connection = connection.ok_or_else(unavailable)?;
-            connection.start(&start, a.provider_ref.as_deref()).await?
+            match connection.ok_or_else(unavailable)? {
+                Connection::Stripe(c) => c.start(&start, a.provider_ref.as_deref()).await?,
+                Connection::Payu(c) => return c.start(db, &start).await,
+            }
         }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
@@ -759,6 +783,7 @@ fn unavailable() -> Error {
 pub(crate) struct OpenPayment {
     provider: ProviderKind,
     reference: String,
+    currency: String,
 }
 
 pub(crate) async fn open_payments(
@@ -767,7 +792,7 @@ pub(crate) async fn open_payments(
     edit_id: Option<Uuid>,
 ) -> Result<Vec<OpenPayment>, Error> {
     let rows = sqlx::query!(
-        r#"SELECT method, provider_ref AS "reference!" FROM payment_attempts
+        r#"SELECT method, provider_ref AS "reference!", currency FROM payment_attempts
            WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2
              AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL ORDER BY id"#,
         order_id,
@@ -781,6 +806,7 @@ pub(crate) async fn open_payments(
             open.push(OpenPayment {
                 provider,
                 reference: r.reference,
+                currency: r.currency,
             });
         }
     }
@@ -797,7 +823,9 @@ async fn ask_to_cancel(
     let connection = payment.provider.connect(&mut tx, payments).await?;
     tx.commit().await?;
     let connection = connection.ok_or_else(unavailable)?;
-    connection.cancel(&payment.reference).await
+    connection
+        .cancel(&payment.reference, &payment.currency)
+        .await
 }
 
 pub(crate) async fn cancel_payments(

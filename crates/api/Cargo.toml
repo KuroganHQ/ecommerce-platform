@@ -36,6 +36,8 @@ uuid.workspace = true
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+hex.workspace = true
+md-5.workspace = true
 flate2.workspace = true
 tar.workspace = true
 testkit.workspace = true

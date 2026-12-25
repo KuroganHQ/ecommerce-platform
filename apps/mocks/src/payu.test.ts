@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { afterEach, expect, test, vi } from "vitest";
 import { app } from "./app.ts";
+import { SECOND_KEY } from "./payu.ts";
 
 const SECRET = "0123456789abcdef".repeat(2);
 const authorize = (fields: Record<string, string>, type = "application/x-www-form-urlencoded") =>
@@ -38,4 +40,38 @@ test("PayU refuses wrong keys, another form of request and an unknown token", as
   expect((await authorize({}, "application/json")).status).toBe(401);
   expect((await authorize({ grant_type: "password" })).status).toBe(400);
   expect((await methods("unknown")).status).toBe(401);
+});
+
+test("an order is paid on its page, and the shop gets a signed message", async () => {
+  const { access_token } = (await (await authorize({})).json()) as { access_token: string };
+  const headers = { authorization: `Bearer ${access_token}`, "content-type": "application/json" };
+  const order = {
+    merchantPosId: "145227",
+    customerIp: "203.0.113.7",
+    description: "Shop 1",
+    currencyCode: "CZK",
+    totalAmount: "20800",
+    products: [{ name: "Shop 1", unitPrice: "20800", quantity: "1" }],
+    extOrderId: "a-1",
+    notifyUrl: "http://shop.test/notify",
+    continueUrl: "http://shop.test/o/1",
+  };
+  const create = () =>
+    app.request("/payu/api/v2_1/orders", { method: "POST", headers, body: JSON.stringify(order) });
+  const made = await create();
+  expect(made.status).toBe(302);
+  const { orderId, redirectUri } = (await made.json()) as Record<string, string>;
+  expect((await create()).status).toBe(400);
+  const messages = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+  const page = new URL(redirectUri ?? "").pathname;
+  const paid = await app.request(page, { method: "POST", body: "does=pay" });
+  expect(paid.headers.get("location")).toBe(order.continueUrl);
+  const [url, sent] = messages.mock.calls[0] ?? [];
+  expect(url).toBe(order.notifyUrl);
+  const signature = createHash("md5").update(`${sent?.body}${SECOND_KEY}`).digest("hex");
+  expect(new Headers(sent?.headers).get("openpayu-signature")).toContain(signature);
+  const seen = await app.request(`/payu/api/v2_1/orders/${orderId}`, { headers });
+  const { orders } = (await seen.json()) as { orders: Record<string, unknown>[] };
+  expect(orders[0]).toMatchObject({ status: "COMPLETED", totalAmount: "20800" });
+  expect(orders[0]).not.toHaveProperty("redirectUri");
 });

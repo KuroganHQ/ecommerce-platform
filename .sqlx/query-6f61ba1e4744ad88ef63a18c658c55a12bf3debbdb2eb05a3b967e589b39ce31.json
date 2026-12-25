@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET start_no = start_no + 1, start_at = now()\n             WHERE id = $1 AND (start_at IS NULL OR start_at < now() - interval '1 minute')\n             RETURNING start_no",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "start_no"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6f61ba1e4744ad88ef63a18c658c55a12bf3debbdb2eb05a3b967e589b39ce31"
+}

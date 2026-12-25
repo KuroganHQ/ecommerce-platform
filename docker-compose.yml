@@ -161,6 +161,8 @@ services:
       context: .
       dockerfile: apps/mocks/Dockerfile
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-mocks:local
+    environment:
+      PAYU_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/payu
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s
@@ -351,6 +353,7 @@ services:
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
@@ -409,6 +412,8 @@ services:
       # WP23: theme builds are handed to the builder.
       THEME_BUILDER_URL: http://theme-builder:4020/
       THEME_BUILDER_TOKEN: ${THEME_BUILDER_TOKEN:-local-theme-builder-token-0123456789abcdef}
+      PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       # WP12: Stripe for refunds a crash left unsubmitted (same settings as the api).
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}

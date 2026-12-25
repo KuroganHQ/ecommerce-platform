@@ -20,6 +20,7 @@ const SILENT: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 #[derive(Clone, Copy)]
 pub(crate) enum StandIn {
     Stripe,
+    Payu,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +46,7 @@ impl StandIn {
     fn of(method: MethodKind) -> Option<Self> {
         match method {
             MethodKind::Stripe => Some(Self::Stripe),
+            MethodKind::Payu => Some(Self::Payu),
             MethodKind::BankTransfer | MethodKind::Cod | MethodKind::Fake => None,
         }
     }
@@ -57,9 +59,16 @@ impl StandIn {
         })
     }
 
+    fn that_refund() -> impl Iterator<Item = (&'static str, Self)> {
+        Self::all().filter(|(_, provider)| !matches!(provider, Self::Payu))
+    }
+
     pub(crate) async fn shop(self, db: &PgPool, method: &str) -> Ctx {
         let shop = method.replace('_', "-");
-        let c = setup_shop(db.clone(), &shop, &format!("acct_{method}")).await;
+        let mut c = setup_shop(db.clone(), &shop, &format!("acct_{method}")).await;
+        if matches!(self, Self::Payu) {
+            c.has_payu(&["czk"]).await;
+        }
         c.offers(method, true).await;
         self.answers_refunds_with(&c, DONE);
         c
@@ -68,6 +77,7 @@ impl StandIn {
     fn answers_refunds_with(self, c: &Ctx, answer: &'static str) {
         match self {
             Self::Stripe => *c.stripe.refunds_are.lock().unwrap() = answer,
+            Self::Payu => {}
         }
     }
 
@@ -76,12 +86,14 @@ impl StandIn {
             Self::Stripe => &[
                 "failed", "canceled", "400", "401", "402", "403", "404", "422",
             ],
+            Self::Payu => &[],
         }
     }
 
     fn unclear_answers(self) -> &'static [&'static str] {
         match self {
             Self::Stripe => &["pending", "requires_action", "409", "429", "500", "503", ""],
+            Self::Payu => &[],
         }
     }
 
@@ -91,35 +103,44 @@ impl StandIn {
                 let mut known = c.stripe.refunds.lock().unwrap();
                 known.insert(refund.to_string(), amount);
             }
+            Self::Payu => {}
         }
     }
 
     fn refunds_sent(self, c: &Ctx) -> Vec<i64> {
         match self {
             Self::Stripe => c.stripe.refunds.lock().unwrap().values().copied().collect(),
+            Self::Payu => Vec::new(),
+        }
+    }
+
+    fn first_starts_that_arrive(self) -> usize {
+        match self {
+            Self::Stripe => 2,
+            Self::Payu => 1,
         }
     }
 
     /// Runs `starts` while no start gets its answer before `n` more have arrived.
     async fn answers_after<T>(self, c: &Ctx, n: usize, starts: impl Future<Output = T>) -> T {
-        match self {
-            Self::Stripe => {
-                let (held, arrived) = (c.stripe.held.write().await, &c.stripe.starts);
-                let all = *arrived.lock().unwrap() + n;
-                let answer = async {
-                    while *arrived.lock().unwrap() < all {
-                        tokio::time::sleep(Duration::from_millis(5)).await;
-                    }
-                    drop(held);
-                };
-                tokio::join!(starts, answer).0
+        let (held, arrived) = match self {
+            Self::Stripe => (c.stripe.held.write().await, &c.stripe.starts),
+            Self::Payu => (c.payu.held.write().await, &c.payu.starts),
+        };
+        let all = *arrived.lock().unwrap() + n;
+        let answer = async {
+            while *arrived.lock().unwrap() < all {
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
-        }
+            drop(held);
+        };
+        tokio::join!(starts, answer).0
     }
 
     fn payments_made(self, c: &Ctx) -> usize {
         match self {
             Self::Stripe => c.stripe.keys.lock().unwrap().len(),
+            Self::Payu => c.payu.orders.lock().unwrap().len(),
         }
     }
 
@@ -127,24 +148,32 @@ impl StandIn {
         match self {
             Self::Stripe if paying => c.stripe.becomes(payment, "processing"),
             Self::Stripe => c.stripe.becomes(payment, "requires_payment_method"),
+            Self::Payu if paying => {
+                let mut paying = c.payu.at_the_bank.lock().unwrap();
+                paying.push(payment.to_owned());
+            }
+            Self::Payu => c.payu.becomes(payment, "PENDING"),
         }
     }
 
     pub(crate) fn customer_has_paid(self, c: &Ctx, payment: &str) {
         match self {
             Self::Stripe => c.stripe.becomes(payment, "succeeded"),
+            Self::Payu => c.payu.becomes(payment, "COMPLETED"),
         }
     }
 
     pub(crate) fn starts(self, c: &Ctx) -> usize {
         match self {
             Self::Stripe => *c.stripe.starts.lock().unwrap(),
+            Self::Payu => *c.payu.starts.lock().unwrap(),
         }
     }
 
     pub(crate) fn times_asked_to_cancel(self, c: &Ctx) -> usize {
         match self {
             Self::Stripe => *c.stripe.cancels.lock().unwrap(),
+            Self::Payu => *c.payu.unexpected_reads.lock().unwrap(),
         }
     }
 
@@ -157,6 +186,7 @@ impl StandIn {
     ) -> T {
         let is_cancelled = || match self {
             Self::Stripe => c.stripe.status(payment) == "canceled",
+            Self::Payu => c.payu.status(payment) == "CANCELED",
         };
         let release = async {
             for _ in 0..1_000 {
@@ -174,6 +204,7 @@ impl StandIn {
     pub(crate) fn refuses_to_start(self, c: &Ctx, refuses: bool) {
         match self {
             Self::Stripe => *c.stripe.refused_param.lock().unwrap() = refuses.then_some("amount"),
+            Self::Payu => *c.payu.refuses_starts.lock().unwrap() = refuses,
         }
     }
 
@@ -182,15 +213,15 @@ impl StandIn {
     }
 
     pub(crate) fn has_trouble(self, c: &Ctx, how: Option<Cancelling>) {
-        match self {
-            Self::Stripe => {
-                *c.stripe.trouble.lock().unwrap() = how.map(|how| match how {
-                    Cancelling::Down => Trouble::Down,
-                    Cancelling::Slow => Trouble::Slow,
-                    Cancelling::WithoutAnswer => Trouble::CancelsWithoutAnswer,
-                });
-            }
-        }
+        let trouble = match self {
+            Self::Stripe => &c.stripe.trouble,
+            Self::Payu => &c.payu.trouble,
+        };
+        *trouble.lock().unwrap() = how.map(|how| match how {
+            Cancelling::Down => Trouble::Down,
+            Cancelling::Slow => Trouble::Slow,
+            Cancelling::WithoutAnswer => Trouble::CancelsWithoutAnswer,
+        });
     }
 
     pub(crate) async fn hold_answers_until<T>(
@@ -199,16 +230,15 @@ impl StandIn {
         release: impl Future<Output = ()>,
         asks: impl Future<Output = T>,
     ) -> T {
-        match self {
-            Self::Stripe => {
-                let held = c.stripe.held.write().await;
-                let answer = async {
-                    release.await;
-                    drop(held);
-                };
-                tokio::join!(Box::pin(asks), answer).0
-            }
-        }
+        let held = match self {
+            Self::Stripe => c.stripe.held.write().await,
+            Self::Payu => c.payu.held.write().await,
+        };
+        let answer = async {
+            release.await;
+            drop(held);
+        };
+        tokio::join!(Box::pin(asks), answer).0
     }
 
     async fn loses_its_account(self, c: &Ctx, db: &PgPool) {
@@ -217,6 +247,7 @@ impl StandIn {
                 "GRANT DELETE ON stripe_accounts TO app_runtime",
                 "DELETE FROM stripe_accounts",
             ),
+            Self::Payu => unreachable!("only refunds ask"),
         };
         sqlx::raw_sql(grant).execute(db).await.unwrap();
         let mut tx = c.tx().await;
@@ -228,6 +259,7 @@ impl StandIn {
     async fn account_is_not_ready(self, c: &Ctx) {
         let sql = match self {
             Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
+            Self::Payu => unreachable!("only refunds ask"),
         };
         let mut tx = c.tx().await;
         sqlx::query(sql).execute(&mut *tx).await.unwrap();
@@ -240,11 +272,12 @@ impl StandIn {
                 stripe: None,
                 ..payments.clone()
             },
+            Self::Payu => unreachable!("only refunds ask"),
         }
     }
 
     pub(crate) async fn says(self, c: &Ctx, message: &str, attempt: &Value, news: News) -> Said {
-        let message = format!("{message} {}", c.pay.shop.tenant);
+        let mut message = format!("{message} {}", c.pay.shop.tenant);
         let new = match self {
             Self::Stripe => {
                 let (payment, amount) = (&attempt["provider_ref"], &attempt["amount_minor"]);
@@ -278,6 +311,18 @@ impl StandIn {
                 let (status, body, _) = call.send(&c.pay.s).await;
                 assert_eq!(status, StatusCode::OK, "{body}");
                 body["new"] == json!(true)
+            }
+            Self::Payu => {
+                let id = attempt["provider_ref"].as_str().unwrap();
+                let status = match news {
+                    News::Paid => "COMPLETED",
+                    News::Declined => "CANCELED",
+                    News::Refund(..) => unreachable!("refunds are a slice of their own"),
+                };
+                c.payu.becomes(id, status);
+                c.payu.expected_reads.lock().unwrap().push(id.into());
+                message = format!("{}:CZK:{id}:{status}", c.pay.shop.tenant);
+                c.payu_says(id, status, crate::payu_payments::KEY).await["new"] == json!(true)
             }
         };
         let event = "SELECT id FROM platform.provider_events WHERE event_id = $1";
@@ -326,7 +371,7 @@ impl Ctx {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, REFUSED);
@@ -343,7 +388,7 @@ async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn only_a_clear_no_fails_a_refund_and_anything_unclear_leaves_it_pending(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let attempt = last_attempt(&c.order(id).await);
@@ -363,7 +408,7 @@ async fn only_a_clear_no_fails_a_refund_and_anything_unclear_leaves_it_pending(d
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, NOTHING);
@@ -388,7 +433,7 @@ async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_accepted_refund_is_done_or_failed_when_the_provider_says_so(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, ACCEPTED);
@@ -424,7 +469,11 @@ async fn two_first_starts_at_the_same_moment_make_one_payment(db: PgPool) {
         let (attempt, before) = (last_attempt(&order), provider.payments_made(&c));
         let open = || c.open_form(&placed, attempt);
         let both = async { tokio::join!(open(), open()) };
-        let (first, second) = provider.answers_after(&c, 2, both).await;
+        let (first, second) = {
+            let arrive = provider.first_starts_that_arrive();
+            provider.answers_after(&c, arrive, both)
+        }
+        .await;
         assert_eq!(first.0, StatusCode::OK, "{}", first.1);
         assert_eq!(first, second);
         assert_eq!(provider.payments_made(&c), before + 1);
@@ -442,7 +491,12 @@ async fn the_same_message_counts_once(db: PgPool) {
         let c = provider.shop(&db, method).await;
         let placed = c.place(method).await;
         let order = c.order(placed.id).await;
-        for (message, new) in [("paid", true), ("paid", false), ("paid again", true)] {
+        let names_its_messages = matches!(provider, StandIn::Stripe);
+        for (message, new) in [
+            ("paid", true),
+            ("paid", false),
+            ("paid again", names_its_messages),
+        ] {
             let said = provider.says(&c, message, payment(&order), News::Paid);
             assert_eq!(said.await.new, new, "{message}");
             c.pay.process_events().await;
@@ -456,7 +510,7 @@ async fn the_same_message_counts_once(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let placed = c.place(method).await;
         let attempt = last_attempt(&c.order(placed.id).await);
@@ -464,12 +518,14 @@ async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
         let order = c.order(placed.id).await;
         let refund = News::Refund(Uuid::now_v7(), DONE);
         let early = provider.says(&c, "refund", payment(&order), refund).await;
-        let too_early = events::process_event(&c.pay.runtime, early.event).await;
+        let too_early =
+            events::process_event(&c.pay.runtime, &c.pay.s.checkout.payments, early.event).await;
         assert!(too_early.is_err(), "the job tries again: {too_early:?}");
         assert_eq!(c.payment_status(placed.id).await, "unpaid");
 
         let paid = provider.says(&c, "paid", payment(&order), News::Paid).await;
-        let done = events::process_event(&c.pay.runtime, paid.event).await;
+        let done =
+            events::process_event(&c.pay.runtime, &c.pay.s.checkout.payments, paid.event).await;
         assert!(done.is_ok(), "{done:?}");
         provider
             .says(&c, "declined", payment(&order), News::Declined)
@@ -482,7 +538,7 @@ async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn money_after_the_deadline_is_a_late_payment_and_goes_back(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let placed = c.place(method).await;
         let attempt = last_attempt(&c.order(placed.id).await);
@@ -534,7 +590,7 @@ async fn a_change_is_dropped_only_when_its_payment_is_surely_cancelled(db: PgPoo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_provider_switched_off_or_not_ready_still_serves_old_orders(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         for ready in [true, false] {
             let sold = c.sell(method).await;
@@ -568,7 +624,7 @@ async fn a_provider_switched_off_or_not_ready_still_serves_old_orders(db: PgPool
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let mut c = provider.shop(&db, method).await;
         let (first, second) = (c.sell(method).await, c.sell(method).await);
         let with_key = c.pay.s.checkout.clone();
@@ -595,7 +651,7 @@ async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn each_part_of_a_refund_goes_back_the_way_its_payment_came(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let asked = c.ask_for_more(id, &c.one_more()).await;

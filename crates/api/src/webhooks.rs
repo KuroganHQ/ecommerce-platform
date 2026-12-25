@@ -7,19 +7,21 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::sns::SnsEnvelope;
-use commerce::payments::{self, FakeEvent, stripe};
+use commerce::payments::{self, FakeEvent, payu, stripe};
 use platform::Error;
 use platform::db::tenant_tx;
 use serde::Serialize;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::parse_json;
@@ -31,6 +33,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(fake_webhook))
         .routes(routes!(stripe_webhook))
+        .routes(routes!(payu_webhook))
         .routes(routes!(ses_webhook))
 }
 
@@ -72,6 +75,43 @@ async fn stripe_webhook(
             code: "invalid_signature",
         })?;
     let new = stripe::receive(&s.db, stripe, signature, &body).await?;
+    Ok(Json(Received {
+        received: true,
+        new,
+    }))
+}
+
+/// PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5
+/// signature with the shop's second key is verified and the message stored before the 200; its
+/// processing asks PayU for the order before anything is recorded. `404` without such an account.
+#[utoipa::path(
+    post,
+    path = "/webhooks/payu/{tenant}/{currency}",
+    tag = "webhooks",
+    params(
+        ("tenant" = Uuid, Path),
+        ("currency" = String, Path),
+        ("OpenPayu-Signature" = String, Header),
+    ),
+    request_body(content = String, content_type = "application/json", description = "A PayU notification"),
+    responses(
+        (status = 200, body = Received),
+        (status = 401, description = "invalid_signature", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_event", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn payu_webhook(
+    State(s): State<AppState>,
+    path: Result<Path<(Uuid, String)>, PathRejection>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Received>, Error> {
+    let Path((tenant, currency)) = path.map_err(|_| Error::NotFound)?;
+    let signature = headers.get("openpayu-signature");
+    let signature = signature.and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let cfg = &s.checkout.payments;
+    let new = payu::events::receive(&s.db, cfg, tenant, &currency, signature, &body).await?;
     Ok(Json(Received {
         received: true,
         new,

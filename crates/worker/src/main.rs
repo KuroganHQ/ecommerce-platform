@@ -166,6 +166,10 @@ fn fulfillment(
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()?;
+    let payments = platform::config::PaymentsConfig::from_env(env)?;
+    let secrets = ops
+        .secrets_key
+        .map(|k| std::sync::Arc::new(platform::crypto::SecretBox::new(&k)));
     Ok(handlers::Fulfillment {
         carriers: commerce::carriers::Carriers::new(
             c.packeta_api_url.to_string(),
@@ -174,16 +178,18 @@ fn fulfillment(
             c.gls_api_url.clone(),
             c.inpost_api_url.clone(),
             c.dpd_cz_api_url.clone(),
-            ops.secrets_key
-                .map(|k| std::sync::Arc::new(platform::crypto::SecretBox::new(&k))),
+            secrets.clone(),
         )?,
         payments: commerce::payments::Payments {
             fake: None,
-            stripe: platform::config::PaymentsConfig::from_env(env)?
+            stripe: payments
                 .stripe
                 .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, http.clone())),
-            payu: None,
-            secrets: None,
+            payu: Some(commerce::payments::payu::PayU::new(
+                payments.payu_api_url.as_str(),
+                payments.payu_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            secrets: secrets.clone(),
         },
         rates: commerce::invoicing::Rates {
             http,

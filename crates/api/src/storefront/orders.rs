@@ -24,7 +24,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use super::checkout::{PaymentStart, start_payment};
+use super::checkout::{PaymentStart, init_payment, start_payment};
 use super::customer::{SESSION_HEADER, header_str, no_store};
 use super::link_grants::GRANT_HEADER;
 use super::{CART_HEADER, Shopper, StorefrontHeaders, with_ctx};
@@ -227,7 +227,7 @@ async fn new_attempt(
         ))
     })
     .await?;
-    let start = start_payment(&s, shopper.tenant_id, attempt, &page).await;
+    let start = start_payment(&s, &shopper, &headers, attempt, &page).await;
     Ok(no_store((StatusCode::CREATED, Json(start)).into_response()))
 }
 
@@ -268,14 +268,7 @@ async fn init_attempt(
         Ok(a.page)
     })
     .await?;
-    let action = payments::init(
-        &s.db,
-        shopper.tenant_id,
-        &s.checkout.payments,
-        attempt,
-        &page,
-    )
-    .await?;
+    let action = init_payment(&s, &shopper, &headers, attempt, &page).await?;
     Ok(no_store(
         Json(PaymentStart {
             attempt_id: attempt,

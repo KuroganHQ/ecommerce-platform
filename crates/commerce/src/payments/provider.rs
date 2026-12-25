@@ -1,19 +1,23 @@
+use std::net::IpAddr;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::events::{Message, Processed};
-use super::{Intent, MethodKind, Payments, RefundStatus, stripe};
+use super::{MethodKind, Payments, RefundStatus, payu, stripe};
 use crate::money::Currency;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderKind {
     Stripe,
+    Payu,
 }
 
 pub(crate) enum Connection {
     Stripe(stripe::Connection),
+    Payu(payu::connection::Connection),
 }
 
 #[derive(Debug, Clone)]
@@ -25,7 +29,8 @@ pub struct Start {
     pub currency: String,
     pub description: String,
     pub platform_fee_bps: i32,
-    pub return_path: String,
+    pub return_url: String,
+    pub customer_ip: Option<IpAddr>,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
@@ -50,6 +55,7 @@ impl MethodKind {
     pub fn provider(self) -> Option<ProviderKind> {
         match self {
             Self::Stripe => Some(ProviderKind::Stripe),
+            Self::Payu => Some(ProviderKind::Payu),
             Self::BankTransfer | Self::Cod | Self::Fake => None,
         }
     }
@@ -63,7 +69,7 @@ impl MethodKind {
             Some(ProviderKind::Stripe) => stripe::account(tx)
                 .await?
                 .map_or_else(Vec::new, |a| a.ways(currency)),
-            None => Vec::new(),
+            Some(ProviderKind::Payu) | None => Vec::new(),
         })
     }
 }
@@ -77,17 +83,18 @@ impl MethodKind {
                 _ => "other",
             },
             Self::BankTransfer | Self::Cod | Self::Fake if iban.is_some() => "bank",
-            Self::BankTransfer | Self::Cod | Self::Fake => "other",
+            Self::Payu | Self::BankTransfer | Self::Cod | Self::Fake => "other",
         }
     }
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 1] = [Self::Stripe];
+    pub const ALL: [Self; 2] = [Self::Stripe, Self::Payu];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
+            Self::Payu => "payu",
         }
     }
 
@@ -107,6 +114,7 @@ impl ProviderKind {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Stripe => "Stripe",
+            Self::Payu => "PayU",
         }
     }
 
@@ -119,6 +127,9 @@ impl ProviderKind {
             Self::Stripe => stripe::Connection::open(tx, payments)
                 .await?
                 .map(Connection::Stripe),
+            Self::Payu => payu::connection::Connection::open(tx, payments)
+                .await?
+                .map(Connection::Payu),
         })
     }
 
@@ -129,6 +140,20 @@ impl ProviderKind {
     ) -> Result<Option<Uuid>, Error> {
         match self {
             Self::Stripe => stripe::tenant_of(db, account).await,
+            Self::Payu => Ok(payu::events::tenant_of(account)),
+        }
+    }
+
+    pub(crate) async fn confirmed(
+        self,
+        db: &sqlx::PgPool,
+        payments: &Payments,
+        tenant: Uuid,
+        message: Message,
+    ) -> Result<Message, Error> {
+        match self {
+            Self::Stripe => Ok(message),
+            Self::Payu => payu::events::confirmed(db, payments, tenant, message).await,
         }
     }
 
@@ -139,38 +164,16 @@ impl ProviderKind {
     ) -> Result<Processed, Error> {
         match self {
             Self::Stripe => stripe::apply(tx, message).await,
+            Self::Payu => payu::events::apply(tx, message).await,
         }
-    }
-
-    pub(crate) async fn not_ready(
-        self,
-        tx: &mut TenantTx,
-        payments: &Payments,
-    ) -> Result<Option<&'static str>, Error> {
-        let ready = match self.connect(tx, payments).await? {
-            Some(Connection::Stripe(c)) => c.ready(),
-            None => false,
-        };
-        Ok((!ready).then_some(match self {
-            Self::Stripe => "stripe_onboarding",
-        }))
     }
 }
 
 impl Connection {
-    pub async fn start(
-        &self,
-        attempt: &Start,
-        stored_reference: Option<&str>,
-    ) -> Result<Intent, Error> {
-        match self {
-            Self::Stripe(c) => c.start(attempt, stored_reference).await,
-        }
-    }
-
-    pub async fn cancel(&self, payment: &str) -> Result<Cancel, Error> {
+    pub async fn cancel(&self, payment: &str, currency: &str) -> Result<Cancel, Error> {
         match self {
             Self::Stripe(c) => c.cancel(payment).await,
+            Self::Payu(c) => c.cancel(payment, currency).await,
         }
     }
 
@@ -182,6 +185,9 @@ impl Connection {
     ) -> Result<Sent, Error> {
         match self {
             Self::Stripe(c) => c.refund(payment, refund_id, amount_minor).await,
+            Self::Payu(_) => Ok(Sent::Refused(
+                "refunds through PayU are not possible yet".into(),
+            )),
         }
     }
 
@@ -192,6 +198,7 @@ impl Connection {
     ) -> Result<Option<Payout>, Error> {
         match self {
             Self::Stripe(c) => c.find_refund(payment, refund_id).await,
+            Self::Payu(_) => Ok(None),
         }
     }
 }

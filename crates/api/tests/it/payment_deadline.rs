@@ -550,6 +550,9 @@ async fn the_owner_of_the_due_functions_sees_no_paid_order_but_one_that_waits(db
         assert_eq!(written.await.unwrap().rows_affected(), 0);
         c.sql(TIME_TO_ASK, id).await;
         assert!(visible().await.is_empty());
+        provider.has_trouble(&c, None);
+        let edit = change_of(&asked)["id"].clone();
+        assert_eq!(c.drop_change(id, &edit).await.0, StatusCode::NO_CONTENT);
     }
 }
 

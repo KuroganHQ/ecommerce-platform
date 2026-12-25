@@ -298,6 +298,12 @@ fn code(e: &Error) -> &'static str {
     e.code()
 }
 
+const PAYER: payments::Payer<'static> = payments::Payer {
+    checkout_origin: "http://checkout.test",
+    order_page: "/o/x",
+    ip: None,
+};
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn placement_persists_the_priced_order(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
@@ -807,7 +813,10 @@ async fn failed_payment_retry_then_success(db: PgPool) {
         shop.tenant,
         &settings().payments,
         placed.attempt_id,
-        &format!("/o/{}", placed.token),
+        payments::Payer {
+            order_page: &format!("/o/{}", placed.token),
+            ..PAYER
+        },
     )
     .await
     .unwrap();
@@ -866,7 +875,7 @@ async fn the_payment_deadline_holds_before_the_expiry_job_runs(db: PgPool) {
         shop.tenant,
         &settings().payments,
         placed.attempt_id,
-        "/o/x",
+        PAYER,
     )
     .await
     .unwrap_err();

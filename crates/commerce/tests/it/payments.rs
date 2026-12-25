@@ -371,6 +371,12 @@ async fn count(runtime: &PgPool, tenant: Uuid, sql: &'static str) -> i64 {
 // ---------------------------------------------------------------------------------------
 // Bank transfer
 
+const PAYER: payments::Payer<'static> = payments::Payer {
+    checkout_origin: "http://checkout.test",
+    order_page: "/o/x",
+    ip: None,
+};
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn bank_transfer_orders_get_a_variable_symbol_and_qr(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
@@ -433,7 +439,7 @@ async fn bank_transfer_orders_get_a_variable_symbol_and_qr(db: PgPool) {
         s.shop.tenant,
         &settings().payments,
         cz.attempt_id,
-        "/o/x",
+        PAYER,
     )
     .await
     .unwrap();
@@ -1207,7 +1213,11 @@ async fn deliver(runtime: &PgPool, raw: &[u8]) -> Option<Processed> {
             .fetch_one(runtime)
             .await
             .unwrap();
-    Some(stripe::process_event(runtime, id).await.unwrap())
+    Some(
+        stripe::process_event(runtime, &Payments::default(), id)
+            .await
+            .unwrap(),
+    )
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1432,7 +1442,9 @@ async fn stripe_failure_then_retry_then_success(db: PgPool) {
             .fetch_one(&runtime)
             .await
             .unwrap();
-    let err = stripe::process_event(&runtime, early_id).await.unwrap_err();
+    let err = stripe::process_event(&runtime, &Payments::default(), early_id)
+        .await
+        .unwrap_err();
     assert_eq!(err.code(), "provider_ref_pending");
 
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
@@ -1444,7 +1456,9 @@ async fn stripe_failure_then_retry_then_success(db: PgPool) {
     tx.commit().await.unwrap();
     // The retry applies it.
     assert!(matches!(
-        stripe::process_event(&runtime, early_id).await.unwrap(),
+        stripe::process_event(&runtime, &Payments::default(), early_id)
+            .await
+            .unwrap(),
         Processed::Applied(_)
     ));
     deliver(
@@ -1506,7 +1520,7 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
         .unwrap();
     let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
     let p = settings().payments;
-    let action = payments::init(&runtime, t, &p, a.attempt_id, "/o/x")
+    let action = payments::init(&runtime, t, &p, a.attempt_id, PAYER)
         .await
         .unwrap();
     assert_eq!(action, NextAction::StripeSimulator);
@@ -1518,7 +1532,7 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert!(first.starts_with("pi_"), "{first}");
-    payments::init(&runtime, t, &p, a.attempt_id, "/o/x")
+    payments::init(&runtime, t, &p, a.attempt_id, PAYER)
         .await
         .unwrap();
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
@@ -1542,7 +1556,9 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
     .unwrap();
     for id in events {
         assert!(matches!(
-            stripe::process_event(&runtime, id).await.unwrap(),
+            stripe::process_event(&runtime, &Payments::default(), id)
+                .await
+                .unwrap(),
             Processed::Applied(_)
         ));
     }
@@ -2335,7 +2351,9 @@ async fn refund_events_are_order_independent(db: PgPool) {
     .fetch_one(&runtime)
     .await
     .unwrap();
-    let err = stripe::process_event(&runtime, early_id).await.unwrap_err();
+    let err = stripe::process_event(&runtime, &Payments::default(), early_id)
+        .await
+        .unwrap_err();
     assert_eq!(err.code(), "payment_pending");
     deliver(
         &runtime,
@@ -2349,7 +2367,9 @@ async fn refund_events_are_order_independent(db: PgPool) {
     )
     .await;
     assert!(matches!(
-        stripe::process_event(&runtime, early_id).await.unwrap(),
+        stripe::process_event(&runtime, &Payments::default(), early_id)
+            .await
+            .unwrap(),
         Processed::Applied(_)
     ));
     assert_eq!(

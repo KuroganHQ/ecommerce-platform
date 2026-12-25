@@ -370,6 +370,7 @@
   "payment.cod": "Dobierka",
   "payment.fake": "Testovacia platba",
   "payment.stripe": "Online platba",
+  "payment.payu": "PayU",
   "price.current": "Aktuálna cena",
   "price.discount": "Zľava {percent} %",
   "price.lowest_30_days": "Najnižšia cena za 30 dní pred zľavou: {price}",

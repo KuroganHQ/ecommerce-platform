@@ -111,3 +111,12 @@ pub(super) fn refund_status(s: &str) -> RefundStatus {
         _ => RefundStatus::Pending,
     }
 }
+
+pub async fn not_ready(
+    tx: &mut TenantTx,
+    payments: &Payments,
+) -> Result<Option<&'static str>, Error> {
+    let connection = Connection::open(tx, payments).await?;
+    let ready = connection.is_some_and(|c| c.ready());
+    Ok((!ready).then_some("stripe_onboarding"))
+}
