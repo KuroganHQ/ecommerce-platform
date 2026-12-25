@@ -82,8 +82,9 @@ async fn stripe_webhook(
 }
 
 /// PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5
-/// signature with the shop's second key is verified and the message stored before the 200; its
-/// processing asks PayU for the order before anything is recorded. `404` without such an account.
+/// signature with the shop's second key is verified. A message about a stored payment of that shop
+/// is stored before the 200, any other is dropped (`new` is false). Its processing asks PayU for
+/// the order before anything is recorded. `404` without such an account.
 #[utoipa::path(
     post,
     path = "/webhooks/payu/{tenant}/{currency}",

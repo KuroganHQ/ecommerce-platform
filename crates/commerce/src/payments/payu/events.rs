@@ -11,6 +11,13 @@ use crate::payments::provider::ProviderKind;
 use crate::payments::{Outcome, Payments};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+const STATUSES: [&str; 5] = [
+    "NEW",
+    "PENDING",
+    "WAITING_FOR_CONFIRMATION",
+    "COMPLETED",
+    "CANCELED",
+];
 
 fn refused() -> Error {
     Error::Unauthorized {
@@ -56,10 +63,13 @@ pub async fn receive(
         detail: "the message is not JSON".into(),
     })?;
     let order = &body["order"];
-    let short = |field| text(order, field).filter(|v| (1..=64).contains(&v.len()));
-    let (Some(id), Some(status)) = (short("orderId"), short("status")) else {
+    let status = text(order, "status").filter(|status| STATUSES.contains(status));
+    let (Some(id), Some(status)) = (text(order, "orderId"), status) else {
         return Ok(false);
     };
+    if !is_ours(db, tenant, id, currency).await? {
+        return Ok(false);
+    }
     let message = Message {
         id: format!("{tenant}:{currency}:{id}:{status}"),
         kind: format!("order.{status}"),
@@ -68,6 +78,25 @@ pub async fn receive(
         payload: json!({ "orderId": id }),
     };
     store(db, ProviderKind::Payu, message).await
+}
+
+async fn is_ours(
+    db: &sqlx::PgPool,
+    tenant: Uuid,
+    payment: &str,
+    currency: &str,
+) -> Result<bool, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant).await?;
+    let ours = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
+             WHERE method = 'payu' AND provider_ref = $1 AND currency = $2) AS "ours!""#,
+        payment,
+        currency
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(ours)
 }
 
 pub(crate) fn tenant_of(account: &str) -> Option<Uuid> {

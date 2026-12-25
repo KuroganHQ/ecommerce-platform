@@ -15,7 +15,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, last_attempt};
+use crate::order_edits::{Ctx, last_attempt, setup_shop};
 use crate::payment_providers::{News, StandIn, payment};
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
@@ -229,8 +229,6 @@ async fn a_start_whose_answer_is_lost_is_made_again_with_one_link(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_message_is_only_a_hint(db: PgPool) {
     let c = shop(&db).await;
-    let mut other = crate::order_edits::setup_shop(db.clone(), "other", "acct_2").await;
-    other.has_payu(&["czk"]).await;
     let placed = c.place("payu").await;
     let order = c.order(placed.id).await;
     let id = payment(&order)["provider_ref"].as_str().unwrap().to_owned();
@@ -242,9 +240,6 @@ async fn a_message_is_only_a_hint(db: PgPool) {
     ] {
         assert_eq!(c.sends(&to, &id, "COMPLETED", key).await.0, code, "{to}");
     }
-    let theirs = format!("{}/CZK", other.pay.shop.tenant);
-    let foreign = c.sends(&theirs, &id, "COMPLETED", KEY).await;
-    assert_eq!(foreign.1["new"], true, "stored for the other shop only");
     assert_eq!(c.payu_says(&id, "COMPLETED", KEY).await["new"], true);
     let events: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform.provider_events")
         .fetch_all(&c.pay.runtime)
@@ -263,6 +258,56 @@ async fn a_message_is_only_a_hint(db: PgPool) {
     c.payu_says(&id, "CANCELED", KEY).await;
     c.pay.process_events().await;
     assert_eq!(c.status_of(placed.id).await, ["confirmed", "paid"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_message_about_no_payment_of_the_shop_is_not_kept(db: PgPool) {
+    let mut c = setup_shop(db.clone(), "payu", "acct_1").await;
+    c.has_payu(&["czk", "eur"]).await;
+    c.offers("payu", true).await;
+    let mut other = setup_shop(db.clone(), "other", "acct_2").await;
+    other.has_payu(&["czk"]).await;
+    let placed = c.place("payu").await;
+    let order = c.order(placed.id).await;
+    let id = payment(&order)["provider_ref"].as_str().unwrap().to_owned();
+    let kept = async || -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM platform.provider_events),
+                    (SELECT count(*) FROM queue.jobs WHERE kind = 'payments.provider_event')",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap()
+    };
+
+    let [ours, theirs] = [&c, &other].map(|shop| shop.pay.shop.tenant);
+    let mut wrong: Vec<_> = (0..100)
+        .map(|n| (format!("{ours}/CZK"), format!("INVENTED{n}"), "COMPLETED"))
+        .collect();
+    wrong.extend([
+        (format!("{ours}/CZK"), id.clone(), "INVENTED"),
+        (format!("{ours}/EUR"), id.clone(), "COMPLETED"),
+        (format!("{ours}/czk"), id.clone(), "COMPLETED"),
+        (format!("{theirs}/CZK"), id.clone(), "COMPLETED"),
+    ]);
+    let mut taken = Vec::new();
+    for (to, id, status) in &wrong {
+        let (code, body) = c.sends(to, id, status, KEY).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+        if body["new"] != false {
+            taken.push(format!("{to} {id} {status}"));
+        }
+    }
+    assert!(taken.is_empty(), "{}", taken.join("\n"));
+    assert_eq!(kept().await, (0, 0));
+
+    c.payu.becomes(&id, "COMPLETED");
+    for new in [true, false] {
+        assert_eq!(c.payu_says(&id, "COMPLETED", KEY).await["new"], new);
+        c.pay.process_events().await;
+        assert_eq!(c.status_of(placed.id).await, ["confirmed", "paid"]);
+    }
+    assert_eq!(kept().await, (1, 1));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
