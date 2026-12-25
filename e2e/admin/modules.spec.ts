@@ -457,6 +457,7 @@ test("DPD is set up by keyboard and says which contract it is for", async ({ pag
     await page.keyboard.press("Tab");
   }
   await saveAndCheck(page, "DPD");
+  await expect(button(page, "Switch on", "DPD")).toBeFocused();
   expect(server.calls.at(-2)).toEqual({
     shop: "a",
     call: "PUT account dpd_cz",
