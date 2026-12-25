@@ -501,3 +501,14 @@ async fn the_account_stays_until_the_bank_has_said_its_last_word(db: PgPool) {
     let (status, body) = c.pay.admin(account(), &c.pay.owner).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cancelled_payment_frees_the_account_at_once(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, _, id) = started(&c).await;
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    assert_eq!(c.tatra.authorisation(&id), "CANCELLED_BY_TPP");
+    let account = Call::delete("/admin/v1/modules/tatrapay/account");
+    let (status, body) = c.pay.admin(account, &c.pay.owner).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}

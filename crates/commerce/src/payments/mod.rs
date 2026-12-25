@@ -854,12 +854,24 @@ async fn ask_to_cancel(
     let answer = connection
         .cancel(tenant_id, &payment.reference, &payment.currency)
         .await?;
-    if payment.provider == ProviderKind::Payu && matches!(answer, Cancel::Cancelled) {
+    if payment.provider != ProviderKind::Stripe && matches!(answer, Cancel::Cancelled) {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-        payu::connection::is_final(&mut tx, &payment.reference).await?;
+        is_final(&mut tx, payment.provider, &payment.reference).await?;
         tx.commit().await?;
     }
     Ok(answer)
+}
+
+async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE payment_attempts SET final_at = now(), ask_at = NULL
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL",
+        provider.as_str(),
+        payment
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn cancel_payments(

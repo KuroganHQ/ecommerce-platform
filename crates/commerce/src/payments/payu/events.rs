@@ -5,13 +5,13 @@ use platform::db::TenantTx;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::connection::{Connection, is_final, is_open, refund_status, text};
+use super::connection::{Connection, is_open, refund_status, text};
 use crate::payments::events::{
     Amount, Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported,
     store,
 };
 use crate::payments::provider::ProviderKind;
-use crate::payments::{Outcome, Payments, RefundStatus};
+use crate::payments::{Outcome, Payments, RefundStatus, is_final};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const STATUSES: [&str; 5] = [
@@ -222,6 +222,6 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
     };
     let payment = report.payment;
     let processed = payment_reported(tx, ProviderKind::Payu, report).await?;
-    is_final(tx, payment).await?;
+    is_final(tx, ProviderKind::Payu, payment).await?;
     Ok(processed)
 }

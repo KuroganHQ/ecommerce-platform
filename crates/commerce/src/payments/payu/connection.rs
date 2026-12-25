@@ -310,17 +310,6 @@ pub(crate) async fn awaited(tx: &mut TenantTx) -> Result<Vec<Awaited>, Error> {
     .await?)
 }
 
-pub(crate) async fn is_final(tx: &mut TenantTx, payment: &str) -> Result<(), Error> {
-    sqlx::query!(
-        "UPDATE payment_attempts SET final_at = now()
-         WHERE method = 'payu' AND provider_ref = $1 AND final_at IS NULL",
-        payment
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
 pub(crate) fn in_use(payment: &Awaited) -> Error {
     Error::ConflictOn {
         code: "payu_open_payments",

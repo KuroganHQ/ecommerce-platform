@@ -13,7 +13,7 @@ use super::state::{State, state};
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{AttemptStatus, Outcome, Payments, apply_outcome, attempt};
+use crate::payments::{AttemptStatus, Outcome, Payments, apply_outcome, attempt, is_final};
 
 pub const ASK_JOB: &str = "payments.tatrapay_ask";
 pub const ASK_ALL_JOB: &str = "payments.tatrapay_ask_all";
@@ -242,8 +242,7 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
     let payment = said.get("paymentId").and_then(Value::as_str);
     let payment = payment.unwrap_or_default();
     let ours = sqlx::query_scalar!(
-        "UPDATE payment_attempts SET ask_at = NULL
-         WHERE method = 'tatrapay' AND provider_ref = $1 RETURNING id",
+        "SELECT id FROM payment_attempts WHERE method = 'tatrapay' AND provider_ref = $1",
         payment
     )
     .fetch_optional(&mut **tx)
@@ -258,5 +257,7 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         amount: Amount::NotTold(NotTold(())),
         outcome,
     };
-    payment_reported(tx, ProviderKind::Tatrapay, report).await
+    let processed = payment_reported(tx, ProviderKind::Tatrapay, report).await?;
+    is_final(tx, ProviderKind::Tatrapay, payment).await?;
+    Ok(processed)
 }
