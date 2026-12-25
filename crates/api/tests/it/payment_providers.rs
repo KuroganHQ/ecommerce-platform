@@ -497,3 +497,18 @@ async fn each_part_of_a_refund_goes_back_the_way_its_payment_came(db: PgPool) {
         assert_eq!(c.payment_status(id).await, "refunded");
     }
 }
+
+#[test]
+fn orders_refunds_and_changes_name_no_payment_provider() {
+    let sources = [
+        include_str!("../../../commerce/src/checkout.rs"),
+        include_str!("../../../commerce/src/order_edits.rs"),
+        include_str!("../../../commerce/src/refunds.rs"),
+    ];
+    let code = sources.iter().flat_map(|source| source.lines());
+    let code = code.filter(|line| !line.trim_start().starts_with("//"));
+    let named: Vec<&str> = code
+        .filter(|line| line.to_lowercase().contains("stripe"))
+        .collect();
+    assert_eq!(named, [""; 0]);
+}
