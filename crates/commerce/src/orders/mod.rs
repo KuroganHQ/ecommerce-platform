@@ -23,6 +23,7 @@ use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::order_edits::{self, WaitingChange};
+use crate::payments::deadline;
 use crate::payments::{self, Attempt, AttemptStatus, MethodKind};
 use crate::pricing::cart::{ChargeKind, VatRecapRow};
 use crate::promotions::coupons;
@@ -359,6 +360,8 @@ pub(crate) async fn expire_unpaid(
     o: &mut OrderRow,
     actor: &str,
 ) -> Result<(), Error> {
+    let closed = json!({ "expired_at": o.payment_expires_at });
+    event(tx, o.id, "payment_window_closed", &closed, actor).await?;
     sqlx::query!(
         "UPDATE payment_attempts SET status = 'expired', completed_at = now(), updated_at = now()
          WHERE order_id = $1 AND status = 'pending'",
@@ -510,8 +513,12 @@ pub struct PaymentView {
     pub pays_by_link: bool,
     /// Unpaid orders are cancelled after this.
     pub expires_at: Option<DateTime<Utc>>,
+    /// Set after `expires_at` while the provider is asked about a started payment: no new payment
+    /// can start, and the order or change expires at this time at the latest.
+    pub checking_until: Option<DateTime<Utc>>,
     /// A change of a paid order's items that takes effect once the customer pays the difference.
-    /// While it waits, `attempt`, `can_retry`, `expires_at` and `bank_transfer` are about it.
+    /// While it waits, `attempt`, `can_retry`, `expires_at`, `checking_until` and
+    /// `bank_transfer` are about it.
     pub change: Option<WaitingChange>,
     /// Bank transfer: account, variable symbol, amount and the QR code (A25).
     pub bank_transfer: Option<payments::bank::BankTransferView>,
@@ -687,12 +694,18 @@ pub(crate) async fn view_in(
         .transpose()?,
         None => None,
     };
-    let change = order_edits::waiting(tx, id)
-        .await?
-        .map(|w| w.view(currency, locale));
+    let change = order_edits::waiting(tx, id).await?;
     let expires_at = change
         .as_ref()
         .map_or(o.payment_expires_at, |c| Some(c.expires_at));
+    let edit_id = change.as_ref().map(|c| c.id);
+    let owed = edit_id.is_some() || status == OrderStatus::Pending;
+    let mut checking_until = None;
+    if let Some(e) = expires_at.filter(|e| owed && *e <= Utc::now()) {
+        let awaited = deadline::awaited_payments(tx, id, edit_id, e).await?;
+        checking_until = (!awaited.is_empty()).then(|| deadline::last_call(e));
+    }
+    let change = change.map(|w| w.view(currency, locale));
     let owes = status == OrderStatus::Pending
         && matches!(
             payment_status,
@@ -764,6 +777,7 @@ pub(crate) async fn view_in(
             can_pay: true,
             pays_by_link: false,
             expires_at,
+            checking_until,
             change,
             bank_transfer,
         },

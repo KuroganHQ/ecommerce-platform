@@ -359,7 +359,7 @@ async fn an_unpaid_transfer_holds_its_stock_for_seven_days_and_is_then_cancelled
 
     let urls = commerce::storefront::PublicUrls::default();
     let expire = async || {
-        commerce::checkout::expire_due(&c.runtime, &urls, 100)
+        commerce::checkout::expire_due(&c.runtime, &c.s.checkout.payments, &urls, 100)
             .await
             .unwrap()
     };

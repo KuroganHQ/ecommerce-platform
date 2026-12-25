@@ -203,7 +203,7 @@ async fn a_late_bank_payment_goes_the_way_of_every_late_payment(db: PgPool) {
     let placed = c.place("stripe").await;
     let attempt = last_attempt(&c.order(placed.id).await);
     c.sql(
-        "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1",
+        "UPDATE orders SET payment_expires_at = now() - interval '25 hours' WHERE id = $1",
         placed.id,
     )
     .await;
@@ -216,7 +216,7 @@ async fn a_late_bank_payment_goes_the_way_of_every_late_payment(db: PgPool) {
     let failed = c.place("stripe").await;
     let attempt = last_attempt(&c.order(failed.id).await);
     c.sql(
-        "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1",
+        "UPDATE orders SET payment_expires_at = now() - interval '25 hours' WHERE id = $1",
         failed.id,
     )
     .await;

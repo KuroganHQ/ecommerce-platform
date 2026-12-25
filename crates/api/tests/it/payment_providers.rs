@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use commerce::checkout::{Settings, expire_due};
+use commerce::checkout::Settings;
 use commerce::payments::{self, MethodKind, Payments, events};
 use commerce::storefront::PublicUrls;
 use serde_json::{Value, json};
@@ -18,20 +18,21 @@ const CONFLICT: StatusCode = StatusCode::CONFLICT;
 const SILENT: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 
 #[derive(Clone, Copy)]
-enum StandIn {
+pub(crate) enum StandIn {
     Stripe,
 }
 
 #[derive(Clone, Copy)]
-enum News {
+pub(crate) enum News {
     Paid,
     Declined,
     Refund(Uuid, &'static str),
 }
 
 #[derive(Clone, Copy)]
-enum Cancelling {
+pub(crate) enum Cancelling {
     Down,
+    Slow,
     WithoutAnswer,
 }
 
@@ -48,7 +49,7 @@ impl StandIn {
         }
     }
 
-    fn all() -> impl Iterator<Item = (&'static str, Self)> {
+    pub(crate) fn all() -> impl Iterator<Item = (&'static str, Self)> {
         MethodKind::ALL.into_iter().filter_map(|m| {
             let stand_in = Self::of(m);
             assert_eq!(stand_in.is_some(), m.provider().is_some(), "{m:?}");
@@ -56,7 +57,7 @@ impl StandIn {
         })
     }
 
-    async fn shop(self, db: &PgPool, method: &str) -> Ctx {
+    pub(crate) async fn shop(self, db: &PgPool, method: &str) -> Ctx {
         let shop = method.replace('_', "-");
         let c = setup_shop(db.clone(), &shop, &format!("acct_{method}")).await;
         c.offers(method, true).await;
@@ -122,20 +123,90 @@ impl StandIn {
         }
     }
 
-    fn customer_is_paying(self, c: &Ctx, payment: &str, paying: bool) {
+    pub(crate) fn customer_is_paying(self, c: &Ctx, payment: &str, paying: bool) {
         match self {
             Self::Stripe if paying => c.stripe.becomes(payment, "processing"),
             Self::Stripe => c.stripe.becomes(payment, "requires_payment_method"),
         }
     }
 
+    pub(crate) fn customer_has_paid(self, c: &Ctx, payment: &str) {
+        match self {
+            Self::Stripe => c.stripe.becomes(payment, "succeeded"),
+        }
+    }
+
+    pub(crate) fn starts(self, c: &Ctx) -> usize {
+        match self {
+            Self::Stripe => *c.stripe.starts.lock().unwrap(),
+        }
+    }
+
+    pub(crate) fn times_asked_to_cancel(self, c: &Ctx) -> usize {
+        match self {
+            Self::Stripe => *c.stripe.cancels.lock().unwrap(),
+        }
+    }
+
+    pub(crate) async fn after_cancel_before_answer<T>(
+        self,
+        c: &Ctx,
+        payment: &str,
+        asks: impl Future<Output = T>,
+        meanwhile: impl Future<Output = ()>,
+    ) -> T {
+        let is_cancelled = || match self {
+            Self::Stripe => c.stripe.status(payment) == "canceled",
+        };
+        let release = async {
+            for _ in 0..1_000 {
+                if is_cancelled() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert!(is_cancelled());
+            Box::pin(meanwhile).await;
+        };
+        self.hold_answers_until(c, release, asks).await
+    }
+
+    pub(crate) fn refuses_to_start(self, c: &Ctx, refuses: bool) {
+        match self {
+            Self::Stripe => *c.stripe.refused_param.lock().unwrap() = refuses.then_some("amount"),
+        }
+    }
+
     fn cancels(self, c: &Ctx, how: Cancelling) {
+        self.has_trouble(c, Some(how));
+    }
+
+    pub(crate) fn has_trouble(self, c: &Ctx, how: Option<Cancelling>) {
         match self {
             Self::Stripe => {
-                *c.stripe.trouble.lock().unwrap() = Some(match how {
+                *c.stripe.trouble.lock().unwrap() = how.map(|how| match how {
                     Cancelling::Down => Trouble::Down,
+                    Cancelling::Slow => Trouble::Slow,
                     Cancelling::WithoutAnswer => Trouble::CancelsWithoutAnswer,
                 });
+            }
+        }
+    }
+
+    pub(crate) async fn hold_answers_until<T>(
+        self,
+        c: &Ctx,
+        release: impl Future<Output = ()>,
+        asks: impl Future<Output = T>,
+    ) -> T {
+        match self {
+            Self::Stripe => {
+                let held = c.stripe.held.write().await;
+                let answer = async {
+                    release.await;
+                    drop(held);
+                };
+                tokio::join!(Box::pin(asks), answer).0
             }
         }
     }
@@ -172,7 +243,7 @@ impl StandIn {
         }
     }
 
-    async fn says(self, c: &Ctx, message: &str, attempt: &Value, news: News) -> Said {
+    pub(crate) async fn says(self, c: &Ctx, message: &str, attempt: &Value, news: News) -> Said {
         let message = format!("{message} {}", c.pay.shop.tenant);
         let new = match self {
             Self::Stripe => {
@@ -216,12 +287,12 @@ impl StandIn {
     }
 }
 
-struct Said {
+pub(crate) struct Said {
     new: bool,
     event: Uuid,
 }
 
-fn payment(order: &Value) -> &Value {
+pub(crate) fn payment(order: &Value) -> &Value {
     order["attempts"].as_array().unwrap().last().unwrap()
 }
 
@@ -247,7 +318,8 @@ impl Ctx {
         let past =
             "UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1";
         self.sql(past, id).await;
-        let expired = expire_due(&self.pay.runtime, &PublicUrls::default(), 100).await;
+        let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
+        let expired = payments::expire_due(db, cfg, &PublicUrls::default(), 100).await;
         assert_eq!(expired.unwrap(), 1);
     }
 }

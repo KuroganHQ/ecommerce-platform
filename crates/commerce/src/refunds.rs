@@ -1169,6 +1169,8 @@ pub async fn cancel(
     }
     let iban = clean_iban(input.iban.as_deref())?;
     order_edits::drop_waiting(db, payments_cfg, tenant_id, actor, order_id, None).await?;
+    let paid_already =
+        payments::cancel_or_collect_paid(db, payments_cfg, tenant_id, order_id).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let mut o = orders::lock(&mut tx, order_id).await?;
     order_edits::ensure_none_waiting(&mut tx, order_id).await?;
@@ -1245,6 +1247,9 @@ pub async fn cancel(
         None
     };
     tx.commit().await?;
+    for (payment, message) in &paid_already {
+        payments::record_paid(db, tenant_id, payment, message).await?;
+    }
     let refund = match prepared {
         Some(p) => Some(complete(db, payments_cfg, urls, tenant_id, actor, p).await?),
         None => None,

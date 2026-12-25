@@ -1,0 +1,137 @@
+use chrono::{DateTime, Duration, Utc};
+use platform::Error;
+use platform::db::TenantTx;
+use sqlx::PgPool;
+use tokio::task::JoinSet;
+use uuid::Uuid;
+
+use super::{OpenPayment, Payments, cancel_payments, open_payments};
+use crate::storefront::PublicUrls;
+use crate::{checkout, order_edits, orders};
+
+const ASKED_AT_ONCE: usize = 8;
+
+#[derive(Debug, Clone)]
+pub(crate) enum Unpaid {
+    Order(PublicUrls),
+    Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Expired,
+    ProviderFirst,
+    NotNow,
+}
+
+pub(crate) fn last_call(deadline: DateTime<Utc>) -> DateTime<Utc> {
+    deadline + Duration::hours(24)
+}
+
+pub(crate) async fn awaited_payments(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    deadline: DateTime<Utc>,
+) -> Result<Vec<OpenPayment>, Error> {
+    if last_call(deadline) <= Utc::now() {
+        return Ok(Vec::new());
+    }
+    open_payments(tx, order_id, edit_id).await
+}
+
+pub(crate) async fn expire(
+    db: &PgPool,
+    cfg: &Payments,
+    what: Unpaid,
+    due: Vec<(Uuid, Uuid)>,
+) -> usize {
+    let mut expired = 0;
+    let mut asks = Vec::new();
+    for (tenant, order) in due {
+        match step(db, cfg, &what, tenant, order, false).await {
+            Ok(Step::Expired) => expired += 1,
+            Ok(Step::ProviderFirst) => asks.push((tenant, order)),
+            Ok(Step::NotNow) => {}
+            Err(e) => tracing::warn!(%tenant, %order, error = %e, "expiry"),
+        }
+    }
+    let mut asks = asks.into_iter();
+    let mut asked = JoinSet::new();
+    loop {
+        while asked.len() < ASKED_AT_ONCE
+            && let Some((tenant, order)) = asks.next()
+        {
+            let (db, cfg, what) = (db.clone(), cfg.clone(), what.clone());
+            asked.spawn(async move {
+                let step = step(&db, &cfg, &what, tenant, order, true).await;
+                step.unwrap_or_else(|e| {
+                    tracing::info!(%tenant, %order, answer = %e, "expiry waits for the provider");
+                    Step::NotNow
+                })
+            });
+        }
+        match asked.join_next().await {
+            Some(Ok(step)) => expired += usize::from(step == Step::Expired),
+            Some(Err(e)) => tracing::error!(error = %e, "expiry task"),
+            None => return expired,
+        }
+    }
+}
+
+async fn step(
+    db: &PgPool,
+    cfg: &Payments,
+    what: &Unpaid,
+    tenant_id: Uuid,
+    order_id: Uuid,
+    ask: bool,
+) -> Result<Step, Error> {
+    let mut cancelled: Vec<OpenPayment> = Vec::new();
+    loop {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let mut order = orders::lock(&mut tx, order_id).await?;
+        let change = match what {
+            Unpaid::Order(_) => None,
+            Unpaid::Change => order_edits::waiting(&mut tx, order_id).await?,
+        };
+        let (edit_id, deadline) = match (what, &change) {
+            (Unpaid::Order(_), _) if order.status == "pending" => (None, order.payment_expires_at),
+            (Unpaid::Change, Some(w)) => (Some(w.id), Some(w.expires_at)),
+            _ => return Ok(Step::NotNow),
+        };
+        let Some(deadline) = deadline.filter(|d| *d <= Utc::now()) else {
+            return Ok(Step::NotNow);
+        };
+        let open = awaited_payments(&mut tx, order_id, edit_id, deadline).await?;
+        if open.iter().all(|p| cancelled.contains(p)) {
+            match (what, change) {
+                (Unpaid::Order(urls), _) => checkout::expire(&mut tx, &mut order, urls).await?,
+                (Unpaid::Change, Some(w)) => order_edits::expire(&mut tx, order_id, w).await?,
+                (Unpaid::Change, None) => return Ok(Step::NotNow),
+            }
+            tx.commit().await?;
+            return Ok(Step::Expired);
+        }
+        if !ask {
+            return Ok(Step::ProviderFirst);
+        }
+        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id).await? {
+            return Ok(Step::NotNow);
+        }
+        tx.commit().await?;
+        cancel_payments(db, cfg, tenant_id, &open).await?;
+        cancelled = open;
+    }
+}
+
+async fn reserve_next_ask(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
+    let taken = sqlx::query!(
+        "UPDATE orders SET expiry_next_at = now() + interval '5 minutes'
+         WHERE id = $1 AND (expiry_next_at IS NULL OR expiry_next_at <= now())",
+        order_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(taken.rows_affected() == 1)
+}

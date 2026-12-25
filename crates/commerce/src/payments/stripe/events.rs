@@ -59,6 +59,16 @@ pub async fn receive(
     store(db, ProviderKind::Stripe, message).await
 }
 
+pub(super) fn succeeded(account: &str, intent: Value) -> Message {
+    Message {
+        id: text(&intent, "id").unwrap_or_default().to_owned(),
+        kind: "payment_intent.succeeded".into(),
+        account: Some(account.to_owned()),
+        livemode: intent.get("livemode") == Some(&Value::Bool(true)),
+        payload: json!({ "data": { "object": intent } }),
+    }
+}
+
 pub(crate) async fn tenant_of(db: &sqlx::PgPool, account: &str) -> Result<Option<Uuid>, Error> {
     let tenant = sqlx::query_scalar!("SELECT platform.stripe_account_tenant($1)", account);
     Ok(tenant.fetch_one(db).await?)

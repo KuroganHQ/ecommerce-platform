@@ -23,6 +23,7 @@ use crate::orders::{
     self, OrderRow,
     status::{PaymentCommand, PaymentStatus},
 };
+use crate::payments::deadline;
 use crate::payments::{self, Attempt, MethodKind, OpenPayment, Payments, RefundDetails, bank};
 use crate::pricing::cart::{
     CartInput, ChargeKind, Fees, PricedCart, PricedCharge, PricedLine, ShippingFee, add_up,
@@ -1328,18 +1329,23 @@ async fn close(tx: &mut TenantTx, w: Waiting, status: &str) -> Result<Value, Err
     )
 }
 
-pub(crate) async fn lapse(tx: &mut TenantTx, order_id: Uuid) -> Result<bool, Error> {
-    match waiting(tx, order_id).await?.filter(|w| !w.open()) {
-        None => Ok(false),
-        Some(w) => {
-            let data = close(tx, w, "expired").await?;
-            record(tx, order_id, "order.change_expired", &data, "system").await?;
-            Ok(true)
-        }
+pub(crate) async fn lapse(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
+    if let Some(w) = waiting(tx, order_id).await?.filter(|w| !w.open())
+        && deadline::awaited_payments(tx, order_id, Some(w.id), w.expires_at)
+            .await?
+            .is_empty()
+    {
+        expire(tx, order_id, w).await?;
     }
+    Ok(())
 }
 
-pub async fn expire_due(db: &PgPool, max: i32) -> Result<usize, Error> {
+pub(crate) async fn expire(tx: &mut TenantTx, order_id: Uuid, w: Waiting) -> Result<(), Error> {
+    let data = close(tx, w, "expired").await?;
+    record(tx, order_id, "order.change_expired", &data, "system").await
+}
+
+pub async fn expire_due(db: &PgPool, cfg: &Payments, max: i32) -> Result<usize, Error> {
     let due = sqlx::query!(
         r#"SELECT tenant_id AS "tenant_id!", order_id AS "order_id!"
            FROM platform.due_order_edit_expiries($1)"#,
@@ -1347,16 +1353,8 @@ pub async fn expire_due(db: &PgPool, max: i32) -> Result<usize, Error> {
     )
     .fetch_all(db)
     .await?;
-    let mut expired = 0;
-    for d in due {
-        let mut tx = tenant_tx(db, d.tenant_id).await?;
-        orders::lock(&mut tx, d.order_id).await?;
-        if lapse(&mut tx, d.order_id).await? {
-            tx.commit().await?;
-            expired += 1;
-        }
-    }
-    Ok(expired)
+    let due = due.into_iter().map(|d| (d.tenant_id, d.order_id)).collect();
+    Ok(deadline::expire(db, cfg, deadline::Unpaid::Change, due).await)
 }
 
 pub(crate) async fn drop_waiting(

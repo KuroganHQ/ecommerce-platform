@@ -6,7 +6,7 @@ use serde_json::Value;
 use sha2::Sha256;
 use uuid::Uuid;
 
-use super::events::text;
+use super::events::{succeeded, text};
 use crate::payments::provider::Cancel;
 
 /// `Stripe-Signature` timestamps older than this are refused (Stripe's default tolerance).
@@ -265,8 +265,13 @@ impl Stripe {
         let intent = self
             .call(reqwest::Method::GET, &path, Some(account), None, &[])
             .await?;
-        if text(&intent, "status") == Some("canceled") {
-            return Ok(Cancel::Cancelled);
+        match text(&intent, "status") {
+            Some("canceled") => return Ok(Cancel::Cancelled),
+            Some("succeeded") => {
+                let success = succeeded(account, intent);
+                return Ok(Cancel::AlreadyPaid { success });
+            }
+            _ => {}
         }
         match refused {
             Error::Conflict { .. } => Ok(Cancel::TooLate),

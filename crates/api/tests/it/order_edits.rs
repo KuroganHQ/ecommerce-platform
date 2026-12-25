@@ -27,6 +27,7 @@ pub(crate) struct StripeStub {
     pub(crate) starts: Arc<Mutex<usize>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
     pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
+    pub(crate) cancels: Arc<Mutex<usize>>,
     pub(crate) bodies: Arc<Mutex<Vec<(String, String)>>>,
     pub(crate) refused_param: Arc<Mutex<Option<&'static str>>>,
     pub(crate) hosts: Arc<Mutex<Vec<String>>>,
@@ -88,7 +89,7 @@ impl StripeStub {
                     if *get.trouble.lock().unwrap() == Some(Trouble::Down) {
                         return (StatusCode::BAD_GATEWAY, Json(Value::Null));
                     }
-                    intent(&id, get.status(&id))
+                    (StatusCode::OK, Json(get.known(&id)))
                 }),
             )
             .route(
@@ -119,6 +120,7 @@ impl StripeStub {
             .route(
                 "/v1/payment_intents/{id}/cancel",
                 axum::routing::post(async move |Path(id): Path<String>| {
+                    *cancel.cancels.lock().unwrap() += 1;
                     let trouble = *cancel.trouble.lock().unwrap();
                     if trouble == Some(Trouble::CancelsWithoutAnswer) {
                         cancel.becomes(&id, "canceled");
@@ -148,6 +150,21 @@ impl StripeStub {
             },
             reqwest::Client::new(),
         )
+    }
+
+    fn known(&self, id: &str) -> Value {
+        let keys = self.keys.lock().unwrap();
+        let (key, _) = keys.iter().find(|(_, known)| *known == id).unwrap();
+        let bodies = self.bodies.lock().unwrap();
+        let (_, body) = bodies.iter().rfind(|(sent, _)| sent == key).unwrap();
+        let field = |name: &str| {
+            let mut fields = body.split('&').filter_map(|f| f.split_once('='));
+            fields.find(|(k, _)| k.contains(name)).unwrap().1.to_owned()
+        };
+        json!({"object": "payment_intent", "id": id, "status": self.status(id),
+               "client_secret": format!("{id}_secret"), "livemode": false,
+               "amount": field("amount").parse::<i64>().unwrap(), "currency": field("currency"),
+               "metadata": {"attempt_id": field("attempt_id")}})
     }
 
     fn known_hosts(&self) -> Json<Value> {
