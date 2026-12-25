@@ -269,6 +269,13 @@ impl Ctx {
         panic!("{method} was not called {times} times");
     }
 
+    async fn told(&self, id: &str) -> String {
+        let order = self.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+        let last = order["shipments"].as_array().unwrap().last().unwrap();
+        let word = |key: &str| last[key].as_str().unwrap_or("-").to_owned();
+        [word("status"), word("carrier_status"), word("carrier_ref")].join(" ")
+    }
+
     async fn until_waiting(&self, times: i64) {
         for _ in 0..200 {
             let waiting: i64 = sqlx::query_scalar(
@@ -464,6 +471,7 @@ async fn a_label_gls_will_not_give_back_is_never_doubled(db: PgPool) {
     let stuck = c.label(&path).await;
     assert_eq!(code(&stuck), (409, "label_lost_at_carrier"));
     assert_eq!(stuck.1["field"], "1", "the parcel to delete");
+    assert_eq!(c.told(&id).await, "creating label_lost_at_carrier 1");
     c.next(DELETE, Next::Refused(6));
     let many = json!({"kind": "labels", "order_ids": [id]});
     let many = c.ok(Call::post("/admin/v1/documents", many)).await;
@@ -475,6 +483,7 @@ async fn a_label_gls_will_not_give_back_is_never_doubled(db: PgPool) {
     let cancelled = c.admin(Call::delete(&path)).await;
     assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
     assert_eq!(cancelled.1["field"], "1");
+    assert_eq!(c.told(&id).await, "cancelled parcel_left_at_carrier 1");
     let again = c.label(&path).await;
     assert_eq!(again.0, StatusCode::CREATED, "{}", again.1);
 }
@@ -550,6 +559,7 @@ async fn cancelling_takes_the_parcel_back_at_gls(db: PgPool) {
     assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
     assert_eq!(code(&made), (409, "label_cancelled"));
     assert!(c.gls.lock().unwrap().parcels.is_empty(), "taken back");
+    assert_eq!(c.told(&id).await, "cancelled - 2", "nothing left to do");
     let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
     assert_eq!(detail["actions"]["create_label"], true);
 
@@ -660,4 +670,14 @@ async fn a_parcel_goes_back_even_when_the_refund_is_refused(db: PgPool) {
     *c.stripe.refunds_are.lock().unwrap() = "failed";
     assert_eq!(code(&c.cancel(id).await), (409, "refund_rejected"));
     assert!(gls.lock().unwrap().parcels.is_empty(), "taken back");
+
+    let id = c.sell("stripe").await;
+    c.issue(id).await;
+    c.sql(parcel, id).await;
+    *c.stripe.refunds_are.lock().unwrap() = "failed";
+    gls.lock().unwrap().next.insert(DELETE, Next::Refused(6));
+    assert_eq!(code(&c.cancel(id).await), (409, "refund_rejected"));
+    let kept = c.order(id).await["shipments"][0].clone();
+    assert_eq!(kept["carrier_status"], "parcel_left_at_carrier");
+    assert_eq!(kept["carrier_ref"], "7");
 }
