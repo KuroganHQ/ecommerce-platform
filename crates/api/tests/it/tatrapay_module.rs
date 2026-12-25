@@ -57,7 +57,7 @@ async fn stand_in() -> String {
 fn bank_at(c: &mut Ctx, url: &str) {
     c.s.checkout = Arc::new(Settings {
         payments: Payments {
-            tatrapay: Some(TatraPay::new(url).unwrap()),
+            tatrapay: Some(TatraPay::new(url, None).unwrap()),
             ..c.s.checkout.payments.clone()
         },
         packeta: None,

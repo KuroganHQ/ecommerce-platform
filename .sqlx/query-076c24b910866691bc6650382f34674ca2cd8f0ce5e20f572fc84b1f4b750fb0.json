@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE payment_attempts SET start_no = start_no + 1, start_at = now()\n             WHERE id = $1 AND (start_at IS NULL OR start_at < now() - interval '1 minute')\n             RETURNING start_no",
+  "query": "UPDATE payment_attempts SET start_no = start_no + 1, start_at = now()\n         WHERE id = $1 AND (start_at IS NULL OR start_at < now() - interval '1 minute')\n         RETURNING start_no",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "6f61ba1e4744ad88ef63a18c658c55a12bf3debbdb2eb05a3b967e589b39ce31"
+  "hash": "076c24b910866691bc6650382f34674ca2cd8f0ce5e20f572fc84b1f4b750fb0"
 }

@@ -13,6 +13,7 @@ use crate::common::*;
 use crate::order_edits::{Ctx, Trouble, last_attempt, setup_shop};
 use crate::payments::signed;
 use crate::payu_payments::KEY;
+use crate::tatrapay_stand_in::PAYING;
 use crate::waiting_order_edits::change_of;
 
 pub(crate) const CONFLICT: StatusCode = StatusCode::CONFLICT;
@@ -22,6 +23,7 @@ pub(crate) const SILENT: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 pub(crate) enum StandIn {
     Stripe,
     Payu,
+    Tatrapay,
 }
 
 #[derive(Clone, Copy)]
@@ -48,6 +50,7 @@ impl StandIn {
         match method {
             MethodKind::Stripe => Some(Self::Stripe),
             MethodKind::Payu => Some(Self::Payu),
+            MethodKind::Tatrapay => Some(Self::Tatrapay),
             MethodKind::BankTransfer | MethodKind::Cod | MethodKind::Fake => None,
         }
     }
@@ -60,6 +63,15 @@ impl StandIn {
         })
     }
 
+    /// Tatra banka confirms a payment without its amount.
+    pub(crate) fn that_name_the_amount() -> impl Iterator<Item = (&'static str, Self)> {
+        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+    }
+
+    fn that_refund() -> impl Iterator<Item = (&'static str, Self)> {
+        Self::all().filter(|(_, provider)| !matches!(provider, Self::Tatrapay))
+    }
+
     fn that_report_refunds_made_there() -> impl Iterator<Item = (&'static str, Self)> {
         Self::all().filter(|(_, provider)| matches!(provider, Self::Stripe))
     }
@@ -67,8 +79,10 @@ impl StandIn {
     pub(crate) async fn shop(self, db: &PgPool, method: &str) -> Ctx {
         let shop = method.replace('_', "-");
         let mut c = setup_shop(db.clone(), &shop, &format!("acct_{method}")).await;
-        if matches!(self, Self::Payu) {
-            c.has_payu(&["czk"]).await;
+        match self {
+            Self::Stripe => {}
+            Self::Payu => c.has_payu(&["czk"]).await,
+            Self::Tatrapay => c.has_tatrapay().await,
         }
         c.offers(method, true).await;
         self.answers_refunds_with(&c, DONE);
@@ -86,6 +100,7 @@ impl StandIn {
                     other => other,
                 }
             }
+            Self::Tatrapay => {}
         }
     }
 
@@ -107,6 +122,7 @@ impl StandIn {
                 "TRANS_BILLING_ENTRIES_NOT_COMPLETED",
                 "TRANS_TOO_OLD",
             ],
+            Self::Tatrapay => &[],
         }
     }
 
@@ -126,6 +142,7 @@ impl StandIn {
                 "503",
                 "",
             ],
+            Self::Tatrapay => &[],
         }
     }
 
@@ -136,6 +153,7 @@ impl StandIn {
                 known.insert(refund.to_string(), amount);
             }
             Self::Payu => c.payu.took_the_refund(payment, refund, amount, "FINALIZED"),
+            Self::Tatrapay => {}
         }
     }
 
@@ -147,28 +165,30 @@ impl StandIn {
                 let amounts = refunds.iter().map(|r| r["amount"].as_str().unwrap());
                 amounts.map(|a| a.parse().unwrap()).collect()
             }
+            Self::Tatrapay => Vec::new(),
         }
     }
 
     fn first_starts_that_arrive(self) -> usize {
         match self {
             Self::Stripe => 2,
-            Self::Payu => 1,
+            Self::Payu | Self::Tatrapay => 1,
         }
     }
 
     /// Runs `starts` while no start gets its answer before `n` more have arrived.
     async fn answers_after<T>(self, c: &Ctx, n: usize, starts: impl Future<Output = T>) -> T {
-        let (held, arrived) = match self {
-            Self::Stripe => (c.stripe.held.write().await, &c.stripe.starts),
-            Self::Payu => (c.payu.held.write().await, &c.payu.starts),
+        let held = match self {
+            Self::Stripe => c.stripe.held.write().await,
+            Self::Payu => c.payu.held.write().await,
+            Self::Tatrapay => c.tatra.held.write().await,
         };
-        let all = *arrived.lock().unwrap() + n;
+        let all = self.starts(c) + n;
         let answer = async {
-            while *arrived.lock().unwrap() < all {
+            while self.starts(c) < all {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            if matches!(self, Self::Payu) {
+            if !matches!(self, Self::Stripe) {
                 let second_start_gets_to_its_wait = Duration::from_millis(500);
                 tokio::time::sleep(second_start_gets_to_its_wait).await;
             }
@@ -181,6 +201,7 @@ impl StandIn {
         match self {
             Self::Stripe => c.stripe.keys.lock().unwrap().len(),
             Self::Payu => c.payu.orders.lock().unwrap().len(),
+            Self::Tatrapay => c.tatra.payments.lock().unwrap().len(),
         }
     }
 
@@ -191,6 +212,9 @@ impl StandIn {
             Self::Payu => c
                 .payu
                 .becomes(payment, if paying { "PENDING" } else { "NEW" }),
+            Self::Tatrapay => c
+                .tatra
+                .becomes(payment, if paying { PAYING } else { ("NEW", "") }),
         }
     }
 
@@ -198,6 +222,7 @@ impl StandIn {
         match self {
             Self::Stripe => c.stripe.becomes(payment, "succeeded"),
             Self::Payu => c.payu.becomes(payment, "COMPLETED"),
+            Self::Tatrapay => c.tatra.becomes(payment, ("AUTH_DONE", "ACCC")),
         }
     }
 
@@ -205,6 +230,7 @@ impl StandIn {
         match self {
             Self::Stripe => *c.stripe.starts.lock().unwrap(),
             Self::Payu => *c.payu.starts.lock().unwrap(),
+            Self::Tatrapay => c.tatra.started.lock().unwrap().len(),
         }
     }
 
@@ -212,6 +238,7 @@ impl StandIn {
         match self {
             Self::Stripe => *c.stripe.cancels.lock().unwrap(),
             Self::Payu => *c.payu.unexpected_reads.lock().unwrap(),
+            Self::Tatrapay => *c.tatra.unexpected_reads.lock().unwrap(),
         }
     }
 
@@ -225,6 +252,7 @@ impl StandIn {
         let is_cancelled = || match self {
             Self::Stripe => c.stripe.status(payment) == "canceled",
             Self::Payu => c.payu.status(payment) == "CANCELED",
+            Self::Tatrapay => c.tatra.authorisation(payment) == "CANCELLED_BY_TPP",
         };
         let release = async {
             for _ in 0..1_000 {
@@ -243,6 +271,7 @@ impl StandIn {
         match self {
             Self::Stripe => *c.stripe.refused_param.lock().unwrap() = refuses.then_some("amount"),
             Self::Payu => *c.payu.refuses_starts.lock().unwrap() = refuses,
+            Self::Tatrapay => *c.tatra.refuses_starts.lock().unwrap() = refuses,
         }
     }
 
@@ -254,6 +283,7 @@ impl StandIn {
         let trouble = match self {
             Self::Stripe => &c.stripe.trouble,
             Self::Payu => &c.payu.trouble,
+            Self::Tatrapay => &c.tatra.trouble,
         };
         *trouble.lock().unwrap() = how.map(|how| match how {
             Cancelling::Down => Trouble::Down,
@@ -271,6 +301,7 @@ impl StandIn {
         let held = match self {
             Self::Stripe => c.stripe.held.write().await,
             Self::Payu => c.payu.held.write().await,
+            Self::Tatrapay => c.tatra.held.write().await,
         };
         let answer = async {
             release.await;
@@ -291,6 +322,7 @@ impl StandIn {
                 assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
                 return;
             }
+            Self::Tatrapay => unreachable!("only refunds ask"),
         };
         sqlx::raw_sql(grant).execute(db).await.unwrap();
         let mut tx = c.tx().await;
@@ -303,6 +335,7 @@ impl StandIn {
         let sql = match self {
             Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
             Self::Payu => unreachable!("an account of PayU is either there or not"),
+            Self::Tatrapay => unreachable!("only refunds ask"),
         };
         let mut tx = c.tx().await;
         sqlx::query(sql).execute(&mut *tx).await.unwrap();
@@ -319,6 +352,7 @@ impl StandIn {
                 payu: None,
                 ..payments.clone()
             },
+            Self::Tatrapay => unreachable!("only refunds ask"),
         }
     }
 
@@ -382,6 +416,26 @@ impl StandIn {
                 message = format!("{}:CZK:{id}:{status}", c.pay.shop.tenant);
                 c.payu_says(id, status, key).await["new"] == json!(true)
             }
+            Self::Tatrapay => {
+                let id = attempt["provider_ref"].as_str().unwrap();
+                let (word, status) = match news {
+                    News::Paid => ("paid", "ACCC"),
+                    News::Declined => ("refused", "RJCT"),
+                    News::Refund(..) => unreachable!("the bank refunds nothing"),
+                };
+                c.tatra.becomes(id, ("AUTH_DONE", status));
+                message = format!("{id}:{word}");
+                let known = "SELECT count(*) FROM platform.provider_events WHERE event_id = $1";
+                let known = sqlx::query_scalar::<_, i64>(known).bind(&message);
+                let known = known.fetch_one(&c.pay.runtime).await.unwrap();
+                if known == 0 {
+                    c.tatra.expected_reads.lock().unwrap().push(id.into());
+                }
+                c.bank_is_asked(attempt["id"].as_str().unwrap().parse().unwrap())
+                    .await;
+                let (new, event) = (known == 0, Said::recorded(c, &message).await);
+                return Said { new, event };
+            }
         };
         Said::of(c, &message, new).await
     }
@@ -389,16 +443,21 @@ impl StandIn {
 
 pub(crate) struct Said {
     pub(crate) new: bool,
+    /// None when the payment was settled before anybody told us.
     event: Option<Uuid>,
 }
 
 impl Said {
     async fn of(c: &Ctx, message: &str, new: bool) -> Self {
-        let event = "SELECT id FROM platform.provider_events WHERE event_id = $1";
-        let event = sqlx::query_scalar(event).bind(message);
-        let event = event.fetch_optional(&c.pay.runtime).await.unwrap();
+        let event = Self::recorded(c, message).await;
         assert!(event.is_some() || !new, "{message}");
         Self { new, event }
+    }
+
+    async fn recorded(c: &Ctx, message: &str) -> Option<Uuid> {
+        let event = "SELECT id FROM platform.provider_events WHERE event_id = $1";
+        let event = sqlx::query_scalar(event).bind(message);
+        event.fetch_optional(&c.pay.runtime).await.unwrap()
     }
 }
 
@@ -436,7 +495,7 @@ impl Ctx {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, REFUSED);
@@ -453,7 +512,7 @@ async fn a_refused_refund_fails_without_documents_and_can_be_made_again(db: PgPo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn only_a_clear_no_fails_a_refund_and_anything_unclear_leaves_it_pending(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let attempt = last_attempt(&c.order(id).await);
@@ -473,7 +532,7 @@ async fn only_a_clear_no_fails_a_refund_and_anything_unclear_leaves_it_pending(d
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, NOTHING);
@@ -500,7 +559,7 @@ async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_accepted_refund_is_done_or_failed_when_the_provider_says_so(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, ACCEPTED);
@@ -615,7 +674,7 @@ async fn messages_in_the_wrong_order_end_in_the_same_state(db: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn money_after_the_deadline_is_a_late_payment_and_goes_back(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let placed = c.place(method).await;
         let attempt = last_attempt(&c.order(placed.id).await);
@@ -667,7 +726,7 @@ async fn a_change_is_dropped_only_when_its_payment_is_surely_cancelled(db: PgPoo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_provider_switched_off_or_not_ready_still_serves_old_orders(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let can_be_unready = matches!(provider, StandIn::Stripe);
         for ready in [true, false].into_iter().filter(|r| *r || can_be_unready) {
@@ -702,7 +761,7 @@ async fn a_provider_switched_off_or_not_ready_still_serves_old_orders(db: PgPool
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let mut c = provider.shop(&db, method).await;
         let (first, second) = (c.sell(method).await, c.sell(method).await);
         let with_key = c.pay.s.checkout.clone();
@@ -729,7 +788,7 @@ async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) 
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn each_part_of_a_refund_goes_back_the_way_its_payment_came(db: PgPool) {
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::that_refund() {
         let c = provider.shop(&db, method).await;
         let id = c.sell(method).await;
         let asked = c.ask_for_more(id, &c.one_more()).await;

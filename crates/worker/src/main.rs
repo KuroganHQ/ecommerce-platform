@@ -187,6 +187,10 @@ fn fulfillment(
                 .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, http.clone())),
             tatrapay: Some(commerce::payments::tatrapay::TatraPay::new(
                 payments.tatrapay_api_url.as_str(),
+                payments
+                    .tatrapay_return_url
+                    .as_ref()
+                    .map(|url| url.as_str()),
             )?),
             payu: Some(commerce::payments::payu::PayU::new(
                 payments.payu_api_url.as_str(),

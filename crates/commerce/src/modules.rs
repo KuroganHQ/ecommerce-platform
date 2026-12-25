@@ -110,6 +110,8 @@ pub struct ModuleState {
     pub account_version: Option<DateTime<Utc>>,
     /// The stored values of the fields that are not secret.
     pub settings: BTreeMap<String, String>,
+    /// The address the merchant registers at the provider: customers come back to it (TatraPay).
+    pub return_url: Option<String>,
 }
 
 pub async fn list(
@@ -140,10 +142,18 @@ pub async fn list(
             open_to_customers: match kind {
                 ModuleKind::Carrier(_) => true,
                 ModuleKind::Payu => payments.available(MethodKind::Payu),
-                ModuleKind::Tatrapay => false,
+                ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
             },
             account_version,
             settings,
+            return_url: match kind {
+                ModuleKind::Tatrapay => payments
+                    .tatrapay
+                    .as_ref()
+                    .and_then(|bank| bank.return_url()),
+                ModuleKind::Carrier(_) | ModuleKind::Payu => None,
+            }
+            .map(str::to_owned),
         });
     }
     Ok(out)
@@ -175,6 +185,7 @@ async fn payment_modules(
             open_to_customers: true,
             account_version: None,
             settings: BTreeMap::new(),
+            return_url: None,
         })
         .collect())
 }

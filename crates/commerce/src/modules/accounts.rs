@@ -132,7 +132,7 @@ pub async fn configure(
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
-        Some(s) if reads_stored || !in_use.is_empty() => {
+        Some(s) if reads_stored || !in_use.is_empty() || kind == ModuleKind::Tatrapay => {
             s.open(tx.tenant_id(), carriers.secrets()?, kind)?
         }
         _ => Settings::default(),
@@ -148,6 +148,10 @@ pub async fn configure(
     };
     if let Some(payment) = in_use.iter().find(moved) {
         return Err(payu::connection::in_use(payment));
+    }
+    let other_client = stored.0.get("client_id") != settings.0.get("client_id");
+    if kind == ModuleKind::Tatrapay && other_client {
+        tatrapay::connection::nobody_is_paying(tx).await?;
     }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
@@ -196,6 +200,9 @@ pub async fn remove(
         && let Some(payment) = payu::connection::awaited(tx).await?.first()
     {
         return Err(payu::connection::in_use(payment));
+    }
+    if kind == ModuleKind::Tatrapay {
+        tatrapay::connection::nobody_is_paying(tx).await?;
     }
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
@@ -257,11 +264,11 @@ pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option
     .await?)
 }
 
-pub(crate) async fn payu(
+pub(crate) async fn opened(
     tx: &mut TenantTx,
     secrets: &SecretBox,
+    kind: ModuleKind,
 ) -> Result<Option<BTreeMap<String, String>>, Error> {
-    let kind = ModuleKind::Payu;
     let Some(stored) = stored(tx, kind).await? else {
         return Ok(None);
     };

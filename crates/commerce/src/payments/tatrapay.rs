@@ -1,8 +1,16 @@
-use std::collections::BTreeMap;
+pub(crate) mod connection;
+pub mod questions;
+pub(crate) mod state;
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use platform::Error;
+use reqwest::Method;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 
 use crate::carriers::{Field, FieldKind, Module, read_capped};
 use crate::modules::accounts::refused;
@@ -59,10 +67,30 @@ pub enum Checked {
     Unreachable,
 }
 
-#[derive(Debug, Clone)]
+/// The bank confirms a payment without its amount: only what is in here can say so.
+pub(crate) struct NotTold(());
+
+type Tokens = HashMap<[u8; 32], (String, Instant)>;
+
+#[derive(Clone)]
 pub struct TatraPay {
     http: reqwest::Client,
     api: String,
+    return_url: Option<String>,
+    tokens: Arc<Mutex<Tokens>>,
+}
+
+impl std::fmt::Debug for TatraPay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TatraPay")
+            .field("api", &self.api)
+            .field("return_url", &self.return_url)
+            .finish_non_exhaustive()
+    }
+}
+
+fn account_key(client_id: &str, client_secret: &str) -> [u8; 32] {
+    Sha256::digest(format!("{client_id}\0{client_secret}")).into()
 }
 
 fn unavailable(what: &str) -> Error {
@@ -70,14 +98,74 @@ fn unavailable(what: &str) -> Error {
 }
 
 impl TatraPay {
-    pub fn new(api: &str) -> Result<Self, Error> {
+    pub fn new(api: &str, return_url: Option<&str>) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
             .build()
             .map_err(|e| Error::Internal(format!("{NAME} HTTP client: {e}")))?;
         let api = api.trim_end_matches('/').to_owned();
-        Ok(Self { http, api })
+        Ok(Self {
+            http,
+            api,
+            return_url: return_url.map(str::to_owned),
+            tokens: Arc::default(),
+        })
+    }
+
+    pub fn takes_payments(&self) -> bool {
+        self.return_url.is_some()
+    }
+
+    pub fn return_url(&self) -> Option<&str> {
+        self.return_url.as_deref()
+    }
+
+    fn livemode(&self) -> bool {
+        self.api.ends_with("/production")
+    }
+
+    fn request(&self, method: Method, path: &str, token: &str) -> reqwest::RequestBuilder {
+        let request = self.http.request(method, format!("{}{path}", self.api));
+        let id = crate::id::new_id().to_string();
+        request.bearer_auth(token).header("X-Request-ID", id)
+    }
+
+    /// `None`: the bank refuses the keys. A token is good for a day.
+    async fn token(&self, client_id: &str, client_secret: &str) -> Result<Option<String>, Error> {
+        let key = account_key(client_id, client_secret);
+        if let Ok(tokens) = self.tokens.lock()
+            && let Some((token, until)) = tokens.get(&key)
+            && *until > Instant::now()
+        {
+            return Ok(Some(token.clone()));
+        }
+        let form = [
+            ("grant_type", "client_credentials"),
+            ("scope", "TATRAPAYPLUS"),
+            (CLIENT_ID, client_id),
+            (CLIENT_SECRET, client_secret),
+        ];
+        let url = format!("{}/auth/oauth/v2/token", self.api);
+        let (status, body) = answer(self.http.post(url).form(&form)).await?;
+        let token = match (status, body["access_token"].as_str()) {
+            (200, Some(token)) => token.to_owned(),
+            (400 | 401 | 403, _) => return Ok(None),
+            _ => return Err(unavailable(&format!("HTTP {status} for a token"))),
+        };
+        let seconds = body["expires_in"].as_u64().unwrap_or(0).min(86_400);
+        let until = Instant::now() + Duration::from_secs(seconds.saturating_sub(60));
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.retain(|_, (_, until)| *until > Instant::now());
+            tokens.insert(key, (token.clone(), until));
+        }
+        Ok(Some(token))
+    }
+
+    fn forget(&self, client_id: &str, client_secret: &str) {
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.remove(&account_key(client_id, client_secret));
+        }
     }
 
     pub async fn check(&self, account: &BTreeMap<String, String>) -> Checked {
@@ -90,24 +178,11 @@ impl TatraPay {
     }
 
     async fn ask(&self, client_id: &str, client_secret: &str) -> Result<Checked, Error> {
-        let form = [
-            ("grant_type", "client_credentials"),
-            ("scope", "TATRAPAYPLUS"),
-            (CLIENT_ID, client_id),
-            (CLIENT_SECRET, client_secret),
-        ];
-        let url = format!("{}/auth/oauth/v2/token", self.api);
-        let (status, body) = answer(self.http.post(url).form(&form)).await?;
-        let token = match (status, body["access_token"].as_str()) {
-            (200, Some(token)) => token,
-            (400 | 401 | 403, _) => return Ok(Checked::Refused),
-            _ => return Err(unavailable(&format!("HTTP {status} for a token"))),
+        self.forget(client_id, client_secret);
+        let Some(token) = self.token(client_id, client_secret).await? else {
+            return Ok(Checked::Refused);
         };
-        let methods = self
-            .http
-            .get(format!("{}/v1/payments/methods", self.api))
-            .bearer_auth(token)
-            .header("X-Request-ID", crate::id::new_id().to_string());
+        let methods = self.request(Method::GET, "/v1/payments/methods", &token);
         let (status, body) = answer(methods).await?;
         match (status, body["paymentMethods"].as_array()) {
             (200, Some(methods)) => Ok(match banks(methods) {
@@ -121,17 +196,20 @@ impl TatraPay {
     }
 }
 
-/// The specification writes `paymentmethod`, the bank's examples `paymentMethod`.
+/// The specification writes `paymentmethod`, the bank's answers `paymentMethod`.
+fn method_named(method: &Value, name: &str) -> bool {
+    let field = method.get("paymentMethod");
+    let field = field.or_else(|| method.get("paymentmethod"));
+    field.and_then(Value::as_str) == Some(name)
+}
+
 fn banks(methods: &[Value]) -> Vec<String> {
-    let named = |m: &&Value| {
-        let name = m.get("paymentMethod").or_else(|| m.get("paymentmethod"));
-        name.and_then(Value::as_str) == Some(TRANSFER)
-    };
     let in_euros = |m: &&Value| {
         let currencies = m["supportedCurrency"].as_array();
         currencies.is_none_or(|list| list.iter().any(|c| c == Currency::Eur.code()))
     };
-    let transfer = methods.iter().filter(named).find(in_euros);
+    let transfer = methods.iter().filter(|m| method_named(m, TRANSFER));
+    let transfer = transfer.filter(in_euros).next();
     let banks = transfer.and_then(|m| m["allowedBankProviders"].as_array());
     let names = banks.into_iter().flatten();
     let names = names.filter_map(|bank| bank["providerName"].as_str());

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::provider::ProviderKind;
+use super::tatrapay::NotTold;
 use crate::orders;
 use crate::payments::{self, AttemptStatus, Outcome, Payments, RefundStatus};
 
@@ -154,12 +155,16 @@ async fn finish(
     Ok(())
 }
 
+pub(crate) enum Amount<'a> {
+    Told { minor: i64, currency: &'a str },
+    NotTold(NotTold),
+}
+
 pub(crate) struct PaymentReport<'a> {
     pub kind: &'a str,
     pub attempt_id: Uuid,
     pub payment: &'a str,
-    pub amount_minor: i64,
-    pub currency: &'a str,
+    pub amount: Amount<'a>,
     pub outcome: Outcome,
 }
 
@@ -172,8 +177,7 @@ pub(crate) async fn payment_reported(
         kind,
         attempt_id,
         payment,
-        amount_minor,
-        currency,
+        amount,
         outcome,
     } = report;
     let a = match payments::attempt(tx, attempt_id).await {
@@ -194,11 +198,14 @@ pub(crate) async fn payment_reported(
     if stored != payment {
         return Ok(Processed::Rejected("payment mismatch".into()));
     }
-    if !currency.eq_ignore_ascii_case(&a.currency) {
-        return Ok(Processed::Rejected("currency mismatch".into()));
-    }
-    if amount_minor != a.amount_minor {
-        return Ok(Processed::Rejected("amount mismatch".into()));
+    match amount {
+        Amount::Told { currency, .. } if !currency.eq_ignore_ascii_case(&a.currency) => {
+            return Ok(Processed::Rejected("currency mismatch".into()));
+        }
+        Amount::Told { minor, .. } if minor != a.amount_minor => {
+            return Ok(Processed::Rejected("amount mismatch".into()));
+        }
+        Amount::Told { .. } | Amount::NotTold(_) => {}
     }
     // Out of order: a failure never regresses a success (A11).
     if outcome == Outcome::Failed && a.status != AttemptStatus::Pending {

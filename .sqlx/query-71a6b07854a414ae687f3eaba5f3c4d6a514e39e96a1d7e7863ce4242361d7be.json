@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET asked_at = now(),\n               chosen_at = CASE WHEN $2 THEN coalesce(chosen_at, now()) ELSE chosen_at END,\n               authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())\n                                    ELSE authorized_at END,\n               ask_at = CASE WHEN ask_at IS NULL THEN NULL\n                   WHEN $2 AND coalesce(chosen_at, now()) > now() - interval '2 minutes'\n                       THEN now() + interval '1 minute'\n                   WHEN created_at > now() - interval '1 hour' THEN now() + interval '5 minutes'\n                   WHEN created_at > now() - interval '1 day' THEN now() + interval '1 hour'\n                   WHEN created_at > now() - interval '8 days'\n                       THEN now() + interval '288 minutes' END\n           WHERE id = $1 RETURNING $3 AND authorized_at = now() AS \"first!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "71a6b07854a414ae687f3eaba5f3c4d6a514e39e96a1d7e7863ce4242361d7be"
+}

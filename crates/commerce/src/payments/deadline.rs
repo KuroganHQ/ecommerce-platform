@@ -27,8 +27,32 @@ enum Step {
     NotNow,
 }
 
-pub(crate) fn last_call(deadline: DateTime<Utc>) -> DateTime<Utc> {
-    deadline + Duration::hours(24)
+/// An order is given up 24 hours after its deadline, but one whose money is on its way not before
+/// 7 days after the bank first said so.
+pub(crate) async fn last_call(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    deadline: DateTime<Utc>,
+) -> Result<DateTime<Utc>, Error> {
+    let authorised = authorised_at(tx, order_id, edit_id).await?;
+    let usual = deadline + Duration::hours(24);
+    Ok(authorised.map_or(usual, |at| usual.max(at + Duration::days(7))))
+}
+
+async fn authorised_at(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(authorized_at) FROM payment_attempts
+         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND status = 'pending'",
+        order_id,
+        edit_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 pub(crate) async fn awaited_payments(
@@ -37,7 +61,7 @@ pub(crate) async fn awaited_payments(
     edit_id: Option<Uuid>,
     deadline: DateTime<Utc>,
 ) -> Result<Vec<OpenPayment>, Error> {
-    if last_call(deadline) <= Utc::now() {
+    if last_call(tx, order_id, edit_id, deadline).await? <= Utc::now() {
         return Ok(Vec::new());
     }
     open_payments(tx, order_id, edit_id).await
@@ -133,7 +157,8 @@ async fn step(
         if !ask {
             return Ok(Step::ProviderFirst);
         }
-        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, deadline).await? {
+        let last = last_call(&mut tx, order_id, edit_id, deadline).await?;
+        if !cancelled.is_empty() || !reserve_next_ask(&mut tx, order_id, last).await? {
             return Ok(Step::NotNow);
         }
         tx.commit().await?;
@@ -145,13 +170,13 @@ async fn step(
 async fn reserve_next_ask(
     tx: &mut TenantTx,
     order_id: Uuid,
-    deadline: DateTime<Utc>,
+    last_call: DateTime<Utc>,
 ) -> Result<bool, Error> {
     let taken = sqlx::query!(
         "UPDATE orders SET expiry_next_at = least(now() + interval '5 minutes', $2)
          WHERE id = $1 AND (expiry_next_at IS NULL OR expiry_next_at <= now())",
         order_id,
-        last_call(deadline)
+        last_call
     )
     .execute(&mut **tx)
     .await?;
