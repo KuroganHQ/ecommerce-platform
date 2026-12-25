@@ -373,7 +373,13 @@ export function paidBy(method: Schemas["MethodKind"], paidWith: string | null | 
   return way ? (`paymentWays.${way}` as const) : (`paymentKinds.${method}` as const);
 }
 
-const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
+const methods: readonly Schemas["MethodKind"][] = [
+  "stripe",
+  "payu",
+  "bank_transfer",
+  "cod",
+  "fake",
+];
 
 export function timeline(data: {
   order: Pick<Schemas["OrderView"], "exception">;

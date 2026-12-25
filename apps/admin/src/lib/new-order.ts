@@ -207,7 +207,7 @@ export function people(
 
 export function paymentEmail(
   data: Pick<Schemas["AdminOrder"], "events" | "order">,
-): "stripe" | "bank_transfer" | "cod" | undefined {
+): "stripe" | "payu" | "bank_transfer" | "cod" | undefined {
   const { email, status, payment } = data.order;
   if (isErased(email) || !data.events.some((e) => e.kind === "terms_sent")) return undefined;
   if (payment.method === "cod") return status === "confirmed" ? "cod" : undefined;

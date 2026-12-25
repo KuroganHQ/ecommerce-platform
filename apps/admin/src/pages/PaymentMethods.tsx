@@ -203,6 +203,8 @@ const FIX = {
   no_bank_account: "receiving-account",
   stripe_onboarding: "card-processor",
   no_cod_shipping: undefined,
+  payu_off: undefined,
+  payu_currency: undefined,
 } as const;
 
 function Unavailable(props: { reason: string; marketId: string }) {
@@ -217,6 +219,11 @@ function Unavailable(props: { reason: string; marketId: string }) {
             {t("payments.toAccount")}
           </button>
         )}
+      </Show>
+      <Show when={reason() === "payu_off" || reason() === "payu_currency"}>
+        <A class={linkClass} href="/settings/modules">
+          {t("payments.toModules")}
+        </A>
       </Show>
       <Show when={reason() === "no_cod_shipping"}>
         <A class={linkClass} href={`/settings/shipping?market=${props.marketId}`}>

@@ -151,7 +151,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </Button>
         </div>
       </Show>
-      <Show when={p().can_pay && open() && p().method === "fake" && p().attempt}>
+      <Show when={p().can_pay && open() && leavesThePage(p().method) && p().attempt}>
         {(a) => (
           <div>
             <Button
@@ -172,6 +172,8 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     </HydratedControls>
   );
 }
+
+const leavesThePage = (method: OrderPayment["method"]) => method === "fake" || method === "payu";
 
 type StripeAction = Extract<NextAction, { type: "stripe" }>;
 
