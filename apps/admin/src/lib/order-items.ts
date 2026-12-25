@@ -57,7 +57,6 @@ const itemRefusals = [
 ] as const;
 const refusals = [
   ...itemRefusals,
-  "total_higher",
   "last_item",
   "nothing_to_change",
   "order_changed",
@@ -78,6 +77,10 @@ const refusals = [
   "iban_required",
   "invalid_iban",
   "insufficient_role",
+  "change_waiting",
+  "refund_part_failed",
+  "bank_account_missing",
+  "change_ended",
 ] as const;
 export type Refusal = (typeof refusals)[number];
 

@@ -17,6 +17,7 @@ import {
 import { RefundException } from "../components/order/RefundException.tsx";
 import { useHashTarget, viewMoney } from "../components/order/shared.tsx";
 import { TakenByStaff } from "../components/order/TakenByStaff.tsx";
+import { WaitingChange } from "../components/order/WaitingChange.tsx";
 import { WithdrawalList } from "../components/order/WithdrawalList.tsx";
 import { QueryState } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
@@ -106,6 +107,7 @@ export default function OrderDetail() {
                     )}
                   </Show>
                   <TakenByStaff data={data()} />
+                  <WaitingChange data={data()} />
                   <Show when={data().order.notes}>
                     {(note) => (
                       <Alert tone="info" title={t("orders.customerNote")}>

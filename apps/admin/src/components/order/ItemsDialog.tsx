@@ -12,7 +12,7 @@ import {
   Switch,
 } from "solid-js";
 import { createStore } from "solid-js/store";
-import { errorMessage, t } from "../../i18n/index.ts";
+import { errorMessage, plural, t } from "../../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import { validQuantity } from "../../lib/new-order.ts";
@@ -34,7 +34,7 @@ import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 type Data = { data: Schemas["AdminOrder"] };
 type Changed = Schemas["ChangedItem"];
 
-const refusalText = (error: unknown) => {
+export const refusalText = (error: unknown) => {
   const code = refusalOf(error);
   return code ? t(`orderItems.refused.${code}`) : errorMessage(error);
 };
@@ -58,6 +58,9 @@ async function mayChange(id: string): Promise<"yes" | Refusal> {
   }
   throw new Error("an empty change got a price");
 }
+
+export const nameOf = (item: { name: string; options_label: string }) =>
+  [item.name, item.options_label].filter(Boolean).join(", ");
 
 export function ChangeItems(props: Data) {
   const [open, setOpen] = createSignal(false);
@@ -226,12 +229,15 @@ function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => voi
         void refresh();
         return stop("warning", t("orderItems.refused.order_changed"));
       }
-      await unwrap(Promise.resolve(answer));
+      const made = await unwrap(Promise.resolve(answer));
       submit.done();
       void refresh();
       if (!alive) return;
       props.onClose();
-      showToast({ title: t("orderItems.done"), closeLabel: t("common.close") });
+      showToast({
+        title: t(made.due ? "orderItems.started" : "orderItems.done"),
+        closeLabel: t("common.close"),
+      });
     } catch (error) {
       if (!alive) return;
       if (noAnswer(error) || (unanswered() && !refusalOf(error))) {
@@ -256,8 +262,6 @@ function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => voi
     (someChange(asked()) && preview.isError
       ? { tone: "error" as const, text: refusalText(preview.error) }
       : undefined);
-  const nameOf = (item: { name: string; options_label: string }) =>
-    [item.name, item.options_label].filter(Boolean).join(", ");
   const movedRow = (sign: string) => (item: Changed) => (
     <>
       <dt class="wrap-anywhere">{`${sign} ${item.quantity} × ${nameOf(item)}`}</dt>
@@ -428,16 +432,30 @@ function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => voi
                 <dd class="font-semibold text-heading">{viewMoney(now().new_total)}</dd>
                 <dt>{t("orderItems.difference")}</dt>
                 <dd>{viewMoney(now().difference)}</dd>
-                <dt>
-                  {now().refund
-                    ? t(now().needs_iban ? "orderItems.backByBank" : "orderItems.backToCard")
-                    : t("orderItems.goesBack")}
-                </dt>
-                <dd>
-                  <Show when={now().refund} fallback={t("orderItems.none")}>
-                    {(back) => <>{viewMoney(back())}</>}
-                  </Show>
-                </dd>
+                <Show
+                  when={now().due}
+                  fallback={
+                    <>
+                      <dt>
+                        {now().refund
+                          ? t(now().needs_iban ? "orderItems.backByBank" : "orderItems.backToCard")
+                          : t("orderItems.goesBack")}
+                      </dt>
+                      <dd>
+                        <Show when={now().refund} fallback={t("orderItems.none")}>
+                          {(back) => <>{viewMoney(back())}</>}
+                        </Show>
+                      </dd>
+                    </>
+                  }
+                >
+                  {(due) => (
+                    <>
+                      <dt class="font-semibold text-heading">{t("orderItems.due")}</dt>
+                      <dd class="font-semibold text-heading">{viewMoney(due())}</dd>
+                    </>
+                  )}
+                </Show>
                 <Show
                   when={now().documents.length}
                   fallback={
@@ -465,7 +483,13 @@ function ItemsDialog(props: Data & { onClose: (reload?: Promise<unknown>) => voi
           </Show>
         </div>
         <Show when={shown()}>
-          <p class="text-muted-foreground">{t("orderItems.email")}</p>
+          {(now) => (
+            <p class="text-muted-foreground">
+              <Show when={now().due} fallback={t("orderItems.email")}>
+                {plural("orderItems.daysToPay", now().days_to_pay ?? 0)} {t("orderItems.stays")}
+              </Show>
+            </p>
+          )}
         </Show>
         <Show when={forAdmin()}>
           <Alert tone="warning" live>
