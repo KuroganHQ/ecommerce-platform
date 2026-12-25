@@ -5321,8 +5321,10 @@ export const sk: Dictionary = {
     offer_off: "Neponúka sa",
     offer_unfinished: "Zatiaľ sa neponúka",
     offer_unknown: "Nie je známe",
-    offerAdvice_offered:
-      "Apple Pay a Google Pay sa ukážu len na zariadeniach, ktoré ich majú. Metódu môžete v Stripe aj vypnúť.",
+    offerWallets:
+      "Apple Pay a Google Pay sa riadia vašimi kartami a ukážu sa len na zariadeniach, ktoré ich majú.",
+    offerZloty: "BLIK a Przelewy24 sa ukážu len pri cenách v zlotých.",
+    offerAdvice_offered: "Metódu môžete v Stripe vypnúť.",
     offerAdvice_waiting:
       "Stripe kontroluje váš účet. Pozrite sa v Stripe, či od vás niečo nepotrebuje.",
     offerAdvice_off:

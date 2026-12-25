@@ -5294,8 +5294,10 @@ export const cs: Dictionary = {
     offer_off: "Nenabízí se",
     offer_unfinished: "Zatím se nenabízí",
     offer_unknown: "Není známo",
-    offerAdvice_offered:
-      "Apple Pay a Google Pay se ukážou jen na zařízeních, která je mají. Metodu můžete u Stripe i vypnout.",
+    offerWallets:
+      "Apple Pay a Google Pay se řídí vašimi kartami a ukážou se jen na zařízeních, která je mají.",
+    offerZloty: "BLIK a Przelewy24 se ukážou jen u cen ve zlotých.",
+    offerAdvice_offered: "Metodu můžete u Stripe vypnout.",
     offerAdvice_waiting:
       "Stripe kontroluje váš účet. Podívejte se u Stripe, jestli od vás něco nepotřebuje.",
     offerAdvice_off:

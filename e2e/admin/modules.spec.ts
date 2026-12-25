@@ -548,12 +548,15 @@ test("the row of Stripe says what the account offers and what to do about the re
   server.stripe = { ready: true, capabilities: reported };
   await page.reload();
   await expect(offers(page)).toHaveText([
-    /^OfferedCard, Apple Pay, Google Pay/,
+    /^OfferedCard, Apple Pay, Google Pay *Apple Pay and Google Pay follow your cards/,
     /^Waiting for StripeBLIK.*Look at Stripe/,
     /^Not offeredPrzelewy24.*Switch it on at Stripe/,
   ]);
+  const zloty = "BLIK and Przelewy24 show only for prices in zloty";
+  await expect(offers(page).filter({ hasText: zloty })).toHaveCount(0);
   const settings = page.getByRole("link", { name: "Payment methods at Stripe" });
-  await settings.focus();
+  await page.getByRole("link", { name: /Payment settings.*Stripe/ }).focus();
+  await page.keyboard.press("Shift+Tab");
   await expect(settings).toBeFocused();
   await expect(settings).toHaveAttribute(
     "href",
@@ -561,6 +564,10 @@ test("the row of Stripe says what the account offers and what to do about the re
   );
   await expect(row(page, "Bank transfer").getByRole("listitem")).toHaveCount(0);
   await expectAccessible(page, "what Stripe offers");
+
+  server.stripe = { ready: true, capabilities: { ...reported, blik_payments: "active" } };
+  await page.reload();
+  await expect(offers(page).first()).toContainText(zloty);
 });
 
 test("what Stripe did not say is never shown as offered", async ({ page }) => {

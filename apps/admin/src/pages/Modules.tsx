@@ -159,7 +159,13 @@ function StripeOffers(props: { connected: boolean }) {
             <li class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Badge tone={offerTones[offer]}>{t(`modules.offer_${offer}`)}</Badge>
               <span>{ways.map((way) => t(`paymentWays.${way}`)).join(", ")}</span>
-              <p class="basis-full text-muted-foreground">{t(`modules.offerAdvice_${offer}`)}</p>
+              <p class="basis-full text-muted-foreground">
+                <Show when={offer === "offered"}>
+                  {ways.includes("apple_pay") && `${t("modules.offerWallets")} `}
+                  {(ways.includes("blik") || ways.includes("p24")) && `${t("modules.offerZloty")} `}
+                </Show>
+                {t(`modules.offerAdvice_${offer}`)}
+              </p>
             </li>
           )}
         </For>

@@ -5330,8 +5330,10 @@ export const en = {
     offer_off: "Not offered",
     offer_unfinished: "Not offered yet",
     offer_unknown: "Not known",
-    offerAdvice_offered:
-      "Apple Pay and Google Pay appear only on devices that have them. You can still switch a method off at Stripe.",
+    offerWallets:
+      "Apple Pay and Google Pay follow your cards and show only on devices that have them.",
+    offerZloty: "BLIK and Przelewy24 show only for prices in zloty.",
+    offerAdvice_offered: "You can switch a method off at Stripe.",
     offerAdvice_waiting:
       "Stripe is checking your account. Look at Stripe whether it needs anything from you.",
     offerAdvice_off:
