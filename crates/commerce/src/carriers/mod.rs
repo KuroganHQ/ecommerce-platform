@@ -740,6 +740,47 @@ mod tests {
         assert_eq!(decimal(-150), "-1.50");
     }
 
+    fn codes<T: utoipa::PartialSchema>() -> Vec<String> {
+        let schema = serde_json::to_value(T::schema()).unwrap();
+        serde_json::from_value(schema["enum"].clone()).unwrap()
+    }
+
+    #[test]
+    fn every_service_code_but_personal_pickup_belongs_to_one_carrier() {
+        for code in codes::<shipping::Carrier>() {
+            let service = shipping::Carrier::parse(&code).unwrap();
+            assert_eq!(service.as_str(), code);
+            let owners: Vec<_> = CarrierKind::ALL
+                .into_iter()
+                .filter(|c| c.module().services.contains(&service))
+                .collect();
+            if service == shipping::Carrier::PersonalPickup {
+                assert!(owners.is_empty());
+            } else {
+                assert_eq!(owners.len(), 1, "{code}: {owners:?}");
+                assert!(code.starts_with(owners[0].as_str()), "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_carrier_is_listed_and_names_its_sender() {
+        for key in codes::<CarrierKind>() {
+            let carrier = CarrierKind::parse(&key).unwrap_or_else(|| panic!("{key}: not in ALL"));
+            let module = carrier.module();
+            assert!(
+                module.fields.contains(&SENDER_LABEL),
+                "{key}: its account needs a sender"
+            );
+            for other in CarrierKind::ALL {
+                assert!(
+                    other == carrier || !other.as_str().starts_with(&key),
+                    "{key} starts {other:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn ppl_tokens_are_cached_per_whole_credential() {
         let c = Carriers::new(
