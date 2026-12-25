@@ -1039,11 +1039,12 @@ async fn the_customer_gets_one_email_that_can_pay_from_any_device(db: PgPool) {
         };
         assert_eq!(c.open_form(&page, attempt).await.0, status);
     }
-    let logged: Vec<(String, Value)> =
-        sqlx::query_as("SELECT actor, diff FROM audit_log WHERE action = 'order.items_changed'")
-            .fetch_all(&mut *c.tx().await)
-            .await
-            .unwrap();
+    let logged: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT actor, diff FROM audit_log WHERE action = 'order.items_changed' ORDER BY id",
+    )
+    .fetch_all(&mut *c.tx().await)
+    .await
+    .unwrap();
     assert_eq!(logged.len(), 3);
     assert_eq!(logged[0].0, "employee");
     assert_eq!(logged[0].1["old_total_minor"], 20_800);
