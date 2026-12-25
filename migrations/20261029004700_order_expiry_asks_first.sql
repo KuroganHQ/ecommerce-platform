@@ -15,7 +15,7 @@ AS $$
     WHERE o.status = 'pending' AND o.payment_expires_at IS NOT NULL
       AND o.payment_expires_at < now()
       AND (o.expiry_next_at IS NULL OR o.expiry_next_at <= now())
-    ORDER BY coalesce(o.expiry_next_at, o.payment_expires_at)
+    ORDER BY o.payment_expires_at
     LIMIT least(greatest(max_rows, 1), 1000)
 $$;
 
@@ -28,6 +28,6 @@ AS $$
     LEFT JOIN public.orders o ON o.id = e.order_id AND o.tenant_id = e.tenant_id
     WHERE e.status = 'waiting' AND e.expires_at < now()
       AND (o.expiry_next_at IS NULL OR o.expiry_next_at <= now())
-    ORDER BY coalesce(o.expiry_next_at, e.expires_at)
+    ORDER BY e.expires_at
     LIMIT least(greatest(max_rows, 1), 1000)
 $$;

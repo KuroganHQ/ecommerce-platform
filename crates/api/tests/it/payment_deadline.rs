@@ -446,21 +446,6 @@ async fn a_change_nobody_has_to_ask_about_expires_while_a_provider_is_slow(db: P
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn whoever_waits_longest_for_a_question_is_asked_first(db: PgPool) {
-    let c = setup(db).await;
-    for (method, _) in StandIn::all() {
-        let (asked_before, _) = c.order_with_open_form(method).await;
-        let older = "UPDATE orders SET payment_expires_at = now() - interval '1 hour',
-             expiry_next_at = now() - interval '1 second' WHERE id = $1";
-        c.sql(older, asked_before.id).await;
-        let (never_asked, _) = c.overdue(method).await;
-        assert_eq!(c.expire_up_to(1).await, 1);
-        assert_eq!(c.order_payment_exception(never_asked.id).await, EXPIRED);
-        assert_eq!(c.order_payment_exception(asked_before.id).await, WAITS);
-    }
-}
-
-#[sqlx::test(migrations = "../../migrations")]
 async fn a_paid_answer_for_another_amount_changes_nothing(db: PgPool) {
     let c = setup(db).await;
     for (method, provider) in StandIn::all() {

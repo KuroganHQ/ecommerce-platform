@@ -1,6 +1,7 @@
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
+use rand::seq::SliceRandom;
 use sqlx::PgPool;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -59,22 +60,22 @@ pub async fn expire_due(
         (Unpaid::Order(urls.clone()), &orders),
         (Unpaid::Change, &changes),
     ] {
-        for (place, &(tenant, order)) in due.iter().flatten().enumerate() {
+        for &(tenant, order) in due.iter().flatten() {
             match step(db, cfg, &what, tenant, order, false).await {
                 Ok(Step::Expired) => expired += 1,
-                Ok(Step::ProviderFirst) => questions.push((place, what.clone(), tenant, order)),
+                Ok(Step::ProviderFirst) => questions.push((what.clone(), tenant, order)),
                 Ok(Step::NotNow) => {}
                 Err(e) => tracing::warn!(%tenant, %order, error = %e, "expiry"),
             }
         }
     }
-    questions.sort_by_key(|(place, ..)| *place);
+    questions.shuffle(&mut rand::rng());
     let mut questions = questions.into_iter();
     let mut asked = JoinSet::new();
     loop {
         while asked.len() < ASKED_AT_ONCE
             && Instant::now() < last_question
-            && let Some((_, what, tenant, order)) = questions.next()
+            && let Some((what, tenant, order)) = questions.next()
         {
             let (db, cfg) = (db.clone(), cfg.clone());
             asked.spawn(async move {
