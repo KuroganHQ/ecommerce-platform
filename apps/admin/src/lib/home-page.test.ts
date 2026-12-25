@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { emptyShows, heroForm, heroInput, sameHero } from "./home-page.ts";
+import { ApiError } from "./authed-fetch.ts";
+import {
+  blankSection,
+  emptyShows,
+  heroForm,
+  heroInput,
+  refusedPlace,
+  sameHero,
+  sectionForm,
+  sectionInput,
+  textProblem,
+  toggleMarket,
+} from "./home-page.ts";
 
 describe("home hero form", () => {
   it("sends only what the merchant wrote", () => {
@@ -18,6 +30,11 @@ describe("home hero form", () => {
     expect(heroInput(heroForm(hero))).toEqual(hero);
   });
 
+  it("keeps a picture that is only decoration", () => {
+    const hero = { image: { asset_id: "a", alt: {}, decorative: true } };
+    expect(heroInput(heroForm(hero))).toEqual(hero);
+  });
+
   it("knows the same hero whatever the order of its languages", () => {
     const typed = heroForm({ title: { sk: "Zima", cs: "Zima" }, cta: { cs: " " } });
     expect(sameHero(typed, heroForm({ title: { cs: "Zima", sk: "Zima" } }))).toBe(true);
@@ -32,5 +49,106 @@ describe("home hero form", () => {
     ["this one and another have a text", { cs: "Zima", sk: "Zima" }, undefined],
   ])("says what an empty Slovak field shows when %s", (_, texts, shown) => {
     expect(emptyShows(texts, "sk")).toBe(shown);
+  });
+});
+
+describe("home page sections", () => {
+  const story = {
+    id: "s-story",
+    type: "text_picture" as const,
+    heading: { cs: "Dílna" },
+    text: { cs: "Šijeme doma." },
+    image: { asset_id: "a", alt: { cs: "Šicí stroj" } },
+    image_side: "left" as const,
+    button: { label: { cs: "O nás" }, href: "/pages/o-nas" },
+  };
+
+  it.each([
+    story,
+    { ...story, image: { asset_id: "a", alt: {}, decorative: true } },
+    {
+      id: "categories",
+      type: "categories" as const,
+      layout: "small" as const,
+      heading: { cs: "Oddělení" },
+      category_ids: ["b", "a"],
+    },
+    {
+      id: "featured",
+      type: "products" as const,
+      layout: "row" as const,
+      source: { kind: "automatic" as const },
+      hidden: true,
+      markets: ["cz"],
+    },
+    ...[
+      { kind: "first_category" as const },
+      { kind: "category" as const, id: "c" },
+      { kind: "collection" as const, id: "c" },
+      { kind: "picked" as const, product_ids: ["p", "o"] },
+    ].map((source) => ({
+      id: `s-${source.kind}`,
+      type: "products" as const,
+      layout: "grid" as const,
+      source,
+    })),
+    { id: "for-you", type: "for_you" as const },
+    { id: "home-blog", type: "blog" as const },
+  ])("keeps a saved section as it is: $id", (section) => {
+    expect(sectionInput(sectionForm(section))).toEqual(section);
+  });
+
+  it("sends a new text section without the parts nobody filled in", () => {
+    const blank = blankSection("text_picture");
+    expect(blank.id).toMatch(/^s-[a-z0-9]{1,62}$/);
+    expect(sectionInput({ ...blank, heading: { cs: " Dílna ", sk: " " } })).toEqual({
+      id: blank.id,
+      type: "text_picture",
+      heading: { cs: "Dílna" },
+      text: {},
+      image_side: "right",
+    });
+  });
+
+  it("sends a half-filled button, so that the server says what is missing", () => {
+    const half = { ...blankSection("text_picture"), href: "/c/tricka" };
+    expect(sectionInput(half)).toMatchObject({ button: { label: {}, href: "/c/tricka" } });
+  });
+
+  it("does not send the description of a picture that is only decoration", () => {
+    const form = { ...sectionForm(story), decorative: true };
+    expect(sectionInput(form)).toMatchObject({
+      image: { asset_id: "a", alt: {}, decorative: true },
+    });
+  });
+
+  it.each([
+    ["s-a.text.sk", { section: "s-a", field: "text", locale: "sk" }],
+    ["s-a.markets", { section: "s-a", field: "markets" }],
+    ["s-f", { section: "s-f" }],
+  ])("reads where a refusal belongs from %s", (field, place) => {
+    expect(refusedPlace(new ApiError(422, "invalid_home", "", field))).toEqual(place);
+  });
+
+  it("knows no place without a field", () => {
+    expect(refusedPlace(new ApiError(409, "home_draft_changed"))).toBeUndefined();
+    expect(refusedPlace(new TypeError("network"))).toBeUndefined();
+  });
+
+  it.each([
+    ["heading", "x".repeat(61), { key: "homePage.tooLong", max: 60 }],
+    ["heading", "👕".repeat(60), { key: "homePage.fillIn", max: 60 }],
+    ["text", "a\nb\n\nc\nd\ne", { key: "homePage.tooManyParagraphs", max: 4 }],
+    ["text", "", { key: "homePage.fillIn", max: 600 }],
+    ["alt", "", { key: "homePage.describe", max: 300 }],
+  ])("says what is wrong with %s", (field, text, message) => {
+    expect(textProblem(field, text)).toEqual(message);
+  });
+
+  it("limits a section to markets, and to none when every market is ticked again", () => {
+    const all = ["cz", "sk", "de"];
+    expect(toggleMarket([], all, "sk", false)).toEqual(["cz", "de"]);
+    expect(toggleMarket(["cz", "de"], all, "sk", true)).toEqual([]);
+    expect(toggleMarket(["cz", "gone"], all, "de", true)).toEqual(["cz", "de"]);
   });
 });
