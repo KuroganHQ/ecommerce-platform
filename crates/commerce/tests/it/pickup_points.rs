@@ -479,6 +479,7 @@ async fn reads_a_break_in_both_orders_gls_writes() {
         [3, "12:00", "17:00", "12:00", "12:15"],
         [4, "09:00", "02:00"],
         [5, "00:00", "00:00"],
+        [6, "08:00", "12:00", "13:00"],
     ]);
     server.serves(&[with(record(1), "/hours", rows)]);
     let points = server.points(Timing::default());

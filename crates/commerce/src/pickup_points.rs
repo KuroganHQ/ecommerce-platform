@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 use platform::Error;
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::sync::{Mutex, RwLock};
+use serde_json::value::RawValue;
+use tokio::sync::{Mutex, watch};
 
 use crate::carriers::{read_capped, unavailable};
 use crate::checkout::clean_pickup;
@@ -84,8 +85,8 @@ impl PickupPoints {
                     http: http.clone(),
                     url: url.replace("COUNTRY", &country.to_ascii_lowercase()),
                     timing,
-                    held: RwLock::default(),
-                    last_failure: Mutex::default(),
+                    held: watch::Sender::default(),
+                    last_failure: Arc::default(),
                 })
             }),
         }
@@ -103,14 +104,11 @@ impl PickupPoints {
         if !(2..=60).contains(&query.chars().count()) {
             return Err(invalid("invalid_search", "2-60 characters"));
         }
-        let renew = source.timing.renew_after;
-        let list = match source.held().await {
-            None => source.at_most_old(renew).await?,
+        let max_age = source.timing.renew_after;
+        let list = match source.held() {
+            None => source.at_most_old(max_age).await?,
             Some(list) => {
-                if list.loaded.elapsed() >= renew && source.last_failure.try_lock().is_ok() {
-                    let source = Arc::clone(source);
-                    tokio::spawn(async move { source.at_most_old(renew).await.map(drop) });
-                }
+                source.renew(max_age);
                 list
             }
         };
@@ -121,7 +119,7 @@ impl PickupPoints {
         let Some(source) = self.source(country) else {
             return Lookup::Gone;
         };
-        let known = source.held().await.and_then(|list| list.point(id));
+        let known = source.held().and_then(|list| list.point(id));
         let max_age = if known.is_some() {
             source.timing.renew_after
         } else {
@@ -139,44 +137,56 @@ struct Source {
     http: reqwest::Client,
     url: String,
     timing: Timing,
-    held: RwLock<Option<Arc<List>>>,
-    last_failure: Mutex<Option<Instant>>,
+    held: watch::Sender<Option<Arc<List>>>,
+    last_failure: Arc<Mutex<Option<Instant>>>,
 }
 
 impl Source {
-    async fn held(&self) -> Option<Arc<List>> {
-        self.held.read().await.clone()
+    fn held(&self) -> Option<Arc<List>> {
+        self.held.borrow().clone()
     }
 
-    async fn at_most_old(&self, max_age: Duration) -> Result<Arc<List>, Error> {
-        let young = |list: &Arc<List>| list.loaded.elapsed() < max_age;
-        if let Some(list) = self.held().await.filter(young) {
-            return Ok(list);
+    fn renew(self: &Arc<Self>, max_age: Duration) {
+        let young = || self.held().filter(|list| list.loaded.elapsed() < max_age);
+        if young().is_some() {
+            return;
         }
-        let mut last_failure = self.last_failure.lock().await;
-        let held = self.held().await;
-        if let Some(list) = held.clone().filter(young) {
-            return Ok(list);
+        let Ok(mut last_failure) = Arc::clone(&self.last_failure).try_lock_owned() else {
+            return;
+        };
+        let paused = last_failure.is_some_and(|at| at.elapsed() < self.timing.retry_after);
+        if paused || young().is_some() {
+            return;
         }
-        if last_failure.is_some_and(|at| at.elapsed() < self.timing.retry_after) {
-            return Err(unavailable(NAME, "the list of points did not load"));
-        }
-        match self.load(held.map_or(0, |list| list.entries.len())).await {
-            Ok(list) => {
-                *last_failure = None;
-                let list = Arc::new(list);
-                *self.held.write().await = Some(Arc::clone(&list));
-                Ok(list)
+        let source = Arc::clone(self);
+        tokio::spawn(async move {
+            match source.load().await {
+                Ok(list) => {
+                    *last_failure = None;
+                    source.held.send_replace(Some(Arc::new(list)));
+                }
+                Err(error) => {
+                    *last_failure = Some(Instant::now());
+                    tracing::warn!(country = source.country, %error, "pickup points not loaded");
+                }
             }
-            Err(error) => {
-                *last_failure = Some(Instant::now());
-                tracing::warn!(country = self.country, %error, "pickup points not loaded");
-                Err(error)
-            }
-        }
+        });
     }
 
-    async fn load(&self, held: usize) -> Result<List, Error> {
+    async fn at_most_old(self: &Arc<Self>, max_age: Duration) -> Result<Arc<List>, Error> {
+        let asked = Instant::now();
+        let young = |list: &Arc<List>| list.loaded >= asked || list.loaded.elapsed() < max_age;
+        if let Some(list) = self.held().filter(young) {
+            return Ok(list);
+        }
+        self.renew(max_age);
+        drop(self.last_failure.lock().await);
+        self.held()
+            .filter(young)
+            .ok_or_else(|| unavailable(NAME, "the list of points did not load"))
+    }
+
+    async fn load(&self) -> Result<List, Error> {
         let answer = self
             .http
             .get(&self.url)
@@ -188,18 +198,19 @@ impl Source {
             return Err(unavailable(NAME, format!("HTTP {}", answer.status())));
         }
         let body = read_capped(NAME, answer, MAX_FILE_BYTES).await?;
-        let file: File =
+        let file: File<'_> =
             serde_json::from_slice(&body).map_err(|_| unavailable(NAME, "unexpected file"))?;
         let all = file.items.len();
         let (open, closed): (Vec<Record>, Vec<Record>) = file
             .items
             .into_iter()
-            .filter_map(|item| serde_json::from_value(item).ok())
+            .filter_map(|item| serde_json::from_str(item.get()).ok())
             .partition(Record::takes_parcels);
         let entries: Vec<Entry> = open
             .into_iter()
             .filter_map(|record| Entry::new(record, self.country))
             .collect();
+        let held = self.held().map_or(0, |list| list.entries.len());
         if entries.is_empty() || entries.len() * 2 < held {
             let detail = format!("{} points instead of {held}", entries.len());
             return Err(unavailable(NAME, detail));
@@ -219,8 +230,9 @@ impl Source {
 }
 
 #[derive(Deserialize)]
-struct File {
-    items: Vec<Value>,
+struct File<'a> {
+    #[serde(borrow)]
+    items: Vec<&'a RawValue>,
 }
 
 #[derive(Deserialize)]
@@ -303,6 +315,21 @@ impl Entry {
             },
         })
     }
+
+    fn has(&self, mut asked: &[String]) -> bool {
+        while let [word, rest @ ..] = asked {
+            asked = match rest {
+                [next, rest @ ..]
+                    if self.point.place.zip.strip_prefix(word.as_str()) == Some(next) =>
+                {
+                    rest
+                }
+                _ if self.words.iter().any(|w| starts(w, word)) => rest,
+                _ => return false,
+            };
+        }
+        true
+    }
 }
 
 fn day(row: &Value) -> Option<(u8, Vec<(String, String)>)> {
@@ -312,12 +339,22 @@ fn day(row: &Value) -> Option<(u8, Vec<(String, String)>)> {
         .iter()
         .map(|t| t.as_str().filter(|t| is_time(t)))
         .collect();
-    let span = |from: &str, to: &str| (from.to_owned(), to.to_owned());
-    let times = match times?[..] {
-        [open, close] => vec![span(open, close)],
-        [open, close, pause, again] => vec![span(open, pause), span(again, close)],
+    let mut times = times?;
+    match times.len() {
+        2 => {}
+        4 => times.sort_unstable(),
         _ => return None,
-    };
+    }
+    let times: Vec<_> = times
+        .as_chunks()
+        .0
+        .iter()
+        .filter(|[from, to]| from != to)
+        .map(|[from, to]| ((*from).to_owned(), (*to).to_owned()))
+        .collect();
+    if times.is_empty() {
+        return None;
+    }
     (1..=7).contains(&day).then_some((day, times))
 }
 
@@ -365,7 +402,7 @@ impl List {
         let mut hits: Vec<_> = self
             .entries
             .iter()
-            .filter(|e| asked.iter().all(|a| e.words.iter().any(|w| starts(w, a))))
+            .filter(|e| e.has(&asked))
             .map(|e| {
                 let rank = if e.town.len() >= asked.len()
                     && e.town.iter().zip(&asked).all(|(w, a)| starts(w, a))
@@ -428,16 +465,11 @@ fn words(text: &str) -> Vec<String> {
         .flat_map(char::to_lowercase)
         .map(plain)
         .collect();
-    let mut out: Vec<String> = Vec::new();
-    for word in folded.split(|c: char| !c.is_alphanumeric()) {
-        let digits = |w: &str, n: usize| w.len() == n && w.bytes().all(|b| b.is_ascii_digit());
-        match out.last_mut() {
-            _ if word.is_empty() => {}
-            Some(last) if digits(last, 3) && digits(word, 2) => last.push_str(word),
-            _ => out.push(word.to_owned()),
-        }
-    }
-    out
+    folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn plain(c: char) -> char {
