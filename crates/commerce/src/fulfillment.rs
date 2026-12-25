@@ -577,21 +577,44 @@ pub async fn withdraw_parcel(
         tx.commit().await?;
         carriers.delete(&account, parcel).await
     };
-    deleted
-        .await
-        .map_err(|e| parcel_left(cancelled.id, parcel, &e))
+    let deleted = deleted.await;
+    withdrawn(db, tenant_id, cancelled.id, parcel, deleted).await
 }
 
-pub(crate) fn parcel_left(shipment: Uuid, parcel: &str, e: &Error) -> Error {
+pub(crate) async fn withdrawn(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    shipment: Uuid,
+    parcel: &str,
+    deleted: Result<(), Error>,
+) -> Result<(), Error> {
+    const LEFT: &str = "parcel_left_at_carrier";
+    let noted = async {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        sqlx::query!(
+            "UPDATE shipments SET carrier_status = $2 WHERE id = $1 AND status = 'cancelled'",
+            shipment,
+            deleted.is_err().then_some(LEFT)
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await
+    };
+    if let Err(e) = noted.await {
+        tracing::error!(%shipment, error = %e, "what to do with the parcel is not on the shipment");
+    }
+    let Err(e) = deleted else {
+        return Ok(());
+    };
     tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
-    Error::ConflictOn {
-        code: "parcel_left_at_carrier",
+    Err(Error::ConflictOn {
+        code: LEFT,
         field: parcel.to_owned(),
         detail: format!(
             "the label is cancelled here, but the carrier still has the parcel: delete parcel \
              {parcel} in its portal"
         ),
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ use platform::db::{TenantTx, tenant_tx};
 use uuid::Uuid;
 
 use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT};
+use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
 const NOT_LOADED: &str = "label_not_loaded";
@@ -136,10 +137,12 @@ impl Run<'_> {
             Ok(false) => return in_progress(),
             Err(e) => return e,
         }
-        if let Some(parcel) = &self.parcel
-            && let Err(e) = self.carriers.delete(self.account, parcel).await
-        {
-            return crate::fulfillment::parcel_left(self.shipment, parcel, &e);
+        if let Some(parcel) = &self.parcel {
+            let deleted = self.carriers.delete(self.account, parcel).await;
+            let (db, tenant, shipment) = (self.db, self.tenant, self.shipment);
+            if let Err(e) = withdrawn(db, tenant, shipment, parcel, deleted).await {
+                return e;
+            }
         }
         Error::Conflict {
             code: "label_cancelled",
@@ -149,10 +152,10 @@ impl Run<'_> {
 
     pub async fn failed(&self, e: Error) -> Result<Error, Error> {
         let refused = self.parcel.is_none() && matches!(e, Error::Validation { .. });
-        let text = if refused {
-            e.to_string().chars().take(200).collect()
-        } else {
-            NOT_LOADED.to_owned()
+        let text = match &e {
+            Error::ConflictOn { code, .. } => (*code).to_owned(),
+            e if refused => e.to_string().chars().take(200).collect(),
+            _ => NOT_LOADED.to_owned(),
         };
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
