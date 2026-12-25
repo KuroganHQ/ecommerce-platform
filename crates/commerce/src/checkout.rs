@@ -512,7 +512,8 @@ pub async fn set_shipping(
     check: Option<&PointCheck>,
 ) -> Result<(), Error> {
     let st = state(tx, cart.id).await?;
-    let method = offered_method(tx, ctx, input.method_id, st.ship_to())
+    let chosen = input.pickup_point.as_ref();
+    let method = offered_method(tx, ctx, input.method_id, st.ship_to(), chosen)
         .await?
         .ok_or_else(|| {
             invalid(
@@ -606,7 +607,7 @@ fn cash_refusal(
             "cash on delivery is not possible with this shipping method",
         ));
     };
-    let point = point?;
+    let point = point.filter(|_| method.carrier.needs_pickup_point())?;
     let currency = ctx.market.currency.code();
     let collects =
         CarrierKind::of(method.carrier).is_none_or(|c| c.collects(&point.country, currency));
@@ -622,7 +623,7 @@ pub async fn check_point_search(
     method_id: Uuid,
     country: &str,
 ) -> Result<(), Error> {
-    let method = offered_method(tx, ctx, method_id, Some(country))
+    let method = offered_method(tx, ctx, method_id, Some(country), None)
         .await?
         .ok_or_else(|| {
             invalid(
@@ -686,7 +687,7 @@ async fn selected_shipping(
     let Some(id) = st.shipping_method_id else {
         return Ok(None);
     };
-    offered_method(tx, ctx, id, st.ship_to()).await
+    offered_method(tx, ctx, id, st.ship_to(), st.pickup_point.as_ref()).await
 }
 
 async fn offered_method(
@@ -694,9 +695,21 @@ async fn offered_method(
     ctx: &Context,
     id: Uuid,
     country: Option<&str>,
+    point: Option<&PickupPoint>,
 ) -> Result<Option<ShippingMethod>, Error> {
-    let offered = offered(tx, ctx, country).await?;
-    Ok(offered.into_iter().find(|m| m.id == id))
+    let offered = shipping::offered(tx, ctx.market.id, country).await?;
+    Ok(offered.into_iter().find(|m| m.id == id).map(|m| {
+        let at_a_point = point.is_some() && m.carrier.needs_pickup_point();
+        with_cash_in(ctx, m, country.filter(|_| !at_a_point))
+    }))
+}
+
+fn with_cash_in(ctx: &Context, mut m: ShippingMethod, country: Option<&str>) -> ShippingMethod {
+    let currency = ctx.market.currency.code();
+    m.cod_allowed &= country.is_none_or(|to| {
+        CarrierKind::of(m.carrier).is_none_or(|carrier| carrier.collects(to, currency))
+    });
+    m
 }
 
 async fn offered(
@@ -704,14 +717,11 @@ async fn offered(
     ctx: &Context,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
-    let mut methods = shipping::offered(tx, ctx.market.id, country).await?;
-    if let Some(to) = country {
-        let currency = ctx.market.currency.code();
-        for m in &mut methods {
-            m.cod_allowed &= CarrierKind::of(m.carrier).is_none_or(|c| c.collects(to, currency));
-        }
-    }
-    Ok(methods)
+    let methods = shipping::offered(tx, ctx.market.id, country).await?;
+    Ok(methods
+        .into_iter()
+        .map(|m| with_cash_in(ctx, m, country))
+        .collect())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1377,7 +1387,11 @@ async fn place(
         method.id,
         to_json(&snapshot)?,
         kind.as_str(),
-        st.pickup_point.as_ref().map(to_json).transpose()?,
+        st.pickup_point
+            .as_ref()
+            .filter(|_| method.carrier.needs_pickup_point())
+            .map(to_json)
+            .transpose()?,
         placing.notes,
         expires_at,
         now,

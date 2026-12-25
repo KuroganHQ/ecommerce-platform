@@ -246,14 +246,21 @@ async fn shipment_request(
         o.payment_status.as_str(),
         "paid" | "partially_refunded" | "refunded"
     );
-    let a = sqlx::query!(
+    let mut addresses = sqlx::query!(
         "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses
-         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END LIMIT 1",
+         WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END",
         order_id
     )
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?
-    .ok_or_else(|| invalid("address_required", "the order has no address"))?;
+    .into_iter();
+    let a = addresses
+        .next()
+        .ok_or_else(|| invalid("address_required", "the order has no address"))?;
+    let billing_phone = addresses
+        .next()
+        .and_then(|billing| billing.phone)
+        .filter(|_| o.pickup_point.is_some());
     let weight = match weight_g {
         Some(w) if (1..=50_000).contains(&w) => w,
         Some(_) => return Err(invalid("invalid_weight", "weight_g must be 1-50000")),
@@ -274,7 +281,7 @@ async fn shipment_request(
         recipient_name: a.name,
         company: a.company,
         email: o.email,
-        phone: a.phone.or(o.phone),
+        phone: a.phone.or(o.phone).or(billing_phone),
         street: a.street,
         city: a.city,
         postal_code: a.postal_code,
