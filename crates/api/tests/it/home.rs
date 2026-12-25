@@ -1868,6 +1868,16 @@ async fn a_draft_shoppers_would_not_see_as_different_is_not_tested(db: PgPool) {
     let (status, body) = c.test_draft(&c.save(&page(&[english])).await).await;
     assert_eq!(status, StatusCode::CREATED, "one language differs: {body}");
 
+    let offers = |source: Value| {
+        json!({"id": "s-offers", "type": "products", "layout": "row",
+               "heading": {"cs": "Nabídka", "sk": "Ponuka"}, "source": source})
+    };
+    c.publish(&page(&[offers(json!({"kind": "automatic"}))]))
+        .await;
+    let same_product = offers(json!({"kind": "category", "id": c.shop.category}));
+    let (status, body) = c.test_draft(&c.save(&page(&[same_product])).await).await;
+    assert_eq!(status, StatusCode::CREATED, "another source: {body}");
+
     let button = json!({"label": {"cs": "Zpět", "sk": "Späť"}, "href": "/#s-story"});
     let mut linked = story("s-back");
     linked["button"] = button;
@@ -1880,16 +1890,6 @@ async fn a_draft_shoppers_would_not_see_as_different_is_not_tested(db: PgPool) {
         StatusCode::CREATED,
         "a link loses its target: {body}"
     );
-
-    let offers = |source: Value| {
-        json!({"id": "s-offers", "type": "products", "layout": "row",
-               "heading": {"cs": "Nabídka", "sk": "Ponuka"}, "source": source})
-    };
-    let one = offers(json!({"kind": "picked", "product_ids": [c.shop.product]}));
-    c.publish(&page(&[one])).await;
-    let same_product = offers(json!({"kind": "category", "id": c.shop.category}));
-    let (status, body) = c.test_draft(&c.save(&page(&[same_product])).await).await;
-    assert_eq!(status, StatusCode::CREATED, "another source: {body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
