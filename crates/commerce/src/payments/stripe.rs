@@ -785,7 +785,7 @@ async fn apply(
         | "payment_intent.payment_failed"
         | "payment_intent.canceled" => apply_intent(tx, kind, object).await,
         "charge.refunded" => apply_refund(tx, object).await,
-        "refund.created" | "refund.updated" | "charge.refund.updated" => {
+        "refund.created" | "refund.updated" | "refund.failed" | "charge.refund.updated" => {
             apply_refund_object(tx, object).await
         }
         "account.updated" => {
@@ -1011,10 +1011,15 @@ async fn apply_refund_object(tx: &mut TenantTx, re: &Value) -> Result<Processed,
         }
         None => {
             let id = crate::id::new_id();
+            let made_at = re
+                .get("created")
+                .and_then(Value::as_i64)
+                .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
+                .unwrap_or_else(Utc::now);
             sqlx::query!(
                 "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency,
-                     reason, status, provider_ref, created_by)
-                 VALUES ($1, $2, $3, $4, $5, $6, 'made in Stripe', $7, $8, 'stripe')",
+                     reason, status, provider_ref, created_by, created_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, 'made in Stripe', $7, $8, 'stripe', $9)",
                 id,
                 tx.tenant_id(),
                 a.order_id,
@@ -1026,7 +1031,8 @@ async fn apply_refund_object(tx: &mut TenantTx, re: &Value) -> Result<Processed,
                     super::RefundStatus::Succeeded => "succeeded",
                     super::RefundStatus::Failed => "failed",
                 },
-                re_id
+                re_id,
+                made_at
             )
             .execute(&mut **tx)
             .await?;
