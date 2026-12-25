@@ -790,7 +790,7 @@ export const en = {
     methods: "Payment methods",
     methodsDesc: "What customers can choose at checkout.",
     accounts: "Where the money goes",
-    accountsDesc: "Bank transfers need the bank account, cards need Stripe.",
+    accountsDesc: "Bank transfers need the bank account, online payments need Stripe.",
     on: "On",
     off: "Off",
     notOffered: "Not offered yet",
@@ -799,7 +799,8 @@ export const en = {
     switchedOff: "{{method}} is off",
     shownAs: "Customers see it as “{{name}}”.",
     about_fake: "For trying out orders: an order goes through without any money.",
-    about_stripe: "Card, Apple Pay and Google Pay, paid right away.",
+    about_stripe:
+      "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24. Paid right away.",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
       "The customer pays when the parcel arrives. Offered only with shipping methods that allow it.",
@@ -892,11 +893,12 @@ export const en = {
     ibanChange:
       "Entering another IBAN retires the current account: its statements can still be imported, new orders use the new one.",
     saveAccount: "Save account",
-    stripeTitle: "Stripe for cards",
+    stripeTitle: "Stripe for online payments",
     stripeNotConfigured: "The platform operator has not switched card payments on.",
     stripeSimulator:
       "This Stripe account is only simulated: customers can go through a card payment, but no money moves. Real cards need the Stripe keys, which the platform operator adds to the server.",
-    stripeNoAccount: "Connect a Stripe account to take cards, Apple Pay and Google Pay.",
+    stripeNoAccount:
+      "Connect a Stripe account to take cards, Apple Pay, Google Pay, BLIK and Przelewy24.",
     stripeConnect: "Connect Stripe",
     stripeContinue: "Finish at Stripe",
     stripeRefresh: "Refresh status",
@@ -1063,9 +1065,16 @@ export const en = {
     fio_csv: "In Fio internet banking export the account movements as CSV. The file ends in .csv.",
     gpc: "In internet banking the export is called GPC or ABO. The file ends in .gpc or .abo.",
   },
+  paymentWays: {
+    card: "Card",
+    apple_pay: "Apple Pay",
+    google_pay: "Google Pay",
+    blik: "BLIK",
+    p24: "Przelewy24",
+  },
   paymentKinds: {
     fake: "Test payment",
-    stripe: "Card (Stripe)",
+    stripe: "Online payment (Stripe)",
     bank_transfer: "Bank transfer",
     cod: "Cash on delivery",
   },
@@ -5182,7 +5191,7 @@ export const en = {
     newTotal: "New total",
     difference: "Difference",
     goesBack: "Goes back to the customer",
-    backToCard: "Goes back to the card",
+    backToCard: "Goes back the way it was paid",
     backByBank: "Goes back by bank transfer",
     none: "nothing",
     documents: "Documents issued",

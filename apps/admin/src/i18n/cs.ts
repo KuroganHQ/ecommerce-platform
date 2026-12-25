@@ -783,7 +783,7 @@ export const cs: Dictionary = {
     methods: "Platební metody",
     methodsDesc: "Z čeho si zákazníci vybírají v pokladně.",
     accounts: "Kam peníze přijdou",
-    accountsDesc: "Převody potřebují bankovní účet, karty potřebují Stripe.",
+    accountsDesc: "Převody potřebují bankovní účet, online platby potřebují Stripe.",
     on: "Zapnuto",
     off: "Vypnuto",
     notOffered: "Zatím se nenabízí",
@@ -792,7 +792,8 @@ export const cs: Dictionary = {
     switchedOff: "{{method}}: vypnuto",
     shownAs: "Zákazníkům se zobrazuje jako „{{name}}“.",
     about_fake: "Na vyzkoušení objednávek: objednávka projde bez jakýchkoli peněz.",
-    about_stripe: "Karta, Apple Pay a Google Pay, zaplaceno hned.",
+    about_stripe:
+      "Karta, Apple Pay, Google Pay a ve zlotých také BLIK a Przelewy24. Zaplaceno hned.",
     about_bank_transfer: "Zákazník pošle peníze na váš bankovní účet.",
     about_cod:
       "Zákazník zaplatí při převzetí zásilky. Nabízí se jen u způsobů dopravy, které to umožňují.",
@@ -882,11 +883,12 @@ export const cs: Dictionary = {
     ibanChange:
       "Jiný IBAN vyřadí současný účet: jeho výpisy lze dál importovat, nové objednávky použijí nový účet.",
     saveAccount: "Uložit účet",
-    stripeTitle: "Stripe pro karty",
+    stripeTitle: "Stripe pro online platby",
     stripeNotConfigured: "Provozovatel platformy platby kartou nezapnul.",
     stripeSimulator:
       "Tento účet Stripe je jen simulovaný: zákazníci projdou platbou kartou, ale žádné peníze se nepřevedou. Skutečné karty potřebují klíče Stripe, které na server doplní provozovatel platformy.",
-    stripeNoAccount: "Pro platby kartou, Apple Pay a Google Pay připojte účet Stripe.",
+    stripeNoAccount:
+      "Pro platby kartou, Apple Pay, Google Pay, BLIK a Przelewy24 připojte účet Stripe.",
     stripeConnect: "Připojit Stripe",
     stripeContinue: "Dokončit u Stripe",
     stripeRefresh: "Obnovit stav",
@@ -1054,9 +1056,16 @@ export const cs: Dictionary = {
     fio_csv: "V internetbankingu Fio exportujte pohyby na účtu do CSV. Soubor končí na .csv.",
     gpc: "V internetovém bankovnictví se export jmenuje GPC nebo ABO. Soubor končí na .gpc nebo .abo.",
   },
+  paymentWays: {
+    card: "Karta",
+    apple_pay: "Apple Pay",
+    google_pay: "Google Pay",
+    blik: "BLIK",
+    p24: "Przelewy24",
+  },
   paymentKinds: {
     fake: "Testovací platba",
-    stripe: "Karta (Stripe)",
+    stripe: "Online platba (Stripe)",
     bank_transfer: "Bankovní převod",
     cod: "Dobírka",
   },
@@ -5148,7 +5157,7 @@ export const cs: Dictionary = {
     newTotal: "Nově celkem",
     difference: "Rozdíl",
     goesBack: "Zákazníkovi se vrátí",
-    backToCard: "Vrátí se na kartu",
+    backToCard: "Vrátí se tak, jak se platilo",
     backByBank: "Vrátí se převodem",
     none: "nic",
     documents: "Vystavené doklady",

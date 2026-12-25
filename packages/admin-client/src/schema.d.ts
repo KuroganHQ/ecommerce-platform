@@ -6770,6 +6770,8 @@ export interface components {
             method: components["schemas"]["MethodKind"];
             /** Format: uuid */
             order_id: string;
+            /** @description What the customer paid with, as the provider calls it. */
+            paid_with?: string | null;
             /** @description Set once the provider knows the attempt (after `init`). */
             provider_ref?: string | null;
             status: components["schemas"]["AttemptStatus"];
@@ -10806,6 +10808,8 @@ export interface components {
             name: string;
             /** @description False when it cannot be chosen with the current shipping method (COD). */
             selectable: boolean;
+            /** @description The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`. */
+            ways?: string | null;
         };
         /** @description What the client does after placing the order or starting a payment attempt. */
         PaymentStart: {
@@ -10833,6 +10837,11 @@ export interface components {
              */
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
+            /**
+             * @description What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,
+             *     `apple_pay`, ...); absent until it says so.
+             */
+            paid_with?: string | null;
             /** @description Whether the right to pay comes from the emailed link alone. */
             pays_by_link: boolean;
             status: components["schemas"]["PaymentStatus"];
@@ -12488,6 +12497,10 @@ export interface components {
         Strategy: "bought_together" | "bestsellers" | "seasonal" | "collection" | "recently_viewed" | "personalized" | "newest";
         StripeAccount: {
             account_id: string;
+            /** @description What Stripe reported for each way to pay, by its names: `blik_payments`: `active`. */
+            capabilities: {
+                [key: string]: string;
+            };
             /** @description `active`, `inactive` or `pending`. */
             card_payments: string;
             charges_enabled: boolean;

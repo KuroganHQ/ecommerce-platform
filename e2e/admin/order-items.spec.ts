@@ -429,7 +429,7 @@ test("a lower quantity shows the totals, the refund and the documents, and is ma
   await quantity(page, "Shirt").fill("1");
   await expect(result(page)).toContainText(kc(700));
   await expect(result(page)).toContainText(kc(600));
-  await expect(result(page)).toContainText("Goes back to the card");
+  await expect(result(page)).toContainText("Goes back the way it was paid");
   await expect(goesBack(page)).toHaveText(kc(100));
   await quantity(page, "Shirt").fill("0");
   await expect(goesBack(page)).toHaveText(kc(200));
@@ -1644,9 +1644,9 @@ test("a late answer does not reach another order in another shop", async ({ page
 });
 
 for (const [lang, title, field, note] of [
-  ["en", "Change items", "Quantity: Shirt", "Goes back to the card"],
-  ["cs", "Změnit položky", "Počet kusů: Shirt", "Vrátí se na kartu"],
-  ["sk", "Zmeniť položky", "Počet kusov: Shirt", "Vráti sa na kartu"],
+  ["en", "Change items", "Quantity: Shirt", "Goes back the way it was paid"],
+  ["cs", "Změnit položky", "Počet kusů: Shirt", "Vrátí se tak, jak se platilo"],
+  ["sk", "Zmeniť položky", "Počet kusov: Shirt", "Vráti sa tak, ako sa platilo"],
 ] as const)
   test(`on a phone, by keyboard alone, in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });

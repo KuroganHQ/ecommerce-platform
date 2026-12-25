@@ -12110,6 +12110,13 @@
           "selectable": {
             "type": "boolean",
             "description": "False when it cannot be chosen with the current shipping method (COD)."
+          },
+          "ways": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`."
           }
         }
       },
@@ -12210,6 +12217,13 @@
           },
           "method": {
             "$ref": "#/components/schemas/MethodKind"
+          },
+          "paid_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,\n`apple_pay`, ...); absent until it says so."
           },
           "pays_by_link": {
             "type": "boolean",

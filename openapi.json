@@ -30118,6 +30118,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "paid_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer paid with, as the provider calls it."
+          },
           "provider_ref": {
             "type": [
               "string",
@@ -43135,6 +43142,13 @@
           "selectable": {
             "type": "boolean",
             "description": "False when it cannot be chosen with the current shipping method (COD)."
+          },
+          "ways": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`."
           }
         }
       },
@@ -43235,6 +43249,13 @@
           },
           "method": {
             "$ref": "#/components/schemas/MethodKind"
+          },
+          "paid_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,\n`apple_pay`, ...); absent until it says so."
           },
           "pays_by_link": {
             "type": "boolean",
@@ -48242,12 +48263,23 @@
           "charges_enabled",
           "details_submitted",
           "card_payments",
+          "capabilities",
           "ready",
           "updated_at"
         ],
         "properties": {
           "account_id": {
             "type": "string"
+          },
+          "capabilities": {
+            "type": "object",
+            "description": "What Stripe reported for each way to pay, by its names: `blik_payments`: `active`.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "card_payments": {
             "type": "string",
