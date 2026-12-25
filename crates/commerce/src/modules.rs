@@ -30,7 +30,6 @@ const PAYMENTS: [MethodKind; 3] = [
     MethodKind::Cod,
 ];
 
-/// A module with an account of the shop, a connection check and a switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModuleKind {
     Carrier(CarrierKind),

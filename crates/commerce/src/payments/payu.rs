@@ -1,6 +1,3 @@
-//! PayU Europe, REST API 2.1 (<https://developers.payu.com/europe/api/>). A shop has one point of
-//! sale (POS) per currency, each with its own keys.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -64,8 +61,6 @@ fn key(currency: Currency, part: &str) -> String {
     format!("{}_{part}", currency.code().to_ascii_lowercase())
 }
 
-/// The account to store. An empty secret keeps the stored one, but only for the same POS: the
-/// check cannot notice a second key left over from another one.
 pub fn account(
     mut sent: BTreeMap<String, String>,
     stored: &BTreeMap<String, String>,
@@ -136,8 +131,7 @@ impl PayU {
         Ok(Self { http, api })
     }
 
-    /// Asks each POS for a token and its payment methods. That proves neither the second key nor
-    /// the currency of the POS.
+    /// PayU's answers prove neither the second key nor the currency of the POS.
     pub async fn check(&self, account: &BTreeMap<String, String>) -> Checked {
         let mut result = Checked::Passed;
         for currency in CURRENCIES {

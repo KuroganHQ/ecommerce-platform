@@ -56,7 +56,6 @@ impl StandIn {
         })
     }
 
-    /// A shop of its own for each provider, so that nothing is counted across two of them.
     async fn shop(self, db: &PgPool, method: &str) -> Ctx {
         let shop = method.replace('_', "-");
         let c = setup_shop(db.clone(), &shop, &format!("acct_{method}")).await;

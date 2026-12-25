@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 
 /**
- * PayU Europe REST API 2.1 stand-in: https://secure.payu.com. Shapes from PayU's public examples
- * (developers.payu.com/europe, read on 25 December 2026). PayU does not document its answer to a
- * wrong client_secret; 401 invalid_client is what OAuth 2 prescribes.
+ * PayU Europe REST API 2.1 stand-in, shapes from https://developers.payu.com/europe/api/. PayU
+ * does not document which `error` a wrong client_secret gets: here `invalid_client`, as in OAuth 2.
  */
 const tokens = new Map<string, number>();
 const REFUSED_SECRET = "f".repeat(32);
@@ -21,7 +20,10 @@ export function payuRoutes(app: Hono) {
     const form = new URLSearchParams(await c.req.text());
     const secret = form.get("client_secret") ?? "";
     if (form.get("grant_type") !== "client_credentials")
-      return c.json({ error: "unsupported_grant_type" }, 400);
+      return c.json(
+        { error: "unsupported_grant_type", error_description: "Wrong grant type" },
+        400,
+      );
     if (
       !/^\d{1,20}$/.test(form.get("client_id") ?? "") ||
       !/^[0-9a-f]{32}$/.test(secret) ||
