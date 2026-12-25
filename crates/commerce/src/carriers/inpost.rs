@@ -522,6 +522,20 @@ async fn buy(c: &Carriers, s: &Settings, id: &str, offer: i64) -> Result<(), Err
     }
 }
 
+pub(crate) async fn give_up_unpaid(c: &Carriers, s: &Settings, id: &str) -> Result<(), Error> {
+    let now = shipment(c, s, id).await?;
+    if now.being_paid() {
+        return Err(state_unknown(id));
+    }
+    if !now.unpaid() {
+        return Err(conflict(
+            super::PAID_LABEL_LEFT,
+            "InPost cannot cancel a paid label, destroy it",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) async fn delete(c: &Carriers, s: &Settings, carrier_ref: &str) -> Result<(), Error> {
     let path = format!("shipments/{carrier_ref}");
     match send(c, s, Method::DELETE, &path, None, MAX_ANSWER_BYTES).await? {

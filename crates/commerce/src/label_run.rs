@@ -100,9 +100,13 @@ impl Run<'_> {
     pub async fn withdraw(&mut self, refused: &'static str) -> Result<(), Error> {
         let parcel = self.parcel.clone().unwrap_or_default();
         self.renew().await?;
-        match self.carriers.delete(self.account, &parcel).await {
+        match self.carriers.take_back_unsold(self.account, &parcel).await {
             Ok(()) => self.store(None).await,
             Err(e @ Error::Unavailable(_)) => Err(e),
+            Err(e) if e.code() == MAYBE_BOUGHT => {
+                self.maybe_bought = true;
+                Err(e)
+            }
             Err(_) => Err(Error::ConflictOn {
                 code: refused,
                 field: parcel.clone(),

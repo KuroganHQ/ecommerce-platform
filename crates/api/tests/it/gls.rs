@@ -1221,26 +1221,23 @@ async fn an_order_paid_in_the_shop_says_that_the_courier_still_collects(db: PgPo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_lost_label_is_not_printed_with_the_cash_paid_meanwhile(db: PgPool) {
-    let (c, id, path) = Ctx::ready(db).await;
+    let (mut c, _, home) = Ctx::ready(db).await;
+    let (_points, point) = c.point_order("cod").await;
     c.run("UPDATE orders SET payment_method = 'cod'").await;
-    c.next(PRINT, Next::Refused(1000));
-    assert_ne!(c.label(&path).await.0, StatusCode::CREATED);
-    let paid = json!({"tender": "card", "collector": "merchant"});
-    c.ok(Call::post(
-        &format!("/admin/v1/orders/{id}/cod/collect"),
-        paid,
-    ))
-    .await;
-    let made = c.label(&path).await;
-    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
-    let live = c.one_label_and_its_parcel(&id).await;
-    let gls = c.gls.lock().unwrap();
-    let sent = gls.calls.iter().rfind(|(m, _)| m.ends_with(PREPARE));
-    let parcel = &sent.unwrap().1["ParcelList"][0];
-    assert!(
-        parcel["CODAmount"].is_null(),
-        "the printed parcel {live} asks for cash: {parcel}"
-    );
+    for path in [home, point] {
+        let order = path.trim_end_matches("/shipment");
+        c.next(PRINT, Next::Refused(1000));
+        assert_ne!(c.label(&path).await.0, StatusCode::CREATED);
+        assert!(!c.prepared()["CODAmount"].is_null(), "{path}");
+        let paid = json!({"tender": "card", "collector": "merchant"});
+        c.ok(Call::post(&format!("{order}/cod/collect"), paid))
+            .await;
+        let made = c.label(&path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        let parcel = c.prepared();
+        assert!(parcel["CODAmount"].is_null(), "asks for cash: {parcel}");
+        assert_eq!(c.ok(Call::get(order)).await["label_cash"], Value::Null);
+    }
 }
 
 async fn paid_to(c: &Ctx, id: &str, collector: &str) {

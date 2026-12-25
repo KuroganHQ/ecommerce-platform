@@ -566,6 +566,19 @@ impl Carriers {
         }
     }
 
+    pub(crate) async fn take_back_unsold(
+        &self,
+        account: &Account,
+        carrier_ref: &str,
+    ) -> Result<(), Error> {
+        match account.carrier {
+            CarrierKind::Inpost => {
+                inpost::give_up_unpaid(self, &account.settings, carrier_ref).await
+            }
+            _ => self.delete(account, carrier_ref).await,
+        }
+    }
+
     pub async fn delete(&self, account: &Account, carrier_ref: &str) -> Result<(), Error> {
         match account.carrier {
             CarrierKind::Packeta | CarrierKind::Ppl => Ok(()),

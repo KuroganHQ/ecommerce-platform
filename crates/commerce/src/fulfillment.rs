@@ -514,7 +514,7 @@ pub async fn create_label(
             cash,
         };
         let printed = async {
-            if too_much_cash {
+            if too_much_cash && !r.maybe_bought {
                 r.withdraw("parcel_keeps_cash").await?;
             }
             let l = r.print(carrier, &req).await?;
