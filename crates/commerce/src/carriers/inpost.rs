@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::{
     Announced, Carriers, Field, FieldKind, Label, MAX_LABEL_BYTES, Module, ParcelSize, Settings,
-    ShipmentRequest, TIMEOUT, Tracked,
+    ShipmentRequest, TIMEOUT, TakenBack, Tracked,
 };
 use crate::money::Currency;
 use crate::shipping::Carrier;
@@ -522,18 +522,19 @@ async fn buy(c: &Carriers, s: &Settings, id: &str, offer: i64) -> Result<(), Err
     }
 }
 
-pub(crate) async fn give_up_unpaid(c: &Carriers, s: &Settings, id: &str) -> Result<(), Error> {
+pub(crate) async fn give_up_unsold(
+    c: &Carriers,
+    s: &Settings,
+    id: &str,
+) -> Result<TakenBack, Error> {
     let now = shipment(c, s, id).await?;
+    if !now.unpaid() {
+        return Ok(TakenBack::AlreadySold);
+    }
     if now.being_paid() {
         return Err(state_unknown(id));
     }
-    if !now.unpaid() {
-        return Err(conflict(
-            super::PAID_LABEL_LEFT,
-            "InPost cannot cancel a paid label, destroy it",
-        ));
-    }
-    Ok(())
+    Ok(TakenBack::Yes)
 }
 
 pub(crate) async fn delete(c: &Carriers, s: &Settings, carrier_ref: &str) -> Result<(), Error> {

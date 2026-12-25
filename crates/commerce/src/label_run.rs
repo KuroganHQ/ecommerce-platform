@@ -5,7 +5,7 @@ use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use uuid::Uuid;
 
-use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT};
+use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT, TakenBack};
 use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
@@ -101,7 +101,8 @@ impl Run<'_> {
         let parcel = self.parcel.clone().unwrap_or_default();
         self.renew().await?;
         match self.carriers.take_back_unsold(self.account, &parcel).await {
-            Ok(()) => self.store(None).await,
+            Ok(TakenBack::Yes) => self.store(None).await,
+            Ok(TakenBack::AlreadySold) => Ok(()),
             Err(e @ Error::Unavailable(_)) => Err(e),
             Err(e) if e.code() == MAYBE_BOUGHT => {
                 self.maybe_bought = true;
