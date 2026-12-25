@@ -35,6 +35,7 @@ import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
+import { ChangeItems } from "./ItemsDialog.tsx";
 import {
   adminMoney,
   customerName,
@@ -67,6 +68,7 @@ export function Items(props: Data) {
     <Card
       title={t("orders.lines")}
       count={order().lines.reduce((sum, line) => sum + line.quantity, 0)}
+      actions={<ChangeItems data={props.data} />}
       padding="none"
     >
       <table class={tableClass}>
