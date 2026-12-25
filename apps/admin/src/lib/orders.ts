@@ -532,9 +532,10 @@ export const labelProblems = [
   "sender_address_missing",
   "label_in_progress",
   "label_cancelled",
+  "label_not_loaded",
   "label_lost_at_carrier",
   "parcel_left_at_carrier",
-];
+] as const;
 
-export const isLabelProblem = (error: unknown) =>
-  error instanceof ApiError && labelProblems.includes(error.code);
+export const labelProblemOf = (error: unknown) =>
+  error instanceof ApiError ? labelProblems.find((code) => code === error.code) : undefined;

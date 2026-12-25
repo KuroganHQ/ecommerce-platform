@@ -7,7 +7,7 @@ import { needsRefundIban } from "../../lib/fulfillment.ts";
 import { useMembership } from "../../lib/me.ts";
 import {
   type CashStep,
-  isLabelProblem,
+  labelProblemOf,
   type OrderStep,
   orderSteps,
   paymentState,
@@ -106,7 +106,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
       void refresh();
     },
     onError: (error) => {
-      if (!isLabelProblem(error)) return;
+      if (!labelProblemOf(error)) return;
       setAsked(undefined);
       void refresh();
     },

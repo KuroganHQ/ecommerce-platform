@@ -29,7 +29,7 @@ import {
 
 it("has a text in every language for each problem with a label", () => {
   for (const dictionary of [en, cs, sk])
-    expect(Object.keys(dictionary.errors)).toEqual(expect.arrayContaining(labelProblems));
+    expect(Object.keys(dictionary.errors)).toEqual(expect.arrayContaining([...labelProblems]));
 });
 
 const facts = {

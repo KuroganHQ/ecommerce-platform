@@ -172,7 +172,14 @@ test("a parcel the carrier kept is named in words and the order is read again", 
     return route.fulfill({
       status: 409,
       headers: { "access-control-allow-origin": new URL(page.url()).origin },
-      json: { type: "about:blank", title: code, status: 409, code, detail: `server: ${code}` },
+      json: {
+        type: "about:blank",
+        title: code,
+        status: 409,
+        code,
+        detail: "server:",
+        field: "7001",
+      },
     });
   });
   await page.goto(`/orders/${id}`);
@@ -182,7 +189,7 @@ test("a parcel the carrier kept is named in words and the order is read again", 
   );
   await moreAction(page, "Cancel label");
   await again;
-  await expect(main().getByRole("alert")).toContainText("the carrier still has the parcel");
+  await expect(main().getByRole("alert")).toContainText("Delete the parcel with the ID 7001");
   await expect(main()).not.toContainText("server:");
   await page.unroute(address);
 });
