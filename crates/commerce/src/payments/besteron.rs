@@ -225,3 +225,26 @@ async fn answer(request: reqwest::RequestBuilder) -> Result<Option<Vec<u8>>, Err
         status => Err(unavailable(&format!("HTTP {status}"))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_admin_offers_each_method_under_its_currency() {
+        let admin = include_str!("../../../../apps/admin/src/lib/besteron.ts");
+        let offered = |heading: &str| {
+            let (_, rest) = admin.split_once(&format!("{heading}: {{")).unwrap();
+            let (group, _) = rest.split_once('}').unwrap();
+            let entries = group.split(',').filter_map(|entry| entry.split_once(':'));
+            entries
+                .map(|(code, _)| code.trim().to_owned())
+                .collect::<Vec<_>>()
+        };
+        for (heading, currencies) in [("EUR", EUR), ("CZK", CZK), ("\"EUR, CZK\"", CURRENCIES)] {
+            let known = PAYMENT_METHODS.iter().filter(|(_, c)| *c == currencies);
+            let known: Vec<_> = known.map(|(code, _)| code.to_string()).collect();
+            assert_eq!(offered(heading), known, "{heading}");
+        }
+    }
+}
