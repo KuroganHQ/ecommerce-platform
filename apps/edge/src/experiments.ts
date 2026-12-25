@@ -8,7 +8,6 @@ export interface Assignment {
 
 export interface Enroller {
   enrol(site: Site, subject: string): Promise<Assignment | null>;
-  /** The arm the visitor already has; nobody is enrolled. */
   enrolled(site: Site, subject: string): Promise<Assignment | null>;
   forget(tenantId: string, subject: string): void;
 }

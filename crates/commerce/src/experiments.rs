@@ -966,7 +966,6 @@ pub async fn enrol(
     assignment(db, key, tenant_id, subject, true).await
 }
 
-/// The arm [`enrol`] gave the visitor before, under the same consent; nobody is enrolled.
 pub async fn enrolled(
     db: &PgPool,
     key: Option<&ExperimentKey>,

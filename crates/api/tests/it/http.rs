@@ -186,7 +186,7 @@ async fn openapi_names_experiment_status_and_change_apart_from_their_namesakes()
         .iter()
         .map(|variant| &variant["properties"]["kind"]["enum"][0])
         .collect();
-    assert_eq!(kinds, ["hero", "theme", "component"]);
+    assert_eq!(kinds, ["hero", "theme", "look", "component"]);
 
     let mut proposal_fields: Vec<&String> = schemas["Change"]["properties"]
         .as_object()
