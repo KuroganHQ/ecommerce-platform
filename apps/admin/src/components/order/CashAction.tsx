@@ -5,7 +5,7 @@ import { t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { CashStep } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
-import { LabelCash } from "./LabelCash.tsx";
+import { LabelCashReadOut } from "./LabelCash.tsx";
 import { useFulfillmentRefresh } from "./shared.tsx";
 
 const tenders = ["cash", "card"] as const;
@@ -105,9 +105,7 @@ export function CashAction(props: { data: Schemas["AdminOrder"]; step: CashStep;
               options={collectors.map((v) => ({ value: v, label: t(`collectors.${v}`) }))}
               onChange={(v) => setCollector(collectors.find((x) => x === v) ?? "carrier")}
             />
-            <Show when={collector() === "merchant"}>
-              <LabelCash data={props.data} saving />
-            </Show>
+            <LabelCashReadOut data={props.data} show={collector() === "merchant"} />
           </Show>
           <ApiProblem error={save.error} />
         </form>
