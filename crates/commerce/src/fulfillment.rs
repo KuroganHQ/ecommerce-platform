@@ -929,6 +929,9 @@ async fn track_one(
     )
     .fetch_one(&mut *tx)
     .await?;
+    if before.status == "cancelled" {
+        return Ok(());
+    }
     sqlx::query!(
         "UPDATE shipments SET carrier_status = $2, tracked_at = now() WHERE id = $1",
         shipment_id,
