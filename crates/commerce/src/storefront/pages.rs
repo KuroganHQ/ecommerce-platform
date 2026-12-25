@@ -26,7 +26,7 @@ use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
 use crate::home::sections::MAX_PRODUCTS;
-use crate::home::{self, HeroLimits, Shown};
+use crate::home::{self, HeroLimits, HomeHero, HomeSection, Shown};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
@@ -548,7 +548,17 @@ pub(crate) async fn home_and_gaps(
     search: Option<Search<'_>>,
     shown: Shown,
 ) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
-    let (hero, sections) = home::page(tx, shown).await?;
+    let page = home::page(tx, shown).await?;
+    render_home(tx, ctx, search, shown, page).await
+}
+
+pub(crate) async fn render_home(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+    (hero, sections): (HomeHero, Vec<HomeSection>),
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
     let picked = home_sections::picked_categories(&sections);
     let mut found = Vec::new();
     for c in category_tree(tx, ctx, &picked).await? {

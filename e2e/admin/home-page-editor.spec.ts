@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { lookPreviewScript } from "../../apps/edge/src/look-preview.ts";
-import { expectAccessible, tooWide } from "./support.ts";
+import { tabTo } from "../keyboard";
+import { expectAccessible, openPage, tooWide } from "./support.ts";
 
 const SHOPS = ["0193d1f0-0000-7000-8000-000000000001", "0193d1f0-0000-7000-8000-000000000002"];
 const [CZ, SK] = ["0193d1f0-0000-7000-8000-0000000000c1", "0193d1f0-0000-7000-8000-0000000000c2"];
@@ -24,11 +25,17 @@ interface Shop {
   changedBy?: string;
   supported: string[];
   test?: { id: string; name: string };
+  pageTest?: { id: string; name: string };
+  made?: Record<string, unknown>;
+  tests?: { status: number; code?: string; field?: string; hold?: Promise<void> };
+  asked: unknown[];
   picture?: "processing" | "ready";
   categories?: { id: string; name: string }[];
   products?: string[];
   missing?: (page: Content) => { section: string; locale: string }[];
   versions?: object[];
+  old?: { id: string; page: Content };
+  reading?: Promise<"lost" | undefined>;
   lost?: Section[] | "unknown";
   storefront?: (page: Content, locale: string, path: string) => string;
   saves: (Content & { revision: Revision })[];
@@ -50,6 +57,7 @@ const shop = (name: string): Shop => ({
   live: standard(name),
   revision: { live: null, draft: null },
   supported: TYPES,
+  asked: [],
   saves: [],
 });
 const THEMES = ["0193d1f0-0000-7000-8000-0000000000d1", "0193d1f0-0000-7000-8000-0000000000d2"];
@@ -70,10 +78,25 @@ const version = (number: number, status: string, active: boolean) => ({
   status_changed_at: WHEN,
   published_at: active ? WHEN : null,
 });
+const HOME_TEST = "0193d1f0-0000-7000-8000-0000000000e2";
+const homeTest = (page: Content, more: object = {}) => ({
+  id: HOME_TEST,
+  name: "home",
+  version: 1,
+  status: "draft",
+  stop_reason: null,
+  promoted_at: null,
+  change: { kind: "home", ...page },
+  created_at: WHEN,
+  started_at: null,
+  stopped_at: null,
+  ...more,
+});
+const WON = { status: "stopped", stop_reason: "promoted", stopped_at: WHEN, promoted_at: WHEN };
 let count = 0;
 const nextId = () => `0193d1f0-0000-7000-8000-${String(++count).padStart(12, "0")}`;
 
-async function open(page: Page, shops: Shop[], language = "en") {
+async function open(page: Page, shops: Shop[], language = "en", at = "/home-page") {
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -156,6 +179,7 @@ async function open(page: Page, shops: Shop[], language = "en") {
             cta: {},
           },
           hero_test: s.test ?? null,
+          home_test: s.pageTest ?? null,
           winner_since: null,
         });
       case "PUT /home/draft": {
@@ -191,6 +215,16 @@ async function open(page: Page, shops: Shop[], language = "en") {
           expires_at: new Date(Date.now() + 3_600_000).toISOString(),
         });
       }
+      case `POST /home/versions/${s.old?.id}/restore`: {
+        s.live = s.old?.page ?? s.live;
+        s.revision = { live: nextId(), draft: null };
+        return route.fulfill({ headers: cors, status: 204 });
+      }
+      case `POST /themes/revisions/${THEMES[0]}/preview`:
+        return json({
+          url: `${protocol}//preview-1--cz.localhost:${port}/?preview_token=t`,
+          expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        });
       case "GET /home/versions":
         return json({ items: s.versions ?? [] });
       case "GET /themes/revisions":
@@ -205,6 +239,29 @@ async function open(page: Page, shops: Shop[], language = "en") {
           screenshots: [],
           lost_sections: pathname.endsWith(String(THEMES[1])) ? (s.lost ?? []) : [],
         });
+      case "POST /experiments": {
+        const { change } = request.postDataJSON();
+        s.asked.push(request.postDataJSON());
+        await s.tests?.hold;
+        if (s.tests?.code) return refuse(route, s.tests.status, s.tests.code, s.tests.field);
+        if (change.draft !== s.revision.draft) return refuse(route, 409, "home_draft_changed");
+        s.made = homeTest(s.draft ?? s.live);
+        return route.fulfill({ headers: cors, status: 201, json: s.made });
+      }
+      case "GET /experiments":
+        return json({ items: s.made ? [s.made] : [] });
+      case "GET /experiments/estimate":
+        return json({ buyers: 229, days: 56, weeks: 8, fits: true });
+      case `GET /experiments/${HOME_TEST}`:
+        if ((await s.reading) === "lost") return refuse(route, 404, "not_found");
+        return json({ experiment: s.made, readout: null, home_changed: s.liveChanged ?? false });
+      case `POST /experiments/${HOME_TEST}/start`:
+        if (s.liveChanged) return refuse(route, 409, "home_changed");
+        s.made = { ...s.made, status: "running", started_at: WHEN };
+        return route.fulfill({ headers: cors, status: 204 });
+      case `POST /experiments/${HOME_TEST}/promote`:
+        s.made = { ...s.made, ...WON };
+        return json(s.made);
       case `GET /experiments/${TEST}`:
         return json({
           experiment: {
@@ -246,8 +303,8 @@ async function open(page: Page, shops: Shop[], language = "en") {
       body: `<!doctype html><html lang="en"><title>Shop</title><h1>${host.split(".")[0]}${pathname}</h1></html>`,
     });
   });
-  await page.goto("/home-page");
-  await expect(page.locator("#home-sections")).toBeVisible();
+  await page.goto(at);
+  if (at === "/home-page") await expect(page.locator("#home-sections")).toBeVisible();
 }
 
 const list = (page: Page) => page.locator("#home-list");
@@ -790,6 +847,320 @@ test("a hero test locks the banner only", async ({ page }) => {
   await expect(heading).toBeEditable();
   await expect(saved(page), "the text that waited is saved now").toHaveText(SAVED);
   expect(s.draft?.hero.title?.cs).toBe("Rozepsané");
+});
+
+const TEST_IT = "Test this draft";
+const story = (heading: string): Section => ({
+  id: "s-story",
+  type: "text_picture",
+  heading: { cs: heading },
+  text: { cs: "Šijeme doma." },
+  image_side: "right",
+});
+const withDraft = (draft: Content): Shop => ({
+  ...shop("Demo"),
+  live: { ...standard("Demo"), sections: [...standard("Demo").sections, story("Dílna")] },
+  draft,
+  revision: { live: null, draft: nextId() },
+});
+const differing = (): Content => {
+  const [categories, featured, forYou, blog] = standard("Demo").sections as [
+    Section,
+    Section,
+    Section,
+    Section,
+  ];
+  const more: Section = { ...featured, id: "s-more", layout: "grid" };
+  return {
+    hero: { title: { cs: "Léto" } },
+    sections: [blog, categories, more, { ...story("Naše dílna") }, { ...forYou, hidden: true }],
+  };
+};
+const compared = (page: Page, name = "Home page") => page.getByRole("table", { name });
+
+for (const [locale, send, table, rowsShown] of [
+  [
+    "en",
+    TEST_IT,
+    "Home page",
+    [
+      /^Main banner: Léto\s*changed$/,
+      /^Blog: Čtení\s*moved$/,
+      /^Products: Chosen by the shop \(section 4\)\s*added$/,
+      /^Text and picture: Naše dílna\s*changed$/,
+      /^Products: Chosen by the shop \(section 3\)\s*removed$/,
+      /^Picked for you\s*removed$/,
+    ],
+  ],
+  ["cs", "Vyzkoušet návrh v A/B testu", "Úvodní stránka", undefined],
+  ["sk", "Vyskúšať návrh v A/B teste", "Úvodná stránka", undefined],
+] as const)
+  test(`a draft goes into a test by keyboard on a phone: ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const s = withDraft(differing());
+    const draft = s.revision.draft;
+    await open(page, [s], locale);
+    await tabTo(page, button(page, send));
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/experiments/${HOME_TEST}$`));
+    expect(s.asked).toEqual([{ name: "home", change: { kind: "home", draft } }]);
+    const rows = compared(page, table).getByRole("row");
+    await expect(rows).toHaveCount(7);
+    if (rowsShown) await expect(rows).toHaveText([/^Section/, ...rowsShown]);
+    await expectAccessible(page, `a prepared test of the home page, ${locale}`);
+    expect(await tooWide(page)).toEqual([]);
+    expect(s.revision.draft, "the draft stays").toBe(draft);
+
+    s.made = { ...s.made, status: "running", started_at: WHEN };
+    await page.reload();
+    const buttons = page.getByRole("main").getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    for (const b of await buttons.all())
+      expect(
+        await b.evaluate((el) => {
+          const card = el.closest("section")?.getBoundingClientRect().right ?? 0;
+          return el.getBoundingClientRect().right < card;
+        }),
+        await b.innerText(),
+      ).toBe(true);
+  });
+
+test("a draft that cannot be tested says why and stays", async ({ page }) => {
+  const s = withDraft(standard("Demo"));
+  s.tests = { status: 409, code: "nothing_to_test" };
+  await open(page, [s]);
+  await button(page, TEST_IT).click();
+  await expect(saved(page)).toContainText("Nothing differs from what shoppers see now.");
+  await expect(page).toHaveURL(/\/home-page$/);
+
+  const picture = { asset_id: CZ, alt: {} };
+  s.draft = { ...s.live, sections: [{ ...story("Dílna"), image: picture }] };
+  s.tests = { status: 422, code: "home_picture_undescribed", field: "s-story.alt" };
+  await page.reload();
+  await button(page, TEST_IT).click();
+  await button(page, "Go to the field").click();
+  await expect(page.getByRole("textbox", { name: "Picture description" })).toBeFocused();
+});
+
+test("what is typed last is in the test, and a late answer leaves another page alone", async ({
+  page,
+}) => {
+  const s = shop("Demo");
+  let answer = () => {};
+  s.tests = { status: 201, hold: new Promise((done) => (answer = done)) };
+  await open(page, [s]);
+  await expect(button(page, TEST_IT)).toHaveAttribute("aria-disabled", "true");
+  await list(page)
+    .getByRole("button", { name: /^Main banner/ })
+    .click();
+  await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Na poslední chvíli");
+  await button(page, TEST_IT).press("Enter");
+  await expect.poll(() => s.asked.length).toBe(1);
+  expect(last(s)?.hero.title).toEqual({ cs: "Na poslední chvíli" });
+  await openPage(page, "Products");
+  const answered = page.waitForResponse((r) => r.status() === 201);
+  answer();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
+});
+
+test("a running test of the page locks publishing, not the draft", async ({ page }) => {
+  const s = withDraft(differing());
+  s.pageTest = { id: HOME_TEST, name: "home" };
+  s.made = homeTest(s.live, { status: "running", started_at: WHEN });
+  const one = (id: string) => ({
+    id,
+    number: 1,
+    ...s.live,
+    author_email: null,
+    published_at: WHEN,
+  });
+  s.versions = [one(nextId()), one(nextId())];
+  await open(page, [s]);
+  const note = page
+    .getByRole("alert")
+    .filter({ hasText: "An A/B test of the home page is running" });
+  await expect(note).toContainText("until the test home ends");
+  for (const name of ["Publish", TEST_IT])
+    await expect(button(page, name)).toHaveAttribute("aria-disabled", "true");
+  await page.getByText("Earlier versions", { exact: true }).click();
+  await expect(button(page, /^Put back the version/)).toHaveAttribute("aria-disabled", "true");
+  await expectAccessible(page, "a home page under test", { withoutFrame: "Preview" });
+
+  await button(page, "Move down: Blog: Čtení").click();
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[1]?.id).toBe("home-blog");
+  await note.getByRole("link", { name: "Open the test" }).press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/experiments/${HOME_TEST}$`));
+});
+
+test("a start beside a page that changed leads back to the draft", async ({ page }) => {
+  const s = withDraft(differing());
+  s.made = homeTest(differing());
+  s.liveChanged = true;
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await button(page, "Start").click();
+  const refusal = page.getByRole("alert").filter({ hasText: "The live home page changed" });
+  await refusal.getByRole("link", { name: "Home page" }).press("Enter");
+  await expect(page).toHaveURL(/\/home-page$/);
+  await expect(button(page, TEST_IT)).toBeVisible();
+});
+
+for (const changed of [false, true])
+  test(`the winner replaces the whole page${changed ? ", with a warning first" : ""}`, async ({
+    page,
+  }) => {
+    const s = withDraft(differing());
+    s.made = homeTest(differing(), { status: "running", started_at: WHEN });
+    s.liveChanged = changed;
+    await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+    await button(page, "Publish it for everyone").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("It replaces the whole home page.");
+    await expect(dialog).toContainText("under Earlier versions on the page Home page");
+    await expect(dialog.getByText("Publishing takes those changes back")).toHaveCount(
+      changed ? 1 : 0,
+    );
+    await dialog.getByRole("button", { name: "Publish it for everyone" }).click();
+    await expect(compared(page)).toHaveCount(0);
+    await expect(page.getByText("Main banner: Léto · Blog: Čtení")).toBeVisible();
+  });
+
+test("a stopped test knows a page published or put back since", async ({ page }) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  s.old = { id: nextId(), page: standard("Starší") };
+  const shown = { ...s.old.page, author_email: null, published_at: WHEN };
+  s.versions = [
+    { ...shown, id: nextId(), number: 2 },
+    { ...shown, id: s.old.id, number: 1 },
+  ];
+  const warns = async (rows: number) => {
+    await page.evaluate(() => history.go(-2));
+    await expect(compared(page).getByRole("row")).toHaveCount(rows);
+    await button(page, "Publish it for everyone").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Publishing takes those changes back");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  };
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await expect(compared(page).getByRole("row")).toHaveCount(2);
+  await openPage(page, "Online store", "Home page");
+  await button(page, "Publish").click();
+  await expect(page.getByText("The home page is live.")).toBeVisible();
+  s.liveChanged = true;
+  await warns(7);
+
+  await openPage(page, "Online store", "Home page");
+  await page.getByText("Earlier versions", { exact: true }).click();
+  await button(page, /^Put back the version/).click();
+  await expect(page.getByText("The earlier version is live again.")).toBeVisible();
+  await warns(2);
+});
+
+test("the question about the winner reads the test again before it can be answered", async ({
+  page,
+}) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await expect(compared(page).getByRole("row")).toHaveCount(2);
+
+  s.live = differing();
+  s.liveChanged = true;
+  let answer = (_?: "lost") => {};
+  const held = () => {
+    s.reading = new Promise((done) => (answer = done));
+  };
+  held();
+  await button(page, "Publish it for everyone").click();
+  const dialog = page.getByRole("dialog");
+  const yes = dialog.getByRole("button", { name: "Publish it for everyone" });
+  await expect(yes).toBeDisabled();
+  await expect(dialog).toContainText("Loading…");
+  answer();
+  await expect(yes).toBeEnabled();
+  await expect(dialog).toContainText("Publishing takes those changes back");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(compared(page).getByRole("row")).toHaveCount(7);
+
+  held();
+  await button(page, "Publish it for everyone").click();
+  await expect(yes).toBeDisabled();
+  answer("lost");
+  await expect(dialog).toContainText("It could not be checked whether anything changed");
+  await expect(yes).toBeHidden();
+  s.reading = undefined;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(yes).toBeEnabled();
+  await expect(dialog).toContainText("Publishing takes those changes back");
+});
+
+test("the finished check of the question about the winner is announced, the focus stays", async ({
+  page,
+}) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  s.liveChanged = true;
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  const dialog = page.getByRole("dialog");
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(compared(page)).toBeVisible();
+  for (const [result, words] of [
+    [undefined, "Publishing takes those changes back"],
+    ["lost", "It could not be checked whether anything changed"],
+  ] as const) {
+    let answer = (_?: "lost") => {};
+    s.reading = new Promise((done) => (answer = done));
+    await button(page, "Publish it for everyone").click();
+    const region = await dialog.getByText("Loading…").elementHandle();
+    expect(await region?.getAttribute("aria-live")).toBe("polite");
+    await expect(cancel).toBeFocused();
+    answer(result);
+    await expect(dialog).toContainText(words);
+    expect(await region?.evaluate((el) => el.isConnected && el.textContent)).toContain(words);
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+  }
+});
+
+test("the question about another kind of test does not read the test or the home page again", async ({
+  page,
+}) => {
+  await open(page, [shop("Demo")], "en", `/experiments/${TEST}`);
+  const publish = button(page, "Publish version 2 for everyone");
+  await expect(publish).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const read: string[] = [];
+  page.on("request", (r) => read.push(new URL(r.url()).pathname));
+  await publish.click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
+  ).toBeEnabled();
+  expect(read).not.toContain("/admin/v1/home");
+  expect(read).not.toContain(`/admin/v1/experiments/${TEST}`);
+});
+
+test("a test of the page the shop already has says so", async ({ page }) => {
+  const s = withDraft(differing());
+  s.made = homeTest(s.live, { status: "stopped", stop_reason: "manual", stopped_at: WHEN });
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await expect(page.getByText("Both versions look the same")).toBeVisible();
 });
 
 test("a page with a picture that is still being prepared is saved once it is ready", async ({

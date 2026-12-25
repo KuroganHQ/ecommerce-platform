@@ -175,7 +175,7 @@ async fn preview_home(
     request_body = PublishDraft,
     responses(
         (status = 204),
-        (status = 409, description = "home_draft_changed, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed, hero_test_running, home_test_running", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "home_picture_undescribed, invalid_home", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -225,7 +225,7 @@ async fn list_home_versions(
     responses(
         (status = 204),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "hero_test_running, home_test_running", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn restore_home_version(

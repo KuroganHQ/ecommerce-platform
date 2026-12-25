@@ -569,6 +569,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
                 "experiment": created,
                 "readout": null,
                 "hero_now": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}},
+                "home_changed": null,
             })
         )
     );

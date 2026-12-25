@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max(promoted_at) FROM experiments WHERE arms -> 1 -> 'config' ? 'hero'",
+  "query": "SELECT max(promoted_at) FROM experiments\n         WHERE arms -> 1 -> 'config' ?| ARRAY['hero', 'home']",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "fb35cc60d558ef790c54082f184e6ad3d5b744fd69ef8451b72a7eb9b4d6d81f"
+  "hash": "393c6afb6851f4ff68170842993db9306ffa4b8f0676ddd78f9d8577e6e97e8e"
 }

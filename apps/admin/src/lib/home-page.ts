@@ -210,8 +210,8 @@ export function pageForm(home: Home): PageForm {
   return { hero: heroForm(hero), sections: sections.map(sectionForm) };
 }
 
-const ordered = (hero: Schemas["HomeHero"]) =>
-  JSON.stringify(hero, (_, v: unknown) =>
+export const ordered = (value: unknown) =>
+  JSON.stringify(value, (_, v: unknown) =>
     v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort()) : v,
   );
 

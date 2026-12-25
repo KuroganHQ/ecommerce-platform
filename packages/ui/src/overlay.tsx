@@ -28,6 +28,8 @@ export interface DialogProps {
   /** Keep the title for assistive tech only (e.g. a search field that names itself). */
   hideTitle?: boolean;
   description?: string;
+  /** Announce a description that changes while the dialog is open. */
+  liveDescription?: boolean;
   children: JSX.Element;
   /** Footer actions (buttons): cancel first, the confirm/danger action last. */
   footer?: JSX.Element;
@@ -67,7 +69,10 @@ export function Dialog(props: DialogProps) {
                   {props.title}
                 </KDialog.Title>
                 <Show when={props.description}>
-                  <KDialog.Description class="text-sm text-muted-foreground">
+                  <KDialog.Description
+                    aria-live={props.liveDescription ? "polite" : undefined}
+                    class="text-sm text-muted-foreground"
+                  >
                     {props.description}
                   </KDialog.Description>
                 </Show>
@@ -101,6 +106,7 @@ export interface ConfirmProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  liveDescription?: boolean;
   confirmLabel: string;
   cancelLabel: string;
   onConfirm: () => void;
@@ -116,6 +122,7 @@ export function ConfirmDialog(props: ConfirmProps) {
       onOpenChange={props.onOpenChange}
       title={props.title}
       description={props.description}
+      liveDescription={props.liveDescription}
       size="sm"
       returnFocus={props.returnFocus}
       footer={

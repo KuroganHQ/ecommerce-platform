@@ -2315,6 +2315,9 @@ export const sk: Dictionary = {
       "Úvodnú stránku medzitým zmenil niekto iný. Jeho zmeny zostali a váš text je stále tu.",
     hero_winner_newer: "Medzitým sa v obchode objavil víťaz A/B testu. Nič sa neuložilo.",
     hero_test_running: "Beží A/B test bannera. Najprv ho zastavte.",
+    home_test_running: "Beží A/B test úvodnej stránky. Najprv ho zastavte.",
+    home_changed:
+      "Zverejnená úvodná stránka sa po príprave testu zmenila. Pripravte test znova zo svojho návrhu:",
     no_live_theme: "Obchod nemá zverejnený vzhľad, v ktorom by sa dal náhľad ukázať.",
     domain_unavailable: "Túto doménu nemožno pripojiť. Obráťte sa, prosím, na podporu.",
     domain_not_ready: "Doména zatiaľ nefunguje, preto nemôže byť hlavnou adresou.",
@@ -4599,6 +4602,7 @@ export const sk: Dictionary = {
       theme: "Verzia vzhľadu {{number}}",
       component: "Časť vzhľadu",
       look: "Farby, písma a zaoblenie",
+      home: "Úvodná stránka",
     },
     stopShort: {
       manual: "Zastavené ručne",
@@ -4674,6 +4678,16 @@ export const sk: Dictionary = {
       notEnough: "Experiment sa skončil bez dostatku údajov na rozhodnutie.",
       untrusted: "Návštevníci neboli rozdelení podľa plánu, výsledkom preto nemožno veriť.",
     },
+    home: {
+      section: "Sekcia",
+      at: "{{name}} ({{position}}. sekcia)",
+      how: "Oproti zverejnenej stránke",
+      added: "pridaná",
+      removed: "odobraná",
+      moved: "presunutá",
+      changed: "zmenená",
+      same: "Obe verzie vyzerajú rovnako: zverejnená stránka už zodpovedá tej testovanej.",
+    },
     stopReason: {
       manual: "Zastavené ručne {{date}}.",
       promoted: "Zastavené {{date}} pri zverejnení novej verzie.",
@@ -4697,6 +4711,13 @@ export const sk: Dictionary = {
       promoteLookTitle: "Zverejniť novú podobu pre všetkých?",
       promoteLookBody:
         "Toto bude bežná podoba vášho obchodu. Vrátiť ju môžete v Starších verziách na stránke Farby, písma a zaoblenie.",
+      promoteHome: "Zverejniť pre všetkých",
+      promoteHomeTitle: "Zverejniť novú úvodnú stránku pre všetkých?",
+      promoteHomeChanged:
+        "Zverejnená úvodná stránka sa po príprave testu zmenila. Zverejnením tieto zmeny vrátite späť.",
+      promoteHomeBody:
+        "Nahradí celú úvodnú stránku. Vrátiť ju môžete v Starších verziách na stránke Úvodná stránka.",
+      promoteUnchecked: "Nepodarilo sa overiť, či sa od otvorenia testu niečo zmenilo.",
       promoteStops: "Experiment sa zastaví.",
       componentNote:
         "Táto zmena je priamo vo vzhľade obchodu, preto ju odtiaľto nemožno zverejniť. Ak ju chcete ponechať, upravte vzhľad.",
@@ -4912,6 +4933,10 @@ export const sk: Dictionary = {
       "Táto verzia nezobrazuje tieto sekcie úvodnej stránky: {{sections}}. Ich obsah zostane uložený.",
     onlyHero: "Len hlavný banner",
     wasHidden: "{{name}} (skryté)",
+    test: "Vyskúšať návrh v A/B teste",
+    pageLockedTitle: "Beží A/B test úvodnej stránky",
+    pageLocked:
+      "Zverejniť stránku alebo vrátiť staršiu verziu sa bude dať, keď sa test {{name}} skončí. Návrh môžete ďalej upravovať.",
     themeUnchecked: "Nepodarilo sa overiť, či táto verzia zobrazuje všetky sekcie úvodnej stránky.",
     previewMode: "Čo urobí kliknutie v náhľade",
     edit: "Upraviť",

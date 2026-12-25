@@ -2317,6 +2317,9 @@ export const en = {
       "Somebody else changed the home page in the meantime. Nothing of theirs was replaced, and your text is still here.",
     hero_winner_newer: "The winner of an A/B test went live in the meantime. Nothing was saved.",
     hero_test_running: "An A/B test of the banner is running. Stop it first.",
+    home_test_running: "An A/B test of the home page is running. Stop it first.",
+    home_changed:
+      "The live home page changed after this test was made. Make the test again from your draft:",
     no_live_theme: "The shop has no published theme to show the preview in.",
     domain_unavailable: "This domain cannot be connected. Please contact support.",
     domain_not_ready: "This domain does not work yet, so it cannot be the main address.",
@@ -4607,6 +4610,7 @@ export const en = {
       theme: "Theme version {{number}}",
       component: "Part of the theme",
       look: "Colours, fonts and corners",
+      home: "Home page",
     },
     stopShort: {
       manual: "Stopped by you",
@@ -4682,6 +4686,16 @@ export const en = {
       notEnough: "The experiment stopped before there was enough data for a decision.",
       untrusted: "Visitors were not split as planned, so these results cannot be trusted.",
     },
+    home: {
+      section: "Section",
+      at: "{{name}} (section {{position}})",
+      how: "Compared with the live page",
+      added: "added",
+      removed: "removed",
+      moved: "moved",
+      changed: "changed",
+      same: "Both versions look the same: the live page already matches this one.",
+    },
     stopReason: {
       manual: "Stopped manually on {{date}}.",
       promoted: "Stopped on {{date}} when the new version was published.",
@@ -4705,6 +4719,14 @@ export const en = {
       promoteLookTitle: "Publish the new look for everyone?",
       promoteLookBody:
         "This becomes the normal look of your shop. You can take it back under Earlier versions on the page Colours, fonts and corners.",
+      promoteHome: "Publish it for everyone",
+      promoteHomeTitle: "Publish the new home page for everyone?",
+      promoteHomeChanged:
+        "The live home page changed after this test was made. Publishing takes those changes back.",
+      promoteHomeBody:
+        "It replaces the whole home page. You can take it back under Earlier versions on the page Home page.",
+      promoteUnchecked:
+        "It could not be checked whether anything changed since you opened this test.",
       promoteStops: "The experiment stops.",
       componentNote:
         "This change is part of the theme itself, so it cannot be published from here. Change the theme to keep it.",
@@ -4920,6 +4942,10 @@ export const en = {
       "This version does not show these sections of your home page: {{sections}}. Their content stays saved.",
     onlyHero: "Only the main banner",
     wasHidden: "{{name}} (hidden)",
+    test: "Test this draft",
+    pageLockedTitle: "An A/B test of the home page is running",
+    pageLocked:
+      "Publishing and putting back earlier versions wait until the test {{name}} ends. You can go on editing the draft.",
     themeUnchecked:
       "It could not be checked whether this version shows all sections of your home page.",
     previewMode: "What a click in the preview does",
