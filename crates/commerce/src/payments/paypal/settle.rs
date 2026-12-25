@@ -191,9 +191,8 @@ pub(crate) async fn cancel(
         return Ok(Cancel::Cancelled);
     }
     let order = paypal.read(payment).await?.unwrap_or_default();
-    Ok(match seen(&order) {
-        Seen::Refused => Cancel::Cancelled,
-        Seen::Paid => Cancel::AlreadyPaid {
+    if seen(&order) == Seen::Paid {
+        return Ok(Cancel::AlreadyPaid {
             success: Message {
                 id: payment.to_owned(),
                 kind: "order.captured".into(),
@@ -201,7 +200,13 @@ pub(crate) async fn cancel(
                 livemode: paypal.livemode(),
                 payload: order,
             },
-        },
+        });
+    }
+    let mut tx = platform::db::tenant_tx(db, tenant).await?;
+    apply_order(&mut tx, payment, &order).await?;
+    tx.commit().await?;
+    Ok(match seen(&order) {
+        Seen::Refused => Cancel::Cancelled,
         _ => Cancel::TooLate,
     })
 }
@@ -256,6 +261,9 @@ async fn apply_order(tx: &mut TenantTx, payment: &str, order: &Value) -> Result<
         tracing::error!(attempt = %attempt_id, why, "PayPal took money we did not ask for");
     } else {
         is_final(tx, ProviderKind::Paypal, payment).await?;
+        if outcome == Outcome::Failed {
+            nothing_is_on_its_way(tx, a.order_id).await?;
+        }
     }
     Ok(processed)
 }
@@ -264,7 +272,7 @@ async fn is_on_its_way(tx: &mut TenantTx, a: &Attempt) -> Result<(), Error> {
     let mut order = orders::lock(tx, a.order_id).await?;
     let first = sqlx::query!(
         "UPDATE payment_attempts SET authorized_at = now(), chosen_at = now()
-         WHERE id = $1 AND authorized_at IS NULL AND status = 'pending'",
+         WHERE id = $1 AND authorized_at IS NULL",
         a.id
     )
     .execute(&mut **tx)
@@ -273,6 +281,22 @@ async fn is_on_its_way(tx: &mut TenantTx, a: &Attempt) -> Result<(), Error> {
     if first.rows_affected() == 1 && a.edit_id.is_none() && owes {
         let command = PaymentCommand::Authorize;
         orders::apply_payment(tx, &mut order, command, "paypal").await?;
+    }
+    Ok(())
+}
+
+/// A payment we had given up can be refused too: then the order no longer waits for its money.
+async fn nothing_is_on_its_way(tx: &mut TenantTx, order_id: Uuid) -> Result<(), Error> {
+    let mut order = orders::lock(tx, order_id).await?;
+    let another = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
+               WHERE order_id = $1 AND authorized_at IS NOT NULL AND final_at IS NULL) AS "is!""#,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if order.payment_status == "authorized" && !another {
+        orders::apply_payment(tx, &mut order, PaymentCommand::Fail, "paypal").await?;
     }
     Ok(())
 }
@@ -296,6 +320,8 @@ pub async fn hint(
         r#"UPDATE payment_attempts SET ask_at =
                greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds')
            WHERE method = 'paypal' AND provider_ref = $1 AND final_at IS NULL
+             AND (ask_at IS NULL OR ask_at >
+                  greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds'))
              AND EXISTS (SELECT 1 FROM carrier_accounts
                          WHERE carrier = 'paypal' AND hook_hash = $2)
            RETURNING id, ask_at AS "ask_at!""#,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE payment_attempts SET ask_at =\n               greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds')\n           WHERE method = 'paypal' AND provider_ref = $1 AND final_at IS NULL\n             AND EXISTS (SELECT 1 FROM carrier_accounts\n                         WHERE carrier = 'paypal' AND hook_hash = $2)\n           RETURNING id, ask_at AS \"ask_at!\"",
+  "query": "UPDATE payment_attempts SET ask_at =\n               greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds')\n           WHERE method = 'paypal' AND provider_ref = $1 AND final_at IS NULL\n             AND (ask_at IS NULL OR ask_at >\n                  greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds'))\n             AND EXISTS (SELECT 1 FROM carrier_accounts\n                         WHERE carrier = 'paypal' AND hook_hash = $2)\n           RETURNING id, ask_at AS \"ask_at!\"",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       true
     ]
   },
-  "hash": "de0d7de24ec16261fc8fc91742827ebd74f7e2b527c17620a981557f69d9fcf2"
+  "hash": "92d3751565f9796490c77ac6a420eb09a7b12bcfab31d1525ff09870cd11a704"
 }
