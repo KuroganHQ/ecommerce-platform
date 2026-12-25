@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::common::*;
 use crate::payments;
+use crate::paypal_stand_in::PaypalStub;
 use crate::payu_stand_in::PayuStub;
 use crate::tatrapay_stand_in::TatraStub;
 
@@ -259,6 +260,7 @@ pub(crate) struct Ctx {
     pub(crate) stripe: StripeStub,
     pub(crate) payu: PayuStub,
     pub(crate) tatra: TatraStub,
+    pub(crate) paypal: PaypalStub,
     pub(crate) pay: payments::Ctx,
 }
 
@@ -286,6 +288,7 @@ pub(crate) async fn setup_shop(db: PgPool, slug: &str, stripe_account: &str) -> 
         stripe,
         payu: PayuStub::default(),
         tatra: TatraStub::default(),
+        paypal: PaypalStub::default(),
         pay,
     };
     let mut tx = c.tx().await;
