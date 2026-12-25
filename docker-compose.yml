@@ -353,6 +353,7 @@ services:
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
       PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
@@ -415,6 +416,7 @@ services:
       THEME_BUILDER_URL: http://theme-builder:4020/
       THEME_BUILDER_TOKEN: ${THEME_BUILDER_TOKEN:-local-theme-builder-token-0123456789abcdef}
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
       PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       # WP12: Stripe for refunds a crash left unsubmitted (same settings as the api).
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

@@ -45,9 +45,16 @@ const WHEN_IT_SELLS: Record<string, string> = {
   offDesc: "open_offDesc",
 };
 
+const EACH_PROVIDERS_OWN = ["result_passed", "result_refused", "advice_refused"];
+
 export const say = (m: Module, key: string, params?: Record<string, string>) => {
+  if (m.group !== "payment") return t(`modules.${key}` as TextKey, params);
+  if (EACH_PROVIDERS_OWN.includes(key)) {
+    const own = m.check?.part === "BANK_TRANSFER" ? key.replace("refused", "no_transfers") : key;
+    return t(`modules.${m.key}_${own}` as TextKey, params);
+  }
   const said = (sells(m) && WHEN_IT_SELLS[key]) || key;
-  return t((m.group === "payment" ? `modules.pay_${said}` : `modules.${key}`) as TextKey, params);
+  return t(`modules.pay_${said}` as TextKey, params);
 };
 
 export function badges(m: Module): { tone: Tone; label: string }[] {

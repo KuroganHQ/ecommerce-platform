@@ -212,6 +212,8 @@ export interface Sentence {
   detail: string | undefined;
 }
 
+const PAYMENT_PROVIDERS = ["payu", "tatrapay"];
+
 function deed(e: Entry): string | undefined {
   const diff = fields(e.diff);
   const kind = fields(diff?.after ?? diff?.before)?.kind ?? e.record?.page_kind;
@@ -221,7 +223,7 @@ function deed(e: Entry): string | undefined {
     ["updated", "removed", "switched_on", "switched_off"],
     e.action.replace("carrier_account.", ""),
   );
-  if (step && e.entity === "carrier_account" && e.entity_id === "payu")
+  if (step && e.entity === "carrier_account" && PAYMENT_PROVIDERS.includes(e.entity_id ?? ""))
     return t(`audit.didProvider.${step}`);
   return t(`audit.did.${e.action}`);
 }

@@ -168,6 +168,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
                     reqwest::Client::new(),
                 )),
                 payu: None,
+                tatrapay: None,
                 secrets: None,
             },
             packeta: None,

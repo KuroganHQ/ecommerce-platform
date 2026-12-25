@@ -675,6 +675,9 @@ pub struct PaymentsConfig {
     pub payu_api_url: Url,
     /// `PAYU_NOTIFY_URL`: the public address of `/webhooks/payu`. Unset: nobody can pay with PayU.
     pub payu_notify_url: Option<Url>,
+    /// `TATRAPAY_API_URL`: TatraPayPlus of Tatra banka
+    /// (`https://api.tatrabanka.sk/tatrapayplus/production`, the local mock in compose).
+    pub tatrapay_api_url: Url,
 }
 
 impl PaymentsConfig {
@@ -693,6 +696,10 @@ impl PaymentsConfig {
         };
         let fio_api_url = or("FIO_API_URL", "https://fioapi.fio.cz/")?;
         let payu_api_url = or("PAYU_API_URL", "https://secure.payu.com/")?;
+        let tatrapay_api_url = or(
+            "TATRAPAY_API_URL",
+            "https://api.tatrabanka.sk/tatrapayplus/production",
+        )?;
         let payu_notify_url = match get(lookup, "PAYU_NOTIFY_URL") {
             Some(_) => Some(url(lookup, "PAYU_NOTIFY_URL")?),
             None => None,
@@ -759,6 +766,7 @@ impl PaymentsConfig {
             fio_api_url,
             payu_api_url,
             payu_notify_url,
+            tatrapay_api_url,
         })
     }
 }
@@ -843,6 +851,10 @@ mod tests {
         assert_eq!(none.fio_api_url.as_str(), "https://fioapi.fio.cz/");
         assert_eq!(none.payu_api_url.as_str(), "https://secure.payu.com/");
         assert_eq!(none.payu_notify_url, None, "nobody can pay with PayU");
+        assert_eq!(
+            none.tatrapay_api_url.as_str(),
+            "https://api.tatrabanka.sk/tatrapayplus/production"
+        );
         for (address, env, starts) in [
             ("https://api.shop.example/webhooks/payu", AppEnv::Prod, true),
             ("http://api.shop.example/webhooks/payu", AppEnv::Prod, false),

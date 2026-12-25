@@ -24,6 +24,7 @@ pub mod provider;
 pub mod qr;
 pub mod statements;
 pub mod stripe;
+pub mod tatrapay;
 
 pub use deadline::expire_due;
 
@@ -129,6 +130,7 @@ pub struct Payments {
     /// Stripe Connect (real, or stripe-mock + simulator locally).
     pub stripe: Option<stripe::Stripe>,
     pub payu: Option<payu::PayU>,
+    pub tatrapay: Option<tatrapay::TatraPay>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -139,6 +141,7 @@ impl std::fmt::Debug for Payments {
             .field("fake", &self.fake)
             .field("stripe", &self.stripe)
             .field("payu", &self.payu)
+            .field("tatrapay", &self.tatrapay)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
