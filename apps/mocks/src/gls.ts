@@ -118,6 +118,8 @@ async function call(c: Context, method: string) {
   if (!COUNTRIES.includes(c.req.param("country") ?? "")) return c.text("Unknown host", 404);
   if (body.Username !== USERNAME || JSON.stringify(body.Password) !== JSON.stringify(PASSWORD))
     return c.text("Unauthorized", 401);
+  if (method === "GetDeliveryPoints" && !filled(body.CountryIsoCode))
+    return c.text("CountryIsoCode is required", 400);
   const now = next.get(method);
   next.delete(method);
   if (now?.error) return c.json(refusal(method, now.error));
