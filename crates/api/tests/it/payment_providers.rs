@@ -45,9 +45,11 @@ impl StandIn {
     }
 
     fn all() -> impl Iterator<Item = (&'static str, Self)> {
-        MethodKind::ALL
-            .into_iter()
-            .filter_map(|m| Some((m.as_str(), Self::of(m)?)))
+        MethodKind::ALL.into_iter().filter_map(|m| {
+            let stand_in = Self::of(m);
+            assert_eq!(stand_in.is_some(), m.provider().is_some(), "{m:?}");
+            Some((m.as_str(), stand_in?))
+        })
     }
 
     fn answers_refunds_with(self, c: &Ctx, answer: &'static str) {
