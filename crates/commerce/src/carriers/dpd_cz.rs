@@ -15,7 +15,7 @@ use super::{
     ShipmentRequest, TIMEOUT, Tracked,
 };
 use crate::money::Currency;
-use crate::shipping::Carrier;
+use crate::shipping::{Carrier, PointList};
 
 const NAME: &str = "DPD";
 const API_KEY: &str = "api_key";
@@ -23,7 +23,6 @@ const CUSTOMER: &str = "customer_number";
 const ADDRESS: &str = "address_id";
 /// DPD cuts a longer line of the recipient on its PDF label.
 const PRINTED: usize = 31;
-const MAX_WEIGHT_G: i64 = 31_500;
 
 const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field {
     Field {
@@ -39,7 +38,7 @@ const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field
 
 pub(crate) const MODULE: Module = Module {
     key: "dpd_cz",
-    services: &[Carrier::DpdCzAddress],
+    services: &[Carrier::DpdCzAddress, Carrier::DpdCzPoint],
     countries: &["CZ", "SK"],
     currencies: &[Currency::Czk, Currency::Eur],
     fields: &[
@@ -286,6 +285,7 @@ fn cash(req: &ShipmentRequest, minor: i64) -> Result<Value, Error> {
         return Err(told("cod_currency_refused", &detail));
     }
     let (amount, max, words) = match currency {
+        "EUR" if req.pickup_point.is_some() => (minor, 100_000, "1\u{a0}000 EUR"),
         "EUR" => (minor, 250_000, "2\u{a0}500 EUR"),
         _ => ((minor + 50) / 100 * 100, 5_000_000, "50\u{a0}000 CZK"),
     };
@@ -324,9 +324,14 @@ pub(crate) async fn announce(
     if !MODULE.countries.contains(&req.country.as_str()) {
         return Err(super::rejected(NAME, "delivers to Czechia and Slovakia"));
     }
-    if req.weight_g > MAX_WEIGHT_G {
+    let point = req.pickup_point.as_ref();
+    let (max, words) = match point {
+        Some(_) => (20_000, "20\u{a0}000 g"),
+        None => (31_500, "31\u{a0}500 g"),
+    };
+    if req.weight_g > max {
         let detail = "too heavy for DPD";
-        return Err(limit("parcel_too_heavy", detail, "31\u{a0}500 g"));
+        return Err(limit("parcel_too_heavy", detail, words));
     }
     let name = req.company.as_deref().unwrap_or(&req.recipient_name);
     let words: Vec<_> = name.split_whitespace().collect();
@@ -343,6 +348,9 @@ pub(crate) async fn announce(
         info["contact"]["phone"] = json!(phone);
     }
     let mut services = json!({ "notification": true });
+    if let Some(point) = point {
+        services["pickupPoint"] = json!(point.id);
+    }
     if let Some(minor) = req.cod_minor {
         services["cashOnDelivery"] = cash(req, minor)?;
     }
@@ -358,6 +366,9 @@ pub(crate) async fn announce(
         }],
         "services": services,
     }]);
+    if let Some(point) = point {
+        c.refuse_closed(NAME, PointList::DpdCz, point).await?;
+    }
     let answer = send(c, s, "v1/shipments", Some(&body), 256 * 1024)
         .await?
         .map_err(|problem| refusal(&problem))?;

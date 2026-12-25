@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 use tracing::instrument::WithSubscriber;
 
 use crate::common::*;
-use crate::manual_orders;
+use crate::{dpd_cz_points, gls_points, manual_orders};
 
 const KEY: &str = "good-key-0123456789";
 const STILL_VALID: &str = "cancelled_label_still_valid";
@@ -757,4 +757,82 @@ async fn a_parcel_brought_back_to_the_shop_is_told_once_and_never_delivered(db: 
         let told = events.filter(|e| e["kind"] == "carrier_exception").count();
         assert_eq!(told, 1, "{detail}");
     }
+}
+
+impl Ctx {
+    async fn order_to_a_point(&mut self) -> (dpd_cz_points::Points, String, String) {
+        let points = dpd_cz_points::Points::start().await;
+        let carriers = self.phone.s.carriers.take().unwrap();
+        self.phone.s.carriers = Some(points.listed_in(carriers));
+        let method = json!({"market_id": self.phone.shop.cz, "carrier": "dpd_cz_point",
+                            "name_i18n": {"cs": "DPD Pickup"}, "price_minor": 7900,
+                            "cod_allowed": true});
+        let method = self
+            .ok(Call::post("/admin/v1/shipping-methods", method).key("point"))
+            .await;
+        let mut order = self.phone.order("cod");
+        order["shipping"] = json!({"method_id": method["id"],
+                                   "pickup_point": gls_points::chosen(dpd_cz_points::SHOP)});
+        let (status, body) = self.place(&order, "point").await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let id = body["order_id"].as_str().unwrap().to_owned();
+        let path = format!("/admin/v1/orders/{id}/shipment");
+        (points, id, path)
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_label_to_a_point_has_its_id_the_customer_and_lower_limits(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (_points, _, path) = c.order_to_a_point().await;
+    let heavy = c
+        .admin(Call::post(&path, json!({"weight_g": 20_001})))
+        .await;
+    assert_eq!(code(&heavy), (422, "parcel_too_heavy"));
+    assert_eq!(heavy.1["field"], "20\u{a0}000 g");
+    c.run(
+        "UPDATE orders SET currency = 'EUR', total_minor = 100001,
+             pickup_point = pickup_point || '{\"country\": \"SK\", \"id\": \"SK90001\"}'",
+    )
+    .await;
+    c.run("UPDATE order_addresses SET country = 'SK'").await;
+    let dear = c.label(&path).await;
+    assert_eq!(code(&dear), (422, "cod_over_limit"), "{}", dear.1);
+    assert_eq!(dear.1["field"], "1\u{a0}000 EUR");
+    assert!(c.sent("create").is_empty());
+
+    c.run("UPDATE orders SET total_minor = 100000").await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let sent = &c.sent("create")[0][0];
+    let services = &sent["services"];
+    assert_eq!(
+        (&services["pickupPoint"], &services["notification"]),
+        (&json!(dpd_cz_points::SLOVAK), &json!(true))
+    );
+    assert_eq!(services["cashOnDelivery"]["amountCents"], 100_000);
+    assert_eq!(sent["receiver"]["info"]["name1"], "Jana Nováková");
+    assert_eq!(
+        sent["receiver"]["address"]["street"], "Dlouhá 12",
+        "the customer's own"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (points, id, path) = c.order_to_a_point().await;
+    points.closes(dpd_cz_points::SHOP);
+    let closed = c.label(&path).await;
+    let named = "Vzorové květinářství, Vzorová 67/3, Praha";
+    assert_eq!(about_parcel(&closed), ("pickup_point_closed", named));
+    let many = c.many(&id).await;
+    assert_eq!(
+        [&many["code"], &many["field"]],
+        ["pickup_point_closed", named]
+    );
+    assert!(c.sent("create").is_empty());
+    points.fails();
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "DPD decides: {}", made.1);
 }

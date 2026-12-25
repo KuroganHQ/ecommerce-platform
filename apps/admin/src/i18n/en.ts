@@ -793,6 +793,7 @@ export const en = {
     inpost_address: "InPost – home delivery",
     dpd_cz_address: "DPD – home delivery",
     gls_point: "GLS – pickup point or box",
+    dpd_cz_point: "DPD – pickup point or box",
     personal_pickup: "Personal pickup",
   },
   payments: {
@@ -5267,6 +5268,8 @@ export const en = {
       cod: "The order is confirmed at once.",
     },
     noPayment: "The shop offers no payment method for this order.",
+    codDpdBox:
+      "At a DPD box the customer pays online: DPD sends them a link and the box opens after they pay.",
     codLater: "Cash on delivery appears with a shipping method that allows it.",
     summary: "Summary",
     vatRate: "Of which VAT {{rate}}%",
@@ -5583,7 +5586,7 @@ export const en = {
       "The measures we send to InPost for every parcel. InPost takes the sender from your account.",
     dpd_cz_name: "DPD",
     dpd_cz_about:
-      "Delivery to an address in Czechia and Slovakia. You need a contract with DPD in Czechia, a Slovak contract does not work yet. Arrange the courier pickup directly with DPD. DPD cannot cancel a printed label. We have not tried it with a real DPD account yet. Cash on delivery works up to 50,000 CZK in Czechia and 2,500 EUR in Slovakia, DPD sends it to the account in your cash on delivery form. A parcel can weigh at most 31.5 kg.",
+      "Delivery to an address, a pickup point or a box in Czechia and Slovakia. You need a contract with DPD in Czechia, a Slovak contract does not work yet. Arrange the courier pickup directly with DPD. DPD cannot cancel a printed label. We have not tried it with a real DPD account yet. Cash on delivery works up to 50,000\u00a0CZK in Czechia and 2,500\u00a0EUR in Slovakia, DPD sends it to the account in your cash on delivery form. A parcel can weigh at most 31.5\u00a0kg. To a pickup point or a box it can weigh at most 20\u00a0kg, and cash on delivery there works only up to 1,000\u00a0EUR in Slovakia.",
     dpd_cz_api_key_label: "API key",
     dpd_cz_api_key_help:
       "DPD support sends it to you, write to mojedpd@dpd.cz. You get two keys, enter the one for production here.",

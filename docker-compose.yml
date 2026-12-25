@@ -355,6 +355,7 @@ services:
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
       PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
+      DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.

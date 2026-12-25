@@ -53,7 +53,7 @@ use crate::orders::{self, MethodSnapshot, OrderView, PickupPoint};
 use crate::payments::{self, MethodKind, Payments};
 use crate::pricing::cart::{CartInput, ChargeKind, PricedCart, price_cart};
 use crate::promotions::coupons;
-use crate::shipping::{self, Carrier, Pickup, ShippingMethod};
+use crate::shipping::{self, Carrier, PointList, ShippingMethod};
 use crate::staff::normalize_email;
 use crate::storefront::{self, Context, PlatformLink, messages};
 use crate::tax;
@@ -533,7 +533,7 @@ pub async fn set_shipping(
             Some(PointCheck::Listed(listed)) => listed.clone(),
             Some(PointCheck::Country(_)) | None => clean_pickup(p)?,
         };
-        if method.carrier.pickup() == Pickup::GlsList {
+        if method.carrier.point_list().is_some() {
             p.takes_cash.get_or_insert(false);
         }
         if !ship_to_countries(tx, ctx).await?.contains(&p.country) {
@@ -623,7 +623,7 @@ pub async fn check_point_search(
     ctx: &Context,
     method_id: Uuid,
     country: &str,
-) -> Result<(), Error> {
+) -> Result<PointList, Error> {
     let method = offered_method(tx, ctx, method_id, Some(country), None)
         .await?
         .ok_or_else(|| {
@@ -632,12 +632,12 @@ pub async fn check_point_search(
                 "this shipping method is not offered",
             )
         })?;
-    if method.carrier.pickup() != Pickup::GlsList {
-        return Err(invalid(
+    let list = method.carrier.point_list().ok_or_else(|| {
+        invalid(
             "no_point_list",
             "this shipping method has no list of pickup points",
-        ));
-    }
+        )
+    })?;
     if !ship_to_countries(tx, ctx)
         .await?
         .iter()
@@ -648,19 +648,18 @@ pub async fn check_point_search(
             "the market does not ship to this country",
         ));
     }
-    Ok(())
+    Ok(list)
 }
 
 pub async fn listed_point(
     tx: &mut TenantTx,
     ctx: &Context,
     cart_id: Uuid,
-) -> Result<Option<PickupPoint>, Error> {
+) -> Result<Option<(PointList, PickupPoint)>, Error> {
     let st = state(tx, cart_id).await?;
     let method = selected_shipping(tx, ctx, &st).await?;
-    Ok(st
-        .pickup_point
-        .filter(|_| method.is_some_and(|m| m.carrier.pickup() == Pickup::GlsList)))
+    let list = method.and_then(|m| m.carrier.point_list());
+    Ok(list.zip(st.pickup_point))
 }
 
 pub async fn refresh_point_keeping_version(
@@ -928,7 +927,7 @@ pub async fn view(
                 cod_allowed: m.cod_allowed,
                 cod_fee: ctx.money(c.fee(m.cod_fee_minor)?),
                 needs_pickup_point: m.carrier.needs_pickup_point(),
-                has_point_list: m.carrier.pickup() == Pickup::GlsList,
+                has_point_list: m.carrier.point_list().is_some(),
             })
         })
         .collect::<Result<_, Error>>()?;

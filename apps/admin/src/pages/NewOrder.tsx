@@ -235,6 +235,13 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   const pickup = () => methods().find((m) => m.id === draft.method_id && m.needs_pickup_point);
   const pointList = () => (pickup()?.has_point_list ? pickup() : undefined);
   const pointMap = () => (pickup() && !pointList() ? checkout()?.packeta : undefined);
+  const paymentHint = (kind: Schemas["MethodKind"]) => {
+    if (kind === "fake") return undefined;
+    const hint = t(`newOrder.paymentHint.${kind}`);
+    return kind === "cod" && pointList()?.carrier === "dpd_cz_point"
+      ? `${hint} ${t("newOrder.codDpdBox")}`
+      : hint;
+  };
   const payments = () => (checkout()?.payment_methods ?? []).filter((p) => p.selectable);
   const settled = () => !preview.isFetching && JSON.stringify(input()) === JSON.stringify(asked());
 
@@ -561,7 +568,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                         option()?.name,
                         option()?.fee.amount_minor ? option()?.fee : null,
                       )}
-                      description={kind === "fake" ? undefined : t(`newOrder.paymentHint.${kind}`)}
+                      description={paymentHint(kind)}
                       onChange={() => {
                         setDropped("");
                         choose({ payment: kind });

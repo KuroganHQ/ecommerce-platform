@@ -29,8 +29,8 @@ use crate::content::legal::LegalEntity;
 use crate::modules::accounts::{self, refused};
 use crate::money::Currency;
 use crate::orders::PickupPoint;
-use crate::pickup_points::{PickupPoints, Timing};
-use crate::shipping;
+use crate::pickup_points::{Lookup, PickupPoints, Timing};
+use crate::shipping::{self, PointList};
 
 /// Per carrier API call.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -227,6 +227,7 @@ pub struct Carriers {
     pub inpost_url: String,
     pub dpd_cz_url: String,
     pub gls_points: Option<PickupPoints>,
+    pub dpd_cz_points: Option<PickupPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -271,9 +272,42 @@ impl Carriers {
             inpost_url: inpost_url.trim_end_matches('/').to_owned(),
             dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
             gls_points: None,
+            dpd_cz_points: None,
             secrets,
             ppl_tokens: Arc::default(),
         })
+    }
+
+    pub fn points(&self, list: PointList) -> Option<&PickupPoints> {
+        match list {
+            PointList::Gls => self.gls_points.as_ref(),
+            PointList::DpdCz => self.dpd_cz_points.as_ref(),
+        }
+    }
+
+    pub(crate) async fn refuse_closed(
+        &self,
+        name: &str,
+        list: PointList,
+        point: &PickupPoint,
+    ) -> Result<(), Error> {
+        let Some(points) = self.points(list) else {
+            return Ok(());
+        };
+        if points.find(&point.country, &point.id).await != Lookup::Gone {
+            return Ok(());
+        }
+        let which = format!("{}, {}, {}", point.name, point.street, point.city);
+        Err(Error::Field {
+            code: "pickup_point_closed",
+            detail: format!("{name}: this pickup point no longer takes parcels"),
+            field: which.chars().take(150).collect(),
+        })
+    }
+
+    pub fn with_dpd_cz_points(mut self, url: &str, timing: Timing) -> Self {
+        self.dpd_cz_points = Some(PickupPoints::dpd_cz(&self.http, url, timing));
+        self
     }
 
     pub fn with_gls_points(mut self, url: &str, timing: Timing) -> Self {

@@ -88,6 +88,7 @@
   "checkout.back_to_shop": "Späť do obchodu",
   "checkout.billing_address": "Fakturačná adresa",
   "checkout.changed": "Košík alebo ceny sa medzitým zmenili. Skontrolujte zhrnutie a objednajte znova.",
+  "checkout.cod_dpd_box": "V boxe DPD zaplatíte online: DPD vám pošle odkaz a box sa otvorí po zaplatení.",
   "checkout.cod_needs_shipping": "Len s dopravou, ktorá umožňuje dobierku.",
   "checkout.confirmation_to": "Potvrdenie pošleme na {email}",
   "checkout.contact": "Kontakt",

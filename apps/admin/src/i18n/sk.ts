@@ -796,6 +796,7 @@ export const sk: Dictionary = {
     inpost_address: "InPost – kuriér na adresu",
     dpd_cz_address: "DPD – kuriér na adresu",
     gls_point: "GLS – výdajné miesto alebo box",
+    dpd_cz_point: "DPD – výdajné miesto alebo box",
     personal_pickup: "Osobný odber",
   },
   payments: {
@@ -5256,6 +5257,8 @@ export const sk: Dictionary = {
       cod: "Objednávka sa hneď potvrdí.",
     },
     noPayment: "Pre túto objednávku obchod nemá žiadnu platbu.",
+    codDpdBox:
+      "V boxe DPD zákazník zaplatí online: DPD mu pošle odkaz a box sa otvorí po zaplatení.",
     codLater: "Dobierka sa ponúkne pri doprave, ktorá ju umožňuje.",
     summary: "Súhrn",
     vatRate: "Z toho DPH {{rate}} %",
@@ -5571,7 +5574,7 @@ export const sk: Dictionary = {
       "Rozmery, ktoré InPostu pošleme pri každom balíku. Odosielateľa si InPost vezme z vášho účtu.",
     dpd_cz_name: "DPD",
     dpd_cz_about:
-      "Doručenie na adresu v Česku a na Slovensku. Potrebujete zmluvu s DPD v Česku, so slovenskou zmluvou to zatiaľ nefunguje. Zvoz si dohodnite priamo s DPD. Vytlačený štítok DPD zrušiť nevie. So skutočným účtom DPD sme to zatiaľ neskúšali. Dobierka ide do 50 000 Kč v Česku a do 2 500 EUR na Slovensku, DPD ju posiela na účet z vášho formulára pre dobierku. Balík smie vážiť najviac 31,5 kg.",
+      "Doručenie na adresu, na výdajné miesto a do boxu v Česku a na Slovensku. Potrebujete zmluvu s DPD v Česku, so slovenskou zmluvou to zatiaľ nefunguje. Zvoz si dohodnite priamo s DPD. Vytlačený štítok DPD zrušiť nevie. So skutočným účtom DPD sme to zatiaľ neskúšali. Dobierka ide do 50\u00a0000\u00a0Kč v Česku a do 2\u00a0500\u00a0EUR na Slovensku, DPD ju posiela na účet z vášho formulára pre dobierku. Balík smie vážiť najviac 31,5\u00a0kg. Na výdajné miesto a do boxu smie vážiť najviac 20\u00a0kg a dobierka tam na Slovensku ide len do 1\u00a0000\u00a0EUR.",
     dpd_cz_api_key_label: "Kľúč API",
     dpd_cz_api_key_help:
       "Pošle vám ho podpora DPD, napíšte na mojedpd@dpd.cz. Kľúče dostanete dva, sem patrí ten pre ostrú prevádzku.",

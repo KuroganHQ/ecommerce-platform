@@ -7290,7 +7290,7 @@ export interface components {
             refund?: components["schemas"]["RefundOutcome"] | null;
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "dpd_cz_address" | "gls_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
         /** @enum {string} */
         CarrierKind: "packeta" | "ppl" | "gls" | "inpost" | "dpd_cz";
         CarrierMark: {

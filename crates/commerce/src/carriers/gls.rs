@@ -13,8 +13,7 @@ use super::{
     ShipmentRequest, TIMEOUT, Tracked,
 };
 use crate::money::Currency;
-use crate::pickup_points::Lookup;
-use crate::shipping::Carrier;
+use crate::shipping::{Carrier, PointList};
 
 const NAME: &str = "GLS";
 const COUNTRY: &str = "country";
@@ -268,15 +267,8 @@ pub(crate) async fn announce(
         return Err(super::rejected(NAME, detail));
     }
     let point = req.pickup_point.as_ref();
-    if let (Some(point), Some(points)) = (point, &c.gls_points)
-        && points.find(&point.country, &point.id).await == Lookup::Gone
-    {
-        let which = format!("{}, {}, {}", point.name, point.street, point.city);
-        return Err(Error::Field {
-            code: "pickup_point_closed",
-            detail: "GLS: this pickup point no longer takes parcels".into(),
-            field: which.chars().take(150).collect(),
-        });
+    if let Some(point) = point {
+        c.refuse_closed(NAME, PointList::Gls, point).await?;
     }
     let to = match point {
         Some(p) => [&p.street, &p.city, &p.zip, &p.country],

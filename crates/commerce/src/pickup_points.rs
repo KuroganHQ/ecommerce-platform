@@ -1,10 +1,12 @@
+mod dpd_cz;
+mod gls;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use platform::Error;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
-use serde_json::value::RawValue;
 use tokio::sync::{Mutex, watch};
 use utoipa::ToSchema;
 
@@ -13,10 +15,8 @@ use crate::checkout::clean_pickup;
 use crate::markets::invalid;
 use crate::orders::PickupPoint;
 
-const NAME: &str = "GLS";
-const COUNTRIES: [&str; 3] = ["CZ", "SK", "HU"];
-const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 const SHOWN: usize = 20;
+const ONE_POINT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -83,25 +83,76 @@ impl Default for Timing {
     }
 }
 
+impl Timing {
+    /// DPD renews its list once a day, and the Czech one has 20 MB.
+    pub fn dpd_cz() -> Self {
+        Self {
+            renew_after: Duration::from_secs(6 * 60 * 60),
+            timeout: Duration::from_secs(30),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Format {
+    Gls,
+    DpdCz,
+}
+
+impl Format {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Gls => "GLS",
+            Self::DpdCz => "DPD",
+        }
+    }
+
+    fn max_bytes(self) -> usize {
+        match self {
+            Self::Gls => 16 * 1024 * 1024,
+            Self::DpdCz => 32 * 1024 * 1024,
+        }
+    }
+
+    /// The records of a list; one that cannot be read is `None`.
+    fn records(self, body: &[u8]) -> Option<Vec<Option<Record>>> {
+        match self {
+            Self::Gls => gls::records(body),
+            Self::DpdCz => dpd_cz::records(body),
+        }
+    }
+}
+
+/// A point as a carrier lists it.
+struct Record {
+    place: PickupPoint,
+    kind: PointKind,
+    /// A day, then the times it opens and closes.
+    hours: Vec<Value>,
+    takes_parcels: bool,
+}
+
 #[derive(Clone)]
 pub struct PickupPoints {
-    sources: [Arc<Source>; COUNTRIES.len()],
+    sources: Vec<Arc<Source>>,
 }
 
 impl PickupPoints {
     /// `url` has `COUNTRY` where the country goes.
     pub fn new(http: &reqwest::Client, url: &str, timing: Timing) -> Self {
+        let url = |country: &str| url.replace("COUNTRY", &country.to_ascii_lowercase());
+        let source = |country| Source::new(http, Format::Gls, country, url(country), timing);
         Self {
-            sources: COUNTRIES.map(|country| {
-                Arc::new(Source {
-                    country,
-                    http: http.clone(),
-                    url: url.replace("COUNTRY", &country.to_ascii_lowercase()),
-                    timing,
-                    held: watch::Sender::default(),
-                    last_failure: Arc::default(),
-                })
-            }),
+            sources: ["CZ", "SK", "HU"].map(source).into(),
+        }
+    }
+
+    /// `url` is the base of DPD Czechia's points API, which lists both countries.
+    pub fn dpd_cz(http: &reqwest::Client, url: &str, timing: Timing) -> Self {
+        let source = |country| Source::new(http, Format::DpdCz, country, url.to_owned(), timing);
+        Self {
+            sources: ["CZ", "SK"].map(source).into(),
         }
     }
 
@@ -133,6 +184,15 @@ impl PickupPoints {
             return Lookup::Gone;
         };
         let known = source.held().and_then(|list| list.point(id));
+        if let Format::DpdCz = source.format {
+            return match source.ask_for_one(id).await {
+                Ok(found) => found.map_or(Lookup::Gone, Lookup::Known),
+                Err(error) => {
+                    tracing::warn!(country, %error, "pickup point not checked");
+                    known.map_or(Lookup::Unchecked, Lookup::Known)
+                }
+            };
+        }
         let max_age = if known.is_some() {
             source.timing.renew_after
         } else {
@@ -146,6 +206,7 @@ impl PickupPoints {
 }
 
 struct Source {
+    format: Format,
     country: &'static str,
     http: reqwest::Client,
     url: String,
@@ -155,6 +216,24 @@ struct Source {
 }
 
 impl Source {
+    fn new(
+        http: &reqwest::Client,
+        format: Format,
+        country: &'static str,
+        url: String,
+        timing: Timing,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            format,
+            country,
+            http: http.clone(),
+            url,
+            timing,
+            held: watch::Sender::default(),
+            last_failure: Arc::default(),
+        })
+    }
+
     fn held(&self) -> Option<Arc<List>> {
         self.held.borrow().clone()
     }
@@ -196,29 +275,46 @@ impl Source {
         drop(self.last_failure.lock().await);
         self.held()
             .filter(young)
-            .ok_or_else(|| unavailable(NAME, "the list of points did not load"))
+            .ok_or_else(|| unavailable(self.format.name(), "the list of points did not load"))
+    }
+
+    async fn answer(
+        &self,
+        ask: reqwest::RequestBuilder,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        let name = self.format.name();
+        let answer = ask.timeout(timeout).send().await;
+        let answer = answer.map_err(|e| unavailable(name, e))?;
+        if !answer.status().is_success() {
+            return Err(unavailable(name, format!("HTTP {}", answer.status())));
+        }
+        read_capped(name, answer, self.format.max_bytes()).await
+    }
+
+    async fn ask_for_one(&self, id: &str) -> Result<Option<ListedPoint>, Error> {
+        let ask = dpd_cz::one(&self.http, &self.url, id);
+        let body = self.answer(ask, ONE_POINT_TIMEOUT).await?;
+        let record = dpd_cz::record(&body)
+            .ok_or_else(|| unavailable(self.format.name(), "unexpected answer"))?;
+        Ok(record
+            .filter(|r| r.takes_parcels)
+            .and_then(|r| Entry::new(r, self.country))
+            .map(|entry| entry.point))
     }
 
     async fn load(&self) -> Result<List, Error> {
-        let answer = self
-            .http
-            .get(&self.url)
-            .timeout(self.timing.timeout)
-            .send()
-            .await
-            .map_err(|e| unavailable(NAME, e))?;
-        if !answer.status().is_success() {
-            return Err(unavailable(NAME, format!("HTTP {}", answer.status())));
-        }
-        let body = read_capped(NAME, answer, MAX_FILE_BYTES).await?;
-        let file: File<'_> =
-            serde_json::from_slice(&body).map_err(|_| unavailable(NAME, "unexpected file"))?;
-        let all = file.items.len();
-        let (open, closed): (Vec<Record>, Vec<Record>) = file
-            .items
-            .into_iter()
-            .filter_map(|item| serde_json::from_str(item.get()).ok())
-            .partition(Record::takes_parcels);
+        let ask = match self.format {
+            Format::Gls => self.http.get(&self.url),
+            Format::DpdCz => dpd_cz::list(&self.http, &self.url, self.country),
+        };
+        let body = self.answer(ask, self.timing.timeout).await?;
+        let name = self.format.name();
+        let records = self.format.records(&body);
+        let records = records.ok_or_else(|| unavailable(name, "unexpected file"))?;
+        let all = records.len();
+        let (open, closed): (Vec<Record>, Vec<Record>) =
+            records.into_iter().flatten().partition(|r| r.takes_parcels);
         let entries: Vec<Entry> = open
             .into_iter()
             .filter_map(|record| Entry::new(record, self.country))
@@ -226,9 +322,10 @@ impl Source {
         let held = self.held().map_or(0, |list| list.entries.len());
         if entries.is_empty() || entries.len() * 2 < held {
             let detail = format!("{} points instead of {held}", entries.len());
-            return Err(unavailable(NAME, detail));
+            return Err(unavailable(name, detail));
         }
         tracing::info!(
+            carrier = name,
             country = self.country,
             points = entries.len(),
             closed = closed.len(),
@@ -242,54 +339,6 @@ impl Source {
     }
 }
 
-#[derive(Deserialize)]
-struct File<'a> {
-    #[serde(borrow)]
-    items: Vec<&'a RawValue>,
-}
-
-#[derive(Deserialize)]
-struct Record {
-    id: String,
-    name: String,
-    contact: Contact,
-    #[serde(default)]
-    hours: Vec<Value>,
-    features: Vec<String>,
-    #[serde(rename = "type")]
-    kind: RecordKind,
-    #[serde(rename = "lockerSaturation")]
-    saturation: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Contact {
-    #[serde(rename = "countryCode")]
-    country: String,
-    #[serde(rename = "postalCode")]
-    zip: String,
-    city: String,
-    address: String,
-}
-
-#[derive(Deserialize)]
-enum RecordKind {
-    #[serde(rename = "parcel-shop")]
-    Shop,
-    #[serde(rename = "parcel-locker")]
-    Box,
-}
-
-impl Record {
-    fn has(&self, feature: &str) -> bool {
-        self.features.iter().any(|f| f == feature)
-    }
-
-    fn takes_parcels(&self) -> bool {
-        self.has("delivery") && self.saturation.as_deref() != Some("outOfOrder")
-    }
-}
-
 struct Entry {
     point: ListedPoint,
     town: Vec<String>,
@@ -298,19 +347,11 @@ struct Entry {
 
 impl Entry {
     fn new(record: Record, country: &str) -> Option<Self> {
-        let takes_cash = record.has("acceptsCash");
-        let mut place = clean_pickup(&PickupPoint {
-            id: record.id,
-            name: record.name,
-            street: record.contact.address,
-            city: record.contact.city,
-            zip: record.contact.zip.replace(' ', ""),
-            country: record.contact.country,
-            takes_cash: None,
-        })
-        .ok()
-        .filter(|place| place.country == country)?;
-        place.takes_cash = Some(takes_cash);
+        let takes_cash = record.place.takes_cash;
+        let mut place = clean_pickup(&record.place)
+            .ok()
+            .filter(|place| place.country == country)?;
+        place.takes_cash = takes_cash;
         let town = words(&place.city);
         let mut all = town.clone();
         all.extend(words(&place.name));
@@ -321,10 +362,7 @@ impl Entry {
             words: all,
             point: ListedPoint {
                 place,
-                kind: match record.kind {
-                    RecordKind::Shop => PointKind::Shop,
-                    RecordKind::Box => PointKind::Box,
-                },
+                kind: record.kind,
                 hours: opening_hours(&record.hours),
             },
         })

@@ -129,7 +129,7 @@ pub(crate) struct Ctx {
     pub(crate) gls: Gls,
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let mut phone = manual_orders::setup(db).await;
     let gls = Gls::start().await;
@@ -160,7 +160,7 @@ async fn setup(db: PgPool) -> Ctx {
     }
 }
 
-fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
+pub(crate) fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
     let code = answer.1["code"].as_str().unwrap_or_default();
     (answer.0.as_u16(), code)
 }
@@ -181,12 +181,12 @@ impl Ctx {
         (status, body)
     }
 
-    async fn put(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn put(&self, cart: &str, step: &str, body: Value) -> (StatusCode, Value) {
         let path = format!("/storefront/v1/checkout/{step}");
         self.step(cart, Call::put(&path, body)).await
     }
 
-    async fn view(&self, cart: &str) -> Value {
+    pub(crate) async fn view(&self, cart: &str) -> Value {
         self.step(cart, Call::get("/storefront/v1/checkout"))
             .await
             .1
@@ -198,7 +198,7 @@ impl Ctx {
         cart
     }
 
-    async fn delivers_to_slovakia_too(&self) {
+    pub(crate) async fn delivers_to_slovakia_too(&self) {
         let mut tx = platform::db::tenant_tx(&self.runtime, self.phone.shop.tenant)
             .await
             .unwrap();
@@ -281,26 +281,26 @@ impl Ctx {
         sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap()
     }
 
-    async fn orders(&self) -> i64 {
+    pub(crate) async fn orders(&self) -> i64 {
         self.one("SELECT count(*) FROM orders").await
     }
 
-    async fn stored(&self) -> Value {
+    pub(crate) async fn stored(&self) -> Value {
         self.one("SELECT pickup_point FROM orders").await
     }
 
-    async fn search(&self, cart: &str, query: &str) -> (StatusCode, Value) {
+    pub(crate) async fn search(&self, cart: &str, query: &str) -> (StatusCode, Value) {
         let path = format!("/storefront/v1/checkout/pickup-points?{query}");
         self.step(cart, Call::get(&path)).await
     }
 
-    fn phone_order(&self, id: &str, payment: &str) -> Value {
+    pub(crate) fn phone_order(&self, id: &str, payment: &str) -> Value {
         let mut order = self.phone.order(payment);
         order["shipping"] = json!({"method_id": self.point, "pickup_point": chosen(id)});
         order
     }
 
-    async fn take(&self, order: &Value, key: &str) -> (StatusCode, Value) {
+    pub(crate) async fn take(&self, order: &Value, key: &str) -> (StatusCode, Value) {
         let (status, preview) = self.phone.preview(order).await;
         if status != StatusCode::OK {
             return (status, preview);
@@ -311,7 +311,7 @@ impl Ctx {
     }
 }
 
-fn payment<'a>(view: &'a Value, kind: &str) -> &'a Value {
+pub(crate) fn payment<'a>(view: &'a Value, kind: &str) -> &'a Value {
     let methods = view["payment_methods"].as_array().unwrap();
     methods.iter().find(|m| m["kind"] == kind).unwrap()
 }

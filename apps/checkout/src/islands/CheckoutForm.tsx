@@ -725,6 +725,17 @@ export default function CheckoutForm(
                       <Show when={p.ways}>
                         <span class="text-sm text-muted-foreground">{p.ways}</span>
                       </Show>
+                      <Show
+                        when={
+                          p.kind === "cod" &&
+                          p.selectable &&
+                          selectedMethod()?.carrier === "dpd_cz_point"
+                        }
+                      >
+                        <span class="text-sm text-muted-foreground">
+                          {t(m, "checkout.cod_dpd_box")}
+                        </span>
+                      </Show>
                       <Show when={!p.selectable}>
                         <span class="text-sm text-muted-foreground">
                           {t(
