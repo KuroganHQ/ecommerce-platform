@@ -495,12 +495,19 @@ impl Carriers {
     }
 
     /// Phase 2: the label (and final references) of an announced shipment; repeatable.
-    pub async fn label(&self, account: &Account, announced: &Announced) -> Result<Label, Error> {
+    pub async fn label(
+        &self,
+        account: &Account,
+        announced: &Announced,
+        maybe_bought: bool,
+    ) -> Result<Label, Error> {
         match account.carrier {
             CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
             CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
             CarrierKind::Gls => gls::label(self, &account.settings, announced).await,
-            CarrierKind::Inpost => inpost::label(self, &account.settings, announced).await,
+            CarrierKind::Inpost => {
+                inpost::label(self, &account.settings, announced, maybe_bought).await
+            }
             CarrierKind::DpdCz => dpd_cz::label(self, &account.settings, announced).await,
         }
     }

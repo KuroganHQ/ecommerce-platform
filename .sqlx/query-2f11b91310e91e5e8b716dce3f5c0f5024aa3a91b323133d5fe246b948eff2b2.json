@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments s SET updated_at = clock_timestamp(), carrier_status = NULL\n         FROM (SELECT id, carrier_status FROM shipments WHERE id = $1 FOR UPDATE) before\n         WHERE s.id = before.id AND s.status = 'creating'\n           AND (s.carrier_status IS NOT NULL\n                OR s.updated_at < clock_timestamp() - make_interval(secs => $2))\n         RETURNING s.updated_at AS at, s.carrier_ref AS parcel,\n                   coalesce(before.carrier_status, 'carrier_state_unknown')\n                       = 'carrier_state_unknown' AS \"maybe_bought!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parcel",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "carrier_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "maybe_bought!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "2f11b91310e91e5e8b716dce3f5c0f5024aa3a91b323133d5fe246b948eff2b2"
+}

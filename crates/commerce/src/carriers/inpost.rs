@@ -111,15 +111,17 @@ fn state_unknown(id: &str) -> Error {
     }
 }
 
-fn not_ready(id: &str, seen: Option<&Shipment>) -> Error {
+fn not_ready(id: &str, seen: Option<&Shipment>, maybe_bought: bool) -> Error {
     match seen {
+        _ if maybe_bought => state_unknown(id),
         Some(s) if s.status == "offers_prepared" && s.takes_cash() && s.transactions.is_empty() => {
             told(
                 "carrier_bank_account_missing",
                 "cash on delivery needs the bank account of the shop",
             )
         }
-        _ => state_unknown(id),
+        Some(s) if !s.unpaid() || s.being_paid() => state_unknown(id),
+        _ => super::unavailable(NAME, "no offer yet"),
     }
 }
 
@@ -410,18 +412,25 @@ pub(crate) async fn label(
     c: &Carriers,
     s: &Settings,
     announced: &Announced,
+    mut maybe_bought: bool,
 ) -> Result<Label, Error> {
     let id = &announced.carrier_ref;
     let mut seen = None;
-    tokio::time::timeout(LABEL_TIMEOUT, pay_and_load(c, s, id, &mut seen))
-        .await
-        .unwrap_or_else(|_| Err(not_ready(id, seen.as_ref())))
+    let run = pay_and_load(c, s, id, &mut maybe_bought, &mut seen);
+    let done = tokio::time::timeout(LABEL_TIMEOUT, run).await;
+    let unpaid = seen.as_ref().is_none_or(Shipment::unpaid);
+    match done {
+        Err(_) => Err(not_ready(id, seen.as_ref(), maybe_bought)),
+        Ok(Err(Error::Unavailable(_))) if maybe_bought && unpaid => Err(state_unknown(id)),
+        Ok(done) => done,
+    }
 }
 
 async fn pay_and_load(
     c: &Carriers,
     s: &Settings,
     id: &str,
+    maybe_bought: &mut bool,
     seen: &mut Option<Shipment>,
 ) -> Result<Label, Error> {
     let mut failed_before_buying = None;
@@ -439,7 +448,10 @@ async fn pay_and_load(
             if now.ended() {
                 return Err(replace_shipment());
             }
-            if let ("offer_selected", Some(offer)) = (now.status.as_str(), &now.selected_offer) {
+            if let (false, "offer_selected", Some(offer)) =
+                (*maybe_bought, now.status.as_str(), &now.selected_offer)
+            {
+                *maybe_bought = true;
                 buy(c, s, id, offer.id).await?;
                 failed_before_buying = Some(now.payments("failure"));
                 continue;
@@ -539,20 +551,25 @@ mod tests {
         let code = |status: &str, cod: Value, transactions: Value| {
             let answer = json!({"status": status, "cod": cod, "transactions": transactions});
             let seen: Shipment = serde_json::from_value(answer).unwrap();
-            not_ready("7", Some(&seen)).code()
+            let bought = |maybe| not_ready("7", Some(&seen), maybe).code();
+            assert_eq!(bought(true), "carrier_state_unknown");
+            bought(false)
         };
         let cash = || json!({"amount": 10.0, "currency": "PLN"});
         let missing = "carrier_bank_account_missing";
         let unknown = "carrier_state_unknown";
+        let try_again = crate::carriers::unavailable(NAME, "").code();
         assert_eq!(code("offers_prepared", cash(), json!([])), missing);
         assert_eq!(
             code("offers_prepared", json!({"amount": null}), json!([])),
-            unknown
+            try_again
         );
-        assert_eq!(code("offers_prepared", Value::Null, json!([])), unknown);
-        assert_eq!(code("offer_selected", cash(), json!([])), unknown);
+        assert_eq!(code("offers_prepared", Value::Null, json!([])), try_again);
+        assert_eq!(code("offer_selected", cash(), json!([])), try_again);
         let paying = json!([{"status": "initiated"}]);
         assert_eq!(code("offers_prepared", cash(), paying), unknown);
-        assert_eq!(not_ready("7", None).code(), unknown);
+        assert_eq!(code("confirmed", Value::Null, json!([])), unknown);
+        assert_eq!(not_ready("7", None, false).code(), try_again);
+        assert_eq!(not_ready("7", None, true).code(), unknown);
     }
 }

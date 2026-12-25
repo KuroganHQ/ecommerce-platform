@@ -15,16 +15,20 @@ const CLAIM: Duration = TIMEOUT.saturating_mul(3);
 pub(crate) struct Claimed {
     pub at: DateTime<Utc>,
     pub parcel: Option<String>,
+    pub maybe_bought: bool,
 }
 
 pub(crate) async fn claim(tx: &mut TenantTx, shipment: Uuid) -> Result<Claimed, Error> {
     sqlx::query_as!(
         Claimed,
-        "UPDATE shipments SET updated_at = clock_timestamp(), carrier_status = NULL
-         WHERE id = $1 AND status = 'creating'
-           AND (carrier_status IS NOT NULL
-                OR updated_at < clock_timestamp() - make_interval(secs => $2))
-         RETURNING updated_at AS at, carrier_ref AS parcel",
+        r#"UPDATE shipments s SET updated_at = clock_timestamp(), carrier_status = NULL
+         FROM (SELECT id, carrier_status FROM shipments WHERE id = $1 FOR UPDATE) before
+         WHERE s.id = before.id AND s.status = 'creating'
+           AND (s.carrier_status IS NOT NULL
+                OR s.updated_at < clock_timestamp() - make_interval(secs => $2))
+         RETURNING s.updated_at AS at, s.carrier_ref AS parcel,
+                   coalesce(before.carrier_status, 'carrier_state_unknown')
+                       = 'carrier_state_unknown' AS "maybe_bought!""#,
         shipment,
         CLAIM.as_secs_f64()
     )
@@ -49,6 +53,7 @@ pub(crate) struct Run<'a> {
     pub claim: DateTime<Utc>,
     pub parcel: Option<String>,
     pub asked_for_label: bool,
+    pub maybe_bought: bool,
 }
 
 impl Run<'_> {
@@ -76,6 +81,7 @@ impl Run<'_> {
             self.renew().await?;
             let new = self.carriers.announce(self.account, method, req).await?;
             self.store(Some(new.carrier_ref)).await?;
+            self.maybe_bought = false;
         }
         let announced = Announced {
             carrier_ref: self.parcel.clone().unwrap_or_default(),
@@ -84,7 +90,10 @@ impl Run<'_> {
         };
         self.renew().await?;
         self.asked_for_label = true;
-        self.carriers.label(self.account, &announced).await
+        let maybe_bought = self.maybe_bought;
+        self.carriers
+            .label(self.account, &announced, maybe_bought)
+            .await
     }
 
     async fn withdraw(&mut self) -> Result<(), Error> {
