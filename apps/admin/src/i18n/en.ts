@@ -15,6 +15,9 @@ export const en = {
       "The InPost label with the ID {{parcel}} may already be paid. Once it is cancelled, it cannot be loaded here any more.",
     lookedAtInPost:
       "I looked at InPost for the parcel with the ID {{parcel}} and want a new label. It is paid again.",
+    dpdLabelStays:
+      "DPD cannot cancel a label, it is cancelled only here. Destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
+    dpdLabelDestroyed: "I destroyed the label with the number {{parcel}} and want a new one.",
     parcelSize: "Parcel size",
     usualParcelSize: "The usual size of the account",
     reason: "Reason",
@@ -788,6 +791,7 @@ export const en = {
     ppl: "PPL",
     gls_address: "GLS – home delivery",
     inpost_address: "InPost – home delivery",
+    dpd_cz_address: "DPD – home delivery",
     gls_point: "GLS – pickup point or box",
     personal_pickup: "Personal pickup",
   },
@@ -2206,6 +2210,18 @@ export const en = {
       "It is cancelled here, but InPost cannot cancel a paid label. Destroy it. A new label costs again.",
     cancelled_label_maybe_paid:
       "It is cancelled here, but the label may be paid at InPost. Before you create a new one, look at InPost for the parcel with the ID {{parcel}}.",
+    cancelled_label_still_valid:
+      "It is cancelled here, but DPD cannot cancel a label. Before you create a new one, destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
+    dpd_name_refused:
+      "DPD does not take the name of the recipient. It has to fit on two lines of 31 characters. Shorten it in the order and create the label again.",
+    dpd_street_refused:
+      "DPD does not take the street. The house number has to follow the street name, the street name and what comes after the number can have at most 31 characters each. Correct the street in the order and create the label again.",
+    dpd_city_refused:
+      "DPD does not take the town. It can have at most 31 characters. Correct it in the order and create the label again.",
+    dpd_postcode_refused:
+      "DPD does not take the postcode. Correct it in the order and create the label again.",
+    dpd_recipient_refused:
+      "DPD does not take the details of the recipient. Check the country, phone and email in the order and create the label again.",
     carrier_state_unknown:
       "We do not know whether InPost has a paid label for this order. Create the label again in a few minutes, it uses the same parcel. If that does not help, look at InPost for the parcel with the ID {{parcel}}.",
     recipient_refused:
@@ -5546,6 +5562,18 @@ export const en = {
     inpost_parcel_size_label: "Usual parcel size",
     inpost_parcel_size_help:
       "The measures we send to InPost for every parcel. InPost takes the sender from your account.",
+    dpd_cz_name: "DPD",
+    dpd_cz_about:
+      "Delivery to an address in Czechia and Slovakia. You need a contract with DPD in Czechia, a Slovak contract does not work yet. Arrange the courier pickup directly with DPD. DPD cannot cancel a printed label. We have not tried it with a real DPD account yet. Cash on delivery works up to 50,000 CZK in Czechia and 2,500 EUR in Slovakia, DPD sends it to the account in your cash on delivery form. A parcel can weigh at most 31.5 kg.",
+    dpd_cz_api_key_label: "API key",
+    dpd_cz_api_key_help:
+      "DPD support sends it to you, write to mojedpd@dpd.cz. You get two keys, enter the one for production here.",
+    dpd_cz_customer_number_label: "Customer number (DSW)",
+    dpd_cz_customer_number_help:
+      "It has 11 or 12 characters. DPD support tells you together with the key.",
+    dpd_cz_address_id_label: "ID of the pickup address (it4em)",
+    dpd_cz_address_id_help:
+      "The number of the address where DPD collects your parcels. You get it from DPD support. DPD uses this address as the sender.",
   },
 };
 
