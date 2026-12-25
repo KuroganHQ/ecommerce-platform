@@ -1193,3 +1193,52 @@ async fn cash_at_a_hungarian_point_has_a_lower_limit_than_at_home(db: PgPool) {
     let made = c.label(&home).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_paid_in_the_shop_says_that_the_courier_still_collects(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    let told =
+        async || c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await["label_cash"].clone();
+    assert_eq!(told().await, Value::Null, "no label yet");
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    let label = told().await;
+    let order = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+    assert_eq!(label["cash"], order["order"]["total"], "{label}");
+    assert_eq!(label["too_much"], false, "still owed");
+    let paid = json!({"tender": "card", "collector": "merchant"});
+    c.ok(Call::post(
+        &format!("/admin/v1/orders/{id}/cod/collect"),
+        paid,
+    ))
+    .await;
+    assert_eq!(told().await["too_much"], true);
+    c.ok(Call::delete(&path)).await;
+    assert_eq!(told().await, Value::Null, "cancelled");
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
+    assert_eq!(told().await, Value::Null, "the new label carries no cash");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_lost_label_is_not_printed_with_the_cash_paid_meanwhile(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    c.next(PRINT, Next::Refused(1000));
+    assert_ne!(c.label(&path).await.0, StatusCode::CREATED);
+    let paid = json!({"tender": "card", "collector": "merchant"});
+    c.ok(Call::post(
+        &format!("/admin/v1/orders/{id}/cod/collect"),
+        paid,
+    ))
+    .await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let live = c.one_label_and_its_parcel(&id).await;
+    let gls = c.gls.lock().unwrap();
+    let sent = gls.calls.iter().rfind(|(m, _)| m.ends_with(PREPARE));
+    let parcel = &sent.unwrap().1["ParcelList"][0];
+    assert!(
+        parcel["CODAmount"].is_null(),
+        "the printed parcel {live} asks for cash: {parcel}"
+    );
+}
