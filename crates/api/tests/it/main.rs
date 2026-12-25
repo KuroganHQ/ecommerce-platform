@@ -53,6 +53,7 @@ mod search;
 mod staff;
 mod storefront;
 mod stripe_methods;
+mod tatrapay_module;
 mod themes;
 mod todo;
 mod waiting_order_edits;
