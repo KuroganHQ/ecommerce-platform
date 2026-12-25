@@ -1075,6 +1075,8 @@ const conversionThemeMarkup = (page: Content, l: string, path: string) => {
     <h1>${texts(page.hero, "title") || "Vítejte"}</h1><p>${texts(page.hero, "subtitle") || "Podtitul"}</p>
     <a href="/${l}/c/trika">${texts(page.hero, "cta") || "Prohlédnout"}</a> <a href="#featured">Nejprodávanější</a>
     <div>${PICTURE}</div></section>${page.sections.map(section).join("")}`;
+  const text = `<article><h1>Page ${path}</h1><div><p>Šijeme doma.</p>
+    <ul><li><a href="/${l}/p/tricko">Tričko v textu</a></li></ul></div></article>`;
   return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><title>Shop</title>
     <script src="/_p/look-preview.js" async></script></head><body>
     <a href="#main">Skip</a>
@@ -1082,7 +1084,7 @@ const conversionThemeMarkup = (page: Content, l: string, path: string) => {
       <nav><ul><li><a href="/${l}/c/trika">Trika</a></li></ul></nav></header>
     <nav id="drawer" popover><ul><li><a href="/${l}/pages/doprava">Doprava v menu</a></li></ul></nav>
     <div><ul><li>Vrácení do 30 dnů</li></ul></div>
-    <main id="main">${path === "/" ? home : `<h1>Page ${path}</h1>${card}`}</main>
+    <main id="main">${path === "/" ? home : path.startsWith("/pages/") ? text : `<h1>Page ${path}</h1>${card}`}</main>
     <footer><p>Demo</p><button type="button">Cookies</button> <a href="#">Back to top</a> <a href="/${l}/pages/podminky">Podmínky</a></footer>
     <div><p>Cookies?</p><button type="button" onclick="this.parentElement.remove()">Rozumím</button></div>
   </body></html>`;
@@ -1405,6 +1407,26 @@ test("Browse gives the shop back, Edit holds its links", async ({ page }) => {
     "href",
     `/products/${PRODUCT}`,
   );
+});
+
+test("a page that links to one product is still a page", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const main = inFrame(page).locator("main");
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "Podmínky" }).click();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Page /pages/podminky");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  for (const clicked of [
+    main.getByText("Šijeme doma."),
+    main.getByText("Tričko v textu"),
+    main.getByRole("heading", { level: 1 }),
+  ]) {
+    await clicked.click();
+    await expect(page.getByTestId("pointed")).toContainText("This belongs to a page.");
+    await page.getByTestId("pointed").getByRole("button", { name: "Close" }).click();
+  }
 });
 
 test("a message can only point, and only after a click in the frame", async ({ page }) => {

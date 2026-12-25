@@ -32,11 +32,11 @@ const EDIT = `
     return { kind: "theme" };
   };
   const card = (el, main) => {
-    for (let box = el; box !== main; box = box.parentElement) {
+    for (let box = el; box !== main && !box.querySelector("h1"); box = box.parentElement) {
       const links = [box, ...box.querySelectorAll("a[href]")].filter((a) => a.matches("a[href]") && !a.closest("p"));
       const [path, another] = new Set(links.map(leadsTo).filter((to) => /^\\/(p|blog)\\/./.test(to)));
       if (another) return;
-      if (path && (box.matches("article, li") || (box.matches("a") && box.querySelector("img")))) return [behind(path), box];
+      if (path && (box.matches("article") || (box.matches("a, li") && box.querySelector("img")))) return [behind(path), box];
       if (box.matches("section")) return;
     }
   };
