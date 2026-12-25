@@ -1967,3 +1967,44 @@ async fn an_order_in_the_moment_of_switching_off_is_placed_whole_or_refused(db: 
         }
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_carrier_of_a_later_version_takes_neither_checkout_nor_settings_from_a_shop(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, 'owl')",
+        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, sender_label, updated_by)
+         VALUES ($1, 'owl', decode(repeat('ab', 40), 'hex'), 'Shop', 'staff')",
+        "INSERT INTO shipping_methods (tenant_id, market_id, carrier, name_i18n, price_minor)
+         SELECT $1, id, 'owl_nest', '{\"cs\": \"Sova\"}', 100 FROM markets",
+    ] {
+        sqlx::query(sql)
+            .bind(c.shop.tenant)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let cart = c.checkout_cart().await;
+    let view = c.fill(&cart).await;
+    assert_eq!(view["shipping_methods"].as_array().unwrap().len(), 1);
+    assert_eq!(view["shipping_method_id"], json!(c.pickup));
+    let owner = sign(&claims("owner"));
+    for path in ["/admin/v1/modules", "/admin/v1/shipping-methods"] {
+        let call = Call::get(path).token(&owner).tenant(c.shop.tenant);
+        let (status, body, _) = call.send(&c.s).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.to_string().contains("owl"));
+    }
+    let phone = json!({"market_id": c.shop.cz,
+                       "lines": [{"variant_id": c.shop.variants[0], "quantity": 1}]});
+    let preview = Call::post("/admin/v1/orders/preview", phone);
+    let (status, body, _) = preview.token(&owner).tenant(c.shop.tenant).send(&c.s).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let offered = &body["checkout"]["shipping_methods"];
+    assert_eq!(offered[0]["carrier"], "packeta_pickup");
+    assert_eq!(offered[1], Value::Null);
+}
