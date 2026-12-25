@@ -73,6 +73,7 @@ export function checkoutProblem(m: M, code: string | null): string {
     case "legal_consent_required":
       return t(m, "checkout.required_legal");
     case "checkout_incomplete":
+    case "unknown_shipping_method":
     case "pickup_point_required":
     case "cod_not_allowed":
     case "shipping_unavailable":
@@ -164,7 +165,16 @@ export default function CheckoutForm(
       return true;
     }
     if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
+    if (r.code === "unknown_shipping_method") await refresh();
     return false;
+  }
+
+  async function refresh() {
+    const fresh = await call<CheckoutView>("GET", "/_p/checkout");
+    if (!fresh.ok || !fresh.data) return;
+    const offered = fresh.data.shipping_methods;
+    if (!offered.some((s) => s.id === pendingPickup())) setPendingPickup(null);
+    setView(fresh.data);
   }
 
   async function chooseShipping(s: ShippingOption) {
@@ -233,10 +243,8 @@ export default function CheckoutForm(
     setPlacing(false);
     pending = unknownOutcome(r) ? p : null;
     setError(checkoutProblem(m, r.code));
-    if (["cart_changed", "price_changed", "checkout_incomplete"].includes(r.code ?? "")) {
-      const fresh = await call<CheckoutView>("GET", "/_p/checkout");
-      if (fresh.ok && fresh.data) setView(fresh.data);
-    }
+    if (["cart_changed", "price_changed", "checkout_incomplete"].includes(r.code ?? ""))
+      await refresh();
   }
 
   function unplaceable(v: CheckoutView): string | null {

@@ -374,6 +374,13 @@ async fn payment_methods_are_in_the_list_and_cannot_be_changed_there(db: PgPool)
         (&cod["set_up"], &cod["enabled"]),
         (&json!(true), &json!(false))
     );
+    for method in ["stripe", "bank_transfer", "cod"] {
+        let m = c.module(method).await;
+        let has = |list: &str, code: &str| m[list].as_array().unwrap().contains(&json!(code));
+        assert!(has("countries", "PL") && has("currencies", "PLN"), "{m}");
+        assert!(has("countries", "HU") && has("currencies", "HUF"), "{m}");
+        assert!(!has("currencies", "BGN"), "no market pays in it any more");
+    }
     assert_eq!(c.module("stripe").await["set_up"], false);
     assert_eq!(c.module("bank_transfer").await["set_up"], false);
 

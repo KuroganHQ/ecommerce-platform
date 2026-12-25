@@ -8,6 +8,17 @@ use utoipa::ToSchema;
 use crate::carriers::{self, AccountCheck, CarrierKind, Field};
 use crate::money::Currency;
 use crate::payments::{self, MethodKind, Payments};
+use crate::tax::EU_COUNTRIES;
+
+const PAYMENT_CURRENCIES: &[Currency] = &[
+    Currency::Czk,
+    Currency::Dkk,
+    Currency::Eur,
+    Currency::Huf,
+    Currency::Pln,
+    Currency::Ron,
+    Currency::Sek,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -29,11 +40,14 @@ pub struct ModuleState {
     pub fields: &'static [Field],
     /// Whether the connection can be checked.
     pub can_check: bool,
+    /// Whether the merchant can choose a test mode here. False for Stripe: the installation
+    /// fixes its mode.
     pub test_mode: bool,
     pub set_up: bool,
     /// The last check of the present account; absent when it was not checked since it changed.
     pub check: Option<AccountCheck>,
-    /// Whether new orders are offered its methods.
+    /// Whether the shop has it switched on. Cash on delivery can be on while no offered shipping
+    /// method allows it.
     pub enabled: bool,
     /// The stored values of the fields that are not secret.
     pub settings: BTreeMap<String, String>,
@@ -85,8 +99,8 @@ async fn payment_modules(
         key: kind.as_str(),
         group: ModuleGroup::Payment,
         services: vec![kind.as_str()],
-        countries: &["CZ", "SK"],
-        currencies: &[Currency::Czk, Currency::Eur],
+        countries: &EU_COUNTRIES,
+        currencies: PAYMENT_CURRENCIES,
         fields: &[],
         can_check: false,
         test_mode: false,
