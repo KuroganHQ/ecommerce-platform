@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Card, ConfirmDialog, linkClass, TextField } from "@platform/ui";
 import { A, useLocation } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, For, type JSX, onMount, Show } from "solid-js";
+import { createSignal, For, type JSX, Match, onMount, Show, Switch } from "solid-js";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
@@ -165,6 +165,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
   };
   const work = createMutation(() => ({
     mutationFn: async (step: { run: () => Promise<unknown>; action: Action }) => step.run(),
+    onError: () => qc.invalidateQueries({ queryKey }),
     onSettled: () =>
       setTimeout(() => {
         const focus = document.activeElement;
@@ -216,7 +217,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
         </Show>
       }
     >
-      <State module={props.module} />
+      <State module={props.module} checking={busy("change") || busy("check")} />
       <Show when={props.module.enabled}>
         <A class={`w-fit text-sm ${linkClass}`} href="/settings/shipping">
           {t("modules.toMethods")}
@@ -271,7 +272,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
 const refusedField = (error: unknown) =>
   error instanceof ApiError && error.code === "invalid_carrier_account" ? error.field : undefined;
 
-function State(props: { module: Module }) {
+function State(props: { module: Module; checking: boolean }) {
   const on = () => props.module.enabled;
   const result = (): Schemas["CheckResult"] | "none" | "missing" | undefined => {
     if (!props.module.set_up) return on() ? "missing" : undefined;
@@ -283,15 +284,18 @@ function State(props: { module: Module }) {
   });
   const problem = () => {
     const r = result();
-    return r === "passed" ? undefined : r;
+    return r === "passed" || props.checking ? undefined : r;
   };
   return (
     <>
       <p role="status" class="text-sm empty:hidden">
-        <Show when={result() === "passed"}>
-          {t("modules.result_passed", params())}{" "}
-          {t(on() ? "modules.then_on" : "modules.then_ready")}
-        </Show>
+        <Switch>
+          <Match when={props.checking}>{t("modules.checking", params())}</Match>
+          <Match when={result() === "passed"}>
+            {t("modules.result_passed", params())}{" "}
+            {t(on() ? "modules.then_on" : "modules.then_ready")}
+          </Match>
+        </Switch>
       </p>
       <Show when={problem()} keyed>
         {(r) => (

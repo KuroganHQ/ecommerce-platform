@@ -135,7 +135,7 @@ pub struct MailEvents {
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Commerce Platform API", version = "0.1.0"),
-    components(schemas(platform::Problem)),
+    components(schemas(platform::Problem, commerce::carriers::CarrierKind)),
     modifiers(&SecuritySchemes),
     tags(
         (name = "staff", description = "Admin API: tenant staff management"),

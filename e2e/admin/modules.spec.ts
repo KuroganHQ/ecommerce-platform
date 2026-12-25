@@ -293,6 +293,13 @@ const running = (m: Module, result: Result | null = "passed") =>
     check: result && { result, at: "2026-12-24T08:00:00Z" },
     settings: { sender_label: "Old name" },
   });
+function held() {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { until, release: () => release() };
+}
 const calls = (server: { calls: { call: string }[] }) => server.calls.map((c) => c.call);
 
 test("a refused account stays open to be corrected, and then passes", async ({ page }) => {
@@ -452,10 +459,7 @@ test("staff without the right see the state from the old address and change noth
 
 test("a save that ends after a switch to another shop stays in its own shop", async ({ page }) => {
   const server = await open(page);
-  let release = () => {};
-  const until = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { until, release } = held();
   await button(page, "Set up", "Packeta").click();
   await fill(page, "Packeta", { "API password": GOOD, Sender: "Shop A" });
   server.hold = { call: "PUT account", until };
@@ -470,6 +474,37 @@ test("a save that ends after a switch to another shop stays in its own shop", as
   await expect.poll(() => calls(server)).toEqual(["PUT account packeta", "POST check packeta"]);
   expect(server.calls.map((c) => c.shop)).toEqual(["a", "a"]);
   await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
+});
+
+test("while the carrier is asked the page says so and nothing else", async ({ page }) => {
+  const server = await open(page);
+  const packeta = row(page, "Packeta");
+  const asked = held();
+  server.hold = { call: "POST check", until: asked.until };
+  await button(page, "Set up", "Packeta").click();
+  await fill(page, "Packeta", { "API password": GOOD, Sender: "My shop" });
+  await saveAndCheck(page, "Packeta");
+  await expect(packeta.getByRole("status")).toContainText("Checking the connection with Packeta");
+  await expect(packeta).not.toContainText("Nobody has checked");
+  await packeta.getByLabel("Sender").press("Enter");
+  asked.release();
+  await expect(packeta.getByRole("status")).toContainText("accepted the account");
+  expect(calls(server)).toEqual(["PUT account packeta", "POST check packeta"]);
+});
+
+test("a step refused because a colleague changed the account shows the present state", async ({
+  page,
+}) => {
+  const server = await open(page, {
+    before: (shop) => Object.assign(running(shop.packeta), { enabled: false }),
+  });
+  await expect(button(page, "Switch on", "Packeta")).toBeVisible();
+  server.shop.packeta.check = null;
+  await button(page, "Switch on", "Packeta").click();
+  await expect(row(page, "Packeta").getByRole("alert")).toContainText("Check the connection");
+  await expect(row(page, "Packeta").getByText("Not checked", { exact: true })).toBeVisible();
+  await expect(button(page, "Check connection", "Packeta")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("server:");
 });
 
 test("typed values survive a failed reload of the page's data", async ({ page, context }) => {
