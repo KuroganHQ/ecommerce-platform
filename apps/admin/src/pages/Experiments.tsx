@@ -496,6 +496,18 @@ function ExperimentDetail(props: { id: string }) {
     },
   }));
   const pending = (a: Action) => action.isPending && action.variables === a;
+  const reread = createMutation(() => ({
+    mutationFn: () =>
+      Promise.all([
+        detail.refetch({ throwOnError: true }),
+        qc.refetchQueries({ queryKey: tenantKey("home-live") }, { throwOnError: true }),
+      ]),
+    onError: () => setConfirm(undefined),
+  }));
+  const askToPromote = () => {
+    setConfirm("promote");
+    reread.mutate();
+  };
 
   const experiment = () => detail.data?.experiment;
   const nextTheme = useThemeVersion(() => {
@@ -554,7 +566,7 @@ function ExperimentDetail(props: { id: string }) {
                 variant={won() ? "confirm" : "default"}
                 loading={pending("promote")}
                 disabled={action.isPending}
-                onClick={() => setConfirm("promote")}
+                onClick={askToPromote}
               >
                 {promote(e()).label}
               </Button>
@@ -638,7 +650,7 @@ function ExperimentDetail(props: { id: string }) {
           const e = () => d().experiment;
           return (
             <div class="flex flex-col gap-4">
-              <Show when={action.error}>
+              <Show when={reread.error ?? action.error}>
                 {(err) => (
                   <Alert tone="error">
                     {errorMessage(err())}
@@ -709,7 +721,7 @@ function ExperimentDetail(props: { id: string }) {
                 onConfirm={() => action.mutate("stop")}
               />
               <ConfirmDialog
-                open={confirm() === "promote"}
+                open={confirm() === "promote" && canPromote(e())}
                 onOpenChange={(o) => !o && setConfirm(undefined)}
                 title={promote(e()).title}
                 description={[
@@ -722,7 +734,7 @@ function ExperimentDetail(props: { id: string }) {
                   .join(" ")}
                 confirmLabel={promote(e()).label}
                 cancelLabel={t("common.cancel")}
-                pending={action.isPending || nextTheme.isFetching}
+                pending={action.isPending || reread.isPending || nextTheme.isFetching}
                 onConfirm={() => action.mutate("promote")}
               />
             </div>

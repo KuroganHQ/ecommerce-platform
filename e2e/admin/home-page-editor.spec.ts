@@ -35,6 +35,7 @@ interface Shop {
   missing?: (page: Content) => { section: string; locale: string }[];
   versions?: object[];
   old?: { id: string; page: Content };
+  reading?: Promise<"lost" | undefined>;
   lost?: Section[] | "unknown";
   storefront?: (page: Content, locale: string, path: string) => string;
   saves: (Content & { revision: Revision })[];
@@ -252,6 +253,7 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
       case "GET /experiments/estimate":
         return json({ buyers: 229, days: 56, weeks: 8, fits: true });
       case `GET /experiments/${HOME_TEST}`:
+        if ((await s.reading) === "lost") return refuse(route, 404, "not_found");
         return json({ experiment: s.made, readout: null, home_changed: s.liveChanged ?? false });
       case `POST /experiments/${HOME_TEST}/start`:
         if (s.liveChanged) return refuse(route, 409, "home_changed");
@@ -1060,6 +1062,43 @@ test("a stopped test knows a page published or put back since", async ({ page })
   await button(page, /^Put back the version/).click();
   await expect(page.getByText("The earlier version is live again.")).toBeVisible();
   await warns(2);
+});
+
+test("the question about the winner reads the test again before it can be answered", async ({
+  page,
+}) => {
+  const s = withDraft(differing());
+  s.made = homeTest(standard("Demo"), {
+    status: "stopped",
+    stop_reason: "manual",
+    stopped_at: WHEN,
+  });
+  await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await expect(compared(page).getByRole("row")).toHaveCount(2);
+
+  s.live = differing();
+  s.liveChanged = true;
+  let answer = (_?: "lost") => {};
+  const held = () => {
+    s.reading = new Promise((done) => (answer = done));
+  };
+  held();
+  await button(page, "Publish it for everyone").click();
+  const dialog = page.getByRole("dialog");
+  const yes = dialog.getByRole("button", { name: "Publish it for everyone" });
+  await expect(yes).toBeDisabled();
+  answer();
+  await expect(yes).toBeEnabled();
+  await expect(dialog).toContainText("Publishing takes those changes back");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(compared(page).getByRole("row")).toHaveCount(7);
+
+  held();
+  await button(page, "Publish it for everyone").click();
+  await expect(yes).toBeDisabled();
+  answer("lost");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("It no longer exists.")).toBeVisible();
 });
 
 test("a test of the page the shop already has says so", async ({ page }) => {
